@@ -637,7 +637,10 @@ async fn main() -> anyhow::Result<()> {
         Command::Realtime => domains.gateway.run().await?,
         Command::Worker => {
             app::spawn_roles(&core, &domains, &[Process::Worker]);
-            app::serve_health(core, cli.worker, health::worker_router()).await?;
+            {
+                let health = health::worker_router(core.clone());
+                app::serve_health(core, cli.worker, health).await?
+            };
         }
         Command::Media => {
             app::spawn_roles(&core, &domains, &[Process::Media]);

@@ -104,6 +104,34 @@ pub struct GeoConfig {
     )]
     pub sos_max_hours: i64,
 
+    /// A drop ends by itself after this many days, at most 31 (what the map lists).
+    #[arg(id = "geo_drop_days", long = "geo-drop-days", env = "TOKULY_GEO_DROP_DAYS", default_value_t = 30)]
+    pub drop_days: i64,
+    /// Drops one person may have out at a time...
+    #[arg(
+        id = "geo_drops_at_once",
+        long = "geo-drops-at-once",
+        env = "TOKULY_GEO_DROPS_AT_ONCE",
+        default_value_t = 20
+    )]
+    pub drops_at_once: i64,
+    /// ...and may leave within 24 hours.
+    #[arg(
+        id = "geo_drops_per_day",
+        long = "geo-drops-per-day",
+        env = "TOKULY_GEO_DROPS_PER_DAY",
+        default_value_t = 10
+    )]
+    pub drops_per_day: i64,
+    /// Days a drop that ended stays on record for reports, shown to nobody.
+    #[arg(
+        id = "geo_drop_evidence_days",
+        long = "geo-drop-evidence-days",
+        env = "TOKULY_GEO_DROP_EVIDENCE_DAYS",
+        default_value_t = 30
+    )]
+    pub drop_evidence_days: i64,
+
     /// Most cells `GetCells` returns for one viewport.
     #[arg(id = "geo_max_cells", long = "geo-max-cells", env = "TOKULY_GEO_MAX_CELLS", default_value_t = 20_000)]
     pub max_cells: i64,
@@ -145,6 +173,10 @@ impl Default for GeoConfig {
             one_time_alert_hours: 24,
             pending_alert_days: 7,
             sos_max_hours: 24,
+            drop_days: 30,
+            drops_at_once: 20,
+            drops_per_day: 10,
+            drop_evidence_days: 30,
             max_cells: 20_000,
             pipeline_lanes: 16,
             import_concurrency: 1,
@@ -169,12 +201,19 @@ impl GeoConfig {
             ("TOKULY_GEO_ONE_TIME_ALERT_HOURS", self.one_time_alert_hours),
             ("TOKULY_GEO_PENDING_ALERT_DAYS", self.pending_alert_days),
             ("TOKULY_GEO_SOS_MAX_HOURS", self.sos_max_hours),
+            ("TOKULY_GEO_DROPS_AT_ONCE", self.drops_at_once),
+            ("TOKULY_GEO_DROPS_PER_DAY", self.drops_per_day),
             ("TOKULY_GEO_MAX_CELLS", self.max_cells),
             ("TOKULY_GEO_MOVING_INTERVAL_SECONDS", self.moving_interval_seconds as i64),
             ("TOKULY_GEO_STATIONARY_INTERVAL_SECONDS", self.stationary_interval_seconds as i64),
         ] {
             anyhow::ensure!(value > 0, "{name} must be positive");
         }
+        anyhow::ensure!((1..=31).contains(&self.drop_days), "TOKULY_GEO_DROP_DAYS must be between 1 and 31");
+        anyhow::ensure!(
+            (1..=365).contains(&self.drop_evidence_days),
+            "TOKULY_GEO_DROP_EVIDENCE_DAYS must be between 1 and 365"
+        );
         anyhow::ensure!(self.pipeline_lanes > 0, "TOKULY_GEO_PIPELINE_LANES must be positive");
         anyhow::ensure!(self.import_concurrency > 0, "TOKULY_GEO_IMPORT_CONCURRENCY must be positive");
         for (name, url) in [
@@ -209,6 +248,10 @@ impl GeoConfig {
         "one_time_alert_hours",
         "pending_alert_days",
         "sos_max_hours",
+        "drop_days",
+        "drops_at_once",
+        "drops_per_day",
+        "drop_evidence_days",
         "max_cells",
         "pipeline_lanes",
         "import_concurrency",
@@ -225,6 +268,7 @@ mod tests {
         assert!(GeoConfig { stay_radius_meters: 0.0, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { gathering_seconds: 0, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { pipeline_lanes: 0, ..Default::default() }.validate().is_err());
+        assert!(GeoConfig { drop_days: 32, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { import_concurrency: 0, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { routing_url: "valhalla:8002".into(), ..Default::default() }.validate().is_err());
         assert!(GeoConfig { routing_url: "http://valhalla:8002".into(), ..Default::default() }.validate().is_ok());

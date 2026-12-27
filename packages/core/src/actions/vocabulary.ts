@@ -24,6 +24,7 @@ export const ACTIONS = {
   // At a place.
   happened: { label: "map:actions.happened", icon: "Sparkles" },
   checkIn: { label: "places:actions.checkIn", icon: "MapPinCheck" },
+  drop: { label: "map:drops.leave", icon: "PackagePlus" },
   addPlace: { label: "places:actions.add", icon: "MapPinPlus" },
   showOnMap: { label: "map:actions.showOnMap", icon: "MapPinned" },
   // Making something.

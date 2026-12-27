@@ -347,6 +347,7 @@ async fn a_banned_account_loses_its_tokens_for_good() {
 #[tokio::test]
 async fn a_token_is_held_to_the_rate_of_its_tier() {
     let ctx = start_with(DevConfig { rate_standard: 3, ..config() }).await;
+    ctx.app.core.cache.hold_minute();
     let alice = ctx.app.user("alice").await;
     let (_, secret) = personal_token(&ctx, &alice, &["identity:read"]).await;
     let caller = with_token(&alice, &secret);

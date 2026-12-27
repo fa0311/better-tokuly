@@ -554,11 +554,7 @@ async fn failures_of_the_ai_service_are_reported_as_such() {
 
 #[tokio::test]
 async fn an_unreachable_ai_service_is_unavailable() {
-    // A port nothing listens on.
-    let closed = {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        listener.local_addr().unwrap()
-    };
+    let closed = tokuly_testkit::nobody_listens();
     let cfg = ChatConfig {
         anthropic_api_key: API_KEY.into(),
         anthropic_base_url: format!("http://{closed}"),

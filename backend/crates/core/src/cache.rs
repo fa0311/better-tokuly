@@ -7,7 +7,7 @@
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI64, Ordering},
     },
     time::Duration,
 };
@@ -47,13 +47,24 @@ pub struct Cache {
     /// `false` turns [`Cache::rate_limit`] into a no-op (`TOKULY_RATE_LIMITS`).
     /// Shared by every clone, so the console can switch it while running.
     rate_limits: Arc<AtomicBool>,
+    /// The second [`Cache::hold_minute`] was called in; 0 while the clock runs.
+    held_at: Arc<AtomicI64>,
     /// What [`ReadThrough`] is loading right now, for every clone.
     loads: Arc<shared_load::SharedLoads>,
 }
 
 impl Cache {
     pub async fn connect(url: &str) -> anyhow::Result<Self> {
-        let cache = Self::connect_later(url)?;
+        Self::connect_within(url, ConnectionManagerConfig::new()).await
+    }
+
+    /// [`Self::connect`] for tests: an answer is waited for, however busy the machine is.
+    pub async fn connect_patiently(url: &str) -> anyhow::Result<Self> {
+        Self::connect_within(url, ConnectionManagerConfig::new().set_response_timeout(None)).await
+    }
+
+    async fn connect_within(url: &str, config: ConnectionManagerConfig) -> anyhow::Result<Self> {
+        let cache = Self::with_config(url, config)?;
         cache.ping().await.map_err(|e| anyhow::anyhow!("cannot connect to Valkey at {url}: {e}"))?;
         Ok(cache)
     }
@@ -61,10 +72,14 @@ impl Cache {
     /// Connects with the first command, so that a process starts while
     /// Valkey is unreachable (the operator's commands that must work then).
     pub fn connect_later(url: &str) -> anyhow::Result<Self> {
+        Self::with_config(url, ConnectionManagerConfig::new())
+    }
+
+    fn with_config(url: &str, config: ConnectionManagerConfig) -> anyhow::Result<Self> {
         let client = redis::Client::open(url).map_err(|e| anyhow::anyhow!("invalid Valkey URL: {e}"))?;
-        let conn = ConnectionManager::new_lazy_with_config(client, ConnectionManagerConfig::new())
+        let conn = ConnectionManager::new_lazy_with_config(client, config)
             .map_err(|e| anyhow::anyhow!("invalid Valkey configuration: {e}"))?;
-        Ok(Self { conn, rate_limits: Arc::new(AtomicBool::new(true)), loads: Arc::default() })
+        Ok(Self { conn, rate_limits: Arc::new(AtomicBool::new(true)), held_at: Arc::default(), loads: Arc::default() })
     }
 
     /// Whether [`Cache::rate_limit`] enforces its limits (it does by default).
@@ -81,6 +96,19 @@ impl Cache {
     /// Whether [`Cache::rate_limit`] enforces its limits right now.
     pub fn enforces_rate_limits(&self) -> bool {
         self.rate_limits.load(Ordering::Relaxed)
+    }
+
+    /// For tests of the limits per minute ([`crate::request_limits`]): from now
+    /// on every clone counts in the minute it is now, and waits for the count.
+    /// Neither a minute that turns between two calls nor a store that a busy
+    /// machine slows down decides then whether a call is refused.
+    pub fn hold_minute(&self) {
+        self.held_at.store(chrono::Utc::now().timestamp(), Ordering::Relaxed);
+    }
+
+    /// The second the limits per minute count in, when it is held.
+    pub(crate) fn held_second(&self) -> Option<i64> {
+        Some(self.held_at.load(Ordering::Relaxed)).filter(|at| *at != 0)
     }
 
     /// A cheap clone of the multiplexed connection for raw commands.

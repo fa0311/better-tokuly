@@ -12,6 +12,8 @@ export interface OwnPosition {
   headingDegrees: number | null;
   /** When the device took the fix (epoch milliseconds). */
   recordedAt: number;
+  /** The system says another app made the position up. Unset where it does not tell (browsers). */
+  mocked?: boolean;
 }
 
 /** How often the server wants a fix: often while moving, rarely while still (the realtime Welcome). */
@@ -273,6 +275,7 @@ export function locationSample(position: OwnPosition, context: SampleContext): g
     batteryPercent:
       context.batteryPercent === undefined ? undefined : Math.round(context.batteryPercent),
     charging: context.charging,
+    mocked: position.mocked ?? false,
     foreground: context.foreground,
     sequence: context.sequence,
   });

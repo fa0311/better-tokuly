@@ -391,6 +391,8 @@ pub struct Nearby<'a> {
     pub bounds: Option<(Point, Point)>,
     /// Only what comes after this one (`Where::at`, `Where::id`).
     pub after: Option<(DateTime<Utc>, Uuid)>,
+    /// Only those of things of these kinds.
+    pub kinds: Option<&'a [i32]>,
     pub limit: i64,
 }
 
@@ -473,6 +475,7 @@ impl Geo {
                AND w.south <= $8 AND w.north >= $6
                AND CASE WHEN $7 <= $9 THEN w.west <= $9 AND w.east >= $7 ELSE w.east >= $7 OR w.west <= $9 END
                AND ($10::timestamptz IS NULL OR (w.at, w.id) < ($10, $11))
+               AND ($14::int[] IS NULL OR w.subject_type = ANY($14))
              ORDER BY w.at DESC, w.id DESC LIMIT $12",
             may_have = may_have_sql("$1", "$3", "$13"),
         )))
@@ -489,6 +492,7 @@ impl Geo {
         .bind(query.after.map(|(_, id)| id))
         .bind(query.limit)
         .bind(live)
+        .bind(query.kinds)
         .fetch_all(&self.core.db)
         .await?;
         let next = rows.last().filter(|_| rows.len() as i64 == query.limit).map(|row| (row.at, row.id));
@@ -1115,6 +1119,19 @@ impl WhereService for Geo {
                 None => bail!(invalid, "MISSING_TARGET", "say whose place to remove: a where_id or a subject"),
             };
             let mut tx = self.core.db.begin().await?;
+            // The rest of a thing stays without its place; of a drop nothing does.
+            let is_a_drop: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM geo_wheres
+                 WHERE owner_id = $1 AND subject_type = $5 AND (id = $2 OR (subject_type = $3 AND subject_id = $4)))",
+            )
+            .bind(user_id)
+            .bind(where_id)
+            .bind(subject.map(|(subject_type, _)| subject_type))
+            .bind(subject.map(|(_, id)| id))
+            .bind(SubjectType::SUBJECT_TYPE_DROP as i32)
+            .fetch_one(&mut *tx)
+            .await?;
+            ensure!(!is_a_drop, precondition, "DROP_IS_ITS_PLACE", "a drop is nothing without its place: delete it");
             let gone: Vec<Gone> = sqlx::query_as(concat!(
                 "DELETE FROM geo_wheres WHERE owner_id = $1 AND (id = $2 OR (subject_type = $3 AND subject_id = $4))",
                 gone!()

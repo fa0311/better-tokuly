@@ -72,6 +72,12 @@ RPC is called in-process through the real authentication middleware.
   (`app.events("")`) and says that nobody is told of something that was so before: a test beside it
   hands out the same events, and what it read a moment ago arrives late. Only Valkey is shared by all modules: a test that
   empties keys there names its own.
+- No test passes or fails by how fast the machine is. What must happen in an order is ordered by what is waited
+  for: `app.once_it_waits` and `app.once_blocked` return when a query waits for a lock, not after a sleep. A test
+  of a limit per minute calls `core.cache.hold_minute()`: its counts stay in one minute, and Valkey is waited for.
+- No test picks a port. It binds port 0 and keeps the listener; `nobody_listens()` is an address that refuses
+  connections. A program that takes only a port number (MediaMTX, LiveKit) gets an `OwnHost`, a loopback
+  address of its own, where every port is free.
 - A test about the end of the process starts its own program again for one test by name
   (`testkit/tests/testkit/at_exit.rs`).
 - A file directly in `tests/`, or one that `main.rs` does not list, fails `tools/ci/test-modules.sh`,

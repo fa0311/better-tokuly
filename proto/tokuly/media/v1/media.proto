@@ -162,6 +162,8 @@ enum AssetPurpose {
   // `sha256` is that of the encrypted bytes. Stored untouched as
   // ASSET_KIND_FILE: never looked into, never public.
   ASSET_PURPOSE_CHAT_SECRET = 30;
+  // A picture in a drop (tokuly.geo.v1.DropService): a still image.
+  ASSET_PURPOSE_DROP = 31;
 }
 
 // What the uploaded bytes turned out to be (detected, never taken from the client).
