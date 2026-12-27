@@ -105,7 +105,7 @@ macro_rules! community_columns {
         "c.id, c.handle::text AS handle, c.name, c.description, c.icon, c.icon_asset_id, c.banner, c.banner_asset_id, \
          c.rules, c.tags, c.category, c.language, c.visibility, c.school_name, c.join_questions, c.members_can_invite, \
          c.members_can_create_events, c.muted_words, c.auto_hide_reports, c.owner_id, c.member_count, c.thread_count, \
-         c.last_activity_at, c.deleted_at, c.created_at"
+         c.last_activity_at, c.deleted_at, c.created_at, c.link_url, c.link_preview, c.link_checked_at"
     };
 }
 pub(crate) use community_columns;
@@ -137,6 +137,8 @@ pub struct CommunityRow {
     pub last_activity_at: Time,
     pub deleted_at: Option<Time>,
     pub created_at: Time,
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
 
 impl CommunityRow {
@@ -522,13 +524,14 @@ pub const ATTENDEE_COLUMNS: &str = "user_id, status, responded_at, queued_at, ch
 
 // ───────────────────────────── links in texts ─────────────────────────────
 
-/// What a community writes among the tables whose texts have cards: threads, replies, events.
+/// What a community writes among the tables whose texts have cards: what it says of itself, threads, replies, events.
+pub const COMMUNITY_TEXTS: TextTable = texts("communities", "description", "owner_id");
 pub const THREAD_TEXTS: TextTable = texts("community_threads", "body", "author_id");
 pub const REPLY_TEXTS: TextTable = texts("community_replies", "body", "author_id");
 pub const EVENT_TEXTS: TextTable = texts("community_events", "description", "organizer_id");
 
 const fn texts(table: &'static str, text: &'static str, author: &'static str) -> TextTable {
-    TextTable { table, rows: table, text, author, live: "deleted_at IS NULL", walked: true, changed: None }
+    TextTable { table, key: "id", rows: table, text, author, live: "deleted_at IS NULL", walked: true, changed: None }
 }
 
 #[cfg(test)]

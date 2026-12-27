@@ -161,7 +161,7 @@ export function AnswerBody({ answer, className }: { answer: ask.Answer; classNam
       {answer.text && (
         <p className="leading-relaxed break-words whitespace-pre-wrap">{answer.text}</p>
       )}
-      <TextLinkCard text={answer.text} />
+      <TextLinkCard text={answer.text} preview={answer.linkPreview} />
       {answer.image && <Picture image={answer.image} className="max-w-xs" />}
       {answer.stamp && <StampImage stamp={answer.stamp} size={120} />}
     </div>

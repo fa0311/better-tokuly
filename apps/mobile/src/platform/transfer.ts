@@ -116,6 +116,14 @@ export async function slicePart(uri: string, offset: number, length: number): Pr
   return part.uri;
 }
 
+/** The size of a file on the phone, in bytes. */
+export const sizeOf = (uri: string): number => new File(uri).size;
+
+/** Deletes a picked or recorded file, where it is a copy in the app's own cache; never the person's own. */
+export function forgetPicked(uri: string): void {
+  if (uri.startsWith(Paths.cache.uri)) deleteFile(uri);
+}
+
 export function deleteFile(uri: string): void {
   const file = new File(uri);
   if (file.exists) file.delete();

@@ -38,8 +38,14 @@ export function VisualTile({
   onOpen,
   label,
   mine = false,
+  busy,
+  problem,
 }: {
   attachment: media.Attachment;
+  /** Its picture is on the way to this device. */
+  busy?: boolean;
+  /** Said in place of the picture; `onOpen` is then what may help. */
+  problem?: string;
   /** The viewer sent it: a withheld picture says so. */
   mine?: boolean;
   pixels: number;
@@ -60,13 +66,15 @@ export function VisualTile({
     attachment.status === media.AssetStatus.UPLOADING;
   const failed = attachment.status === media.AssetStatus.FAILED;
   const localVideo = video && !source && attachment.video?.mp4Url;
+  const said = problem ?? (failed ? t("media.failed") : undefined);
 
   return (
     <button
       type="button"
       onClick={onOpen}
       disabled={!onOpen || failed}
-      aria-label={label}
+      aria-label={problem ?? label}
+      aria-busy={busy || undefined}
       className={cn("relative block overflow-hidden bg-surface-3", className)}
       style={picture?.dominantColor ? { background: picture.dominantColor } : undefined}
     >
@@ -90,7 +98,7 @@ export function VisualTile({
           className="size-full object-cover"
         />
       ) : null}
-      {video && !failed && (
+      {video && !said && (
         <span className="absolute inset-0 grid place-items-center bg-black/15">
           {processing && !localVideo ? (
             <span className="flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-bold text-white">
@@ -109,10 +117,10 @@ export function VisualTile({
           {playTime(attachment.video!.durationSeconds)}
         </span>
       )}
-      {failed && (
+      {said && (
         <span className="absolute inset-0 grid place-items-center gap-1 bg-surface-3 p-2 text-center text-xs font-bold text-ink-soft">
           <CircleAlert className="mx-auto size-6" />
-          {t("media.failed")}
+          {said}
         </span>
       )}
     </button>
@@ -126,9 +134,15 @@ let playing: HTMLAudioElement | null = null;
 export function VoicePlayer({
   attachment,
   tone,
+  problem,
+  onRetry,
 }: {
   attachment: media.Attachment /** On the viewer's own (brand coloured) bubble. */;
   tone: "own" | "other";
+  /** Said in place of its time when it cannot be played. */
+  problem?: string;
+  /** The button tries again to get it. */
+  onRetry?(): void;
 }) {
   const { t } = useTranslation("chat");
   const audio = useRef<HTMLAudioElement>(null);
@@ -171,14 +185,17 @@ export function VoicePlayer({
     <div className="flex w-56 max-w-full items-center gap-2.5" data-testid="voice-message">
       <button
         type="button"
-        onClick={toggle}
-        aria-label={isPlaying ? t("media.pause") : t("media.play")}
+        onClick={problem ? onRetry : toggle}
+        disabled={problem ? !onRetry : !attachment.url}
+        aria-label={problem ?? (isPlaying ? t("media.pause") : t("media.play"))}
         className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-full",
+          "grid size-10 shrink-0 place-items-center rounded-full disabled:opacity-60",
           own ? "bg-on-brand text-brand" : "bg-brand text-on-brand",
         )}
       >
-        {isPlaying ? (
+        {problem ? (
+          <CircleAlert className="size-5" />
+        ) : isPlaying ? (
           <Pause className="size-5 fill-current" />
         ) : (
           <Play className="size-5 translate-x-px fill-current" />
@@ -230,16 +247,16 @@ export function VoicePlayer({
         </BaseSlider.Root>
         <p
           className={cn(
-            "text-[11px] font-bold tabular-nums",
+            "truncate text-[11px] font-bold tabular-nums",
             own ? "text-on-brand/80" : "text-ink-soft",
           )}
         >
-          {playTime(isPlaying || position > 0 ? position : duration)}
+          {problem ?? playTime(isPlaying || position > 0 ? position : duration)}
         </p>
       </div>
       <audio
         ref={audio}
-        src={attachment.url}
+        src={attachment.url || undefined}
         preload="metadata"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
@@ -260,24 +277,27 @@ export function VoicePlayer({
 export function FileRow({
   attachment,
   tone,
+  onSave,
+  busy,
+  problem,
 }: {
   attachment: media.Attachment;
   tone: "own" | "other" | "plain";
+  /** For a file without an address of its own: brings it here and saves it. */
+  onSave?(): void;
+  busy?: boolean;
+  /** Said in place of its size when it cannot be had. */
+  problem?: string;
 }) {
   const { t } = useTranslation("chat");
   const own = tone === "own";
   const name = attachment.fileName || t("preview.file");
-  return (
-    <a
-      href={attachment.url || undefined}
-      download={name}
-      target="_blank"
-      rel="noreferrer"
-      className={cn(
-        "flex w-64 max-w-full items-center gap-3 rounded-xl p-1 text-left",
-        tone === "plain" && "w-full rounded-2xl px-3 py-2.5 hover:bg-surface-2",
-      )}
-    >
+  const className = cn(
+    "flex w-64 max-w-full items-center gap-3 rounded-xl p-1 text-left",
+    tone === "plain" && "w-full rounded-2xl px-3 py-2.5 hover:bg-surface-2",
+  );
+  const content = (
+    <>
       <span
         className={cn(
           "grid size-10 shrink-0 place-items-center rounded-xl",
@@ -288,14 +308,45 @@ export function FileRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold">{name}</span>
-        <span className={cn("block text-xs", own ? "text-on-brand/75" : "text-ink-soft")}>
-          {byteSize(Number(attachment.sizeBytes))}
+        <span className={cn("block truncate text-xs", own ? "text-on-brand/75" : "text-ink-soft")}>
+          {problem ?? byteSize(Number(attachment.sizeBytes))}
         </span>
       </span>
-      <Download
-        className={cn("size-5 shrink-0", own ? "text-on-brand/80" : "text-ink-faint")}
-        aria-label={t("media.download")}
-      />
+      {busy ? (
+        <Spinner className="size-5 shrink-0" />
+      ) : problem ? (
+        <CircleAlert className="size-5 shrink-0" aria-hidden />
+      ) : (
+        <Download
+          className={cn("size-5 shrink-0", own ? "text-on-brand/80" : "text-ink-faint")}
+          aria-label={t("media.download")}
+        />
+      )}
+    </>
+  );
+  // Without an address the file is brought by `onSave`, and one that cannot be had by nothing.
+  if (onSave || problem)
+    return (
+      <button
+        type="button"
+        onClick={busy ? undefined : onSave}
+        disabled={!onSave}
+        aria-busy={busy || undefined}
+        className={className}
+        data-testid="secret-file"
+      >
+        {content}
+      </button>
+    );
+  return (
+    <a
+      href={attachment.url || undefined}
+      download={name}
+      target="_blank"
+      rel="noreferrer"
+      className={className}
+    >
+      {content}
     </a>
   );
 }

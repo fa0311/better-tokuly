@@ -9,6 +9,8 @@ export const {
   previewText,
   contentText,
   replyText,
+  attachmentsText,
+  reportedText,
   systemText,
   callText,
   closedText,

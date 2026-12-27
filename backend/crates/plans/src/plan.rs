@@ -112,6 +112,7 @@ pub(crate) struct PlanRow {
 /// The plans among the tables whose texts have cards.
 pub(crate) const TEXTS: TextTable = TextTable {
     table: "plans",
+    key: "id",
     rows: "plans",
     text: "description",
     author: "host_id",
@@ -849,7 +850,7 @@ impl Plans {
         .fetch_one(&mut **conn)
         .await?;
 
-        row.link = text_links::posted(conn, TEXTS.table, row.id, &row.description).await?;
+        row.link = text_links::posted(conn, &TEXTS, row.id, &row.description).await?;
 
         // The host is in their own plan, and going.
         sqlx::query(
@@ -1037,7 +1038,7 @@ impl Plans {
         .fetch_one(&mut *tx)
         .await?;
 
-        row.link = text_links::edited(&mut tx, TEXTS.table, row.id, &row.description).await?;
+        row.link = text_links::edited(&mut tx, &TEXTS, row.id, &row.description).await?;
 
         // More room lets people on the waitlist in.
         let promoted =

@@ -14,6 +14,7 @@ import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
@@ -225,6 +226,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
           </View>
         </View>
         {poll.description ? <Text className="leading-6 text-ink">{poll.description}</Text> : null}
+        <TextLinkCard text={poll.description} preview={poll.linkPreview} />
         <View className="flex-row items-center gap-2">
           <UserFace user={poll.creator} size="xs" />
           <Text className="text-sm font-bold text-ink-faint">

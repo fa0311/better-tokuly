@@ -533,6 +533,44 @@ async fn multipart_upload_resumes_where_it_stopped() {
     );
 }
 
+/// What a secret talk carries is ciphertext: nobody but the two people learns more than that it is there.
+#[tokio::test]
+async fn an_encrypted_upload_is_stored_unread() {
+    let h = start().await;
+    let (alice, bob) = (h.app.user("alice").await, h.app.user("bob").await);
+    let secret = AssetPurpose::ASSET_PURPOSE_CHAT_SECRET;
+    let declare = |content_type: &str, size_bytes: i64| CreateUploadRequest {
+        purpose: secret.into(),
+        file_name: "旅行.jpg".into(),
+        content_type: content_type.into(),
+        size_bytes,
+        ..Default::default()
+    };
+    for (content_type, size, expected) in [
+        ("image/jpeg", 1000, "UNSUPPORTED_CONTENT_TYPE"),
+        ("application/pdf", 1000, "UNSUPPORTED_CONTENT_TYPE"),
+        ("application/octet-stream", 32 * 1024 * 1024 + 1, "FILE_TOO_LARGE"),
+    ] {
+        let refused =
+            h.rpc::<_, CreateUploadResponse>("CreateUpload", Some(&alice), &declare(content_type, size)).await;
+        assert_eq!(reason(refused), expected);
+    }
+
+    // Ciphertext that happens to begin like a picture is not taken for one: it is not looked at.
+    let bytes = [png(40, 40), noise(5000)].concat();
+    let asset = h.upload(&alice, secret, "旅行.jpg", "application/octet-stream", bytes.clone()).await;
+    assert_eq!((asset.status, asset.kind), (AssetStatus::ASSET_STATUS_READY.into(), AssetKind::ASSET_KIND_FILE.into()));
+    assert_eq!((asset.content_type.as_str(), asset.file_name.as_str()), ("application/octet-stream", ""));
+    assert_eq!(h.http.get(&asset.url).send().await.unwrap().bytes().await.unwrap(), bytes);
+    let looked_at: i64 = sqlx::query_scalar("SELECT count(*) FROM media_screenings WHERE asset_id = $1")
+        .bind(asset_id(&asset))
+        .fetch_one(&h.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(looked_at, 0);
+    assert_eq!(reason(h.get_asset(&bob, &asset.id).await), "ASSET_NOT_FOUND");
+}
+
 #[tokio::test]
 async fn files_stay_private() {
     let h = start().await;

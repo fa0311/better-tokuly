@@ -200,7 +200,7 @@ impl Community {
             .bind(hidden_reason)
             .fetch_one(&mut *tx)
             .await?;
-            text_links::posted(&mut tx, REPLY_TEXTS.table, reply_id, &body).await?;
+            text_links::posted(&mut tx, &REPLY_TEXTS, reply_id, &body).await?;
             for asset_id in &images.asset_ids {
                 assets::attach(&mut *tx, *asset_id, &reply_holder(reply_id), shown).await?;
             }
@@ -413,7 +413,7 @@ impl Community {
                 reply_not_found()
             });
         }
-        text_links::edited(&mut tx, REPLY_TEXTS.table, reply.id, &body).await?;
+        text_links::edited(&mut tx, &REPLY_TEXTS, reply.id, &body).await?;
         if reworded {
             record_revision(&mut tx, revised::REPLY, reply.id, "", &reply.body).await?;
         }

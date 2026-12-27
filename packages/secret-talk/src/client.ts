@@ -5,10 +5,14 @@
  */
 import type { chat } from "@tokuly/api";
 import { type OutgoingMessage, personId } from "@tokuly/core/chat";
-import type { Payload } from "./payload";
+import type { PreparedFile, SealedFile } from "./files";
+import type { ExternalPart, MediaItem, Payload } from "./payload";
 import type { SafetyNumber } from "./safety";
+import type { FileRef } from "./shown-files";
 import type { SafetyComparison, SecretState } from "./state";
 import type { SecretTalks } from "./talks";
+
+export type { ExternalPart, FileRef, MediaItem, PreparedFile, SealedFile };
 
 export interface SecretClientOptions {
   /** Loads the cryptography and makes the account's talks; asked again after a failure. */
@@ -61,9 +65,37 @@ export class SecretClient {
     myId: string,
     clientId: string,
     payload: Payload,
+    files: readonly SealedFile[] = [],
   ): Promise<chat.Message> {
     const talks = await this.talks(myId);
-    return talks.send(conversation.id, membersOf(conversation), clientId, payload);
+    return talks.send(conversation.id, membersOf(conversation), clientId, payload, files);
+  }
+
+  /**
+   * Encrypts a file, and its preview, and uploads them with `upload`, which answers the ID of the
+   * stored bytes; `limit` is the most a file may have (`maxSecretFileBytes`).
+   */
+  async sendFile(
+    myId: string,
+    file: PreparedFile,
+    upload: (sealed: Uint8Array) => Promise<string>,
+    limit: number,
+  ): Promise<SealedFile> {
+    return (await this.talks(myId)).sendFile(file, upload, limit);
+  }
+
+  /** A file of a message is on the screen until `hideFile`: `SecretState.files` says how far it is. */
+  async showFile(ref: FileRef, myId: string): Promise<string | undefined> {
+    return (await this.talks(myId)).showFile(ref);
+  }
+
+  hideFile(ref: FileRef): void {
+    void this.current?.talks.then((talks) => talks.hideFile(ref)).catch(() => {});
+  }
+
+  /** Tries again a file that failed for now. */
+  async retryFile(ref: FileRef, myId: string): Promise<string | undefined> {
+    return (await this.talks(myId)).retryFile(ref);
   }
 
   /**
@@ -103,10 +135,16 @@ export function membersOf(conversation: chat.Conversation): string[] {
   return conversation.members.map((member) => personId(member) ?? "");
 }
 
-/** What a message of a secret talk carries: text or a stamp (its first phase), maybe as a reply. */
-export function payloadOf(item: OutgoingMessage & { files: readonly unknown[] }): Payload {
-  if (item.files.length > 0 || item.location || item.povRequestId)
-    throw new Error("a secret talk carries text and stamps only");
+/**
+ * What a message of a secret talk carries: text, a stamp, or files with maybe a caption; maybe as a
+ * reply. `sealed` are its files, encrypted and uploaded.
+ */
+export function payloadOf(
+  item: OutgoingMessage & { files: readonly unknown[] },
+  sealed: readonly SealedFile[] = [],
+): Payload {
+  if (item.files.length !== sealed.length || item.location || item.povRequestId || item.viewOnce)
+    throw new Error("a secret talk does not carry this");
   const reply = item.replyTo?.id;
   if (item.stamp)
     return {
@@ -121,6 +159,13 @@ export function payloadOf(item: OutgoingMessage & { files: readonly unknown[] })
         width: item.stamp.width,
         height: item.stamp.height,
       },
+      ...(reply ? { reply } : {}),
+    };
+  if (sealed.length > 0)
+    return {
+      t: "media",
+      text: item.text,
+      items: sealed.map((file) => file.item),
       ...(reply ? { reply } : {}),
     };
   return { t: "text", text: item.text, ...(reply ? { reply } : {}) };

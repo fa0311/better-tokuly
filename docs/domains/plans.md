@@ -1,6 +1,6 @@
 # plans — ひま・あそぶ予定・日程調整・記念日
 
-Crate `tokuly-plans`, migration `2000_plans.sql`, API `tokuly.plans.v1` (`FreeService`, `PlanService`, `PollService`,
+Crate `tokuly-plans`, migrations `2000_plans.sql` to `2005_date_polls_link_pending_index.sql`, API `tokuly.plans.v1` (`FreeService`, `PlanService`, `PollService`,
 `AnniversaryService`, `CalendarService`), realtime `PlansEvent`. Depends on `identity` and `social`.
 
 Everything here is among friends; nothing is public and nothing is indexed for search. The "ひま" status (free now,

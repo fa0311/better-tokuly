@@ -537,17 +537,42 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   ended. A talk keeps 4 MiB of commits at most (a commit is a few KiB), the oldest go first, and the newest always
   stays, since it names the group's devices. A device whose next commit is gone joins the group anew, like one without
   state: what it had read stays, what was sent while it was away is not readable there.
-- **Content.** Text, stamps, replies, edits, reactions and unsending. Replies, stamps and edits travel inside the
+- **Content.** Text, stamps, files, replies, edits, reactions and unsending. Replies, stamps and edits travel inside the
   ciphertext; edits and reactions are messages of their own marked `control` (no unread count, no notification);
   unsending is `DeleteMessage`, which drops the ciphertext and numbers the unsending (`chat_mls_unsent`). A device
   drops what an unsent message said, and the edits of it, when it hears of it; one that was away asks first, whenever
   it brings the talk up to date, for what was unsent after the last number it knows (`ListUnsent`), so also a message
   it read long before goes, and no reply quotes it. Plain messages, server reactions, pins, forwards,
-  search, link previews, calls, POV requests, the AI assistant and Tokuly Bot are refused (`NOT_IN_SECRET_TALK`).
+  search, link previews, calls, POV requests, photos to open once, the AI assistant and Tokuly Bot are refused
+  (`NOT_IN_SECRET_TALK`).
+- **Files** are photos, videos, voice messages and any other file, up to `max_secret_file_mb` each and five in a message.
+  - *Format.* The device encrypts each file as a whole with a key and a nonce of its own (AES-128-GCM) and uploads the
+    ciphertext; the message carries where it is, its size, the key, the nonce and the ciphertext's SHA-256. The fields are
+    those of `ExternalPart` in MIMI content (`draft-ietf-mimi-content-10`), with its names and numbers; they travel as
+    JSON inside our payload (`packages/secret-talk/src/payload.ts`), not as the draft's CBOR. `url` is the asset's ID.
+    What the draft leaves open and this format does not use (another algorithm, an expiry) is refused, not ignored.
+  - *Beside the file* the message says what a screen needs before it has it: kind, content type, width and height, length
+    and waveform, a file's name. A photo and a video bring a small preview, a second upload encrypted the same way; a GIF
+    has none and moves in its bubble. Every upload counts toward `max_attachments`, so half of that is the files in a message.
+  - *Before encryption* the device takes out what a photo, a video or a recording says about its owner (place, camera,
+    title), as the server does elsewhere, without encoding it again. A photo that cannot be taken apart is encoded as a JPEG;
+    a video or recording that cannot is refused (`SECRET_FILE_UNSUPPORTED`). What is sent as a file keeps its bytes.
+    Nothing is converted: a video plays where the other device knows its codec.
+  - *What the server knows*: that a message has uploads, how many, how large each is, who sent them and when. Not
+    their kind, name or dimensions. Nothing is padded, so a size is that of the file to the byte: whoever knows a file
+    can take one of the same length for it, and the small one of two is likely a preview. It checks that the uploads are the sender's own and meant for
+    this (`ASSET_PURPOSE_CHAT_SECRET`), and gives an address, for a short time, to the two people only
+    (`GetEncryptedAttachments`). Unsending, erasing both accounts and an upload no message named remove the bytes.
+  - *Reading.* A device fetches a file when something shows it: a preview with its bubble, the rest when it is opened (a
+    browser loads a voice message with its bubble). It checks the hash, decrypts it and keeps it with what the message
+    said, so it stays readable there after the server's copy is gone and leaves when the message is unsent. One that is gone,
+    or is not what the message says, is said to be so in the room it takes; a failed download can be tried again.
+    A device that joined later reads the files of no message from before.
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.
 - **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it, and
-  the report dialog says so; the server cannot check it against the ciphertext.
+  the report dialog says so; the server cannot check it against the ciphertext. Of files it names kind, name and size:
+  a report has no place for a file itself.
 - **Clients.** The engine is one package, `packages/secret-talk` (`@tokuly/secret-talk`): MLS with ts-mls (MIT),
   ciphersuite 1 (X25519, AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. A client brings
   its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an
@@ -572,7 +597,11 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   device leave and join each time. Set aside, nothing opens its store; it is opened again after the switch back, with
   the second factor where the switch asks for it. What was typed and not sent, and a message on its way, stay in
   memory: they are lost on a switch and when the app is closed, never written down in the clear.
-- **Later phases.** Groups, media and mini-app cards; MLS groups take more members without a new design.
+  Files read are in the database too. Players, pictures and the share sheet read from the disk, so a file that is shown
+  is decrypted into the app's cache (never the gallery or the image cache) and deleted when nothing shows it, at the latest when
+  the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
+  little as 192 MB for the copies a file passes through, which is what bounds `max_secret_file_mb`.
+- **Later phases.** Groups and mini-app cards; MLS groups take more members without a new design.
 
 ## For other domains
 
