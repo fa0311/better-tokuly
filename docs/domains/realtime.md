@@ -286,8 +286,9 @@ and publishes, for other crates to consume:
 
 The gateway's own frames: `Welcome` (carries the ping interval and location
 cadence hints), `Pong`, `Ack`, `Error`, `PresenceEvent` to a user's friends
-(by social), `TopicStats` (the audience of a topic, counted without the users
-the domain marks uncounted, such as a live stream's streamer) and
+(by social), `TopicStats` (the audience of a topic: an account once on all its
+connections and gateways, a connection without one by itself, and without the
+users the domain marks uncounted, such as a live stream's streamer) and
 `Unsubscribed`.
 
 ## Settings

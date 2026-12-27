@@ -1,5 +1,7 @@
 import type { live } from "@tokuly/api";
+import { asPlayer } from "@tokuly/core/live";
 import { useEventListener } from "expo";
+import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Settings, Volume2, VolumeX } from "lucide-react-native";
@@ -61,6 +63,8 @@ export function LivePlayer({
   const latest = useRef({ playback, onSessionLost });
   latest.current = { playback, onSessionLost };
   const [attempt, setAttempt] = useState(0);
+  /** Sent with every session this player opens: each takes the place of the one before in the viewer count. */
+  const [secret] = useState(randomUUID);
   const failures = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [muted, setMuted] = useState(startMuted);
@@ -80,7 +84,7 @@ export function LivePlayer({
 
   // `attempt` is what opens a new session.
   useEffect(() => {
-    const uri = mediaUrl(latest.current.playback.hlsUrl);
+    const uri = mediaUrl(asPlayer(latest.current.playback.hlsUrl, secret));
     if (!uri) return;
     // It is what a retry that still waits would open.
     clearTimeout(retry.current);
@@ -89,7 +93,7 @@ export function LivePlayer({
       if (lowLatency) player.targetOffsetFromLive = LOW_LATENCY_OFFSET_SECONDS;
       player.play();
     });
-  }, [player, attempt, lowLatency]);
+  }, [player, attempt, lowLatency, secret]);
 
   useEffect(() => {
     player.muted = muted;

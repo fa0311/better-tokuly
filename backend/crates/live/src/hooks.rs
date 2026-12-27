@@ -18,7 +18,8 @@
 //! `token`, SRT its stream ID password into `password` (and `token`), WHIP
 //! its bearer token into `token`; playback tokens come as the `t` query
 //! parameter (HLS, WHEP and the playback server pass the query along) or as
-//! a bearer token.
+//! a bearer token. A player may name itself beside them with `player`
+//! ([`crate::place`]), which opens nothing and says whose place it fills.
 //!
 //! Everything the encoder sends is recorded, also what it sends before the
 //! stream goes on air (the owner's preview). Rewinding therefore never
@@ -67,6 +68,7 @@ use crate::{
     Live,
     access::{self, Viewer},
     media_server::API_USER,
+    place::Place,
     streams::{self, StreamRow},
 };
 
@@ -112,18 +114,14 @@ pub enum Refusal {
 
 /// How long a "yes, this viewer may watch" is reused.
 const ACCESS_CACHE_SECONDS: i64 = 10;
-/// What a session without a viewer is remembered as.
-const ANONYMOUS: &str = "-";
 /// What the session of the run that makes a stream's lower qualities is remembered as.
 const SERVER: &str = "server";
 
 /// Whose a media session is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Holder {
-    /// The viewer whose token opened it.
-    Viewer(Uuid),
-    /// Nobody's: the stream was open to everyone then.
-    Anyone,
+    /// A player's.
+    Player(Place),
     /// This server's own ([`crate::ladder`]).
     Server,
 }
@@ -131,8 +129,7 @@ pub(crate) enum Holder {
 impl std::fmt::Display for Holder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Viewer(viewer) => viewer.fmt(f),
-            Self::Anyone => f.write_str(ANONYMOUS),
+            Self::Player(place) => place.fmt(f),
             Self::Server => f.write_str(SERVER),
         }
     }
@@ -140,11 +137,7 @@ impl std::fmt::Display for Holder {
 
 impl From<&str> for Holder {
     fn from(text: &str) -> Self {
-        match text.parse() {
-            Ok(viewer) => Self::Viewer(viewer),
-            Err(_) if text == SERVER => Self::Server,
-            Err(_) => Self::Anyone,
-        }
+        if text == SERVER { Self::Server } else { Self::Player(Place::from(text)) }
     }
 }
 
@@ -265,7 +258,8 @@ impl Live {
         }
         // Remember whose session this is (or that it is nobody's), so it can be cut later.
         if !dvr {
-            self.remember_session(&stream, request, viewer.map_or(Holder::Anyone, Holder::Viewer)).await?;
+            let place = Place::of(&self.core, viewer, param("player"));
+            self.remember_session(&stream, request, Holder::Player(place)).await?;
         }
         Ok(Ok(()))
     }
@@ -435,7 +429,11 @@ mod tests {
 
     #[test]
     fn whose_a_session_is_reads_back() {
-        for holder in [Holder::Viewer(Uuid::now_v7()), Holder::Anyone, Holder::Server] {
+        for holder in [
+            Holder::Player(Place { viewer: Some(Uuid::now_v7()), player: None }),
+            Holder::Player(Place::default()),
+            Holder::Server,
+        ] {
             assert_eq!(Holder::from(holder.to_string().as_str()), holder);
         }
     }

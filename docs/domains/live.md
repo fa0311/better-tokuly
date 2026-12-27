@@ -92,8 +92,9 @@ line. `tools/init-env.sh` generates both secrets. In development MediaMTX starts
 settings.
 
 Playback tokens: stream keys are stored encrypted and hashed. A playback token opens one stream for a short time and
-names the account it was made for; `GetStream` hands it out to whoever may watch a restricted stream (and to the owner
-for the preview) and every `ReportWatching` answer carries fresh playback URLs. A token is only needed to open a media
+names the account it was made for; `GetStream` hands it out to whoever is signed in and may watch (and to the owner for
+the preview), also where the stream is open to everyone: it says whose the media sessions are, for the viewer count.
+Every `ReportWatching` answer carries fresh playback URLs. A token is only needed to open a media
 session, so its short life interrupts nobody watching. Clients take new URLs from every `ReportWatching` answer, and call
 `GetStream` before reconnecting a restricted stream (the viewer may have lost access).
 
@@ -113,8 +114,13 @@ starts the reconnect grace of a stream on air; a publisher on a path nobody may 
 compared, so a restart of MediaMTX or of the worker loses nothing; when MediaMTX is unreachable for minutes its
 encoders are taken for gone.
 
-Viewer count is the largest of: readers of the path (with those this server passes HLS on to, from the first file they fetch), connections subscribed to `live:<id>`, and players reporting with
-`ReportWatching`. The streamer counts in none of them. Guests are whatever `client_id` a request names, so only a few
+Viewer count is the largest of: readers of the path (with those this server passes HLS on to, from the first file they
+fetch), subscribers of `live:<id>`, and players reporting with `ReportWatching`. The streamer counts in none of them.
+Viewers are people: in each of the three an account is one, on however many devices, sessions and gateways, in the number
+shown and in the peak. Somebody not signed in counts by session, and a player that opens the stream again keeps its
+place (`src/place.rs`): it makes a random secret for itself and sends it as `player=<secret>` with every session it
+opens, so the one before stops counting at once. Only who knows the secret names that place; the server keeps, and
+writes into the session's addresses, nothing but its keyed hash. Guests are whatever `client_id` a request names, so only a few
 anonymous viewers per address count in one stream's audience, and directories ("live now", by game, by category) rank
 by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which costs a real account per viewer to move. An embed on
 another site (`/embed/live/<id>`) reports as a guest from the press on play on, with a `client_id` made for that page;

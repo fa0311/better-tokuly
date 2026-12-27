@@ -554,8 +554,32 @@ async fn a_stream_is_played_in_lower_qualities() {
     for _ in 0..2 {
         assert_eq!(get(format!("{base}/index.m3u8")).await.0, 200);
     }
-    ctx.live.reconcile().await.unwrap();
-    assert_eq!(ctx.row(&stream).await.viewer_count, 1);
+    let viewers = async || {
+        ctx.live.reconcile().await.unwrap();
+        ctx.row(&stream).await.viewer_count
+    };
+    assert_eq!(viewers().await, 1);
+
+    // Another account on two devices is one more, and so is a guest whose player opens the stream again.
+    // Whoever is given a session's address cannot take its place with what stands in it.
+    let watch = async |query: String| {
+        let playlist = get(format!("{base}/index.m3u8?{query}")).await.1;
+        let sound = playlist.split("URI=\"").nth(1).unwrap().split('"').next().unwrap();
+        assert_eq!(get(format!("{base}/{sound}")).await.0, 200);
+        sound.split('/').next().unwrap().to_owned()
+    };
+    let bob = ctx.app.user("bob").await;
+    for _ in 0..2 {
+        let seen = ctx.get_stream(Some(&bob), &stream_id).await.unwrap();
+        watch(format!("t={}&player={}", seen.playback.as_option().unwrap().token, Uuid::new_v4())).await;
+    }
+    assert_eq!(viewers().await, 2);
+    let secret = Uuid::new_v4();
+    let session = watch(format!("player={secret}")).await;
+    watch(format!("player={secret}")).await;
+    assert_eq!(viewers().await, 3);
+    watch(format!("player={session}")).await;
+    assert_eq!(viewers().await, 4);
 
     // The qualities are not to be had, or replaced, from the media server directly.
     let direct = get(format!("http://127.0.0.1:{hls}/ladder/{}/240p/index.m3u8", row.short_id)).await;
