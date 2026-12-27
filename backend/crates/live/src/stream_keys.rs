@@ -438,34 +438,38 @@ async fn end_keys(tx: &mut PgConnection, access_ids: &[Uuid], by: Option<Uuid>) 
 
 impl OffAir {
     fn notice(&self) -> NotificationRequest {
+        // What happened is the title and what they can do comes first: a list cuts both, and names are long.
         let name = &self.name;
+        let own_key = |who_ja: String, who_en: String| {
+            Localized::new(
+                format!("あなたのストリームキーは変わらず使えるよ。{who_ja}からの配信は止まったよ。"),
+                format!(
+                    "Your own stream key has not changed and still works. {who_en} is no longer broadcasting for you."
+                ),
+            )
+        };
         let (title, body, path): (Localized, Localized, PagePath) = match (&self.bot, self.app_id) {
             // Its stream is not the owner's to open: what they manage of it is the bot and its tokens.
             (Some(bot), _) => (
-                Localized::new(format!("ボット「{bot}」の配信が止まったよ"), format!("Your bot {bot} is off the air")),
+                Localized::new("ボットの配信が止まったよ", "Your bot is off the air"),
                 Localized::new(
-                    format!("ボットの画面で新しいトークンを作れるよ。トークン「{name}」はもう配信に使えないよ。"),
                     format!(
-                        "You can make it a new token on the page of your bots. Its token \"{name}\" no longer broadcasts."
+                        "ボットの画面で新しいトークンを作れるよ。「{bot}」のトークン「{name}」はもう配信に使えないよ。"
+                    ),
+                    format!(
+                        "You can make it a new token on the page of your bots. The token \"{name}\" of {bot} no longer broadcasts."
                     ),
                 ),
                 pages::DEVELOPERS_BOTS,
             ),
-            (None, app) => (
-                match app {
-                    Some(_) => Localized::new(
-                        format!("「{name}」からの配信が止まったよ"),
-                        format!("\"{name}\" is no longer broadcasting for you"),
-                    ),
-                    None => Localized::new(
-                        format!("トークン「{name}」からの配信が止まったよ"),
-                        format!("The token \"{name}\" is no longer broadcasting for you"),
-                    ),
-                },
-                Localized::new(
-                    "あなたのストリームキーで配信を続けられるよ。キーは変わっていないよ。",
-                    "You can go on with your own stream key. It has not changed.",
-                ),
+            (None, Some(_)) => (
+                Localized::new("アプリの配信が止まったよ", "An app's broadcast stopped"),
+                own_key(format!("「{name}」"), format!("\"{name}\"")),
+                pages::studio_live(&self.short_id),
+            ),
+            (None, None) => (
+                Localized::new("トークンの配信が止まったよ", "A token's broadcast stopped"),
+                own_key(format!("トークン「{name}」"), format!("The token \"{name}\"")),
                 pages::studio_live(&self.short_id),
             ),
         };

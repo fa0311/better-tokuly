@@ -273,7 +273,8 @@ Whoever has a stream key broadcasts as the streamer, so a key is a credential of
   it for everyone (`overridePublisher`), and forbidding it would shut out an encoder that comes back before its old
   connection is gone. So it is allowed there and the hook decides, by the connections it let in and their keys
   (`live_publishers`). One it let in that never came holds the stream for 30 seconds, one that dropped until the next look.
-  One whose key ended holds it against nobody.
+  One whose key ended holds it against nobody. Only MediaMTX's own answer takes a connection off that list, not its
+  silence: after an outage it is still known with which key each came.
 
 The person is told (`live.stream_key`) when an application's or a token's key ended **on air** and they did not end it
 themselves: that it no longer broadcasts, and that they can go on with their own key, in the studio of the stream. For a

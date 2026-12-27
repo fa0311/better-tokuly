@@ -470,7 +470,7 @@ impl Live {
                 };
                 tracing::warn!(%error, down_for_seconds = now - since, "the media server cannot be reached");
                 if now - since > OUTAGE_GRACE_SECONDS {
-                    self.apply_media_state(Some(&[])).await
+                    self.follow_media(Some(&[]), false).await
                 } else {
                     self.apply_media_state(None).await
                 }
@@ -481,6 +481,13 @@ impl Live {
     /// Brings the streams in line with the paths the media server reports
     /// (`None`: it could not be asked, so encoders are left as they are).
     pub async fn apply_media_state(&self, observed: Option<&[MediaPath]>) -> AppResult<Reconciled> {
+        self.follow_media(observed, true).await
+    }
+
+    /// `answered`: whether `observed` is what the media server said, not what is taken for true after a long silence.
+    /// Only then is a connection it does not name off the list of who publishes: one that is still there would come
+    /// back as somebody nobody knows, and its key could end without it.
+    async fn follow_media(&self, observed: Option<&[MediaPath]>, answered: bool) -> AppResult<Reconciled> {
         let core = &self.core;
         let mut report = Reconciled::default();
         let mut readers: HashMap<Uuid, i64> = HashMap::new();
@@ -552,9 +559,11 @@ impl Live {
                 let went = self.encoder_disconnected(stream).await;
                 report.disconnected += u32::from(turns.took(stream.id, went).is_some());
             }
-            let sources: Vec<&str> =
-                paths.iter().map(|path| path.source_id.as_str()).filter(|source| !source.is_empty()).collect();
-            report.kicked += turns.took("who publishes", self.tidy_publishers(&sources).await).unwrap_or(0);
+            if answered {
+                let sources: Vec<&str> =
+                    paths.iter().map(|path| path.source_id.as_str()).filter(|source| !source.is_empty()).collect();
+                report.kicked += turns.took("who publishes", self.tidy_publishers(&sources).await).unwrap_or(0);
+            }
             // A stream on air without an encoder and without a running
             // grace period (it was put on air by hand, or the note of its
             // disconnect was lost): start the grace now.

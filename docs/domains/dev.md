@@ -1,8 +1,8 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2418` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2417` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is, `2418` which consents people withdrew), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
 and `wallet`.
 

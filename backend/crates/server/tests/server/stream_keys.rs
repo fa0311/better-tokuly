@@ -438,8 +438,11 @@ async fn the_person_is_told_once_of_what_took_them_off_the_air_without_them() {
     let told = w.told(&alice).await;
     assert_eq!(told.len(), 1, "{told:?}");
     let [title, body, path] = &told[0];
-    assert_eq!(title, "\"Studio\" is no longer broadcasting for you");
-    assert_eq!(body, "You can go on with your own stream key. It has not changed.");
+    assert_eq!(title, "An app's broadcast stopped");
+    assert_eq!(
+        body,
+        "Your own stream key has not changed and still works. \"Studio\" is no longer broadcasting for you."
+    );
     assert!(short_ids.iter().any(|short_id| *path == format!("/studio/live/{short_id}")), "{path}");
     // It asks for the key every minute, and does not get another, nor the person another notification.
     let (stream, _) = w.stream(&alice).await;
@@ -468,10 +471,29 @@ async fn the_person_is_told_once_of_what_took_them_off_the_air_without_them() {
     w.db("UPDATE dev_tokens SET expires_at = now() - interval '1 s' WHERE id = $1::uuid", &token).await;
     w.look(&[(&short_id, "bot")]).await;
     let [title, body, path] = &w.told(&alice).await[1];
-    assert_eq!(title, "Your bot Caster is off the air");
-    assert_eq!(body, "You can make it a new token on the page of your bots. Its token \"obs\" no longer broadcasts.");
+    assert_eq!(title, "Your bot is off the air");
+    assert_eq!(
+        body,
+        "You can make it a new token on the page of your bots. The token \"obs\" of Caster no longer broadcasts."
+    );
     assert_eq!(path, "/developers/bots");
     assert!(w.told(&bot).await.is_empty());
+}
+
+/// How often a key may be replaced is counted for whose it is: an application that keeps replacing its own does not
+/// leave the person with a key they cannot replace.
+#[tokio::test]
+async fn an_application_does_not_use_up_how_often_the_person_may_replace_their_key() {
+    let w = World::start().await;
+    let alice = w.app.user("alice").await;
+    let (stream, _) = w.stream(&alice).await;
+    let (caster, _) = w.token(&alice, &["live:broadcast"]).await;
+    let request = json!({ "streamId": stream });
+    for _ in 0..10 {
+        w.call(&caster, ROTATE, request.clone()).await;
+    }
+    assert_eq!(w.refusal(&caster, ROTATE, request.clone()).await, "RATE_LIMITED");
+    w.call(&alice, ROTATE, request).await;
 }
 
 /// An application suspended for a while gets a key again when it asks afterwards, and not the one before.
@@ -594,6 +616,46 @@ fn publishing(short_id: &str, connection: &str) -> MediaPath {
     }
 }
 
+/// A media server's control API from now on at `address`, which notes the connections it is told to disconnect.
+async fn answers_at(address: std::net::SocketAddr, kicked: std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    let server = axum::Router::new().fallback(move |uri: axum::http::Uri| {
+        if let Some((_, connection)) = uri.path().split_once("/kick/") {
+            kicked.lock().unwrap().push(connection.to_owned());
+        }
+        async { "{}" }
+    });
+    let listener = tokio::net::TcpListener::bind(address).await.unwrap();
+    tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+}
+
+/// The control API is silent for so long that its encoders are taken for gone, and they are not: with which key each
+/// came is still known afterwards, and one whose key ended meanwhile is sent away.
+#[tokio::test]
+async fn an_outage_does_not_make_an_applications_encoder_the_persons_own() {
+    let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = gone.local_addr().unwrap();
+    drop(gone);
+    let w = World::start_with(format!("http://{address}")).await;
+    let alice = w.app.user("alice").await;
+    let (stream, short_id) = w.stream(&alice).await;
+    let (caster, token) = w.token(&alice, &["live:broadcast"]).await;
+    let key = w.key(&caster, &stream).await;
+    let own = w.key(&alice, &stream).await;
+    assert!(w.connects(&short_id, &key, "caster").await);
+    w.look(&[(&short_id, "caster")]).await;
+
+    let long_ago = (chrono::Utc::now().timestamp() - tokuly_live::lifecycle::OUTAGE_GRACE_SECONDS - 1).to_string();
+    w.app.core.cache.set_string("live:media-down-since", &long_ago, None).await.unwrap();
+    w.live.reconcile().await.unwrap();
+    w.revoke(&alice, &token).await;
+    let kicked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    answers_at(address, kicked.clone()).await;
+    w.look(&[(&short_id, "caster")]).await;
+    assert_eq!(*kicked.lock().unwrap(), ["caster"], "it goes on with a key that ended");
+    w.look(&[]).await;
+    assert!(w.connects(&short_id, &own, "own").await);
+}
+
 /// The media server does not answer at the moment the key ends, and does a moment later. Whoever came with it is sent
 /// away in the end, also one that had not begun to publish; nobody else is.
 #[tokio::test]
@@ -626,15 +688,7 @@ async fn who_came_with_a_key_that_ended_is_sent_away_and_nobody_else() {
     w.call(&alice, ROTATE, json!({ "streamId": replaced })).await;
     assert_eq!(w.look(&on_air).await, 0, "the media server does not answer yet");
 
-    let noted = kicked.clone();
-    let server = axum::Router::new().fallback(move |uri: axum::http::Uri| {
-        if let Some((_, connection)) = uri.path().split_once("/kick/") {
-            noted.lock().unwrap().push(connection.to_owned());
-        }
-        async { "{}" }
-    });
-    let listener = tokio::net::TcpListener::bind(address).await.unwrap();
-    tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    answers_at(address, kicked.clone()).await;
     let taken = || {
         let mut taken = std::mem::take(&mut *kicked.lock().unwrap());
         taken.sort();

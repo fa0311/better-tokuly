@@ -536,7 +536,9 @@ impl LiveStreamService for Live {
             let user_id = ctx.user_id()?;
             let stream = streams::find_owned(core, user_id, request.stream_id).await?;
             ensure!(!stream.is_ended(), precondition, "STREAM_ENDED", "the stream is over");
-            core.cache.rate_limit(&format!("live-key:{user_id}"), 10, Duration::from_secs(3600)).await?;
+            // Counted for whose key it is, as each replaces its own only.
+            let whose = ctx.auth()?.api_token.as_ref().map_or(user_id, |token| token.id);
+            core.cache.rate_limit(&format!("live-key:{whose}"), 10, Duration::from_secs(3600)).await?;
             let (stream, key) = self.give_key(&ctx, stream.id, true).await?;
             ok(RotateStreamKeyResponse { ingest: Some(self.ingest_info(&stream, &key)?).into(), ..Default::default() })
         })
