@@ -63,6 +63,11 @@ it("tells the asker what the server tells them alone", async () => {
   await rerender(card({ state: State.FAILED }));
   expect(screen.getByText("答えられなかったよ")).toBeTruthy();
   expect(screen.queryByTestId("note-bot-answer-settings")).toBeNull();
+  // An answer was there, and the limit leaves no other: in the same place.
+  const failed = heights();
+  await rerender(card({ state: State.FAILED, failure: Failure.LIMITED_ANEW }));
+  expect(screen.getByText(/前の答えは消したよ/)).toBeTruthy();
+  expect(heights()).toEqual(failed);
 
   await rerender(card({ state: State.ANSWERED, text: "うん", notesLeftOut: true }));
   await fireEvent.press(screen.getByTestId("note-bot-answer-more"));

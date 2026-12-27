@@ -52,7 +52,8 @@ export default {
     why: {
       limited: "You asked a lot. Try again in about an hour",
       // It had an answer, which went because who sees this note or one above it changed.
-      limitedAnew: "The earlier answer was taken back. You asked a lot, so ask again in about an hour",
+      limitedAnew:
+        "The earlier answer was taken back. You asked a lot, so ask again in about an hour",
       unavailable: "The AI service didn't answer. Ask again in a bit",
       refused: "The AI service won't answer that. Try asking differently",
       notAllowed: "It doesn't answer you with your current settings",

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { sql } from "./database";
 import { type BotTurn, holdAiProvider, offerStub, startBotStub, withdrawStub } from "./local-ai";
 import {
   type Account,
@@ -174,6 +175,88 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
     await expect(reader.getByTestId("note-bot-answer")).not.toContainText("AIサービス");
     await reader.screenshot({ path: testInfo.outputPath("thread-failed-for-others.png") });
     await theirs.close();
+  } finally {
+    give();
+    await withdrawStub(request, admin);
+    await stub.close();
+    await release();
+  }
+});
+
+test("an answer taken back while the hour is used up says so in the place it had", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  const release = await holdAiProvider();
+  const admin = await adminAccount(request);
+  // The stack of the tests has no limits: what the server keeps when there is none left is written instead.
+  let give = () => {};
+  let asked = 0;
+  const stub = await startBotStub(async () => {
+    if (++asked > 1) {
+      await new Promise<void>((resolve) => {
+        give = resolve;
+      });
+    }
+    return SHORT;
+  });
+  try {
+    await offerStub(request, admin, stub);
+    const call = async <T>(method: string, body: object) => await rpc<T>(request, method, body, me);
+    const { version } = await call<{ version: string }>(`${NOTES}/GetNoteRules`, {});
+    await call(`${NOTES}/AgreeToNoteRules`, { version });
+    const { settings } = await call<{ settings: { recipient: object } }>(
+      `${ASSIST}/GetAssistSettings`,
+      {},
+    );
+    const agreed = { enabled: true, agreedRecipient: settings.recipient, agreedWording: 7 };
+    await call(`${ASSIST}/SetBotEnabled`, agreed);
+
+    const ask = async (text: string) => {
+      const body = { text, visibility: "VISIBILITY_FRIENDS" };
+      return (await call<{ note: Note }>(`${NOTES}/CreateNote`, body)).note;
+    };
+    const failure = async (note: Note): Promise<string | undefined> => {
+      type Asked = { note: { botAnswer: { state: string; failure?: string } } };
+      let answer: Asked["note"]["botAnswer"] | undefined;
+      await expect
+        .poll(async () => {
+          answer = (await call<Asked>(`${NOTES}/GetNote`, { noteId: note.id })).note.botAnswer;
+          return answer.state;
+        })
+        .not.toBe("NOTE_ANSWER_STATE_ASKED");
+      return answer?.failure;
+    };
+    const note = await ask("@tokuly_bot 駅でおすすめある？");
+    expect(await failure(note)).toBeUndefined();
+    await signInAs(page, me);
+    await page.goto(`/notes/${note.id}`);
+    const card = page.locator(`[data-note-id="${note.id}"]`);
+    const answer = card.getByTestId("note-bot-answer");
+    await expect(answer).toContainText(SHORT);
+    const height = (await answer.boundingBox())?.height;
+    await page.screenshot({ path: testInfo.outputPath("before-taken-back.png") });
+    await card.getByRole("button", { name: "メニュー" }).click();
+    await page.getByRole("menuitem", { name: "公開範囲を変える" }).click();
+    const audiences = page.getByRole("dialog", { name: "公開範囲を変える" });
+    await audiences.getByRole("radio", { name: /^フォロワー/ }).click();
+    await audiences.getByRole("button", { name: "変更する" }).click();
+    await expect(answer).toContainText("答えを考えてるよ");
+    await expect.poll(() => asked).toBe(2);
+    const used = sql(
+      `UPDATE note_answers SET state = 3, failure = 5 WHERE note_id = '${note.id}' AND taken_back RETURNING state`,
+    );
+    expect(used).toContain("3");
+    await page.reload();
+    await expect(answer).toContainText("前の答えは消したよ");
+    await expect(answer).not.toContainText(SHORT);
+    await expect(audiences).toBeHidden();
+    expect((await answer.boundingBox())?.height).toBe(height);
+    // All of it is seen.
+    const words = answer.locator("[aria-live]");
+    expect(await words.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath("taken-back.png") });
   } finally {
     give();
     await withdrawStub(request, admin);
