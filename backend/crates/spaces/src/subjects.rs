@@ -261,7 +261,7 @@ impl ProfileExtension for InRoomCard {
                 }
                 .into(),
                 emoji: "🎙️".to_owned(),
-                path: space_path(space_id),
+                path: space_path(space_id).into(),
                 data: [
                     ("space_id".to_owned(), space_id.to_string()),
                     ("role".to_owned(), rules::role_name(role.max(role::LISTENER)).to_owned()),
@@ -284,7 +284,7 @@ impl ProfileExtension for InRoomCard {
                 }
                 .into(),
                 emoji: if emoji.is_empty() { rules::DEFAULT_HANGOUT_EMOJI.to_owned() } else { emoji },
-                path: hangout_path(hangout_id),
+                path: hangout_path(hangout_id).into(),
                 data: [("hangout_id".to_owned(), hangout_id.to_string())].into_iter().collect(),
                 order: CARD_ORDER,
                 ..Default::default()

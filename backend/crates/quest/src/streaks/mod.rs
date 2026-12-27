@@ -718,7 +718,7 @@ impl Quest {
                 format!("🔥 {restored}日連続に戻ったよ。今日もつなごう！"),
                 format!("🔥 Back to {restored} days. Keep it going today!"),
             ),
-            "/quest/streaks",
+            tokuly_core::pages::QUEST_STREAKS,
         )
         .actor(order.user_id)
         .collapse(format!("quest.streak:{lo}:{hi}"))
@@ -910,7 +910,7 @@ impl Quest {
                         format!("🔥 {}日連続。今日のうちにメッセージやスタンプを送ろう！", days.count),
                         format!("🔥 {} days in a row. Send a message or a stamp before the day is over!", days.count),
                     ),
-                    "/quest/streaks",
+                    tokuly_core::pages::QUEST_STREAKS,
                 )
                 .actor(friend)
                 .collapse(format!("quest.streak:{}:{}", row.user_lo, row.user_hi))

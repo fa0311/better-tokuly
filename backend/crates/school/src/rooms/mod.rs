@@ -51,7 +51,7 @@ pub(crate) fn topic(room_id: Uuid) -> String {
 }
 
 /// Path of a room in the web app.
-pub(crate) fn path(room_id: Uuid) -> String {
+pub(crate) fn path(room_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::STUDY_ROOM.path(room_id)
 }
 

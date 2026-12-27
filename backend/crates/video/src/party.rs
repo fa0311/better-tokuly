@@ -106,7 +106,7 @@ impl PartyRow {
     }
 
     /// Path of the invite page in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::WATCH_PARTY.path(&self.code)
     }
 }

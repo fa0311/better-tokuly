@@ -76,6 +76,22 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   are notified. Staff silence, limit or suspend whole servers; anyone can hide a
   server for themselves.
 
+## Which version stands
+
+Servers send what changed (`Update`), several at once and again later when a delivery failed, so an older version can
+arrive last. It never replaces a newer one:
+
+| What | What tells the order |
+|---|---|
+| A post, with its poll | `updated` of the post; then `published` of the activity (Misskey sets it on each); a post without `updated` is older than an edited one, as Mastodon takes it. Of two edits nothing orders, the last to arrive stands |
+| Counts of a poll nothing above orders (Mastodon says no time) | the greater total: neither Mastodon nor Misskey takes a vote back. A poll that is over does not open again |
+| What a notification quotes of a reply or mention | `updated`, else `published`; an `Update` with neither tells of no edit |
+| An account | `published` of the activity, and a document its server was asked for before the kept one was asked for or told is not taken. Mastodon says no time: the last to arrive stands until the account is read again |
+| Likes, boosts and replies of our notes | nothing is said: they are counted here, one change of a note after the other |
+
+These times are the other server's own, at most as far ahead of ours as a signature's may be (`signatures::MAX_SKEW`);
+one further ahead counts as now.
+
 ## Polls
 
 A poll is a `Question` of ActivityStreams ([Vocabulary](https://www.w3.org/TR/activitystreams-vocabulary/#dfn-question)):
@@ -339,7 +355,7 @@ Emitted:
 - `federation.interaction.edited` — the post of a reply or mention was edited
   there and is still public: `body` is what its notifications quote now, `emojis` the
   custom emoji of its server that the body names (name and picture, served here),
-  `edited_at` the post's `updated` (never later than its arrival).
+  `edited_at` which version that is ([Which version stands](#which-version-stands)).
 
 Consumed (durable consumers `federation-notes`, `federation-accounts`,
 `federation-profiles`, `federation-moderation`, `federation-reports`; every handler reads the note or
@@ -412,7 +428,8 @@ that `Update`. Everything else is signed with the account's own key.
   Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them
   believes the replaced key for whatever the account sends it later.
 - When the `Update` is given up on, or refused, what waited goes out with the account's own key.
-- `federation_key_handovers` has one row a server: the key it took last. After two replacements in a row a server
+- `federation_key_handovers` has one row a server (its host, no address): the key it took last. What waits for a
+  server looks again after the next attempt at any of its addresses, since it has the key once one of them took it. After two replacements in a row a server
   is told of the newest key with the one it knows, and the `Update` with the key in between is not sent any more.
 - A replaced key is deleted when no server needs it: at once if none knew it, with the last answer otherwise, and at the
   latest when a delivery is given up on (46 hours and 45 minutes with the settings as they come, and the ten minutes). From

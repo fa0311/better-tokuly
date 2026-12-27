@@ -65,7 +65,7 @@ pub fn picture(core: &Core, kind: Kind, url: &str) -> String {
 }
 
 /// Path of an article's page in the app.
-pub fn article_path(id: Uuid) -> String {
+pub fn article_path(id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::NEWS_ARTICLE.path(id)
 }
 
@@ -97,7 +97,7 @@ impl ArticleDoc<'_> {
             owner_id: None,
             public: true,
             image_url: (!image_url.is_empty()).then_some(image_url),
-            path: article_path(self.id),
+            path: Some(article_path(self.id)),
             created_at: self.published_at.timestamp(),
             score: self.click_count as f64,
             extra: serde_json::json!({
@@ -157,7 +157,7 @@ impl ArticleRow {
             random_pick,
             clicked: marks.clicked.contains(&self.id),
             feedback: feedback.into(),
-            path: article_path(self.id),
+            path: article_path(self.id).into(),
             click_count: self.click_count,
             like_count: self.like_count,
             comment_count: self.comment_count,

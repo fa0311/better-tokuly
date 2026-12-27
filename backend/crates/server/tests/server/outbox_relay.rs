@@ -714,8 +714,14 @@ async fn the_notifications_about_one_subject_spread_over_the_partitions() {
     let stream = Uuid::now_v7();
     for _ in 0..200 {
         let text = Localized::same("Live");
-        let request = NotificationRequest::new(Uuid::now_v7(), "live.started", text.clone(), text, "/live")
-            .subject(SubjectType::SUBJECT_TYPE_LIVE_STREAM, stream);
+        let request = NotificationRequest::new(
+            Uuid::now_v7(),
+            "live.started",
+            text.clone(),
+            text,
+            tokuly_core::pages::LIVE_STREAM.path(stream),
+        )
+        .subject(SubjectType::SUBJECT_TYPE_LIVE_STREAM, stream);
         outbound::notify(&mut *tx, &request).await.unwrap();
     }
     let keys: i64 = sqlx::query_scalar(

@@ -1,0 +1,592 @@
+[
+  {
+    "template": "/u/{id}",
+    "example": "/u/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/c/{id}",
+    "example": "/c/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/notes/{id}",
+    "example": "/notes/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/stories/{id}",
+    "example": "/stories/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/watch/{id}",
+    "example": "/watch/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/shorts/{id}",
+    "example": "/shorts/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/live/{id}",
+    "example": "/live/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/clip/{id}",
+    "example": "/clip/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/playlist/{id}",
+    "example": "/playlist/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/stamps/{id}",
+    "example": "/stamps/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/places/{id}",
+    "example": "/places/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/news/{id}",
+    "example": "/news/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/emoji/{id}",
+    "example": "/emoji/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/ask/q/{id}",
+    "example": "/ask/q/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/plans/{id}",
+    "example": "/plans/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/spaces/{id}",
+    "example": "/spaces/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/spaces/hangouts/{id}",
+    "example": "/spaces/hangouts/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/school/rooms/{id}",
+    "example": "/school/rooms/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/party/{id}",
+    "example": "/party/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/join/group/{id}",
+    "example": "/join/group/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/moments/{id}",
+    "example": "/moments/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/vlog/{id}",
+    "example": "/vlog/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/",
+    "example": "/",
+    "webOnly": false
+  },
+  {
+    "template": "/map",
+    "example": "/map",
+    "webOnly": false
+  },
+  {
+    "template": "/map?panel=safety",
+    "example": "/map?panel=safety",
+    "webOnly": false
+  },
+  {
+    "template": "/footprints",
+    "example": "/footprints",
+    "webOnly": false
+  },
+  {
+    "template": "/chat",
+    "example": "/chat",
+    "webOnly": false
+  },
+  {
+    "template": "/notes",
+    "example": "/notes",
+    "webOnly": false
+  },
+  {
+    "template": "/notes/drafts",
+    "example": "/notes/drafts",
+    "webOnly": false
+  },
+  {
+    "template": "/moments/camera",
+    "example": "/moments/camera",
+    "webOnly": false
+  },
+  {
+    "template": "/notifications",
+    "example": "/notifications",
+    "webOnly": false
+  },
+  {
+    "template": "/notifications/settings",
+    "example": "/notifications/settings",
+    "webOnly": false
+  },
+  {
+    "template": "/friends?tab=find",
+    "example": "/friends?tab=find",
+    "webOnly": false
+  },
+  {
+    "template": "/friends/follow-requests",
+    "example": "/friends/follow-requests",
+    "webOnly": false
+  },
+  {
+    "template": "/ask",
+    "example": "/ask",
+    "webOnly": false
+  },
+  {
+    "template": "/ask/inbox",
+    "example": "/ask/inbox",
+    "webOnly": false
+  },
+  {
+    "template": "/ask/flames",
+    "example": "/ask/flames",
+    "webOnly": false
+  },
+  {
+    "template": "/ask/polls",
+    "example": "/ask/polls",
+    "webOnly": false
+  },
+  {
+    "template": "/plans",
+    "example": "/plans",
+    "webOnly": false
+  },
+  {
+    "template": "/plans/free",
+    "example": "/plans/free",
+    "webOnly": false
+  },
+  {
+    "template": "/school/study",
+    "example": "/school/study",
+    "webOnly": false
+  },
+  {
+    "template": "/school/timetable",
+    "example": "/school/timetable",
+    "webOnly": false
+  },
+  {
+    "template": "/school/assignments",
+    "example": "/school/assignments",
+    "webOnly": false
+  },
+  {
+    "template": "/quest",
+    "example": "/quest",
+    "webOnly": false
+  },
+  {
+    "template": "/quest/streaks",
+    "example": "/quest/streaks",
+    "webOnly": false
+  },
+  {
+    "template": "/quest/ranking",
+    "example": "/quest/ranking",
+    "webOnly": false
+  },
+  {
+    "template": "/stamps",
+    "example": "/stamps",
+    "webOnly": false
+  },
+  {
+    "template": "/stamps/studio",
+    "example": "/stamps/studio",
+    "webOnly": false
+  },
+  {
+    "template": "/emoji/submissions",
+    "example": "/emoji/submissions",
+    "webOnly": false
+  },
+  {
+    "template": "/studio",
+    "example": "/studio",
+    "webOnly": false
+  },
+  {
+    "template": "/wallet",
+    "example": "/wallet",
+    "webOnly": false
+  },
+  {
+    "template": "/wallet/earnings",
+    "example": "/wallet/earnings",
+    "webOnly": false
+  },
+  {
+    "template": "/settings",
+    "example": "/settings",
+    "webOnly": false
+  },
+  {
+    "template": "/settings/security",
+    "example": "/settings/security",
+    "webOnly": false
+  },
+  {
+    "template": "/settings/move",
+    "example": "/settings/move",
+    "webOnly": false
+  },
+  {
+    "template": "/developers",
+    "example": "/developers",
+    "webOnly": false
+  },
+  {
+    "template": "/developers/authorized",
+    "example": "/developers/authorized",
+    "webOnly": false
+  },
+  {
+    "template": "/developers/tokens",
+    "example": "/developers/tokens",
+    "webOnly": false
+  },
+  {
+    "template": "/developers/bots",
+    "example": "/developers/bots",
+    "webOnly": false
+  },
+  {
+    "template": "/admin",
+    "example": "/admin",
+    "webOnly": false
+  },
+  {
+    "template": "/admin/chat-ai",
+    "example": "/admin/chat-ai",
+    "webOnly": false
+  },
+  {
+    "template": "/map{?friend}",
+    "example": "/map?friend=aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/map{?place}",
+    "example": "/map?place=aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/map{?gathering}",
+    "example": "/map?gathering=aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/map{?sos}",
+    "example": "/map?sos=aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/chat/{id}",
+    "example": "/chat/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/chat/{id}{?message}",
+    "example": "/chat/aB3-x_9?message=aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/fediverse/{+address}",
+    "example": "/fediverse/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/u/{handle}/followers",
+    "example": "/u/aB3-x_9/followers",
+    "webOnly": false
+  },
+  {
+    "template": "/notes/tags/{tag}",
+    "example": "/notes/tags/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/notes/channels/{id}",
+    "example": "/notes/channels/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/notes/lists/{id}",
+    "example": "/notes/lists/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/notes/antennas/{id}",
+    "example": "/notes/antennas/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/notes/clips/{id}",
+    "example": "/notes/clips/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/shorts/tags/{tag}",
+    "example": "/shorts/tags/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/shorts/studio/{id}",
+    "example": "/shorts/studio/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/studio/videos/{id}",
+    "example": "/studio/videos/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/stamps/studio/{id}",
+    "example": "/stamps/studio/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/emoji{?author}",
+    "example": "/emoji?author=aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/communities{?member}",
+    "example": "/communities?member=aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/ask/u/{handle}",
+    "example": "/ask/u/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/ask/prompts/{id}",
+    "example": "/ask/prompts/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/plans/polls/{id}",
+    "example": "/plans/polls/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/plans/countdowns/{id}",
+    "example": "/plans/countdowns/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/plans/anniversaries/{id}",
+    "example": "/plans/anniversaries/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/school/timetable/{owner}",
+    "example": "/school/timetable/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/school/exams/{id}",
+    "example": "/school/exams/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/quest/u/{handle}",
+    "example": "/quest/u/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/quest/badges/{key}",
+    "example": "/quest/badges/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/recap/{period}",
+    "example": "/recap/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/wallet/payouts/{id}",
+    "example": "/wallet/payouts/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/wallet/purchases/{id}",
+    "example": "/wallet/purchases/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/developers/apps/{id}",
+    "example": "/developers/apps/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/developers/webhooks/{id}",
+    "example": "/developers/webhooks/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/miniapps/{id}",
+    "example": "/miniapps/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/decisions/{id}",
+    "example": "/decisions/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/announcements/{id}",
+    "example": "/announcements/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/login",
+    "example": "/login",
+    "webOnly": true
+  },
+  {
+    "template": "/reset-password",
+    "example": "/reset-password",
+    "webOnly": true
+  },
+  {
+    "template": "/device",
+    "example": "/device",
+    "webOnly": true
+  },
+  {
+    "template": "/oauth/authorize",
+    "example": "/oauth/authorize",
+    "webOnly": true
+  },
+  {
+    "template": "/share/{token}",
+    "example": "/share/aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/overlay/{token}",
+    "example": "/overlay/aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/pay/{id}",
+    "example": "/pay/aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/q/{handle}",
+    "example": "/q/aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/invite/{code}",
+    "example": "/invite/aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/device{?code}",
+    "example": "/device?code=aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/reset-password{?token}",
+    "example": "/reset-password?token=aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/verify-email{?token}",
+    "example": "/verify-email?token=aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/undo-email-change{?token}",
+    "example": "/undo-email-change?token=aB3-x_9",
+    "webOnly": true
+  },
+  {
+    "template": "/g/{handle}",
+    "example": "/g/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/g/{handle}/t/{thread}",
+    "example": "/g/aB3-x_9/t/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/g/{handle}/t/{thread}{?reply}",
+    "example": "/g/aB3-x_9/t/aB3-x_9?reply=aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/g/{handle}/events/{event}",
+    "example": "/g/aB3-x_9/events/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/g/{handle}/manage/requests",
+    "example": "/g/aB3-x_9/manage/requests",
+    "webOnly": false
+  },
+  {
+    "template": "/g/{handle}/manage/queue",
+    "example": "/g/aB3-x_9/manage/queue",
+    "webOnly": false
+  },
+  {
+    "template": "/g/{handle}/manage/log",
+    "example": "/g/aB3-x_9/manage/log",
+    "webOnly": false
+  },
+  {
+    "template": "/join/{code}",
+    "example": "/join/aB3-x_9",
+    "webOnly": false
+  }
+]

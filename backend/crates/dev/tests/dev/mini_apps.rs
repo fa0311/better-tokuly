@@ -1071,7 +1071,7 @@ pub(crate) async fn mark(ctx: &Ctx, by: &TestUser, app_id: &str, adults_only: bo
 /// Where the application as a subject (a report's) is for `viewer`.
 async fn subject_path(ctx: &Ctx, viewer: Option<&TestUser>, app_id: &str) -> String {
     let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP;
-    ctx.app.core.subjects.resolve(kind, app_id, viewer.map(|person| person.id)).await.unwrap().path
+    ctx.app.core.subjects.resolve(kind, app_id, viewer.map(|person| person.id)).await.unwrap().path.into()
 }
 
 async fn in_store(ctx: &Ctx, person: &TestUser, app_id: &str) -> bool {

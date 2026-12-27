@@ -78,14 +78,14 @@ fn checked_in(to: &TestUser, from: &TestUser, where_id: Uuid) -> NotificationReq
         "geo.checkin",
         Localized::same("Aoi checked in at Mocha"),
         Localized::same("hello from the mocha"),
-        "/map?place=mocha",
+        tokuly_core::pages::map_place("mocha"),
     )
     .actor(from.id)
     .collapse(format!("geo.checkin:{}", from.id))
     .telling_where(TellsWhere {
         where_id,
         title: Localized::same("Aoi checked in"),
-        path: "/map?friend=aoi".into(),
+        path: tokuly_core::pages::map_friend("aoi"),
     })
 }
 

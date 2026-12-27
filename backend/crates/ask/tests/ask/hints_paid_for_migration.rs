@@ -1,4 +1,4 @@
-//! Migration 1813: hints that were paid for and never stored. A module of its own: it looks at every charge of the
+//! Migration 1814: hints that were paid for and never stored. A module of its own: it looks at every charge of the
 //! database.
 use serde_json::json;
 use tokuly_wallet::ledger;
@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-const MIGRATION: &str = include_str!("../../../../migrations/1813_ask_hints_paid_for.sql");
+const MIGRATION: &str = include_str!("../../../../migrations/1814_ask_hints_paid_for.sql");
 
 #[tokio::test]
 async fn every_hint_that_was_paid_for_is_given() {

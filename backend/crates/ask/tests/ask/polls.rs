@@ -701,7 +701,7 @@ async fn a_hint_that_cannot_be_stored_is_not_paid_for() {
     assert_eq!((bought.coins_spent, ctx.coins(receiver).await), (30, 70));
 }
 
-/// The release before took the coins first. Migration 1813 gives what it left; what it leaves while it is being
+/// The release before took the coins first. Migration 1814 gives what it left; what it leaves while it is being
 /// replaced goes to the buyer's next attempt.
 #[tokio::test]
 async fn a_hint_charged_by_the_release_before_is_given_without_paying_again() {

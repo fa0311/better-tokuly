@@ -27,7 +27,7 @@ async fn category_preferences_gate_inbox_and_push_separately() {
         "live.started",
         Localized::same("配信開始！"),
         Localized::same("bob"),
-        "/live/1",
+        tokuly_core::pages::LIVE_STREAM.path("1"),
     )
     .actor(bob.id);
 
@@ -213,7 +213,7 @@ async fn a_muted_person_causes_no_notifications() {
         "system.announcement",
         Localized::same("お知らせ"),
         Localized::same("…"),
-        "/news",
+        tokuly_core::pages::NOTIFICATIONS,
     );
     assert!(matches!(ctx.deliver(&system).await, RequestOutcome::Handled { notification_id: Some(_), .. }));
     // Muting is one-directional.

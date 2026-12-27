@@ -71,7 +71,7 @@ describe("where a result leads", () => {
     expect(hitPath(hit(K.HASHTAG, { path: "/notes/tags/cafe", title: "＃cafe" }))).toBe(
       "/tag/cafe",
     );
-    expect(hitPath(hit(K.NEWS, { id: "a1", path: "/news/articles/a1" }))).toBe("/news/a1");
+    expect(hitPath(hit(K.NEWS, { id: "a1", path: "/news/a1" }))).toBe("/news/a1");
   });
 
   it("uses the web app's addresses for emoji", () => {

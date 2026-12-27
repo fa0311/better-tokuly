@@ -115,12 +115,12 @@ impl MissionRow {
         // A mission that left the pool keeps working; only its text is generic.
         let def = pool::find(&self.mission_key);
         let (title, description, emoji, path, difficulty) = match def {
-            Some(def) => (def.title.proto(), def.description.proto(), def.emoji, def.path, def.difficulty),
+            Some(def) => (def.title.proto(), def.description.proto(), def.emoji, def.path.clone(), def.difficulty),
             None => (
                 localized_text("ミッション", "Mission"),
                 localized_text("", ""),
                 "🎯",
-                "",
+                None,
                 MissionDifficulty::MISSION_DIFFICULTY_UNSPECIFIED,
             ),
         };
@@ -141,7 +141,7 @@ impl MissionRow {
             completed_at: opt_ts(self.completed_at),
             claimed_at: opt_ts(self.claimed_at),
             rerolled: self.rerolled,
-            path: path.to_owned(),
+            path: path.map(String::from).unwrap_or_default(),
             ..Default::default()
         }
     }

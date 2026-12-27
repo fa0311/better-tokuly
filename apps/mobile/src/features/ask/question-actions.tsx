@@ -1,6 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
-import { askKeys, dropFromInbox, refreshAnswers, refreshInbox } from "@tokuly/core/ask";
+import {
+  askKeys,
+  dropFromInbox,
+  receivedSubject,
+  refreshAnswers,
+  refreshInbox,
+} from "@tokuly/core/ask";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -170,7 +176,10 @@ export function useQuestionActions(
         actions={actions}
         onClose={() => setMenu(false)}
       />
-      <ReportSheet questionId={reporting ? id : null} onClose={() => setReporting(false)} />
+      <ReportSheet
+        subject={reporting ? receivedSubject(id) : null}
+        onClose={() => setReporting(false)}
+      />
     </>
   );
 

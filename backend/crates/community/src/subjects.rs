@@ -138,7 +138,7 @@ impl Community {
     /// A removed subject (or one of a closed community) for someone who
     /// could read it while it was there: still reportable, nothing else.
     async fn removed_subject(&self, kind: SubjectType, caller: &Caller, id: &str) -> AppResult<Option<SubjectInfo>> {
-        let removed = |id: Uuid, owner_id: Uuid, title: &str, path: String| SubjectInfo {
+        let removed = |id: Uuid, owner_id: Uuid, title: &str, path: tokuly_core::pages::PagePath| SubjectInfo {
             id,
             owner_id,
             title: title.to_owned(),

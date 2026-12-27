@@ -65,7 +65,7 @@ async fn start_with_shorts() -> (Ctx, Arc<Shorts>) {
 fn short(user: &TestUser, id: Uuid) -> ActivityEntry {
     entry(user, "short.published", ActivityAudience::Friends)
         .subject(SubjectType::SUBJECT_TYPE_SHORT, id)
-        .path(format!("/shorts/{id}"))
+        .path(tokuly_core::pages::SHORT.path(id))
         .image("https://media.example/cover.webp")
         .at(35.0, 139.0)
 }

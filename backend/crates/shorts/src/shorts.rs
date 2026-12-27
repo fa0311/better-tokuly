@@ -243,13 +243,13 @@ impl ShortRow {
     }
 
     /// Path of the short in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::SHORT.path(&self.short_id)
     }
 
     /// Path of the short in the owner's studio.
-    pub fn studio_path(&self) -> String {
-        format!("/shorts/studio/{}", self.short_id)
+    pub fn studio_path(&self) -> tokuly_core::pages::PagePath {
+        tokuly_core::pages::shorts_studio(&self.short_id)
     }
 
     pub fn cover(&self) -> Option<Image> {
@@ -1519,7 +1519,7 @@ fn source_deleted_notice(short: &ShortRow) -> outbound::NotificationRequest {
         "shorts.source_deleted",
         outbound::Localized::new("ショートが削除されたよ", "Your short was deleted"),
         body,
-        "/notifications",
+        tokuly_core::pages::NOTIFICATIONS,
     )
 }
 

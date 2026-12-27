@@ -342,7 +342,7 @@ async fn my_reactions_list_what_i_reacted_to() {
     // "Liked videos".
     let liked_videos = list(SubjectType::SUBJECT_TYPE_VIDEO, ReactionKind::REACTION_KIND_LIKE).await;
     assert_eq!(titles(&liked_videos), ["動画B"]);
-    assert_eq!(liked_videos.subjects[0].subject.path, liked_video.path);
+    assert_eq!(liked_videos.subjects[0].subject.path, liked_video.path.as_str());
     assert_eq!(
         titles(&list(SubjectType::SUBJECT_TYPE_NOTE, ReactionKind::REACTION_KIND_UNSPECIFIED).await),
         ["ノート"]

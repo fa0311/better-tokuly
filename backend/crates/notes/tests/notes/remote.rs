@@ -7,7 +7,7 @@ use common::*;
 use serde_json::{Value, json};
 use tokuly_core::{events::Event, prelude::*};
 use tokuly_notes::{
-    remote::{self, RemoteAuthor, RemoteImage, RemoteInline, RemoteMedia, RemoteMediaKind, RemotePost},
+    remote::{self, RemoteAuthor, RemoteImage, RemoteInline, RemoteMedia, RemoteMediaKind, RemotePost, Said},
     remote_polls,
 };
 use tokuly_proto::common::{SubjectType, Visibility};
@@ -32,7 +32,7 @@ fn author(name: &str) -> RemoteAuthor {
 pub fn post(name: &str, text: &str) -> RemotePost {
     let id = Uuid::now_v7();
     RemotePost {
-        author: author(name),
+        author_uri: author(name).actor_uri,
         uri: format!("https://m.example/users/{name}/statuses/{id}"),
         url: format!("https://m.example/@{name}/{id}"),
         paragraphs: vec![vec![
@@ -48,6 +48,7 @@ pub fn post(name: &str, text: &str) -> RemotePost {
         poll: remote_polls::Polled::Nothing,
         published_at: chrono::Utc::now(),
         edited_at: None,
+        said: Said::default(),
     }
 }
 
@@ -134,7 +135,7 @@ async fn posts_reach_their_readers_following_timeline_among_the_local_notes() {
     edited.paragraphs = vec![vec![RemoteInline::Text("remote 1 直した".into())]];
     edited.edited_at = Some(chrono::Utc::now());
     let mut forged = edited.clone();
-    forged.author = author("mallory");
+    forged.author_uri = author("mallory").actor_uri;
     forged.text = "乗っ取り".into();
     reads(&ctx, &me, "mallory").await;
     assert!(!store(&ctx, &forged, true).await);
@@ -144,17 +145,17 @@ async fn posts_reach_their_readers_following_timeline_among_the_local_notes() {
     // Deleted by its author: gone; by someone else: nothing happens.
     let mut tx = ctx.app.core.db.begin().await.unwrap();
     assert!(!remote::delete(&mut tx, &author("mallory").actor_uri, &first.uri).await.unwrap());
-    assert!(remote::delete(&mut tx, &first.author.actor_uri, &first.uri).await.unwrap());
+    assert!(remote::delete(&mut tx, &first.author_uri, &first.uri).await.unwrap());
     tx.commit().await.unwrap();
     assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await), ["remote 2 リンク", "local 2", "local 1"]);
 
     // Read no more: its posts leave, and the author goes once nobody reads it.
     let mut tx = ctx.app.core.db.begin().await.unwrap();
-    remote::remove_reader(&mut tx, me.id, Some(&first.author.actor_uri)).await.unwrap();
+    remote::remove_reader(&mut tx, me.id, Some(&first.author_uri)).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await), ["local 2", "local 1"]);
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM note_remote_authors WHERE actor_uri = $1")
-        .bind(&first.author.actor_uri)
+        .bind(&first.author_uri)
         .fetch_one(&ctx.app.core.db)
         .await
         .unwrap();
@@ -192,6 +193,8 @@ async fn muted_words_reports_and_takedowns_apply() {
     assert!(info.owner_id.is_nil());
     assert!(!info.interactions_enabled);
     assert_eq!(info.title, "ふつう リンク");
+    // A page of this server, not the address of the post on its own.
+    assert!(info.path.as_str().starts_with("/fediverse/@"), "{}", info.path);
     assert!(subjects.resolve(note, &id, Some(other.id)).await.is_err());
     assert_eq!(ctx.app.card_titles(note, &[&id], Some(me.id)).await[&id], "ふつう リンク");
     assert!(ctx.app.card_titles(note, &[&id], Some(other.id)).await.is_empty());
@@ -249,7 +252,7 @@ async fn one_id_per_author_and_old_posts_go() {
         "UPDATE note_remote_notes SET created_at = now() - interval '91 days'
          WHERE author_id IN (SELECT id FROM note_remote_authors WHERE actor_uri = ANY($1))",
     )
-    .bind(vec![real.author.actor_uri.clone(), squat.author.actor_uri.clone()])
+    .bind(vec![real.author_uri.clone(), squat.author_uri.clone()])
     .execute(&ctx.app.core.db)
     .await
     .unwrap();
@@ -259,7 +262,7 @@ async fn one_id_per_author_and_old_posts_go() {
     let left: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id WHERE a.actor_uri = ANY($1)",
     )
-    .bind(vec![real.author.actor_uri.clone(), squat.author.actor_uri.clone()])
+    .bind(vec![real.author_uri.clone(), squat.author_uri.clone()])
     .fetch_one(&ctx.app.core.db)
     .await
     .unwrap();
@@ -415,7 +418,7 @@ async fn a_post_takes_its_pictures_and_videos_along() {
 
     // Deleted by its author.
     let mut tx = ctx.app.core.db.begin().await.unwrap();
-    assert!(remote::delete(&mut tx, &first.author.actor_uri, &first.uri).await.unwrap());
+    assert!(remote::delete(&mut tx, &first.author_uri, &first.uri).await.unwrap());
     tx.commit().await.unwrap();
     assert!(files_of(&ctx, &first).await.is_empty());
 
@@ -446,12 +449,12 @@ async fn a_post_takes_its_pictures_and_videos_along() {
     let (gone, unread) = (with_files(&carol), with_files(&dave));
     assert!(store(&ctx, &gone, false).await && store(&ctx, &unread, false).await);
     let mut tx = ctx.app.core.db.begin().await.unwrap();
-    remote::forget_author(&mut tx, &gone.author.actor_uri).await.unwrap();
+    remote::forget_author(&mut tx, &gone.author_uri).await.unwrap();
     tx.commit().await.unwrap();
     assert!(files_of(&ctx, &gone).await.is_empty());
     assert_eq!(files_of(&ctx, &unread).await, held(&unread));
     let mut tx = ctx.app.core.db.begin().await.unwrap();
-    remote::remove_reader(&mut tx, me.id, Some(&unread.author.actor_uri)).await.unwrap();
+    remote::remove_reader(&mut tx, me.id, Some(&unread.author_uri)).await.unwrap();
     tx.commit().await.unwrap();
     assert!(files_of(&ctx, &unread).await.is_empty());
 }
@@ -467,11 +470,6 @@ async fn posts_of_an_author_their_server_suspended_are_shown_to_nobody_until_tha
         let mut tx = ctx.app.core.db.begin().await.unwrap();
         remote::author_changed(&mut tx, &RemoteAuthor { suspended, ..author(&name) }).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await).len(), shown);
-        // A post handled at the same time knows the older state, and does not bring it back.
-        let late =
-            RemotePost { author: RemoteAuthor { suspended: !suspended, ..author(&name) }, ..post(&name, "ある日") };
-        store(&ctx, &late, true).await;
         assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await).len(), shown);
     }
 }
