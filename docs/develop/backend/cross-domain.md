@@ -280,7 +280,7 @@ fit their order; "new" is an entity the transaction creates.
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
 | `moments.vlog.deleted`, `moments.vlog.expired`, `moments.vlog.posted` | `vlog` | the vlog |
 | `moments.vlogs.hidden` | `user` | nothing: a hint to read again |
-| `notes.note.created`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
+| `notes.note.created`, `notes.note.asked`, `notes.note.answer_removed`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |
 | `notify.requested` | `user` | nothing in general: the key is the recipient |
@@ -323,7 +323,8 @@ stands here with its reason:
 <!-- unread-events:end -->
 
 Product analytics and location samples travel on streams of their own (`ANALYTICS`, `LOCATIONS`)
-and have no keys and no order.
+and have no keys and no order. An analytics event is deleted two years after it happened (the `TTL` of `events` in
+[`0001_events.sql`](../../../backend/clickhouse/0001_events.sql)).
 
 ### Guards
 
@@ -496,7 +497,9 @@ core.rt.to_user(user_id, &event).await?;              // the same, but a failure
 ```
 
 The `notify_*` methods log a failed publish instead of returning it: a push is an optimization on top of
-committed state. A domain's first event message is added in three places that tests keep in step: the list
+committed state. Where nobody comes back to a change whose telling failed (what a sweep ends is found once), the
+transaction owes the telling as a [job](jobs.md) that goes by what is on file; `backend/crates/geo/src/owed.rs` is an
+example. A domain's first event message is added in three places that tests keep in step: the list
 at `Event` in `realtime.proto`, `backend/crates/proto/src/events.rs` and `packages/realtime/src/`
 (`events.ts`, `schemas.ts`, `schemas.native.ts`).
 

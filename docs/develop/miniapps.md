@@ -112,6 +112,7 @@ and [redeems the code](#authorising) itself.
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
 | `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
 | `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. |
+| `OWN_TOKEN_REQUIRED` | No application's token may do this, only a session or a token the person made themselves. |
 | `SESSION_REQUIRED` | No token may do this, only the person in Tokuly ([what stays closed](#scopes-and-consent)). |
 | `TOKEN_INVALID` | The token ran out, or [the consent it came from ended](#scopes-and-consent) or lost a scope it carries. A typed client authorises again by itself; after `session.fetch`, call `authorize`. |
 | `RATE_LIMITED` | Too many calls in a short time. Wait, then try again. |
@@ -149,7 +150,8 @@ await fetch(`https://shop.example/orders/${order.id}/paid`, { method: "POST", bo
   answer.
 
 Hand over once per payment `id`: both can tell you of the same one. What reaches your earnings is the amount minus the
-platform's fee. The payments of an application are listed on its page under `/developers/apps`, where you also give one
+platform's fee, which is rounded up; at least one coin has to be left of it (`AMOUNT_INVALID`), so the smallest amount is 2
+coins at a fee of 30 %. The payments of an application are listed on its page under `/developers/apps`, where you also give one
 back, whole; `app_payment.refunded` tells your server. A payment names the payer by their ID for your mini app. How the
 server keeps all this: [payments](../domains/dev.md#payments).
 

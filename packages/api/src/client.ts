@@ -9,7 +9,7 @@ import {
 } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { isAccountTooYoung, isStaleToken } from "./errors.js";
-import { type RefreshTokenStore, Session } from "./session.js";
+import { type OwedSignOut, type RefreshTokenStore, Session } from "./session.js";
 import { API_VERSION, API_VERSION_HEADER } from "./version.js";
 import { VersionGate } from "./version-gate.js";
 
@@ -22,6 +22,8 @@ export interface ApiOptions {
    */
   client: "web" | "ios" | "android" | "desktop";
   refreshTokenStore?: RefreshTokenStore;
+  /** For `web`: where a sign-out the server did not answer is noted, to be tried again. */
+  owedSignOut?: OwedSignOut;
   /** Custom fetch (React Native streaming fetch, tests). Defaults to the global one. */
   fetch?: typeof globalThis.fetch;
   /** Preferred language sent as `Accept-Language`. */
@@ -98,7 +100,7 @@ export function createApi(options: ApiOptions): Api {
     fetch: withCredentials,
     interceptors: [common],
   });
-  const session = new Session(bare, options.refreshTokenStore);
+  const session = new Session(bare, options.refreshTokenStore, options.owedSignOut);
 
   const authenticate: Interceptor = (next) => async (request) => {
     const token = await session.accessToken();

@@ -37,6 +37,8 @@ export interface TileProps {
   single: boolean;
   label: string;
   onPress?(): void;
+  /** The message's menu: what is drawn here takes the press, so the bubble under it gets none. */
+  onLongPress?(): void;
 }
 
 /** A picture or a video in the room it has, whether its picture is there or not. */
@@ -47,6 +49,7 @@ export function VisualTile({
   single,
   label,
   onPress,
+  onLongPress,
   busy,
   problem,
   memoryOnly,
@@ -84,6 +87,8 @@ export function VisualTile({
       accessibilityState={{ busy }}
       disabled={failed || processing || !onPress}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={300}
       style={{ width, height, borderRadius: 14, overflow: "hidden" }}
       className="items-center justify-center bg-black"
     >
@@ -177,10 +182,13 @@ function VoiceSound({
 export function VoicePlayer({
   attachment,
   mine,
+  onLongPress,
   opened,
 }: {
   attachment: media.Attachment;
   mine: boolean;
+  /** The message's menu: what is drawn here takes the press, so the bubble under it gets none. */
+  onLongPress?(): void;
   /** Of one that is opened on this phone first, at the tap that plays it. */
   opened?: OpenedHere;
 }) {
@@ -210,6 +218,8 @@ export function VoicePlayer({
           opened?.open();
           setToggled((count) => count + 1);
         }}
+        onLongPress={onLongPress}
+        delayLongPress={300}
         className={`size-10 items-center justify-center rounded-full ${mine ? "bg-on-brand" : "bg-brand"}`}
       >
         {problem ? (
@@ -263,10 +273,13 @@ export function VoicePlayer({
 export function FileRow({
   attachment,
   mine,
+  onLongPress,
   opened,
 }: {
   attachment: media.Attachment;
   mine: boolean;
+  /** The message's menu: what is drawn here takes the press, so the bubble under it gets none. */
+  onLongPress?(): void;
   /** Of one that is opened on this phone first, at the tap that asks for it. */
   opened?: OpenedHere;
 }) {
@@ -284,6 +297,8 @@ export function FileRow({
       accessibilityState={{ busy: opened?.busy }}
       disabled={opened ? opened.busy || !press : !attachment.url}
       onPress={() => (opened ? press?.() : void Linking.openURL(absolute(attachment.url)))}
+      onLongPress={onLongPress}
+      delayLongPress={300}
       className="w-60 max-w-full flex-row items-center gap-3"
     >
       <View

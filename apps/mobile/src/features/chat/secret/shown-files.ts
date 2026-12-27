@@ -6,7 +6,8 @@ import { Directory, File, Paths } from "expo-file-system";
  * share sheet read files, so a file that is shown is decrypted into a folder of the app's cache for
  * as long as it is (`ShownFiles`), and what a run of the app that was ended left there goes when the
  * next one begins (`sweepShownFiles`). What is downloaded or uploaded is there too, but encrypted, and
- * so is a video between being cleaned and being encrypted (`./desk`).
+ * so is a video between being cleaned and being encrypted (`./desk`), and a file on its way into a
+ * report (`./evidence`).
  */
 const FOLDER = new Directory(Paths.cache, "secret-files");
 

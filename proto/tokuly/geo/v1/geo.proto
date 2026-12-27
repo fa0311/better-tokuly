@@ -85,7 +85,8 @@ service LocationService {
   // Errors: SHARE_NOT_FOUND.
   rpc RevokeLiveShare(RevokeLiveShareRequest) returns (RevokeLiveShareResponse);
   // Public (unauthenticated).
-  // Errors: SHARE_NOT_FOUND (unknown, expired or revoked token), RATE_LIMITED.
+  // Errors: SHARE_NOT_FOUND (unknown, expired or revoked token, or the owner's
+  // account is suspended or deleted), RATE_LIMITED.
   rpc GetLiveShare(GetLiveShareRequest) returns (GetLiveShareResponse);
   // Public (unauthenticated) stream of positions for a live share. The same
   // events are published on the realtime topic `share:<token>`.
@@ -424,7 +425,7 @@ message WatchLiveShareRequest {
 
 message WatchLiveShareResponse {
   FriendLocation location = 1;
-  // True when the share expired or was revoked; the stream ends afterwards.
+  // True when the share is over, whatever ended it; the stream ends afterwards.
   bool ended = 2;
 }
 

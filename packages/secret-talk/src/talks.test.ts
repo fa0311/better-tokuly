@@ -3,6 +3,7 @@ import { accountPerson } from "@tokuly/core/chat";
 import { describe, expect, it, vi } from "vitest";
 import { peopleOf, SecretClient } from "./client";
 import { SecretEngine } from "./engine";
+import { seal } from "./files";
 import { noSecrets, type SecretState } from "./state";
 import { type DeviceStore, MemoryStore } from "./store";
 import { SecretTalks, type TalksOptions } from "./talks";
@@ -67,6 +68,26 @@ describe("an account's secret talks", () => {
     await talks.sync(TALK, [ME]);
     expect(Object.keys(state().plain[TALK] ?? {})).toEqual(["two"]);
     expect(state().status[TALK]).toBe("pending");
+  });
+
+  it("reads a file for a report, and has none when it breaks off at its last byte", async () => {
+    const { talks, kept } = setUp();
+    // More than one record: the first opens well either way.
+    const content = new Blob([new Uint8Array(1_500_000).fill(7)]);
+    const { bytes, part } = await seal(content, { contentType: "video/mp4" }, desk);
+    const sealed = new Uint8Array(await new Response(bytes.stream() as BodyInit).arrayBuffer());
+    const damaged = sealed.slice();
+    damaged[damaged.length - 1]! ^= 1;
+    for (const [id, stored] of Object.entries({ whole: sealed, damaged })) {
+      const items = [{ kind: "video", file: { ...part, url: id } }];
+      kept.set(`plain/${TALK}/${id}`, { ...said("", 1), payload: { t: "media", items } });
+      kept.set(`file/${TALK}/${id}/${id}`, new Blob([stored]));
+    }
+    const read = (id: string) =>
+      talks.readFile({ conversationId: TALK, messageId: id, assetId: id });
+    expect((await read("whole"))?.content.size).toBe(content.size);
+    expect(await read("damaged")).toBeUndefined();
+    expect(await read("another")).toBeUndefined();
   });
 
   it("says a sync failed, and takes a new store when the first did not open", async () => {
@@ -225,6 +246,7 @@ describe("the way to them", () => {
         opened.push({ userId, talks });
         return talks;
       },
+      names: async () => ({}),
       change: (update) => {
         state = { ...state, ...update(state) };
       },
@@ -246,7 +268,7 @@ describe("the way to them", () => {
 
   it("does not load for a message of a talk nobody opened, but does to drop an unsent one", async () => {
     const open = vi.fn(async () => setUp().talks);
-    const client = new SecretClient({ open, change: () => {} });
+    const client = new SecretClient({ open, names: async () => ({}), change: () => {} });
     client.messageChanged(create(chat.MessageSchema, { id: "m", conversationId: TALK }), ME);
     client.resynchronize();
     expect(open).not.toHaveBeenCalled();
@@ -255,5 +277,42 @@ describe("the way to them", () => {
       ME,
     );
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the names once, without the cryptography, and has the store to itself meanwhile", async () => {
+    let state: SecretState = noSecrets();
+    const order: string[] = [];
+    let read: (names: Record<string, string>) => void = () => {};
+    const names = vi.fn(
+      () =>
+        new Promise<Record<string, string>>((resolve) => {
+          read = (kept) => {
+            order.push("read");
+            resolve(kept);
+          };
+        }),
+    );
+    const client = new SecretClient({
+      open: async () => {
+        order.push("open");
+        return setUp().talks;
+      },
+      names,
+      change: (update) => {
+        state = { ...state, ...update(state) };
+      },
+    });
+    client.readNames(ME);
+    client.readNames(ME);
+    client.sync(TALK, [ME], ME);
+    // Said by a group meanwhile, so newer than what was kept.
+    state = { ...state, names: { b: "new" } };
+    read({ a: "trip", b: "old" });
+    await vi.waitFor(() => expect(order).toEqual(["read", "open"]));
+    expect(names).toHaveBeenCalledTimes(1);
+    expect(state).toMatchObject({ names: { a: "trip", b: "new" }, namesRead: true });
+    await client.close();
+    client.readNames(ME);
+    expect(names).toHaveBeenCalledTimes(2);
   });
 });

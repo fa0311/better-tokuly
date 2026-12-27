@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0425_media_text_walks.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0426_media_refused_unnamed.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -27,6 +27,11 @@ pictures and videos as media assets.
 - **Files of secret talks** (`ASSET_PURPOSE_CHAT_SECRET`) arrive encrypted
   ([chat](chat.md#secret-talk)): kept as they are, never looked at, processed or
   made public, and served as `application/octet-stream` by a presigned address.
+- **Evidence** (`ASSET_PURPOSE_REPORT_EVIDENCE`): the files of a reported message that the server cannot read, decrypted
+  by the reporter's device. A file of any type, kept as it is, up to `max_secret_file_mb`. It has no address for anybody, its
+  uploader included. The report takes it with `assets::hand_in`: from then on it is
+  [withdrawn](#withdrawn-assets), only the case opens it, and it goes with the case's evidence. The moderation logs do not
+  name its owner (`authorship_of`): that would say who reported. One that no report took goes like every unused upload.
 - **The cut-out** (「背景を消す」, `CutOutSubject`) finds the subject of a
   picture of at most 1024 pixels on a side with a segmentation model
   (BiRefNet on ONNX Runtime: the GPU through CUDA, or a lighter model on the
@@ -198,7 +203,7 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   content (anyone may find, follow or join: public and unlisted posts, followers' posts, profile pictures,
   communities, comments), `CHOSEN` for people the uploader picked (chats, friends, circles) or nobody (drafts,
   evidence). `unnamed_if(true)` where the uploader's name is not shown; an upload that was
-  ever held so stays marked (`media_assets.shown_unnamed`), and a case screening opens about it hides the owner also
+  ever held so, or refused on its way there, stays marked (`media_assets.shown_unnamed`), and a case screening opens about it hides the owner also
   when that holder is gone.
 - **One gate for everything that opens an upload** (`crates/media/src/gate.rs`). `attach` and `set_shown` take a
   `Shown`, and one for an open audience comes from `admit` (new uploads) or `admit_held_by` (what a holder has, for a
@@ -386,13 +391,15 @@ sent anywhere.
   nobody reads a private conversation because a model was unsure. A report of the private content shows moderators the
   picture without a score. Opening it later passes the gate like new content; refused, it stays with the people who
   saw it before.
+- **What came with a report** ([evidence](#behaviour)) is looked at like the rest, a video through frames taken from the
+  file itself. A match is told to the case that has it and withholds nothing, since nobody else sees it; a score does nothing.
 - **Not screened in time** (the `models` container is missing, the model does not load): what waits keeps waiting,
   is queued again every five minutes and never published unscreened; `ScreeningStalled` tells the operator. What was
   shown at once stays shown. The owner reads that it is being checked, and the console says since when.
 - **Not readable.** One asset is read at a time, decoded in at most 256 MiB. One whose stored pictures cannot be read,
   or that ended the process three times, is given up on: what waits fails like any other broken file
   (`PROCESSING_FAILED`), what was shown at once stays, unscreened. A picture sent as a file that does not decode within
-  that size is not looked at.
+  that size, or is itself over 128 MiB, is not looked at.
 - **Held.** The one mechanism: the objects move from the public bucket to `held/` in the private one,
   so every URL any domain stored stops answering at once, for everybody. Domains do nothing for it and have no flag
   of their own. The owner gets presigned URLs, and so does a moderator who opens it from its case
@@ -405,7 +412,8 @@ sent anywhere.
   content are not these. Reversed, they show the upload as they did: to the same people, until the same end, at
   addresses with an end if that was all they gave out. One that waited for a moderator goes on waiting. An upload that was
   itself taken down stays away when a note that shows it comes back, and is deleted once that is final, whatever becomes
-  of the note. Content that ended meanwhile (an unsent message) does not show it again. Until it is decided a
+  of the note. Content that ended meanwhile (an unsent message) does not show it again. Where the rows of something go from
+  one takedown to [another](admin.md#behaviour), its marks go along (`hand_over`). Until it is decided a
   held picture appears as one that does not load. One withheld before it was let out (a match, a
   short or a video) stays `PROCESSING`; one the gate withheld stays `READY`.
 - **What the owner is told** of a withheld upload: that it is being checked, then that it is shown again or was
@@ -435,7 +443,7 @@ sent anywhere.
   one matched. It is deleted with the files. An upload that matched a known hash keeps its files, withheld, for as
   long as its case keeps its evidence, even after it was removed.
 - **Not covered**: everything in a secret talk, which reaches the server encrypted
-  ([chat](chat.md#secret-talk)); files sent as files other than pictures (videos, archives, dotLottie stamps), live streams while
+  ([chat](chat.md#secret-talk)), until a report brings it; files sent as files other than pictures (videos, archives, dotLottie stamps), live streams while
   they are live (their archive is), pictures of link previews, sound (recordings of other servers included) and text. A video is looked at
   through its poster and storyboard (at most 120 frames of 160 pixels), so something small or shorter than the
   distance between two frames is missed. A mirrored or rotated copy has another hash. While a waiting upload is not

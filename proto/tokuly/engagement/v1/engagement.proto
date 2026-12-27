@@ -1205,12 +1205,16 @@ enum ReportStatus {
   REPORT_STATUS_NO_ACTION = 3;
   // Replaced by a newer report of the same user about the same subject.
   REPORT_STATUS_SUPERSEDED = 4;
+  // The reported account was deleted before the moderation team decided: there
+  // is nothing left to decide, and nobody did.
+  REPORT_STATUS_ACCOUNT_DELETED = 5;
 }
 
 // A report the caller filed.
 message Report {
   string id = 1;
-  // What was reported (`id` is the subject's UUID).
+  // What was reported (`id` is the subject's UUID; empty for an account that
+  // was deleted since, as are `subject_title` and `subject_path` then).
   tokuly.common.v1.SubjectRef subject = 2;
   // Title and path of the subject when it was reported, as the reporter
   // could see it then; it may be gone by now. Content withdrawn or hidden
@@ -1242,7 +1246,11 @@ service ReportService {
   //
   // Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, REPORT_CATEGORY_INVALID,
   // REPORT_TEXT_TOO_LONG (more than 1000 characters), CANNOT_REPORT_OWN
-  // (failed precondition), ALREADY_REPORTED (already exists), RATE_LIMITED.
+  // (failed precondition), ALREADY_REPORTED (already exists), RATE_LIMITED;
+  // for `evidence_asset_ids` TOO_MANY_ATTACHMENTS (more than 10),
+  // EVIDENCE_NOT_TAKEN (failed precondition: the server can read the subject
+  // itself) and those of using an upload
+  // (ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE, ASSET_NOT_READY, ASSET_FAILED).
   rpc CreateReport(CreateReportRequest) returns (CreateReportResponse);
 
   // The caller's reports, newest first, with their status.
@@ -1260,6 +1268,25 @@ message CreateReportRequest {
   // moderators (`Flag`, sent by this server, never naming the reporter, with
   // `text`). Ignored for anything of this server.
   bool forward_to_remote = 4;
+  // For a message of a secret talk: its files as the reporter's device
+  // decrypted them, uploaded with ASSET_PURPOSE_REPORT_EVIDENCE. Only the
+  // moderation team sees them, for as long as it keeps what the report is
+  // about; it is told that nobody could check them against what was sent. The
+  // reporter is asked first: with this the file leaves the encrypted talk.
+  repeated string evidence_asset_ids = 5 [
+    (buf.validate.field).repeated = {
+      max_items: 10
+      unique: true
+      items: {
+        string: {uuid: true}
+      }
+    },
+    (tokuly.common.v1.reason) = "TOO_MANY_ATTACHMENTS",
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "string.uuid"
+      reason: "INVALID_ID"
+    }
+  ];
 }
 
 message CreateReportResponse {

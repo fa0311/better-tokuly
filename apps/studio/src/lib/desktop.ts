@@ -1,10 +1,17 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { RefreshTokenStore } from "@tokuly/api";
+import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { SERVER_URL } from "./config";
+import { endSession } from "./end-session";
 import i18n from "./i18n";
-import { keychainWithMemory, type Mark } from "./token-store";
+import {
+  type KeychainPatience,
+  keychainWithMemory,
+  type Mark,
+  type PatientStore,
+} from "./token-store";
 
 /**
  * What the studio needs from the machine it runs on. Inside Tauri: the OS
@@ -46,10 +53,10 @@ export function storedMark(name: string): Mark {
 /**
  * The session's refresh token: in the OS keychain under the server's origin,
  * and for this run in memory too (`keychainWithMemory`), so that a machine
- * without a keychain still signs in, only not for the next start. A sign-out
- * the keychain missed is noted, and finished on the next start.
+ * without a keychain still signs in, only not for the next start. What the
+ * keychain holds of a session that was left is noted, ended and deleted.
  */
-export const refreshTokenStore: RefreshTokenStore = inDesktopApp
+export const refreshTokenStore: PatientStore = inDesktopApp
   ? keychainWithMemory(
       {
         get: () => invoke<string | null>("read_refresh_token", { server: SERVER_URL }),
@@ -58,8 +65,25 @@ export const refreshTokenStore: RefreshTokenStore = inDesktopApp
       },
       () => toast.warning(i18n.t("studio:signIn.notRemembered")),
       storedMark("forgetSignIn"),
+      endSession,
     )
-  : keychainWithMemory(nothingKept, () => {}, { read: () => false, write: () => {} });
+  : keychainWithMemory(nothingKept, () => {}, { read: () => false, write: () => {} }, endSession);
+
+/** Whether the keychain keeps the person waiting: the window says then what the system asks them. */
+export function useKeychainPatience(): KeychainPatience {
+  return useSyncExternalStore(
+    (listener) => refreshTokenStore.subscribe(listener),
+    () => refreshTokenStore.patience,
+  );
+}
+
+/** The system the studio runs on, as people call it; empty when it cannot be told. */
+export function systemName(): "Windows" | "macOS" | "Linux" | "" {
+  const agent = navigator.userAgent;
+  if (/Windows/.test(agent)) return "Windows";
+  if (/Mac OS X|Macintosh/.test(agent)) return "macOS";
+  return /Linux/.test(agent) ? "Linux" : "";
+}
 
 /**
  * Opens a web page in the person's own browser, where they are signed in.
@@ -94,14 +118,7 @@ export function deviceId(): string {
 
 /** How the session list names this device: "Tokuly Studio (macOS)". */
 export function deviceName(): string {
-  const agent = navigator.userAgent;
-  const system = /Windows/.test(agent)
-    ? "Windows"
-    : /Mac OS X|Macintosh/.test(agent)
-      ? "macOS"
-      : /Linux/.test(agent)
-        ? "Linux"
-        : "";
+  const system = systemName();
   return system ? `Tokuly Studio (${system})` : "Tokuly Studio";
 }
 

@@ -98,7 +98,7 @@ impl Engagement {
                 self.on_mute_changed(changed.user_id, changed.muted_user_id, changed.muted, event.committed_at()).await
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
-            CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
+            CONTENT_REMOVED => self.on_content_removed(event.data()?, event.committed_at()).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
             SUBJECT_DELETED => self.on_subject_deleted(event.data()?, event.committed_at()).await,
             SUBJECT_EMPTIED => self.on_subject_emptied(event.data()?, event.committed_at()).await,

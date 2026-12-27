@@ -91,7 +91,7 @@ pub fn max_bytes(cfg: &MediaConfig, purpose: AssetPurpose, declared: ContentClas
         ASSET_PURPOSE_SHORT => cfg.max_short_mb,
         ASSET_PURPOSE_CHAT_AUDIO => cfg.max_audio_mb,
         ASSET_PURPOSE_CHAT_FILE => cfg.max_file_mb,
-        ASSET_PURPOSE_CHAT_SECRET => cfg.max_secret_file_mb,
+        ASSET_PURPOSE_CHAT_SECRET | ASSET_PURPOSE_REPORT_EVIDENCE => cfg.max_secret_file_mb,
         ASSET_PURPOSE_LOCATION_IMPORT => cfg.max_location_import_mb,
         ASSET_PURPOSE_SUBTITLE => return Some(MAX_SUBTITLE_BYTES),
         // Live archives are produced by the server (`create_asset_from_file`).
@@ -142,7 +142,7 @@ pub fn resolve(purpose: AssetPurpose, class: ContentClass) -> Option<AssetKind> 
         ) => Some(ASSET_KIND_VIDEO),
         // Browsers record voice messages into WebM/MP4 containers.
         (ASSET_PURPOSE_CHAT_AUDIO, Audio | AvContainer) => Some(ASSET_KIND_AUDIO),
-        (ASSET_PURPOSE_CHAT_FILE, _) => Some(ASSET_KIND_FILE),
+        (ASSET_PURPOSE_CHAT_FILE | ASSET_PURPOSE_REPORT_EVIDENCE, _) => Some(ASSET_KIND_FILE),
         (ASSET_PURPOSE_CHAT_SECRET, Other) => Some(ASSET_KIND_FILE),
         (ASSET_PURPOSE_SUBTITLE, Subtitle) => Some(ASSET_KIND_FILE),
         (ASSET_PURPOSE_LOCATION_IMPORT, Zip | Json | Gpx) => Some(ASSET_KIND_FILE),
@@ -177,6 +177,7 @@ pub fn max_duration_seconds(cfg: &MediaConfig, purpose: AssetPurpose) -> Option<
         | ASSET_PURPOSE_CHAT_IMAGE
         | ASSET_PURPOSE_CHAT_FILE
         | ASSET_PURPOSE_CHAT_SECRET
+        | ASSET_PURPOSE_REPORT_EVIDENCE
         | ASSET_PURPOSE_NOTE_IMAGE
         | ASSET_PURPOSE_STAMP
         | ASSET_PURPOSE_THUMBNAIL
@@ -300,6 +301,14 @@ pub fn publishes_files(purpose: AssetPurpose) -> bool {
 /// picture now and then.
 pub fn is_opaque(purpose: AssetPurpose) -> bool {
     purpose == AssetPurpose::ASSET_PURPOSE_CHAT_SECRET
+}
+
+/// Whether an upload of this purpose is for the moderation team alone, who
+/// reach it through the case it was handed in with
+/// ([`crate::assets::hand_in`]): nobody else is given an address of it, its
+/// uploader included.
+pub fn is_evidence(purpose: AssetPurpose) -> bool {
+    purpose == AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE
 }
 
 /// What a stored upload of `purpose` is, from its first bytes.

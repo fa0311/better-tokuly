@@ -43,6 +43,28 @@ export default {
     reveal: "Show",
     quoteUnavailable: "This note isn't available",
   },
+  // Tokuly Bot's answer, a part of the note that asked it. `why`, `leftOut` and `settings`: to the asker alone.
+  bot: {
+    label: "Tokuly Bot's answer",
+    asked: "Thinking…",
+    failed: "Couldn't answer",
+    removed: "The answer was removed",
+    // Two short lines at most, in the card's fixed height.
+    why: {
+      limited: "You asked a lot. Try again in about an hour",
+      changed: "This note or one above it changed",
+      unavailable: "The AI service didn't answer. Ask again in a bit",
+      refused: "The AI service won't answer that. Try asking differently",
+      notAllowed: "It doesn't answer you with your current settings",
+    },
+    settings: "Open AI settings",
+    leftOut: "Some notes weren't read",
+    leftOutLong:
+      "It answered without some notes above: those of people who didn't allow AI use, and those not everyone who sees this note can see (only you see this)",
+    askAgain: "Ask again",
+    more: "Show more",
+    less: "Show less",
+  },
   actions: {
     reply: "Reply",
     renote: "Renote",

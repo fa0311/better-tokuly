@@ -414,6 +414,9 @@ async fn coins_left_unpaid_by_a_stopped_process_are_paid_by_the_worker() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    ctx.missions(&bob).await;
+    // Several looks at once and the worker beside them pay it once.
+    let looks = futures::future::join_all((0..6).map(|_| ctx.missions(&bob)));
+    let (_, paid) = tokio::join!(looks, ctx.quest.pay_stragglers());
+    paid.unwrap();
     assert_eq!(ctx.coins(&bob).await, 5);
 }

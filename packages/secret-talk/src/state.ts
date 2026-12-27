@@ -1,3 +1,4 @@
+import { chat } from "@tokuly/api";
 import type {
   Compared,
   Plain,
@@ -30,6 +31,32 @@ export interface SecretState {
   devices: Record<string, TalkDevices>;
   /** `<message id>/<upload id>` → the file, while something shows it. */
   files: Record<string, FileState>;
+  /** conversation → what a group is called, as far as this device knows. */
+  names: Record<string, string>;
+  /** The names this device keeps were read: one that is not in `names` is not known here. */
+  namesRead: boolean;
 }
 
-export const noSecrets = (): SecretState => ({ plain: {}, status: {}, devices: {}, files: {} });
+export const noSecrets = (): SecretState => ({
+  plain: {},
+  status: {},
+  devices: {},
+  files: {},
+  names: {},
+  namesRead: false,
+});
+
+/**
+ * A secret group with the name this device knows for it, as an ordinary one has its own; any other
+ * conversation as it is. `unknown` is called for a secret group without one.
+ */
+export function calledIn(
+  names: SecretState["names"],
+  conversation: chat.Conversation,
+  unknown?: () => void,
+): chat.Conversation {
+  if (conversation.kind !== chat.ConversationKind.SECRET_GROUP) return conversation;
+  const name = names[conversation.id];
+  if (name === undefined) unknown?.();
+  return name === undefined ? conversation : { ...conversation, name };
+}

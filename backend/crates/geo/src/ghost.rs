@@ -13,6 +13,7 @@ use crate::{
     Geo,
     ctx::{FrozenPin, GhostRule, OwnerCtx},
     fanout::{Cause, PinNews, Recipients},
+    owed::{self, Owed, RulesEnded},
     sight,
     state::Pin,
 };
@@ -341,33 +342,36 @@ impl Geo {
     }
 
     /// Ends the rules of `owner` for `viewers` (the nil UUID = the default)
-    /// whose time is up.
+    /// whose time is up. No later run finds them, so the same transaction owes
+    /// it to the viewers ([`Self::tell_rules_ended`]).
     async fn end_ghost_rules(&self, owner: Uuid, viewers: &[Uuid]) -> AppResult<u64> {
-        let default_ended = viewers.iter().any(Uuid::is_nil);
-        let due = viewers.to_vec();
-        let (ended, before) = self
-            .with_lock(owner, move |geo, _| async move {
-                let before = geo.shown_until(owner, &due).await?;
-                let stored = geo.store_ended_rules(owner, &due).await;
-                geo.invalidate_ctx(&[owner]).await;
-                stored.map(|ended| (ended, before))
-            })
-            .await?;
+        let viewers = viewers.to_vec();
+        self.with_lock(owner, move |geo, _| async move {
+            let had_pin = geo.shown_until(owner, &viewers).await?;
+            let stored = geo.store_ended_rules(RulesEnded { owner, viewers, had_pin }).await;
+            geo.invalidate_ctx(&[owner]).await;
+            stored
+        })
+        .await
+    }
 
+    /// Shows those whose rule ended what they see now.
+    pub(crate) async fn tell_rules_ended(&self, ended: RulesEnded) -> AppResult<()> {
+        let RulesEnded { owner, viewers, had_pin } = ended;
+        // Whoever stored it may have ended before the cached context was dropped.
+        self.invalidate_ctx(&[owner]).await;
         // Back under a default that never showed them anything: there is no pin
         // to send, and the one they were shown is not to stay.
         let nothing_now: Vec<Uuid> = {
             let (ctx, state) = (self.ctx_of(owner).await?, self.load_state(owner).await?);
             let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-            let shown = self.who_has_pin(owner, &ctx, pin, &before, Utc::now());
-            before.into_iter().filter(|viewer| !shown.contains(viewer)).collect()
+            let shown = self.who_has_pin(owner, &ctx, pin, &had_pin, Utc::now());
+            had_pin.into_iter().filter(|viewer| !shown.contains(viewer)).collect()
         };
         self.push_removed(&nothing_now, owner).await;
-        let concerned = if default_ended { Recipients::Friends } else { Recipients::Only(viewers) };
-        if let Err(e) = self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await {
-            tracing::warn!(%owner, error = %e, "could not bring friends' maps in line after a ghost rule ended");
-        }
-        Ok(ended)
+        let everyone = viewers.iter().any(Uuid::is_nil);
+        let concerned = if everyone { Recipients::Friends } else { Recipients::Only(&viewers) };
+        self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await
     }
 
     /// Who of those whose rule has run out had something of the owner on their
@@ -393,7 +397,9 @@ impl Geo {
     }
 
     /// The rules of [`Self::end_ghost_rules`]. The caller holds the owner's lock.
-    async fn store_ended_rules(&self, owner: Uuid, viewers: &[Uuid]) -> AppResult<u64> {
+    async fn store_ended_rules(&self, ending: RulesEnded) -> AppResult<u64> {
+        let RulesEnded { owner, viewers, .. } = &ending;
+        let owner = *owner;
         let default_ended = viewers.iter().any(Uuid::is_nil);
         let now = Utc::now();
         let ctx = self.ctx_of(owner).await?;
@@ -467,6 +473,9 @@ impl Geo {
                 .bind(Uuid::nil())
                 .execute(&mut *tx)
                 .await?;
+        }
+        if ended > 0 {
+            owed::owe(&mut tx, &Owed::RulesEnded(ending)).await?;
         }
         tx.commit().await?;
         Ok(ended)

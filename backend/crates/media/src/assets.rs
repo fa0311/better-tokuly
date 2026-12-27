@@ -139,11 +139,13 @@ use tokuly_proto::{
 
 pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
 pub use crate::holders::{
-    attach, attach_addressed, attach_until, detach, detach_holder, detach_holders, hand_over, is_attached, keep,
-    keep_shown_by, move_to, release, replace, set_shown, show_again, withdraw,
+    attach, attach_addressed, attach_until, detach, detach_holder, detach_holders, hand_in, hand_over, is_attached,
+    keep, keep_shown_by, move_to, release, replace, set_shown, show_again, withdraw,
 };
 pub use crate::lifecycle::delete;
-pub use crate::screening::{Evidence, Screening, evidence, holders_of, owner_of, view};
+pub use crate::screening::{
+    Evidence, Screening, authorship_of, cases_keeping, evidence, holders_of, known_handed_in, view,
+};
 pub use crate::timed::{address_image_until, address_until};
 use crate::{process::ladder::SEGMENT_SECONDS, store};
 
@@ -285,6 +287,16 @@ impl AssetRow {
         self.has_kind(AssetKind::ASSET_KIND_FILE) && !crate::recipe::publishes_files(self.asset_purpose())
     }
 
+    /// Whether the asset is ciphertext that only the devices of a secret talk can open.
+    pub fn is_sealed(&self) -> bool {
+        crate::recipe::is_opaque(self.asset_purpose())
+    }
+
+    /// Whether the asset came with a report, for the moderation team alone ([`hand_in`]).
+    pub fn is_evidence(&self) -> bool {
+        crate::recipe::is_evidence(self.asset_purpose())
+    }
+
     /// Whether the server produced the asset itself
     /// ([`crate::create_asset_from_file`]) rather than a client uploading it.
     pub fn is_server_made(&self) -> bool {
@@ -336,7 +348,8 @@ impl AssetRow {
             && (!self.chosen_only || self.is_attached())
             && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
             // Only the message says it to the two people of the talk.
-            && !crate::recipe::is_opaque(purpose)
+            && !self.is_sealed()
+            && !self.is_evidence()
             && (self.is_playable() || !crate::screening::waits(purpose))
     }
 
@@ -408,13 +421,14 @@ impl AssetRow {
         }
     }
 
-    /// Gives a ready private file its temporary download URL. One that is withheld gets none.
+    /// Gives a ready private file its temporary download URL. One that is withheld gets none, and
+    /// neither does what is for the moderation team ([`Self::is_evidence`]).
     pub(crate) async fn sign_private_url(&mut self, core: &Core) -> AppResult<()> {
         self.sign_private_url_for(core, PRIVATE_URL_TTL).await
     }
 
     async fn sign_private_url_for(&mut self, core: &Core, valid: Duration) -> AppResult<()> {
-        if self.is_ready() && self.is_private_file() && !self.is_withheld() {
+        if self.is_ready() && self.is_private_file() && !self.is_withheld() && !self.is_evidence() {
             self.url = store::presigner(core)
                 .presign_download(&self.original_key, &self.file_name, &self.content_type, valid)
                 .await?;
