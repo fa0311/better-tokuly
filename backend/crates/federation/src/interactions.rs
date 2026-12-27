@@ -356,7 +356,7 @@ fn notice(
     // Likes and boosts open the note; a reply or mention opens who wrote
     // it, where they can be blocked or their server hidden.
     let path = match (incoming.kind, incoming.note_id) {
-        (Kind::Like | Kind::Announce, Some(note_id)) => format!("/notes/{note_id}"),
+        (Kind::Like | Kind::Announce, Some(note_id)) => tokuly_core::pages::NOTE.path(note_id),
         _ => format!("/fediverse/{address}"),
     };
     let mut data = serde_json::json!({ "actor_url": actor.uri, "address": address, "url": incoming.url });

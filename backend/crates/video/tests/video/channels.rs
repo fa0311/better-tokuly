@@ -63,7 +63,7 @@ async fn creating_a_channel_stores_its_page_and_announces_it() {
     let doc = docs.last().unwrap().as_ref().expect("the channel is searchable");
     assert_eq!(
         (doc["kind"].as_str(), doc["title"].as_str(), doc["path"].as_str()),
-        (Some("channel"), Some("ありすちゃんねる"), Some(format!("/channel/{handle}").as_str()))
+        (Some("channel"), Some("ありすちゃんねる"), Some(format!("/c/{handle}").as_str()))
     );
 
     // A second channel is not the default.

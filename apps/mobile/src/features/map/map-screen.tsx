@@ -1,5 +1,6 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { create, type geo, social, toMillis } from "@tokuly/api";
+import type { TurfSpot } from "@tokuly/core/footprints/turf";
 import { compactDuration } from "@tokuly/core/format";
 import {
   type Area,
@@ -32,7 +33,7 @@ import {
   Users,
   X,
 } from "lucide-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AccessibilityInfo,
@@ -111,6 +112,14 @@ import { PLACES_ZOOM, PlacesLayer } from "./spot/places-layer";
 import { PlaceSpot, PointBubble, PointSpot } from "./spot/sheets";
 import { useMapSubject } from "./subject";
 import { TripChips, TripLayer, TripsPanel } from "./trips";
+import type { TurfView } from "./turf/layer";
+import { TurfLine, TurfPanel } from "./turf/panel";
+import { setTurf, useTurf } from "./turf/store";
+
+/** Once it is switched on: h3-js, which comes with it, sets aside 32 MB. */
+const TurfLayer = lazy(() =>
+  import("./turf/layer").then((module) => ({ default: module.TurfLayer })),
+);
 
 /** Tokyo, until this device or a friend says where to look. */
 const DEFAULT_CENTER: [number, number] = [139.7006, 35.6595];
@@ -151,6 +160,8 @@ type Panel =
   | { kind: "post"; thing: Happening; post: PostRef }
   /** The places around the middle of the friends who were picked, as they stood then. */
   | { kind: "meet"; middle: Middle }
+  /** Who knows a cell of turf. */
+  | { kind: "turf"; spot: TurfSpot }
   /** My own sheet, and what it leads to. */
   | { kind: "me" }
   | { kind: MyPanel }
@@ -272,6 +283,9 @@ export function MapScreen() {
   /** Where the title's part begins, and where in it the SOS line ends. */
   const [titleTop, setTitleTop] = useState(0);
   const [sosLineEnd, setSosLineEnd] = useState(0);
+  /** The ground on screen as the map gave it, once it came to rest. */
+  const [turfView, setTurfView] = useState<TurfView | null>(null);
+  const turfOn = useTurf((state) => state.on);
   const calm = useHappenings((state) => state.calm);
   const setCalm = useHappenings((state) => state.setCalm);
 
@@ -308,6 +322,8 @@ export function MapScreen() {
   /** Who is picked to meet halfway, while somebody is picking. */
   const picked = useMeet((state) => state.picked);
   const meeting = picked !== null;
+  /** Turf is on the map: not on a calm one, nor under a day's replay or friends being picked. */
+  const turf = turfOn && !calm && !replaying && !meeting;
   const allPicked = (userIds: readonly string[]) =>
     picked !== null && userIds.length > 0 && userIds.every((id) => picked.includes(id));
   const meet = (userId?: string) => {
@@ -669,6 +685,7 @@ export function MapScreen() {
     shares: t("shares.title"),
     sharing: mobile("map.sharingTitle"),
     meet: t("meet.places"),
+    turf: t("turf.knows"),
     more: t("controls.more"),
   };
   const listMemberIds = panel?.kind === "list" ? panel.memberIds : undefined;
@@ -680,6 +697,10 @@ export function MapScreen() {
         ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })
         : undefined,
     meet: t("meet.fair"),
+    turf:
+      panel?.kind === "turf" && panel.spot.mine && panel.spot.friends.length > 0
+        ? t("turf.mine")
+        : undefined,
     reel: t("stories.subtitle"),
     gathering:
       gathering &&
@@ -733,7 +754,15 @@ export function MapScreen() {
         }}
         logo={false}
         compass={false}
-        onPress={closePanel}
+        onPress={({ nativeEvent: { lngLat } }) => {
+          // A tap beside another sheet only closes that one.
+          const spot =
+            turf && (!panel || panel.kind === "turf")
+              ? useTurf.getState().find?.({ lng: lngLat[0], lat: lngLat[1] })
+              : undefined;
+          if (spot) setPanel({ kind: "turf", spot });
+          else closePanel();
+        }}
         onDidFinishLoadingMap={() => {
           // Again whenever the style changes; only the first time is something owed.
           mapLoaded.current = true;
@@ -756,6 +785,7 @@ export function MapScreen() {
           if (mapLoaded.current) flying.current = false;
           arrived();
           setZoom(Math.round(view.zoom * 4) / 4);
+          setTurfView({ bounds: view.bounds as TurfView["bounds"], zoom: view.zoom });
           setMapView({
             center: view.center,
             zoom: view.zoom,
@@ -772,6 +802,11 @@ export function MapScreen() {
         }}
       >
         <Camera ref={camera} initialViewState={{ center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }} />
+        {turf && turfView && (
+          <Suspense>
+            <TurfLayer view={turfView} />
+          </Suspense>
+        )}
         {zoom >= PLACES_ZOOM && (
           <PlacesLayer
             opened={panel?.kind === "place" ? panel.place.id : undefined}
@@ -1015,7 +1050,11 @@ export function MapScreen() {
           className="absolute inset-x-0"
           style={{ bottom: overlayBottom }}
         >
-          <TripChips now={now} onPress={() => setPanel({ kind: "trips" })} />
+          {/* On top, over room for the chips: neither the line nor a trip that starts moves what is there. */}
+          {turf && <TurfLine />}
+          <View pointerEvents="box-none" className={turf ? "min-h-[52px] justify-end" : ""}>
+            <TripChips now={now} onPress={() => setPanel({ kind: "trips" })} />
+          </View>
           <FriendCarousel
             friends={friends}
             pins={pins}
@@ -1121,6 +1160,8 @@ export function MapScreen() {
                 <FlagCard key={panel.flag.id} flag={panel.flag} />
               ) : panel.kind === "meet" ? (
                 <MeetPanel middle={panel.middle} onGone={closePanel} />
+              ) : panel.kind === "turf" ? (
+                <TurfPanel spot={panel.spot} />
               ) : panel.kind === "recap" ? (
                 <RecapPanel
                   key={panel.thing.id}
@@ -1236,6 +1277,17 @@ export function MapScreen() {
                   <MoreRow testID="map-meet" onPress={() => meet()}>
                     {t("meet.open")}
                   </MoreRow>
+                  <MoreRow
+                    testID="map-turf"
+                    refused={calm ? t("turf.calm") : undefined}
+                    onPress={() => {
+                      if (calm) return toast(t("turf.calm"));
+                      closePanel();
+                      setTurf(!turfOn);
+                    }}
+                  >
+                    {t(turfOn && !calm ? "turf.hide" : "turf.show")}
+                  </MoreRow>
                   <MoreRow testID="map-trips" onPress={() => setPanel({ kind: "trips" })}>
                     {t("trips.title")}
                   </MoreRow>
@@ -1266,19 +1318,23 @@ function MoreRow({
   children,
   onPress,
   danger = false,
+  refused,
   testID,
 }: {
   children: string;
   onPress(): void;
   danger?: boolean;
+  /** Why it is refused right now: it is dimmed and can still be pressed, to be told. */
+  refused?: string;
   testID: string;
 }) {
   const { colors } = useTheme();
   return (
     <Pressable
       testID={testID}
-      className="min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2"
+      className={`min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2 ${refused ? "opacity-55" : ""}`}
       accessibilityRole="button"
+      accessibilityHint={refused}
       onPress={onPress}
     >
       <Text className={`font-bold ${danger ? "text-danger" : "text-ink"}`}>{children}</Text>

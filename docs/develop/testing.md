@@ -38,8 +38,9 @@ tools/dev/infra.sh restart meili      # each one it names, once nobody uses it
 PostgreSQL runs without waiting for the disk here, as in `compose.dev.yaml` (`fsync=off` and what belongs to it):
 each `CREATE` and `DROP DATABASE` of a test waits for a checkpoint of the whole server, which took minutes while
 several runs wrote. What it costs: when the machine goes down, not only PostgreSQL, the data may be damaged. Then
-delete `$TOKULY_DEV_HOME/data/postgres` and run `infra.sh up`. A server started by an older script gets the settings
-at its next start; `infra.sh up` says so.
+delete `$TOKULY_DEV_HOME/data/postgres` and run `infra.sh up`. The settings are in
+`tokuly.conf` there, which `infra.sh up` writes; a running server reads it again and has them at once. Only the number of
+connections needs a start: `up` starts it again when nobody is connected, and otherwise says who is.
 
 The data stays: each service carries over what an earlier version wrote (Meilisearch is started with
 `--upgrade-db`), and there is no way back to the older one. If Meilisearch's upgrade fails, stop it, delete
@@ -117,7 +118,9 @@ Playwright runs against the web app at `TOKULY_WEB_URL` (default `http://localho
 the API behind `/api`, once on a phone viewport and once on a desktop one, in the time
 zone `Asia/Tokyo` (`TOKULY_E2E_TIMEZONE` moves the device to another day than the account's: nothing
 may depend on it). Tests make their own accounts and never rely on existing data, so any
-stack with open sign-up works. The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
+stack with open sign-up works. A test of what the API makes of its own addresses (the cards of links and shares,
+oEmbed) needs `TOKULY_WEB_URL` to be the API's `TOKULY_PUBLIC_URL`, and skips saying so where it is another
+(`needsOwnOrigin` in `apps/web/e2e/support.ts`). The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
 directory, so runs side by side do not erase each other's traces.
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
@@ -235,9 +238,10 @@ tools/dev/fediverse.sh down --images
   exit code is the number that failed.
 - It is no part of CI. Run it when what is sent or taken changes, and when the versions in the Compose file do.
 - What it takes: Docker with 8 GB of memory (about 5 GB in use), 12 GB of disk, about three minutes for the first `up` and
-  45 seconds for the next, about 45 minutes for a walk with one server. Most of it is waiting: `keys` and `known` twelve
+  45 seconds for the next, about 50 minutes for a walk with one server. Most of it is waiting: `keys` and `known` twelve
   minutes each (a note after a replaced key waits ten, [Federation](../domains/federation.md)), `polls` about fifteen (a
-  poll runs for five at least, its counts go out every three). The binary has to run on Ubuntu 26.04. Where there is no
+  poll runs for five at least, its counts go out every three), `moves` four with Misskey and eleven with Mastodon (which
+  serves an account as it last was for three). The binary has to run on Ubuntu 26.04. Where there is no
   Docker, it runs in a VM ([linux.md](../agents/environments/linux.md#emulator-vm-gpu)).
 - What a server did that the tests did not know becomes a test of ours, with the stand-in answering the same way.
 

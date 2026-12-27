@@ -7,6 +7,7 @@ import {
   befriend,
   createAccount,
   expect,
+  needsOwnOrigin,
   openSettingsRow,
   rpc,
   signInAs,
@@ -372,6 +373,48 @@ test("sharing copies the note's link and is counted", async ({ page, me, request
   await expect.poll(async () => (await engagementOf(request, noteId, me)).shareCount).toBe("1");
 });
 
+test("a menu that is still going when its dialog is used leaves the focus there", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) < 640,
+    "a phone has a sheet, which takes no focus back from the next one",
+  );
+  const { noteId } = await friendWithNote(request, me, "メニューのノート");
+  await page.goto(`/notes/${noteId}`);
+  const more = card(page, "メニューのノート").getByRole("button", {
+    name: "メニュー",
+    includeHidden: true,
+  });
+  await more.click();
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const report = page.getByRole("menuitem", { name: "通報する" });
+  // Once it is open: it goes slowly from here, as on a busy machine, until it is told to be gone.
+  await report.click({ trial: true });
+  await menu.evaluate((element) => {
+    element.style.transitionDuration = "60s";
+  });
+  await report.click();
+  const dialog = page.getByRole("dialog", { name: "通報する" });
+  await dialog.getByRole("radio", { name: /スパム/ }).click();
+  const answer = await holdAnswers(page, "tokuly.engagement.v1.ReportService/CreateReport");
+  await dialog.getByRole("button", { name: "通報する" }).click();
+  await expect.poll(answer.answered).toBe(true);
+
+  // The button is off while the report is sent, so the focus is on nothing.
+  await menu.evaluate((element) => {
+    for (const going of element.getAnimations()) going.finish();
+  });
+  await expect(menu).toHaveCount(0);
+  await expect(more).not.toBeFocused();
+  await answer.release();
+  // With the dialog gone the focus is back where the menu was opened from.
+  await expect(dialog).toBeHidden();
+  await expect(more).toBeFocused();
+});
+
 test("a note is reported, shows under my reports, and reaches the moderation queue", async ({
   page,
   me,
@@ -692,6 +735,7 @@ test("a note is posted to a community from its share menu, as its card", async (
   me,
   request,
 }) => {
+  await needsOwnOrigin(request);
   const text = `e2e コミュニティに投稿するノート ${tag()}`;
   const { noteId } = await friendWithNote(request, me, text);
   const name = `シェア部 ${tag()}`;

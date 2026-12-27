@@ -746,12 +746,16 @@ test("the card of a profile leads to the communities that person shows", async (
     { communityId: shown.id, showOnProfile: true },
     aoi,
   );
+  await page.goto(`/u/${aoi.handle}`);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: shown.name })).toBeVisible();
+  await main.getByTestId("profile-communities-all").click();
+  // Where the card itself says it leads.
   const { profile } = await rpc<{
     profile: { cards: { kind: string; path: string }[] };
   }>(request, "tokuly.identity.v1.ProfileService/GetProfile", { userId: aoi.userId }, me);
   const card = profile.cards.find((each) => each.kind === "community.memberships");
-  await page.goto(card?.path ?? "");
-  const main = page.getByRole("main");
+  await expect(page).toHaveURL(card?.path ?? "");
   await expect(main.getByTestId("person-filter")).toContainText(
     `${aoi.displayName} さんが参加中のコミュニティ`,
   );

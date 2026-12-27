@@ -35,6 +35,7 @@
     "./feed": "./src/feed/index.ts",
     "./footprints": "./src/footprints/index.ts",
     "./footprints/hexes": "./src/footprints/hexes.ts",
+    "./footprints/turf": "./src/footprints/turf.ts",
     "./form": "./src/form/index.ts",
     "./friends": "./src/friends/index.ts",
     "./happenings": "./src/happenings/index.ts",

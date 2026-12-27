@@ -1,5 +1,14 @@
 import { createCommunity } from "./communities";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  needsOwnOrigin,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 const EVENTS = "tokuly.community.v1.CommunityEventService";
 const CENTER = { lat: 35.6595, lng: 139.7005 };
@@ -58,6 +67,7 @@ test("a plan's and an event's card in a chat carry their actions", async ({
   me,
   request,
 }, testInfo) => {
+  const origin = await needsOwnOrigin(request);
   const friend = await createAccount(request, "Haruto");
   await befriend(request, me, friend);
   const { plan } = await rpc<{ plan: { id: string } }>(
@@ -78,7 +88,6 @@ test("a plan's and an event's card in a chat carry their actions", async ({
     { userId: me.userId },
     friend,
   );
-  const origin = new URL(testInfo.project.use.baseURL ?? "").origin;
   for (const path of [`/g/${community.handle}/events/${event.id}`, `/plans/${plan.id}`])
     await rpc(
       request,

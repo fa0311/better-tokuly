@@ -438,11 +438,7 @@ impl AccountService for Identity {
             self.confirm_password(&user, request.current_password).await?;
             let hash = password::hash_new(request.new_password, password::Owner::from(&user)).await?;
             let mut tx = self.core.db.begin().await?;
-            sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
-                .bind(user.id)
-                .bind(hash)
-                .execute(&mut *tx)
-                .await?;
+            password::replace(&mut tx, user.id, &hash).await?;
             self.queue_security_notice(&mut tx, &user, SecurityNotice::PasswordChanged).await?;
             tx.commit().await?;
             // Other devices must sign in again with the new password, and a

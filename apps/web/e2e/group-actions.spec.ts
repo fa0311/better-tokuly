@@ -1,5 +1,5 @@
 import { createCommunity, join } from "./communities";
-import { befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import { befriend, createAccount, expect, needsOwnOrigin, rpc, signInAs, test } from "./support";
 
 // What can be done together from a group's and a community's page (`@tokuly/core/actions`).
 
@@ -8,6 +8,7 @@ test("a plan started from a group asks its friends, names the others and is offe
   me,
   request,
 }, testInfo) => {
+  await needsOwnOrigin(request);
   const friend = await createAccount(request, "Haruto");
   const other = await createAccount(request, "Mei");
   await befriend(request, me, friend);

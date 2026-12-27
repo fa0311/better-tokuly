@@ -393,7 +393,7 @@ impl UserSubjects {
             id: user.id,
             owner_id: user.id,
             title: if user.display_name.is_empty() { format!("@{}", user.handle) } else { user.display_name.clone() },
-            path: format!("/u/{}", user.handle),
+            path: tokuly_core::pages::USER.path(&user.handle),
             image_url: image_from_json(user.avatar.as_ref()).map(|image| image.url).filter(|url| !url.is_empty()),
             // An account is reported, saved or shared — not liked or commented on.
             interactions_enabled: false,

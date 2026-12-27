@@ -61,10 +61,7 @@ describe("where a result leads", () => {
     expect(hitPath(hit(K.USER, { path: "/u/sakura" }))).toBe("/u/sakura");
   });
 
-  it("uses the web app's addresses for channels, notes, hashtags and news", () => {
-    expect(
-      hitPath(hit(K.CHANNEL, { path: "/channel/tokuly_tv", extra: { handle: "tokuly_tv" } })),
-    ).toBe("/c/tokuly_tv");
+  it("uses the web app's addresses for notes, hashtags and news", () => {
     expect(hitPath(hit(K.NOTE, { id: "n1", path: "/notes/n1" }))).toBe("/notes/n1");
     expect(
       hitPath(
@@ -77,32 +74,13 @@ describe("where a result leads", () => {
     expect(hitPath(hit(K.NEWS, { id: "a1", path: "/news/articles/a1" }))).toBe("/news/a1");
   });
 
-  it("uses the web app's addresses for emoji, communities and their threads", () => {
+  it("uses the web app's addresses for emoji", () => {
     expect(
       hitPath(hit(K.EMOJI, { path: "/emoji/party_parrot", extra: { name: "party_parrot" } })),
     ).toBe("/emoji/party_parrot");
     expect(
       hitPath(hit(K.EMOJI, { path: "/emoji/old_name", title: "ねこ", extra: { name: "ねこ" } })),
     ).toBe(`/emoji/${encodeURIComponent("ねこ")}`);
-    // `/c/<handle>` is a video channel: communities live under `/g`.
-    expect(
-      hitPath(hit(K.COMMUNITY, { path: "/c/photo_club", extra: { handle: "photo_club" } })),
-    ).toBe("/g/photo_club");
-    expect(
-      hitPath(
-        hit(K.THREAD, {
-          path: "/c/photo_club/t/junEDItkYwO",
-          extra: { community_handle: "photo_club" },
-        }),
-      ),
-    ).toBe("/g/photo_club/t/junEDItkYwO");
-    // Without what the address is built from, the published path is the best there is.
-    expect(hitPath(hit(K.COMMUNITY, { path: "/c/photo_club" }))).toBe("/c/photo_club");
-    expect(
-      hitPath(
-        hit(K.THREAD, { path: "/somewhere/else", extra: { community_handle: "photo_club" } }),
-      ),
-    ).toBe("/somewhere/else");
   });
 
   it("opens a place on the map", () => {
@@ -115,8 +93,11 @@ describe("where a result leads", () => {
     expect(hitPath(hit(K.VIDEO, { path: "/watch/abc123" }))).toBe("/watch/abc123");
     expect(hitPath(hit(K.STAMP_PACK, { path: "/stamps/pk9" }))).toBe("/stamps/pk9");
     expect(hitPath(hit(K.PLAYLIST, { path: "/playlist/pl1" }))).toBe("/playlist/pl1");
-    // A channel document without a handle still leads somewhere.
-    expect(hitPath(hit(K.CHANNEL, { path: "/channel/x" }))).toBe("/channel/x");
+    expect(hitPath(hit(K.CHANNEL, { path: "/c/tokuly_tv" }))).toBe("/c/tokuly_tv");
+    expect(hitPath(hit(K.COMMUNITY, { path: "/g/photo_club" }))).toBe("/g/photo_club");
+    expect(hitPath(hit(K.THREAD, { path: "/g/photo_club/t/junEDItkYwO" }))).toBe(
+      "/g/photo_club/t/junEDItkYwO",
+    );
   });
 
   it("survives extra fields that are not an object", () => {

@@ -17,7 +17,10 @@ use sqlx::PgConnection;
 use tokuly_core::outbound::Localized;
 use tokuly_core::{AppError, AppResult, events::Event};
 use tokuly_dev::{ConversationNotices, Dev, DevConfig, ImageStore, SocialGraph};
-use tokuly_proto::dev::*;
+use tokuly_proto::{
+    dev::*,
+    identity::{ChangePasswordRequest, ChangePasswordResponse, ResetPasswordRequest, ResetPasswordResponse},
+};
 use tokuly_testkit::{TestApp, TestUser};
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -136,6 +139,73 @@ pub fn event(topic: &str, data: impl Serialize) -> Event {
         occurred_at: chrono::Utc::now(),
         data: serde_json::to_value(data).expect("payload serializes"),
     }
+}
+
+// ───────────────────────────── passwords ─────────────────────────────
+
+const PASSWORD: &str = "correct horse battery";
+
+/// How an account gets another password.
+#[derive(Debug, Clone, Copy)]
+pub enum NewPassword {
+    Changed,
+    Reset,
+}
+
+pub async fn user_with_password(ctx: &Ctx, name: &str) -> TestUser {
+    let user = ctx.app.user(name).await;
+    let hash = tokuly_identity::password::hash_new(PASSWORD, Default::default()).await.unwrap();
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+        .bind(user.id)
+        .bind(hash)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    user
+}
+
+/// `user` changes or resets their password; returned signed in anew.
+pub async fn secure(ctx: &Ctx, user: &TestUser, how: NewPassword) -> TestUser {
+    let new_password = "a much better secret".to_owned();
+    match how {
+        NewPassword::Changed => {
+            let request =
+                ChangePasswordRequest { current_password: PASSWORD.into(), new_password, ..Default::default() };
+            let service = "tokuly.identity.v1.AccountService/ChangePassword";
+            let _: ChangePasswordResponse = ctx.app.call(service, Some(user), &request).await.unwrap();
+        }
+        NewPassword::Reset => {
+            // The real link only travels by mail.
+            let token = tokuly_core::keys::random_token(32);
+            sqlx::query(
+                "INSERT INTO email_tokens (token_hash, user_id, purpose, email, expires_at)
+                 SELECT $1, id, 'reset', email, now() + interval '1 hour' FROM users WHERE id = $2",
+            )
+            .bind(ctx.app.core.keys.token_hash(&token))
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+            let request = ResetPasswordRequest { token, new_password, ..Default::default() };
+            let service = "tokuly.identity.v1.AuthService/ResetPassword";
+            let _: ResetPasswordResponse = ctx.app.call(service, None, &request).await.unwrap();
+        }
+    }
+    ctx.app.sign_in(user.id).await
+}
+
+/// What identity told about the last new password of `user`.
+pub async fn password_event(ctx: &Ctx, user: &TestUser) -> Event {
+    let events = ctx.app.events("identity.user.password_changed").await;
+    events.into_iter().rfind(|event| event.data["user_id"] == user.id.to_string()).expect("identity tells")
+}
+
+pub async fn revoked_reasons(ctx: &Ctx, user: &TestUser) -> Vec<String> {
+    sqlx::query_scalar("SELECT revoked_reason FROM dev_tokens WHERE created_by = $1 AND revoked_at IS NOT NULL")
+        .bind(user.id)
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap()
 }
 
 // ───────────────────────────── plain HTTP ─────────────────────────────

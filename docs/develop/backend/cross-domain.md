@@ -279,7 +279,7 @@ fit their order; "new" is an entity the transaction creates.
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
 | `identity.export.ready` | `export` | the export |
 | `identity.profile.updated` | `user` | the account's `profile_extras` |
-| `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
+| `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
 | `live.owner.suspended` | `user` | the streams of the account |
@@ -441,6 +441,21 @@ that the generic domains drop what they attached to it:
 - **Next to the domain's own deletion event**, not instead of it: notify and feed withdraw by
   `notes.note.deleted`, `video.video.deleted` and the like.
 - No actor; consumers treat a subject they know nothing about as done.
+
+## Addresses of pages
+
+A notification, an activity, a search document, a share and a subject's preview each carry a path: the page of
+the web app that shows the thing, which the app opens too. The address of a page that is one thing comes from
+`tokuly_core::pages` (`pages::VIDEO.path(id)`, `pages::community::thread(handle, id)`), never from a string
+written in the domain, and a link someone wrote is read back to its thing from the same entries
+(`pages::named`, behind `EngagementService.ResolveLinks`). A test there takes every published address back to
+its kind.
+
+- A new kind of thing gets its entry in `pages`, its `SubjectResolver` and its route in `apps/web/src/routes`
+  under the same address.
+- The clients open a published path as it is. A client that has to rewrite one is the sign of a wrong entry:
+  the entry is corrected, and a migration carries over the paths stored with the old one (`notifications`,
+  `activities`, `search_documents`, `reports`, `moderation_cases`).
 
 ## Realtime pushes
 

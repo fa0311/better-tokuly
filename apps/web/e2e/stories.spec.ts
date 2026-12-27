@@ -8,6 +8,7 @@ import {
   befriend,
   createAccount,
   expect,
+  needsOwnOrigin,
   rpc,
   signInAs,
   swipeAcross,
@@ -353,6 +354,7 @@ test("a note is shared to a story, and each friend gets the card they may see", 
   browser,
   baseURL,
 }) => {
+  await needsOwnOrigin(request);
   const [author, friend] = await Promise.all([
     createAccount(request, "author"),
     createAccount(request, "friend"),

@@ -283,7 +283,7 @@ export function Stage({
   const planned = plannedAt(stream);
   const share = useShareEntries(
     { type: common.SubjectType.LIVE_STREAM, id: streamId },
-    { title: summary?.title, path: `/live/${summary?.shortId}` },
+    { title: summary?.title },
   );
   const onAirNext = useNextStep(AFTER.wentLive, { share: share.actions });
   const endedNext = useNextStep(AFTER.liveEnded);

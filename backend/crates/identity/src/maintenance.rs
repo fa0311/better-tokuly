@@ -7,7 +7,8 @@
 //! - `identity.user.updated`, `identity.user.status_changed`,
 //!   `identity.user.privacy_changed`, `identity.user.deletion_requested`,
 //!   `identity.user.email_verified`, `identity.user.deleted`,
-//!   `identity.user.recovery_codes_revoked` — [`UserRef`]
+//!   `identity.user.recovery_codes_revoked`,
+//!   `identity.user.password_changed` — [`UserRef`]
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
