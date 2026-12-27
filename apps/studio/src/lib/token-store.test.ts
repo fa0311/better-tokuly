@@ -103,4 +103,23 @@ describe("signing out while the keychain cannot be reached", () => {
     await next.set("next-account");
     expect(await restart().get()).toBe("next-account");
   });
+
+  it("signs out after a write the keychain is still busy with, not before it", async () => {
+    const chain = keychain();
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const set = chain.store.set;
+    chain.store.set = async (token) => {
+      await asked;
+      await set(token);
+    };
+    const store = keychainWithMemory(chain.store, () => {}, mark());
+    const kept = store.set("rotated");
+    const out = store.clear();
+    answer();
+    await Promise.all([kept, out]);
+    expect(chain.kept()).toBeNull();
+  });
 });

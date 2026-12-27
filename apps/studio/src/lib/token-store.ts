@@ -19,6 +19,10 @@ export interface Mark {
  * before anything is read from the keychain on the next start, so that start
  * does not sign back in as the account that signed out. Until the delete
  * works, nothing is read from there.
+ *
+ * The keychain does one thing at a time, in the order it was asked: macOS may
+ * hold a call until the person answers, and signing out must not be overtaken
+ * by the token kept before it.
  */
 export function keychainWithMemory(
   keychain: RefreshTokenStore,
@@ -27,6 +31,12 @@ export function keychainWithMemory(
 ): RefreshTokenStore {
   let held: string | null = null;
   let told = false;
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(call: () => Promise<T>): Promise<T> => {
+    const mine = last.then(call, call);
+    last = mine;
+    return mine;
+  };
   const unavailable = () => {
     if (told) return;
     told = true;
@@ -36,7 +46,7 @@ export function keychainWithMemory(
   const forget = async () => {
     forgetting.write(true);
     try {
-      await keychain.clear();
+      await inTurn(() => keychain.clear());
       forgetting.write(false);
       return true;
     } catch {
@@ -48,7 +58,7 @@ export function keychainWithMemory(
       if (held) return held;
       if (forgetting.read() && !(await forget())) return null;
       try {
-        return await keychain.get();
+        return await inTurn(() => keychain.get());
       } catch {
         return null;
       }
@@ -56,7 +66,7 @@ export function keychainWithMemory(
     async set(token) {
       held = token;
       try {
-        await keychain.set(token);
+        await inTurn(() => keychain.set(token));
         // The keychain holds this account's token now: nothing of the one before is left to delete.
         forgetting.write(false);
       } catch {
