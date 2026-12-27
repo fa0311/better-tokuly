@@ -11,7 +11,7 @@ use tokuly_proto::{common::SubjectType, media::Attachment, notes::StoryItem};
 use tokuly_social::lock_copies::{Hold, bring_in_line};
 
 use crate::{
-    Notes, authors,
+    Notes, answers, authors,
     events::{ContentRemoved, RemovalReason},
     model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, item_media, to_json},
     note_counts::{self, Moved},
@@ -140,8 +140,14 @@ impl Notes {
         .execute(&mut *tx)
         .await?;
         // A direct note to the user is addressed to the others it names.
-        sqlx::query("UPDATE notes SET direct_user_ids = array_remove(direct_user_ids, $1) WHERE direct_user_ids @> ARRAY[$1]::uuid[]")
+        let direct: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM notes WHERE direct_user_ids @> ARRAY[$1]::uuid[]")
             .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
+        note_counts::lock_around(&mut tx, &direct).await?;
+        sqlx::query("UPDATE notes SET direct_user_ids = array_remove(direct_user_ids, $1) WHERE id = ANY($2)")
+            .bind(user_id)
+            .bind(&direct)
             .execute(&mut *tx)
             .await?;
         // Their votes stay counted: a count that moves when an account goes
@@ -269,6 +275,7 @@ impl Notes {
             .await?;
         let (Some(note), Some(author)) = (note, author) else { return Ok(()) };
         self.count_again(&mut tx, &note, &author).await?;
+        answers::take_back(&mut tx, note.id).await?;
         let counters = match note.is_open() {
             true => note_counts::stored(&mut tx, &around).await?,
             false => Vec::new(),

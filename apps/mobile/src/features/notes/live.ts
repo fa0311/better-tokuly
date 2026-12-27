@@ -28,7 +28,7 @@ export function hintTimelines(): void {
 }
 
 /** A note is read again (its topic took effect or was refused, a push asks for it), and hidden when it is gone. */
-function readCardAgain(queryClient: QueryClient, noteId: string): Promise<void> {
+export function readCardAgain(queryClient: QueryClient, noteId: string): Promise<void> {
   return readNoteAgain(queryClient, loadNote, noteId).then(
     (gone) => {
       if (gone) markNoteDeleted(queryClient, noteId);
