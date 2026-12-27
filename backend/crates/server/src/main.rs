@@ -45,6 +45,8 @@ mod api_version;
 mod app;
 mod bot_lookups;
 #[cfg(test)]
+mod bot_notes;
+#[cfg(test)]
 mod bot_reads;
 mod bridges;
 #[cfg(test)]

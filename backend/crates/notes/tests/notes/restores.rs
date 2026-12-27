@@ -22,14 +22,14 @@ impl Ctx {
         self.notes.handle_event(event).await.unwrap();
     }
 
-    async fn take_down(&self, kind: SubjectType, id: &str) -> Takedown {
+    pub async fn take_down(&self, kind: SubjectType, id: &str) -> Takedown {
         let takedown = self.app.take_down(kind, id).await;
         tokuly_media::testing::keep_taken_down(&self.app.core, takedown.action_id, &takedown.holders).await.unwrap();
         self.decide("admin.content.removed", &takedown.removed).await;
         takedown
     }
 
-    async fn give_back(&self, takedown: &Takedown) {
+    pub async fn give_back(&self, takedown: &Takedown) {
         self.app.reverse_takedown(takedown).await;
         tokuly_media::testing::put_back(&self.app.core, takedown.action_id).await.unwrap();
         // Delivered twice, it comes back once.

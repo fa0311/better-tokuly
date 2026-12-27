@@ -98,6 +98,27 @@ fn shows(row: &MessageRow) -> bool {
     !pictures.is_empty() || videos > 0
 }
 
+/// Something that may show the bot pictures, for [`Chat::attached`].
+pub(crate) struct Showing<'a> {
+    /// Who sent it, as the model knows them ([`Speakers`]).
+    pub by: Option<Uuid>,
+    pub pictures: Vec<Uuid>,
+    pub videos: usize,
+    /// It is the question itself.
+    pub question: bool,
+    /// Its words, where the model does not read them elsewhere.
+    pub words: Option<&'a str>,
+}
+
+impl<'a> Showing<'a> {
+    /// `quoted`: its words are in the conversation the model reads.
+    pub(crate) fn message(row: &'a MessageRow, question: bool, quoted: bool) -> Self {
+        let (pictures, videos) = seen_in(row);
+        let words = (!question && !quoted && !row.text.is_empty()).then_some(row.text.as_str());
+        Self { by: row.sender_id, pictures, videos, question, words }
+    }
+}
+
 impl Chat {
     /// Lets Tokuly Bot look at pictures, which `media` hands out. Without it the bot sees none.
     pub fn show_bot_pictures(&self, media: Media) {
@@ -146,7 +167,9 @@ impl Chat {
     /// Waits for the pictures `question` shows to be screened, a little. True when it had any: what
     /// was read before is old by now.
     pub(crate) async fn wait_for_pictures(&self, conv: &ConversationRow, question: &MessageRow) -> AppResult<bool> {
-        let Some(media) = self.bot_sight.get() else { return Ok(false) };
+        if self.bot_sight.get().is_none() {
+            return Ok(false);
+        }
         let mut pictures = seen_in(question).0;
         for row in self.shown_with(conv, question, 0).await? {
             pictures.extend(seen_in(&row).0);
@@ -154,29 +177,32 @@ impl Chat {
         if pictures.is_empty() {
             return Ok(false);
         }
-        media.wait_screened(&pictures, SCREENED_WITHIN).await?;
+        self.wait_until_screened(&pictures).await?;
         Ok(true)
     }
 
-    /// What goes with `question`: its own pictures and those of `others`, which may be sent;
+    pub(super) async fn wait_until_screened(&self, pictures: &[Uuid]) -> AppResult<()> {
+        match self.bot_sight.get() {
+            Some(media) => media.wait_screened(pictures, SCREENED_WITHIN).await.map(drop),
+            None => Ok(()),
+        }
+    }
+
+    /// What goes with a question: the pictures of `shown`, the question first, which may be sent;
     /// `left_out`: there were more, which may not. `service_sees`: the AI service looks at pictures.
-    /// `quoted`: the words of a row are in the conversation the model reads.
     pub(crate) async fn attached(
         &self,
-        question: &MessageRow,
-        others: &[MessageRow],
+        shown: Vec<Showing<'_>>,
         left_out: bool,
         service_sees: bool,
         speakers: &mut Speakers,
-        quoted: impl Fn(&MessageRow) -> bool,
     ) -> Attached {
         let direct = speakers.direct;
         let mut attached = Attached::default();
         let (mut unseen, mut videos, mut too_many) = (left_out, false, false);
-        for row in std::iter::once(question).chain(others) {
-            let (pictures, filmed) = seen_in(row);
-            videos |= filmed > 0;
-            for asset_id in pictures {
+        for one in shown {
+            videos |= one.videos > 0;
+            for asset_id in one.pictures {
                 if attached.pictures.len() == MOST {
                     too_many = true;
                     break;
@@ -188,14 +214,10 @@ impl Chat {
                 };
                 attached.pictures.push(picture);
                 let number = attached.pictures.len();
-                let _ = write!(attached.lines, "Picture {number}: sent by {}", speakers.name(row));
-                attached.lines.push_str(if row.id == question.id {
-                    " with the question"
-                } else {
-                    " before the question"
-                });
-                if row.id != question.id && !row.text.is_empty() && !quoted(row) {
-                    let _ = write!(attached.lines, ", with the words: {}", excerpt(&row.text, CONTEXT_CHARS));
+                let _ = write!(attached.lines, "Picture {number}: sent by {}", speakers.name(one.by));
+                attached.lines.push_str(if one.question { " with the question" } else { " before the question" });
+                if let Some(words) = one.words {
+                    let _ = write!(attached.lines, ", with the words: {}", excerpt(words, CONTEXT_CHARS));
                 }
                 attached.lines.push('\n');
             }
