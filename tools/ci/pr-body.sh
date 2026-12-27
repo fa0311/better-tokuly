@@ -14,6 +14,7 @@ done <<'SECTIONS'
 ## What changed
 ## What you checked
 ## Libraries and standards looked at
+## What this stops anyone from doing
 ## Rules kept
 SECTIONS
 [ "${#missing[@]}" -eq 0 ] && exit 0
