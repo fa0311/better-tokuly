@@ -152,6 +152,50 @@ async fn withheld_by(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Optio
         .flatten())
 }
 
+/// The rows of the content that `holders` stand for are kept by the takedown `to`
+/// and no longer by `from` (`tokuly_core::takedown`, "Taken down apart"), and so
+/// are its uploads. Nobody sees them in between.
+pub async fn hand_over(conn: &mut PgConnection, from: Uuid, to: Uuid, holders: &[String]) -> AppResult<()> {
+    let assets: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM media_assets
+         WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = $1)
+           AND id IN (SELECT asset_id FROM media_asset_holders WHERE holder = ANY($2))
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(holder(from))
+    .bind(holders)
+    .fetch_all(&mut *conn)
+    .await?;
+    for asset_id in assets {
+        holders::keep(&mut *conn, asset_id, &holder(to)).await?;
+        sqlx::query(
+            "UPDATE media_asset_holders SET taken_down_by = $3
+             WHERE asset_id = $1 AND taken_down_by = $2 AND holder = ANY($4)",
+        )
+        .bind(asset_id)
+        .bind(from)
+        .bind(to)
+        .bind(holders)
+        .execute(&mut *conn)
+        .await?;
+        // Something else that `from` took may show it too.
+        let shared: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM media_asset_holders WHERE asset_id = $1 AND taken_down_by = $2 AND holder <> $3)",
+        )
+        .bind(asset_id)
+        .bind(from)
+        .bind(holder(from))
+        .fetch_one(&mut *conn)
+        .await?;
+        if !shared {
+            forget(&mut *conn, asset_id, from).await?;
+        }
+        settle(&mut *conn, asset_id).await?;
+    }
+    // What `from` had not marked: it was reversed and shows them again, or has only just begun.
+    keep(conn, to, holders, None).await
+}
+
 async fn kept_by(core: &Core, action_id: Uuid) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar("SELECT asset_id FROM media_asset_holders WHERE holder = $1 ORDER BY asset_id")
         .bind(holder(action_id))

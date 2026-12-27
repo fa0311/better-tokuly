@@ -57,6 +57,17 @@ pub async fn start() -> Ctx {
 
 pub async fn start_with(cfg: AskConfig) -> Ctx {
     let turn = ONE_AT_A_TIME.lock().await;
+    let (app, ask) = launch(cfg).await;
+    let newest: Option<Uuid> = sqlx::query_scalar("SELECT id FROM outbox ORDER BY id DESC LIMIT 1")
+        .fetch_optional(&app.core.db)
+        .await
+        .expect("read outbox");
+    Ctx { app, ask, replayed: std::sync::Mutex::new(newest.unwrap_or(Uuid::nil())), _turn: turn }
+}
+
+/// A server of its own on the database of the test: beside the one of its [`Ctx`], the same server started again with
+/// other settings.
+pub async fn launch(cfg: AskConfig) -> (TestApp, Ask) {
     let mut ask = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social config");
@@ -66,16 +77,7 @@ pub async fn start_with(cfg: AskConfig) -> Ctx {
         router
     })
     .await;
-    let newest: Option<Uuid> = sqlx::query_scalar("SELECT id FROM outbox ORDER BY id DESC LIMIT 1")
-        .fetch_optional(&app.core.db)
-        .await
-        .expect("read outbox");
-    Ctx {
-        app,
-        ask: ask.expect("register ran"),
-        replayed: std::sync::Mutex::new(newest.unwrap_or(Uuid::nil())),
-        _turn: turn,
-    }
+    (app, ask.expect("register ran"))
 }
 
 impl Ctx {

@@ -4,11 +4,9 @@
 //! through its owner). One made with a credential is that credential's: an
 //! application's under what the person allowed it, or a personal or bot
 //! token's. Only the holder sees and changes its webhooks, and they end with
-//! it: a consent and a token take their holder along
-//! ([`Dev::end_token_webhooks`]; the consent's row by its foreign key), in the
-//! transaction that ends them. So does the loss of `dev:write`
-//! ([`may_have_webhooks`]), and a token of the application that somebody else
-//! turns out to hold (`OAuthStore::revoke_replayed_family`, `end_replayed_token`).
+//! its access, or its `dev:write` ([`may_have_webhooks`]), in the transaction
+//! that ends that ([`HeldWebhooks`], one of the things `ApiTokens::end_access`
+//! ends).
 //!
 //! What the webhook of a credential may hear is what the credential could
 //! read through the API at that moment ([`Dev::hears`]), asked when an event
@@ -16,11 +14,11 @@
 //! found by the same question once an hour ([`Dev::purge_ended_webhooks`]).
 use std::collections::{HashMap, hash_map::Entry};
 
+use async_trait::async_trait;
 use connectrpc::RequestContext;
 use sqlx::PgConnection;
 use tokuly_core::{
-    api_tokens::{ApiTokenKind, Scopes, TokenRejection},
-    auth::presented_token,
+    api_tokens::{AccessEnd, ApiTokenKind, HandedOut, Left, Scopes},
     host::Host,
     prelude::*,
 };
@@ -28,8 +26,6 @@ use tokuly_proto::dev::{HeldWebhook, WebhookEventType};
 
 use crate::{
     Dev,
-    oauth_store::ConsentKind,
-    secrets::{self, SecretKind},
     webhooks::{EventType, PING, event_type, status_of},
 };
 
@@ -51,11 +47,22 @@ pub(crate) fn may_have_webhooks(scopes: &Scopes) -> bool {
     scopes.allows(HAVING_WEBHOOKS)
 }
 
-/// Ends the webhooks of these consents (`listed_id`), which stay themselves,
-/// in the transaction that takes away what they need. It holds the consents.
-pub(crate) async fn end_consent_webhooks(tx: &mut PgConnection, consent_ids: &[Uuid]) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM dev_webhook_holders WHERE consent_id = ANY($1)").bind(consent_ids).execute(tx).await?;
-    Ok(())
+/// The webhooks of credentials, as something that was handed out to them.
+pub(crate) struct HeldWebhooks;
+
+#[async_trait]
+impl HandedOut for HeldWebhooks {
+    async fn access_ended(&self, tx: &mut PgConnection, end: &AccessEnd<'_>) -> AppResult<()> {
+        // A suspended one hears nothing ([`Dev::hears`]), and goes on afterwards.
+        if matches!(end.left, Left::Suspended) || end.left.allows(HAVING_WEBHOOKS) {
+            return Ok(());
+        }
+        sqlx::query("DELETE FROM dev_webhook_holders WHERE consent_id = ANY($1) OR token_id = ANY($1)")
+            .bind(end.ids)
+            .execute(tx)
+            .await?;
+        Ok(())
+    }
 }
 
 /// What a holder's webhooks may be told.
@@ -113,37 +120,15 @@ impl Dev {
     }
 
     /// The row of `holder`, made when it has none yet, on the caller's
-    /// transaction. What the request was made with is held until that ends:
-    /// taken back at the same moment, it either finds this row and ends it, or
-    /// is gone here.
+    /// transaction, which holds what the request was made with (`ApiTokens::hold`).
     pub(crate) async fn hold_webhooks(
         &self,
         tx: &mut PgConnection,
         ctx: &RequestContext,
         holder: Holder,
     ) -> AppResult<Uuid> {
-        let held: Option<Uuid> = if let Some(consent_id) = holder.consent_id {
-            let held = self.hold_consent(tx, ctx, consent_id).await?;
-            if held.is_some() {
-                let scopes = self.scopes_of_consent(tx, consent_id).await?;
-                ensure!(
-                    scopes.as_ref().is_some_and(may_have_webhooks),
-                    denied,
-                    "INSUFFICIENT_SCOPE",
-                    "the application no longer asks for {HAVING_WEBHOOKS}"
-                );
-            }
-            held
-        } else if let Some(token_id) = holder.token_id {
-            sqlx::query_scalar("SELECT id FROM dev_tokens WHERE id = $1 AND revoked_at IS NULL FOR SHARE")
-                .bind(token_id)
-                .fetch_optional(&mut *tx)
-                .await?
-        } else {
-            Some(holder.account_id)
-        };
-        if held.is_none() {
-            return Err(AppError::unauthenticated(TokenRejection::Revoked.reason(), "this token was taken back"));
+        if let Some(token) = &ctx.auth()?.api_token {
+            self.core.api_tokens.hold(tx, ctx.headers(), token, HAVING_WEBHOOKS).await?;
         }
         sqlx::query(
             "INSERT INTO dev_webhook_holders (account_id, consent_id, token_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
@@ -164,73 +149,6 @@ impl Dev {
         .await?)
     }
 
-    /// Holds the application, the consent and the access token of a request,
-    /// in the order everything that ends them takes them; `None` when one is
-    /// gone.
-    async fn hold_consent(
-        &self,
-        tx: &mut PgConnection,
-        ctx: &RequestContext,
-        consent_id: Uuid,
-    ) -> AppResult<Option<Uuid>> {
-        let app: Option<Uuid> = sqlx::query_scalar(
-            "SELECT p.id FROM dev_oauth_consents c JOIN dev_apps p ON p.id::text = c.client_id
-             WHERE c.listed_id = $1 FOR SHARE OF p",
-        )
-        .bind(consent_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let consent: Option<Uuid> =
-            sqlx::query_scalar("SELECT listed_id FROM dev_oauth_consents WHERE listed_id = $1 FOR KEY SHARE")
-                .bind(consent_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        let presented = presented_token(ctx.headers()).unwrap_or_default();
-        let credential = secrets::unwrap(SecretKind::Access, &presented).unwrap_or_default();
-        let token: Option<String> =
-            sqlx::query_scalar("SELECT token_hash FROM dev_oauth_access_tokens WHERE token_hash = ANY($1) FOR SHARE")
-                .bind(self.core.keys.token_hashes(credential))
-                .fetch_optional(&mut *tx)
-                .await?;
-        Ok(consent.filter(|_| app.is_some() && token.is_some()))
-    }
-
-    /// Ends the webhooks of tokens that end, in the transaction that ends them.
-    pub(crate) async fn end_token_webhooks(tx: &mut PgConnection, token_ids: &[Uuid]) -> AppResult<()> {
-        sqlx::query("DELETE FROM dev_webhook_holders WHERE token_id = ANY($1)").bind(token_ids).execute(tx).await?;
-        Ok(())
-    }
-
-    /// Ends every webhook an application made: `tokuly sessions revoke-all`
-    /// leaves the consents and takes back all that was made with them. Run
-    /// once the tokens are gone: an old one still being used then has its
-    /// webhook here to be ended, or none.
-    pub(crate) async fn end_application_webhooks(&self) -> AppResult<()> {
-        sqlx::query(
-            "DELETE FROM dev_webhooks w USING dev_webhook_holders h WHERE h.id = w.holder_id AND h.consent_id IS NOT NULL",
-        )
-        .execute(&self.core.db)
-        .await?;
-        Ok(())
-    }
-
-    /// Ends what the application made with consents of the consent screen, in
-    /// the transaction in which it stops asking for [`HAVING_WEBHOOKS`]. That
-    /// one has changed the application's row, which [`Self::hold_consent`]
-    /// holds. Its mini app asks by its manifest
-    /// (`OAuthStore::narrow_mini_app_consents`).
-    pub(crate) async fn end_webhooks_of_app(tx: &mut PgConnection, app_id: Uuid) -> AppResult<()> {
-        sqlx::query(
-            "DELETE FROM dev_webhook_holders h USING dev_oauth_consents c
-             WHERE c.listed_id = h.consent_id AND c.client_id = $1 AND c.kind = $2",
-        )
-        .bind(app_id.to_string())
-        .bind(ConsentKind::Screen.as_str())
-        .execute(tx)
-        .await?;
-        Ok(())
-    }
-
     /// Ends the webhooks of credentials that ended, or lost
     /// [`HAVING_WEBHOOKS`], without anything happening: a token past its time,
     /// a scope Tokuly no longer gives to bots. They hear nothing from that
@@ -243,12 +161,16 @@ impl Dev {
             holder: Holder,
             webhooks: Vec<Uuid>,
         }
-        let expired = sqlx::query(
-            "DELETE FROM dev_webhook_holders h USING dev_tokens t WHERE t.id = h.token_id AND t.expires_at <= now()",
+        let mut tx = self.core.db.begin().await?;
+        let expired: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT t.id FROM dev_webhook_holders h JOIN dev_tokens t ON t.id = h.token_id
+             WHERE t.expires_at <= now() ORDER BY t.id FOR UPDATE OF t",
         )
-        .execute(&self.core.db)
+        .fetch_all(&mut *tx)
         .await?;
-        let mut ended = expired.rows_affected();
+        self.core.api_tokens.end_access(&mut tx, &AccessEnd { ids: &expired, left: Left::Nothing, by: None }).await?;
+        tx.commit().await?;
+        let mut ended = expired.len() as u64;
         let mut after = Uuid::nil();
         loop {
             let rows: Vec<Row> = sqlx::query_as(

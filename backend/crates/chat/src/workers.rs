@@ -5,6 +5,7 @@
 //! | event consumer `chat` (other domains' events, see [`crate::cleanup`]) | — |
 //! | typing and co-presence fan-out (gateway signals, queue groups) | — |
 //! | `chat.bot_reply` job (Tokuly Bot's answers) | — |
+//! | `chat.bot_note` job (its answers to notes) | — |
 //! | job `chat.bot_answers`: answers of Tokuly Bot whose writer is gone ([`crate::assist::writing`]) | 10 s |
 //! | job `chat.ringing`: ends the ringing of a call nobody answered | when its ringing time is up |
 //! | job `chat.presence`: co-presence of members who went away silently | 10 s |
@@ -22,11 +23,14 @@ use tokuly_core::{
 
 use crate::{
     Chat,
-    assist::bot::{BotReply, BotReplyJob},
+    assist::{
+        bot::{BotReply, BotReplyJob},
+        notes::{BotNote, BotNoteJob},
+    },
     calls::{Ringing, RingingJob},
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, CONTENT_REMOVED, FRIEND_ACCEPTED, USER_BLOCKED,
-        USER_DELETED, USER_UNBLOCKED,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, CONTENT_REMOVED, FRIEND_ACCEPTED, NOTE_ASKED,
+        NOTE_DELETED, USER_BLOCKED, USER_DELETED, USER_UNBLOCKED,
     },
     server_notices::{NoticeBatch, Notices},
 };
@@ -98,6 +102,14 @@ impl Chat {
         self.core.jobs.serve(BotReply, options, move |job: BotReplyJob| {
             let chat = chat.clone();
             async move { chat.answer_as_bot(job.message_id).await }
+        });
+
+        let chat = self.clone();
+        // Again after success, or twice at once: as above, for a note with the words it had.
+        let options = ServeOptions { concurrency: 8, ..Default::default() };
+        self.core.jobs.serve(BotNote, options, move |job: BotNoteJob| {
+            let chat = chat.clone();
+            async move { chat.answer_note(job).await }
         });
 
         let chat = self.clone();
@@ -199,6 +211,8 @@ impl Chat {
                     ASSET_FAILED,
                     ASSET_DELETED,
                     CONTENT_REMOVED,
+                    NOTE_ASKED,
+                    NOTE_DELETED,
                 ],
                 // Removing a member of many groups takes a moment.
                 ConsumeOptions::default(),

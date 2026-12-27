@@ -47,7 +47,7 @@ use crate::{
     audience,
     events::{Archive, ArchiveJob, STREAM_STARTED},
     media_server::MediaPath,
-    polls, recordings, search,
+    polls, recordings, search, stream_keys,
     streams::{self, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, Tx, stream_columns},
 };
 
@@ -316,6 +316,8 @@ impl Live {
             .bind(stream.id)
             .execute(&mut **tx)
             .await?;
+        // No key opens it any more.
+        stream_keys::end_all(tx, stream.id).await?;
         if archive {
             jobs::enqueue(tx, Archive, &ArchiveJob { stream_id: stream.id }, EnqueueOptions::default()).await?;
         }
@@ -468,7 +470,7 @@ impl Live {
                 };
                 tracing::warn!(%error, down_for_seconds = now - since, "the media server cannot be reached");
                 if now - since > OUTAGE_GRACE_SECONDS {
-                    self.apply_media_state(Some(&[])).await
+                    self.follow_media(Some(&[]), false).await
                 } else {
                     self.apply_media_state(None).await
                 }
@@ -479,6 +481,13 @@ impl Live {
     /// Brings the streams in line with the paths the media server reports
     /// (`None`: it could not be asked, so encoders are left as they are).
     pub async fn apply_media_state(&self, observed: Option<&[MediaPath]>) -> AppResult<Reconciled> {
+        self.follow_media(observed, true).await
+    }
+
+    /// `answered`: whether `observed` is what the media server said, not what is taken for true after a long silence.
+    /// Only then is a connection it does not name off the list of who publishes: one that is still there would come
+    /// back as somebody nobody knows, and its key could end without it.
+    async fn follow_media(&self, observed: Option<&[MediaPath]>, answered: bool) -> AppResult<Reconciled> {
         let core = &self.core;
         let mut report = Reconciled::default();
         let mut readers: HashMap<Uuid, i64> = HashMap::new();
@@ -514,10 +523,20 @@ impl Live {
             for (short_id, path) in &online {
                 match by_short_id.get(short_id) {
                     Some(stream) if !stream.is_ended() && !stream.suspended => {
-                        if !stream.encoder_connected {
-                            report.connected += 1;
-                            let started = self.encoder_connected(stream, path.protocol()).await;
-                            report.started += u32::from(turns.took(stream.id, started).unwrap_or(false));
+                        match turns.took(stream.id, self.check_publisher(stream, path).await) {
+                            Some(true) if !stream.encoder_connected => {
+                                report.connected += 1;
+                                let started = self.encoder_connected(stream, path.protocol()).await;
+                                report.started += u32::from(turns.took(stream.id, started).unwrap_or(false));
+                            }
+                            // Their key ended, or it does now. (The next look finds whoever comes after them.)
+                            Some(false) => match self.send_publisher_away(stream, path).await {
+                                Ok(kicked) => report.kicked += u32::from(kicked),
+                                Err(error) => {
+                                    tracing::warn!(stream_id = %stream.id, %error, "could not disconnect who publishes with a key that ended")
+                                }
+                            },
+                            _ => {}
                         }
                         if let Some(viewing) = turns.took(stream.id, self.viewing_readers(stream, path).await) {
                             readers.insert(stream.id, viewing);
@@ -539,6 +558,11 @@ impl Live {
             {
                 let went = self.encoder_disconnected(stream).await;
                 report.disconnected += u32::from(turns.took(stream.id, went).is_some());
+            }
+            if answered {
+                let sources: Vec<&str> =
+                    paths.iter().map(|path| path.source_id.as_str()).filter(|source| !source.is_empty()).collect();
+                report.kicked += turns.took("who publishes", self.tidy_publishers(&sources).await).unwrap_or(0);
             }
             // A stream on air without an encoder and without a running
             // grace period (it was put on air by hand, or the note of its

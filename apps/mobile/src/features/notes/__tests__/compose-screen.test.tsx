@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, common, create, notes, stamp } from "@tokuly/api";
+import { Code, ConnectError, chat, common, create, notes, stamp } from "@tokuly/api";
 import { shouldRetry } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -124,6 +124,13 @@ function account(
     "tokuly.identity.v1.ProfileService": {
       searchUsers: async () => ({ results: [{ user: CAROL }] }),
     },
+    "tokuly.chat.v1.AssistService": {
+      getAssistSettings: async () => ({
+        settings: create(chat.AssistSettingsSchema, {
+          bot: { id: "u-bot", handle: "tokuly_bot", displayName: "Tokuly Bot", bot: true },
+        }),
+      }),
+    },
     "tokuly.social.v1.CircleService": { listCircles: async () => ({ circles: [] }) },
     "tokuly.social.v1.FriendService": {
       listFriends: async () => ({ friends: [{ user: FRIEND }] }),
@@ -201,6 +208,15 @@ describe("ComposeScreen", () => {
     await open(<ComposeScreen text="シェアされた" />);
     expect(await screen.findByTestId("note-text")).toHaveDisplayValue("シェアされた");
     expect(screen.queryByTestId("note-restored")).toBeNull();
+  });
+
+  it("tells the writer that Tokuly Bot will not answer them, once they mention it", async () => {
+    jest.mocked(api).mockReturnValue(account().object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "おすすめは？");
+    expect(screen.queryByTestId("bot-mention-hint")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("note-text"), "@tokuly_bot おすすめは？");
+    expect(await screen.findByTestId("bot-mention-hint")).toBeOnTheScreen();
   });
 
   it("asks for the rules first, then lets the account write", async () => {

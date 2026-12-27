@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use tokio::net::TcpListener;
 use tokuly_core::{storage::Bucket, time::now};
 use tokuly_media::{
-    assets::{self, Shown},
+    assets::{self, Settled, Shown},
     testing::{process_step, ready_asset},
 };
 use tokuly_proto::media::*;
@@ -186,7 +186,7 @@ async fn a_move_that_has_begun_is_waited_for_and_hides_nothing() {
     tokio::pin!(settling);
     assert!(tokio::time::timeout(Duration::from_millis(300), &mut settling).await.is_err(), "it waits");
     mover.commit().await.unwrap();
-    if !settling.await {
+    if settling.await != Settled::InPlace {
         settle_files(core, id).await;
     }
     assert!(h.media_object(&public).await.is_some());

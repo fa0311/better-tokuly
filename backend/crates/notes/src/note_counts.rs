@@ -25,7 +25,7 @@ use tokuly_proto::notes::{NoteCounters, NoteCountersApart, notes_event::Event as
 use tokuly_social::graph;
 
 use crate::{
-    Notes, channels,
+    Notes, answers, channels,
     model::{NOTE_COLUMNS, NoteRow, note_topic},
     visibility::{Viewer, sees_note},
 };
@@ -59,7 +59,8 @@ pub(crate) fn for_reader(mut counters: NoteCounters, apart: Option<&NoteCounters
     counters
 }
 
-/// Locks `notes`, those they answer and quote, and their channels: all whose numbers a change of them moves.
+/// Locks `notes`, those they answer and quote, their channels (all whose numbers a change of them moves), and the
+/// answers of Tokuly Bot that stand on them, which a change of them removes.
 pub(crate) async fn lock_around(tx: &mut Transaction<'_, Postgres>, notes: &[Uuid]) -> AppResult<()> {
     if notes.is_empty() {
         return Ok(());
@@ -77,7 +78,7 @@ pub(crate) async fn lock_around(tx: &mut Transaction<'_, Postgres>, notes: &[Uui
     .bind(notes)
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    answers::lock_standing_on(tx, notes).await
 }
 
 /// Locks notes in the order everything does that takes several, and returns

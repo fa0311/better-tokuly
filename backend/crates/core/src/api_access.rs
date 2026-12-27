@@ -4,10 +4,11 @@
 //! Every RPC of the API is listed here, one by one, with what it takes:
 //! reading its domain (`Read` → `<domain>:read`), writing it (`Write` →
 //! `<domain>:write`, which includes reading), scopes of other domains as
-//! well (`With`: an RPC whose answer carries location needs the location
-//! scope whatever package it lives in), writing it with a token the account's
-//! owner made themselves (`Own` → `<domain>:write`, never with that of an
-//! application they allowed), any valid token (`Any`), or a
+//! well, or a power of its own (`With`: an RPC whose answer carries location
+//! needs the location scope whatever package it lives in, and going on air
+//! takes `live:broadcast`, not `live:write`), writing it with a token the
+//! account's owner made themselves (`Own` → `<domain>:write`, never with that
+//! of an application they allowed), any valid token (`Any`), or a
 //! signed-in session (`Session`: what a leaked token must never do —
 //! obtain or mint credentials, take over or delete the account, move money
 //! out, moderate).
@@ -864,6 +865,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("CreateNote", Write, SignedIn),
         ("DeleteNote", Write, SignedIn),
         ("SetNoteVisibility", Write, SignedIn),
+        ("AskBotAgain", Write, SignedIn),
         ("PinNote", Write, SignedIn),
         ("UnpinNote", Write, SignedIn),
         ("GetNote", Read, Guest),
@@ -1235,10 +1237,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // Which friends are on air, friends-only streams included.
         ("ListFriendStreams", With(&["live:read", "social:read"]), SignedIn),
         // The stream key and the ingest URLs that carry it.
-        ("GetIngestInfo", Session, SignedIn),
-        ("RotateStreamKey", Session, SignedIn),
+        ("GetIngestInfo", With(&["live:broadcast"]), SignedIn),
+        ("RotateStreamKey", With(&["live:broadcast"]), SignedIn),
         // Going on air.
-        ("StartStream", Session, SignedIn),
+        ("StartStream", With(&["live:broadcast"]), SignedIn),
         ("EndStream", Write, SignedIn),
         ("SetReminder", Write, SignedIn),
         // Puts the account into the audience; the answer carries no playback token.
@@ -1246,7 +1248,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // Who is watching.
         ("ListViewers", Read, SignedIn),
         // Ends the stream and sends its whole audience to someone else's, which the words of `live:write` do not say.
-        ("RaidStream", Session, SignedIn),
+        ("RaidStream", With(&["live:broadcast"]), SignedIn),
         // Whose raids the caller's channel takes.
         ("GetRaidSettings", Read, SignedIn),
         ("SetRaidSettings", Write, SignedIn),
@@ -1844,13 +1846,9 @@ mod tests {
     }
 
     #[test]
-    fn live_streams_keep_their_keys_tokens_and_the_air_to_sessions() {
-        // The stream key, going on air, sending the audience away, widget tokens, appointing moderators.
+    fn live_streams_keep_widget_tokens_and_moderators_to_sessions() {
+        // Widget tokens, appointing moderators.
         for path in [
-            "/tokuly.live.v1.LiveStreamService/GetIngestInfo",
-            "/tokuly.live.v1.LiveStreamService/RotateStreamKey",
-            "/tokuly.live.v1.LiveStreamService/StartStream",
-            "/tokuly.live.v1.LiveStreamService/RaidStream",
             "/tokuly.live.v1.OverlayService/ListOverlays",
             "/tokuly.live.v1.OverlayService/CreateOverlay",
             "/tokuly.live.v1.OverlayService/UpdateOverlay",
@@ -1860,6 +1858,10 @@ mod tests {
             "/tokuly.live.v1.LiveChatService/RemoveModerator",
         ] {
             assert_eq!(access_for(path), Some(Access::SessionOnly), "{path}");
+        }
+        // The stream key, going on air and sending the audience on: what `live:write` says it cannot do.
+        for rpc in ["GetIngestInfo", "RotateStreamKey", "StartStream", "RaidStream"] {
+            assert_eq!(scopes(&format!("/tokuly.live.v1.LiveStreamService/{rpc}")), ["live:broadcast"], "{rpc}");
         }
         // Coins move only with the wallet scope, and what was paid is read with it.
         assert_eq!(scopes("/tokuly.live.v1.LiveGiftService/SendGift"), ["live:write", "wallet:write"]);
@@ -1939,6 +1941,30 @@ mod tests {
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/CreateWebhook"), ["dev:write"]);
     }
 
+    /// Every named power (not `read` or `write`) and exactly the RPCs it opens,
+    /// written out a second time: one moved to another power, or into one, is
+    /// noticed here and not by a person who agreed to something else.
+    #[test]
+    fn every_named_power_opens_exactly_these_rpcs() {
+        let expected =
+            [("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream")];
+        let mut expected: Vec<(String, String)> = expected
+            .iter()
+            .flat_map(|(scope, service, methods)| {
+                methods.split_whitespace().map(move |method| (scope.to_string(), format!("/tokuly.{service}/{method}")))
+            })
+            .collect();
+        let mut opened: Vec<(String, String)> = Vec::new();
+        for (path, access) in classified() {
+            let Access::Scopes(needed) = access else { continue };
+            let named = needed.iter().filter(|scope| !scope.ends_with(":read") && !scope.ends_with(":write"));
+            opened.extend(named.map(|scope| (scope.to_string(), path.clone())));
+        }
+        expected.sort();
+        opened.sort();
+        assert_eq!(opened, expected);
+    }
+
     /// What stays closed to every token, written out a second time: an RPC is
     /// opened by taking its name off here as well, so not by a slip in the table.
     #[test]
@@ -2005,7 +2031,6 @@ mod tests {
                  ListDataExports ListConnections BeginConnection FinishConnection DeleteConnection AgreeToTerms",
             ),
             ("notify.v1.PushService", "RegisterDevice UnregisterDevice ListDevices"),
-            ("live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
             ("live.v1.LiveChatService", "AddModerator RemoveModerator"),
             ("live.v1.OverlayService", "ListOverlays CreateOverlay UpdateOverlay DeleteOverlay RotateOverlayToken"),
             ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),
