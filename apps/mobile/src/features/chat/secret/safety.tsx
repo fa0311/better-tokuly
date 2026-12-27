@@ -76,11 +76,14 @@ export function SafetySection({
   conversationId,
   myId,
   person,
+  group = false,
 }: {
   conversationId: string;
   myId: string;
   /** Whose phone it is compared with. */
   person: common.UserSummary;
+  /** The talk is a group's: the number says nothing of its other members, and it has a heading of its own. */
+  group?: boolean;
 }) {
   const { t } = useTranslation("mobile");
   const nameOf = useNameOf();
@@ -116,10 +119,14 @@ export function SafetySection({
 
   return (
     <View testID="safety">
-      <Text accessibilityRole="header" className="mb-1 text-sm font-black text-ink">
-        {t("safety.title")}
+      {!group && (
+        <Text accessibilityRole="header" className="mb-1 text-sm font-black text-ink">
+          {t("safety.title")}
+        </Text>
+      )}
+      <Text className="text-sm leading-5 text-ink-soft">
+        {group ? t("safety.leadGroup", { name: nameOf({ user: person }) }) : t("safety.lead")}
       </Text>
-      <Text className="text-sm leading-5 text-ink-soft">{t("safety.lead")}</Text>
       {safety === "none" || safety === "failed" ? (
         <Text testID={`safety-${safety}`} className="py-3 text-sm text-ink-soft">
           {safety === "none"

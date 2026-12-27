@@ -292,6 +292,7 @@ export default {
       "Accept to start an encrypted talk only the two of you can read! If you delete it, they won't be told.",
     waitingAccept: "Waiting for {{name}} to accept. You can send messages once they do!",
     banner: "🔒 This talk is end-to-end encrypted: only your devices and theirs can read it.",
+    bannerGroup: "🔒 This talk is end-to-end encrypted: only its members' devices can read it.",
     newDevice: "This device can't read messages from before it joined.",
     preparing: "Preparing keys…",
     waitingKeys:
@@ -305,10 +306,17 @@ export default {
     leaves: "Saved or shared, it leaves the encrypted talk.",
     cannotShow: "Can't be shown",
     fileFailed: "Couldn't load. Tap to try again",
+    group: {
+      title: "Secret group",
+      createTitle: "New secret group",
+      createLead: "Encrypted, for its members' eyes only!",
+      notice:
+        "It's encrypted: only its members' devices can read it. It has no name or icon, so it shows up by its members' names.",
+    },
     devices: {
       open: "Devices",
       title: "Devices that can read this talk",
-      lead: "Every device you two sign in with is added here. If you don't recognise one of yours, sign it out and change your password.",
+      lead: "Every device its members sign in with is added here. If you don't recognise one of yours, sign it out and change your password.",
       yours: "Your devices",
       theirs: "{{name}}'s devices",
       theirsNone: "None yet",
@@ -383,6 +391,7 @@ export default {
   },
   system: {
     groupCreated: "{{actor}} created the group “{{name}}”",
+    secretGroupCreated: "{{actor}} started a secret group",
     membersAdded: "{{actor}} added {{targets}}",
     memberLeft: "{{actor}} left",
     memberRemoved: "{{actor}} removed {{targets}}",

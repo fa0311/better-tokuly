@@ -6,6 +6,7 @@ import i18n from "#/lib/i18n";
 
 /** Chat's sentences and times (`@tokuly/core/chat`) in the app's language. */
 export const {
+  groupTitle,
   previewText,
   contentText,
   replyText,
@@ -19,13 +20,13 @@ export const {
 } = chatSentences(i18n);
 export const { clock, dayLabel, listTime, dateTime } = chatTimes(i18n);
 
-/** What a conversation is called: the group's name, or the other person. */
+/** What a conversation is called: the group's name or its members', or the other person. */
 export function useTitleOf() {
   const nameOf = useNameOf();
   return useCallback(
     (conversation: chat.Conversation, myId: string): string =>
       isGroup(conversation)
-        ? conversation.name || i18n.t("chat:group.unnamed")
+        ? groupTitle(conversation, myId, (user) => nameOf({ user }))
         : nameOf({ user: peerOf(conversation, myId) }) || i18n.t("common:identity.deleted"),
     [nameOf],
   );

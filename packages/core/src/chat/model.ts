@@ -23,6 +23,13 @@ export function isSecret(conversation: Pick<chat.Conversation, "kind">): boolean
   );
 }
 
+/**
+ * Whether a group has a name and an icon of its own, and links that let people in. A secret one has
+ * none of these: the server would know what it is called, and whoever holds a link could read it.
+ */
+export const isNamedGroup = (conversation: Pick<chat.Conversation, "kind">): boolean =>
+  isGroup(conversation) && !isSecret(conversation);
+
 /** Whether the person is in a conversation no more, which left their list: they left it, or were removed. */
 export const hasLeft = ({ reason }: chat.ConversationRemoved): boolean =>
   reason === chat.ConversationRemovalReason.LEFT ||

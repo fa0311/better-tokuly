@@ -13,11 +13,11 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
 
-const group = (id: string, name: string) =>
+const group = (id: string, name: string, kind = chat.ConversationKind.GROUP) =>
   create(chat.ConversationSchema, {
     id,
     name,
-    kind: chat.ConversationKind.GROUP,
+    kind,
     viewer: { requestState: chat.RequestState.ACCEPTED },
   });
 
@@ -28,7 +28,11 @@ function server() {
   const client = {
     service: () => ({
       listConversations: async () => ({
-        conversations: [group("c1", "テニス部"), group("c2", "3年B組")],
+        conversations: [
+          group("c1", "テニス部"),
+          group("c2", "3年B組"),
+          group("s1", "", chat.ConversationKind.SECRET_GROUP),
+        ],
         page: { nextCursor: "" },
       }),
       getUnreadCounts: async () => ({}),
@@ -86,6 +90,8 @@ describe("ShareToChatScreen", () => {
     expect(await screen.findByText("駅前のクレープ屋")).toBeOnTheScreen();
     expect(screen.getByTestId("share-send")).toBeDisabled();
     await act(async () => fireEvent.press(await screen.findByTestId("share-to-c1")));
+    // Nothing is sent into a secret talk through the server.
+    expect(screen.queryByTestId("share-to-s1")).toBeNull();
     await act(() => fireEvent.changeText(screen.getByTestId("share-note"), "ここ行こう！"));
     await act(() => fireEvent.press(screen.getByTestId("share-send")));
     await waitFor(() => expect(router.back).toHaveBeenCalled());

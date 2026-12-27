@@ -43,6 +43,7 @@ export {
   capabilitiesQuery,
   DEFAULT_CAPABILITIES,
   featureOf,
+  memberLimitOf,
   type OptionalFeature,
 } from "./capabilities";
 export {
@@ -97,6 +98,7 @@ export {
   isGroup,
   isListed,
   isMuted,
+  isNamedGroup,
   isOpen,
   isSecret,
   isSilenced,

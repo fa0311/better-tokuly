@@ -295,6 +295,7 @@ export default {
       "承認すると、ふたりだけが読める暗号化されたトークがはじまるよ！削除しても相手には伝わらないよ。",
     waitingAccept: "{{name}}の承認を待ってるよ。承認されたらメッセージを送れるようになるよ！",
     banner: "🔒 このトークは暗号化されていて、ふたりの端末でだけ読めるよ。",
+    bannerGroup: "🔒 このトークは暗号化されていて、メンバーの端末でだけ読めるよ。",
     newDevice: "この端末では、つながる前のメッセージは読めないよ。",
     preparing: "鍵を準備中…",
     waitingKeys: "鍵を待ってるよ。ほかの端末がひらかれると読めるようになるよ！",
@@ -307,6 +308,13 @@ export default {
     leaves: "保存や共有をすると、暗号化されたトークの外に出るよ",
     cannotShow: "表示できないよ",
     fileFailed: "読み込めなかったよ。タップでもう一度",
+    group: {
+      title: "シークレットグループ",
+      createTitle: "シークレットグループをつくる",
+      createLead: "メンバーだけが読める暗号化グループ！",
+      notice:
+        "暗号化されていて、メンバーの端末でだけ読めるよ。グループ名とアイコンはなくて、メンバーの名前で表示されるよ。",
+    },
     devices: {
       open: "端末",
       title: "このトークを読める端末",
@@ -381,6 +389,7 @@ export default {
   },
   system: {
     groupCreated: "{{actor}}がグループ「{{name}}」をつくったよ",
+    secretGroupCreated: "{{actor}}がシークレットグループをつくったよ",
     membersAdded: "{{actor}}が{{targets}}を追加したよ",
     memberLeft: "{{actor}}が退出したよ",
     memberRemoved: "{{actor}}が{{targets}}をグループから外したよ",

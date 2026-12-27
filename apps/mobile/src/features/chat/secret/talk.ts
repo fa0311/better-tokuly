@@ -4,7 +4,8 @@
  * or changes, never with the app.
  */
 import type { chat } from "@tokuly/api";
-import { SecretClient } from "@tokuly/secret-talk/client";
+import { isSecret } from "@tokuly/core/chat";
+import { peopleOf, SecretClient } from "@tokuly/secret-talk/client";
 import {
   noSecrets,
   type Plain,
@@ -66,6 +67,14 @@ export const secretTalks = new SecretClient({
   },
   change: (update) => useSecret.setState(update),
 });
+
+/**
+ * This phone took somebody in or out: if the talk is a secret one, it changes who reads it now, before
+ * the other devices take their turn.
+ */
+export function afterMembersChanged(conversation: chat.Conversation, myId: string): void {
+  if (isSecret(conversation)) secretTalks.sync(conversation.id, peopleOf(conversation), myId);
+}
 
 let closing: Promise<void> = Promise.resolve();
 

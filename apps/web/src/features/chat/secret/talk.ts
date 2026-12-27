@@ -4,7 +4,8 @@
  * or changes, never with the first page.
  */
 import type { chat } from "@tokuly/api";
-import { SecretClient } from "@tokuly/secret-talk/client";
+import { isSecret } from "@tokuly/core/chat";
+import { peopleOf, SecretClient } from "@tokuly/secret-talk/client";
 import { deleteSecretDatabases } from "@tokuly/secret-talk/idb";
 import {
   noSecrets,
@@ -62,6 +63,14 @@ export const secretTalks = new SecretClient({
   open: async (userId) => (await loadNow(() => import("./runtime"))).openTalks(userId),
   change: (update) => useSecret.setState(update),
 });
+
+/**
+ * This browser took somebody in or out: if the talk is a secret one, it changes who reads it now, before
+ * the other devices take their turn.
+ */
+export function afterMembersChanged(conversation: chat.Conversation, myId: string): void {
+  if (isSecret(conversation)) secretTalks.sync(conversation.id, peopleOf(conversation), myId);
+}
 
 /** The signed-in account's id, outside React. */
 export function currentUserId(): string | undefined {

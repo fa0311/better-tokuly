@@ -5,9 +5,9 @@ import { friendQueries } from "@tokuly/core/friends";
 import { useCallback, useMemo } from "react";
 import { useNameOf, useNewest } from "#/components/identity";
 import { api, profileClient } from "#/lib/api";
-import i18n from "#/lib/i18n";
 import { conversationClient } from "./api";
 import { useLive } from "./live";
+import { groupTitle } from "./preview";
 
 export { matchesQuery } from "@tokuly/core/chat";
 
@@ -50,13 +50,13 @@ export function useWho(conversationId: string): Who {
   return useMemo(() => whoIs(data, newest), [data, newest]);
 }
 
-/** What a conversation is called: the group's name, or the other person. */
+/** What a conversation is called: the group's name or its members', or the other person. */
 export function useTitleOf() {
   const nameOf = useNameOf();
   return useCallback(
     (conversation: chat.Conversation, myId: string): string =>
       isGroup(conversation)
-        ? conversation.name || i18n.t("group.unnamed", { ns: "chat" })
+        ? groupTitle(conversation, myId, (user) => nameOf({ user }))
         : nameOf({ user: peerOf(conversation, myId) }),
     [nameOf],
   );

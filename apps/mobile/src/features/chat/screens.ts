@@ -37,6 +37,10 @@ export default [
     name: "new-group",
     options: () => ({ title: i18n.t("chat:group.createTitle"), presentation: "modal" }),
   },
+  {
+    name: "new-secret-group",
+    options: () => ({ title: i18n.t("chat:secret.group.createTitle"), presentation: "modal" }),
+  },
   { name: "settings/chat-ai", options: () => ({ title: i18n.t("chat:aiSettings.title") }) },
   {
     name: "settings/chat-ai-memory",
