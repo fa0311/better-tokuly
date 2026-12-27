@@ -2,20 +2,20 @@
 use std::time::Duration;
 
 use axum::{Json, extract::State, http::StatusCode, routing::get};
-use tokuly_core::{Core, events};
+use tokuly_core::Core;
 
 /// How long the relay may go without a round before the worker counts as unhealthy.
 const RELAY_STALE_AFTER: Duration = Duration::from_secs(30);
 
 /// The worker's health: is the outbox relay of this process running?
-async fn worker_healthz() -> (StatusCode, Json<serde_json::Value>) {
-    let relay = events::relay_running(RELAY_STALE_AFTER);
+async fn worker_healthz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value>) {
+    let relay = core.bus.relay_running(RELAY_STALE_AFTER);
     let status = if relay { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
     (status, Json(serde_json::json!({ "relay": relay })))
 }
 
-pub fn worker_router() -> axum::Router {
-    axum::Router::new().route("/healthz", get(worker_healthz))
+pub fn worker_router(core: Core) -> axum::Router {
+    axum::Router::new().route("/healthz", get(worker_healthz)).with_state(core)
 }
 
 /// How long a process with jobs may go without taking jobs of all its kinds
@@ -46,14 +46,14 @@ mod tests {
     #[tokio::test]
     async fn the_worker_is_healthy_while_its_relay_runs() {
         use tower::ServiceExt as _;
-        let status = || async {
-            let request = axum::http::Request::get("/healthz").body(axum::body::Body::empty()).unwrap();
-            worker_router().oneshot(request).await.unwrap().status()
-        };
-        assert_eq!(status().await, StatusCode::SERVICE_UNAVAILABLE, "no relay yet");
         let app = tokuly_testkit::TestApp::start(MIGRATIONS, |_, _, router| router).await;
         let core = app.core.clone();
-        tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
+        let status = || async {
+            let request = axum::http::Request::get("/healthz").body(axum::body::Body::empty()).unwrap();
+            worker_router(core.clone()).oneshot(request).await.unwrap().status()
+        };
+        assert_eq!(status().await, StatusCode::SERVICE_UNAVAILABLE, "no relay yet");
+        tokio::spawn(tokuly_core::events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
         let started = std::time::Instant::now();
         while status().await != StatusCode::OK {
             assert!(started.elapsed() < Duration::from_secs(10), "the relay never went round");
