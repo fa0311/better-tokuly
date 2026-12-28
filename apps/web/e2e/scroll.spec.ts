@@ -183,3 +183,34 @@ test("a tab under a profile's header leaves the page where it is, also when its 
   await expect(page).toHaveURL(/\/settings$/);
   await expect.poll(() => scrollTop(page)).toBe(0);
 });
+
+test("the edge of a row of tabs fades where more of them follow", async ({
+  page,
+  me: _me,
+}, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/notes");
+  const tabs = page.getByRole("tablist").first();
+  const fades = async () => {
+    // A page without a screen draws no frame of its own, and says that it scrolled with the next one.
+    await page.screenshot();
+    return tabs.evaluate((rail) =>
+      ["left", "right"].filter((side) => rail.hasAttribute(`data-more-${side}`)),
+    );
+  };
+  await expect(tabs).toBeVisible();
+  await expect.poll(fades).toEqual(["right"]);
+  const rail = await tabs.boundingBox();
+  await tabs.evaluate((element) => element.scrollTo({ left: 60 }));
+  await expect.poll(fades).toEqual(["left", "right"]);
+  await page.screenshot({ path: testInfo.outputPath("fades.png") });
+  await tabs.evaluate((element) => element.scrollTo({ left: element.scrollWidth }));
+  await expect.poll(fades).toEqual(["left"]);
+  // Nothing moves for it.
+  expect(await tabs.boundingBox()).toEqual(rail);
+
+  // Where they all fit, there is no fade.
+  await page.goto("/activity");
+  await expect(page.getByRole("tab").first()).toBeVisible();
+  await expect.poll(fades).toEqual([]);
+});
