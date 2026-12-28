@@ -38,6 +38,9 @@ test("a streamer goes live from the studio itself, without an encoder, and stops
   await expect(panel.getByTestId("publish-preview")).toBeVisible();
   const send = panel.getByRole("button", { name: "映像を送る" });
   await expect(send).toBeEnabled({ timeout: 20_000 });
+  // The source that is chosen already, pressed again, keeps its picture.
+  await panel.getByRole("button", { name: "カメラ", exact: true }).click();
+  await expect(send).toBeEnabled({ timeout: 1_000 });
   await send.click();
   await expect(panel).toHaveAttribute("data-phase", "publishing", { timeout: 30_000 });
   // The picture reaches the media server: the stream goes on air by itself (auto-start).
