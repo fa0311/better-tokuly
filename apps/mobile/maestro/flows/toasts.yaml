@@ -15,7 +15,13 @@ env:
       PASSWORD: ${PASSWORD}
 
 # Accepting a friend says so in a toast with a button, for eight seconds; it goes on over
-# the sheet that is opened meanwhile.
+# the sheet that is opened meanwhile. On a development build a single step of this flow takes four to
+# eight: there the device is asked to leave what has a button up longer, which the app follows, inside
+# `android.sh use`: adb shell settings put secure accessibility_interactive_ui_timeout_ms 60000
+# (after it: adb shell settings delete secure accessibility_interactive_ui_timeout_ms).
+
+# The swipes go by the screen, not from the toast: a swipe up from an element ends a tenth of the screen's height
+# down, which on a tall one is below the toast's words.
 
 # Beside the toast the sheet's own buttons work.
 - runFlow:
@@ -25,14 +31,20 @@ env:
 - takeScreenshot: toast-01-over-a-sheet
 - tapOn: { id: "sheet-remove", waitToSettleTimeoutMs: 300 }
 - tapOn: { id: "confirm-cancel" }
+# Where toasts stay longer this one would still be there, saying the same as the next.
+- swipe:
+    start: "60%,10%"
+    end: "60%,1%"
+    duration: 700
+- extendedWaitUntil: { notVisible: "${SAID}", timeout: 15000 }
 
-# A quick flick, well before its time is up. The sheet stays, and its buttons work after it.
+# A quick flick. The sheet stays, and its buttons work after it.
 - runFlow:
     file: ../subflows/toast-over-sheet.yaml
     env: { HANDLE: "${output.flicked}" }
 - swipe:
-    from: { text: "${SAID}" }
-    direction: UP
+    start: "60%,10%"
+    end: "60%,1%"
     duration: 80
 - extendedWaitUntil:
     notVisible: "${SAID}"
@@ -46,8 +58,8 @@ env:
     file: ../subflows/toast-over-sheet.yaml
     env: { HANDLE: "${output.pulled}" }
 - swipe:
-    from: { text: "${SAID}" }
-    direction: UP
+    start: "60%,10%"
+    end: "60%,1%"
     duration: 700
 - extendedWaitUntil:
     notVisible: "${SAID}"

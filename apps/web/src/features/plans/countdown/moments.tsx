@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
-import { inDaysText } from "@tokuly/core/plans";
+import { dayLines, inDaysText } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { STARTED_DAY_FIELD_OF_REASON, startedDayRule } from "@tokuly/core/plans/rules";
 import { formatterLocale } from "@tokuly/i18n/language";
@@ -19,16 +19,18 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
+import { useExams } from "#/features/school";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { anniversaryClient, keys, useAnniversaries, useBirthdays, useCountdowns } from "../api";
 import { todayYmd } from "../dates";
+import { DayLines } from "../days/day-lines";
 import { SectionTitle } from "../parts";
-import { AnniversaryCard, CountdownCard } from "./countdown-card";
 import { CountdownDialog } from "./countdown-dialog";
 
-/** The "カウントダウン" tab: countdowns, "days since" counters and friends' birthdays. */
+/** The "あと◯日" tab: what is counted down to (countdowns, exams, anniversaries) in one list, and friends' birthdays. */
 export function Moments({
   creating,
   onCreating: setCreating,
@@ -38,39 +40,10 @@ export function Moments({
   onCreating(creating: boolean): void;
 }) {
   const { t } = useTranslation("plans");
-  const countdowns = useCountdowns();
-  const anniversaries = useAnniversaries();
   const [starting, setStarting] = useState(false);
 
   return (
     <div className="flex flex-col gap-8">
-      <section>
-        <SectionTitle>{t("countdown.listTitle")}</SectionTitle>
-        {notRead(countdowns) ? (
-          <NotRead
-            query={countdowns}
-            loading={
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Skeleton className="h-36 rounded-card" />
-                <Skeleton className="h-36 rounded-card" />
-              </div>
-            }
-          />
-        ) : countdowns.data?.length ? (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {countdowns.data.map((countdown) => (
-              <li key={countdown.id}>
-                <CountdownCard countdown={countdown} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="rounded-card bg-surface">
-            <Nothing of="countdowns" runs={{ countdown: () => setCreating(true) }} />
-          </div>
-        )}
-      </section>
-
       <section>
         <SectionTitle
           action={
@@ -80,33 +53,50 @@ export function Moments({
               icon={<Plus className="size-4" />}
               onClick={() => setStarting(true)}
             >
-              {t("anniv.add")}
+              {t("anniv.newTitle")}
             </Button>
           }
         >
-          {t("anniv.listTitle")}
+          {t("days.title")}
         </SectionTitle>
-        {notRead(anniversaries) ? (
-          <NotRead query={anniversaries} loading={<Skeleton className="h-24 rounded-card" />} />
-        ) : anniversaries.data?.length ? (
-          <ul className="grid gap-3 lg:grid-cols-2">
-            {anniversaries.data.map((anniversary) => (
-              <li key={anniversary.id}>
-                <AnniversaryCard anniversary={anniversary} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="rounded-card border-2 border-dashed border-line px-4 py-6 text-center text-sm font-bold text-ink-soft">
-            {t("anniv.empty")}
-          </p>
-        )}
+        <Days onCreate={() => setCreating(true)} />
       </section>
 
       <Birthdays />
 
       <CountdownDialog open={creating} onOpenChange={setCreating} />
       <StartCounterDialog open={starting} onOpenChange={setStarting} />
+    </div>
+  );
+}
+
+/** The one list. Each part is read by itself: one that failed says so under what the others gave. */
+function Days({ onCreate }: { onCreate(): void }) {
+  const { i18n } = useTranslation(["plans", "school"]);
+  const nameOf = useNameOf();
+  const myId = useMe()?.user?.id;
+  const countdowns = useCountdowns();
+  const exams = useExams();
+  const anniversaries = useAnniversaries();
+  const reads = [countdowns, exams, anniversaries];
+  if (reads.some((read) => read.isLoading)) return <Skeleton className="h-52 rounded-card" />;
+  const failed = reads.filter((read) => notRead(read));
+  const lines = dayLines(
+    { countdowns: countdowns.data, exams: exams.data, anniversaries: anniversaries.data },
+    { i18n, today: todayYmd(), myId, nameOf: (user) => nameOf({ user }) },
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      {lines.length > 0 && <DayLines lines={lines} testId="days" />}
+      {failed.length > 0 ? (
+        <NotRead query={failed} compact />
+      ) : (
+        lines.length === 0 && (
+          <div className="rounded-card bg-surface">
+            <Nothing of="countdowns" runs={{ countdown: onCreate }} />
+          </div>
+        )
+      )}
     </div>
   );
 }

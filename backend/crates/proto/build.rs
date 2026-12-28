@@ -11,7 +11,7 @@ use std::{env, fmt::Write as _, path::PathBuf};
 use tokuly_proto_codegen::{Protos, crate_of, generate, modules, validate_modules};
 
 /// Features of this crate that are not proto packages.
-const OTHER_FEATURES: &[&str] = &["client"];
+const OTHER_FEATURES: &[&str] = &["all", "client"];
 
 /// The proto packages whose Cargo feature is enabled, sorted.
 fn enabled_packages() -> Vec<String> {

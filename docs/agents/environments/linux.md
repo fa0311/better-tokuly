@@ -86,11 +86,12 @@ Copy this section into each delegate's brief.
   address: specs on media fail while that server is down, and those on cards of links and shares skip
   ([`testing.md`](../../develop/testing.md#web)). For those, for many specs or the whole
   suite start a pair of your own first: `TOKULY_BIN=<binary> dev.sh api-here <name> <api port> <port>`, then the
-  build with that `<api port>`, and `TOKULY_E2E_DATABASE_URL` naming its database (`tokuly_<name>`).
+  build with that `<api port>`; begin with `scratch.sh env` once it runs, which then names its database.
   `dev.sh api-here-stop <name> --drop` when you no longer need it.
-- Specs and the screenshot gallery that read the mail or the database find the shared API's through
-  `scratch.sh env` (`TOKULY_MAILPIT_URL`, `TOKULY_E2E_DATABASE_URL`); their defaults are the Compose stack's. With a
-  server of your own set `TOKULY_E2E_DATABASE_URL` after that line, to its database.
+- Specs and the screenshot gallery that read the mail or the database find them through `scratch.sh env`
+  (`TOKULY_MAILPIT_URL`, `TOKULY_E2E_DATABASE_URL`); their defaults are the Compose stack's. The database is your own
+  server's while one runs under the checkout's name, else the shared API's: to test the shared web meanwhile, set it to
+  `tokuly_dev` after that line.
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
   config: `waiting for one` names the holders) and runs with three workers, one less for every emulator that runs; `--workers` lowers that. Budget the
   wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.

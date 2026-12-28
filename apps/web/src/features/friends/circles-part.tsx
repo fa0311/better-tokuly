@@ -7,9 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Page } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -18,6 +16,12 @@ import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { circleBg, circleClient, circleKeys, isCloseFriends } from "./follow-data";
 import { RowsSkeleton, SectionTitle } from "./parts";
+
+/** A part of the page of groups. The button that makes a new group is in the page's header. */
+export interface GroupPartProps {
+  creating: boolean;
+  onCreating(creating: boolean): void;
+}
 
 const NS = { namespace: "circles" };
 
@@ -62,13 +66,12 @@ export function useCircleName() {
   return (circle: social.Circle) => (isCloseFriends(circle) ? t("closeFriends") : circle.name);
 }
 
-/** `/circles`: 親しいともだち first, then the viewer's own lists, which can be reordered and deleted. */
-export function CirclesScreen() {
+/** The circles of the page of groups: 親しいともだち first, then the viewer's own lists, which can be reordered and deleted. */
+export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProps) {
   const { t } = useTranslation("circles");
   const queryClient = useQueryClient();
   const circles = useCircles();
   const nameOf = useCircleName();
-  const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<social.Circle>();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -113,11 +116,7 @@ export function CirclesScreen() {
   });
 
   return (
-    <Page
-      title={t("common:nav.friends")}
-      section="friends"
-      actions={<NewButton onClick={() => setCreating(true)}>{t("create")}</NewButton>}
-    >
+    <>
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {notRead(circles) ? (
         <NotRead query={circles} loading={<RowsSkeleton />} namespace={NS.namespace} />
@@ -212,6 +211,6 @@ export function CirclesScreen() {
         loading={remove.isPending}
         onConfirm={() => deleting && remove.mutate(deleting)}
       />
-    </Page>
+    </>
   );
 }

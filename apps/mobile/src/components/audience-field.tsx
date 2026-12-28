@@ -4,7 +4,7 @@ import {
   audienceOf,
   offeredAudiences,
 } from "@tokuly/core/audience";
-import { circleChoice, isCloseFriends } from "@tokuly/core/friends";
+import { circleChoice, circleLabel, isCloseFriends } from "@tokuly/core/friends";
 import {
   AtSign,
   Check,
@@ -204,7 +204,7 @@ function CircleField({
       onChange={onChange}
       options={lists.map((circle) => ({
         value: circle.id,
-        label: `${circle.emoji} ${circle.name}`.trim(),
+        label: circleLabel(circle),
       }))}
     />
   );

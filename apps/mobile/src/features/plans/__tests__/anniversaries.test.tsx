@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, plans } from "@tokuly/api";
+import { create, plans, school } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -9,7 +9,8 @@ import { api } from "#/lib/api";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AnniversaryScreen } from "../anniversaries/anniversary-screen";
-import { BirthdaysSection, CountersSection } from "../anniversaries/counters";
+import { BirthdaysSection } from "../anniversaries/birthdays";
+import { DaysList } from "../days/days-list";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
@@ -49,6 +50,16 @@ const INVITATION = create(plans.AnniversarySchema, {
   startDate: "2026-11-01",
 });
 
+const EXAM = create(school.ExamSchema, {
+  id: "ex-1",
+  name: "期末テスト",
+  startDate: "2026-12-09",
+  endDate: "2026-12-11",
+  status: school.ExamStatus.UPCOMING,
+  daysUntilStart: 8,
+  daysLeft: 11,
+});
+
 function signIn(sessionId = "s1") {
   useSessionStore.setState({
     state: { status: "signedIn", sessionId, me: { user: ME, timeZone: "Asia/Tokyo" } },
@@ -67,6 +78,8 @@ function server() {
     };
   const service = {
     listAnniversaries: async () => ({ anniversaries: [friendship, INVITATION] }),
+    listCountdowns: async () => ({ countdowns: [] }),
+    listExams: async () => ({ exams: [EXAM] }),
     listBirthdays: async () => ({
       birthdays: [{ user: AOI, month: 12, day: 1, nextDate: "2026-12-01", daysLeft: 0 }],
     }),
@@ -113,18 +126,21 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 describe("day counters and birthdays", () => {
-  it("lists a counter with its count and next milestone, and an invitation waiting", async () => {
+  it("lists a counter with its count and next milestone, an exam, and an invitation waiting", async () => {
     server();
-    await show(<CountersSection />);
+    await show(<DaysList making={false} onMaking={jest.fn()} />);
     expect(await screen.findByTestId("anniversary-card-an-1")).toHaveTextContent(
-      /ゆいと.*ともだち記念日.*300日記念日.*237.*日/,
+      /ゆいと.*ともだち記念日.*237日.*300日記念日.*あと.*63.*日/,
     );
     expect(screen.getByTestId("anniversary-card-an-2")).toHaveTextContent(/おさそいが来てるよ！/);
+    expect(screen.getByTestId("exam-card-ex-1")).toHaveTextContent(/期末テスト.*あと.*8.*日/);
+    await fireEvent.press(screen.getByTestId("exam-card-ex-1"));
+    expect(router.push).toHaveBeenLastCalledWith("/school/exam?examId=ex-1");
   });
 
   it("starts a counter with one friend", async () => {
     const { sent } = server();
-    await show(<CountersSection />);
+    await show(<DaysList making={false} onMaking={jest.fn()} />);
     await act(async () => fireEvent.press(await screen.findByTestId("counters-new")));
     await act(() => fireEvent.press(screen.getByTestId("counter-friend")));
     await act(async () => fireEvent.press(await screen.findByTestId("counter-friend-picker-aoi")));

@@ -207,6 +207,10 @@ channel and a community.
   and none pressed shows them all. A row opens the thing itself. The list a thing has in its own section stays. A new
   kind of thing with a date joins the calendar in the same change
   ([`plans.md`](../domains/plans.md#for-other-domains)).
+- **One あと◯日**: what a person counts the days to is one list (`/plans?tab=moments`) and one card of a profile,
+  `DayLines` in both apps over `dayLines` and `profileDayLines` of `@tokuly/core/plans`: countdowns, exams and
+  anniversaries, the nearest first, a line each, which opens the thing itself. Each is made and changed where it always
+  was. A new kind of day that is counted to joins them in the same change, and draws no card of its own.
 - **One month grid** (`MonthGrid` in both apps): the month's name between its two arrows, the weekdays from Sunday, and
   always six weeks, so that nothing under it moves from month to month. A screen says what a day holds (a picture, a
   count, a dot) and what pressing it does; the grid draws the rest: today outlined in the brand's colour, a chosen day in
@@ -403,6 +407,16 @@ written in a screen.
 - Who may *do* something (send a message, ask a question, join a community) is another question, with words of
   its own.
 
+## Groups of people
+
+- **A person's own groups of people are managed on one page, with the kinds as chips** (`GroupsScreen` in both apps):
+  the lists that decide who sees a thing (親しいともだち among them), the lists whose notes one reads, and 親友, whom
+  the server ranks. `/circles` opens it in ともだち and `/notes/lists` in ノート, each on its own kind; the chips change
+  the kind and leave the section. None is another: each keeps what it does, and its storage.
+- **A group has one name wherever it is named or chosen**: the kinds are `GROUP_LABELS` of `@tokuly/core/friends`, the
+  audiences those of `AUDIENCES`, a list one chooses from a field is its emoji and name (`circleLabel`). A place that
+  asks "who" offers the groups its thing can take, and no copy of them.
+
 ## Leaving something at a place
 
 - **"I'm here" is one form**, `features/here` of each app (its rules: `@tokuly/core/here`): the place, a text,
@@ -595,7 +609,8 @@ an icon, a description or a third choice.
 
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
   (what went wrong, in the server's words), on top of the screen, gone by itself, by a swipe
-  or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`.
+  or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`. The app leaves one with a
+  button up no shorter than the person asked of Android ("Time to take action").
 - **The same action has the same answer in both apps.** What is said after an action (saved, sent, joined, copied),
   or when something happened by itself (a level reached, a new cell), is a line of the area's table,
   `packages/core/src/<area>/answers.ts`: the key of its words, how it is meant (done, told, warned, failed) and the

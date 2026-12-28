@@ -351,7 +351,7 @@ test("a friend who is studying shows on their profile and can be cheered on; an 
   const studying = page.locator('[data-kind="school.studying"]');
   await expect(studying).toContainText("勉強中");
   await expect(studying).toContainText("古典");
-  await expect(page.locator('[data-kind="school.exam"]')).toContainText("期末テスト");
+  await expect(page.getByTestId("profile-days")).toContainText("期末テスト");
 
   await studying.getByRole("button", { name: /がんばれ/ }).click();
   await expect(page.getByText(`${friend.displayName}さんに「がんばれ！」を送ったよ`)).toBeVisible();
