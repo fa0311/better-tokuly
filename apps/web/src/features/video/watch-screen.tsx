@@ -547,7 +547,7 @@ function Actions({
             icon: <Clock3 />,
             onSelect: () => watchLater.mutate(!inWatchLater),
           },
-          { label: t("save.action"), icon: <ListPlus />, onSelect: () => openSaveDialog(summary) },
+          { label: t("save.toPlaylist"), icon: <ListPlus />, onSelect: () => openSaveDialog(summary) },
         ]}
       />
       <MoreAction
