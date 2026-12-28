@@ -140,6 +140,7 @@ export default {
     browser: "Add in the browser",
     noPlace:
       "This device has nowhere to keep passkeys. Choose where passwords are saved in the device's settings",
+    noneHere: "This device has no passkey for this server. Sign in with your password",
   },
   web: {
     loading: "Opening…",
