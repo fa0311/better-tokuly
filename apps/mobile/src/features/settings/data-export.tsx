@@ -5,7 +5,7 @@ import { Download, PackageOpen, TriangleAlert } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Linking, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { LoadFailed, Section, Skeleton } from "#/components/page";
+import { NotRead, notRead, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
@@ -49,13 +49,7 @@ export function ExportSection({ me }: { me: identity.Me }) {
   if (exports.isLoadingError)
     return (
       <Section title={t("data.export.title")} lead={t("data.export.lead")}>
-        <LoadFailed
-          compact
-          testID="export-failed"
-          namespace="settings"
-          error={exports.error}
-          retry={() => void exports.refetch()}
-        />
+        <NotRead compact testID="export-failed" namespace="settings" query={exports} />
       </Section>
     );
   const Icon = current?.state === FAILED ? TriangleAlert : PackageOpen;
@@ -63,8 +57,8 @@ export function ExportSection({ me }: { me: identity.Me }) {
   return (
     <Section title={t("data.export.title")} lead={t("data.export.lead")}>
       <View className="gap-4 p-4">
-        {exports.isPending ? (
-          <Skeleton className="h-16 w-full" />
+        {notRead(exports) ? (
+          <NotRead query={exports} loading={<Skeleton className="h-16 w-full" />} />
         ) : current ? (
           <View testID="export-state" className="flex-row gap-3 rounded-2xl bg-brand-soft p-4">
             <Icon size={24} color={current.state === FAILED ? colors.danger : colors.brand} />

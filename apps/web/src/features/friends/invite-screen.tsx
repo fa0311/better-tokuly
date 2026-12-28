@@ -7,6 +7,7 @@ import { UserHandle, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Logo } from "#/components/ui/logo";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { OpenInApp } from "#/features/pwa";
@@ -67,16 +68,14 @@ export function InviteScreen({ code }: { code: string }) {
         </Link>
       </header>
       <div className="mx-auto max-w-md px-4 pb-16">
-        {status === "unknown" || invite.isPending ? (
+        {status === "unknown" ? (
           <PaneSpinner />
+        ) : notRead(invite) && errorReason(invite.error) !== "INVITE_NOT_FOUND" ? (
+          <NotRead query={invite} loading={<PaneSpinner />} />
         ) : !inviter ? (
           <EmptyState
             emoji="💔"
-            title={
-              errorReason(invite.error) === "INVITE_NOT_FOUND"
-                ? t("link.invalid")
-                : errorMessage(invite.error)
-            }
+            title={t("link.invalid")}
             body={t("link.invalidBody")}
             action={
               <Link to="/">

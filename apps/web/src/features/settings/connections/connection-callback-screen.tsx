@@ -5,7 +5,7 @@ import { deviceAccountsQuery } from "@tokuly/core/session";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { accountClient, authClient } from "#/lib/api";
@@ -115,10 +115,9 @@ function OthersConnection({ state }: { state: string }) {
   const here = useLocation({ select: ({ pathname, searchStr }) => pathname + searchStr });
   const { switchTo, isSwitching, question } = useSwitchAccount(here);
   const accounts = useQuery(deviceAccountsQuery(authClient, state));
-  if (accounts.isPending) return <Skeleton className="h-72" />;
   // Not known is not "not signed in here".
-  if (!accounts.data)
-    return <LoadFailed error={accounts.error} retry={() => void accounts.refetch()} />;
+  if (notRead(accounts))
+    return <NotRead query={accounts} loading={<Skeleton className="h-72" />} />;
   const account = accounts.data.accounts.find(({ beganConnection }) => beganConnection);
   const handle = account?.user?.handle ?? "";
   return (

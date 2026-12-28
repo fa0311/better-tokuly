@@ -25,7 +25,6 @@ export default {
     onMap: "See it on the map",
     player: "Player of the day",
     invalid: "That date was not found",
-    failed: "Could not load. Try again",
     previous: "Previous day",
     next: "Next day",
     more: "Menu",

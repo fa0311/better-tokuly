@@ -6,6 +6,7 @@ import { placeEmoji, placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
 import { FieldRow, TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
@@ -106,11 +107,16 @@ export function VisitsList() {
       </div>
 
       <div className="mt-4">
-        {!rangeValid ? null : query.isPending ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-          </div>
+        {!rangeValid ? null : notRead(query) ? (
+          <NotRead
+            query={query}
+            loading={
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-20" />
+                <Skeleton className="h-20" />
+              </div>
+            }
+          />
         ) : visits.length === 0 ? (
           filtered ? (
             <EmptyState emoji="🔍" title={t("visits.emptyFiltered")} />

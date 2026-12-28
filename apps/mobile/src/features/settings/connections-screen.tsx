@@ -9,7 +9,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { EmptyState, LoadFailed, Page, Skeleton, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Skeleton, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useDeviceAccounts } from "#/features/session/device-accounts";
@@ -45,14 +45,12 @@ export function ConnectionsScreen() {
   return (
     <Page testID="connections">
       <Text className="px-1 text-sm leading-relaxed text-ink-soft">{t("connections.lead")}</Text>
-      {connections.isPending ? (
-        <Skeleton className="h-36 w-full" />
-      ) : connections.isLoadingError ? (
-        <LoadFailed
+      {notRead(connections) ? (
+        <NotRead
+          query={connections}
+          loading={<Skeleton className="h-36 w-full" />}
           testID="connections-failed"
           namespace="settings"
-          error={connections.error}
-          retry={() => void connections.refetch()}
         />
       ) : (
         PROVIDERS.map((provider) => (
@@ -268,15 +266,14 @@ function OthersConnection({ state, here }: { state: string; here: string }) {
   const { t } = useTranslation("settings");
   const { switchTo, isSwitching, question } = useSwitchAccount(here);
   const accounts = useDeviceAccounts(state);
-  if (accounts.isPending) return <Skeleton className="h-72 w-full" />;
   // Not known is not "not signed in here".
-  if (!accounts.data)
+  if (notRead(accounts))
     return (
-      <LoadFailed
+      <NotRead
         testID="connection-accounts-failed"
         namespace="settings"
-        error={accounts.error}
-        retry={() => void accounts.refetch()}
+        query={accounts}
+        loading={<Skeleton className="h-72 w-full" />}
       />
     );
   const account = accounts.data.accounts.find(({ beganConnection }) => beganConnection);

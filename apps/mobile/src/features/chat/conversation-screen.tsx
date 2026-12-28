@@ -54,7 +54,7 @@ import { UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { ListRow } from "#/components/list-row";
 import { OfflineLine, useOnline } from "#/components/offline-note";
-import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
@@ -70,7 +70,7 @@ import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
 import { canCopy, copyText } from "#/lib/clipboard";
 import { useNowUntil } from "#/lib/clock";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
@@ -138,25 +138,23 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
   if (!me) return null;
   // The header keeps its place, with the way back, while the conversation is read and when it is gone.
   // The list may still hold a row of a conversation the server says is not there.
-  if ((notThere(conversation.error) || !conversation.data) && !notRead(conversation))
+  if (notRead(conversation) || !conversation.data) {
+    const back = (
+      <Button center variant="secondary" onPress={() => goBack("/chats")}>
+        {t("gone.back")}
+      </Button>
+    );
     return (
       <Screen>
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
-        <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />
-        <View className="items-center">
-          <Button center variant="secondary" onPress={() => goBack("/chats")}>
-            {t("gone.back")}
-          </Button>
-        </View>
+        {notRead(conversation) ? (
+          <NotRead query={conversation} namespace="chat" gone={back} />
+        ) : (
+          <Gone action={back} />
+        )}
       </Screen>
     );
-  if (!conversation.data)
-    return (
-      <Screen>
-        <ScreenHeader fallback="/chats">{null}</ScreenHeader>
-        <NotRead query={conversation} namespace="chat" />
-      </Screen>
-    );
+  }
   return <Open conversation={conversation.data} account={me} />;
 }
 

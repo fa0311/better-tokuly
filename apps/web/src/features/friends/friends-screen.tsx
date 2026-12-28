@@ -17,6 +17,7 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { Tabs } from "#/components/ui/tabs";
@@ -185,8 +186,8 @@ function Requests() {
     <div className="flex flex-col gap-6">
       <section>
         <SectionTitle>{t("requests.incoming")}</SectionTitle>
-        {incoming.isPending ? (
-          <RowsSkeleton />
+        {notRead(incoming) ? (
+          <NotRead compact query={incoming} loading={<RowsSkeleton />} />
         ) : incoming.data?.requests.length ? (
           incoming.data.requests.map(
             (request) =>
@@ -229,8 +230,8 @@ function Requests() {
       </section>
       <section>
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>
-        {outgoing.isPending ? (
-          <RowsSkeleton />
+        {notRead(outgoing) ? (
+          <NotRead compact query={outgoing} loading={<RowsSkeleton />} />
         ) : outgoing.data?.requests.length ? (
           outgoing.data.requests.map(
             (request) =>
@@ -273,6 +274,7 @@ function Find({
   }, [typed]);
 
   const results = useQuery(findPeople(profileClient, debounced));
+  // Unread is quiet: suggestions are an extra under the search.
   const suggestions = useQuery(friendQueries.suggestions(friendClient));
   const [scanning, setScanning] = useState(false);
 
@@ -295,10 +297,8 @@ function Find({
       </div>
       <ScanDialog open={scanning} onClose={() => setScanning(false)} />
       {debounced ? (
-        results.isPending ? (
-          <RowsSkeleton />
-        ) : results.isLoadingError ? (
-          <LoadFailed error={results.error} retry={() => void results.refetch()} />
+        notRead(results) ? (
+          <NotRead query={results} loading={<RowsSkeleton />} />
         ) : results.data?.results.length ? (
           <div>
             {results.data.results.map(

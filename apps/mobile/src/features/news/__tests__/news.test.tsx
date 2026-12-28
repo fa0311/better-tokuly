@@ -220,7 +220,7 @@ describe("an article", () => {
   it("says when the article is gone", async () => {
     newsOf();
     await show(<ArticleScreen articleId="gone" />);
-    expect(await screen.findByText("このニュースはもう読めないみたい")).toBeTruthy();
+    expect(await screen.findByText("もう見られないみたい")).toBeTruthy();
   });
 });
 

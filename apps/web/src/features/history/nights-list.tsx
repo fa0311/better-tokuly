@@ -5,6 +5,7 @@ import { historyQueries, parseDay } from "@tokuly/core/history";
 import { useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
@@ -39,8 +40,8 @@ export function NightsList() {
         />
       </div>
       <div className="mt-4">
-        {query.isPending ? (
-          <Skeleton className="h-20" />
+        {notRead(query) ? (
+          <NotRead compact query={query} loading={<Skeleton className="h-20" />} />
         ) : nights.length === 0 ? (
           all.length === 0 ? (
             <Nothing of="nights" />

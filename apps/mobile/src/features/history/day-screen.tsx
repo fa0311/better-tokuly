@@ -25,7 +25,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { openHref } from "#/features/navigation/tabs-under";
@@ -53,6 +53,7 @@ export function DayScreen({ date }: { date: string }) {
   const today = useAccountToday();
   const zone = useAccountTimeZone();
   const day = useDay(date);
+  // Unread is quiet: the day is shown by the path it has itself, without the replay.
   const route = useRoute(date);
   const recordingOff = useRecordingOff();
   const valid = parseDay(date) !== null;
@@ -125,19 +126,11 @@ export function DayScreen({ date }: { date: string }) {
       </Page>
     );
   }
-  if (day.isPending || route.isPending) {
+  if (notRead(day) || route.isPending) {
     return (
       <Page testID="history-day">
         {header}
-        <Spinner />
-      </Page>
-    );
-  }
-  if (day.isLoadingError) {
-    return (
-      <Page testID="history-day">
-        {header}
-        <LoadFailed error={day.error} namespace={NS} retry={() => void day.refetch()} />
+        <NotRead query={day} namespace={NS} />
       </Page>
     );
   }

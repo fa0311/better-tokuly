@@ -9,6 +9,7 @@ import { UserRow, useHeldAccount, useNewest } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -26,7 +27,7 @@ export function AccountsSection() {
   const { t } = useTranslation("accounts");
   const queryClient = useQueryClient();
   const read = useQuery(deviceAccountsQuery(authClient));
-  const { data, isPending } = read;
+  const { data } = read;
   const [removing, setRemoving] = useState<identity.DeviceAccount | null>(null);
   const removed = useHeldAccount(removing?.user);
 
@@ -47,10 +48,16 @@ export function AccountsSection() {
   return (
     <SettingsPage title={t("title")}>
       <Group title={t("listTitle")} lead={t("lead")} flush>
-        {isPending ? (
-          <Held>
-            <Skeleton className="h-20" />
-          </Held>
+        {notRead(read) ? (
+          <NotRead
+            compact
+            query={read}
+            loading={
+              <Held>
+                <Skeleton className="h-20" />
+              </Held>
+            }
+          />
         ) : (
           <ul className="flex flex-col" aria-label={t("listTitle")}>
             {accounts.map((account) => (

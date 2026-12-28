@@ -19,7 +19,7 @@ import { BeingChecked, OwnFace, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
-import { Page, Row, Section } from "#/components/page";
+import { NotRead, Page, Row, Section } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
@@ -359,17 +359,21 @@ function ProfileForm({ me }: { me: identity.Me }) {
             )}
           </form.AppField>
           <form.AppField name="schoolName" validators={{ onChange: schoolNameRule }}>
-            {(field) => (
-              <field.TextField
-                live
-                namespace="settings"
-                testID="profile-school"
-                label={t("settings:profile.school.label")}
-                placeholder={t("settings:profile.school.placeholder")}
-                hint={t("settings:profile.school.hint")}
-                editable={!profile.isPending}
-              />
-            )}
+            {(field) =>
+              profile.isLoadingError ? (
+                <NotRead compact query={profile} />
+              ) : (
+                <field.TextField
+                  live
+                  namespace="settings"
+                  testID="profile-school"
+                  label={t("settings:profile.school.label")}
+                  placeholder={t("settings:profile.school.placeholder")}
+                  hint={t("settings:profile.school.hint")}
+                  editable={!profile.isPending}
+                />
+              )
+            }
           </form.AppField>
           {birthdateText && (
             <Field

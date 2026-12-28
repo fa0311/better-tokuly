@@ -5,6 +5,7 @@ import { isSuspiciousEvent, securityEventEmoji } from "@tokuly/core/session";
 import { ChevronRight } from "lucide-react";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -50,13 +51,19 @@ export function RecentSecurityEvents() {
     queryKey: [...keys.securityEvents, "recent"],
     queryFn: () => accountClient().listSecurityEvents({ page: { limit: 3 } }),
   });
-  const { data, isPending } = read;
+  const { data } = read;
   return (
     <Group title={t("security.log.title")} lead={t("security.log.lead")} flush>
-      {isPending ? (
-        <Held>
-          <Skeleton className="m-1 h-14" />
-        </Held>
+      {notRead(read) ? (
+        <NotRead
+          compact
+          query={read}
+          loading={
+            <Held>
+              <Skeleton className="m-1 h-14" />
+            </Held>
+          }
+        />
       ) : (
         <ul>
           {data?.events.map((event) => (
@@ -90,12 +97,17 @@ export function SecurityLogScreen() {
   return (
     <SettingsPage title={t("security.log.title")} back="/settings/security">
       <p className="px-1 pb-3 text-sm leading-relaxed text-ink-soft">{t("security.log.lead")}</p>
-      {query.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-16" />
-          ))}
-        </div>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          loading={
+            <div className="flex flex-col gap-2">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-16" />
+              ))}
+            </div>
+          }
+        />
       ) : events.length === 0 ? (
         <EmptyState emoji="🧾" title={t("security.log.empty")} />
       ) : (

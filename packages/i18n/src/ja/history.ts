@@ -25,7 +25,6 @@ export default {
     onMap: "マップで見る",
     player: "この日の再生",
     invalid: "この日付は見つからなかったよ",
-    failed: "読み込めなかったよ。もう一度ためしてね",
     previous: "前の日",
     next: "次の日",
     more: "メニュー",

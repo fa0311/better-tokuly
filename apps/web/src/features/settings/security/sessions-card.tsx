@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -33,7 +34,7 @@ export function SessionsCard() {
     queryKey: keys.sessions,
     queryFn: () => accountClient().listSessions({}),
   });
-  const { data, isPending } = read;
+  const { data } = read;
   const [confirming, setConfirming] = useState<{ target: Target | null; open: boolean }>({
     target: null,
     open: false,
@@ -73,10 +74,16 @@ export function SessionsCard() {
 
   return (
     <Group title={t("security.sessions.title")} lead={t("security.sessions.lead")} flush>
-      {isPending ? (
-        <Held>
-          <Skeleton className="m-1 h-14" />
-        </Held>
+      {notRead(read) ? (
+        <NotRead
+          compact
+          query={read}
+          loading={
+            <Held>
+              <Skeleton className="m-1 h-14" />
+            </Held>
+          }
+        />
       ) : (
         <ul>
           {sessions.map((session) => {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { errorReason, toMillis } from "@tokuly/api";
+import { toMillis } from "@tokuly/api";
 import { ownReplay, replaySpan } from "@tokuly/core/happenings";
 import {
   activityMeta,
@@ -22,6 +22,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit, toLatLng } from "#/features/places";
@@ -29,7 +30,6 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { compactDuration, kmh } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { historyClient } from "./api";
@@ -105,9 +105,7 @@ export function DayScreen({ date }: { date: string }) {
   const hasRoute = track.length > 1 || path.length > 1;
   const empty =
     day.isSuccess && visits.length === 0 && !hasRoute && (summary?.distanceMeters ?? 0) < 1;
-  const routeMissing =
-    !hasRoute && errorReason(route.error) === "HISTORY_UNAVAILABLE" && visits.length > 0;
-  const loading = day.isPending || route.isPending;
+  const routeMissing = !hasRoute && route.isLoadingError && visits.length > 0;
 
   return (
     <Page
@@ -171,18 +169,21 @@ export function DayScreen({ date }: { date: string }) {
         </div>
       }
     >
-      {loading ? (
-        <Held>
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
-            <Skeleton className="h-[26rem] lg:h-[calc(100dvh-9rem)]" />
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-            </div>
-          </div>
-        </Held>
-      ) : readFailed(day) ? (
-        <EmptyState emoji="🌀" title={t("day.failed")} />
+      {notRead(day) || route.isPending ? (
+        <NotRead
+          query={day}
+          loading={
+            <Held>
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
+                <Skeleton className="h-[26rem] lg:h-[calc(100dvh-9rem)]" />
+                <div className="flex flex-col gap-3">
+                  <Skeleton className="h-24" />
+                  <Skeleton className="h-24" />
+                </div>
+              </div>
+            </Held>
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
           {!empty && replay && (
