@@ -48,7 +48,7 @@ services:
       retries: 30
 
   storage:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: ":9000"
@@ -63,7 +63,7 @@ services:
       retries: 30
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.11.23.9-alpine
+    image: clickhouse/clickhouse-server:26.12.2.9-alpine
     environment:
       # The `default` user without a password, reachable from the host.
       CLICKHOUSE_SKIP_USER_SETUP: "1"

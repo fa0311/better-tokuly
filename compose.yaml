@@ -421,7 +421,7 @@ services:
 
   storage:
     logging: *logging
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     restart: unless-stopped
     entrypoint: ["/bin/sh", "-c", *data-dir-guard, "guard"]
     command: ["rustfs"]
@@ -450,7 +450,7 @@ services:
 
   clickhouse:
     logging: *logging
-    image: clickhouse/clickhouse-server:26.11.23.9-alpine
+    image: clickhouse/clickhouse-server:26.12.2.9-alpine
     restart: unless-stopped
     environment:
       CLICKHOUSE_USER: tokuly
@@ -741,7 +741,7 @@ services:
   cadvisor:
     logging: *logging
     profiles: ["monitoring"]
-    image: ghcr.io/google/cadvisor:v0.61.1
+    image: ghcr.io/google/cadvisor:v0.62.0
     restart: unless-stopped
     mem_limit: 256m
     privileged: true
