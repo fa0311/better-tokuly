@@ -1,4 +1,4 @@
-import { answers, onlyOn } from "../answers";
+import { answers } from "../answers";
 
 /** What notifications says (`../answers`). */
 export const NOTIFICATIONS_ANSWERS = answers("notifications", {
@@ -10,12 +10,8 @@ export const NOTIFICATIONS_ANSWERS = answers("notifications", {
   "quiet.zoneChanged": "done",
   "push.toast.enabled": "done",
   "push.toast.disabled": "done",
-  ...onlyOn("web", "the app does not clear the whole inbox", {
-    "toast.cleared": "done",
-    "toast.nothingToClear": "done",
-  }),
-  ...onlyOn("web", "the app has push for its own phone only", {
-    "push.toast.deviceRemoved": "done",
-    "push.toast.testSent": "done",
-  }),
+  "toast.cleared": "done",
+  "toast.nothingToClear": "done",
+  "push.toast.deviceRemoved": "done",
+  "push.toast.testSent": "done",
 });

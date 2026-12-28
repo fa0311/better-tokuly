@@ -394,11 +394,9 @@ export function startSpace(queryClient: QueryClient, spaceId: string) {
 /** Opens a room right now, with the person as its host; rejects with the refusal, which the form says. */
 export function createSpaceNow(
   queryClient: QueryClient,
-  title: string,
-  audience: spaces.SpaceAudience,
-  tags: string[] = [],
+  made: Pick<spaces.CreateSpaceRequest, "title" | "audience" | "tags" | "language" | "inviteeIds">,
 ) {
-  return goLive(queryClient, true, (service) => service.createSpace({ title, audience, tags }));
+  return goLive(queryClient, true, (service) => service.createSpace(made));
 }
 
 /** Enters a hangout's voice room; everyone inside can talk, so the microphone opens. */

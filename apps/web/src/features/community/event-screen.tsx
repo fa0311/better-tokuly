@@ -40,6 +40,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -440,7 +441,7 @@ function CheckInCodeDialog({ eventId, onClose }: { eventId: string; onClose(): v
       description={t("checkIn.showBody")}
     >
       {query.error ? (
-        <p className="text-sm text-danger">{errorMessage(query.error, { namespace: NS })}</p>
+        <LoadFailed compact error={query.error} retry={() => void query.refetch()} namespace={NS} />
       ) : (
         <output
           aria-label={t("checkIn.code")}

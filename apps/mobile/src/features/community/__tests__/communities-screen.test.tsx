@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { community, create } from "@tokuly/api";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { testQueryClient } from "#/testing/query";
@@ -20,7 +20,7 @@ jest.mock("#/lib/api", () => ({
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), setParams: jest.fn() },
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ member: "u2" }),
+  useLocalSearchParams: jest.fn(() => ({ member: "u2" })),
 }));
 
 it("shows the communities of the person its address names, and leads back to one's own", async () => {
@@ -50,4 +50,35 @@ it("shows the communities of the person its address names, and leads back to one
   expect(asked).toEqual(["u2"]);
   await fireEvent.press(screen.getByTestId("person-filter-clear"));
   expect(router.setParams).toHaveBeenCalledWith({ member: undefined });
+});
+
+it("reads the directory in the order and with the tag chosen", async () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ tab: "discover" });
+  const asked: { sort: community.DirectorySort; tag: string }[] = [];
+  const none = async () => ({ communities: [], items: [] });
+  jest.mocked(api).mockReturnValue({
+    service: () => ({
+      listDirectory: async ({ sort, tag }: (typeof asked)[number]) => {
+        asked.push({ sort, tag });
+        return { communities: [] };
+      },
+      listPopularTags: async () => ({ tags: [{ tag: "ゲーム" }] }),
+      listTrending: none,
+      listFriendsCommunities: none,
+      listSchoolCommunities: none,
+      listMyCommunities: none,
+      listMyEvents: async () => ({ events: [] }),
+      listFollowedThreads: async () => ({ threads: [] }),
+    }),
+  } as never);
+  await render(
+    <QueryClientProvider client={testQueryClient()}>
+      <CommunitiesScreen />
+    </QueryClientProvider>,
+  );
+  await fireEvent.press(await screen.findByTestId("communities-sort-new"));
+  await fireEvent.press(await screen.findByTestId("tag-ゲーム"));
+  await screen.findByText("見つかったコミュニティ");
+  expect(asked).toContainEqual({ sort: community.DirectorySort.NEW, tag: "" });
+  expect(asked.at(-1)).toEqual({ sort: community.DirectorySort.NEW, tag: "ゲーム" });
 });

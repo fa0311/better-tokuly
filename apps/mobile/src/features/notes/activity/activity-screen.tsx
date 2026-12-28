@@ -11,14 +11,14 @@ import {
 } from "@tokuly/core/feed";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Stack } from "expo-router";
-import { CalendarHeart, ChevronRight, MoreHorizontal, Sparkles, Trash2 } from "lucide-react-native";
+import { CalendarHeart, ChevronRight, MoreHorizontal, Sparkles } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
-import { ConfirmDialog, confirm } from "#/components/confirm";
+import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
@@ -30,7 +30,6 @@ import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { ReportsList } from "#/features/engagement/reports-list";
 import { openPath } from "#/features/history/open";
-import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -38,7 +37,8 @@ import { useTheme } from "#/lib/theme";
 import { useNote } from "../data";
 import { NoteCard, noteAge } from "../note-card";
 import { activityClient, useFriendsActivity, useMyActivity } from "./data";
-import { ActivityDayLabel, ActivityRow, ActivityThumb, activityRows } from "./row";
+import { OwnActivityRow } from "./own-row";
+import { ActivityDayLabel, ActivityThumb, activityRows } from "./row";
 
 export const ACTIVITY_TABS = ["mine", "friends", "reports"] as const;
 export type ActivityTab = (typeof ACTIVITY_TABS)[number];
@@ -147,37 +147,9 @@ function PastLinks() {
 
 function MyLog() {
   const { t } = useTranslation("notes");
-  const { colors } = useTheme();
-  const queryClient = useQueryClient();
   const [kind, setKind] = useState("");
   const query = useMyActivity(kind);
   const kinds = filterKinds(useActivityPreferences().data);
-
-  const remove = async (activity: feed.Activity) => {
-    const owner = currentAccount();
-    const yes = await confirm({
-      title: t("activity.deleteTitle"),
-      description: `${t("activity.deleteBody")}\n\n${activity.summary}`,
-      confirmLabel: t("activity.deleteConfirm"),
-      danger: true,
-    });
-    if (!yes) return;
-    try {
-      const done = await asAccount(
-        () => activityClient().deleteActivity({ activityId: activity.id }),
-        owner,
-      );
-      if (!done) return;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: feedKeys.activity }),
-        // The counts beside the kinds follow.
-        queryClient.invalidateQueries({ queryKey: feedKeys.preferences }),
-      ]);
-      say(NOTES_ANSWERS, "activity.deleted");
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "notes" }));
-    }
-  };
 
   return (
     <FlashList
@@ -217,18 +189,7 @@ function MyLog() {
       ListFooterComponent={<LoadMore query={query} showEnd />}
       renderItem={({ item }) =>
         "activity" in item ? (
-          <ActivityRow
-            activity={item.activity}
-            showAudience
-            trailing={
-              <IconButton
-                testID={`activity-delete-${item.activity.id}`}
-                label={t("activity.delete")}
-                icon={<Trash2 size={18} color={colors["ink-faint"]} />}
-                onPress={() => void remove(item.activity)}
-              />
-            }
-          />
+          <OwnActivityRow activity={item.activity} />
         ) : (
           <ActivityDayLabel day={item.day} />
         )

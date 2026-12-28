@@ -250,8 +250,6 @@ export default {
     withdraw: "Take the invitation back",
     invitedTitle: "{{name}} invited you to their hangout",
     invitedBody: "As a member you can drop by whenever someone's in.",
-    notFound: "This hangout can't be found",
-    notFoundBody: "It may be gone, or you're not a member.",
   },
   hangoutForm: {
     createTitle: "New hangout",

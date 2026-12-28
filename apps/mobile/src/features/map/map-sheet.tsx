@@ -1,8 +1,17 @@
 import { ChevronLeft, X } from "lucide-react-native";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Text, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Gesture, GestureDetector, type GestureType } from "react-native-gesture-handler";
 import Animated, {
   scrollTo,
   useAnimatedRef,
@@ -22,6 +31,21 @@ const FLICK = 0.12;
 /** A sheet hardly taller than its lower height has one height only. */
 const WORTH_LOWERING = 48;
 const CONTENT = { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16 };
+
+type HoldGesture = ReturnType<typeof Gesture.LongPress>;
+type GestureRef = RefObject<GestureType | undefined>;
+const SheetGestures = createContext<{ drag: GestureRef; scroll: GestureRef } | null>(null);
+
+/**
+ * For a gesture on something in the sheet that a moving finger must not end: the sheet is not
+ * dragged by that finger until `gesture` has failed. What scrolls still does, as under any finger.
+ */
+export function useOverSheet(gesture: HoldGesture): HoldGesture {
+  const sheet = useContext(SheetGestures);
+  return sheet
+    ? gesture.blocksExternalGesture(sheet.drag).simultaneousWithExternalGesture(sheet.scroll)
+    : gesture;
+}
 
 /**
  * The card over the map. On a phone (`peek`) it is dragged, by its top or by its content where that
@@ -93,8 +117,13 @@ export function MapSheet({
     return by < WORTH_LOWERING ? 0 : by;
   };
 
-  const scrolling = Gesture.Native();
+  const dragRef = useRef<GestureType>(undefined);
+  const scrollRef = useRef<GestureType>(undefined);
+  const gestures = useMemo(() => ({ drag: dragRef, scroll: scrollRef }), []);
+  // The list goes on scrolling under a finger that has left it, over the sheet's top or the map.
+  const scrolling = Gesture.Native().withRef(scrollRef).shouldCancelWhenOutside(false);
   const pan = Gesture.Pan()
+    .withRef(dragRef)
     .withTestId("map-sheet-drag")
     .enabled(peek !== undefined)
     .activeOffsetY([-8, 8])
@@ -208,7 +237,7 @@ export function MapSheet({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
           >
-            {children}
+            <SheetGestures.Provider value={gestures}>{children}</SheetGestures.Provider>
           </Animated.ScrollView>
         </GestureDetector>
       </Animated.View>

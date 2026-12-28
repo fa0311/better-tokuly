@@ -183,6 +183,7 @@ export default {
     },
     enable: "Turn on",
     disable: "Turn off on this device",
+    thisPhone: "this device",
     failed: "Couldn't register for push notifications. Try again in a little while",
     channels: {
       social: "Friends",

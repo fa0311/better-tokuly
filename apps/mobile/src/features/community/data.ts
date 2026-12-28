@@ -59,6 +59,19 @@ export function useFriendsCommunities() {
   return useInfiniteQuery(communityQueries.friends(discoveryClient));
 }
 
+export function useSchoolCommunities() {
+  return useInfiniteQuery(communityQueries.school(discoveryClient));
+}
+
+export function usePopularTags(category: community.CommunityCategory) {
+  return useQuery(communityQueries.popularTags(discoveryClient, category));
+}
+
+/** The threads the caller follows, those with something new marked so. */
+export function useFollowedThreads() {
+  return useInfiniteQuery(communityQueries.followed(boardClient));
+}
+
 export function useMembers(communityId: string, query: string, role: community.MemberRole) {
   return useInfiniteQuery({
     ...communityQueries.members(communityClient, communityId, query, role),

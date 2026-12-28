@@ -15,15 +15,12 @@ import {
   type Traveller,
 } from "@tokuly/core/happenings";
 import { historyQueries, shiftDay, toTrack } from "@tokuly/core/history";
-import { BookOpen, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { OfflineInstead } from "#/components/ui/offline-line";
 import { accountToday, useAccountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
-import { cn } from "#/lib/cn";
-import { useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useNow } from "../clock";
@@ -32,7 +29,7 @@ import { clockAt, DayPlayer, PlayerButton } from "../day-player";
 import { useMotion } from "../effects";
 import { fitMapToPoints, MapPin, RouteLine, useMap } from "../map-view";
 import { leaveReplay, replayDay, useReplay } from "../replay-store";
-import { useCoveredInset, useIsWide } from "../sheet";
+import { MapStateBar } from "../state-bar";
 import { useMapUi } from "../ui-store";
 import { useStanding } from "./standing";
 
@@ -208,15 +205,10 @@ function ReplayBar({
 }) {
   const { t, i18n } = useTranslation("map");
   const map = useMap();
-  const wide = useIsWide();
   // By the clock the day is cut with (`openedAt`): one that has not begun there cannot be played.
   const today = accountToday(useNow(MINUTE));
   const state = useReplay();
   const note = replayNote({ state, day: listed, failed, own });
-  const covered = !useMapUi((state) => state.stack.length === 0) && !wide;
-  const ref = useCoveredInset<HTMLElement>("bottom", !covered);
-  const close = () => leaveReplay(map);
-  useBackToClose(true, close);
   const day = new Date(span.from).toLocaleDateString(i18n.language, {
     timeZone: zone,
     month: "short",
@@ -225,77 +217,57 @@ function ReplayBar({
   });
 
   return (
-    <section
-      ref={ref}
-      aria-label={t("replay.title")}
-      data-testid="replay-bar"
+    <MapStateBar
+      state="replay"
+      note={
+        note &&
+        t(`replay.note.${note}`, { time: clockAt(listed?.since ?? span.from, zone, i18n.language) })
+      }
+      failed={failed}
       data-state={note ?? "ready"}
       aria-busy={note === "loading" || undefined}
-      // A sheet over it on a phone lies where it is.
-      inert={covered}
-      className={cn(
-        "glass sticker absolute inset-x-3 bottom-[5.5rem] z-20 mx-auto max-w-xl rounded-3xl px-2 pt-1.5 pb-2 md:right-24 md:bottom-12 md:left-[26.5rem]",
-        covered && "invisible",
-      )}
+      onLeave={() => leaveReplay(map)}
     >
-      <DayPlayer
-        state={state}
-        onState={(next) => useReplay.setState(next)}
-        span={span}
-        zone={zone}
-        still={still}
-        onRetry={failed ? onRetry : undefined}
-        start={
-          <>
-            <PlayerButton
-              label={t("replay.previous")}
-              testId="replay-previous"
-              onClick={() => replayDay(shiftDay(date, -1))}
-            >
-              <ChevronLeft className="size-5" />
-            </PlayerButton>
-            <Link
-              to="/history/$date"
-              params={{ date }}
-              data-testid="replay-date"
-              aria-label={t("replay.page", { day })}
-              title={t("replay.page", { day })}
-              className="pressable flex h-10 w-36 min-w-0 items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 text-sm font-black"
-            >
-              <BookOpen className="size-4 shrink-0 max-[359px]:hidden" aria-hidden />
-              <span className="truncate">{day}</span>
-            </Link>
-            <PlayerButton
-              label={t("replay.next")}
-              testId="replay-next"
-              disabled={date >= today}
-              onClick={() => replayDay(shiftDay(date, 1))}
-            >
-              <ChevronRight className="size-5" />
-            </PlayerButton>
-          </>
-        }
-        end={
-          <PlayerButton label={t("replay.close")} testId="replay-close" onClick={close}>
-            <X className="size-5" />
-          </PlayerButton>
-        }
-      />
-      <OfflineInstead className="px-3 text-xs">
-        <p
-          role="status"
-          data-testid="replay-note"
-          className={cn(
-            "h-5 truncate px-3 text-xs leading-5 font-bold",
-            failed ? "text-danger" : "text-ink-soft",
-          )}
-        >
-          {note &&
-            t(`replay.note.${note}`, {
-              time: clockAt(listed?.since ?? span.from, zone, i18n.language),
-            })}
-        </p>
-      </OfflineInstead>
-    </section>
+      <div className="px-2 pb-1">
+        <DayPlayer
+          state={state}
+          onState={(next) => useReplay.setState(next)}
+          span={span}
+          zone={zone}
+          still={still}
+          onRetry={failed ? onRetry : undefined}
+          start={
+            <>
+              <PlayerButton
+                label={t("replay.previous")}
+                testId="replay-previous"
+                onClick={() => replayDay(shiftDay(date, -1))}
+              >
+                <ChevronLeft className="size-5" />
+              </PlayerButton>
+              <Link
+                to="/lookback/$date"
+                params={{ date }}
+                data-testid="replay-date"
+                aria-label={t("replay.page", { day })}
+                title={t("replay.page", { day })}
+                className="pressable flex h-10 w-36 min-w-0 items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 text-sm font-black"
+              >
+                <BookOpen className="size-4 shrink-0 max-[359px]:hidden" aria-hidden />
+                <span className="truncate">{day}</span>
+              </Link>
+              <PlayerButton
+                label={t("replay.next")}
+                testId="replay-next"
+                disabled={date >= today}
+                onClick={() => replayDay(shiftDay(date, 1))}
+              >
+                <ChevronRight className="size-5" />
+              </PlayerButton>
+            </>
+          }
+        />
+      </div>
+    </MapStateBar>
   );
 }

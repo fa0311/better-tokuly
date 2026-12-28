@@ -17,10 +17,6 @@ export default {
   joined: "参加中",
   memberCount_one: "{{formatted}}人",
   memberCount_other: "{{formatted}}人",
-  notFound: {
-    title: "コミュニティが見つからないよ",
-    body: "なくなったか、招待された人だけが入れる場所かも。",
-  },
   category: {
     school: "学校・クラス",
     club: "部活・サークル",
@@ -80,6 +76,7 @@ export default {
     results: "見つかったコミュニティ",
     none: "ぴったりのコミュニティが見つからないよ",
     noneBody: "ないなら、つくっちゃおう！",
+    sortLabel: "ならび順",
     sort: { members: "メンバーが多い順", active: "にぎやかな順", new: "新しい順" },
   },
   create: {

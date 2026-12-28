@@ -39,7 +39,7 @@ export function useDayRow() {
     /** Somebody may still come in: the row is not drawn by halves, since a face that comes later moves the others. */
     isPending: moreMoments || moreVlogs || lists.some((list) => list.isPending),
     /** A part could not be read: "nobody posted" is then not known. */
-    failed: lists.some((list) => list.isLoadingError),
+    unread: lists.filter((list) => list.isLoadingError),
     play: (reel: DayReel) => openStoryViewer(reels, { reelIndex: reels.indexOf(reel) }),
   };
 }

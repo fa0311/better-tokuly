@@ -12,3 +12,4 @@ export {
   rangeStart,
 } from "./activity";
 export { feedKeys } from "./keys";
+export { dayLogQuery } from "./queries";

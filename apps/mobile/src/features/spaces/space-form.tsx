@@ -1,11 +1,11 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { fromDate, spaces } from "@tokuly/api";
+import { type common, fromDate, spaces, toMillis } from "@tokuly/api";
 import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { dayLabel } from "@tokuly/core/school";
-import { parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
+import { answerSpace, parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   PLANNED_SPACE_FIELD_OF_REASON,
@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { PeopleField } from "#/components/people-picker";
 import { PickerSheet } from "#/components/picker-sheet";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -32,7 +33,7 @@ import { sticker, useTheme } from "#/lib/theme";
 import { spaceClient, useSpacesConfig } from "./data";
 import { createSpaceNow } from "./session";
 
-const OFFERED = { public: SPACE_FOR.public, friends: SPACE_FOR.friends };
+type Language = "none" | "ja" | "en";
 
 const HOUR = 3_600_000;
 
@@ -42,27 +43,38 @@ function suggestedStart(now: number): Date {
 }
 
 /**
- * Opens a room on the spot, or plans one ahead (`later`): what it is about,
- * its tags, who may come in and, when planned, the day and the time.
+ * Opens a room on the spot, plans one ahead (`schedule`), or changes one (`space`), as the web's
+ * `SpaceForm`: title, tags, who may come in, the language, the time and friends to invite right
+ * away. Who may come in and when can only change while the room is still ahead.
  */
-export function CreateSheet({
+export function SpaceForm({
   visible,
   onClose,
-  initialMode = "now",
+  space,
+  schedule,
 }: {
   visible: boolean;
   onClose(): void;
-  initialMode?: "now" | "later";
+  space?: spaces.Space;
+  schedule?: boolean;
 }) {
   return (
-    <Sheet visible={visible} onClose={onClose} testID="spaces-create-sheet">
-      {/* Mounted on every opening, so it starts empty. */}
-      {visible && <Fields initialMode={initialMode} onDone={onClose} />}
+    <Sheet visible={visible} onClose={onClose} testID="space-form-sheet">
+      {/* Mounted on every opening, so it starts from the room as it is now. */}
+      {visible && <Fields space={space} schedule={schedule} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(): void }) {
+function Fields({
+  space,
+  schedule,
+  onDone,
+}: {
+  space?: spaces.Space;
+  schedule?: boolean;
+  onDone(): void;
+}) {
   const { t, i18n } = useTranslation("spaces");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -72,86 +84,113 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
   const audioOff = config?.audioEnabled === false;
   const maxTags = config?.maxTags || SPACE_TAGS_MAX;
   const maxDays = config?.maxScheduleDays || 30;
+  const upcoming = space?.state === spaces.SpaceState.SCHEDULED;
+  const ahead = !space || upcoming;
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
   const [startsWith] = useState(() => {
-    const start = suggestedStart(Date.now());
+    const start = upcoming ? new Date(toMillis(space.scheduledAt)) : suggestedStart(Date.now());
     return {
-      mode: initialMode,
-      title: "",
-      tags: "",
-      audience: spaces.SpaceAudience.FRIENDS as spaces.SpaceAudience,
+      mode: (schedule || upcoming ? "later" : "now") as "now" | "later",
+      title: space?.title ?? "",
+      tags: space?.tags.map((tag) => `#${tag}`).join(" ") ?? "",
+      audience: space?.audience ?? spaces.SpaceAudience.FRIENDS,
+      language: (space?.language === "ja" || space?.language === "en"
+        ? space.language
+        : "none") as Language,
       date: ymd(start, zone),
       clock: timeOf(start, zone),
+      invitees: [] as common.UserSummary[],
     };
   });
 
   const form = useAppForm({
     defaultValues: startsWith,
     onSubmit: async ({ value, formApi }) => {
-      const title = value.title.trim();
-      const tags = parseTags(value.tags);
+      const shared = {
+        title: value.title.trim(),
+        tags: parseTags(value.tags),
+        language: value.language === "none" ? "" : value.language,
+      };
+      const at = value.mode === "later" ? combine(value.date, value.clock, zone) : null;
+      const scheduledAt = at ? fromDate(at) : undefined;
       try {
-        if (value.mode === "now") {
-          const space = await createSpaceNow(queryClient, title, value.audience, tags);
-          if (!space) return;
+        if (space) {
+          const answer = await asAccount(() =>
+            answerSpace(
+              queryClient,
+              space.id,
+              spaceClient().updateSpace({
+                spaceId: space.id,
+                ...shared,
+                setTags: true,
+                ...(upcoming ? { audience: value.audience, scheduledAt } : {}),
+              }),
+            ),
+          );
+          if (!answer) return;
+          void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
           onDone();
-          router.push(`/spaces/${space.id}`);
-          return;
+          return void say(SPACES_ANSWERS, "toast.saved");
         }
-        const at = combine(value.date, value.clock, zone);
-        const answer = await asAccount(() =>
-          spaceClient().scheduleSpace({
-            title,
-            tags,
-            audience: value.audience,
-            scheduledAt: at ? fromDate(at) : undefined,
-          }),
-        );
-        const space = answer?.space;
-        if (!space) return;
-        // A room just made: nothing reads it yet.
-        rememberSpace(queryClient, space);
+        const made = {
+          ...shared,
+          audience: value.audience,
+          inviteeIds: value.invitees.map((user) => user.id),
+        };
+        const room =
+          value.mode === "now"
+            ? await createSpaceNow(queryClient, made)
+            : (await asAccount(() => spaceClient().scheduleSpace({ ...made, scheduledAt })))?.space;
+        if (!room) return;
+        if (value.mode === "later") {
+          // A room just made: nothing reads it yet.
+          rememberSpace(queryClient, room);
+          say(SPACES_ANSWERS, "toast.scheduled");
+        }
         void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
-        say(SPACES_ANSWERS, "toast.scheduled");
         onDone();
-        router.push(`/spaces/${space.id}`);
+        router.push(`/spaces/${room.id}`);
       } catch (error) {
         showRefusal(formApi, error, PLANNED_SPACE_FIELD_OF_REASON, "spaces");
       }
     },
   });
   const { submitting } = useSubmitting(form);
-  const { mode, audience, date, clock } = useStore(form.store, (state) => state.values);
+  const { mode, audience, date, clock, invitees } = useStore(form.store, (state) => state.values);
   const at = combine(date, clock, zone);
 
   return (
     <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
-      <Text className="text-xl font-black text-ink">{t("form.createTitle")}</Text>
+      <Text className="text-xl font-black text-ink">
+        {t(space ? "form.editTitle" : "form.createTitle")}
+      </Text>
       <SentFields sending={submitting}>
-        <form.AppField name="mode">
-          {(field) => (
-            <View className="flex-row gap-2">
-              {(["now", "later"] as const).map((choice) => {
-                const chosen = mode === choice;
-                return (
-                  <Pressable
-                    key={choice}
-                    testID={`spaces-create-${choice}`}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: chosen }}
-                    onPress={() => field.handleChange(choice)}
-                    className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
-                    style={chosen ? sticker(colors, "sm") : undefined}
-                  >
-                    <Text className="text-center text-sm font-black text-ink">
-                      {t(`form.${choice}`)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-        </form.AppField>
+        {!space && (
+          <form.AppField name="mode">
+            {(field) => (
+              <View className="flex-row gap-2">
+                {(["now", "later"] as const).map((choice) => {
+                  const chosen = mode === choice;
+                  return (
+                    <Pressable
+                      key={choice}
+                      testID={`space-form-${choice}`}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: chosen }}
+                      onPress={() => field.handleChange(choice)}
+                      className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
+                      style={chosen ? sticker(colors, "sm") : undefined}
+                    >
+                      <Text className="text-center text-sm font-black text-ink">
+                        {t(`form.${choice}`)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </form.AppField>
+        )}
         <form.AppField
           name="title"
           validators={{ onChange: spaceTitleRule(config?.maxTitleLength || undefined) }}
@@ -159,7 +198,7 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
           {(field) => (
             <field.TextField
               namespace="spaces"
-              testID="spaces-create-title"
+              testID="space-form-title"
               label={t("form.title")}
               placeholder={t("form.titlePlaceholder")}
               maxLength={config?.maxTitleLength || SPACE_TITLE_MAX}
@@ -171,7 +210,7 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
             <field.TextField
               live
               namespace="spaces"
-              testID="spaces-create-tags"
+              testID="space-form-tags"
               label={t("form.tags")}
               placeholder={t("form.tagsPlaceholder")}
               hint={t("form.tagsHint", { count: maxTags })}
@@ -179,16 +218,31 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
             />
           )}
         </form.AppField>
-        <View className="overflow-hidden rounded-2xl bg-surface-2">
-          <AudienceField<spaces.SpaceAudience>
-            testID="spaces-audience"
-            offer={OFFERED}
-            value={audience}
-            onChange={(next) => form.setFieldValue("audience", next)}
-            note={t("form.audienceNote")}
-          />
-        </View>
-        {mode === "later" && (
+        {ahead && (
+          <View className="overflow-hidden rounded-2xl bg-surface-2">
+            <AudienceField<spaces.SpaceAudience>
+              testID="space-form-audience"
+              offer={SPACE_FOR}
+              value={audience}
+              onChange={(next) => form.setFieldValue("audience", next)}
+              note={t("form.audienceNote")}
+            />
+          </View>
+        )}
+        <form.AppField name="language">
+          {(field) => (
+            <field.Select<Language>
+              testID="space-form-language"
+              label={t("form.language")}
+              options={[
+                { value: "none", label: t("language.none") },
+                { value: "ja", label: t("language.ja") },
+                { value: "en", label: t("language.en") },
+              ]}
+            />
+          )}
+        </form.AppField>
+        {ahead && mode === "later" && (
           <form.AppField
             name="date"
             validators={{
@@ -212,7 +266,7 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
                 {(day: string) => (
                   <View className="flex-row gap-2">
                     <Pressable
-                      testID="spaces-create-day"
+                      testID="space-form-day"
                       accessibilityRole="button"
                       accessibilityLabel={t("form.date")}
                       onPress={() => setPicking("date")}
@@ -227,7 +281,7 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
                         <field.Control>
                           {(time: string) => (
                             <Pressable
-                              testID="spaces-create-time"
+                              testID="space-form-time"
                               accessibilityRole="button"
                               accessibilityLabel={t("form.time")}
                               onPress={() => setPicking("time")}
@@ -245,22 +299,32 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
             )}
           </form.AppField>
         )}
+        {!space && (
+          <PeopleField
+            testID="space-form-invitees"
+            label={t("form.invitees")}
+            addLabel={t("form.addInvitees")}
+            title={t("form.pickInvitees")}
+            picked={invitees}
+            onChange={(users) => form.setFieldValue("invitees", users)}
+          />
+        )}
       </SentFields>
       <View className="gap-1">
-        <FormError>{mode === "now" && audioOff ? t("audioOff") : undefined}</FormError>
+        <FormError>{!space && mode === "now" && audioOff ? t("audioOff") : undefined}</FormError>
         <form.AppForm>
           <form.SubmitButton
-            testID="spaces-create-start"
+            testID="space-form-save"
             size="lg"
             block
-            disabled={mode === "now" && audioOff}
+            disabled={!space && mode === "now" && audioOff}
           >
-            {t(mode === "now" ? "form.start" : "form.schedule")}
+            {t(space ? "form.save" : mode === "now" ? "form.start" : "form.schedule")}
           </form.SubmitButton>
         </form.AppForm>
       </View>
       <PickerSheet
-        testID="spaces-create"
+        testID="space-form"
         visible={picking !== null}
         title={t(picking === "time" ? "form.time" : "form.date")}
         value={at ?? suggestedStart(Date.now())}

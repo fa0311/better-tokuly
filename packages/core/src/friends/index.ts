@@ -18,6 +18,7 @@ export {
 export { findPeople, friendListView, idsAfterPick, peopleNamed, peopleQuery } from "./find";
 export {
   FOLLOW_CARD,
+  FOLLOW_MUTES,
   isCloseFriends,
   refreshFollows,
   summaryFromProfile,
@@ -26,6 +27,7 @@ export {
 export { FOLLOW_PUSHES, FRIEND_PUSHES, forgetUserFriends } from "./forget";
 export { friendInviteHref } from "./invite";
 export { circleKeys, followKeys, friendKeys } from "./keys";
+export { type NearbyEnd, nearbySpot, searchNearby } from "./nearby";
 export {
   circleCandidatesToPick,
   friendsToPick,

@@ -1,34 +1,25 @@
-import { Link } from "@tanstack/react-router";
 import type { moments } from "@tokuly/api";
 import { shiftDay } from "@tokuly/core/history";
-import {
-  type VlogHour,
-  vlogDayLabel,
-  vlogHourLabel,
-  vlogHours,
-  vlogTime,
-} from "@tokuly/core/moments";
+import { vlogDayLabel, vlogHours } from "@tokuly/core/moments";
 import { CalendarDays, ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
-import { useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { EmojiText } from "#/features/emoji";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriendVlogs, useGroupVlogs, useMyVlogs, useVlogGroups } from "./api";
 import { DayVideoButton } from "./day-video";
 import { VlogCalendarDialog } from "./vlog-calendar";
 import { VlogPlayer } from "./vlog-player";
+import { Hour, TILES } from "./vlog-tile";
 
 export type VlogTab = "friends" | "groups" | "mine";
 
@@ -93,11 +84,8 @@ export function VlogsScreen({
 function FriendVlogs() {
   const today = useAccountToday();
   const friends = useFriendVlogs();
-  if (friends.isPending) return <HoursSkeleton />;
-  if (friends.isLoadingError)
-    return (
-      <LoadFailed error={friends.error} retry={() => void friends.refetch()} namespace="moments" />
-    );
+  if (notRead(friends))
+    return <NotRead query={friends} namespace="moments" loading={<HoursSkeleton />} />;
   const hours = vlogHours(friends.data?.pages.flatMap((page) => page.vlogs) ?? []);
   if (hours.length === 0) return <Nothing of="friendsVlogs" />;
   return (
@@ -165,10 +153,8 @@ function GroupHours({ conversationId }: { conversationId: string }) {
       >
         {t("vlog.playGroup")}
       </Button>
-      {group.isPending ? (
-        <HoursSkeleton />
-      ) : group.isLoadingError ? (
-        <LoadFailed error={group.error} retry={() => void group.refetch()} namespace="moments" />
+      {notRead(group) ? (
+        <NotRead query={group} namespace="moments" loading={<HoursSkeleton />} />
       ) : vlogs.length === 0 ? (
         <EmptyState emoji="🎞️" title={t("vlog.groupEmpty")} body={t("vlog.groupEmptyBody")} />
       ) : (
@@ -248,10 +234,8 @@ function MyVlogs({
         {t("vlog.playDay")}
       </Button>
       <DayVideoButton key={date} date={date} empty={vlogs.length === 0} />
-      {mine.isPending ? (
-        <HoursSkeleton />
-      ) : mine.isLoadingError ? (
-        <LoadFailed error={mine.error} retry={() => void mine.refetch()} namespace="moments" />
+      {notRead(mine) ? (
+        <NotRead query={mine} namespace="moments" loading={<HoursSkeleton />} />
       ) : vlogs.length === 0 ? (
         <EmptyState emoji="🎞️" title={t("vlog.mineEmpty")} body={t("vlog.mineEmptyBody")} />
       ) : (
@@ -273,64 +257,6 @@ function MyVlogs({
       />
       <VlogPlayer vlogs={playing} onClose={() => setPlaying(undefined)} />
     </div>
-  );
-}
-
-/** One hour's clips under its heading; with `today` the heading names the day too (others' hours span two). */
-function Hour({ hour, today }: { hour: VlogHour; today?: string }) {
-  const { i18n } = useTranslation("moments");
-  return (
-    <section data-testid="vlog-hour">
-      <h2 className="mb-2 text-sm font-black text-ink-soft">{vlogHourLabel(i18n, hour, today)}</h2>
-      <ul className={TILES}>
-        {hour.vlogs.map((vlog) => (
-          <li key={vlog.id}>
-            <VlogTile vlog={vlog} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-const TILES = "grid grid-cols-3 gap-2 sm:grid-cols-4";
-
-function VlogTile({ vlog }: { vlog: moments.Vlog }) {
-  const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("moments");
-  const { id, author, caption, mine, video } = vlog;
-  const time = vlogTime(vlog, i18n.language);
-  const name = nameOf({ user: author }) || t("vlog.someone");
-  const poster = pictureUrl(video?.poster, 200);
-  return (
-    <Link
-      to="/vlog/$vlogId"
-      params={{ vlogId: id }}
-      aria-label={mine ? t("vlog.ownCard", { time }) : t("vlog.openCard", { name })}
-      className="pressable relative block aspect-[3/4] overflow-hidden rounded-2xl bg-surface-3"
-      style={{ background: video?.poster?.dominantColor || undefined }}
-      data-testid="vlog-tile"
-    >
-      {poster && (
-        <img
-          src={poster}
-          alt=""
-          loading="lazy"
-          className="absolute inset-0 size-full object-cover"
-        />
-      )}
-      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-black/50 px-2 py-1.5 text-white">
-        <span className="flex items-center gap-1 text-xs font-bold">
-          {!mine && <Avatar user={author} size="xs" />}
-          <span className="min-w-0 truncate">{mine ? time : name}</span>
-        </span>
-        {caption && (
-          <span className="truncate text-[11px]">
-            <EmojiText text={caption} />
-          </span>
-        )}
-      </span>
-    </Link>
   );
 }
 

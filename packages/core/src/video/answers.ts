@@ -43,10 +43,8 @@ export const VIDEO_ANSWERS = answers("video", {
   "save.removedWatchLater": "done",
   "studio.upload.left.whenReady": { tone: "told", step: "studio.upload.see" },
   "studio.upload.left.going": { tone: "told", step: "studio.upload.see" },
-  ...onlyOn("web", "the app makes playlists and does not edit them", {
-    "playlist.toast.saved": "done",
-    "playlist.toast.deleted": "done",
-  }),
+  "playlist.toast.saved": "done",
+  "playlist.toast.deleted": "done",
   ...onlyOn("web", "any file can be dropped there; the app's chooser offers videos alone", {
     "studio.upload.notVideo": "failed",
   }),

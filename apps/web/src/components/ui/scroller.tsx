@@ -213,3 +213,32 @@ export function useOpenInRail(
     return () => observer.disconnect();
   }, [rail, selector, open]);
 }
+
+/**
+ * Says on `rail` itself towards which edges it has more to scroll to (`data-more-left`,
+ * `data-more-right`), for the fade of those edges. `content` changes when its items do.
+ */
+export function useRailEdges(rail: RefObject<HTMLElement | null>, content: string): void {
+  // Again whenever other items are in it.
+  useLayoutEffect(() => {
+    const element = rail.current;
+    if (!element) return;
+    const tell = () => {
+      const beyond = element.scrollWidth - element.clientWidth;
+      // Written from right to left, a rail is at 0 at its right end and counts down from there.
+      const rightToLeft = getComputedStyle(element).direction === "rtl";
+      const left = rightToLeft ? element.scrollLeft + beyond : element.scrollLeft;
+      element.toggleAttribute("data-more-left", left > 1);
+      element.toggleAttribute("data-more-right", left < beyond - 1);
+    };
+    tell();
+    element.addEventListener("scroll", tell, { passive: true });
+    const observer = new ResizeObserver(tell);
+    observer.observe(element);
+    for (const item of element.children) observer.observe(item);
+    return () => {
+      element.removeEventListener("scroll", tell);
+      observer.disconnect();
+    };
+  }, [rail, content]);
+}

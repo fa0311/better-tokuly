@@ -1,4 +1,4 @@
-import { answers, onlyOn } from "../answers";
+import { answers } from "../answers";
 
 /** What friends says (`../answers`). */
 export const FRIENDS_ANSWERS = answers("follows", {
@@ -22,8 +22,6 @@ export const FRIENDS_ANSWERS = answers("follows", {
   "friends:toast.cancelled": "done",
   "friends:toast.removed": "done",
   "friends:toast.blocked": "done",
-  ...onlyOn("web", "the app does not mute someone followed", {
-    "toast.muted": "done",
-    "toast.unmuted": "done",
-  }),
+  "toast.muted": "done",
+  "toast.unmuted": "done",
 });

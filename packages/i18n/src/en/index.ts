@@ -22,6 +22,7 @@ import footprints from "./footprints";
 import friends from "./friends";
 import history from "./history";
 import live from "./live";
+import lookback from "./lookback";
 import map from "./map";
 import media from "./media";
 import miniapps from "./miniapps";
@@ -73,6 +74,7 @@ export default {
   notelists,
   channels,
   live,
+  lookback,
   profile,
   profileBook,
   search,

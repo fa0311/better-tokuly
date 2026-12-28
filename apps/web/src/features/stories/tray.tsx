@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -51,7 +52,8 @@ export function DayRow() {
   const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const me = useMe();
-  const { reels, isPending, failed, play } = useDayRow();
+  const day = useDayRow();
+  const { reels, isPending, play } = day;
   const [creating, setCreating] = useState(false);
   if (!me?.user) return null;
 
@@ -112,9 +114,14 @@ export function DayRow() {
             </button>
           </li>
         ))}
-        {!isPending && friends.length === 0 && (
+        {!isPending && day.unread.length > 0 && (
+          <li className="min-w-56 flex-1">
+            <NotRead compact query={day.unread} namespace="stories" />
+          </li>
+        )}
+        {!isPending && day.unread.length === 0 && friends.length === 0 && (
           <li className="flex min-w-0 items-center px-2 pb-5 text-sm leading-relaxed font-bold text-ink-faint">
-            {t(failed ? "tray.failed" : "tray.empty")}
+            {t("tray.empty")}
           </li>
         )}
       </ul>
@@ -130,6 +137,7 @@ export function DayRow() {
 export function StoryRing({ user, children }: { user: common.UserSummary; children: ReactNode }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("stories");
+  // Unread is quiet: the face stands without its ring, and the profile is the same.
   const stories = useUserStories(user.id);
   const live = stories.data ?? [];
   if (live.length === 0) return <>{children}</>;

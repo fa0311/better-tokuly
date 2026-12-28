@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { spaces } from "@tokuly/api";
-import { answerSpace, parseTags, spacesKeys } from "@tokuly/core/spaces";
+import { spaces } from "@tokuly/api";
+import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   PIN_FIELD_OF_REASON,
@@ -9,11 +9,6 @@ import {
   PIN_URL_MAX,
   pinTextRule,
   pinUrlRule,
-  SPACE_FIELD_OF_REASON,
-  SPACE_TAGS_MAX,
-  SPACE_TITLE_MAX,
-  spaceTagsRule,
-  spaceTitleRule,
 } from "@tokuly/core/spaces/rules";
 import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
@@ -28,11 +23,11 @@ import { PeoplePickerSheet } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
+import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { spaceClient, useSpaceInvites, useSpacesConfig } from "./data";
+import { spaceClient, useBans, useSpaceInvites } from "./data";
 
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
 
@@ -130,116 +125,6 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
           {t("pin.unpin")}
         </Button>
       ) : null}
-    </FormScrollView>
-  );
-}
-
-type Language = "none" | "ja" | "en";
-
-/** The host's settings of a room that is on: its title, tags and language (the web's `SpaceForm`). */
-export function RoomSettingsSheet({
-  space,
-  visible,
-  onClose,
-}: {
-  space: spaces.Space;
-  visible: boolean;
-  onClose(): void;
-}) {
-  return (
-    <Sheet visible={visible} onClose={onClose} testID="space-settings-sheet">
-      {visible && <SettingsFields space={space} onDone={onClose} />}
-    </Sheet>
-  );
-}
-
-function SettingsFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
-  const { t } = useTranslation("spaces");
-  const queryClient = useQueryClient();
-  const config = useSpacesConfig().data;
-  const maxTags = config?.maxTags || SPACE_TAGS_MAX;
-  const form = useAppForm({
-    defaultValues: {
-      title: space.title,
-      tags: space.tags.map((tag) => `#${tag}`).join(" "),
-      language: (space.language === "ja" || space.language === "en"
-        ? space.language
-        : "none") as Language,
-    },
-    onSubmit: async ({ value, formApi }) => {
-      try {
-        const answer = await asAccount(() =>
-          answerSpace(
-            queryClient,
-            space.id,
-            spaceClient().updateSpace({
-              spaceId: space.id,
-              title: value.title.trim(),
-              tags: parseTags(value.tags),
-              setTags: true,
-              language: value.language === "none" ? "" : value.language,
-            }),
-          ),
-        );
-        if (!answer) return;
-        onDone();
-        say(SPACES_ANSWERS, "toast.saved");
-      } catch (error) {
-        showRefusal(formApi, error, SPACE_FIELD_OF_REASON, "spaces");
-      }
-    },
-  });
-  const { submitting } = useSubmitting(form);
-  return (
-    <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
-      <Text className="text-xl font-black text-ink">{t("form.editTitle")}</Text>
-      <SentFields sending={submitting}>
-        <form.AppField
-          name="title"
-          validators={{ onChange: spaceTitleRule(config?.maxTitleLength || undefined) }}
-        >
-          {(field) => (
-            <field.TextField
-              namespace="spaces"
-              testID="space-settings-title"
-              label={t("form.title")}
-              placeholder={t("form.titlePlaceholder")}
-              maxLength={config?.maxTitleLength || SPACE_TITLE_MAX}
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="tags" validators={{ onChange: spaceTagsRule(maxTags) }}>
-          {(field) => (
-            <field.TextField
-              live
-              namespace="spaces"
-              testID="space-settings-tags"
-              label={t("form.tags")}
-              placeholder={t("form.tagsPlaceholder")}
-              hint={t("form.tagsHint", { count: maxTags })}
-              autoCapitalize="none"
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="language">
-          {(field) => (
-            <field.Select<Language>
-              testID="space-settings-language"
-              label={t("form.language")}
-              options={[
-                { value: "none", label: t("language.none") },
-                { value: "ja", label: t("language.ja") },
-                { value: "en", label: t("language.en") },
-              ]}
-            />
-          )}
-        </form.AppField>
-      </SentFields>
-      <form.AppForm>
-        <form.SubmitButton testID="space-settings-save" size="lg" block>
-          {t("form.save")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }
@@ -345,5 +230,62 @@ export function InvitesSheet({
       </Sheet>
       {picker}
     </>
+  );
+}
+
+/** The people banned from the room, with a way to let them back in (the web's `BansDialog`). */
+export function BansSheet({
+  space,
+  visible,
+  onClose,
+}: {
+  space: spaces.Space;
+  visible: boolean;
+  onClose(): void;
+}) {
+  const { t } = useTranslation("spaces");
+  const queryClient = useQueryClient();
+  const bans = useBans(space.id, visible);
+  const banned = bans.data?.pages.flatMap((page) => page.bans) ?? [];
+  const unban = useWrite({
+    scope: `spaces:bans:${space.id}`,
+    namespace: "spaces",
+    send: (account, userId: string) =>
+      account.api.service(spaces.SpaceService).unbanUser({ spaceId: space.id, userId }),
+    done: () => {
+      void queryClient.invalidateQueries({ queryKey: spacesKeys.bans(space.id) });
+      say(SPACES_ANSWERS, "toast.unbanned");
+    },
+  });
+  return (
+    <Sheet visible={visible} onClose={onClose} testID="space-bans-sheet">
+      <View className="gap-3 px-3 pt-1 pb-2">
+        <Text className="text-xl font-black text-ink">{t("bans.title")}</Text>
+        {notRead(bans) ? (
+          <NotRead query={bans} compact />
+        ) : banned.length === 0 ? (
+          <Text className="py-6 text-center text-sm font-bold text-ink-faint">
+            {t("bans.empty")}
+          </Text>
+        ) : (
+          <ScrollView className="max-h-80">
+            {banned.map((ban) => (
+              <UserRow key={ban.user?.id} user={ban.user}>
+                <Button
+                  testID={`unban-${ban.user?.handle}`}
+                  size="sm"
+                  variant="secondary"
+                  disabled={unban.isPending}
+                  onPress={() => ban.user && unban.write(ban.user.id)}
+                >
+                  {t("bans.unban")}
+                </Button>
+              </UserRow>
+            ))}
+            <LoadMore query={bans} />
+          </ScrollView>
+        )}
+      </View>
+    </Sheet>
   );
 }

@@ -17,10 +17,6 @@ export default {
   joined: "Joined",
   memberCount_one: "{{formatted}} member",
   memberCount_other: "{{formatted}} members",
-  notFound: {
-    title: "We can't find that community",
-    body: "It may be gone, or it may be invite-only.",
-  },
   category: {
     school: "School & class",
     club: "Clubs",
@@ -80,6 +76,7 @@ export default {
     results: "Communities found",
     none: "No community fits that",
     noneBody: "Then start one!",
+    sortLabel: "Order",
     sort: { members: "Most members", active: "Most active", new: "Newest" },
   },
   create: {

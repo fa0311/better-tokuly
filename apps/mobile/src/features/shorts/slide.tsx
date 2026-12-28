@@ -1,5 +1,4 @@
 import { engagement, type shorts } from "@tokuly/api";
-import { compactCount } from "@tokuly/core/engagement";
 import {
   captionParts,
   type FeedEntry,
@@ -12,12 +11,24 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Music, Play, Volume2, VolumeX } from "lucide-react-native";
+import {
+  BarChart3,
+  Columns2,
+  EyeOff,
+  Layers,
+  Music,
+  Pencil,
+  Play,
+  Shuffle,
+  Volume2,
+  VolumeX,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
+import type { SheetAction } from "#/components/action-sheet";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
 import {
@@ -36,7 +47,9 @@ import { mediaUrl } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
-import { feedClient, reportStay, useShortShareLink } from "./data";
+import { useTheme } from "#/lib/theme";
+import { feedClient, reportStay, useNotInterested, useShortShareLink } from "./data";
+import { RemixesSheet } from "./remixes-sheet";
 
 /** Two taps closer than this are a double tap. */
 const DOUBLE_TAP_MS = 280;
@@ -223,13 +236,14 @@ function Player({
 function Overlay({ entry }: { entry: FeedEntry }) {
   const nameOf = useNameOf();
   const short = entry.short;
-  const { t, i18n } = useTranslation("shorts");
+  const { t } = useTranslation("shorts");
   const { muted, toggle } = useShortsSound();
   const channel = short.channel;
   const subject = shortSubject(short);
   const shareLink = useShortShareLink(short);
   const parts = captionParts(short.caption, short.hashtags, short.mentions);
-  const _count = (value: number) => compactCount(value, i18n.language);
+  const actions = useShortMenu(short, () => setRemixes(true));
+  const [remixes, setRemixes] = useState(false);
   // The system's bar lies over a page that covers the tab bar: a tablet's is taller than a phone's.
   const { bottom } = useSafeAreaInsets();
   return (
@@ -254,6 +268,7 @@ function Overlay({ entry }: { entry: FeedEntry }) {
           <SaveAction subject={subject} showCount testID="short-save" />
           <MoreAction
             subject={subject}
+            actions={actions}
             label={short.caption}
             report={!short.viewer?.isOwner}
             testID="short-more"
@@ -307,6 +322,73 @@ function Overlay({ entry }: { entry: FeedEntry }) {
           </View>
         ) : null}
       </View>
+      {remixes && <RemixesSheet short={short} onClose={() => setRemixes(false)} />}
     </>
   );
+}
+
+/**
+ * A short's own entries in its menu, as the web's: editing and numbers for its owner, "not
+ * interested" for everyone else, making a remix or a duet where the creator allows it, and those made.
+ */
+function useShortMenu(short: shorts.Short, onRemixes: () => void): SheetAction[] {
+  const { t } = useTranslation("shorts");
+  const { colors } = useTheme();
+  const notInterested = useNotInterested(short);
+  const own = short.viewer?.isOwner ?? false;
+  const icon = (Icon: typeof Music) => <Icon size={20} color={colors.ink} />;
+  const remix = (kind: "remix" | "duet") =>
+    router.push({ pathname: "/shorts/new", params: { remix: short.shortId, kind } });
+  return [
+    ...(own
+      ? [
+          {
+            key: "edit",
+            label: t("menu.edit"),
+            icon: icon(Pencil),
+            onPress: () => router.push(`/shorts/studio/${short.shortId}`),
+          },
+          {
+            key: "analytics",
+            label: t("menu.analytics"),
+            icon: icon(BarChart3),
+            onPress: () =>
+              router.push({
+                pathname: "/shorts/studio/analytics",
+                params: { short: short.shortId },
+              }),
+          },
+        ]
+      : [
+          {
+            key: "not-interested",
+            label: t("menu.notInterested"),
+            icon: icon(EyeOff),
+            onPress: () => void notInterested(),
+          },
+        ]),
+    ...(short.allowRemix || own
+      ? [
+          {
+            key: "remix",
+            label: t("menu.remix"),
+            icon: icon(Shuffle),
+            onPress: () => remix("remix"),
+          },
+        ]
+      : []),
+    ...(short.allowDuet || own
+      ? [{ key: "duet", label: t("menu.duet"), icon: icon(Columns2), onPress: () => remix("duet") }]
+      : []),
+    ...(short.remixCount > 0n
+      ? [
+          {
+            key: "remixes",
+            label: t("menu.remixes", { count: Number(short.remixCount) }),
+            icon: icon(Layers),
+            onPress: onRemixes,
+          },
+        ]
+      : []),
+  ];
 }

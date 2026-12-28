@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import type { ComposerAdd } from "#/components/message";
+import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -339,12 +340,13 @@ export function TranslationBlock({ message, onHide }: { message: chat.Message; o
           <X size={16} color={colors["ink-soft"]} />
         </Pressable>
       </View>
-      {translation.isPending ? (
-        <ActivityIndicator color={colors.brand} />
-      ) : translation.isLoadingError ? (
-        <Text accessibilityRole="alert" className="text-sm text-danger">
-          {errorMessage(translation.error, { namespace: "chat" })}
-        </Text>
+      {notRead(translation) ? (
+        <NotRead
+          compact
+          query={translation}
+          namespace="chat"
+          loading={<ActivityIndicator color={colors.brand} />}
+        />
       ) : (
         <Text
           style={{ writingDirection: "auto", textAlign: "auto" }}

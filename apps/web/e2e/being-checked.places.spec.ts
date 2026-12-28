@@ -87,7 +87,7 @@ const FORMS: Form[] = [
     name: "a day's memo",
     async open(page) {
       const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-      await page.goto(`/history/${day}`);
+      await page.goto(`/lookback/${day}`);
       return { id: "media-library" };
     },
   },

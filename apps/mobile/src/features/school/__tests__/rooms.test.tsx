@@ -160,7 +160,7 @@ it("shares a room from its menu, and reports it with the categories of every rep
 it("says a room that is gone is gone", async () => {
   signIn(roomOf({ closedAt: { seconds: 1n, nanos: 0 } as never }));
   await show(<RoomScreen />);
-  expect(await screen.findByTestId("room-gone")).toBeTruthy();
+  expect(await screen.findByText("この部屋は閉じたよ")).toBeTruthy();
 });
 
 it("opens a room with a title and goes into it", async () => {

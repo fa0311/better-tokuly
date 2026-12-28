@@ -179,6 +179,21 @@ export function useChannelPlaylists(handle: string, channelId: string | undefine
   });
 }
 
+/** Who subscribes to a channel, newest first: for its owner only. */
+export function useChannelSubscribers(channelId: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: videoKeys.subscribers(channelId ?? ""),
+    queryFn: ({ pageParam }) =>
+      channelClient().listSubscribers({
+        channelId: channelId ?? "",
+        page: { limit: 30, cursor: pageParam },
+      }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: Boolean(channelId),
+  });
+}
+
 export function useSubscriptions() {
   return useInfiniteQuery({
     queryKey: videoKeys.subscriptions,
