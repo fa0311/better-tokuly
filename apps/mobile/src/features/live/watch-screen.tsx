@@ -104,6 +104,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
     status === StreamStatus.LIVE && stream.playback && inFront ? (
       <LivePlayer
         playback={stream.playback}
+        startedAtMs={summary.startedAt ? toMillis(summary.startedAt) : Date.now()}
         lowLatency={summary.lowLatency}
         poster={thumbnailOf(summary, 640)}
         onSessionLost={() => refreshStream(queryClient, streamId)}

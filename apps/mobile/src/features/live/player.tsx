@@ -1,18 +1,33 @@
 import type { live } from "@tokuly/api";
-import { asPlayer } from "@tokuly/core/live";
+import { durationClock } from "@tokuly/core/format";
+import { asPlayer, recordingUrl } from "@tokuly/core/live";
 import { useEventListener } from "expo";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Radio, Settings, Volume2, VolumeX } from "lucide-react-native";
+import {
+  Maximize,
+  Pause,
+  Play,
+  Radio,
+  Rewind,
+  Settings,
+  Volume2,
+  VolumeX,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
+import { useDebouncedCallback } from "use-debounce";
 import { ActionSheet } from "#/components/action-sheet";
+import { IconButton } from "#/components/icon-button";
+import { Slider } from "#/components/slider";
 import { SteadyText } from "#/components/steady-text";
 import { VideoStage } from "#/components/video-stage";
+import { setFullScreenVideo } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
 import { type Quality, qualitiesOf, readQualities, sideOf } from "./qualities";
+import { RealtimePicture } from "./realtime-picture";
 
 /** How long to wait before opening the media again after the n-th failure in a row. */
 export function retryDelay(failures: number): number {
@@ -24,16 +39,22 @@ const STILL_ALONE_MS = 6000;
 /** How often the qualities are read again while a viewer who looks for them has the sheet open. */
 const LOOK_AGAIN_MS = 4000;
 
+/** A stream shorter than this has nothing to rewind to yet, as on the web. */
+const REWIND_FROM_SECONDS = 10;
+/** The slider rests this long before the picture goes there: it says where the thumb is, not that it was let go. */
+const SETTLE_MS = 350;
+
 /** A picture this many seconds behind is no longer live, as on the web. */
 const LIVE_EDGE_SECONDS = 4;
 /** How far behind the live edge a low-latency stream aims to play (iOS honours it). */
 const LOW_LATENCY_OFFSET_SECONDS = 2;
 
 /**
- * The picture of a stream that is on air, as Low-Latency HLS: the media
- * server's `hls_url`, which AVPlayer (iOS) and ExoPlayer (Android) play
- * natively, partial segments included. (The phone app has no WebRTC stack,
- * so WHEP is the web's.)
+ * The picture of a stream that is on air, as the web's: over WebRTC where the
+ * streamer asked for next to no delay (`RealtimePicture`), else, or where that
+ * finds no way, as Low-Latency HLS: the media server's `hls_url`, which AVPlayer
+ * (iOS) and ExoPlayer (Android) play natively, partial segments included.
+ * Rewinding plays the recording (`dvr_url`) from that moment on.
  *
  * One media session is opened per `attempt`: fresh playback URLs alone do
  * not open a new one (the one that plays keeps working). When playback
@@ -48,16 +69,21 @@ const LOW_LATENCY_OFFSET_SECONDS = 2;
  *
  * A picture that stood still is behind afterwards, and the device's player
  * hardly catches up. Nothing jumps while somebody watches: what says that the
- * picture is live becomes the way back to it, a new session at the live edge.
+ * picture is live becomes the way back to it, a new session at the live edge. A
+ * live picture that was paused is stale: it goes on at the live edge too.
  */
 export function LivePlayer({
   playback,
+  startedAtMs,
   lowLatency,
   poster,
   muted: startMuted = false,
   onSessionLost,
 }: {
   playback: live.Playback;
+  /** When the stream went on air (epoch milliseconds). */
+  startedAtMs: number;
+  /** The streamer's hint: start with next to no delay. */
   lowLatency: boolean;
   poster?: string;
   /** Starts without sound (the streamer's own monitor, which would echo). */
@@ -70,6 +96,21 @@ export function LivePlayer({
   const latest = useRef({ playback, onSessionLost });
   latest.current = { playback, onSessionLost };
   const [attempt, setAttempt] = useState(0);
+  const canBeRealtime = Boolean(playback.whepUrl);
+  const [realtime, setRealtime] = useState(lowLatency && canBeRealtime);
+  /** Rewinding: the moment the recording is played from (epoch milliseconds); `null` at the live edge. */
+  const [rewindFromMs, setRewindFromMs] = useState<number | null>(null);
+  const [paused, setPaused] = useState(false);
+  const pausedNow = useRef(false);
+  pausedNow.current = paused;
+  /** The slider while it moves (seconds behind live). */
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now);
+  const view = useRef<VideoView>(null);
+  /** Full screen was asked for: it opens once the device's own player is there. */
+  const [full, setFull] = useState(false);
+  /** It had next to no delay before full screen, and has it again after. */
+  const wasRealtime = useRef(false);
   /** Sent with every session this player opens: each takes the place of the one before in the viewer count. */
   const [secret] = useState(randomUUID);
   const failures = useRef(0);
@@ -91,9 +132,28 @@ export function LivePlayer({
     created.staysActiveInBackground = false;
   });
 
-  // `attempt` is what opens a new session.
+  const atLive = rewindFromMs === null;
+  const overWebrtc = realtime && atLive;
+
+  // `attempt`, rewinding and the way it is sent are what open a new session.
   useEffect(() => {
-    const uri = mediaUrl(asPlayer(latest.current.playback.hlsUrl, secret));
+    if (overWebrtc) {
+      setWaiting(true);
+      setOffset(null);
+      opening.current = true;
+      void player.replaceAsync(null);
+      return;
+    }
+    const { hlsUrl, dvrUrl } = latest.current.playback;
+    const uri = mediaUrl(
+      rewindFromMs === null
+        ? asPlayer(hlsUrl, secret)
+        : recordingUrl(
+            dvrUrl,
+            rewindFromMs,
+            Math.max(1, Math.ceil((Date.now() - rewindFromMs) / 1000)),
+          ),
+    );
     if (!uri) return;
     // It is what a retry that still waits would open.
     clearTimeout(retry.current);
@@ -101,10 +161,11 @@ export function LivePlayer({
     opening.current = true;
     setOffset(null);
     void player.replaceAsync({ uri, contentType: "hls" }).then(() => {
-      if (lowLatency) player.targetOffsetFromLive = LOW_LATENCY_OFFSET_SECONDS;
-      player.play();
+      if (lowLatency && rewindFromMs === null)
+        player.targetOffsetFromLive = LOW_LATENCY_OFFSET_SECONDS;
+      if (!pausedNow.current) player.play();
     });
-  }, [player, attempt, lowLatency, secret]);
+  }, [player, attempt, lowLatency, secret, overWebrtc, rewindFromMs]);
 
   useEffect(() => {
     player.muted = muted;
@@ -115,13 +176,16 @@ export function LivePlayer({
   }, [player, chosen]);
 
   useEventListener(player, "sourceLoad", ({ availableVideoTracks }) => {
+    if (!atLive || overWebrtc) return;
     setRead({ attempt, qualities: qualitiesOf(availableVideoTracks.map(({ size }) => size)) });
     setMade(null);
   });
 
-  const single = playback.hasLowerQualities && read !== null && read.qualities.length < 2;
+  const hasQualities = atLive && !realtime;
+  const single =
+    hasQualities && playback.hasLowerQualities && read !== null && read.qualities.length < 2;
   // A picture that stands still for want of a smaller one asks again. One that runs is not stopped.
-  const alone = waiting && single && read.attempt === attempt;
+  const alone = waiting && !paused && single && read.attempt === attempt;
   useEffect(() => {
     if (!alone) return;
     const timer = setTimeout(() => setAttempt((value) => value + 1), STILL_ALONE_MS);
@@ -148,7 +212,7 @@ export function LivePlayer({
     };
   }, [looksFor]);
 
-  const offered = made ?? read?.qualities ?? [];
+  const offered = (hasQualities && (made ?? read?.qualities)) || [];
   const nameOf = (quality: Quality) => `${sideOf(quality)}p`;
   const choose = (quality: Quality | null) => {
     if ((quality && sideOf(quality)) === (chosen && sideOf(chosen))) return;
@@ -163,12 +227,70 @@ export function LivePlayer({
   // How far behind live the picture is, once a second.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!opening.current) setOffset(player.currentOffsetFromLive ?? null);
+      setNow(Date.now());
+      if (opening.current) return;
+      if (rewindFromMs !== null) {
+        const shown = player.currentLiveTimestamp ?? rewindFromMs + player.currentTime * 1000;
+        setOffset(Math.max(0, (Date.now() - shown) / 1000));
+      } else if (overWebrtc) setOffset(0);
+      else setOffset(player.currentOffsetFromLive ?? null);
     }, 1000);
     return () => clearInterval(timer);
-  }, [player]);
+  }, [player, rewindFromMs, overWebrtc]);
+
+  /** The live picture broke: the stream is read again, and opened later and later while it fails. */
+  const again = () => {
+    setWaiting(true);
+    latest.current.onSessionLost();
+    clearTimeout(retry.current);
+    retry.current = setTimeout(
+      () => setAttempt((value) => value + 1),
+      retryDelay(failures.current),
+    );
+    failures.current += 1;
+  };
+  const toLive = () => {
+    setPaused(false);
+    if (atLive) setAttempt((value) => value + 1);
+    else setRewindFromMs(null);
+  };
+  const rewindTo = (secondsBehind: number) => {
+    setPaused(false);
+    if (secondsBehind >= LIVE_EDGE_SECONDS)
+      setRewindFromMs(Math.max(startedAtMs, Date.now() - secondsBehind * 1000));
+    else if (!atLive) setRewindFromMs(null);
+  };
+  const settle = useDebouncedCallback((secondsBehind: number) => {
+    setDragging(null);
+    rewindTo(secondsBehind);
+  }, SETTLE_MS);
+  const toggle = () => {
+    if (!paused) {
+      setPaused(true);
+      player.pause();
+    } else if (atLive) toLive();
+    else {
+      setPaused(false);
+      player.play();
+    }
+  };
 
   useEffect(() => () => clearTimeout(retry.current), []);
+
+  useEffect(() => {
+    if (!full || overWebrtc) return;
+    setFull(false);
+    setFullScreenVideo(true);
+    void view.current?.enterFullscreen();
+  }, [full, overWebrtc]);
+  useEffect(() => () => setFullScreenVideo(false), []);
+  const fullScreenLeft = () => {
+    setFullScreenVideo(false);
+    if (wasRealtime.current) setRealtime(true);
+    // Its own pause button, or the app was left from it.
+    else if (!player.playing) setPaused(true);
+    wasRealtime.current = false;
+  };
 
   useEventListener(player, "statusChange", ({ status }) => {
     if (status === "readyToPlay") {
@@ -178,24 +300,53 @@ export function LivePlayer({
     } else if (status === "loading") {
       setWaiting(true);
     } else if (status === "error") {
-      setWaiting(true);
-      latest.current.onSessionLost();
-      clearTimeout(retry.current);
-      retry.current = setTimeout(
-        () => setAttempt((value) => value + 1),
-        retryDelay(failures.current),
-      );
-      failures.current += 1;
+      if (atLive) again();
+      else setRewindFromMs(null);
     }
   });
+  // The recording was asked for up to the moment the viewer went back: its end is live again.
+  useEventListener(player, "playToEnd", () => {
+    if (!atLive) setRewindFromMs(null);
+  });
 
-  const behind = offset !== null && offset >= LIVE_EDGE_SECONDS;
+  const behind = !atLive || (offset !== null && offset >= LIVE_EDGE_SECONDS);
+  const recorded = playback.dvrUrl
+    ? Math.max(0, Math.min(playback.dvrWindowSeconds, Math.floor((now - startedAtMs) / 1000)))
+    : 0;
+  const secondsBehind = Math.min(recorded, dragging ?? Math.round(offset ?? 0));
+  const behindText = t("player.behind", { clock: durationClock(secondsBehind) });
   const edgeColor = behind ? "#17122b" : "#ffffff";
 
   return (
     <VideoStage testID="live-player">
-      <VideoView player={player} style={{ flex: 1 }} contentFit="contain" nativeControls={false} />
-      {waiting && (
+      {overWebrtc ? (
+        !paused && (
+          <RealtimePicture
+            key={attempt}
+            playback={playback}
+            secret={secret}
+            muted={muted}
+            onPlaying={() => {
+              failures.current = 0;
+              opening.current = false;
+              setWaiting(false);
+            }}
+            onUnfit={() => setRealtime(false)}
+            onLost={again}
+          />
+        )
+      ) : (
+        <VideoView
+          ref={view}
+          player={player}
+          style={{ flex: 1 }}
+          contentFit="contain"
+          nativeControls={false}
+          fullscreenOptions={{ enable: true }}
+          onFullscreenExit={fullScreenLeft}
+        />
+      )}
+      {(waiting || (paused && overWebrtc)) && (
         <View className="absolute inset-0 items-center justify-center">
           {poster && (
             <Image
@@ -204,77 +355,141 @@ export function LivePlayer({
               contentFit="cover"
             />
           )}
-          <ActivityIndicator color="#ffffff" />
+          {!paused && <ActivityIndicator color="#ffffff" />}
         </View>
       )}
-      <Pressable
-        testID="live-edge"
-        accessibilityRole={behind ? "button" : "text"}
-        disabled={!behind}
-        onPress={() => setAttempt((value) => value + 1)}
-        hitSlop={8}
-        className={`absolute bottom-2 left-2 h-8 flex-row items-center gap-1.5 rounded-full px-3 ${behind ? "bg-white" : "bg-live"}`}
-      >
-        <Radio size={14} color={edgeColor} />
-        <SteadyText
-          single
-          others={[t("player.live"), t("player.jumpToLive")]}
-          className="text-xs font-black"
-          style={{ color: edgeColor }}
+      <View className="absolute top-2 right-2 flex-row items-center gap-1.5">
+        <Text
+          testID="live-latency"
+          numberOfLines={1}
+          className="rounded-full bg-black/55 px-2 py-1 text-[11px] font-bold text-white"
         >
-          {t(behind ? "player.jumpToLive" : "player.live")}
-        </SteadyText>
-      </Pressable>
-      <View className="absolute right-2 bottom-2 flex-row items-center gap-2">
-        {offset !== null && !waiting && (
-          <Text
-            testID="live-latency"
-            className="rounded-full bg-black/55 px-2 py-1 text-[11px] font-bold text-white"
-          >
-            {offset < 1.5
-              ? t("player.latencyRealtime")
-              : t("player.latencySeconds", { count: Math.round(offset) })}
-          </Text>
-        )}
-        {(offered.length > 1 || notReady) && (
-          <Pressable
-            testID="live-settings"
-            accessibilityRole="button"
-            accessibilityLabel={videoText("player.settings")}
-            onPress={() => setSheet("settings")}
-            hitSlop={6}
-            className="rounded-full bg-black/55 p-2"
-          >
-            <Settings size={18} color="#ffffff" />
-          </Pressable>
-        )}
+          {!atLive || dragging !== null
+            ? behindText
+            : offset === null || waiting
+              ? t("player.latencyUnknown")
+              : offset < 1.5
+                ? t("player.latencyRealtime")
+                : t("player.latencySeconds", { count: Math.round(offset) })}
+        </Text>
         <Pressable
-          testID="live-sound"
-          accessibilityRole="button"
-          accessibilityLabel={t(muted ? "player.soundOn" : "player.soundOff")}
-          onPress={() => setMuted(!muted)}
-          hitSlop={6}
-          className="rounded-full bg-black/55 p-2"
+          testID="live-edge"
+          accessibilityRole={behind ? "button" : "text"}
+          disabled={!behind}
+          onPress={toLive}
+          hitSlop={8}
+          className={`h-8 flex-row items-center gap-1.5 rounded-full px-3 ${behind ? "bg-white" : "bg-live"}`}
         >
-          {muted ? <VolumeX size={18} color="#ffffff" /> : <Volume2 size={18} color="#ffffff" />}
+          <Radio size={14} color={edgeColor} />
+          <SteadyText
+            single
+            others={[t("player.live"), t("player.jumpToLive")]}
+            className="text-xs font-black"
+            style={{ color: edgeColor }}
+          >
+            {t(behind ? "player.jumpToLive" : "player.live")}
+          </SteadyText>
         </Pressable>
+      </View>
+      <View className="absolute inset-x-0 bottom-0 bg-black/55 px-2 py-1">
+        {recorded >= REWIND_FROM_SECONDS && (
+          <Slider
+            testID="live-rewind"
+            bare
+            label={t("player.rewindSlider")}
+            valueText={secondsBehind < LIVE_EDGE_SECONDS ? t("player.live") : behindText}
+            min={0}
+            max={recorded}
+            value={recorded - secondsBehind}
+            onChange={(value) => {
+              setDragging(recorded - value);
+              settle(recorded - value);
+            }}
+          />
+        )}
+        <View className="flex-row items-center gap-1">
+          <IconButton
+            testID="live-pause"
+            look="glass"
+            label={t(paused ? "player.play" : "player.pause")}
+            icon={paused ? <Play size={18} color="#ffffff" /> : <Pause size={18} color="#ffffff" />}
+            onPress={toggle}
+          />
+          <IconButton
+            testID="live-sound"
+            look="glass"
+            label={t(muted ? "player.soundOn" : "player.soundOff")}
+            icon={
+              muted ? <VolumeX size={18} color="#ffffff" /> : <Volume2 size={18} color="#ffffff" />
+            }
+            onPress={() => setMuted(!muted)}
+          />
+          {recorded >= REWIND_FROM_SECONDS && (
+            <IconButton
+              testID="live-back10"
+              look="glass"
+              label={t("player.back10")}
+              icon={<Rewind size={18} color="#ffffff" />}
+              onPress={() => rewindTo(Math.min(recorded, (offset ?? 0) + 10))}
+            />
+          )}
+          <View className="flex-1" />
+          {(offered.length > 1 || notReady || (atLive && canBeRealtime)) && (
+            <IconButton
+              testID="live-settings"
+              look="glass"
+              label={videoText("player.settings")}
+              icon={<Settings size={18} color="#ffffff" />}
+              onPress={() => setSheet("settings")}
+            />
+          )}
+          <IconButton
+            testID="live-fullscreen"
+            look="glass"
+            label={t("player.fullscreen")}
+            icon={<Maximize size={18} color="#ffffff" />}
+            onPress={() => {
+              // Full screen is the device's own player, which has no WebRTC: the stream goes on in it over HLS.
+              wasRealtime.current = overWebrtc;
+              if (overWebrtc) setRealtime(false);
+              setFull(true);
+            }}
+          />
+        </View>
       </View>
       <ActionSheet
         visible={sheet === "settings"}
         title={videoText("player.settings")}
         actions={[
-          {
-            key: "quality",
-            label: `${videoText("player.quality")}: ${
-              notReady
-                ? videoText("player.notReady")
-                : chosen
-                  ? nameOf(chosen)
-                  : videoText("player.auto")
-            }`,
-            disabled: notReady,
-            onPress: () => setSheet("quality"),
-          },
+          ...(offered.length > 1 || notReady
+            ? [
+                {
+                  key: "quality",
+                  label: `${videoText("player.quality")}: ${
+                    notReady
+                      ? videoText("player.notReady")
+                      : chosen
+                        ? nameOf(chosen)
+                        : videoText("player.auto")
+                  }`,
+                  disabled: notReady,
+                  onPress: () => setSheet("quality"),
+                },
+              ]
+            : []),
+          ...(atLive && canBeRealtime
+            ? [
+                {
+                  key: "low-latency",
+                  label: t("player.lowLatency"),
+                  checked: realtime,
+                  onPress: () => {
+                    setPaused(false);
+                    setRealtime(!realtime);
+                  },
+                },
+              ]
+            : []),
         ]}
         onClose={() => setSheet(null)}
       />
