@@ -183,7 +183,7 @@ describe("when the reminder comes", () => {
     takeSession(kept);
     expect(reminderFor(kept, 900, Date.now())).toEqual({
       seconds: 180,
-      key: "mobile:school.phaseReminder.break",
+      key: "break",
     });
   });
 
@@ -196,7 +196,7 @@ describe("when the reminder comes", () => {
     jest.setSystemTime(Date.now() + 60_000);
     expect(reminderFor(kept, 900, Date.now())).toEqual({
       seconds: 13 * 60,
-      key: "mobile:school.idleReminder",
+      key: "idle",
     });
   });
 
@@ -205,7 +205,7 @@ describe("when the reminder comes", () => {
     takeSession(kept);
     expect(reminderFor(kept, 900, Date.now())).toEqual({
       seconds: 780,
-      key: "mobile:school.idleReminder",
+      key: "idle",
     });
   });
 });

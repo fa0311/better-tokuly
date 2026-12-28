@@ -41,6 +41,7 @@ import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useAccountNow, usePresets, useTerms } from "./data";
+import { DayInput } from "./day-input";
 
 /**
  * `/school/term` (`?termId=` to change one): a term's name and dates, the
@@ -93,7 +94,13 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
         if (answer.removedEntryCount > 0)
           toast.success(t("terms.removedEntries", { count: answer.removedEntryCount }));
         refreshSchool(queryClient, "timetable");
-        router.back();
+        // A new term is the one on the screen it was made from.
+        if (term) router.back();
+        else
+          router.dismissTo({
+            pathname: "/school/timetable",
+            params: { term: answer.term?.id ?? "" },
+          });
       } catch (error) {
         showRefusal(formApi, error, TERM_FIELD_OF_REASON, NS);
       }
@@ -111,6 +118,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
     mutationFn: () => asAccount(() => timetableClient().deleteTerm({ termId: term?.id ?? "" })),
     onSuccess: (answer) => {
       if (!answer) return;
+      toast.success(t("terms.deleted"));
       refreshSchool(queryClient, "timetable");
       router.back();
     },
@@ -154,14 +162,17 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
         <View className="flex-1">
           <form.AppField name="startDate" validators={{ onChange: schoolDateRule() }}>
             {(field) => (
-              <field.TextField
-                namespace={NS}
-                testID="term-start"
-                label={t("terms.start")}
-                placeholder="2026-04-06"
-                keyboardType="numbers-and-punctuation"
-                maxLength={10}
-              />
+              <field.Field label={t("terms.start")} namespace={NS}>
+                {(day: string, change, wrong) => (
+                  <DayInput
+                    testID="term-start"
+                    label={t("terms.start")}
+                    value={day}
+                    onChange={change}
+                    wrong={wrong}
+                  />
+                )}
+              </field.Field>
             )}
           </form.AppField>
         </View>
@@ -175,14 +186,18 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
             }}
           >
             {(field) => (
-              <field.TextField
-                namespace={NS}
-                testID="term-end"
-                label={t("terms.end")}
-                placeholder="2026-09-30"
-                keyboardType="numbers-and-punctuation"
-                maxLength={10}
-              />
+              <field.Field label={t("terms.end")} namespace={NS}>
+                {(day: string, change, wrong) => (
+                  <DayInput
+                    testID="term-end"
+                    label={t("terms.end")}
+                    value={day}
+                    onChange={change}
+                    wrong={wrong}
+                    min={draft.startDate || undefined}
+                  />
+                )}
+              </field.Field>
             )}
           </form.AppField>
         </View>
@@ -334,14 +349,21 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
           }}
         >
           {(field) => (
-            <field.TextField
-              namespace={NS}
-              testID="term-week-a"
+            <field.Field
               label={t("terms.weekADate")}
               hint={t("terms.weekADateHint")}
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
-            />
+              namespace={NS}
+            >
+              {(day: string, change, wrong) => (
+                <DayInput
+                  testID="term-week-a"
+                  label={t("terms.weekADate")}
+                  value={day}
+                  onChange={change}
+                  wrong={wrong}
+                />
+              )}
+            </field.Field>
           )}
         </form.AppField>
       )}

@@ -507,7 +507,10 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/school/index.tsx": owner("_app/school.index.tsx"),
     "(app)/(pages)/school/timetable.tsx": owner("_app/school.timetable.index.tsx"),
     "(app)/school/term.tsx": owner(undefined, { search: (w) => `termId=${w.school.term}` }),
-    "(app)/school/subject.tsx": owner(),
+    "(app)/(pages)/school/subjects.tsx": owner(),
+    "(app)/(pages)/school/days-off.tsx": owner(undefined, {
+      search: (w) => `termId=${w.school.term}`,
+    }),
     "(app)/(pages)/school/friends.tsx": member("_app/school.friends.tsx"),
     "(app)/(pages)/school/friend.tsx": member("_app/school.timetable.$userId.tsx", {
       search: (w) => `userId=${w.friend.userId}`,
