@@ -6,6 +6,7 @@ import {
   type live,
   type shorts,
   shorts as shortsApi,
+  toDate,
   toMillis,
   video,
 } from "@tokuly/api";
@@ -20,7 +21,7 @@ import { Linking, Text, View } from "react-native";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
-import { UserName, useHandleOf, useHeldChannel, useNameOf } from "#/components/identity";
+import { UserName, UserRow, useHandleOf, useHeldChannel, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
@@ -36,7 +37,12 @@ import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
-import { useChannelPage, useChannelPlaylists, useChannelVideos } from "./data";
+import {
+  useChannelPage,
+  useChannelPlaylists,
+  useChannelSubscribers,
+  useChannelVideos,
+} from "./data";
 import { PlaylistRow } from "./playlist-row";
 import { SubscribeButton } from "./subscribe-button";
 import { VideoCard } from "./video-card";
@@ -44,7 +50,7 @@ import { VideoCard } from "./video-card";
 const { ChannelVideoSort, TrafficSource } = video;
 const { ChannelShortSort } = shortsApi;
 
-const TABS = ["videos", "shorts", "live", "playlists", "about"] as const;
+const TABS = ["videos", "shorts", "live", "playlists", "about", "subscribers"] as const;
 type Tab = (typeof TABS)[number];
 
 const SORTS = [
@@ -63,13 +69,13 @@ type Row =
   | { kind: "shorts"; shorts: shorts.Short[] }
   | { kind: "stream"; stream: live.StreamSummary }
   | { kind: "playlist"; playlist: video.Playlist }
+  | { kind: "subscriber"; subscriber: video.Subscriber }
   | { kind: "about" };
 
 /**
  * `/c/<handle>` (`?tab=` opens a tab other than the videos): the channel's banner, face and numbers, subscribe, and its
  * videos (newest, popular, oldest), shorts (newest, most viewed), streams with the clips cut from it, public
- * playlists and about tab. The
- * owner edits it in the studio on the web.
+ * playlists and about tab; its owner also who subscribes. The owner edits it in the studio.
  */
 export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: string }) {
   const nameOf = useNameOf();
@@ -89,6 +95,9 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
   const videos = useChannelVideos(handle, tab === "videos" ? summary?.id : undefined, sort);
   const playlists = useChannelPlaylists(handle, tab === "playlists" ? summary?.id : undefined);
   const streams = useChannelStreams(tab === "live" ? (summary?.id ?? "") : "");
+  const subscribers = useChannelSubscribers(
+    tab === "subscribers" && isOwner ? summary?.id : undefined,
+  );
   const [shortSort, setShortSort] = useState<shorts.ChannelShortSort>(ChannelShortSort.LATEST);
   const shortContext = { kind: "channel", key: handle } as const;
   const channelShorts = useInfiniteQuery({
@@ -136,7 +145,12 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                 kind: "playlist",
                 playlist: entry,
               }))
-            : [{ kind: "about" }];
+            : tab === "subscribers"
+              ? (subscribers.data?.pages.flatMap((p) => p.subscribers) ?? []).map((subscriber) => ({
+                  kind: "subscriber",
+                  subscriber,
+                }))
+              : [{ kind: "about" }];
   const active =
     tab === "videos"
       ? videos
@@ -146,7 +160,9 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
           ? streams
           : tab === "playlists"
             ? playlists
-            : null;
+            : tab === "subscribers"
+              ? subscribers
+              : null;
   const banner = pictureUrl(channel.banner, width);
 
   return (
@@ -161,9 +177,11 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               ? row.stream.id
               : row.kind === "playlist"
                 ? row.playlist.id
-                : row.kind === "shorts"
-                  ? (row.shorts[0]?.id ?? `${index}`)
-                  : `${index}`
+                : row.kind === "subscriber"
+                  ? (row.subscriber.user?.id ?? `${index}`)
+                  : row.kind === "shorts"
+                    ? (row.shorts[0]?.id ?? `${index}`)
+                    : `${index}`
         }
         onEndReached={() => active && loadMore(active)}
         ListHeaderComponent={
@@ -218,7 +236,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                   testID="channel-tab"
                   value={tab}
                   onChange={setTab}
-                  items={TABS.map((key) => ({
+                  items={TABS.filter((key) => key !== "subscribers" || isOwner).map((key) => ({
                     value: key,
                     label:
                       key === "shorts"
@@ -249,6 +267,10 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                 onChange={setShortSort}
                 end={isOwner ? <PostShort label={tShorts("channel.post")} /> : null}
               />
+            ) : tab === "subscribers" && rows.length > 0 ? (
+              <Text className="px-4 text-sm font-bold text-ink-soft">
+                {t("channel.subscribersLead")}
+              </Text>
             ) : null}
           </View>
         }
@@ -290,6 +312,12 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               title={tLive("channel.emptyTitle")}
               body={tLive("channel.emptyBody")}
             />
+          ) : tab === "subscribers" ? (
+            <EmptyState
+              emoji="🫶"
+              title={t("channel.noSubscribers")}
+              body={t("channel.noSubscribersBody")}
+            />
           ) : (
             <EmptyState emoji="📂" title={t("channel.noPlaylists")} />
           )
@@ -313,6 +341,12 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
             </View>
           ) : item.kind === "playlist" ? (
             <PlaylistRow playlist={item.playlist} />
+          ) : item.kind === "subscriber" ? (
+            <UserRow user={item.subscriber.user}>
+              <Text className="text-xs font-bold text-ink-soft">
+                {toDate(item.subscriber.subscribedAt)?.toLocaleDateString(i18n.language)}
+              </Text>
+            </UserRow>
           ) : (
             <About channel={channel} />
           )
