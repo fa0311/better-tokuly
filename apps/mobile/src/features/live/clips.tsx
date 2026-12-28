@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, Skeleton } from "#/components/page";
+import { NotRead, notRead, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { pictureUrl } from "#/lib/picture";
@@ -107,15 +107,14 @@ export function ClipStrip({ of, id }: { of: ClipsOf; id: string }) {
 export function MyClips({ userId }: { userId: string }) {
   const query = useClips("creator", userId);
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
-  if (query.isPending) return <Skeleton className="h-28 w-full" />;
-  if (query.isLoadingError)
+  if (notRead(query))
     return (
-      <LoadFailed
-        compact
-        testID="my-clips-error"
-        error={query.error}
+      <NotRead
+        query={query}
         namespace="live"
-        retry={() => void query.refetch()}
+        testID="my-clips-error"
+        compact
+        loading={<Skeleton className="h-28 w-full" />}
       />
     );
   if (clips.length === 0) return <Nothing of="ownClips" />;

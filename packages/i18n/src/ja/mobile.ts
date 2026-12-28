@@ -27,17 +27,10 @@ export default {
   },
   sharing: {
     explain: {
-      title: "いまどこ？をシェアしよう！",
-      body: "オンにすると、ともだちのマップにあなたが出るよ。ゴーストモードでぼかしたり止めたりもできるし、いつでもやめられるよ。",
       whileUsing: "まずは「アプリの使用中は許可」を選んでね",
       always: "アプリを閉じている間も届けたいなら、そのあと「常に許可」に！",
     },
-    turnOn: "オンにする",
-    sharing: {
-      title: "いまを共有中",
-      foreground: "アプリを開いている間、ともだちにいまの場所が見えるよ。",
-      background: "アプリを閉じていても、ともだちにいまが届くよ。",
-    },
+    background: "アプリを閉じていても、ともだちにいまが届くよ。",
     alwaysAsk: "閉じている間も届ける",
     alwaysHint: "次の画面で「常に許可」を選んでね",
     approximate:
@@ -51,17 +44,12 @@ export default {
       body: "コントロールセンターや設定から位置情報サービスをオンにしてね。",
     },
     openSettings: "設定をひらく",
-    stopped: { title: "共有をお休み中", body: "ともだちには最後の場所のまま見えてるよ。" },
-    resume: "再開する",
-    stop: "共有をやめる",
     notification: {
       title: "いまを共有中",
       body: "ともだちのマップにあなたのいまを届けてるよ",
     },
   },
-  map: {
-    sharingTitle: "位置情報の共有",
-  },
+  map: {},
   friends: {
     addTitle: "ともだちを追加",
     byInvite: "招待リンクで追加",
@@ -359,7 +347,6 @@ export default {
   history: {
     recordingOff: "いまは履歴を記録してないよ。行った場所や通った道はここにのこらないよ",
     openPrivacy: "プライバシー設定をひらく",
-    memoPhotos: "写真 {{count}}枚はそのままのこるよ（写真の追加・削除はWebで）",
   },
   news: {
     opensAt: "{{host}} をブラウザでひらくよ",

@@ -1,18 +1,22 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { HistoryScreen, type HistoryTab } from "#/features/history/history-screen";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { HistoryScreen } from "#/features/history/history-screen";
 
-const TABS: readonly string[] = ["visits", "nights", "stats"];
-
-// `/history?tab=visits|nights|stats`: the calendar, every visit, the nights, the numbers.
+/**
+ * Where りれき was: its days and its visits are kinds of ふりかえり, its numbers (`?tab=stats`) are
+ * here.
+ */
 export const Route = createFileRoute("/_app/history/")({
-  validateSearch: (search: Record<string, unknown>): { tab?: Exclude<HistoryTab, "calendar"> } =>
-    typeof search.tab === "string" && TABS.includes(search.tab)
-      ? { tab: search.tab as Exclude<HistoryTab, "calendar"> }
-      : {},
-  component: HistoryPage,
+  validateSearch: ({ tab }: Record<string, unknown>): { tab?: "visits" | "nights" | "stats" } =>
+    tab === "visits" || tab === "nights" || tab === "stats" ? { tab } : {},
+  beforeLoad: ({ search: { tab } }) => {
+    if (tab === "stats") return;
+    throw redirect({
+      to: "/lookback",
+      search: tab
+        ? { kind: "visit", ...(tab === "nights" && { nights: true }) }
+        : { kind: "route" },
+      replace: true,
+    });
+  },
+  component: HistoryScreen,
 });
-
-function HistoryPage() {
-  const { tab } = Route.useSearch();
-  return <HistoryScreen tab={tab ?? "calendar"} />;
-}

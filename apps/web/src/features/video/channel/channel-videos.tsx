@@ -3,10 +3,9 @@ import { video } from "@tokuly/api";
 import { channelVideosQuery } from "@tokuly/core/video";
 import { useState } from "react";
 import { FilterChip } from "#/components/ui/choice-chips";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient } from "../api";
 import { VideoCard, VideoCardSkeleton, VideoGrid } from "../video-card";
@@ -57,14 +56,18 @@ export function ChannelVideos({ channel }: { channel: video.Channel }) {
           </FilterChip>
         ))}
       </div>
-      {query.isPending ? (
-        <VideoGrid>
-          {Array.from({ length: 6 }, (_, index) => (
-            <VideoCardSkeleton key={index} />
-          ))}
-        </VideoGrid>
-      ) : readFailed(query) ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="video"
+          loading={
+            <VideoGrid>
+              {Array.from({ length: 6 }, (_, index) => (
+                <VideoCardSkeleton key={index} />
+              ))}
+            </VideoGrid>
+          }
+        />
       ) : videos.length === 0 ? (
         <EmptyState emoji="🌱" title={t("channel.noVideos")} />
       ) : (

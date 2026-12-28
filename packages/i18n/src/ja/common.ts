@@ -62,6 +62,8 @@ export default {
     bookmarks: "保存したもの",
     drafts: "下書き",
     activity: "ログ",
+    lookback: "ふりかえり",
+    recap: "まとめ",
     video: "動画",
     library: "ライブラリ",
     subscriptions: "登録チャンネル",

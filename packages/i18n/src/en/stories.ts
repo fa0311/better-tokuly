@@ -64,10 +64,7 @@ export default {
   archive: {
     title: "Story archive",
     add: "Add",
-    calendar: "Story calendar",
-    day: "{{date}}: {{count}} stories",
     all: "All stories",
-    showAll: "Show all",
     live: "Live",
     highlighted: "Highlight",
     empty: "No stories yet",

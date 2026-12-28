@@ -2,14 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { errorReason, type video } from "@tokuly/api";
 import { relativeTime } from "@tokuly/core/format";
+import type { FirstRead } from "@tokuly/core/query";
 import { ANALYTICS_RANGES, type AnalyticsRange, trafficSourceKey } from "@tokuly/core/video";
 import { type ReactNode, useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, videoKeys } from "../api";
 import { formatClock, formatCount, formatWatchTime, isoDay } from "../format";
@@ -66,16 +66,17 @@ interface Report {
   trafficSources: video.TrafficSourceStats[];
 }
 
-function AnalyticsUnavailable({ error }: { error: unknown }) {
+/** In place of a report that is not there: on its way, not to be had on this server, or not read. */
+function NoReport({ report }: { report: FirstRead }) {
   const { t } = useTranslation("video");
-  return errorReason(error) === "ANALYTICS_UNAVAILABLE" ? (
+  return errorReason(report.error) === "ANALYTICS_UNAVAILABLE" ? (
     <EmptyState
       emoji="🛠️"
       title={t("studio.analytics.unavailable")}
       body={t("studio.analytics.unavailableBody")}
     />
   ) : (
-    <EmptyState emoji="😵‍💫" title={errorMessage(error, { namespace: "video" })} />
+    <NotRead query={report} namespace="video" loading={<ReportSkeleton />} />
   );
 }
 
@@ -226,8 +227,7 @@ export function ChannelAnalytics({ channelId, days }: { channelId: string; days:
     // While another period loads, the previous one stays on screen.
     placeholderData: (previous) => previous,
   });
-  if (report.isPending) return <ReportSkeleton />;
-  if (readFailed(report)) return <AnalyticsUnavailable error={report.error} />;
+  if (notRead(report)) return <NoReport report={report} />;
   const data = report.data;
 
   return (
@@ -319,8 +319,7 @@ export function VideoAnalytics({
     queryFn: () => analyticsClient().getVideoAnalytics({ videoId, range: dateRange(days) }),
     placeholderData: (previous) => previous,
   });
-  if (report.isPending) return <ReportSkeleton />;
-  if (readFailed(report)) return <AnalyticsUnavailable error={report.error} />;
+  if (notRead(report)) return <NoReport report={report} />;
   const data = report.data;
   // A hundred values: the share of sessions that watched each hundredth of the video.
   const retention: ChartPoint[] = data.retention.map((share, index) => {
@@ -375,7 +374,7 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
       </Held>
     );
   // The period report below says what is wrong; a second apology would only be noise.
-  if (readFailed(realtime)) return null;
+  if (realtime.isLoadingError) return null;
   const data = realtime.data;
   const now = Date.now();
   const time = (at: number) =>

@@ -3,16 +3,14 @@ import { imageUrl } from "@tokuly/core/media";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { ChevronRight, Clapperboard, Plus, Radio, Zap } from "lucide-react";
 import { useState } from "react";
-import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { ChannelHeading } from "./channel-heading";
 import { ChannelPicker } from "./channel-picker";
@@ -67,12 +65,16 @@ export function StudioOverview() {
   if (!query.isPending && !query.isLoadingError && !channelId) return <StudioWelcome />;
   return (
     <StudioPage>
-      {query.isPending ? (
-        <Held>
-          <Skeleton className="h-80 rounded-card" />
-        </Held>
-      ) : readFailed(query) ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="video"
+          loading={
+            <Held>
+              <Skeleton className="h-80 rounded-card" />
+            </Held>
+          }
+        />
       ) : channel && channelId ? (
         <>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -120,6 +122,7 @@ function CreateActions() {
 function RecentWork({ channelId }: { channelId: string }) {
   const { t } = useTranslation("video");
   const [filter, setFilter] = useState<WorkFilter>("all");
+  // Unread is quiet: those of the three that failed are drawn under the list, as `failed`.
   const { videos, shortItems, streams } = useOverviewWork(channelId);
   const queries = [videos, shortItems, streams];
   const failed = queries.filter((query) => query.isLoadingError);
@@ -170,18 +173,8 @@ function RecentWork({ channelId }: { channelId: string }) {
         )
       ) : null}
       {!loading && failed.length > 0 && (
-        <div
-          className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-surface px-3 py-2 text-sm"
-          role="status"
-        >
-          <span className="min-w-0 flex-1">{t("studio.overview.error")}</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void Promise.all(failed.map((query) => query.refetch()))}
-          >
-            {t("common:actions.retry")}
-          </Button>
+        <div className="mt-3">
+          <NotRead compact query={failed} namespace="video" />
         </div>
       )}
     </section>

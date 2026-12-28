@@ -80,8 +80,6 @@ export default {
     empty: "No remixes yet",
   },
   feed: {
-    gone: "This short isn't available",
-    goneBody: "It was deleted, or who can see it changed.",
     toForYou: "See For you",
     retry: "Try again",
     watch: "Watch shorts",
@@ -282,7 +280,6 @@ export default {
   },
   edit: {
     title: "Edit short",
-    missing: "This short can't be edited",
     live: "It's live!",
     liveBody: "Changes apply as soon as you save.",
     coverPending: "The new cover is being made and will replace the old one.",

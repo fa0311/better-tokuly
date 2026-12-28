@@ -6,6 +6,7 @@ import { Loader, Scissors, TriangleAlert } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
@@ -80,6 +81,7 @@ export function ClipStrip({
   className?: string;
 }) {
   const { t } = useTranslation("live");
+  // Unread is quiet: clips are an extra under the video or stream, and have their own page.
   const query = useClips(kind, id);
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
   if (query.isLoading) return <Held />;
@@ -104,15 +106,21 @@ export function ClipGrid({ kind, id, mine }: { kind: ClipsOf; id: string; mine?:
   const { t } = useTranslation("live");
   const query = useClips(kind, id);
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <Held>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }, (_, index) => (
-            <Skeleton key={index} className="aspect-video w-full" />
-          ))}
-        </div>
-      </Held>
+      <NotRead
+        query={query}
+        namespace="live"
+        loading={
+          <Held>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {Array.from({ length: 4 }, (_, index) => (
+                <Skeleton key={index} className="aspect-video w-full" />
+              ))}
+            </div>
+          </Held>
+        }
+      />
     );
   if (clips.length === 0)
     return mine ? (

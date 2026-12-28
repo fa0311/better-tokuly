@@ -11,15 +11,15 @@ env:
     env:
       ACCOUNT: ${output.me}
 
-# The history is under the own profile; today is marked on the account's calendar.
+# The way there from the map stays: it is the routes of ふりかえり; today is marked on the account's calendar.
 - runFlow:
     file: ../subflows/open-section.yaml
     env: { TAB: tab-map, SECTION: history }
 - extendedWaitUntil:
-    visible: { id: "history-month-totals" }
+    visible: { id: "lookback-totals" }
     timeout: 15000
 - takeScreenshot: 45-history
-- tapOn: { id: "${'history-calendar-' + output.today}" }
+- tapOn: { id: "${'lookback-month-' + output.today}" }
 
 # The day: the café, the walk, the park, on the map and in order.
 - extendedWaitUntil:

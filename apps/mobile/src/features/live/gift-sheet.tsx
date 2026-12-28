@@ -16,6 +16,7 @@ import {
   tierFor,
 } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
+import { unreadBecause } from "@tokuly/core/query";
 import { walletKeys } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -25,6 +26,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { useAppForm } from "#/components/form";
 import { useNameOf } from "#/components/identity";
+import { NotRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -65,6 +67,7 @@ export function GiftSheet({
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const me = useMe();
+  // Unread is quiet: the sheet sends a gift without the shades of its amounts.
   const tiersQuery = useGiftTiers();
   const balance = useCoins();
   const [confirming, setConfirming] = useState(false);
@@ -207,12 +210,16 @@ export function GiftSheet({
           )}
           {!confirming && (
             <>
-              <View className="flex-row items-center justify-between rounded-2xl bg-surface-2 px-4 py-2.5">
-                <Text className="text-sm font-bold text-ink-soft">{t("gift.balance")}</Text>
-                <Text testID="gift-balance" className="font-black text-ink">
-                  {balance.data === undefined ? "…" : `🪙 ${exact(balance.data)}`}
-                </Text>
-              </View>
+              {unreadBecause(balance) === "failed" ? (
+                <NotRead compact query={balance} />
+              ) : (
+                <View className="flex-row items-center justify-between rounded-2xl bg-surface-2 px-4 py-2.5">
+                  <Text className="text-sm font-bold text-ink-soft">{t("gift.balance")}</Text>
+                  <Text testID="gift-balance" className="font-black text-ink">
+                    {balance.data === undefined ? "…" : `🪙 ${exact(balance.data)}`}
+                  </Text>
+                </View>
+              )}
               <View className="flex-row flex-wrap gap-1.5">
                 {tiers.map((option) => {
                   const look = tierColors(option);

@@ -64,8 +64,6 @@ export default {
     emptyUpcomingBody: "配信の予定を立てると、ここにカウントダウンつきで並ぶよ。",
   },
   notFound: {
-    title: "この配信は見つからないよ",
-    body: "削除されたか、見られる人が限られている配信かも。",
     action: "ライブ一覧へ",
   },
   player: {

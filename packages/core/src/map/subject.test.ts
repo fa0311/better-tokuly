@@ -5,6 +5,8 @@ import type { FoundPost } from "../happenings/find";
 import { account } from "../testing/person";
 import {
   dropPath,
+  footprintsOf,
+  footprintsPath,
   foundPath,
   mapSubject,
   postOf,
@@ -42,6 +44,19 @@ describe("the address of a day played on the map", () => {
     expect(mapSubject(query)).toBeNull();
     for (const day of ["today", "2026-5-1", 20260501, undefined])
       expect(replayDayOf({ day })).toBeUndefined();
+  });
+});
+
+describe("the address of the map with あしあと on", () => {
+  it("says whose, and reads the address everyone's had before", () => {
+    const asked = (path: string) =>
+      footprintsOf(Object.fromEntries(new URL(path, "http://x").searchParams));
+    expect(asked(footprintsPath())).toBe("me");
+    expect(asked(footprintsPath("all"))).toBe("all");
+    expect(asked(footprintsPath("0198a1b2-c3d4"))).toBe("0198a1b2-c3d4");
+    expect(asked("/map?panel=turf")).toBe("all");
+    for (const path of ["/map", "/map?footprints=", "/map?footprints=a%20b", "/map?panel=ghost"])
+      expect(asked(path)).toBeUndefined();
   });
 });
 

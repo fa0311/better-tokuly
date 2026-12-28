@@ -578,7 +578,7 @@ test("a video narrowed while it is open: trying again plays it on for a friend, 
   await expect.poll(() => currentTime(page)).toBeGreaterThan(stoppedAt);
 
   await stranger.getByRole("button", { name: "もう一度ためす" }).click();
-  await expect(stranger.getByText("この動画は見られないよ")).toBeVisible();
+  await expect(stranger.getByTestId("gone")).toBeVisible();
   await expect(player(stranger)).toHaveCount(0);
   await stranger.context().close();
 });
@@ -1071,7 +1071,7 @@ test("drafts and scheduled videos are the owner's alone; a video can be unpublis
   // Nobody else can.
   const visitorPage = await secondBrowser(browser, page, baseURL, visitor);
   await visitorPage.goto(`/watch/${draft.shortId}`);
-  await expect(visitorPage.getByText("この動画は見られないよ")).toBeVisible();
+  await expect(visitorPage.getByTestId("gone")).toBeVisible();
 
   // Schedule it from the editor.
   await page.goto(`/studio/videos/${draft.shortId}`);

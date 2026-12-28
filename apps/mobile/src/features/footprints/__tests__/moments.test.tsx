@@ -9,7 +9,10 @@ import { useNewLevels } from "../level-ups";
 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/navigation/tabs-under", () => ({ openHref: jest.fn() }));
-jest.mock("expo-router", () => ({ usePathname: () => "/chats" }));
+jest.mock("expo-router", () => ({
+  usePathname: () => "/chats",
+  useGlobalSearchParams: () => ({}),
+}));
 let mockKept: string | null = null;
 jest.mock("#/features/session/kept", () => ({
   readKeptLevels: async () => mockKept,

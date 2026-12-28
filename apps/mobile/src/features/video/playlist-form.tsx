@@ -39,6 +39,7 @@ export function PlaylistForm({
   const nameOf = useNameOf();
   const handleOf = useHandleOf();
   const queryClient = useQueryClient();
+  // Unread is quiet: the playlist is then made in the person's own name, as it starts out.
   const channels = useMyChannels();
   const save = useWrite({
     scope: `playlist-${playlist?.id ?? "new"}`,

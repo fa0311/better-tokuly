@@ -64,10 +64,7 @@ export default {
   archive: {
     title: "記憶のアーカイブ",
     add: "のこす",
-    calendar: "記憶のカレンダー",
-    day: "{{date}} の記憶 {{count}}件",
     all: "ぜんぶの記憶",
-    showAll: "ぜんぶ見る",
     live: "公開中",
     highlighted: "ハイライト",
     empty: "記憶はまだないよ",

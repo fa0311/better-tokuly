@@ -1,4 +1,5 @@
 import type { ask } from "@tokuly/api";
+import type { AnswerCard, BoxCard, ShareCard as Card } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ownAddress } from "@tokuly/core/hosts";
 import { Download, Link2, Send, Share2 } from "lucide-react";
@@ -13,12 +14,10 @@ import { copyAndSay } from "#/lib/clipboard";
 import { loadNow } from "#/lib/load-module";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import type { Card } from "./card-image";
 import { answerShareUrl, boxShareUrl } from "./model";
 
 /** What a share sheet shows: everything of a card except the QR choice, which the sheet offers itself. */
-export type ShareCard =
-  Omit<Extract<Card, { kind: "box" }>, "withQr"> | Extract<Card, { kind: "answer" }>;
+export type ShareCard = Omit<BoxCard, "withQr"> | AnswerCard;
 
 /**
  * The share sheet of a question box or of one answer: the link, and an image

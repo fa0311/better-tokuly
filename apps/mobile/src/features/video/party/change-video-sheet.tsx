@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
-import { Skeleton } from "#/components/page";
+import { NotRead, Skeleton } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -42,12 +42,14 @@ export function ChangeVideoSheet({
   const currentId = party.video?.id ?? "";
   const linkId = videoIdFromInput(link);
 
+  // Unread is quiet: drawn as `active` below, which says when it failed.
   const related = useQuery({
     queryKey: ["video", "party", "pick", "related", currentId],
     queryFn: async () =>
       (await feedClient().listRelatedVideos({ videoId: currentId, limit: 20 })).videos,
     enabled: visible && source === "related" && currentId !== "",
   });
+  // Unread is quiet: drawn as `active` below, which says when it failed.
   const playlist = useQuery({
     queryKey: ["video", "party", "pick", "playlist", party.playlistId],
     queryFn: async () =>
@@ -59,6 +61,7 @@ export function ChangeVideoSheet({
       ).items.flatMap((item) => (item.video ? [item.video] : [])),
     enabled: visible && source === "playlist" && party.playlistId !== "",
   });
+  // Unread is quiet: drawn as `active` below, which says when it failed.
   const history = useQuery({
     queryKey: ["video", "party", "pick", "history"],
     queryFn: async () =>
@@ -67,6 +70,7 @@ export function ChangeVideoSheet({
       ),
     enabled: visible && source === "history",
   });
+  // Unread is quiet: drawn as `active` below, which says when it failed.
   const linked = useQuery({
     queryKey: ["video", "party", "pick", "link", linkId],
     queryFn: async () => (await videoClient().batchGetVideos({ videoIds: [linkId ?? ""] })).videos,
@@ -126,12 +130,19 @@ export function ChangeVideoSheet({
           />
         )}
         <View style={{ height: Math.round(height * 0.4) }}>
-          {waiting ? (
-            <View className="gap-1">
-              {[0, 1, 2].map((row) => (
-                <Skeleton key={row} className="h-16 w-full" />
-              ))}
-            </View>
+          {waiting || active.isLoadingError ? (
+            <NotRead
+              compact
+              query={active}
+              namespace="video"
+              loading={
+                <View className="gap-1">
+                  {[0, 1, 2].map((row) => (
+                    <Skeleton key={row} className="h-16 w-full" />
+                  ))}
+                </View>
+              }
+            />
           ) : (
             <FlatList
               data={videos}
@@ -144,13 +155,11 @@ export function ChangeVideoSheet({
                     testID="party-change-empty"
                     className="max-w-64 text-center text-sm leading-relaxed text-ink-faint"
                   >
-                    {active.isError
-                      ? t("party.change.empty")
-                      : source === "link"
-                        ? linkId
-                          ? t("party.change.linkNotFound")
-                          : t("party.change.linkHint")
-                        : t("party.change.empty")}
+                    {source === "link"
+                      ? linkId
+                        ? t("party.change.linkNotFound")
+                        : t("party.change.linkHint")
+                      : t("party.change.empty")}
                   </Text>
                 </View>
               }

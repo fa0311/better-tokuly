@@ -1,10 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate, type video } from "@tokuly/api";
 import { UserRow } from "#/components/identity";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, nextCursor, videoKeys } from "../api";
 
@@ -21,9 +20,14 @@ export function ChannelSubscribers({ channel }: { channel: video.Channel }) {
   });
   const subscribers = query.data?.pages.flatMap((page) => page.subscribers) ?? [];
 
-  if (query.isPending) return <Skeleton className="h-40 rounded-card" />;
-  if (readFailed(query))
-    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />;
+  if (notRead(query))
+    return (
+      <NotRead
+        query={query}
+        namespace="video"
+        loading={<Skeleton className="h-40 rounded-card" />}
+      />
+    );
   if (subscribers.length === 0)
     return (
       <EmptyState

@@ -26,6 +26,7 @@ import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -51,9 +52,7 @@ function Nothing({
   query: { isPending: boolean; isLoadingError: boolean; error: unknown; refetch(): unknown };
   children: string;
 }) {
-  if (query.isPending) return <Held />;
-  if (query.isLoadingError)
-    return <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />;
+  if (notRead(query)) return <NotRead query={query} namespace="live" loading={<Held />} />;
   return <p className="text-sm font-bold text-ink-faint">{children}</p>;
 }
 

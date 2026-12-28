@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { common, fromDate, isNotFound, type media, toMillis, video } from "@tokuly/api";
+import { common, fromDate, type media, toMillis, video } from "@tokuly/api";
 import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { shownProblem } from "@tokuly/core/form";
 import { beingChecked } from "@tokuly/core/media";
@@ -32,7 +32,7 @@ import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { KeyboardFormWithBar } from "#/components/keyboard";
-import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
+import { NotRead, Page, Row, Section } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
 import { SteadyText } from "#/components/steady-text";
@@ -86,31 +86,10 @@ export function VideoEditorScreen() {
     navigation.setOptions({ title });
   }, [navigation, title]);
 
-  if (query.isPending)
-    return (
-      <Page testID="video-editor">
-        <Spinner />
-      </Page>
-    );
   if (!item?.summary || !item.viewer?.isOwner)
     return (
       <Page testID="video-editor">
-        {query.error && !isNotFound(query.error) ? (
-          <LoadFailed
-            testID="video-editor-failed"
-            error={query.error}
-            retry={() => void query.refetch()}
-            namespace="video"
-          />
-        ) : (
-          <View testID="video-editor-missing">
-            <EmptyState
-              emoji="🫥"
-              title={t("studio.editor.notFound")}
-              body={t("studio.editor.notFoundBody")}
-            />
-          </View>
-        )}
+        <NotRead query={query} testID="video-editor-failed" namespace="video" />
       </Page>
     );
   return (

@@ -5,7 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SelectField } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useMyChannels } from "#/features/video/studio/data";
@@ -67,9 +67,7 @@ function ReceivedTab() {
   const channels = mine.data?.channels.flatMap((channel) => channel.summary ?? []) ?? [];
   const [chosen, setChosen] = useState("");
   const channelId = chosen || channels[0]?.id || "";
-  if (mine.isPending) return <Spinner />;
-  if (mine.isLoadingError)
-    return <LoadFailed error={mine.error} namespace="live" retry={() => void mine.refetch()} />;
+  if (notRead(mine)) return <NotRead query={mine} namespace="live" />;
   if (channels.length === 0)
     return (
       <EmptyState

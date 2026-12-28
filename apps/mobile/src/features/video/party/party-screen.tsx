@@ -8,8 +8,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
-import { notThere } from "#/lib/errors";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { alertError } from "../data";
@@ -38,6 +37,7 @@ export function PartyScreen({ code }: { code: string }) {
   const open = Boolean(preview.data?.party) && !preview.data?.party?.endedAt;
 
   // Already seated (the app was closed and opened again)? Then there is nothing to ask.
+  // Unread is quiet: the person sees what is playing and joins, which gives them their seat again.
   const existing = useQuery({
     queryKey: [...videoKeys.party(code), "seat"],
     queryFn: async () => {
@@ -87,26 +87,18 @@ export function PartyScreen({ code }: { code: string }) {
         <Spinner />
       </View>
     );
-  if (notThere(preview.error) || !preview.data?.party)
+  if (notRead(preview) || !preview.data.party)
     return (
-      <View className="flex-1 justify-center bg-bg" testID="party-gone">
+      <View className="flex-1 justify-center bg-bg">
         {title}
-        {preview.isError && !isNotFound(preview.error) ? (
-          <LoadFailed
-            error={preview.error}
-            retry={() => void preview.refetch()}
-            namespace="video"
-          />
-        ) : (
-          <PartyGone ended={false} />
-        )}
+        <NotRead query={preview} namespace="video" />
       </View>
     );
   if (!open)
     return (
       <View className="flex-1 justify-center bg-bg" testID="party-gone">
         {title}
-        <PartyGone ended videoId={preview.data.party.video?.shortId} />
+        <PartyEnded videoId={preview.data.party.video?.shortId} />
       </View>
     );
   return (
@@ -186,15 +178,15 @@ function PartyPreviewCard({
   );
 }
 
-/** A party that is over, or was never there. */
-function PartyGone({ ended, videoId }: { ended: boolean; videoId?: string }) {
+/** A party that is over. */
+function PartyEnded({ videoId }: { videoId?: string }) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   return (
     <EmptyState
-      emoji={ended ? "👋" : "🫥"}
-      title={ended ? t("party.ended.title") : t("party.notFound")}
-      body={ended ? t("party.ended.generic") : t("party.notFoundBody")}
+      emoji="👋"
+      title={t("party.ended.title")}
+      body={t("party.ended.generic")}
       action={
         videoId ? (
           <Button

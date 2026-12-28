@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
@@ -38,12 +39,14 @@ export function ChangeVideoDialog({
   const currentId = party.video?.id ?? "";
   const linkId = videoIdFromInput(link);
 
+  // Unread is quiet: drawn as `active` below, which says when it failed.
   const related = useQuery({
     queryKey: ["video", "party", "pick", "related", currentId],
     queryFn: async () =>
       (await feedClient().listRelatedVideos({ videoId: currentId, limit: 20 })).videos,
     enabled: open && source === "related" && currentId !== "",
   });
+  // Unread is quiet: drawn as `active` below, which says when it failed.
   const playlist = useQuery({
     queryKey: ["video", "party", "pick", "playlist", party.playlistId],
     queryFn: async () =>
@@ -55,6 +58,7 @@ export function ChangeVideoDialog({
       ).items.flatMap((item) => (item.video ? [item.video] : [])),
     enabled: open && source === "playlist" && party.playlistId !== "",
   });
+  // Unread is quiet: drawn as `active` below, which says when it failed.
   const history = useQuery({
     queryKey: ["video", "party", "pick", "history"],
     queryFn: async () =>
@@ -63,6 +67,7 @@ export function ChangeVideoDialog({
       ),
     enabled: open && source === "history",
   });
+  // Unread is quiet: drawn as `active` below, which says when it failed.
   const linked = useQuery({
     queryKey: ["video", "party", "pick", "link", linkId],
     queryFn: async () => (await videoClient().batchGetVideos({ videoIds: [linkId ?? ""] })).videos,
@@ -118,8 +123,13 @@ export function ChangeVideoDialog({
         />
       )}
       <div className="mt-3 flex min-h-40 flex-col gap-1">
-        {waiting ? (
-          [0, 1, 2].map((row) => <Skeleton key={row} className="h-16" />)
+        {waiting || active.isLoadingError ? (
+          <NotRead
+            compact
+            query={active}
+            namespace="video"
+            loading={[0, 1, 2].map((row) => <Skeleton key={row} className="h-16" />)}
+          />
         ) : videos.length === 0 ? (
           <p className="m-auto max-w-64 text-center text-sm leading-relaxed text-ink-faint">
             {source === "link"

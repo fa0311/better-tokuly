@@ -118,7 +118,6 @@ export default {
   calendar: {
     title: "瞬間カレンダー",
     open: "自分のカレンダーを見る",
-    lead: "過去の瞬間は自分だけが見られるよ",
     emptyDay: "{{date}}（投稿なし）",
     summary: "{{posted}}日シェア・時間内 {{onTime}}回",
     day: "{{date}}の瞬間",
@@ -126,7 +125,6 @@ export default {
       title: "この月はまだ投稿がないよ",
       body: "今日の瞬間を投稿すると、写真がここに並ぶよ。",
     },
-    recap: "年まとめを見る",
   },
   recap: {
     title: "瞬間の一年",
@@ -209,15 +207,8 @@ export default {
     groupEmptyBody: "だれかがこのグループに撮ると、24時間ここに並ぶよ。",
     groupsEmpty: "グループチャットがまだないよ",
     groupsEmptyBody: "グループを作ると、みんなの2秒が1時間ごとに並ぶよ。",
-    mineEmpty: "この日はまだ撮ってないよ",
-    mineEmptyBody: "1時間に1回、2秒ずつ撮ると1日のログになるよ！",
-    previousDay: "前の日",
-    nextDay: "次の日",
-    calendar: "カレンダー",
     next: "つぎへ",
     openCamera: "カメラをひらく",
-    calendarDay: "{{date}}、{{count}}本",
-    dayCount: "{{count}}本",
     playDay: "つづけて再生",
     dayVideo: {
       make: "1日を1本の動画にする",

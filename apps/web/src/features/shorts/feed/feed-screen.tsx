@@ -2,6 +2,7 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { forAdults, type shorts } from "@tokuly/api";
+import { unreadBecause } from "@tokuly/core/query";
 import {
   type FeedContext,
   type LoadedPage,
@@ -208,14 +209,19 @@ function Message({
   title,
   body,
   children,
+  "data-testid": testId,
 }: {
   emoji: string;
   title: string;
   body?: string;
   children?: ReactNode;
+  "data-testid"?: string;
 }) {
   return (
-    <div className="flex size-full flex-col items-center justify-center gap-2 bg-[#17122b] px-8 text-center text-white md:rounded-[2rem]">
+    <div
+      data-testid={testId}
+      className="flex size-full flex-col items-center justify-center gap-2 bg-[#17122b] px-8 text-center text-white md:rounded-[2rem]"
+    >
       <div className="animate-float text-6xl" aria-hidden>
         {emoji}
       </div>
@@ -253,9 +259,23 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
       </Message>
     );
   }
+  if (startId && unreadBecause(start) === "failed") {
+    return (
+      <Message emoji="😵‍💫" title={errorMessage(start.error, { namespace: "shorts" })}>
+        <Button variant="secondary" onClick={() => void start.refetch()}>
+          {t("feed.retry")}
+        </Button>
+      </Message>
+    );
+  }
   if (startId && !start.data) {
     return (
-      <Message emoji="🫥" title={t("feed.gone")} body={t("feed.goneBody")}>
+      <Message
+        data-testid="gone"
+        emoji="🫥"
+        title={t("common:state.gone")}
+        body={t("common:state.goneBody")}
+      >
         <Link to="/shorts" className={pill}>
           {t("feed.toForYou")}
         </Link>

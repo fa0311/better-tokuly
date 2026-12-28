@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { isNotFound, media, shorts } from "@tokuly/api";
+import { media, shorts } from "@tokuly/api";
 import {
   carryShortEdits,
   imageUrl,
@@ -19,8 +19,8 @@ import { useLeaveGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -51,15 +51,13 @@ export function EditScreen({ shortId }: { shortId: string }) {
   const checking = useProcessingWatch(short);
   return (
     <Page title={t("edit.title")} back="/shorts/studio">
-      {query.isPending ? (
-        <Skeleton className="h-72 rounded-card" />
-      ) : !short?.studio ? (
+      {!short?.studio ? (
         // Someone else's short, or one that is gone: there is nothing to edit.
-        query.error && !isNotFound(query.error) ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
-        ) : (
-          <EmptyState emoji="🫥" title={t("edit.missing")} />
-        )
+        <NotRead
+          query={query}
+          namespace="shorts"
+          loading={<Skeleton className="h-72 rounded-card" />}
+        />
       ) : (
         <EditForm key={short.id} short={short} checking={checking} />
       )}

@@ -28,17 +28,10 @@ export default {
   },
   sharing: {
     explain: {
-      title: "Share where you are!",
-      body: "Turn it on and you show up on your friends' map. Blur or freeze yourself with ghost mode, and stop any time.",
       whileUsing: "First pick “Allow While Using App”",
       always: "Want your friends to see you while the app is closed? Then pick “Always”!",
     },
-    turnOn: "Turn on",
-    sharing: {
-      title: "Sharing your now",
-      foreground: "Friends see where you are while the app is open.",
-      background: "Friends get your now even while the app is closed.",
-    },
+    background: "Friends get your now even while the app is closed.",
     alwaysAsk: "Keep sharing when closed",
     alwaysHint: "Pick “Always” on the next screen",
     approximate:
@@ -52,17 +45,12 @@ export default {
       body: "Turn on location services in Control Center or Settings.",
     },
     openSettings: "Open Settings",
-    stopped: { title: "Sharing paused", body: "Friends see your last place." },
-    resume: "Resume",
-    stop: "Stop sharing",
     notification: {
       title: "Sharing your now",
       body: "Your friends' map shows where you are",
     },
   },
-  map: {
-    sharingTitle: "Location sharing",
-  },
+  map: {},
   friends: {
     addTitle: "Add friends",
     byInvite: "Add by invite link",
@@ -354,7 +342,6 @@ export default {
     recordingOff:
       "History is off right now: places you visit and the ways you take are not kept here.",
     openPrivacy: "Open privacy settings",
-    memoPhotos: "Its photos ({{count}}) stay as they are: add or remove them on the web",
   },
   news: {
     opensAt: "Opens {{host}} in the browser",

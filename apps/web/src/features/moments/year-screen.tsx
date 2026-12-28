@@ -18,7 +18,7 @@ import { momentClient } from "./api";
 /**
  * The caller's own year of moments: how many days they shared, how many on
  * time, and each month as a tile of a few of its pictures that opens the
- * month in the calendar. Reads the months the calendar reads, under the same
+ * month in ふりかえり. Reads the months the calendar reads, under the same
  * keys, so a month looked at there is not fetched again.
  */
 export function MomentYearScreen() {
@@ -42,7 +42,7 @@ export function MomentYearScreen() {
   const active = ready ? loaded.filter((month) => month.postedCount > 0).length : undefined;
 
   return (
-    <Page title={t("recap.title")} back={{ fallback: "/moments/calendar" }}>
+    <Page title={t("recap.title")} back={{ fallback: "/lookback" }}>
       <section className="sticker rounded-card bg-surface p-4" data-testid="moment-year">
         <div className="flex items-center gap-2">
           <h2 className="flex-1 text-lg font-black" aria-live="polite">
@@ -138,8 +138,8 @@ function MonthTile({
   return (
     <li>
       <Link
-        to="/moments/calendar"
-        search={{ month: `${year}-${String(month).padStart(2, "0")}` }}
+        to="/lookback"
+        search={{ kind: "moment", month: `${year}-${String(month).padStart(2, "0")}` }}
         aria-label={
           data
             ? t("recap.monthSummary", {

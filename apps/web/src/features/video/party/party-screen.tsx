@@ -6,12 +6,11 @@ import { PartyPopper, Play, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FloatingBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, videoKeys } from "../api";
 import { Thumbnail } from "../video-card";
@@ -71,14 +70,14 @@ export function PartyPreviewCard({
   );
 }
 
-/** A party that is over, or was never there. */
-export function PartyGone({ ended, videoId }: { ended: boolean; videoId?: string }) {
+/** A party that is over. */
+export function PartyEnded({ videoId }: { videoId?: string }) {
   const { t } = useTranslation("video");
   return (
     <EmptyState
-      emoji={ended ? "👋" : "🫥"}
-      title={ended ? t("party.ended.title") : t("party.notFound")}
-      body={ended ? t("party.ended.generic") : t("party.notFoundBody")}
+      emoji="👋"
+      title={t("party.ended.title")}
+      body={t("party.ended.generic")}
       action={
         videoId && (
           <Link
@@ -114,6 +113,7 @@ export function PartyScreen({ code }: { code: string }) {
   const open = Boolean(preview.data?.party) && !preview.data?.party?.endedAt;
 
   // Already seated (a reload, a second tab)? Then there is nothing to ask.
+  // Unread is quiet: the person sees what is playing and joins, which gives them their seat again.
   const existing = useQuery({
     queryKey: [...videoKeys.party(code), "seat"],
     queryFn: async () => {
@@ -164,26 +164,18 @@ export function PartyScreen({ code }: { code: string }) {
       </div>
     );
   }
-  if (readFailed(preview) || !preview.data?.party)
+  if (notRead(preview) || !preview.data.party)
     return (
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
-        {preview.isLoadingError && !isNotFound(preview.error) ? (
-          <LoadFailed
-            error={preview.error}
-            retry={() => void preview.refetch()}
-            namespace="video"
-          />
-        ) : (
-          <PartyGone ended={false} />
-        )}
+        <NotRead query={preview} namespace="video" />
       </div>
     );
   if (!open) {
     return (
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
-        <PartyGone ended videoId={preview.data.party.video?.shortId} />
+        <PartyEnded videoId={preview.data.party.video?.shortId} />
       </div>
     );
   }

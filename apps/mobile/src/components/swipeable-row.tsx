@@ -66,8 +66,10 @@ export function SwipeableRow({
       // The direction is the row's movement: moving right shows the left panel.
       onSwipeableOpen={(direction) => run(direction === SwipeDirection.RIGHT ? left : right)}
     >
+      {/* The page's colour behind the row, or a card's round corners let the actions through. */}
       <View
         testID={testID}
+        className="bg-bg"
         accessibilityActions={actions.map((action) => ({ name: action.key, label: action.label }))}
         onAccessibilityAction={(event) =>
           run(actions.find((action) => action.key === event.nativeEvent.actionName))

@@ -28,11 +28,14 @@ const NAMESPACES = namespacesOf(
  */
 export function SectionSwitcher({
   parent,
+  path,
   onMedia = false,
   onMap = false,
   className,
 }: {
   parent: SectionParent;
+  /** The page on screen, where one address holds two of them (the map and its あしあと). */
+  path?: string;
   onMedia?: boolean;
   onMap?: boolean;
   className?: string;
@@ -40,7 +43,7 @@ export function SectionSwitcher({
   const { t } = useTranslation(["common", ...NAMESPACES], { useSuspense: false });
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const pages = subPagesOf(parent, useViewer());
-  const current = currentSubPage(parent, pathname);
+  const current = currentSubPage(parent, path ?? pathname);
   // On phones the row scrolls: the sub-page on screen is in view.
   const rail = useRef<HTMLDivElement>(null);
   useOpenInRail(rail, '[aria-current="page"]', current?.id);

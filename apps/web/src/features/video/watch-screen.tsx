@@ -17,8 +17,8 @@ import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } fro
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserName, useHeldChannel } from "#/components/identity";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { BackRow, EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { BackRow, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { CommentThread } from "#/features/comments";
 import {
@@ -147,23 +147,18 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
     return (
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
-        {query.error && !isNotFound(query.error) ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
-        ) : (
-          <EmptyState
-            emoji="🫥"
-            title={t("watch.notFound")}
-            body={t("watch.notFoundBody")}
-            action={
-              <Link
-                to="/watch"
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                {t("watch.backToFeeds")}
-              </Link>
-            }
-          />
-        )}
+        <NotRead
+          query={query}
+          namespace="video"
+          gone={
+            <Link
+              to="/watch"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("watch.backToFeeds")}
+            </Link>
+          }
+        />
       </div>
     );
   }
@@ -313,12 +308,18 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
             <PlaylistQueue playlistId={search.list} currentId={summary.id} queue={queue} />
           )}
           <h2 className="mb-3 text-lg font-black">{t("watch.related")}</h2>
-          {related.isPending ? (
-            <div className="flex flex-col gap-3">
-              {[0, 1, 2, 3].map((row) => (
-                <VideoCardSkeleton key={row} layout="row" />
-              ))}
-            </div>
+          {notRead(related) ? (
+            <NotRead
+              query={related}
+              namespace="video"
+              loading={
+                <div className="flex flex-col gap-3">
+                  {[0, 1, 2, 3].map((row) => (
+                    <VideoCardSkeleton key={row} layout="row" />
+                  ))}
+                </div>
+              }
+            />
           ) : related.data && related.data.videos.length > 0 ? (
             <div className="flex flex-col gap-3">
               {related.data.videos.map((entry) => (

@@ -3,7 +3,7 @@ import { ProfileCount, ProfileLink } from "#/components/profile";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 
-/** The owner's footprint numbers, in their own block: they lead to the scratch map. */
+/** The owner's footprint numbers, in their own block: they lead to あしあと on the map. */
 function FootprintStats({ profile, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("footprints");
   const stats = profile.stats;
@@ -13,12 +13,12 @@ function FootprintStats({ profile, isSelf }: ProfileSectionProps) {
       <ProfileCount
         value={formatPercent(stats.exploredPercent)}
         label={t("profile:stats.explored")}
-        link={{ to: "/footprints" }}
+        link={{ to: "/map", search: { footprints: "me" } }}
       />
       <ProfileCount
         value={stats.visitedCountryCount}
         label={t("profile:stats.countries", { count: stats.visitedCountryCount })}
-        link={{ to: "/footprints" }}
+        link={{ to: "/map", search: { footprints: "me" } }}
       />
     </>
   );
@@ -32,7 +32,7 @@ function FootprintsLink({ user, isSelf }: ProfileSectionProps) {
     <ProfileLink
       emoji="👣"
       label={t("profile.link")}
-      link={{ to: "/footprints", search: { user: user.id } }}
+      link={{ to: "/map", search: { footprints: user.id } }}
       testId="profile-link-footprints"
     />
   );

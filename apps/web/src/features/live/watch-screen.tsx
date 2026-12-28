@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, isNotFound, live, toMillis } from "@tokuly/api";
+import { common, live, toMillis } from "@tokuly/api";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import {
   Bell,
@@ -20,9 +20,9 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { OfflineInstead } from "#/components/ui/offline-line";
-import { EmptyState, FloatingBack } from "#/components/ui/page";
+import { FloatingBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { CommentThread } from "#/features/comments";
@@ -72,23 +72,18 @@ export function WatchLiveScreen({ streamId }: { streamId: string }) {
   if (!query.data)
     return (
       <div className="grid h-full place-items-center">
-        {query.error && !isNotFound(query.error) ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
-        ) : (
-          <EmptyState
-            emoji="📡"
-            title={t("notFound.title")}
-            body={t("notFound.body")}
-            action={
-              <Link
-                to="/live"
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                {t("notFound.action")}
-              </Link>
-            }
-          />
-        )}
+        <NotRead
+          query={query}
+          namespace="live"
+          gone={
+            <Link
+              to="/live"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("notFound.action")}
+            </Link>
+          }
+        />
       </div>
     );
   return <StreamRoom key={query.data.summary?.id} stream={query.data} />;
@@ -372,6 +367,7 @@ function LiveLike({ stream }: { stream: live.Stream }) {
 /** Who gave the most on this stream. */
 function TopSupporters({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
+  // Unread is quiet: who gave the most is an extra under the stream.
   const query = useQuery({
     queryKey: liveKeys.supporters(streamId),
     queryFn: () => giftClient().listTopSupporters({ streamId, limit: 5 }),

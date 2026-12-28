@@ -52,26 +52,20 @@ const QUIET = /\bUnread is quiet: \S/;
 /** Areas whose screens are not brought to it yet (#3052). Only ever shorter; gone with the last. */
 const WAITING = [
   "apps/mobile/src/features/footprints/",
-  "apps/mobile/src/features/live/",
   "apps/mobile/src/features/map/",
   "apps/mobile/src/features/miniapps/",
   "apps/mobile/src/features/news/",
   "apps/mobile/src/features/places/",
-  "apps/mobile/src/features/shorts/",
   "apps/mobile/src/features/spaces/room-screen.tsx",
-  "apps/mobile/src/features/video/",
+  "apps/mobile/src/features/video/channel-screen.tsx",
   "apps/web/src/features/admin/",
-  "apps/web/src/features/creator-studio/",
   "apps/web/src/features/dev/",
   "apps/web/src/features/footprints/",
-  "apps/web/src/features/live/",
   "apps/web/src/features/map/",
   "apps/web/src/features/miniapps/",
   "apps/web/src/features/news/",
   "apps/web/src/features/notifications/settings/push-card.tsx",
   "apps/web/src/features/places/",
-  "apps/web/src/features/shorts/",
-  "apps/web/src/features/video/",
 ];
 
 const strip = (node) => {
