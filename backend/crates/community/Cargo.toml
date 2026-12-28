@@ -15,6 +15,7 @@ tokuly-core.workspace = true
 tokuly-proto = { workspace = true, features = ["common", "community", "identity", "media", "plans"] }
 tokuly-identity.workspace = true
 tokuly-social.workspace = true
+tokuly-invites.workspace = true
 tokuly-media.workspace = true
 tokuly-plans.workspace = true
 tokuly-stamp.workspace = true

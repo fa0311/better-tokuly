@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, spaces } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
@@ -35,6 +36,7 @@ import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { InviteSheet } from "#/features/invites";
+import { roomInviteClient } from "#/features/invites/client";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -458,9 +460,11 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         onOpenChange={(open) => !open && setSheet(null)}
         room={{
           name: hangout.name,
-          lead: t("hangout.inviteBody"),
           namespace: "spaces",
+          links: roomLinks(roomInviteClient, "hangout", hangoutId),
+          subjectOf: roomInviteSubject,
           friends: {
+            lead: t("hangout.inviteBody"),
             taken: hangout.members.flatMap((member) => (member.user ? [member.user.id] : [])),
             invite: async (userIds) => {
               const { invitedCount } = await answerHangout(

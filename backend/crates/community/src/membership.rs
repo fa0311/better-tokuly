@@ -3,7 +3,11 @@
 use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{db, events as core_events, ids::random_base62, outbound, prelude::*};
+use tokuly_core::{db, events as core_events, outbound, prelude::*};
+use tokuly_invites::{
+    Link, NewLink, Room, RoomKind,
+    links::{self, invalid as invite_invalid},
+};
 use tokuly_plans::circle::Communities;
 use tokuly_proto::{
     common::PageInfo,
@@ -16,10 +20,7 @@ use crate::{
     access::{Access, Caller, Entry, community_not_found, not_a_member, permission_denied},
     communities::lock,
     events::{self, MemberChanged},
-    model::{
-        CommunityRow, INVITE_COLUMNS, InviteRow, MemberRow, community_columns, list_from_json, member_columns, to_json,
-        visibility,
-    },
+    model::{CommunityRow, MemberRow, community_columns, list_from_json, member_columns, to_json, visibility},
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice},
     permissions::{self, Role},
@@ -29,11 +30,11 @@ use crate::{
 /// Days a declined requester waits before asking again.
 const REQUEST_COOLDOWN_DAYS: i32 = 7;
 /// Usable invites one community may have at a time.
-const MAX_ACTIVE_INVITES: i64 = 200;
-const INVITE_CODE_LENGTH: usize = 10;
+const MAX_ACTIVE_INVITES: usize = 200;
 
-fn invite_invalid() -> AppError {
-    AppError::not_found("INVITE_INVALID", "this invite does not exist or can no longer be used")
+/// The community as the invites know it.
+pub(crate) const fn invites_room(community_id: Uuid) -> Room {
+    Room::new(RoomKind::Community, community_id)
 }
 
 fn member_not_found() -> AppError {
@@ -68,31 +69,29 @@ impl RequestRow {
     }
 }
 
-/// An invite (aliased `i`) is good only while whoever created it may still
-/// invite: a member, and of a role that invites (`$2` = the moderator
-/// role) unless the community lets every member. An invite is its
-/// creator's word; it does not outlive their standing.
-macro_rules! creator_may_invite {
-    () => {
-        "EXISTS (SELECT 1 FROM community_members m JOIN communities c ON c.id = m.community_id
-                 WHERE m.community_id = i.community_id AND m.user_id = i.created_by
-                   AND (m.role >= $2 OR c.members_can_invite))"
-    };
+/// An invite is good only while whoever created it may still invite: a
+/// member, and of a role that invites unless the community lets every member.
+/// An invite is its creator's word; it does not outlive their standing.
+async fn creator_may_invite(conn: &mut sqlx::PgConnection, invite: &Link) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM community_members m JOIN communities c ON c.id = m.community_id
+                        WHERE m.community_id = $1 AND m.user_id = $2 AND (m.role >= $3 OR c.members_can_invite))",
+    )
+    .bind(invite.room_id)
+    .bind(invite.created_by)
+    .bind(Role::Moderator.code())
+    .fetch_one(conn)
+    .await?)
 }
-const CREATOR_MAY_INVITE: &str = creator_may_invite!();
 
 /// Revokes the invites a member created in a community: when they leave,
 /// are removed or banned, or lose the right to invite.
-async fn revoke_invites_of(tx: &mut Transaction<'_, Postgres>, community_id: Uuid, user_id: Uuid) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE community_invites SET revoked_at = now()
-         WHERE community_id = $1 AND created_by = $2 AND revoked_at IS NULL",
-    )
-    .bind(community_id)
-    .bind(user_id)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+pub(crate) async fn revoke_invites_of(
+    tx: &mut Transaction<'_, Postgres>,
+    community_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<()> {
+    links::end_of(&mut **tx, invites_room(community_id), &[user_id]).await
 }
 
 impl Community {
@@ -127,7 +126,7 @@ impl Community {
         tx: &mut Transaction<'_, Postgres>,
         community: &CommunityRow,
         user_id: Uuid,
-        invite: Option<&InviteRow>,
+        invite: Option<&Link>,
     ) -> AppResult<bool> {
         // Locking the community row serializes joins, so the cap holds.
         let member_count: i32 =
@@ -163,20 +162,10 @@ impl Community {
         );
         lock(tx, &format!("community:user:{user_id}")).await?;
         self.ensure_can_join_more(tx, user_id).await?;
-        if let Some(invite) = invite {
-            let used = sqlx::query(concat!(
-                "UPDATE community_invites i SET use_count = use_count + 1
-                     WHERE id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
-                       AND (max_uses = 0 OR use_count < max_uses) AND ",
-                creator_may_invite!()
-            ))
-            .bind(invite.id)
-            .bind(Role::Moderator.code())
-            .execute(&mut **tx)
-            .await?;
-            if used.rows_affected() == 0 {
-                return Err(invite_invalid());
-            }
+        if let Some(invite) = invite
+            && !(creator_may_invite(tx, invite).await? && links::spend(&mut **tx, invite.id).await?)
+        {
+            return Err(invite_invalid());
         }
         sqlx::query("INSERT INTO community_members (community_id, user_id, role) VALUES ($1, $2, $3)")
             .bind(community.id)
@@ -273,7 +262,7 @@ impl Community {
             (self.access(caller, &req.community_id).await?.community, None)
         } else {
             let invite = self.usable_invite(code).await?;
-            let community = self.community_by_id(invite.community_id).await?.ok_or_else(invite_invalid)?;
+            let community = self.community_by_id(invite.room_id).await?.ok_or_else(invite_invalid)?;
             if !req.community_id.trim().is_empty() {
                 // An invite for another community than the one named is not an invite for this one.
                 let named = self.find_community(&req.community_id).await?;
@@ -683,25 +672,17 @@ impl Community {
     // ───────────────────────────── invites ─────────────────────────────
 
     /// The invite with this code, if it can still be used.
-    async fn usable_invite(&self, code: &str) -> AppResult<InviteRow> {
-        let plausible = code.len() == INVITE_CODE_LENGTH && code.bytes().all(|b| b.is_ascii_alphanumeric());
-        if !plausible {
-            return Err(invite_invalid());
-        }
-        let invite: Option<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {INVITE_COLUMNS} FROM community_invites i WHERE code = $1 AND {CREATOR_MAY_INVITE}"
-        )))
-        .bind(code)
-        .bind(Role::Moderator.code())
-        .fetch_optional(&self.core.db)
-        .await?;
-        invite.filter(|invite| invite.is_usable(now())).ok_or_else(invite_invalid)
+    async fn usable_invite(&self, code: &str) -> AppResult<Link> {
+        let mut conn = self.core.db.acquire().await?;
+        let invite = links::by_code(&mut *conn, &[RoomKind::Community], code).await?.filter(|invite| invite.open);
+        let invite = invite.ok_or_else(invite_invalid)?;
+        if creator_may_invite(&mut conn, &invite).await? { Ok(invite) } else { Err(invite_invalid()) }
     }
 
-    fn invite_proto(&self, invite: &InviteRow, creator: tokuly_proto::common::UserSummary) -> pb::Invite {
+    fn invite_proto(&self, invite: &Link, creator: tokuly_proto::common::UserSummary) -> pb::Invite {
         pb::Invite {
             id: invite.id.to_string(),
-            community_id: invite.community_id.to_string(),
+            community_id: invite.room_id.to_string(),
             code: invite.code.clone(),
             url: self.core.web_url(&tokuly_core::pages::community::invite(&invite.code)),
             creator: creator.into(),
@@ -718,19 +699,7 @@ impl Community {
     pub(crate) async fn create_invite(&self, access: &Access, req: &pb::CreateInviteRequest) -> AppResult<pb::Invite> {
         access.require(Permission::PERMISSION_CREATE_INVITE)?;
         let creator = access.user_id.ok_or_else(permission_denied)?;
-        ensure!(
-            (0..=validate::MAX_INVITE_SECONDS).contains(&req.expires_in_seconds),
-            invalid,
-            "EXPIRY_INVALID",
-            "an invite expires within 30 days, or never (0)"
-        );
-        ensure!(
-            (0..=validate::MAX_INVITE_USES).contains(&req.max_uses),
-            invalid,
-            "MAX_USES_INVALID",
-            "an invite can be used up to {} times, or without limit (0)",
-            validate::MAX_INVITE_USES
-        );
+        let new = NewLink::new(creator, req.expires_in_seconds, req.max_uses, validate::MAX_INVITE_USES)?;
         let note = text::clean_line(&req.note);
         ensure!(
             text::fits(&note, validate::MAX_INVITE_NOTE_CHARS),
@@ -741,40 +710,17 @@ impl Community {
         );
         let core = &self.core;
         self.limit(limits::COMMUNITY_INVITE, creator, 30, Duration::from_secs(3600)).await?;
-        let expires_at =
-            (req.expires_in_seconds > 0).then(|| now() + chrono::Duration::seconds(i64::from(req.expires_in_seconds)));
         let mut tx = core.db.begin().await?;
         // Locking the community row serializes invite creation: the cap holds.
         sqlx::query("SELECT 1 FROM communities WHERE id = $1 FOR UPDATE")
             .bind(access.community.id)
             .execute(&mut *tx)
             .await?;
-        let active: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM community_invites
-             WHERE community_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
-               AND (max_uses = 0 OR use_count < max_uses)",
-        )
-        .bind(access.community.id)
-        .fetch_one(&mut *tx)
-        .await?;
-        ensure!(
-            active < MAX_ACTIVE_INVITES,
-            precondition,
-            "TOO_MANY_INVITES",
-            "revoke an invite before creating another"
-        );
-        let invite: InviteRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO community_invites (community_id, code, created_by, note, max_uses, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6) RETURNING {INVITE_COLUMNS}"
-        )))
-        .bind(access.community.id)
-        .bind(random_base62(INVITE_CODE_LENGTH))
-        .bind(creator)
-        .bind(&note)
-        .bind(req.max_uses)
-        .bind(expires_at)
-        .fetch_one(&mut *tx)
-        .await?;
+        let room = invites_room(access.community.id);
+        if links::open(&mut *tx, room, None).await?.len() >= MAX_ACTIVE_INVITES {
+            return Err(links::too_many());
+        }
+        let invite = links::make(&mut tx, room, &new.with_note(note)).await?;
         tx.commit().await?;
         let user = tokuly_identity::summary(core, creator).await?;
         Ok(self.invite_proto(&invite, user))
@@ -785,21 +731,9 @@ impl Community {
     pub(crate) async fn list_invites(&self, access: &Access, page: &Page) -> AppResult<(Vec<pb::Invite>, PageInfo)> {
         access.require(Permission::PERMISSION_CREATE_INVITE)?;
         let all = access.has(Permission::PERMISSION_MANAGE_MEMBERS);
-        let after: Option<Uuid> = page.decode()?;
-        let mut rows: Vec<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {INVITE_COLUMNS} FROM community_invites
-             WHERE community_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
-               AND (max_uses = 0 OR use_count < max_uses)
-               AND ($2 OR created_by = $3) AND ($4::uuid IS NULL OR id < $4)
-             ORDER BY id DESC LIMIT $5"
-        )))
-        .bind(access.community.id)
-        .bind(all)
-        .bind(access.user_id)
-        .bind(after)
-        .bind(page.fetch())
-        .fetch_all(&self.core.db)
-        .await?;
+        let own = if all { None } else { Some(access.user_id.ok_or_else(permission_denied)?) };
+        let room = invites_room(access.community.id);
+        let mut rows = links::open_page(&self.core.db, room, own, page.decode()?, page.fetch()).await?;
         let info = page.finish(&mut rows, |row| row.id);
         let creators: Vec<Uuid> = rows.iter().map(|row| row.created_by).collect();
         let users = tokuly_identity::summaries(&self.core, &creators).await?;
@@ -814,14 +748,9 @@ impl Community {
     /// Makes an invite unusable: its creator, or the staff.
     pub(crate) async fn revoke_invite(&self, caller: &Caller, invite_id: Uuid) -> AppResult<()> {
         let not_found = || AppError::not_found("INVITE_NOT_FOUND", "invite not found");
-        let invite: InviteRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {INVITE_COLUMNS} FROM community_invites WHERE id = $1 AND revoked_at IS NULL"
-        )))
-        .bind(invite_id)
-        .fetch_optional(&self.core.db)
-        .await?
-        .ok_or_else(not_found)?;
-        let access = match self.access_by_id(caller, invite.community_id).await {
+        let invite = links::by_id(&self.core.db, RoomKind::Community, invite_id).await?;
+        let invite = invite.filter(|invite| invite.ended_at.is_none()).ok_or_else(not_found)?;
+        let access = match self.access_by_id(caller, invite.room_id).await {
             Ok(access) => access,
             Err(error) if error.is_not_found() => return Err(not_found()),
             Err(error) => return Err(error),
@@ -832,12 +761,9 @@ impl Community {
             access.require(Permission::PERMISSION_MANAGE_MEMBERS)?;
         }
         let mut tx = self.core.db.begin().await?;
-        sqlx::query("UPDATE community_invites SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL")
-            .bind(invite.id)
-            .execute(&mut *tx)
-            .await?;
+        links::end(&mut *tx, invites_room(invite.room_id), invite.id, None).await?;
         if !own {
-            let entry = LogEntry::new(invite.community_id, ModerationAction::MODERATION_ACTION_INVITE_REVOKED)
+            let entry = LogEntry::new(invite.room_id, ModerationAction::MODERATION_ACTION_INVITE_REVOKED)
                 .by(actor)
                 .target(invite.created_by);
             modlog::record(&mut *tx, &entry).await?;
@@ -854,7 +780,7 @@ impl Community {
         code: &str,
     ) -> AppResult<(pb::Community, tokuly_proto::common::UserSummary)> {
         let invite = self.usable_invite(code.trim()).await?;
-        let community = self.community_by_id(invite.community_id).await?.ok_or_else(invite_invalid)?;
+        let community = self.community_by_id(invite.room_id).await?.ok_or_else(invite_invalid)?;
         let access = self.stance(caller, community).await?;
         let inviter = tokuly_identity::summary(&self.core, invite.created_by).await?;
         Ok((self.render_community(&access).await?, inviter))

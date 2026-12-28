@@ -223,32 +223,6 @@ pub struct BanRow {
     pub created_at: Time,
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct InviteRow {
-    pub id: Uuid,
-    pub community_id: Uuid,
-    pub code: String,
-    pub created_by: Uuid,
-    pub note: String,
-    pub max_uses: i32,
-    pub use_count: i32,
-    pub expires_at: Option<Time>,
-    pub revoked_at: Option<Time>,
-    pub created_at: Time,
-}
-
-pub const INVITE_COLUMNS: &str =
-    "id, community_id, code, created_by, note, max_uses, use_count, expires_at, revoked_at, created_at";
-
-impl InviteRow {
-    /// Whether the invite can still be used.
-    pub fn is_usable(&self, now: Time) -> bool {
-        self.revoked_at.is_none()
-            && self.expires_at.is_none_or(|expires| expires > now)
-            && (self.max_uses == 0 || self.use_count < self.max_uses)
-    }
-}
-
 // ───────────────────────────── boards ─────────────────────────────
 
 macro_rules! channel_columns {
@@ -488,27 +462,5 @@ mod tests {
         assert_eq!(row.role(), Role::Member);
         row.role = 3;
         assert_eq!(row.role(), Role::Admin);
-    }
-
-    #[test]
-    fn invites_stop_working_when_expired_revoked_or_used_up() {
-        let at = now();
-        let invite = InviteRow {
-            id: Uuid::nil(),
-            community_id: Uuid::nil(),
-            code: "abc".into(),
-            created_by: Uuid::nil(),
-            note: String::new(),
-            max_uses: 2,
-            use_count: 1,
-            expires_at: Some(at + Duration::hours(1)),
-            revoked_at: None,
-            created_at: at,
-        };
-        assert!(invite.is_usable(at));
-        assert!(!InviteRow { use_count: 2, ..invite.clone() }.is_usable(at));
-        assert!(!InviteRow { expires_at: Some(at - Duration::seconds(1)), ..invite.clone() }.is_usable(at));
-        assert!(!InviteRow { revoked_at: Some(at), ..invite.clone() }.is_usable(at));
-        assert!(InviteRow { max_uses: 0, use_count: 999, expires_at: None, ..invite }.is_usable(at));
     }
 }

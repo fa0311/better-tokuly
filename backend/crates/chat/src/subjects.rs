@@ -12,6 +12,7 @@ use tokuly_core::{
     text::excerpt,
 };
 use tokuly_identity::Identity;
+use tokuly_invites::{RoomKind, links};
 use tokuly_proto::common::SubjectType;
 
 use crate::{
@@ -55,8 +56,8 @@ struct InviteSubjects {
 #[async_trait]
 impl SubjectResolver for InviteSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        let (invite_id, group) = match self.chat.invite_seen_by(viewer, id).await {
-            Ok((invite_id, group, _)) => (invite_id, group),
+        let (invite, group) = match self.chat.invite_seen_by(viewer, id).await {
+            Ok((invite, group, _)) => (invite, group),
             Err(error)
                 if matches!(
                     error.code,
@@ -68,8 +69,8 @@ impl SubjectResolver for InviteSubjects {
             Err(error) => return Err(error),
         };
         Ok(Some(SubjectInfo {
-            id: invite_id,
-            // Who made it is not shown to people outside the group.
+            id: invite.id,
+            // An invite is nobody's to hear about.
             owner_id: NO_OWNER,
             title: group.name.clone(),
             path: invites::path_of(id.trim()),
@@ -389,20 +390,20 @@ impl DataExporter for ChatExporter {
                  FROM chat_personas WHERE user_id = $1 ORDER BY created_at, conversation_id"
             ).await?,
             // Invites to groups the user made, and groups they asked to join.
-            "group_invites": section(
-                "SELECT jsonb_build_object('conversation_id', conversation_id, 'code', code, 'max_uses', max_uses, 'use_count', use_count,
-                        'expires_at', expires_at, 'revoked_at', revoked_at, 'created_at', created_at)
-                 FROM chat_invites WHERE created_by = $1 ORDER BY id"
-            ).await?,
+            "group_invites": links::made_by(db, RoomKind::Group, user_id)
+                .await?
+                .iter()
+                .map(|invite| invite.to_json("conversation_id"))
+                .collect::<Vec<_>>(),
             "group_join_requests": section(
                 "SELECT jsonb_build_object('conversation_id', conversation_id, 'message', message, 'requested_at', created_at)
                  FROM chat_join_requests WHERE user_id = $1 ORDER BY created_at, conversation_id"
             ).await?,
-            "groups_joined_by_invite": section(
-                "SELECT jsonb_build_object('conversation_id', i.conversation_id, 'joined_at', u.joined_at)
-                 FROM chat_invite_uses u JOIN chat_invites i ON i.id = u.invite_id
-                 WHERE u.user_id = $1 ORDER BY u.joined_at, i.conversation_id"
-            ).await?,
+            "groups_joined_by_invite": links::came_to(db, RoomKind::Group, user_id)
+                .await?
+                .into_iter()
+                .map(|(conversation_id, at)| serde_json::json!({ "conversation_id": conversation_id, "joined_at": at }))
+                .collect::<Vec<_>>(),
             // AI assistant settings; of own API keys only which exist (the
             // keys themselves never leave the server).
             // Whether an AI may read the user's messages, as it stands today;

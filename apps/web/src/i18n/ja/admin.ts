@@ -1320,6 +1320,7 @@ export default {
       BIRTHDATE_REQUEST: "生年月日の変更",
       RECEIVED_QUESTION: "届いた質問",
       DROP: "ドロップ",
+      ROOM_INVITE: "部屋への招待",
     },
     birthdateState: {
       UNSPECIFIED: "不明",

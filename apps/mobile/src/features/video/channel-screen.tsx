@@ -1,15 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import {
-  Code,
-  isApiError,
-  type live,
-  type shorts,
-  shorts as shortsApi,
-  toDate,
-  toMillis,
-  video,
-} from "@tokuly/api";
+import { type live, type shorts, shorts as shortsApi, toDate, toMillis, video } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { channelStreamOrder } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
@@ -23,7 +14,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserName, UserRow, useHandleOf, useHeldChannel, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -105,23 +96,10 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
     enabled: tab === "shorts",
   });
 
-  if (page.isPending) return <Spinner />;
-  // Offline or a server error is not "no such channel": it says so and can be tried again.
-  if (page.error && !page.data && !(isApiError(page.error) && page.error.code === Code.NotFound))
+  if (notRead(page) || !channel || !summary)
     return (
       <View className="flex-1 bg-bg">
-        <LoadFailed
-          testID="channel-failed"
-          error={page.error}
-          namespace="video"
-          retry={() => void page.refetch()}
-        />
-      </View>
-    );
-  if (!channel || !summary)
-    return (
-      <View className="flex-1 bg-bg" testID="channel-not-found">
-        <EmptyState emoji="🫥" title={t("channel.notFound")} body={t("channel.notFoundBody")} />
+        <NotRead testID="channel-failed" query={page} namespace="video" />
       </View>
     );
 
@@ -152,17 +130,9 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                 }))
               : [{ kind: "about" }];
   const active =
-    tab === "videos"
-      ? videos
-      : tab === "shorts"
-        ? channelShorts
-        : tab === "live"
-          ? streams
-          : tab === "playlists"
-            ? playlists
-            : tab === "subscribers"
-              ? subscribers
-              : null;
+    tab === "about"
+      ? null
+      : { videos, shorts: channelShorts, live: streams, playlists, subscribers }[tab];
   const banner = pictureUrl(channel.banner, width);
 
   return (
@@ -285,14 +255,11 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
           </View>
         }
         ListEmptyComponent={
-          active?.isPending ? (
-            <Spinner />
-          ) : active?.isLoadingError ? (
-            <LoadFailed
+          active && notRead(active) ? (
+            <NotRead
               testID="channel-tab-failed"
-              error={active.error}
+              query={active}
               namespace={tab === "shorts" || tab === "live" ? tab : "video"}
-              retry={() => void active.refetch()}
             />
           ) : tab === "videos" ? (
             isOwner ? (

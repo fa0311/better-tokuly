@@ -3,6 +3,16 @@ import type { common } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { answers } from "../answers";
 
+export {
+  ROOM_INVITE_REFUSALS,
+  type RoomKindKey,
+  roomInviteHref,
+  roomInviteQuery,
+  roomInviteSubject,
+  roomKindOf,
+  roomLinks,
+} from "./rooms";
+
 /**
  * Inviting somebody to a room, whatever the room is: a link with its QR code, and friends. Each kind
  * of room says here what its links can do (`RoomLinks`) and how a friend is asked in (`RoomFriends`);
@@ -74,6 +84,8 @@ export interface InviteUsePage {
 /** The links of a room, for whoever may make them there. */
 export interface RoomLinks {
   key: QueryKey;
+  /** The strings' namespace with this area's words for a refusal of these. */
+  namespace: string;
   list(cursor: string): Promise<InviteLinkPage>;
   make(terms: InviteTerms): Promise<InviteLink | undefined>;
   /** Ends it: the link and its QR code stop working at once. */
@@ -141,6 +153,8 @@ export function linksChanged(
 
 /** Friends asked into a room by the room itself. A room without this sends them its link. */
 export interface RoomFriends {
+  /** What being asked in brings a friend, which a link does not. */
+  lead?: string;
   /** Who is in already. */
   taken: readonly string[];
   /** How many can be asked at once. */

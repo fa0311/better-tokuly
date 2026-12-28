@@ -19,6 +19,7 @@ use crate::{
     events::{ROOM_STARTED, RoomStarted},
     invites::Invited,
     limits::Limit,
+    links::space_room,
     model::{PARTICIPANT, ParticipantRow, SPACE, SpaceRow, Venue, audience, end, leave, role, state},
     notices,
     rules::{self, Access},
@@ -682,6 +683,7 @@ impl Spaces {
         .bind(reason)
         .fetch_one(&mut **tx)
         .await?;
+        tokuly_invites::links::end_all(&mut **tx, space_room(space.id)).await?;
         if space.is_public() {
             outbound::unindex(&mut **tx, notices::SEARCH_KIND, space.id).await?;
         }
@@ -720,6 +722,7 @@ impl Spaces {
             .bind(reason)
             .execute(&mut **tx)
             .await?;
+        tokuly_invites::links::end_all(&mut **tx, space_room(space.id)).await?;
         let ended = recount(tx, space.id).await?;
         if ended.is_public() {
             outbound::unindex(&mut **tx, notices::SEARCH_KIND, ended.id).await?;

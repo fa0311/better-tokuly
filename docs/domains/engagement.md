@@ -135,8 +135,8 @@ right at the next read: a card shown after a minute or more is read again.
 
 A link to a watch party (`/party/<code>`, `/join/party/<code>`) shows what its invite page shows, to whoever
 has the link: the video only to those who may watch it, nothing to someone in a block with the host. A link to a
-group's invite (`/join/group/<code>`) shows the group's name and picture to those it would let in, and nothing to
-anyone else.
+group's invite (`/join/group/<code>`) or another room's (`/join/room/<code>`) shows the room's name (a group's picture
+too) to those it would let in, and nothing to anyone else.
 
 ### Links in a line of text
 

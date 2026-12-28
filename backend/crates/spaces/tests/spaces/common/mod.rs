@@ -17,6 +17,7 @@ use tokuly_core::{
     livekit::{Claims, LiveKit, proto::ParticipantInfo as Participant},
     outbound::{ActivityEntry, NotificationRequest, SearchChange},
 };
+use tokuly_invites::Invites;
 use tokuly_proto::{
     identity::{PrivacyChange, UpdateSettingsRequest},
     social::{BlockUserRequest, SendFriendRequestRequest, send_friend_request_request::Target},
@@ -27,7 +28,7 @@ use tokuly_spaces::{Spaces, SpacesConfig, Venue};
 use tokuly_testkit::{FrameListener, RpcError, ServerFrame, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "2200"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "2200", "2900"];
 
 /// How long to listen for the realtime frames an action should have produced.
 pub const SOON: Duration = Duration::from_millis(400);
@@ -79,7 +80,9 @@ async fn build(cfg: SpacesConfig, livekit: Option<LiveKit>) -> Ctx {
             None => Spaces::new(core.clone(), identity.clone(), cfg),
         }
         .expect("spaces domain");
-        let router = spaces.register(social.register(identity.register(router)));
+        let invites = Invites::new(core.clone());
+        spaces.open_to_links(&invites);
+        let router = invites.register(spaces.register(social.register(identity.register(router))));
         domain = Some(spaces);
         router
     })

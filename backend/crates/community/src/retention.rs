@@ -297,6 +297,7 @@ impl Community {
         let mut tx = self.core.db.begin().await?;
         self.plans.forget_community(&mut tx, community_id).await?;
         sqlx::query("DELETE FROM communities WHERE id = $1").bind(community_id).execute(&mut *tx).await?;
+        tokuly_invites::links::forget_rooms(&mut *tx, tokuly_invites::RoomKind::Community, &[community_id]).await?;
         tx.commit().await?;
         Ok(())
     }

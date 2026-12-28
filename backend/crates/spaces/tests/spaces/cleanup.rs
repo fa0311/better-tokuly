@@ -28,7 +28,7 @@ fn removed(subject_type: SubjectType, subject_id: &str) -> Event {
     )
 }
 
-fn account(topic: &str, user: &TestUser) -> Event {
+pub fn account(topic: &str, user: &TestUser) -> Event {
     event(topic, serde_json::json!({ "user_id": user.id }))
 }
 

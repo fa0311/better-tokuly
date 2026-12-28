@@ -20,6 +20,7 @@
 use std::collections::{HashMap, HashSet};
 
 use tokuly_core::{jobs::Turns, livekit, outbound, prelude::*};
+use tokuly_invites::{RoomKind, links};
 use tokuly_proto::common::SubjectType;
 
 use crate::{
@@ -435,6 +436,7 @@ impl Spaces {
         .fetch_all(&mut *tx)
         .await?;
         outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_SPACE, &rooms).await?;
+        links::forget_rooms(&mut *tx, RoomKind::Space, &rooms).await?;
         let hangouts: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM hangouts WHERE deleted_at < now() - make_interval(days => $1) RETURNING id",
         )
@@ -442,12 +444,17 @@ impl Spaces {
         .fetch_all(&mut *tx)
         .await?;
         outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_SPACE, &hangouts).await?;
+        links::forget_rooms(&mut *tx, RoomKind::Hangout, &hangouts).await?;
         tx.commit().await?;
-        sqlx::query("DELETE FROM hangout_members WHERE state = $1 AND left_at < now() - make_interval(days => $2)")
-            .bind(member::FORMER)
-            .bind(evidence_days)
-            .execute(db)
-            .await?;
+        // Whom the owner removed stays on file as long as the hangout: a link would let them back in.
+        sqlx::query(
+            "DELETE FROM hangout_members
+             WHERE state = $1 AND removed_at IS NULL AND left_at < now() - make_interval(days => $2)",
+        )
+        .bind(member::FORMER)
+        .bind(evidence_days)
+        .execute(db)
+        .await?;
         Ok(())
     }
 

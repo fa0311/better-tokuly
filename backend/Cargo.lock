@@ -9138,6 +9138,7 @@ dependencies = [
  "tokuly-admin",
  "tokuly-core",
  "tokuly-identity",
+ "tokuly-invites",
  "tokuly-media",
  "tokuly-polls",
  "tokuly-proto",
@@ -9171,6 +9172,7 @@ dependencies = [
  "tokuly-core",
  "tokuly-engagement",
  "tokuly-identity",
+ "tokuly-invites",
  "tokuly-media",
  "tokuly-plans",
  "tokuly-proto",
@@ -9616,6 +9618,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokuly-invites"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "buffa",
+ "chrono",
+ "connectrpc",
+ "parking_lot 0.13.0",
+ "protovalidate-buffa",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tokuly-core",
+ "tokuly-identity",
+ "tokuly-proto",
+ "tokuly-social",
+ "tokuly-testkit",
+ "uuid",
+]
+
+[[package]]
 name = "tokuly-live"
 version = "0.1.0"
 dependencies = [
@@ -9914,6 +9938,7 @@ dependencies = [
  "tokuly-proto-feed",
  "tokuly-proto-geo",
  "tokuly-proto-identity",
+ "tokuly-proto-invites",
  "tokuly-proto-live",
  "tokuly-proto-media",
  "tokuly-proto-moments",
@@ -10114,6 +10139,20 @@ dependencies = [
  "tokuly-proto-codegen",
  "tokuly-proto-common",
  "tokuly-proto-media",
+]
+
+[[package]]
+name = "tokuly-proto-invites"
+version = "0.1.0"
+dependencies = [
+ "buffa",
+ "buffa-types",
+ "connectrpc",
+ "protovalidate-buffa",
+ "serde",
+ "serde_json",
+ "tokuly-proto-codegen",
+ "tokuly-proto-common",
 ]
 
 [[package]]
@@ -10423,6 +10462,7 @@ dependencies = [
  "tokio",
  "tokuly-core",
  "tokuly-identity",
+ "tokuly-invites",
  "tokuly-proto",
  "tokuly-realtime",
  "tokuly-social",
@@ -10501,6 +10541,7 @@ dependencies = [
  "tokuly-feed",
  "tokuly-geo",
  "tokuly-identity",
+ "tokuly-invites",
  "tokuly-live",
  "tokuly-media",
  "tokuly-moments",
@@ -10621,6 +10662,7 @@ dependencies = [
  "tokio-tungstenite 0.30.0",
  "tokuly-core",
  "tokuly-identity",
+ "tokuly-invites",
  "tokuly-proto",
  "tokuly-realtime",
  "tokuly-social",

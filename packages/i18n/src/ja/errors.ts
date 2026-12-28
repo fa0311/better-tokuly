@@ -591,6 +591,8 @@ export default {
   INVALID_TIME_ZONE: "タイムゾーンを読み取れなかったよ",
   LOCATION_BUSY: "いま位置情報を処理中みたい。もう一度ためしてね",
   TOO_MANY_PHOTOS: "写真は10枚までだよ",
+  // invites
+  INVALID_ROOM_KIND: "その部屋には招待できないよ",
   // live
   ALREADY_VOTED: "もう投票したよ",
   BANNED_WORDS_INVALID: "NGワードは200個まで、1つ30文字までだよ",

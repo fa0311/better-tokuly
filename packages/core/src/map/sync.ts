@@ -26,9 +26,8 @@ type MapBody =
   | { case: "social"; value: social.SocialEvent }
   | { case: "presence"; value: { userId: string; online: boolean } };
 
-/** The app's realtime connection, as far as the map's snapshots need it (`RealtimeClient`). */
+/** The app's realtime connection, as far as friends' positions need it (`RealtimeClient`). */
 export interface MapConnection {
-  onFrame(listener: (frame: { body: { case?: string } }) => void): () => void;
   onForeground(listener: () => void): () => void;
 }
 
@@ -70,39 +69,39 @@ export function friendsTold(
   }
 }
 
-/** Reads where every friend is into `positions`, unless whoever asked is gone by then. */
-export async function readPositions(
+/**
+ * Where every friend is, read into `positions`. Its data only says that this was done: while there is
+ * none, somebody without a pin is not known to have none.
+ */
+export const positionsQuery = (
   client: ClientSource<typeof geo.LocationService>,
-  positions: FriendPositions,
-  cancelled: () => boolean,
-): Promise<void> {
-  const ticket = positions.askSnapshot();
-  const response = await client().listFriendLocations({});
-  if (cancelled()) return;
-  noteServerTime(toMillis(response.serverTime));
-  positions.setSnapshot(response, ticket);
-}
+  positions: () => FriendPositions,
+) => ({
+  queryKey: mapKeys.positions,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const store = positions();
+    const ticket = store.askSnapshot();
+    const response = await client().listFriendLocations({});
+    if (!signal.aborted) {
+      noteServerTime(toMillis(response.serverTime));
+      store.setSnapshot(response, ticket);
+    }
+    return true;
+  },
+  staleTime: 60_000,
+});
 
 /**
- * Reads the snapshot of friends' positions now, on every Welcome (what was pushed while the
- * connection was down is lost) and when the app is in front again (pins are pushed only while it
- * is). Returns a function that stops it.
+ * Keeps {@link positionsQuery} true while somebody is signed in: it is read again when the app is in
+ * front again (pins are pushed only while it is; a Welcome is `rereadOnWelcome`'s). Returns a function
+ * for when `positions` is emptied: what was read is forgotten with it.
  */
-export function keepSnapshots(
-  connection: MapConnection,
-  read: (cancelled: () => boolean) => Promise<void>,
-): () => void {
-  let stopped = false;
-  // The pushes still arrive where this fails; the next Welcome tries again.
-  const load = () => void read(() => stopped).catch(() => {});
-  const offFrame = connection.onFrame(({ body }) => {
-    if (body.case === "welcome") load();
-  });
-  const offForeground = connection.onForeground(load);
-  load();
+export function keepPositions(queryClient: QueryClient, connection: MapConnection): () => void {
+  const offForeground = connection.onForeground(
+    () => void reread(queryClient, [mapKeys.positions]),
+  );
   return () => {
-    stopped = true;
-    offFrame();
     offForeground();
+    void queryClient.resetQueries({ queryKey: mapKeys.positions });
   };
 }

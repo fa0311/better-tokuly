@@ -213,6 +213,7 @@ describe("the features on the seams", () => {
       "quest/u/[handle]",
       "quest/xp",
       "recap/index",
+      "room-invite/[code]",
       "scan-friend",
       "school/assignments",
       "school/days-off",

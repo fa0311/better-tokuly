@@ -1,6 +1,7 @@
 import { type geo, toMillis } from "@tokuly/api";
 import { gatheringOffers } from "@tokuly/core/actions";
 import { UserRow } from "#/components/identity";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { ActionTiles, useWayThere } from "#/features/engagement";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -14,21 +15,25 @@ import { useMapUi } from "./ui-store";
 /** What to do with everyone in a gathering at once, who they are and for how long, and things to throw at them. */
 export function GatheringSheet({ id }: { id: string }) {
   const { t } = useTranslation("map");
-  const { data } = useGatherings();
+  const gatherings = useGatherings();
   const myId = useMe()?.user?.id;
   const now = useNow(30_000);
   const { stack, back, close, push } = useMapUi();
-  const gathering = data?.find((entry) => entry.id === id);
+  const gathering = gatherings.data?.find((entry) => entry.id === id);
 
   if (!gathering) {
     return (
       <MapSheet
         testId="gathering-sheet"
-        title={t("gathering.over")}
+        title={t(notRead(gatherings) ? "gathering.members" : "gathering.over")}
         onBack={stack.length > 1 ? back : undefined}
         onClose={close}
       >
-        <p className="py-6 text-center text-sm text-ink-soft">{t("gathering.overBody")}</p>
+        {notRead(gatherings) ? (
+          <NotRead compact query={gatherings} namespace="map" />
+        ) : (
+          <p className="py-6 text-center text-sm text-ink-soft">{t("gathering.overBody")}</p>
+        )}
       </MapSheet>
     );
   }

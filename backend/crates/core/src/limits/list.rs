@@ -327,6 +327,14 @@ limits! {
             USER_SEARCH = "user-search",
         }
     }
+    invites {
+        refuses {}
+        lets_through {
+            INVITES_JOIN = "invites:join",
+            INVITES_MAKE = "invites:make",
+            INVITES_PREVIEW = "invites:preview",
+        }
+    }
     live {
         refuses {
             LIVE_GIFT = "live-gift",

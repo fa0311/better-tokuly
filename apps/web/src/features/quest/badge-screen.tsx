@@ -170,35 +170,28 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
         )}
 
         {/* The showcase is sent whole, so it is changed only from the one known to be shown now. */}
-        {badge.owned && mine.isLoadingError && (
-          <div className="mt-6 w-full max-w-sm">
-            <NotRead query={mine} namespace="quest" compact />
-          </div>
-        )}
         {badge.owned && (
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            {!mine.isLoadingError && (
-              <Button
-                variant={shown ? "secondary" : "lime"}
-                loading={setShowcase.isPending}
-                disabled={mine.isPending || full}
-                onClick={() =>
-                  setShowcase.mutate(
-                    shown
-                      ? showcaseKeys.filter((key) => key !== badgeKey)
-                      : [...showcaseKeys, badgeKey],
-                  )
-                }
-                labels={[t("badge.hide"), t("badge.show")]}
-              >
-                {shown ? t("badge.hide") : t("badge.show")}
-              </Button>
-            )}
+            <Button
+              variant={shown ? "secondary" : "lime"}
+              loading={setShowcase.isPending}
+              disabled={!mine.data || full}
+              onClick={() =>
+                setShowcase.mutate(
+                  shown
+                    ? showcaseKeys.filter((key) => key !== badgeKey)
+                    : [...showcaseKeys, badgeKey],
+                )
+              }
+              labels={[t("badge.hide"), t("badge.show")]}
+            >
+              {shown ? t("badge.hide") : t("badge.show")}
+            </Button>
             {title && (
               <Button
                 variant={wearing ? "secondary" : "primary"}
                 loading={setTitle.isPending}
-                disabled={mine.isPending}
+                disabled={!mine.data}
                 onClick={() => setTitle.mutate(wearing ? "" : badgeKey)}
                 labels={[t("badge.removeTitle"), t("badge.wearTitle", { title })]}
               >
@@ -249,6 +242,13 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
           </ul>
         )}
       </section>
+
+      {/* Last on the page: nothing moves when what the buttons above wait for is read. */}
+      {badge.owned && notRead(mine) && (
+        <div className="mt-6">
+          <NotRead compact query={mine} namespace="quest" loading={null} />
+        </div>
+      )}
 
       {/* Sent as a link: the friend sees the badge with how far they are themselves. */}
       <ShareToChat

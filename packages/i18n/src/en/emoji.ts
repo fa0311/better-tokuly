@@ -42,8 +42,6 @@ export default {
     uncategorized: "Uncategorized",
     empty: "No emoji yet",
     emptyBody: "Make the first one? Everyone gets to use it!",
-    error: "Couldn't load the emoji",
-    errorBody: "Check your connection and try again.",
     noResults: "Nothing found for “{{query}}”",
     noResultsBody: "Try another word, or make it yourself!",
     noPopular: "Popular emoji are on their way!",

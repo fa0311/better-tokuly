@@ -1,0 +1,220 @@
+syntax = "proto3";
+
+// Links that invite to a room: a hangout, a space, a study room. The links of
+// a group are tokuly.chat.v1.GroupInviteService's and those of a community
+// tokuly.community.v1.CommunityService's, whose rooms ask more of who joins;
+// all of them are kept and counted by the same part of the server.
+package tokuly.invites.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "tokuly/common/v1/common.proto";
+import "tokuly/common/v1/options.proto";
+
+// A link is its creator's word: it lets in whom its creator could invite by
+// name (a friend of theirs whom the room does not keep out) and whom the room
+// lets in anyway. Whoever holds it and is neither is told what the room itself
+// would tell them. It works while its creator may invite to the room.
+service RoomInviteService {
+  // Makes a link to a room. For whoever may invite people to it: the owner of
+  // a hangout, and its members where it says so; whoever is inside a public
+  // space, and the moderators of any other; the host of a study room.
+  // Errors: those of inviting somebody to that room by name
+  // (HANGOUT_NOT_FOUND, INVITES_NOT_ALLOWED; SPACE_NOT_FOUND, NOT_MODERATOR,
+  // SPACE_ENDED; ROOM_NOT_FOUND, NOT_HOST, ROOM_CLOSED), EXPIRY_INVALID,
+  // MAX_USES_INVALID, TOO_MANY_INVITES, RATE_LIMITED.
+  rpc CreateRoomInvite(CreateRoomInviteRequest) returns (CreateRoomInviteResponse);
+  // The links of a room, newest first: those that work, then (for whoever
+  // runs the room) the latest that ended after someone used them. Anybody
+  // else who may invite sees their own working ones.
+  // Errors: as CreateRoomInvite, for the room.
+  rpc ListRoomInvites(ListRoomInvitesRequest) returns (ListRoomInvitesResponse);
+  // Ends a link at once. For its creator and whoever runs the room. Ending it
+  // twice is the same as once. Who came by it stays in the room.
+  // Errors: as CreateRoomInvite, for the room, INVITE_INVALID.
+  rpc RevokeRoomInvite(RevokeRoomInviteRequest) returns (RevokeRoomInviteResponse);
+  // Ends a link and makes one in its place, in one step: the caller's, with a
+  // new code, no uses yet, the same number of uses and the same time to run.
+  // For its creator and whoever runs the room.
+  // Errors: as CreateRoomInvite, for the room, INVITE_INVALID (it ended
+  // already), RATE_LIMITED.
+  rpc ResetRoomInvite(ResetRoomInviteRequest) returns (ResetRoomInviteResponse);
+  // Who came by a link, latest first; also of one that ended. For its creator
+  // and whoever runs the room.
+  // Errors: as CreateRoomInvite, for the room, INVITE_INVALID.
+  rpc ListRoomInviteUses(ListRoomInviteUsesRequest) returns (ListRoomInviteUsesResponse);
+  // What a link leads to, before joining, and who invites. Needs no account;
+  // without one, a room that is not open to everyone is told by its kind and
+  // the inviter only.
+  // Errors: INVITE_INVALID (the code is unknown, expired, used up or ended, the
+  // room is over, or the caller is in a block with the link's creator),
+  // HANGOUT_NOT_FOUND, SPACE_NOT_FOUND, ROOM_NOT_FOUND (the room does not let
+  // the caller in, link or not), HANGOUT_FULL, SPACE_FULL, ROOM_FULL,
+  // RATE_LIMITED.
+  rpc PreviewRoomInvite(PreviewRoomInviteRequest) returns (PreviewRoomInviteResponse);
+  // Joins by a link: the caller becomes a member of the hangout, or may enter
+  // the space or the study room from then on, as if its creator had invited
+  // them by name and they had accepted. Calling it again changes nothing.
+  // Errors: as PreviewRoomInvite, TOO_MANY_HANGOUTS, TOO_MANY_INVITES.
+  rpc JoinRoomByInvite(JoinRoomByInviteRequest) returns (JoinRoomByInviteResponse);
+}
+
+enum RoomKind {
+  ROOM_KIND_UNSPECIFIED = 0;
+  // tokuly.spaces.v1.Hangout
+  ROOM_KIND_HANGOUT = 1;
+  // tokuly.spaces.v1.Space
+  ROOM_KIND_SPACE = 2;
+  // tokuly.school.v1.StudyRoom
+  ROOM_KIND_STUDY_ROOM = 3;
+}
+
+message Room {
+  RoomKind kind = 1 [
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    },
+    (tokuly.common.v1.reason) = "INVALID_ROOM_KIND"
+  ];
+  string id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message RoomInvite {
+  string id = 1;
+  Room room = 2;
+  string code = 3;
+  // The link to share, on this server: `/join/room/<code>`.
+  string url = 4;
+  tokuly.common.v1.UserSummary creator = 5;
+  // Unset: it does not expire.
+  google.protobuf.Timestamp expires_at = 6;
+  // How many people may use it; 0 = no limit.
+  int32 max_uses = 7;
+  // People who came by it.
+  int32 use_count = 8;
+  google.protobuf.Timestamp created_at = 9;
+  // It can be used now: not ended, expired or used up.
+  bool active = 10;
+}
+
+message CreateRoomInviteRequest {
+  Room room = 1 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // Seconds until it expires, at most 30 days; 0 = never.
+  int32 expires_in_seconds = 2;
+  // How many people may use it, at most 1000; 0 = no limit.
+  int32 max_uses = 3;
+}
+
+message CreateRoomInviteResponse {
+  RoomInvite invite = 1;
+}
+
+message ListRoomInvitesRequest {
+  Room room = 1 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message ListRoomInvitesResponse {
+  repeated RoomInvite invites = 1;
+}
+
+message RevokeRoomInviteRequest {
+  Room room = 1 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string invite_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message RevokeRoomInviteResponse {}
+
+message ResetRoomInviteRequest {
+  Room room = 1 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string invite_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message ResetRoomInviteResponse {
+  // The link that works from now on.
+  RoomInvite invite = 1;
+}
+
+// Someone who came by a link.
+message RoomInviteUse {
+  tokuly.common.v1.UserSummary user = 1;
+  google.protobuf.Timestamp joined_at = 2;
+}
+
+message ListRoomInviteUsesRequest {
+  Room room = 1 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string invite_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // Default 50, at most 100.
+  tokuly.common.v1.PageRequest page = 3;
+}
+
+message ListRoomInviteUsesResponse {
+  repeated RoomInviteUse uses = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message PreviewRoomInviteRequest {
+  string code = 1 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    },
+    (tokuly.common.v1.reason) = "INVITE_INVALID"
+  ];
+}
+
+message PreviewRoomInviteResponse {
+  RoomKind kind = 1;
+  tokuly.common.v1.UserSummary inviter = 2;
+  // Empty for someone without an account where the room is not open to everyone.
+  string title = 3;
+  // A hangout's emoji; empty for the others.
+  string emoji = 4;
+  // A hangout's members; the people inside a space or a study room. 0 where
+  // `title` is empty.
+  int32 people_count = 5;
+  // Set for someone who is in the room already: the room to open.
+  Room room = 6;
+}
+
+message JoinRoomByInviteRequest {
+  string code = 1 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    },
+    (tokuly.common.v1.reason) = "INVITE_INVALID"
+  ];
+}
+
+message JoinRoomByInviteResponse {
+  // The room to open.
+  Room room = 1;
+}

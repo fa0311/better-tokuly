@@ -48,6 +48,7 @@ import { AccessibilityInfo, BackHandler, Keyboard, Pressable, Text, View } from 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
+import { NotRead, notRead } from "#/components/page";
 import { useCreateSubject } from "#/features/create/store";
 import { MyNumbers, type NumbersPart, PersonNumbers } from "#/features/footprints/numbers";
 import { useAccountTimeZone } from "#/features/history/data";
@@ -65,6 +66,7 @@ import { sticker, useTheme } from "#/lib/theme";
 import { boundsOf, boundsOfPoints, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
 import {
   useActiveSos,
+  useAllFriends,
   useFriendName,
   useFriendsById,
   useGatherings,
@@ -246,11 +248,13 @@ export function MapScreen() {
   /** Where the map was sent before it had loaded: it may not have heard, and is sent again then. */
   const sentTo = useRef<[lng: number, lat: number, withSheet: boolean] | null>(null);
   const now = useNow();
+  const friendsRead = useAllFriends();
   const friends = useFriendsById();
   const locations = useLocations((state) => state.friends);
   const online = useLocations((state) => state.online);
   const own = useLocations((state) => state.own);
   const { data: ghost } = useGhostSettings();
+  // Unread is quiet: the status line says it (`UnreadStatus`).
   const { data: sos } = useActiveSos();
   // What is open, and under it what it was opened from: back leads there.
   const [stack, setStack] = useState<readonly Panel[]>([]);
@@ -265,7 +269,8 @@ export function MapScreen() {
     setStack((open) => [...open.slice(0, -1), { kind: "footprints", part }]);
   /** How far down each sheet of the stack was read: back leads to the same line of it. */
   const read = useRef(new WeakMap<Panel, number>()).current;
-  const { data: gatherings = [] } = useGatherings();
+  const gatheringsRead = useGatherings();
+  const { data: gatherings = [] } = gatheringsRead;
   const [friendSearch, setFriendSearch] = useState("");
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -699,13 +704,15 @@ export function MapScreen() {
     drop: dropHead.title,
     gathering: gathering
       ? t("gathering.count", { count: gathering.members.length })
-      : t("gathering.over"),
+      : t(notRead(gatheringsRead) ? "gathering.members" : "gathering.over"),
     place: panel?.kind === "place" ? panel.place.name : "",
     point: (panel?.kind === "point" && panel.name) || t("spot.title"),
     post: panel?.kind === "post" ? t(`happenings.kinds.${panel.thing.kind}`) : "",
     flag: panel?.kind === "flag" ? panel.title : "",
     recap: panel?.kind === "recap" ? t("recap.title", { name: nameOf(panel.thing) }) : "",
-    friend: panelFriend?.user ? friendName(panelFriend) : t("friend.gone"),
+    friend: panelFriend?.user
+      ? friendName(panelFriend)
+      : t(notRead(friendsRead) ? "list.title" : "friend.gone"),
     sos: t("sos.title"),
     list: t("list.title"),
     happenings: t(replaying ? "replay.things" : "happenings.title"),
@@ -1066,7 +1073,8 @@ export function MapScreen() {
         style={{ bottom: overlayBottom }}
       >
         {/* Over the bar of a state that leaves the map live. */}
-        {!panel && !replaying && !meeting && (
+        {/* Friends that are not read are not "no friends". */}
+        {!panel && !replaying && !meeting && !notRead(friendsRead) && (
           <View pointerEvents="box-none" style={{ paddingBottom: state ? SHEET_GAP : 0 }}>
             <FriendCarousel
               friends={friends}
@@ -1252,14 +1260,20 @@ export function MapScreen() {
                   {panel.sos && panelFriend && (
                     <SosAnswer sos={panel.sos} friend={panelFriend} now={now} />
                   )}
-                  <FriendCard
-                    friend={panelFriend}
-                    location={locations[panel.userId]}
-                    now={now}
-                    onReel={() => pushPanel({ kind: "reel", userId: panel.userId })}
-                    onGhost={() => pushPanel({ kind: "me", part: "ghost" })}
-                  />
+                  {!panelFriend && notRead(friendsRead) ? (
+                    <NotRead compact query={friendsRead} namespace="map" />
+                  ) : (
+                    <FriendCard
+                      friend={panelFriend}
+                      location={locations[panel.userId]}
+                      now={now}
+                      onReel={() => pushPanel({ kind: "reel", userId: panel.userId })}
+                      onGhost={() => pushPanel({ kind: "me", part: "ghost" })}
+                    />
+                  )}
                 </>
+              ) : panel.kind === "list" && notRead(friendsRead) ? (
+                <NotRead compact query={friendsRead} namespace="map" />
               ) : panel.kind === "list" ? (
                 <FriendList
                   friends={
@@ -1286,6 +1300,7 @@ export function MapScreen() {
               ) : panel.kind === "gathering" ? (
                 <GatheringPanel
                   gathering={gathering}
+                  read={gatheringsRead}
                   now={now}
                   onFriend={(userId) => openFriend(userId, undefined, pushPanel)}
                 />

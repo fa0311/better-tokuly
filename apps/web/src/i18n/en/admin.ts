@@ -1334,6 +1334,7 @@ export default {
       BIRTHDATE_REQUEST: "Change of a date of birth",
       RECEIVED_QUESTION: "Received question",
       DROP: "Drop",
+      ROOM_INVITE: "Room invite",
     },
     birthdateState: {
       UNSPECIFIED: "Unknown",

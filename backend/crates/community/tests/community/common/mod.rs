@@ -33,7 +33,7 @@ pub use tokuly_proto::{
     },
 };
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "1400", "2000", "2300"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "1400", "2000", "2300", "2900"];
 
 /// A running app with the community domain and what it leans on.
 pub struct Ctx {

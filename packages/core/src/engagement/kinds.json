@@ -125,6 +125,11 @@
     "types": ["SUBJECT_TYPE_GROUP_INVITE"]
   },
   {
+    "key": "roomInvite",
+    "emoji": "💌",
+    "types": ["SUBJECT_TYPE_ROOM_INVITE"]
+  },
+  {
     "key": "other",
     "emoji": "✨",
     "types": []

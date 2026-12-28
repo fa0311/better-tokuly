@@ -17,6 +17,7 @@ import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
@@ -222,6 +223,7 @@ function useResolveSos() {
 export function SosStatus() {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
+  // Unread is quiet: the status line says it (`UnreadStatus`).
   const { data } = useActiveSos();
   const resolve = useResolveSos();
   const flyToUser = useFlyToUser();
@@ -344,9 +346,9 @@ export function SafetyPart() {
           </Button>
         }
       >
-        {alerts.isPending ? (
-          <Skeleton className="h-16" />
-        ) : alerts.data?.mine.length ? (
+        {notRead(alerts) ? (
+          <NotRead compact query={alerts} namespace="map" loading={<Skeleton className="h-16" />} />
+        ) : alerts.data.mine.length > 0 ? (
           <ul className="space-y-2">
             {alerts.data.mine.map((alert) => (
               <AlertRow key={alert.id} alert={alert} mine />

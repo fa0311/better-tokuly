@@ -88,6 +88,7 @@ const SHARE_TABLE: Record<SharedKind, readonly ShareSurface[]> = {
   drop: [],
   watchParty: TO_PEOPLE,
   groupInvite: TO_PEOPLE,
+  roomInvite: TO_PEOPLE,
   other: ["copy", "system"],
 };
 

@@ -31,7 +31,6 @@ pub const MAX_MUTED_WORDS: usize = 200;
 pub const MAX_MUTED_WORD_CHARS: usize = 40;
 pub const MAX_QUERY_CHARS: usize = 64;
 pub const MAX_INVITE_NOTE_CHARS: usize = 100;
-pub const MAX_INVITE_SECONDS: i32 = 30 * 24 * 3600;
 pub const MAX_INVITE_USES: i32 = 10_000;
 pub const MAX_SLOW_MODE_SECONDS: i32 = 6 * 3600;
 pub const MIN_TIMEOUT_SECONDS: i32 = 60;

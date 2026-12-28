@@ -120,6 +120,12 @@
     "atComment": null
   },
   {
+    "template": "/join/room/{id}",
+    "example": "/join/room/aB3-x_9",
+    "webOnly": false,
+    "atComment": null
+  },
+  {
     "template": "/moments/{id}",
     "example": "/moments/aB3-x_9",
     "webOnly": false,

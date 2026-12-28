@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
+import { NotRead, notRead } from "#/components/page";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
@@ -43,7 +44,8 @@ export function ReelPanel({
   const { colors } = useTheme();
   const inFront = useScreenInFront();
   const viewerId = useMe()?.user?.id ?? "";
-  const { data: reel, isPending } = useQuery(reelQuery(mapStoryClient, userId, viewerId));
+  const read = useQuery(reelQuery(mapStoryClient, userId, viewerId));
+  const reel = read.data;
   const [playing, setPlaying] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const seen = useRef(new Set<string>());
@@ -96,7 +98,15 @@ export function ReelPanel({
   }, [running]);
 
   if (over) return null;
-  if (isPending) return <ActivityIndicator className="h-32" color={colors.brand} />;
+  if (notRead(read))
+    return (
+      <NotRead
+        compact
+        query={read}
+        namespace="map"
+        loading={<ActivityIndicator className="h-32" color={colors.brand} />}
+      />
+    );
   if (!activity)
     return <Text className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</Text>;
   const picture = mediaUrl(activity.imageUrl);

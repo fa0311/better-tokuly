@@ -7,6 +7,7 @@ mod discovery;
 mod failing_account;
 mod hangouts;
 mod hidden_listeners;
+mod links;
 mod livekit_webhook;
 mod no_audio;
 mod presence;
