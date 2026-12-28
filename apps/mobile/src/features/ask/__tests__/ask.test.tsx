@@ -211,7 +211,9 @@ describe("reporting", () => {
     const sent = server([]);
     await show(<ReportSheet subject={receivedSubject("q1")} onClose={() => {}} />);
     await fireEvent.press(screen.getByTestId("sheet-report-HARASSMENT"));
-    await waitFor(() => expect(said).toHaveBeenCalledWith("通報したよ。教えてくれてありがとう！"));
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith("通報を受け付けたよ。教えてくれてありがとう！"),
+    );
     expect(sent.createReport).toEqual([
       {
         subject: { type: common.SubjectType.RECEIVED_QUESTION, id: "q1" },

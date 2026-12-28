@@ -74,7 +74,6 @@ export default {
     stamp: "スタンプ",
     remove: "リアクションを取り消す",
     sending: "送信中…",
-    failed: "リアクションできなかったよ。もう一度試してね。",
     needSelfie: "この顔の顔リアクをまだ撮ってないよ。いま撮ろう！",
   },
   camera: {

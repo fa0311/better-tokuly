@@ -63,8 +63,10 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
       onConfirm: () => {
         setBusy(true);
         unblockUser(queryClient, user.id)
-          .then(() =>
-            say(SETTINGS_ANSWERS, "privacy.blocked.unblocked", { name: nameOf({ user }) }),
+          .then(
+            (done) =>
+              done &&
+              say(SETTINGS_ANSWERS, "privacy.blocked.unblocked", { name: nameOf({ user }) }),
           )
           .catch((error) => toast.error(errorMessage(error, { namespace: "settings" })))
           .finally(() => setBusy(false));

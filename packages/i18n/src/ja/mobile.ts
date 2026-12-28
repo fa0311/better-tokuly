@@ -307,7 +307,6 @@ export default {
     keepsAttachment: "つけてある画像・スタンプはそのままだよ",
     report: {
       title: "どうして通報する？",
-      sent: "通報したよ。教えてくれてありがとう！",
       categories: {
         SPAM: "スパム・宣伝",
         HARASSMENT: "いやがらせ・いじめ",

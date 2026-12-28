@@ -149,7 +149,8 @@
  * viewer itself loads when opened. The budget was 219 kB, about 1.5 % above what main had.
  * With what is said after an action in one table per area for both apps (`packages/core/src/<area>/answers.ts`, #3066),
  * the tables of the areas whose background features say something came with them; it is at 219.5 kB, and the budget
- * is 223 kB, about 1.5 % above that.
+ * is 223 kB, about 1.5 % above that. The rest of the areas' tables took the heaviest page (the profile, which holds
+ * nearly every area's cards) from under 1140 to 1140.7 kB; its budget is 1157 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

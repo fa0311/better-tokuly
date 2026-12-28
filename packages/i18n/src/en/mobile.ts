@@ -307,7 +307,6 @@ export default {
     keepsAttachment: "The picture or stamp on it stays as it is",
     report: {
       title: "Why are you reporting this?",
-      sent: "Reported. Thanks for letting us know!",
       categories: {
         SPAM: "Spam or advertising",
         HARASSMENT: "Harassment or bullying",
