@@ -135,6 +135,7 @@ export default {
     listSaved: "保存したよ！",
     listDeleted: "リストを削除したよ",
     added: "{{name}}さんを追加したよ！",
+    addedPeople: "{{count}}人を追加したよ！",
     removed: "リストから外したよ",
     left: "リストから抜けたよ",
     followed: "リストをフォローしたよ！",

@@ -59,7 +59,6 @@ export const listKeys = {
   containingMe: ["notes", "lists", "containing-me"] as const,
   antennas: ["notes", "antennas"] as const,
   antenna: (antennaId: string) => ["notes", "antennas", antennaId] as const,
-  userSearch: (query: string) => ["notes", "lists", "user-search", query] as const,
 };
 
 /** Query keys of clips, under `["notes"]` so live note updates reach a clip's notes. */

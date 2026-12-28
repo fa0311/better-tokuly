@@ -23,10 +23,10 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -288,15 +288,14 @@ export function InvitesSheet({
   });
 
   const picker = (
-    <FriendPicker
+    <PeoplePickerSheet
       visible={moderator ? visible && picking : visible}
       testID="space-invite"
       title={t("invites.pick")}
-      lead={t("invites.pickBody")}
-      initial={[]}
+      description={t("invites.pickBody")}
       taken={invited.flatMap((entry) => (entry.user ? [entry.user.id] : []))}
       confirmLabel={t("invites.send")}
-      busy={invite.isPending}
+      loading={invite.isPending}
       onConfirm={(users) => {
         if (users.length === 0) return moderator ? setPicking(false) : onClose();
         invite.mutate(users.map((user) => user.id));

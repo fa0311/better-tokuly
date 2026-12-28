@@ -722,10 +722,10 @@ test("someone found by search can be muted, stays silent, and can be unmuted", a
   await dialog.getByPlaceholder("なまえ または @ハンドル").fill(haru.handle);
   // The search is fuzzy and the database is shared: pick the row by its handle.
   const found = dialog.getByRole("listitem").filter({ hasText: `@${haru.handle}` });
-  await found.getByRole("button", { name: "haruをミュート" }).click();
-  await expect(page.getByText("haruさんをミュートしたよ")).toBeVisible();
-  await expect(found.getByText("ミュート中", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
+  await found.getByTestId("pick-person").click();
+  await dialog.getByRole("button", { name: /^ミュート/ }).click();
+  await expect(page.getByText("1人をミュートしたよ")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
 
   const muted = row(page, `@${haru.handle}`);
   await expect(muted).toBeVisible();

@@ -17,6 +17,7 @@ import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { PeopleField } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -37,7 +38,6 @@ import {
   placeClient,
   safetyClient,
   useActiveSos,
-  useFriendName,
   useFriendsById,
   useNow,
   usePlaceAlerts,
@@ -60,7 +60,6 @@ export function CreateAlertDialog({
   onOpenChange(open: boolean): void;
   subjectId?: string;
 }) {
-  const friendName = useFriendName();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const friends = useFriendsById();
@@ -91,9 +90,6 @@ export function CreateAlertDialog({
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
 
-  const friendOptions = Object.values(friends)
-    .filter((friend) => friend.user)
-    .map((friend) => ({ value: friend.user?.id ?? "", label: friendName(friend, friend.user) }));
   const spots = alertSpots(around, places.data, Date.now()).map(({ value, key, name }) => ({
     value,
     label: key ? t(key) : (name ?? ""),
@@ -118,11 +114,12 @@ export function CreateAlertDialog({
     >
       <div className="space-y-4">
         {!subjectId && (
-          <SelectField
+          <PeopleField
             label={t("safety.who")}
-            value={chosen}
-            onChange={setChosen}
-            options={[{ value: "", label: t("safety.pickFriend") }, ...friendOptions]}
+            title={t("safety.pickFriend")}
+            single
+            picked={friends[chosen]?.user ? [friends[chosen].user] : []}
+            onChange={([user]) => setChosen(user?.id ?? "")}
           />
         )}
         <SelectField<AlertSpot>

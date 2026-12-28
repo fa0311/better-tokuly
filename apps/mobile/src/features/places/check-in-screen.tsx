@@ -11,20 +11,17 @@ import {
   checkInMessageRule,
 } from "@tokuly/core/places/rules";
 import { router, useNavigation } from "expo-router";
-import { UserPlus } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
-import { UserFace, UserName } from "#/components/identity";
 import { LoadFailed, Page, Spinner } from "#/components/page";
+import { PeopleField } from "#/components/people-picker";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { GazetteerCredit } from "#/features/history/parts";
-import { useTheme } from "#/lib/theme";
 import { asAccount, isRecent, NS, placeClient, useDevicePosition, usePlace } from "./data";
 import { PlaceBubble } from "./parts";
 
@@ -62,7 +59,6 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: ReactN
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const next = useNextStep(AFTER.checkedIn);
-  const [picking, setPicking] = useState(false);
   const navigation = useNavigation();
   const here = useHere(!place);
 
@@ -126,30 +122,14 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: ReactN
           />
         )}
       </form.AppField>
-      <Field label={t("checkIn.with")}>
-        <View className="flex-row flex-wrap items-center gap-2">
-          {tagged.map((user) => (
-            <View
-              key={user.id}
-              className="flex-row items-center gap-1.5 rounded-full bg-brand-soft py-1 pr-3 pl-1"
-            >
-              <UserFace link={false} user={user} size="xs" />
-              <View className="max-w-28">
-                <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
-              </View>
-            </View>
-          ))}
-          <Button
-            testID="check-in-with"
-            size="sm"
-            variant="secondary"
-            onPress={() => setPicking(true)}
-            icon={<TagIcon />}
-          >
-            {t("checkIn.with")}
-          </Button>
-        </View>
-      </Field>
+      <PeopleField
+        testID="check-in-friend"
+        label={t("checkIn.with")}
+        title={t("checkIn.with")}
+        limit={MAX_TAGGED}
+        picked={tagged}
+        onChange={(users) => form.setFieldValue("tagged", users)}
+      />
       <Text className="text-xs text-ink-faint">{t("checkIn.audience")}</Text>
       <form.AppForm>
         <form.SubmitButton
@@ -163,25 +143,8 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: ReactN
           {t("checkIn.submit")}
         </form.SubmitButton>
       </form.AppForm>
-      <FriendPicker
-        testID="check-in-friend"
-        visible={picking}
-        title={t("checkIn.with")}
-        initial={tagged}
-        confirmLabel={t("common:actions.done")}
-        onConfirm={(chosen) => {
-          form.setFieldValue("tagged", chosen.slice(0, MAX_TAGGED));
-          setPicking(false);
-        }}
-        onClose={() => setPicking(false)}
-      />
     </Page>
   );
-}
-
-function TagIcon() {
-  const { colors } = useTheme();
-  return <UserPlus size={16} color={colors.ink} />;
 }
 
 /** Where the phone is, what the spot is called, and the places around it. */

@@ -1,8 +1,8 @@
 import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
+import { peopleAtHand } from "@tokuly/core/friends";
 import type { MapPoint } from "@tokuly/core/map";
 import {
-  inPlace,
   MEET_LEAST,
   MEET_MOST,
   type Middle,
@@ -15,29 +15,27 @@ import {
   stillThere,
 } from "@tokuly/core/meet";
 import { router } from "expo-router";
-import { ChevronRight, X } from "lucide-react-native";
+import { ChevronRight, Plus, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
 import { OfflineLine, useOnline } from "#/components/offline-note";
 import { LoadFailed, Skeleton } from "#/components/page";
+import { PeoplePickerSheet, PersonChip } from "#/components/people-picker";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
-import { placeClient, useFriendName, useFriendsById, useFriendsKnown } from "./data";
-import { PickedMark } from "./friend-pin";
+import { placeClient, useFriendsById, useFriendsKnown } from "./data";
 import { LAYERS } from "./happenings";
 import { WayLine } from "./happenings/way-line";
 import { useLocations } from "./locations-store";
-import { endMeet, pickToMeet, useMeet } from "./meet-store";
+import { endMeet, meetWith, pickToMeet, useMeet } from "./meet-store";
 
 /**
- * Who meets halfway, in the place of the friends' row, as the web's: everybody with a pin, to be
- * picked here or on the map, and what looks for places once two are. It has one size, whoever is
- * picked.
+ * Who meets halfway, in the place of the friends' row, as the web's: picked on the map or from
+ * everybody with a pin, and what looks for places once two are. It has one size, whoever is picked.
  */
 export function MeetBar({
   onHeight,
@@ -48,7 +46,6 @@ export function MeetBar({
 }) {
   const { t } = useTranslation("map");
   const { colors } = useTheme();
-  const friendName = useFriendName();
   const online = useOnline();
   const friends = useFriendsById();
   const friendsKnown = useFriendsKnown();
@@ -57,13 +54,9 @@ export function MeetBar({
   const own = useLocations((state) => state.own);
   const picked = stillThere(useMeet((state) => state.picked) ?? [], pins);
 
-  // Whoever was picked before the bar came is first in it; after that nobody changes places.
-  const [shownBefore, setShown] = useState(picked);
-  const shown = inPlace(shownBefore, pickable(pins, friends, own));
-  if (shown.join() !== shownBefore.join()) setShown(shown);
-
-  const note = meetNote(shown, picked, friendsKnown && pinsKnown);
-  const full = picked.length >= MEET_MOST;
+  const there = pickable(pins, friends, own);
+  const note = meetNote(there, picked, friendsKnown && pinsKnown);
+  const [picking, setPicking] = useState(false);
   const find = () => {
     const middle = middleOf(pins, picked, own);
     if (middle) onFind(middle);
@@ -106,36 +99,29 @@ export function MeetBar({
         horizontal
         testID="meet-faces"
         showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-2 px-4 pt-1.5"
-        style={{ height: 76, flexGrow: 0 }}
+        contentContainerClassName="items-center gap-1.5 px-4"
+        style={{ height: 56, flexGrow: 0 }}
       >
-        {shown.map((id) => {
-          const friend = friends[id];
-          const chosen = picked.includes(id);
-          const name = friendName(friend);
+        <Button
+          testID="meet-pick"
+          size="sm"
+          variant="secondary"
+          icon={<Plus size={16} color={colors.ink} />}
+          onPress={() => setPicking(true)}
+        >
+          {t("meet.pick")}
+        </Button>
+        {picked.map((id) => {
+          const user = friends[id]?.user;
           return (
-            <Pressable
-              key={id}
-              testID={`meet-face-${friend?.user?.handle ?? id}`}
-              accessibilityRole="checkbox"
-              accessibilityLabel={name}
-              accessibilityState={{ checked: chosen, disabled: full && !chosen }}
-              onPress={() => pickToMeet([id])}
-              className="w-14 items-center gap-1 active:opacity-70"
-              style={{ opacity: full && !chosen ? 0.4 : 1 }}
-            >
-              <View>
-                <UserFace link={false} user={friend?.user} size="md" outlined />
-                {chosen && <PickedMark />}
-              </View>
-              <Text
-                numberOfLines={1}
-                maxFontSizeMultiplier={1.2}
-                className="w-full text-center text-[10px] font-black text-ink"
-              >
-                {name}
-              </Text>
-            </Pressable>
+            user && (
+              <PersonChip
+                key={id}
+                testID={`meet-picked-${user.handle}`}
+                user={user}
+                onRemove={() => pickToMeet([id])}
+              />
+            )
           );
         })}
       </ScrollView>
@@ -154,6 +140,25 @@ export function MeetBar({
           <OfflineLine />
         )}
       </View>
+      <PeoplePickerSheet
+        visible={picking}
+        onClose={() => setPicking(false)}
+        testID="meet-friend"
+        title={t("meet.title")}
+        from={peopleAtHand(
+          "meet",
+          there.flatMap((id) => {
+            const { user, nickname, online } = friends[id] ?? {};
+            return user ? [{ user, nickname, online }] : [];
+          }),
+        )}
+        limit={MEET_MOST}
+        initial={picked.flatMap((id) => friends[id]?.user ?? [])}
+        onConfirm={(users) => {
+          meetWith(users.map(({ id }) => id));
+          setPicking(false);
+        }}
+      />
     </View>
   );
 }

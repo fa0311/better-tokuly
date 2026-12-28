@@ -387,7 +387,6 @@ export default {
       copy: "リンクをコピー",
       copyFailed: "コピーできなかったよ。リンクを長押ししてコピーしてね",
       friends: "ともだちを招待する",
-      noFriends: "まだともだちがいないよ。リンクを送って招待しよう！",
       pick: "招待する人をえらんでね",
       send: "{{count}}人に招待を送る",
       sent: "{{count}}人に招待を送ったよ！",

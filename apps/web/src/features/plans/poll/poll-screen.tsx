@@ -41,8 +41,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { FriendPicker } from "#/components/friend-picker";
 import { UserName, useNameOf } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -439,11 +439,11 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
 
       <FinalizeDialog poll={poll} open={finalizing} onOpenChange={setFinalizing} />
       <EditPollDialog poll={poll} open={editing} onOpenChange={setEditing} />
-      <FriendPicker
+      <PeoplePickerDialog
         open={inviting}
         onOpenChange={setInviting}
         title={t("poll.inviteTitle")}
-        exclude={poll.participants.map((participant) => participant.user?.id ?? "")}
+        taken={poll.participants.map((participant) => participant.user?.id ?? "")}
         confirmLabel={t("people.inviteConfirm")}
         loading={invite.isPending}
         onConfirm={(users) =>

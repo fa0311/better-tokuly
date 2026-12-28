@@ -4,13 +4,13 @@ import type { common } from "@tokuly/api";
 import { memberLimitOf, personId } from "@tokuly/core/chat";
 import { groupMembersRule, MEMBERS_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import { toast } from "sonner";
+import { PeoplePicker } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, conversationClient } from "./api";
 import { useConversationContext } from "./conversation-context";
 import { putAnswer } from "./conversations";
-import { FriendPicker } from "./friend-picker";
 import { useMembers } from "./members";
 import { afterMembersChanged } from "./secret/talk";
 
@@ -61,7 +61,7 @@ export function AddMembersDialog({
         onOpenChange={onOpenChange}
         title={t("members.addTitle")}
         description={t("members.addLead")}
-        className="sm:h-[min(40rem,calc(100dvh-4rem))]"
+        className="h-[85dvh] sm:h-[min(40rem,calc(100dvh-4rem))]"
         footer={
           <form.SubmitButton form="chat-add-members-form">
             {t("members.addConfirm", { count })}
@@ -77,11 +77,12 @@ export function AddMembersDialog({
               <>
                 <field.Control>
                   {(users: common.UserSummary[], change) => (
-                    <FriendPicker
-                      selected={users}
+                    <PeoplePicker
+                      picked={users}
                       onChange={change}
-                      excludeIds={memberIds}
+                      taken={memberIds}
                       limit={room}
+                      empty="groupPeople"
                     />
                   )}
                 </field.Control>

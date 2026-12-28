@@ -21,12 +21,6 @@ export function pickable(
     .map(({ id }) => id);
 }
 
-/** `ids` in the order they were shown in: friends who move do not change places under a finger. */
-export function inPlace(shown: readonly string[], ids: readonly string[]): string[] {
-  const now = new Set(ids);
-  return [...shown.filter((id) => now.has(id)), ...ids.filter((id) => !shown.includes(id))];
-}
-
 /** Picks a friend, or everybody of a stack; those who are all picked already are let go again. */
 export function toggled(picked: readonly string[], ids: readonly string[]): readonly string[] {
   if (ids.every((id) => picked.includes(id))) return picked.filter((id) => !ids.includes(id));
