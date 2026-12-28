@@ -180,7 +180,7 @@ function PowerRow({
 
 /** What granted scopes mean, in the catalogue's words: sensitive ones set apart. */
 export function ScopeMeanings({ scopes }: { scopes: dev.ScopeInfo[] }) {
-  const { t } = useTranslation("dev");
+  const { t } = useTranslation("connectedApps");
   return (
     <ul className="flex flex-col gap-2">
       {scopes.map((scope) => (
@@ -194,12 +194,8 @@ export function ScopeMeanings({ scopes }: { scopes: dev.ScopeInfo[] }) {
           <p className="text-[15px] font-bold leading-relaxed">{localized(scope.description)}</p>
           <p className="mt-1 flex flex-wrap items-center gap-1.5">
             <Chip className="bg-surface font-mono">{scope.scope}</Chip>
-            {scope.includes.length > 0 && (
-              <Chip className="bg-surface">{t("scopes.includesRead")}</Chip>
-            )}
-            {scope.sensitive && (
-              <Chip className="bg-sun text-[#17122b]">{t("scopes.sensitive")}</Chip>
-            )}
+            {scope.includes.length > 0 && <Chip className="bg-surface">{t("includesRead")}</Chip>}
+            {scope.sensitive && <Chip className="bg-sun text-[#17122b]">{t("sensitive")}</Chip>}
           </p>
         </li>
       ))}

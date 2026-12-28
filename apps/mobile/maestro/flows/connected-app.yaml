@@ -18,19 +18,18 @@ env:
     timeout: 20000
 - tapOn: { id: "settings-group-connections" }
 - tapOn: { id: "settings-dev-authorized" }
-# The web's page, in the app's language.
 - extendedWaitUntil:
     visible: "hooks.example.com"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 01-connected
-- tapOn: "What is sent.*|送られること.*"
+- tapOn: { id: "connected-app-sent" }
 - extendedWaitUntil:
     visible: ".*You became friends.*|.*ともだちになった.*"
     timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: 02-what-is-sent
-- tapOn: "Disconnect|連携を解除"
+- tapOn: { id: "connected-app-revoke" }
 - extendedWaitUntil:
     visible: ".*its webhooks stop sending.*|.*Webhook.*も止まるよ.*"
     timeout: 5000

@@ -15,11 +15,6 @@ export default [
     onPress: onWeb("/school/settings"),
   },
   {
-    id: "dev-authorized",
-    onWeb: true,
-    onPress: onWeb("/developers/authorized"),
-  },
-  {
     id: "dev",
     onWeb: true,
     onPress: onWeb("/developers"),

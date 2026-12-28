@@ -28,12 +28,12 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-rea
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
 import { IconButton } from "#/components/icon-button";
 import { OfflineLine, useOnline } from "#/components/offline-note";
 import { Slider } from "#/components/slider";
 import { useAccountTimeZone, useRoute } from "#/features/history/data";
 import { useMe } from "#/features/session/store";
+import { useLiveliness } from "#/features/settings/preferences";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { usePlayClock } from "#/lib/play-clock";
@@ -93,7 +93,7 @@ function Played({
   const friends = useFriendsById();
   const standing = useStanding();
   const calm = useHappenings((state) => state.calm);
-  const still = useReducedMotion() || calm;
+  const still = useLiveliness() === 0 || calm;
   const day = useQuery(dayQuery(happeningClient, { date, zone, ...span }));
   const own = useRoute(date);
   const way = ownWay(own);

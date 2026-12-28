@@ -452,7 +452,6 @@ export default {
     consent: {
       title: "「{{name}}」に許可する？",
       lead: "Tokulyの外の人がつくったアプリだよ。許可するのは、このアプリにだけ・ここに書いてあることだけ。",
-      sensitive: "要注意",
       revokeHint: "許可は、ミニアプリの画面のメニューからいつでも取り消せるよ。",
       allow: "許可する",
       deny: "今はしない",

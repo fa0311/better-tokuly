@@ -21,10 +21,6 @@ export default {
     copied: "アドレスをコピーしたよ！",
     share: "アドレスを共有",
   },
-  web: {
-    title: "フォロワーと鍵",
-    hint: "ほかのサーバーのフォロワーと署名の鍵は、ウェブで管理できるよ",
-  },
   off: {
     title: "連合をオフにする？",
     body: "ほかのサーバーに、このアカウントがなくなったと伝えるよ。向こうのフォロワーは外れて、届いたノートも消えるよ。",
@@ -47,6 +43,7 @@ export default {
   followers: {
     title: "ほかのサーバーのフォロワー",
     empty: "まだいないよ",
+    actions: "{{address}} の操作",
     remove: "外す",
     block: "ブロック",
     more: "もっと見る",

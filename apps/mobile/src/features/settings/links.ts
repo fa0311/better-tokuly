@@ -14,6 +14,11 @@ export default [
   { path: /^\/settings\/security\/log$/, screen: () => "/settings/security-log" },
   // `/device` is what a device without a browser shows, with its code.
   { path: /^\/(?:settings\/security\/)?device$/, screen: () => "/settings/device-login" },
+  {
+    path: /^\/developers\/authorized$/,
+    unclaimed: true,
+    screen: () => "/settings/connected-apps",
+  },
   { path: /^\/settings\/connections$/, screen: () => "/settings/connections" },
   {
     path: /^\/settings\/connections\/callback\/([^/]+)$/,

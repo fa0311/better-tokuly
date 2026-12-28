@@ -1,9 +1,16 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type identity, toMillis } from "@tokuly/api";
-import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { STATUS_TEXT_MAX, statusTextRule } from "@tokuly/core/profile/rules";
+import {
+  currentStatus,
+  lastTwoEmoji,
+  STATUS_DURATIONS,
+  STATUS_PRESETS,
+  type StatusDuration,
+  statusSeconds,
+} from "@tokuly/core/profile/status";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -17,54 +24,6 @@ import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe } from "../data";
 import { Group } from "../shell/settings-page";
-
-/** One-tap statuses; the text is `profile.status.presets.<key>`. */
-const PRESETS = [
-  { key: "free", emoji: "🙌" },
-  { key: "eating", emoji: "🍚" },
-  { key: "studying", emoji: "📚" },
-  { key: "working", emoji: "💼" },
-  { key: "gaming", emoji: "🎮" },
-  { key: "moving", emoji: "🚃" },
-  { key: "home", emoji: "🏠" },
-  { key: "music", emoji: "🎧" },
-  { key: "sleepy", emoji: "😴" },
-] as const;
-
-type DurationId = "30m" | "1h" | "4h" | "today" | "week" | "forever";
-
-const DURATIONS: DurationId[] = ["30m", "1h", "4h", "today", "week", "forever"];
-
-/** Seconds a status lasts; 0 keeps it until it is cleared. */
-function durationSeconds(id: DurationId, now = new Date()): number {
-  switch (id) {
-    case "30m":
-      return 30 * 60;
-    case "1h":
-      return 3600;
-    case "4h":
-      return 4 * 3600;
-    case "today": {
-      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      return Math.max(60, Math.round((midnight.getTime() - now.getTime()) / 1000));
-    }
-    case "week":
-      return 7 * 24 * 3600;
-    case "forever":
-      return 0;
-  }
-}
-
-/** The API takes one or two emoji: keep what was typed last. */
-const lastTwoEmoji = (value: string) => graphemes(value.trim()).slice(-2).join("");
-
-/** The status that is showing right now (the cached account may hold one that ran out). */
-function currentStatus(me: identity.Me): identity.Status | undefined {
-  const status = me.status;
-  if (!status || (!status.emoji && !status.text)) return undefined;
-  if (status.expiresAt && toMillis(status.expiresAt) <= Date.now()) return undefined;
-  return status;
-}
 
 /** The mood shown on the profile and next to the map pin, with its editor. */
 export function StatusCard({ me }: { me: identity.Me }) {
@@ -137,11 +96,11 @@ function StatusDialog({
     defaultValues: {
       emoji: status?.emoji ?? "",
       text: status?.text ?? "",
-      duration: "4h" as DurationId,
+      duration: "4h" as StatusDuration,
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await send(lastTwoEmoji(value.emoji), value.text.trim(), durationSeconds(value.duration));
+        await send(lastTwoEmoji(value.emoji), value.text.trim(), statusSeconds(value.duration));
       } catch (error) {
         showRefusal(formApi, error, { STATUS_INVALID: "text" }, "settings");
       }
@@ -207,7 +166,7 @@ function StatusDialog({
               {t("settings:profile.status.quick")}
             </p>
             <div className="flex flex-wrap gap-2">
-              {PRESETS.map((preset) => {
+              {STATUS_PRESETS.map((preset) => {
                 const label = t(`settings:profile.status.presets.${preset.key}`);
                 const active = emoji === preset.emoji && text === label;
                 return (
@@ -239,7 +198,7 @@ function StatusDialog({
               {t("settings:profile.status.duration")}
             </legend>
             <div className="flex flex-wrap gap-2">
-              {DURATIONS.map((id) => (
+              {STATUS_DURATIONS.map((id) => (
                 <label
                   key={id}
                   className={cn(

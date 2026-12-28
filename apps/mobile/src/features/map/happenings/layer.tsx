@@ -36,13 +36,13 @@ import Animated, {
   Easing,
   type SharedValue,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
 import { create } from "zustand";
 import { useMe } from "#/features/session/store";
+import { useLiveliness } from "#/features/settings/preferences";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
@@ -276,7 +276,7 @@ export function HappeningsLayer({
     [],
   );
   const calm = useHappenings((state) => state.calm);
-  const still = useReducedMotion();
+  const still = useLiveliness() === 0;
   const lively = useStirred(useWatched() && !calm && !still);
   const swing = useBeat(SWING_MS, lively && things.length > 0, true);
   const beat = useBeat(SWING_MS * 2, lively && things.some(({ entry }) => entry.ring === "live"));
@@ -570,7 +570,7 @@ function Voices({ line: { id, spots }, running }: { line: Line; running: boolean
 function usePops(): void {
   const calm = useHappenings((state) => state.calm);
   const watched = useWatched();
-  const still = useReducedMotion();
+  const still = useLiveliness() === 0;
   const quiet = calm || still || !watched;
   useEffect(() => {
     if (quiet) return;

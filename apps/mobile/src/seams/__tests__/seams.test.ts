@@ -80,7 +80,6 @@ describe("the features on the seams", () => {
     // What still opens the web's page.
     expect(SETTINGS_ROWS.filter((row) => row.onWeb).map((row) => row.id)).toEqual([
       "school",
-      "dev-authorized",
       "dev",
     ]);
     // Every group has a row, natively or on the web.
@@ -253,6 +252,7 @@ describe("the features on the seams", () => {
       "settings/chat-ai",
       "settings/chat-ai-memory",
       "settings/comments",
+      "settings/connected-apps",
       "settings/connection-callback",
       "settings/connections",
       "settings/data",

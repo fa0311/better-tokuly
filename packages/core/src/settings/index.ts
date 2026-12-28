@@ -3,6 +3,9 @@ import type { identity, MessageInitShape } from "@tokuly/api";
 export {
   autoplays,
   distanceUnitOf,
+  LIVELINESS_MOST,
+  livelinessFactor,
+  livelinessOf,
   MAP_STYLES,
   mapStyleOf,
   vibrates,

@@ -23,7 +23,6 @@ export default {
   scopes: {
     level: { none: "None", read: "Read", write: "Read + write" },
     sensitive: "Sensitive",
-    includesRead: "includes reading",
     locationTitle: "Location",
     locationWarning:
       "Shows where you and your friends are and have been. Only turn this on when you really need it.",
@@ -200,24 +199,6 @@ export default {
       "It can no longer be opened inside Tokuly, and every permission people gave it is gone. The app itself stays.",
     deleted: "Mini app removed",
   },
-  authorized: {
-    title: "Connected apps",
-    lead: "Apps that can access your account. Disconnect the ones you no longer use!",
-    empty: "No connected apps",
-    emptyBody: "Apps you connect with Tokuly show up here.",
-    since: "Connected",
-    lastUsed: "Last access",
-    what: "What this app can do ({{count}})",
-    revoke: "Disconnect",
-    revokeTitle: "Disconnect “{{name}}”?",
-    revokeBody: "The app loses access to your account at once, and its webhooks stop sending.",
-    revoked: "Disconnected",
-  },
-  held: {
-    title: "Sent on to another server (webhooks)",
-    what: "What is sent ({{count}})",
-    nothing: "Nothing is sent right now",
-  },
   bots: {
     title: "Bots",
     lead: "A bot is an account of its own that you own. It acts through the API with its tokens.",
@@ -300,7 +281,6 @@ export default {
     description: "Note",
     events: "Events to receive",
     eventCount: "{{count}} event types",
-    status: { 1: "Active", 2: "Paused", 3: "Disabled" },
     failures: "{{count}} failures in a row",
     secret: "Signing secret",
     previousSecretUntil: "Also signed with the previous secret until",
