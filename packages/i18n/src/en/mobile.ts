@@ -159,6 +159,10 @@ export default {
       withoutCamera: "You can call with voice only.",
       noMicrophone: "Couldn't use the microphone. Allow it for Tokuly in the Settings app",
       noCamera: "Couldn't use the camera. Allow it for Tokuly in the Settings app",
+      sharing: "You're sharing your screen",
+      sharingBody: "Everyone in the call sees what is on it",
+      sharingChannel: "Screen sharing",
+      noScreen: "Couldn't share the screen. Try again",
     },
   },
   push: {
