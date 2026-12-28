@@ -114,7 +114,6 @@ export default {
   },
   delete: {
     action: "Delete history…",
-    dayAction: "Delete this day's history",
     title: "Delete history?",
     dayTitle: "Delete this day's history?",
     body: "The routes and visits of the chosen days are removed, and where you were from what you posted and from trip recaps",

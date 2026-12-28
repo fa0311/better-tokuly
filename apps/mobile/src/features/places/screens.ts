@@ -12,12 +12,4 @@ export default [
     name: "places/[id]/edit",
     options: () => ({ title: i18n.t("places:editor.editTitle"), presentation: "modal" }),
   },
-  {
-    name: "places/check-in",
-    options: () => ({ title: i18n.t("places:checkIn.title"), presentation: "modal" }),
-  },
-  {
-    name: "places/[id]/check-in",
-    options: () => ({ title: i18n.t("places:checkIn.title"), presentation: "modal" }),
-  },
 ] satisfies ScreenEntry[];

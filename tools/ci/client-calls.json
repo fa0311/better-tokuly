@@ -97,25 +97,7 @@
         "emoji.EmojiService.listPopularEmoji",
         "emoji.EmojiService.resetDeck",
         "emoji.EmojiService.searchEmoji",
-        "identity.ProfileService.recordProfileView",
-        "notes.NoteChannelService.addChannelModerator",
-        "notes.NoteChannelService.archiveChannel",
-        "notes.NoteChannelService.pinChannelNote",
-        "notes.NoteChannelService.removeChannelModerator",
-        "notes.NoteChannelService.removeChannelNote",
-        "notes.NoteChannelService.unpinChannelNote",
-        "notes.NoteChannelService.updateChannel",
-        "notes.NoteService.listNoteQuotes",
-        "notify.InboxService.clearNotifications",
-        "notify.PushService.listDevices",
-        "notify.PushService.sendTestPush",
-        "quest.StreakService.getStreak",
-        "shorts.ShortFeedService.markNotInterested",
-        "shorts.ShortFeedService.undoNotInterested",
-        "social.FollowService.updateFollowPrefs",
-        "social.FriendService.discoverNearby",
-        "spaces.SpaceService.deleteSpace",
-        "spaces.SpaceService.unbanUser"
+        "quest.StreakService.getStreak"
       ]
     }
   ],

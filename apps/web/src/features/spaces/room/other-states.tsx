@@ -8,6 +8,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { MoreAction, ReportButton } from "#/features/engagement";
@@ -176,6 +177,11 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
         )}
       </Card>
 
+      {past.paging.isLoadingError && (
+        <div className="mt-6">
+          <NotRead compact query={past.paging} namespace="spaces" />
+        </div>
+      )}
       {past.data && past.data.length > 0 && (
         <section className="mt-6">
           <h2 className="text-lg font-black">{t("ended.people")}</h2>

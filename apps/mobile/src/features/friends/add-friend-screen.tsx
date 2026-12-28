@@ -18,6 +18,7 @@ import { ContactsCard } from "./contacts-card";
 import { friendClient } from "./data";
 import { FollowSuggestions } from "./follow-suggestions";
 import { InviteCard } from "./invite-card";
+import { NearbyCard } from "./nearby-card";
 import { FriendButton } from "./relation";
 
 /** The invite code inside a link (`https://…/invite/<code>`, `tokuly://invite/<code>`) or the code itself. */
@@ -144,6 +145,10 @@ function OtherWays() {
 
       <Section title={t("friends.contacts.title")}>
         <ContactsCard />
+      </Section>
+
+      <Section>
+        <NearbyCard />
       </Section>
 
       <Section title={t("friends.myInvite")}>

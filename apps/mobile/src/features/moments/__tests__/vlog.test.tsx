@@ -45,11 +45,14 @@ const mockPlayer = {
   replaceAsync: jest.fn(async (_source: { uri: string }) => {}),
   generateThumbnailsAsync: jest.fn(async () => [{}]),
 };
+/** What a player was made with: a player made with nothing says at once that it has ended. */
+const mockMadeWith = jest.fn();
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
   return {
     VideoView: () => require("react").createElement(View, { testID: "vlog-video" }),
-    useVideoPlayer: (_source: unknown, setup?: (player: typeof mockPlayer) => void) => {
+    useVideoPlayer: (source: unknown, setup?: (player: typeof mockPlayer) => void) => {
+      mockMadeWith(source);
       setup?.(mockPlayer);
       return mockPlayer;
     },
@@ -218,7 +221,7 @@ describe("the 2-second vlog", () => {
     await fireEvent.press(await screen.findByTestId("vlog-tab-mine"));
     expect(await screen.findByText("8時")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("vlog-play-day"));
-    await waitFor(() => expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(1));
+    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
 
     day = [vlog("m0", { mine: true, hour: 6 }), ...day];
     await act(() => queryClient.invalidateQueries());
@@ -228,10 +231,8 @@ describe("the 2-second vlog", () => {
     expect(await screen.findByText("この日はまだ撮ってないよ")).toBeOnTheScreen();
 
     expect(screen.getByTestId("vlog-day-player")).toBeOnTheScreen();
-    expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(1);
-    expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
-      uri: expect.stringContaining("/media/m1.mp4"),
-    });
+    expect(mockPlayer.replaceAsync).not.toHaveBeenCalled();
+    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
   });
 
   it("shows the caller's day, steps to another one and plays a day through", async () => {
@@ -256,11 +257,7 @@ describe("the 2-second vlog", () => {
     expect(screen.getByTestId("vlog-day-next")).toBeDisabled();
 
     await fireEvent.press(screen.getByTestId("vlog-play-day"));
-    await waitFor(() =>
-      expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
-        uri: expect.stringContaining("/media/m1.mp4"),
-      }),
-    );
+    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
     await emit("playToEnd");
     await waitFor(() =>
       expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
@@ -419,11 +416,7 @@ describe("the 2-second vlog", () => {
 
     // The first one filmed plays first, with who filmed it.
     await fireEvent.press(screen.getByTestId("vlog-play-group"));
-    await waitFor(() =>
-      expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
-        uri: expect.stringContaining("/media/a.mp4"),
-      }),
-    );
+    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/a.mp4"));
     await fireEvent.press(screen.getByTestId("vlog-day-player-close"));
 
     await fireEvent.press(screen.getByTestId("vlog-group-choose"));

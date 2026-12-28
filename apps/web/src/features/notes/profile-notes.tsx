@@ -5,7 +5,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
-import { ActivityRow } from "./feed/activity-card";
+import { ActivityRow } from "./feed/activity-row";
 import { useUserActivity } from "./feed/api";
 import { dayLabel } from "./feed/days";
 import { useNotesFrom } from "./shell";

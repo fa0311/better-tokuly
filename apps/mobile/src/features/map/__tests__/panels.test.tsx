@@ -203,6 +203,8 @@ describe("arrival alerts", () => {
       }),
     );
     await press("alert-new");
+    expect(screen.getByTestId("alert-create").props.accessibilityState.disabled).toBe(true);
+    await press("alert-friend-open");
     await press("alert-friend-ren");
     await press("alert-create");
     await waitFor(() =>

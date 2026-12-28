@@ -400,7 +400,7 @@ test("checking in here uses the current position and shows on the map and in tod
 
   // And it is in the history of the day.
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
-  await page.goto(`/history/${today}`);
+  await page.goto(`/lookback/${today}`);
   await expect(page.getByTestId("day-timeline").getByRole("listitem")).toHaveCount(1);
 });
 

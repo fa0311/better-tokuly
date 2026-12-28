@@ -4,18 +4,21 @@ import { common, geo, toDate, toMillis } from "@tokuly/api";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
+import { lookbackDay } from "@tokuly/core/lookback";
 import { wherePath } from "@tokuly/core/map";
 import { friendsAt, type LatLng, labelMeta, placeKeys, toLatLng } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { type Href, router, Stack, useNavigation } from "expo-router";
-import { MapPinned, Pencil, Trash2 } from "lucide-react-native";
-import { useRef } from "react";
+import { MapPinned, MoreHorizontal, Pencil, Trash2 } from "lucide-react-native";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ActionSheet } from "#/components/action-sheet";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { IconButton } from "#/components/icon-button";
 import { UserName } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -56,7 +59,9 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const mine = Boolean(place && place.ownerId === me?.user?.id);
   const visits = usePlaceVisits(placeId, Boolean(place));
 
-  // A deletion is sent once: the row and its question can be tapped again while it is on its way.
+  const [menu, setMenu] = useState(false);
+
+  // A deletion is sent once: the choice and its question can be tapped again while it is on its way.
   const deleting = useRef(false);
   const remove = useMutation({
     mutationFn: () => asAccount(() => placeClient().deletePlace({ placeId })),
@@ -125,7 +130,42 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
 
   return (
     <Page testID="place">
-      <Stack.Screen options={{ title: place.name }} />
+      <Stack.Screen
+        options={{
+          title: place.name,
+          headerRight: mine
+            ? () => (
+                <IconButton
+                  testID="place-menu"
+                  look="bar"
+                  label={t("place.more")}
+                  icon={<MoreHorizontal size={22} color={colors.ink} />}
+                  onPress={() => setMenu(true)}
+                />
+              )
+            : undefined,
+        }}
+      />
+      <ActionSheet
+        visible={menu}
+        title={place.name}
+        onClose={() => setMenu(false)}
+        actions={[
+          {
+            key: "place-edit",
+            label: t("place.edit"),
+            icon: <Pencil size={18} color={colors.ink} />,
+            onPress: () => router.push(`/places/${placeId}/edit`),
+          },
+          {
+            key: "place-delete",
+            label: t("place.delete"),
+            icon: <Trash2 size={18} color={colors.danger} />,
+            destructive: true,
+            onPress: confirmDelete,
+          },
+        ]}
+      />
       <PlaceMap place={place} center={center} />
       <Card className="gap-4 p-5">
         <View className="flex-row items-start gap-4">
@@ -188,7 +228,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 <Pressable
                   key={visit.id}
                   accessibilityRole="button"
-                  onPress={() => router.push(`/history/${zonedDate(arrived.getTime(), zone)}`)}
+                  onPress={() => router.push(lookbackDay(zonedDate(arrived.getTime(), zone)))}
                   className="flex-row items-center gap-3 rounded-2xl px-2 py-2 active:bg-surface-2"
                 >
                   <Text>{visit.checkIn ? "✅" : "👣"}</Text>
@@ -247,25 +287,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
         </Card>
       )}
 
-      <Section>
-        {mine && (
-          <Row
-            testID="place-edit"
-            icon={<Pencil size={18} color={colors.ink} />}
-            label={t("place.edit")}
-            onPress={() => router.push(`/places/${placeId}/edit`)}
-          />
-        )}
-        {mine && (
-          <Row
-            testID="place-delete"
-            icon={<Trash2 size={18} color={colors.danger} />}
-            label={t("place.delete")}
-            danger
-            onPress={confirmDelete}
-          />
-        )}
-      </Section>
       {shared && <PlaceEngagement placeId={placeId} name={place.name} mine={mine} />}
     </Page>
   );

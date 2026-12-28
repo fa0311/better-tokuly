@@ -331,7 +331,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                 <ShortTile
                   key={short.id}
                   short={short}
-                  onPress={() => watch(shortContext, short)}
+                  onPress={() => watch(shortContext, short, shortSort)}
                 />
               ))}
             </View>

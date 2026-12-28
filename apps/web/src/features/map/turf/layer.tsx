@@ -9,16 +9,14 @@ import {
   turfNote,
   turfShapes,
 } from "@tokuly/core/footprints/turf";
-import { X } from "lucide-react";
 import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "#/lib/api";
-import { cn } from "#/lib/cn";
 import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
 import { GeoLayer, type GeoLayerStyle } from "../kit";
 import { useIsDark, useMap } from "../map-view";
-import { useIsWide } from "../sheet";
+import { MapStateBar } from "../state-bar";
 import { setTurf } from "../turf-store";
 import { useMapUi } from "../ui-store";
 
@@ -77,7 +75,7 @@ function useTurfHere() {
 
 /**
  * The ground the viewer and their friends uncovered, in the colour of who knows it best; a tap on
- * it says who. One line names it, says when there is nothing here or nothing came, and ends it.
+ * it says who. The bar says when there is nothing here or nothing came.
  */
 export function TurfLayer() {
   const { t } = useTranslation(["map", "common"]);
@@ -89,9 +87,6 @@ export function TurfLayer() {
   const theme = dark ? "dark" : "light";
   const resolution = turf?.resolution ?? 9;
   const layers = turfLayers("tokuly-turf", resolution, INK[theme], HALO[theme]);
-  const wide = useIsWide();
-  // A sheet on a phone lies where the line is.
-  const covered = useMapUi((state) => state.stack.length > 0) && !wide;
   const note = turfNote(turf, { online, failed });
 
   const latest = useRef(turf);
@@ -121,41 +116,27 @@ export function TurfLayer() {
         data={shapes.counts}
         layers={layers.counts as GeoLayerStyle[]}
       />
-      <section
-        aria-label={t("turf.title")}
-        data-testid="turf-line"
+      <MapStateBar
+        state="turf"
+        // Without a connection the bar says so in the place of its note.
+        note={note === "offline" ? undefined : t(`turf.note.${note}`)}
+        failed={note === "failed"}
+        action={
+          note === "failed" && (
+            <button
+              type="button"
+              data-testid="turf-retry"
+              onClick={retry}
+              className="h-11 shrink-0 rounded-full px-3 text-xs font-black text-brand hover:bg-surface-2"
+            >
+              {t("common:actions.retry")}
+            </button>
+          )
+        }
         data-state={note}
         data-cells={shapes.cells.features.length}
-        inert={covered}
-        className={cn(
-          "glass sticker-sm absolute bottom-[12.5rem] left-4 z-20 flex h-12 w-[19rem] max-w-[calc(100%-6rem)] items-center rounded-full pl-4 md:bottom-12 md:left-[26.5rem]",
-          covered && "invisible",
-        )}
-      >
-        <p role="status" className="min-w-0 flex-1 truncate text-xs font-black">
-          {note === "offline" ? t("common:state.offline") : t(`turf.note.${note}`)}
-        </p>
-        {note === "failed" && (
-          <button
-            type="button"
-            data-testid="turf-retry"
-            onClick={retry}
-            className="h-11 shrink-0 rounded-full px-3 text-xs font-black text-brand hover:bg-surface-2"
-          >
-            {t("common:actions.retry")}
-          </button>
-        )}
-        <button
-          type="button"
-          aria-label={t("turf.hide")}
-          title={t("turf.hide")}
-          data-testid="turf-close"
-          onClick={() => setTurf(false)}
-          className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-        >
-          <X className="size-4" />
-        </button>
-      </section>
+        onLeave={() => setTurf(false)}
+      />
     </>
   );
 }

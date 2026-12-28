@@ -15,24 +15,25 @@ import {
   replaySpan,
 } from "@tokuly/core/happenings";
 import { shiftDay, toTrack } from "@tokuly/core/history";
+import { lookbackDay } from "@tokuly/core/lookback";
 import { serverNow } from "@tokuly/core/server/clock";
-import { BookOpen, ChevronLeft, ChevronRight, X } from "lucide-react-native";
+import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
-import { OfflineLine, useOnline } from "#/components/offline-note";
 import { useAccountTimeZone, useRoute } from "#/features/history/data";
 import { openHref } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { useLiveliness } from "#/features/settings/preferences";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { useFriendsById } from "../data";
 import { clockAt, DayPlayer } from "../day-player";
 import { TravellerPin } from "../friend-pin";
 import { replayDay, useReplay } from "../replay-store";
+import { MapStateBar } from "../state-bar";
 import { LAYERS } from "./geometry";
 import { useStanding } from "./standing";
 import { useHappenings } from "./store";
@@ -155,8 +156,8 @@ export function Travellers() {
 }
 
 /**
- * The day's player in the place of the friends' row: it is there whole from the start, leads to
- * the day's page, and says in one line what is to be said of the day.
+ * The day's player in the bar of the map's state: it leads to the day's page, and says in one line
+ * what is to be said of the day.
  */
 function ReplayBar({
   date,
@@ -183,7 +184,6 @@ function ReplayBar({
 }) {
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
-  const online = useOnline();
   // By the clock the day is cut with (`openedAt`): one that has not begun there cannot be played.
   const today = zonedDate(serverNow(useNow(MINUTE)), zone);
   const state = useReplay();
@@ -195,15 +195,18 @@ function ReplayBar({
     weekday: "short",
   });
   return (
-    <View
-      testID="replay-bar"
-      accessibilityLabel={t("replay.title")}
-      onLayout={({ nativeEvent: { layout } }) => onHeight(layout.height)}
-      className="rounded-3xl bg-surface/95 px-2 pt-1.5 pb-2"
-      style={sticker(colors)}
+    <MapStateBar
+      state="replay"
+      phase={note ?? "ready"}
+      note={
+        note &&
+        t(`replay.note.${note}`, { time: clockAt(listed?.since ?? span.from, zone, i18n.language) })
+      }
+      failed={failed}
+      onHeight={onHeight}
+      onLeave={onClose}
     >
-      {/* The state by itself, for a test and the gallery to wait for. */}
-      <View testID={`replay-${note ?? "ready"}`}>
+      <View className="px-2 pb-1">
         <DayPlayer
           state={state}
           onState={(next) => useReplay.setState(next)}
@@ -223,7 +226,7 @@ function ReplayBar({
                 testID="replay-date"
                 accessibilityRole="link"
                 accessibilityLabel={t("replay.page", { day })}
-                onPress={() => openHref(`/history/${date}`)}
+                onPress={() => openHref(lookbackDay(date))}
                 className="h-11 w-36 shrink flex-row items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 active:opacity-70"
               >
                 <BookOpen size={16} color={colors.ink} />
@@ -244,34 +247,8 @@ function ReplayBar({
               />
             </>
           }
-          end={
-            <IconButton
-              testID="replay-close"
-              label={t("replay.close")}
-              icon={<X size={20} color={colors.ink} />}
-              onPress={onClose}
-            />
-          }
         />
       </View>
-      <View className="h-5 justify-center px-3">
-        {online ? (
-          <Text
-            testID="replay-note"
-            accessibilityLiveRegion="polite"
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.2}
-            className={`text-xs font-bold ${failed ? "text-danger" : "text-ink-soft"}`}
-          >
-            {note &&
-              t(`replay.note.${note}`, {
-                time: clockAt(listed?.since ?? span.from, zone, i18n.language),
-              })}
-          </Text>
-        ) : (
-          <OfflineLine />
-        )}
-      </View>
-    </View>
+    </MapStateBar>
   );
 }

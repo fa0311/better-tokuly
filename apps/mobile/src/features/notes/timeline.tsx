@@ -8,7 +8,14 @@ import {
   ownNoteOnTop,
   type TimelineSource,
 } from "@tokuly/core/notes";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -84,6 +91,13 @@ export interface TimelineProps {
   /** Read again with a pull, beside the timeline: what `header` and `leading` come from. */
   alsoRefresh?(): Promise<unknown>;
   testID?: string;
+  ref?: Ref<TimelineHandle>;
+}
+
+/** What a control outside the timeline does with it. */
+export interface TimelineHandle {
+  /** What a pull does: what is new goes on top. */
+  refresh(): Promise<void>;
 }
 
 /**
@@ -99,6 +113,7 @@ export function Timeline({
   leading = NONE,
   alsoRefresh,
   testID,
+  ref,
 }: TimelineProps) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
@@ -222,6 +237,8 @@ export function Timeline({
       setRefreshing(false);
     }
   };
+
+  useImperativeHandle(ref, () => ({ refresh }));
 
   const pages = timeline.data?.pages ?? [];
   const above = leading.filter((note) => !deleted.has(note.id));

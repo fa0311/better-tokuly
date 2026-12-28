@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type geo, toMillis } from "@tokuly/api";
+import { type common, type geo, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import {
   type AlertSpot,
@@ -22,22 +22,22 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
-import { PeoplePicker } from "#/components/people-picker";
+import { PeopleField } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { PlaceFinder } from "#/features/places/place-finder";
+import { PickPlaceSheet } from "#/features/places/place-finder";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import { safetyClient, useFriendsById, usePlaceAlerts, words } from "./data";
+import { safetyClient, usePlaceAlerts, words } from "./data";
 import { useLocations } from "./locations-store";
 import { PanelEmpty, PanelLoading, PanelSection } from "./panel-parts";
 import { SosPanel } from "./sos";
 
 /**
  * "Tell me when A arrives at / leaves B", as the web's `CreateAlertDialog`. With `subject` the
- * friend is fixed (opened from their card); otherwise one is picked first.
+ * friend is fixed (opened from their card); otherwise the form has a field for one.
  */
 export function AlertSheet({
   visible,
@@ -56,59 +56,13 @@ export function AlertSheet({
 }
 
 function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; onDone(): void }) {
-  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
-  const subject = fixed ?? picked;
-  return subject ? (
-    <NewAlert
-      subject={subject}
-      onChange={fixed ? undefined : () => setPicked(null)}
-      onDone={onDone}
-    />
-  ) : (
-    <WhoseAlert onPick={setPicked} />
-  );
-}
-
-function WhoseAlert({ onPick }: { onPick(friend: { id: string; name: string }): void }) {
-  const nameOf = useNameOf();
-  const friends = useFriendsById();
-  const { t } = useTranslation("map");
-  return (
-    <View className="flex-shrink gap-3 px-3 pt-1 pb-2">
-      <View className="gap-1">
-        <Text accessibilityRole="header" className="text-xl font-black text-ink">
-          {t("safety.createTitle")}
-        </Text>
-        <Text className="text-sm text-ink-soft">{t("safety.createLead")}</Text>
-      </View>
-      <PeoplePicker
-        testID="alert-friend"
-        single
-        className="h-64"
-        picked={[]}
-        onChange={([user]) =>
-          user && onPick({ id: user.id, name: friends[user.id]?.nickname || nameOf({ user }) })
-        }
-      />
-    </View>
-  );
-}
-
-function NewAlert({
-  subject,
-  onChange,
-  onDone,
-}: {
-  subject: { id: string; name: string };
-  /** Back to whom it is about. */
-  onChange?(): void;
-  onDone(): void;
-}) {
   const { t, i18n } = useTranslation(["map", "places"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const own = useLocations((state) => state.own);
-  const theirs = useLocations((state) => state.friends[subject.id]);
+  const [picked, setPicked] = useState<common.UserSummary[]>([]);
+  const subjectId = fixed?.id ?? picked[0]?.id ?? "";
+  const theirs = useLocations((state) => state.friends[subjectId]);
   const [spot, setSpot] = useState<AlertSpot>("home");
   const [trigger, setTrigger] = useState<"arrive" | "leave">("arrive");
   const [recurring, setRecurring] = useState(false);
@@ -119,7 +73,7 @@ function NewAlert({
       createAlert(queryClient, safetyClient, {
         theirs,
         own,
-        subjectId: subject.id,
+        subjectId,
         spot,
         found,
         trigger,
@@ -133,34 +87,25 @@ function NewAlert({
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
-  if (finding)
-    return (
-      <View className="gap-3 px-3 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-xl font-black text-ink">
-          {t("places:pick.title")}
-        </Text>
-        <PlaceFinder
-          forOthers
-          onPick={(place) => {
-            setFound(place);
-            setSpot("found");
-            setFinding(false);
-          }}
-        />
-        <Button testID="alert-find-back" variant="ghost" block onPress={() => setFinding(false)}>
-          {t("common:actions.back")}
-        </Button>
-      </View>
-    );
   return (
     <ScrollView className="shrink" contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       <View className="gap-1">
         <Text accessibilityRole="header" className="text-xl font-black text-ink">
           {t("safety.createTitle")}
         </Text>
-        <Text className="text-sm font-bold text-ink">{subject.name}</Text>
+        {fixed && <Text className="text-sm font-bold text-ink">{fixed.name}</Text>}
         <Text className="text-sm text-ink-soft">{t("safety.createLead")}</Text>
       </View>
+      {!fixed && (
+        <PeopleField
+          testID="alert-friend"
+          label={t("safety.who")}
+          title={t("safety.pickFriend")}
+          single
+          picked={picked}
+          onChange={setPicked}
+        />
+      )}
       {/* The hint keeps its line: the choice of another place moves nothing below. */}
       <Field label={t("safety.whereLabel")} hint={isLabelled(spot) ? t("safety.labelHint") : " "}>
         <ChoiceChips<AlertSpot>
@@ -184,6 +129,15 @@ function NewAlert({
             {t("places:pick.other")}
           </Button>
         </View>
+        <PickPlaceSheet
+          visible={finding}
+          forOthers
+          onClose={() => setFinding(false)}
+          onPick={(place) => {
+            setFound(place);
+            setSpot("found");
+          }}
+        />
       </Field>
       <Field label={t("safety.when")}>
         <ChoiceChips<"arrive" | "leave">
@@ -209,15 +163,11 @@ function NewAlert({
         size="lg"
         block
         loading={create.isPending}
+        disabled={!subjectId}
         onPress={() => create.mutate()}
       >
         {t("safety.create")}
       </Button>
-      {onChange && (
-        <Button testID="alert-change" variant="ghost" block onPress={onChange}>
-          {t("safety.pickFriend")}
-        </Button>
-      )}
     </ScrollView>
   );
 }

@@ -59,6 +59,7 @@ env:
     direction: UP
     centerElement: true
 - tapOn: { id: "alert-new" }
+- tapOn: { id: "alert-friend-open" }
 - tapOn: { id: "${'alert-friend-' + output.friend}" }
 - waitForAnimationToEnd
 - takeScreenshot: map-panels-05-new-alert
@@ -97,3 +98,25 @@ env:
 - extendedWaitUntil:
     visible: { id: "ghost-status" }
     timeout: 10000
+
+# A state of the map is named by its bar, over the friends' row, and left there.
+- tapOn: { id: "map-more" }
+- tapOn: { id: "map-calm" }
+- extendedWaitUntil:
+    visible: { id: "calm-bar" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-08-calm
+- tapOn: { id: "calm-close" }
+- tapOn: { id: "map-more" }
+- tapOn: { id: "map-turf" }
+- extendedWaitUntil:
+    visible: { id: "turf-bar" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-09-turf
+- back
+- extendedWaitUntil:
+    notVisible: { id: "turf-bar" }
+    timeout: 10000
+- assertVisible: { id: "map-screen" }

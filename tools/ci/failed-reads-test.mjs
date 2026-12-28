@@ -81,6 +81,16 @@ test("a hook that gives the rows and the query apart is a read", () => {
       return board.rows.length === 0 && <None />;`),
     [],
   );
+  deepEqual(
+    reported(`const board = useBoard();
+      return board.isPending ? null : <NotRead query={board.paging} />;`),
+    [],
+  );
+  deepEqual(
+    reported(`const board = useBoard();
+      return board.isPending ? null : <Rows query={board.paging} />;`),
+    [1],
+  );
 });
 
 test("`LoadMore` stands under rows and does not answer for the first read", () => {

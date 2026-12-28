@@ -1,0 +1,43 @@
+import { ChevronRight } from "lucide-react-native";
+import type { ReactNode } from "react";
+import { Pressable, Text } from "react-native";
+import { sticker, useTheme } from "#/lib/theme";
+
+/**
+ * A state shown on the map without opening anything (ghost mode, a trip, the list of what happens);
+ * a tap opens the card that changes it, as the chevron says.
+ */
+export function StatusPill({
+  label,
+  icon,
+  strong = false,
+  onPress,
+  testID,
+}: {
+  label: string;
+  icon: ReactNode;
+  /** It changes what friends see. */
+  strong?: boolean;
+  onPress(): void;
+  testID: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      onPress={onPress}
+      className={`min-h-11 max-w-72 flex-row items-center gap-1.5 self-start rounded-full py-2 pr-2 pl-3 active:opacity-70 ${strong ? "bg-ink" : "bg-surface"}`}
+      style={sticker(colors, "sm")}
+    >
+      {icon}
+      <Text
+        numberOfLines={1}
+        className={`shrink text-sm font-bold ${strong ? "text-surface" : "text-ink"}`}
+      >
+        {label}
+      </Text>
+      <ChevronRight size={14} color={strong ? colors.surface : colors["ink-soft"]} />
+    </Pressable>
+  );
+}

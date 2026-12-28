@@ -22,6 +22,7 @@ import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
 import { useAppForm } from "#/components/ui/form";
+import { NotRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { useNextStep } from "#/features/engagement/next-step";
@@ -190,7 +191,7 @@ function Review({
             groups.data?.length === 0 ? (
               <p className="px-1 text-sm text-ink-soft">{t("vlog.review.groupNone")}</p>
             ) : groups.isLoadingError ? (
-              <p className="px-1 text-sm text-ink-soft">{errorMessage(groups.error)}</p>
+              <NotRead compact query={groups} />
             ) : (
               <form.AppField
                 name="conversationId"

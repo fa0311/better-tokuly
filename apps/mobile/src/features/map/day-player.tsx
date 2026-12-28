@@ -31,7 +31,7 @@ export const clockAt = (ms: number, zone: string, language: string): string =>
  * The player of a day (`ReplayState` of `@tokuly/core/happenings`), as the web's `DayPlayer`,
  * wherever one is played: on the map and on the day's page. It plays, pauses, goes to a time and
  * changes the speed; the screen draws what stands at the moment it is at, pauses it when nobody
- * looks. Its own controls go to the `start` and the `end` of a second line; without any there is
+ * looks. Its own controls go to the `start` of a second line; without any there is
  * one line.
  */
 export function DayPlayer({
@@ -42,7 +42,6 @@ export function DayPlayer({
   still,
   onRetry,
   start,
-  end,
 }: {
   state: ReplayState;
   onState(next: (state: ReplayState) => ReplayState): void;
@@ -54,7 +53,6 @@ export function DayPlayer({
   /** The day could not be read: this in the place of playing. */
   onRetry?(): void;
   start?: ReactNode;
-  end?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
@@ -78,7 +76,7 @@ export function DayPlayer({
       ),
     );
   const Icon = onRetry ? RotateCcw : playing ? Pause : Play;
-  const below = Boolean(start || end);
+  const below = start !== undefined;
   const pace = (
     <Pressable
       testID="replay-speed"
@@ -143,7 +141,6 @@ export function DayPlayer({
           {start}
           <View className="flex-1" />
           {pace}
-          {end}
         </View>
       )}
     </>

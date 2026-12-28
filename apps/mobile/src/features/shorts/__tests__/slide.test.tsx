@@ -1,9 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { create, identity, shorts } from "@tokuly/api";
+import { listKey } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ShortSlide } from "../slide";
 
@@ -166,4 +169,81 @@ describe("ShortSlide", () => {
       await view.unmount();
     },
   );
+});
+
+describe("a short's menu", () => {
+  const show = async (
+    short: Parameters<typeof create<typeof shorts.ShortSchema>>[1],
+    feed = {},
+  ) => {
+    const queryClient = testQueryClient();
+    const made = create(shorts.ShortSchema, short);
+    queryClient.setQueryData(listKey({ kind: "forYou" }), {
+      pages: [{ entries: [{ short: made }], nextCursor: "" }],
+      pageParams: [""],
+    });
+    const account = {
+      service: () => ({ batchGetEngagement: async () => ({ engagements: [] }), ...feed }),
+    };
+    jest.mocked(api).mockReturnValue(account as never);
+    useSessionStore.setState({
+      state: { status: "signedIn", sessionId: "s1", me: {} },
+    } as never);
+    const view = await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 320, height: 640 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <QueryClientProvider client={queryClient}>
+          <ShortSlide
+            entry={{ short: made }}
+            index={0}
+            height={640}
+            load="cover"
+            source={shorts.PlaybackSource.FOR_YOU}
+          />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    const listed = () =>
+      queryClient
+        .getQueryData<{ pages: { entries: unknown[] }[] }>(listKey({ kind: "forYou" }))
+        ?.pages.flatMap((page) => page.entries).length;
+    await fireEvent.press(view.getByTestId("short-more"));
+    return { view, listed };
+  };
+
+  it("takes a short nobody wants out of the feed, and puts it back when the server refuses", async () => {
+    let refuse = false;
+    const markNotInterested = jest.fn(async () => {
+      if (refuse) throw new Error("no");
+      return {};
+    });
+    const first = await show({ id: "u1", shortId: "abc" }, { markNotInterested });
+    expect(first.view.queryByTestId("sheet-remix")).toBeNull();
+    await fireEvent.press(first.view.getByTestId("sheet-not-interested"));
+    await waitFor(() => expect(markNotInterested).toHaveBeenCalledWith({ shortId: "u1" }));
+    expect(first.listed()).toBe(0);
+    await first.view.unmount();
+
+    refuse = true;
+    const second = await show({ id: "u1", shortId: "abc" }, { markNotInterested });
+    await fireEvent.press(second.view.getByTestId("sheet-not-interested"));
+    await waitFor(() => expect(second.listed()).toBe(1));
+    expect(said).toHaveBeenCalled();
+  });
+
+  it("starts a remix or a duet where the creator allows it", async () => {
+    const { view } = await show({ id: "u1", shortId: "abc", allowDuet: true, allowRemix: true });
+    expect(view.getByTestId("sheet-remix")).toBeTruthy();
+    await fireEvent.press(view.getByTestId("sheet-duet"));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/shorts/new",
+        params: { remix: "abc", kind: "duet" },
+      }),
+    );
+  });
 });

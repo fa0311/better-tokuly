@@ -66,7 +66,7 @@ import {
   useNameOf,
 } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { Gone, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -684,12 +684,8 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         <Text testID="members-hidden" className="px-1 text-sm text-ink-soft">
           {t("anonymous.membersHidden")}
         </Text>
-      ) : members.isPending ? (
-        <Spinner />
-      ) : members.isLoadingError ? (
-        <Text className="px-1 text-sm font-bold text-danger">
-          {errorMessage(members.error, { namespace: "chat" })}
-        </Text>
+      ) : notRead(members) ? (
+        <NotRead compact query={members} namespace="chat" />
       ) : (
         <View testID="member-list" className="overflow-hidden rounded-card bg-surface">
           {rows.map((member) => {

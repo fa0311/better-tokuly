@@ -42,6 +42,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ActionTiles } from "#/features/engagement";
@@ -478,12 +479,19 @@ function Members() {
         <p className="py-2 text-sm text-ink-soft" data-testid="members-hidden">
           {t("anonymous.membersHidden")}
         </p>
-      ) : members.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index} className="h-12" />
-          ))}
-        </div>
+      ) : notRead(members) ? (
+        <NotRead
+          compact
+          query={members}
+          namespace="chat"
+          loading={
+            <div className="flex flex-col gap-2">
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} className="h-12" />
+              ))}
+            </div>
+          }
+        />
       ) : (
         <ul className="-mx-2 flex flex-col" data-testid="member-list">
           {rows.map((member) => {

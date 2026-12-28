@@ -3,7 +3,6 @@ import type { ScreenEntry } from "#/seams/screens";
 
 export default [
   { name: "history/index" },
-  { name: "history/[date]", options: () => ({ title: i18n.t("history:title") }) },
   {
     name: "history/delete",
     options: () => ({ title: i18n.t("history:delete.title"), presentation: "modal" }),

@@ -1,41 +1,38 @@
 import { useQuery } from "@tanstack/react-query";
+import { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import type { FeedContext } from "@tokuly/core/shorts";
 import { shortKeys } from "@tokuly/core/shorts";
 import { router } from "expo-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
+import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { discoveryClient, useHashtag, useShortList } from "./data";
 import { ShortGrid, watch } from "./grid";
 
-/** A hashtag: how much it is used, and its shorts, the best ranked first. */
+const { HashtagSort } = shorts;
+
+/** A hashtag: how much it is used, and its shorts, the best ranked first or the newest. */
 export function HashtagScreen({ tag }: { tag: string }) {
   const { t, i18n } = useTranslation("shorts");
   const context: FeedContext = { kind: "hashtag", key: tag };
   const hashtag = useHashtag(tag);
-  const list = useShortList(context);
+  const [sort, setSort] = useState<shorts.HashtagSort>(HashtagSort.TOP);
+  const list = useShortList(context, { sort });
   const items = list.data?.pages.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [];
-  if (list.isPending) return <Spinner />;
-  if (list.isLoadingError && items.length === 0)
-    return (
-      <LoadFailed
-        testID="hashtag-failed"
-        error={list.error}
-        namespace="shorts"
-        retry={() => void list.refetch()}
-      />
-    );
   return (
     <View className="flex-1 bg-bg" testID={`hashtag-${tag}`}>
       <ShortGrid
         shorts={items}
-        onPress={(short) => watch(context, short)}
+        onPress={(short) => watch(context, short, sort)}
         onEnd={() => loadMore(list)}
         header={
-          <View className="gap-1 px-4 py-4">
+          <View className="gap-2 px-4 py-4">
             <Text className="text-2xl font-black text-ink">#{tag}</Text>
             {hashtag.data && (
               <Text className="text-sm text-ink-soft">
@@ -48,10 +45,36 @@ export function HashtagScreen({ tag }: { tag: string }) {
                   : ""}
               </Text>
             )}
+            <ChoiceChips
+              testID="hashtag-sort"
+              label={t("hashtag.sortLabel")}
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: HashtagSort.TOP, label: t("hashtag.sort.top") },
+                { value: HashtagSort.RECENT, label: t("hashtag.sort.recent") },
+              ]}
+            />
           </View>
         }
         empty={
-          <EmptyState emoji="#️⃣" title={t("hashtag.empty", { tag })} body={t("hashtag.emptyBody")} />
+          notRead(list) ? (
+            <NotRead query={list} namespace="shorts" testID="hashtag" />
+          ) : (
+            <EmptyState
+              emoji="🏷️"
+              title={t("hashtag.empty", { tag })}
+              body={t("hashtag.emptyBody")}
+              action={
+                <Button
+                  testID="hashtag-post"
+                  onPress={() => router.push({ pathname: "/shorts/new", params: { tag } })}
+                >
+                  {t("hashtag.post")}
+                </Button>
+              }
+            />
+          )
         }
       />
     </View>

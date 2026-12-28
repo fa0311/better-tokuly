@@ -20,9 +20,9 @@ import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
@@ -127,14 +127,18 @@ function MemberCommunities({ userId, onClear }: { userId: string; onClear(): voi
         onClear={onClear}
       />
       <div className="mt-4">
-        {shown.isPending ? (
-          <div className={GRID}>
-            {Array.from({ length: 3 }, (_, index) => (
-              <Skeleton key={index} className="h-44" />
-            ))}
-          </div>
-        ) : shown.isLoadingError ? (
-          <LoadFailed error={shown.error} retry={() => void shown.refetch()} namespace={NS} />
+        {notRead(shown) ? (
+          <NotRead
+            query={shown}
+            namespace={NS}
+            loading={
+              <div className={GRID}>
+                {Array.from({ length: 3 }, (_, index) => (
+                  <Skeleton key={index} className="h-44" />
+                ))}
+              </div>
+            }
+          />
         ) : shown.items?.length === 0 ? (
           <EmptyState emoji="🫧" title={t("discover.memberEmpty")} />
         ) : (
@@ -195,7 +199,9 @@ function MyCommunities() {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const mine = useMyCommunities();
+  // Unread is quiet: the communities are what the page is for; each has its own events and threads.
   const events = useMyEvents();
+  // Unread is quiet: as the events.
   const followed = useFollowedThreads();
   const cancel = useMutation({
     mutationFn: (communityId: string) => communityClient().cancelJoinRequest({ communityId }),
@@ -205,7 +211,8 @@ function MyCommunities() {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
-  if (mine.isPending) return <Skeleton className="h-48" />;
+  if (notRead(mine))
+    return <NotRead query={mine} namespace={NS} loading={<Skeleton className="h-48" />} />;
   const communities = mine.communities ?? [];
   const requested = mine.requested ?? [];
   if (communities.length + requested.length === 0) return <Nothing of="communities" />;
@@ -312,6 +319,7 @@ function Directory({
     query: search.q ?? "",
     sort: SORTS[search.sort ?? "members"],
   });
+  // Unread is quiet: a filter less over the directory, which says itself when it was not read.
   const tags = usePopularTags(category);
 
   return (
@@ -379,14 +387,18 @@ function Directory({
       >
         {filtered ? t("discover.results") : t("discover.all")}
       </SectionTitle>
-      {directory.isPending ? (
-        <div className={GRID}>
-          {Array.from({ length: 6 }, (_, index) => (
-            <Skeleton key={index} className="h-44" />
-          ))}
-        </div>
-      ) : directory.error ? (
-        <LoadFailed error={directory.error} retry={() => void directory.refetch()} namespace={NS} />
+      {notRead(directory) ? (
+        <NotRead
+          query={directory}
+          namespace={NS}
+          loading={
+            <div className={GRID}>
+              {Array.from({ length: 6 }, (_, index) => (
+                <Skeleton key={index} className="h-44" />
+              ))}
+            </div>
+          }
+        />
       ) : directory.items?.length === 0 ? (
         <Nothing of="communitiesFound" />
       ) : (
@@ -406,8 +418,11 @@ function Directory({
 /** What to look at before searching: busy communities, the ones friends are in, the ones of the school. */
 function Shelves({ category }: { category: community.CommunityCategory }) {
   const { t } = useTranslation(NS);
+  // Unread is quiet: a shelf over the directory, which says itself when it was not read.
   const trending = useTrending(category);
+  // Unread is quiet: as the busy ones.
   const friends = useFriendsCommunities();
+  // Unread is quiet: as the busy ones.
   const school = useSchoolCommunities();
   return (
     <>

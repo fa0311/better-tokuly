@@ -1,5 +1,6 @@
 import { toDate, toMillis } from "@tokuly/api";
 import { shiftDate, zonedDate, zonedMoment } from "@tokuly/core/format";
+import { lookbackDay } from "@tokuly/core/lookback";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -70,7 +71,7 @@ export function VisitsList() {
                   date !== "" && (
                     <Pressable
                       testID={`visit-open-day-${visit.id}`}
-                      onPress={() => router.push(`/history/${date}`)}
+                      onPress={() => router.push(lookbackDay(date))}
                     >
                       <Text className="mt-1 text-xs font-black text-brand">
                         {t("visits.openDay")}
@@ -130,7 +131,7 @@ export function NightsList() {
               key={`${night.date}-${toMillis(night.from)}`}
               testID={`night-${night.date}`}
               accessibilityRole="button"
-              onPress={() => router.push(`/history/${night.date}`)}
+              onPress={() => router.push(lookbackDay(night.date))}
               className={`flex-row items-center gap-3 rounded-card p-4 ${night.atHome ? "bg-surface" : "bg-sky"}`}
               style={sticker(colors)}
             >

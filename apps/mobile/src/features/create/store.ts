@@ -1,6 +1,6 @@
 import type { common } from "@tokuly/api";
 import type { ActionId, MeNow } from "@tokuly/core/actions";
-import { type Href, router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
 import { create } from "zustand";
 import { toast } from "#/components/toast";
@@ -20,7 +20,7 @@ interface CreateStore {
   read: Read | undefined;
   open: boolean;
   /** The form without a screen of its own that is open. */
-  form: "hangout" | "drop" | undefined;
+  form: "hangout" | "drop" | "checkIn" | undefined;
   /** What the page was about when the button was pressed. */
   subject: PageSubject;
 }
@@ -56,7 +56,7 @@ export const making = (about: () => PageSubject) =>
       router.push(composeHref({ ...note, ...(here && placeParams(here)) }));
     },
     story: () => router.push("/stories/new"),
-    checkIn: () => router.push("/places/check-in" as Href),
+    checkIn: () => useCreate.setState({ form: "checkIn", subject: about() }),
     drop: () => useCreate.setState({ form: "drop", subject: about() }),
     hangout: () => useCreate.setState({ form: "hangout", subject: about() }),
   }) satisfies Partial<Record<ActionId, () => void>>;

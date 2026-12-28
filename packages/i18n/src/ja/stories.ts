@@ -7,7 +7,6 @@ export default {
     seen: "{{name}}さんの今日の投稿 (見たよ)",
     play: "{{name}}さんの記憶を見る",
     empty: "ともだちの今日がここにならぶよ！",
-    failed: "いまは読みこめなかったよ",
   },
   viewer: {
     label: "{{name}}さんの記憶",
@@ -110,7 +109,6 @@ export default {
   page: {
     title: "記憶",
     gone: "この記憶はもう見られないよ",
-    goneBody: "24時間がすぎたか、削除されたみたい。",
     toNotes: "ノートへ",
   },
   errors: {

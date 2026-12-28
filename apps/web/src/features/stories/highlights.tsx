@@ -17,6 +17,7 @@ import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { Nothing } from "#/features/create/nothing";
@@ -106,7 +107,7 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
 
   // On one's own profile the row is always there; whether someone else has one only this answer tells.
   if (!isSelf && highlights.isLoading) return <Held />;
-  if (!isSelf && list.length === 0) return null;
+  if (!isSelf && highlights.data?.length === 0) return null;
   return (
     <section aria-label={t("highlights.title")} className="mt-5" data-testid="highlights">
       <ul className="scrollbar-none -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">
@@ -127,7 +128,16 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
             </button>
           </li>
         )}
-        {highlights.isPending && <Skeleton className="size-16 shrink-0 rounded-full" />}
+        {notRead(highlights) && (
+          <li className={highlights.isPending ? "shrink-0" : "min-w-56 flex-1"}>
+            <NotRead
+              compact
+              query={highlights}
+              namespace="stories"
+              loading={<Skeleton className="size-16 rounded-full" />}
+            />
+          </li>
+        )}
         {list.map((highlight) => (
           <li
             key={highlight.id}
@@ -244,12 +254,19 @@ export function HighlightEditor({
         <p className="mt-4 mb-1.5 px-1 text-sm font-bold text-ink-soft">
           {t("highlights.pick", { count: selected.length })}
         </p>
-        {archive.isPending || (highlight && picked === undefined) ? (
-          <div className="grid grid-cols-3 gap-2">
-            <Skeleton className="aspect-[3/4]" />
-            <Skeleton className="aspect-[3/4]" />
-            <Skeleton className="aspect-[3/4]" />
-          </div>
+        {notRead(archive) || (highlight && notRead(current)) ? (
+          <NotRead
+            compact
+            query={highlight ? [archive, current] : archive}
+            namespace="stories"
+            loading={
+              <div className="grid grid-cols-3 gap-2">
+                <Skeleton className="aspect-[3/4]" />
+                <Skeleton className="aspect-[3/4]" />
+                <Skeleton className="aspect-[3/4]" />
+              </div>
+            }
+          />
         ) : stories.length === 0 ? (
           <Nothing of="highlightStories" />
         ) : (
@@ -351,7 +368,16 @@ export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose
             {t("highlights.new")}
           </button>
         </li>
-        {highlights.isPending && <Skeleton className="h-14" />}
+        {notRead(highlights) && (
+          <li>
+            <NotRead
+              compact
+              query={highlights}
+              namespace="stories"
+              loading={<Skeleton className="h-14" />}
+            />
+          </li>
+        )}
         {highlights.data?.map((highlight) => (
           <li key={highlight.id}>
             <button

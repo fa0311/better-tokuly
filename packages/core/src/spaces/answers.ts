@@ -36,10 +36,8 @@ export const SPACES_ANSWERS = answers("spaces", {
   "toast.cohostNamed": "done",
   "toast.transferred": "done",
   "common:people.removed": "done",
-  ...onlyOn("web", "the app's rooms are cancelled, not taken out of the history, and lift no ban", {
-    "toast.deleted": "done",
-    "toast.unbanned": "done",
-  }),
+  "toast.deleted": "done",
+  "toast.unbanned": "done",
   ...onlyOn("web", "there a call puts the room on hold; on a phone it ends it", {
     "toast.pausedForCall": { tone: "told", icon: "📞" },
     "toast.resumedAfterCall": { tone: "told", icon: "🎧" },

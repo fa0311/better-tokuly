@@ -7,7 +7,6 @@ export default {
     seen: "{{name}}'s day (seen)",
     play: "Watch {{name}}'s story",
     empty: "Your friends' day lines up here!",
-    failed: "Couldn't load this right now",
   },
   viewer: {
     label: "{{name}}'s story",
@@ -110,7 +109,6 @@ export default {
   page: {
     title: "Story",
     gone: "This story can't be watched anymore",
-    goneBody: "Its 24 hours are over, or it was deleted.",
     toNotes: "To notes",
   },
   errors: {

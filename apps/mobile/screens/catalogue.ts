@@ -113,21 +113,22 @@ export const APP_SCREENS: Record<string, Entry> = {
     }),
     "(app)/(pages)/footprints.tsx": member("_app/footprints.tsx"),
     "(app)/(pages)/history/index.tsx": member("_app/history.index.tsx"),
-    "(app)/(pages)/history/[date].tsx": member("_app/history.$date.tsx", {
-      params: (w) => ({ date: w.historyDate }),
-    }),
     "(app)/history/delete.tsx": owner(undefined, { search: (w) => `date=${w.historyDate}` }),
     "(app)/(pages)/places/index.tsx": member("_app/places.index.tsx"),
     "(app)/places/new.tsx": member("_app/places.new.tsx"),
-    "(app)/places/check-in.tsx": member(),
     "(app)/(pages)/places/[id]/index.tsx": member("_app/places.$placeId.index.tsx", {
       params: (w) => ({ id: w.place }),
     }),
     "(app)/places/[id]/edit.tsx": owner("_app/places.$placeId.edit.tsx", {
       params: (w) => ({ id: w.place }),
     }),
-    "(app)/places/[id]/check-in.tsx": member(undefined, { params: (w) => ({ id: w.place }) }),
     "(app)/(pages)/recap/index.tsx": member("_app/recap.tsx"),
+  }),
+
+  ...area("lookback", {
+    "(app)/(pages)/lookback/[date].tsx": member("_app/lookback.$date.tsx", {
+      params: (w) => ({ date: w.historyDate }),
+    }),
   }),
 
   ...area("chat", {
@@ -202,6 +203,9 @@ export const APP_SCREENS: Record<string, Entry> = {
     }),
     "(app)/(pages)/notes/channels/index.tsx": member("_app/notes.channels.index.tsx"),
     "(app)/(pages)/notes/channels/[id].tsx": member("_app/notes.channels.$channelId.tsx", {
+      params: (w) => ({ id: w.notes.channel }),
+    }),
+    "(app)/(pages)/notes/channel-settings/[id].tsx": owner(undefined, {
       params: (w) => ({ id: w.notes.channel }),
     }),
     "(app)/notes/new-channel.tsx": member(),

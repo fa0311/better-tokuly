@@ -14,10 +14,10 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { EmojiText } from "#/features/emoji";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS } from "./api";
 import { Notice, useDurationLabel, useWhen } from "./parts";
@@ -212,10 +212,8 @@ export function ContentHistoryDialog({
       onOpenChange={(next) => !next && onClose()}
       title={t("history.title")}
     >
-      {query.isPending ? (
-        <Skeleton className="h-32" />
-      ) : query.error ? (
-        <p className="text-sm text-danger">{errorMessage(query.error, { namespace: NS })}</p>
+      {notRead(query) ? (
+        <NotRead compact query={query} namespace={NS} loading={<Skeleton className="h-32" />} />
       ) : (
         <ol className="flex flex-col gap-3">
           <li className="rounded-2xl border-2 border-line p-3">

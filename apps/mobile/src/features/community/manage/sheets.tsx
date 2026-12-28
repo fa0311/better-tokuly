@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { refuseFields, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { RoleChip, UserRow } from "#/components/identity";
-import { LoadFailed, Skeleton } from "#/components/page";
+import { NotRead, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -223,15 +223,13 @@ export function HistorySheet({
               <Text className="text-center text-sm text-ink-faint">{t("history.noEdits")}</Text>
             )}
           </>
-        ) : query.isPending ? (
-          <Skeleton className="h-32 w-full" />
         ) : (
-          <LoadFailed
+          <NotRead
             compact
             testID="history-error"
-            error={query.error}
+            query={query}
             namespace={NS}
-            retry={() => void query.refetch()}
+            loading={<Skeleton className="h-32 w-full" />}
           />
         )}
       </ScrollView>

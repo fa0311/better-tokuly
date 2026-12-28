@@ -851,6 +851,16 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
     },
   },
   {
+    id: "calm",
+    path: "/map?panel=calm",
+    label: "map:happenings.calm",
+    icon: "Sparkles",
+    keywords: {
+      ja: ["静かなマップ", "うごきを止める", "アニメーションを減らす", "できごとをかくす"],
+      en: ["calm map", "quiet map", "fewer animations", "less on the map"],
+    },
+  },
+  {
     id: "sos",
     path: "/map?panel=sos",
     label: "map:sos.title",
@@ -861,7 +871,7 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
     },
   },
 ];
-export type MapPanelId = Exclude<MePart, "sharing"> | "replay" | "meet" | "turf" | "sos";
+export type MapPanelId = Exclude<MePart, "sharing"> | "replay" | "meet" | "turf" | "calm" | "sos";
 
 /** The panel an address of the map asks for, if it is one of them. */
 export function mapPanel(value: unknown): MapPanelId | undefined {

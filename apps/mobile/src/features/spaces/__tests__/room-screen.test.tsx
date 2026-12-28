@@ -212,9 +212,9 @@ describe("SpaceScreen", () => {
 
     await fireEvent.press(await screen.findByTestId("space-menu"));
     await fireEvent.press(screen.getByText("ルームの設定"));
-    await fireEvent.changeText(await screen.findByTestId("space-settings-title"), "部活トーク");
-    await fireEvent.changeText(screen.getByTestId("space-settings-tags"), "#部活 雑談");
-    await fireEvent.press(screen.getByTestId("space-settings-save"));
+    await fireEvent.changeText(await screen.findByTestId("space-form-title"), "部活トーク");
+    await fireEvent.changeText(screen.getByTestId("space-form-tags"), "#部活 雑談");
+    await fireEvent.press(screen.getByTestId("space-form-save"));
     await waitFor(() => expect(me.calls).toContain("updateSpace:部活トーク:部活,雑談:"));
   });
 });
