@@ -16,6 +16,7 @@ export function NewButton({
   disabled,
   testID,
   beside,
+  shown = true,
 }: {
   /** What it makes, in words. */
   children: string;
@@ -24,6 +25,8 @@ export function NewButton({
   testID?: string;
   /** The header's other controls, before it. */
   beside?: ReactNode;
+  /** Not on a tab that lists nothing one makes: the header keeps what a screen set until told. */
+  shown?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -32,15 +35,17 @@ export function NewButton({
         headerRight: () => (
           <View className="flex-row items-center gap-1 pr-3">
             {beside}
-            <Button
-              testID={testID}
-              size="sm"
-              icon={<Plus size={16} color={colors["on-brand"]} />}
-              disabled={disabled}
-              onPress={onPress}
-            >
-              {children}
-            </Button>
+            {shown && (
+              <Button
+                testID={testID}
+                size="sm"
+                icon={<Plus size={16} color={colors["on-brand"]} />}
+                disabled={disabled}
+                onPress={onPress}
+              >
+                {children}
+              </Button>
+            )}
           </View>
         ),
       }}

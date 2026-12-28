@@ -1,11 +1,13 @@
 import { router } from "expo-router";
 import { Clapperboard, History, Tv } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { useMyPlaylists } from "./data";
+import { PlaylistForm } from "./playlist-form";
 import { PlaylistRow } from "./playlist-row";
 
 /**
@@ -16,8 +18,12 @@ export function LibraryScreen() {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const playlists = useMyPlaylists();
+  const [creating, setCreating] = useState(false);
   return (
     <Page testID="video-library-screen">
+      <NewButton testID="playlists-new" onPress={() => setCreating(true)}>
+        {t("playlist.new")}
+      </NewButton>
       <Section>
         <Row
           testID="library-history"
@@ -51,6 +57,17 @@ export function LibraryScreen() {
         )}
       </Section>
       <Text className="px-1 text-xs text-ink-soft">{t("playlist.libraryHint")}</Text>
+      {creating && (
+        <PlaylistForm
+          onClose={() => setCreating(false)}
+          onSaved={(playlist) =>
+            router.push({
+              pathname: "/playlist/[id]",
+              params: { id: playlist.shortId || playlist.id },
+            })
+          }
+        />
+      )}
     </Page>
   );
 }

@@ -45,9 +45,6 @@ export function PlansScreen({
       section="plans"
       actions={
         <>
-          <HeaderButton to="/plans/calendar" label={t("calendar.title")}>
-            <CalendarDays className="size-5" />
-          </HeaderButton>
           {tab === "plans" ? (
             <NewLink to="/plans/new">{t("plan.new")}</NewLink>
           ) : tab === "polls" ? (
@@ -55,6 +52,10 @@ export function PlansScreen({
           ) : (
             <NewButton onClick={() => setCreating(true)}>{t("countdown.newTitle")}</NewButton>
           )}
+          {/* Last, so that it stands still: each tab's button has a width of its own. */}
+          <HeaderButton to="/plans/calendar" label={t("calendar.title")}>
+            <CalendarDays className="size-5" />
+          </HeaderButton>
         </>
       }
     >

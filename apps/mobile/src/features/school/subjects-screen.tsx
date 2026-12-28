@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
 import { refreshSchool } from "@tokuly/core/school";
-import { ArchiveRestore, Plus } from "lucide-react-native";
+import { ArchiveRestore } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -35,14 +35,9 @@ export function SubjectsScreen() {
   const list = subjects.data ?? [];
   return (
     <Page testID="school-subjects" refresh={() => subjects.refetch()}>
-      <Button
-        testID="subjects-add"
-        block
-        icon={<Plus size={18} color={colors["on-brand"]} />}
-        onPress={() => setOpened("new")}
-      >
+      <NewButton testID="subjects-add" onPress={() => setOpened("new")}>
         {t("subjects.add")}
-      </Button>
+      </NewButton>
       {list.length === 0 ? (
         <EmptyState emoji="📚" title={t("subjects.empty")} body={t("subjects.emptyBody")} />
       ) : (

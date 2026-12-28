@@ -12,15 +12,15 @@ import {
   channelDescriptionRule,
   channelNameRule,
 } from "@tokuly/core/community/rules";
-import { Pencil, Plus, Trash2 } from "lucide-react-native";
+import { Pencil, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { refuseFields, SentFields, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -84,15 +84,9 @@ export function ChannelsSection({ community: c }: { community: community.Communi
   const list = channels.data ?? [];
   return (
     <>
-      <View className="self-start">
-        <Button
-          testID="channel-add"
-          icon={<Plus size={18} color={colors["on-brand"]} />}
-          onPress={() => setEditing("new")}
-        >
-          {t("manage.channels.add")}
-        </Button>
-      </View>
+      <NewButton testID="channel-add" onPress={() => setEditing("new")}>
+        {t("manage.channels.add")}
+      </NewButton>
       <Sortable<community.Channel>
         testID="channels-list"
         items={list}
