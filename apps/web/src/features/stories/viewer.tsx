@@ -98,7 +98,14 @@ function stageMedia(segment: DaySegment): media.Attachment | undefined {
   if (segment.kind === "story") return itemMedia(segment.item);
   if (segment.kind === "moment") return undefined;
   const { video } = segment.vlog;
-  return create(media.AttachmentSchema, { kind: media.AssetKind.VIDEO, video });
+  // One whose video cannot be had is its poster, and the row goes on after it.
+  const playable = Boolean(video?.hlsUrl || video?.mp4Url);
+  return create(
+    media.AttachmentSchema,
+    playable
+      ? { kind: media.AssetKind.VIDEO, video }
+      : { kind: media.AssetKind.IMAGE, image: video?.poster },
+  );
 }
 
 function motionOff(): boolean {
