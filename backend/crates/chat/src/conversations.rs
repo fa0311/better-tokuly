@@ -17,7 +17,7 @@ use crate::{
     events::{CONVERSATION_CREATED, ConversationCreated},
     invites,
     model::{
-        CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role, unread_now,
+        CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, msg, request, role, unread_now,
     },
     moderated, notices,
     posting::{self, Standing},
@@ -917,6 +917,12 @@ pub(crate) async fn delete_conversation(tx: &mut Transaction<'_, Postgres>, conv
             .fetch_all(&mut **tx)
             .await?;
     crate::send::release_uploads(tx, &shown).await?;
+    let polls: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM chat_messages WHERE conversation_id = $1 AND kind = $2")
+        .bind(conversation_id)
+        .bind(msg::POLL)
+        .fetch_all(&mut **tx)
+        .await?;
+    tokuly_polls::delete(tx, &polls).await?;
     // The icon is no message's upload, so nobody else waits for it.
     assets::detach_holder(tx, &icon_holder(conversation_id)).await?;
     sqlx::query("DELETE FROM chat_conversations WHERE id = $1").bind(conversation_id).execute(&mut **tx).await?;

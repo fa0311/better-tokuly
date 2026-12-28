@@ -85,6 +85,7 @@ export {
   type Stored,
   storeAnswer,
   storeCreated,
+  storePoll,
   storeReaction,
   storeUpdated,
   toggleReaction,
@@ -123,7 +124,9 @@ export {
   bigEmojiCount,
   type OutgoingMessage,
   type OutgoingPlace,
+  type OutgoingPoll,
   placeOf,
+  pollOf,
   SEND_TRIES,
   SendQueue,
   sendChangesViewer,
@@ -143,6 +146,7 @@ export {
   whoIs,
 } from "./person";
 export { keepAnswered, keepPersonas, type Personas, personasQuery } from "./personas";
+export { pollOfMessage } from "./poll-view";
 export {
   afterPosting,
   groupAsSender,

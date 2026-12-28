@@ -51,7 +51,7 @@ import {
   useThread,
 } from "./data";
 import { Byline, ThreadFlags } from "./parts";
-import { PollCard } from "./poll";
+import { ThreadPoll } from "./poll";
 import { PostBody, PostImages } from "./post-body";
 import { MoreButton, ReplyMenu, ThreadMenu } from "./post-menu";
 import { useCommunitySubject } from "./subject";
@@ -260,7 +260,9 @@ function ThreadHead({
       <TextLinkCard text={thread.body} preview={thread.linkPreview} />
       <PostImages images={thread.images} />
       {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
-      <PollCard thread={thread} canVote={member} />
+      {c && thread.poll && (
+        <ThreadPoll community={c} thread={thread} poll={thread.poll} canVote={member} />
+      )}
       {thread.tags.length > 0 && (
         <Text className="text-sm font-bold text-brand">
           {thread.tags.map((tag) => `#${tag}`).join(" ")}

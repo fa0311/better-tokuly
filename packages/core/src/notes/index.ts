@@ -72,24 +72,7 @@ export {
   type NotesEventEffect,
 } from "./live";
 export { type NotePlace, type PlaceStart, placeTag, startedAt } from "./place";
-export {
-  canVote,
-  castVote,
-  NO_PICKS,
-  newPoll,
-  POLL_CHOICE_MAX_CHARS,
-  POLL_DURATIONS,
-  POLL_MAX_CHOICES,
-  type PollDraft,
-  type PollPicks,
-  picksIn,
-  pollFacts,
-  pollInput,
-  pollReady,
-  pollRemaining,
-  pollShares,
-  togglePick,
-} from "./poll";
+export { castVote, pollDraftOf, pollInput, pollOfNote } from "./poll";
 export { recountNotes } from "./recount";
 export {
   applyCompletion,

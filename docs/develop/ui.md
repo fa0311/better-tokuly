@@ -735,6 +735,36 @@ On the web the entries are `useShareEntries` (`features/engagement/sharing.tsx`)
 `useSubjectMenu` list; in the app `useShareSheet` (`features/engagement/share-sheet.tsx`), with the
 screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?thing=` for a story.
 
+## Polls
+
+- **A poll looks and works the same wherever it is held**: in a note, a community thread, a live stream and a chat.
+  There is one card and one editor in each client, and a new place for polls takes them; it draws none of its own.
+- **A tap on a choice is the vote.** Where several can be chosen a tap ticks, and 投票する sends. Whoever may change
+  their vote taps another choice, or takes it back with 投票を取り消す; where a vote is final the card says so
+  before it is given.
+- **Every row keeps its place and its height** through voting, other people's votes and the end: only its bar and its
+  numbers move. The rows stay in the order they were asked. What cannot be pressed any more is no button. The card keeps
+  its height too: the room for its buttons is there from the start, and one that goes leaves its place (`pollRoom`).
+- **The card says how it stands** in one line: how many voted, until when, whether several can be chosen, and why there are no
+  numbers yet where the place holds them back. Votes come in by themselves. Who voted for what is shown to nobody.
+- **Whoever may end it finds 締め切る on the card**, not in a menu. A place that asks first keeps asking.
+- **The places differ only in what they take**: how many choices and how long, a question or none, for how long it can
+  run, whether several can be chosen, who sees the numbers when. Each is one `PollPlace`, whose numbers are the server's, so
+  the editor says what is wrong before it is sent.
+- The editor is a box in the composer of the post that asks it (a note, a thread), and a sheet or a dialog of its
+  own where the poll is what is sent (a stream, a chat).
+
+| Place | Its poll | Who votes | Who ends it |
+|---|---|---|---|
+| Note | `NOTE_POLL`, `pollOfNote` | who may see the note; final | its time |
+| Thread | `THREAD_POLL`, `pollOfThread` | who may post there; can be changed | its author and the moderators |
+| Stream | `STREAM_POLL`, `pollOfStream` | who watches; final | the streamer and the moderators |
+| Chat | `CHAT_POLL`, `pollOfMessage` | who may react to the message; can be changed | who may unsend the message |
+
+The model is `@tokuly/core/polls` (`PollView` for the card, `PollPlace` and `checkPoll` for the editor). `PollCard` and
+`PollEditor` are in `features/polls` of the web and the app, with `PollDialog` and `PollSheet` around the editor; the words are the
+`polls` namespace. The Studio, which only the streamer sees, draws its panel from the same model and words.
+
 ## Links to things
 
 - **A link to one of Tokuly's own things is a card of that thing**, under the text that holds it: a note, a

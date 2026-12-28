@@ -4,17 +4,12 @@ import { type common, community, errorReason } from "@tokuly/api";
 import {
   can,
   communityKeys,
-  emptyThreadPoll,
-  POLL_DEADLINES,
-  POLL_MAX_OPTIONS,
-  POLL_OPTION_MAX_CHARS,
   parseTags,
   pollInput,
   pseudonymName,
   THREAD_BODY_LENGTH,
   THREAD_TAGS_MAX,
   THREAD_TITLE_LENGTH,
-  type ThreadPollDraft,
   upsertReply,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
@@ -25,18 +20,18 @@ import {
   threadPollRule,
   threadTagsRule,
 } from "@tokuly/core/community/rules";
-import { BarChart3, Plus, Smile, Sticker, Trash2, VenetianMask, X } from "lucide-react";
+import { newPoll, type PollDraft, THREAD_POLL } from "@tokuly/core/polls";
+import { BarChart3, Smile, Sticker, VenetianMask, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
-import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker, recordEmojiUse, shortcodesIn } from "#/features/emoji";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
+import { PollEditor } from "#/features/polls/poll-editor";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -254,7 +249,7 @@ export function ThreadComposer({
       body: share ?? "",
       tags: "",
       stamp: undefined as common.StampRef | undefined,
-      poll: undefined as ThreadPollDraft | undefined,
+      poll: undefined as PollDraft | undefined,
     },
     onSubmit: async ({ value, formApi }) => {
       if (!channel) return;
@@ -368,10 +363,10 @@ export function ThreadComposer({
                           {(poll) => (
                             <button
                               type="button"
-                              aria-label={t("poll.add")}
+                              aria-label={t(poll ? "polls:remove" : "polls:add")}
                               aria-pressed={Boolean(poll)}
                               onClick={() =>
-                                form.setFieldValue("poll", poll ? undefined : emptyThreadPoll())
+                                form.setFieldValue("poll", poll ? undefined : newPoll(THREAD_POLL))
                               }
                               className={cn(
                                 "grid size-10 place-items-center rounded-full hover:bg-surface-2",
@@ -403,10 +398,12 @@ export function ThreadComposer({
             <form.AppField name="poll" validators={{ onChange: threadPollRule }}>
               {(field) =>
                 field.state.value && (
-                  <PollFields
+                  <PollEditor
+                    place={THREAD_POLL}
                     poll={field.state.value}
                     onChange={field.handleChange}
-                    problem={<field.Errors namespace={NS} />}
+                    onRemove={() => field.handleChange(undefined)}
+                    note={<field.Errors namespace={NS} />}
                   />
                 )
               }
@@ -427,80 +424,6 @@ export function ThreadComposer({
         )}
       </FormDialog>
     </form.AppForm>
-  );
-}
-
-/** The poll of a new thread: two to six options, whether more than one may be picked, when it ends. */
-function PollFields({
-  poll,
-  onChange,
-  problem,
-}: {
-  poll: ThreadPollDraft;
-  onChange(poll: ThreadPollDraft): void;
-  /** What is wrong with it, on its line. */
-  problem: ReactNode;
-}) {
-  const { t } = useTranslation(NS);
-  return (
-    <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-line p-3">
-      <legend className="px-1 text-sm font-black">{t("poll.title")}</legend>
-      {poll.options.map((option, index) => (
-        <div key={index} className="flex items-center gap-2">
-          <TextField
-            className="min-w-0 flex-1"
-            aria-label={t("poll.option", { index: index + 1 })}
-            placeholder={t("poll.option", { index: index + 1 })}
-            value={option}
-            maxLength={POLL_OPTION_MAX_CHARS}
-            onChange={(event) =>
-              onChange({
-                ...poll,
-                options: poll.options.map((each, at) => (at === index ? event.target.value : each)),
-              })
-            }
-          />
-          {poll.options.length > 2 && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("poll.removeOption", { index: index + 1 })}
-              onClick={() =>
-                onChange({ ...poll, options: poll.options.filter((_, at) => at !== index) })
-              }
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          )}
-        </div>
-      ))}
-      {poll.options.length < POLL_MAX_OPTIONS && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          icon={<Plus className="size-4" />}
-          onClick={() => onChange({ ...poll, options: [...poll.options, ""] })}
-        >
-          {t("poll.addOption")}
-        </Button>
-      )}
-      <SwitchRow
-        label={t("poll.multiple")}
-        checked={poll.multiple}
-        onChange={(multiple) => onChange({ ...poll, multiple })}
-      />
-      <SelectField
-        label={t("poll.deadline")}
-        value={String(poll.hours)}
-        onChange={(hours) => onChange({ ...poll, hours: Number(hours) })}
-        options={POLL_DEADLINES.map(({ hours, key }) => ({
-          value: String(hours),
-          label: t(`poll.deadlines.${key}`),
-        }))}
-      />
-      {problem}
-    </fieldset>
   );
 }
 

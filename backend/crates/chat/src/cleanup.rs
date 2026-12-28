@@ -133,7 +133,7 @@ impl Chat {
         Ok(())
     }
 
-    /// `identity.user.deleted`: the user's memberships, reactions, call
+    /// `identity.user.deleted`: the user's memberships, reactions, votes, call
     /// participations, AI settings and keys, and co-presence go. Their messages stay and show a deleted user; direct
     /// conversations become read-only for the other side, and go once that
     /// side was erased too; groups lose a member (and get a new owner when
@@ -192,6 +192,7 @@ impl Chat {
         shown::erase_personas(core, user_id).await?;
         moderated::erase(core, user_id).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        tokuly_polls::forget_person(&core.db, user_id).await?;
         // What they asked to join (with the use of the invite it held), the
         // invites they joined by, and where they were removed. The invites
         // they made ended with their memberships.

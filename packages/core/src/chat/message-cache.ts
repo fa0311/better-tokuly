@@ -5,6 +5,7 @@ import { grown, withLaterAnswer } from "./answer";
 import { patchConversation, readConversation } from "./conversation-cache";
 import { chatKeys } from "./keys";
 import { personId } from "./person";
+import { withPoll } from "./poll";
 import { viewerIdIn } from "./shown";
 import {
   leavesGap,
@@ -152,6 +153,15 @@ export async function storeAnswer<Answer extends { message?: chat.Message }>(
         message,
     );
   return answer as Answer;
+}
+
+/** Stores what became of a message's poll: voted in, or ended. */
+export function storePoll(
+  queryClient: QueryClient,
+  conversationId: string,
+  change: Parameters<typeof withPoll>[1],
+): void {
+  writeTimeline(queryClient, conversationId, (current) => withPoll(current, change));
 }
 
 /** Applies one person's reaction change to the stored message. */

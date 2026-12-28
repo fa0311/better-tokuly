@@ -2,13 +2,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import type { PendingState, Row } from "@tokuly/core/chat";
 import {
-  abilitiesOf,
   hasRead,
   isAnonymous,
   isAnswer,
   isBeingWritten,
   isGroup,
-  isOpen,
   type MessageAbilities,
   personId,
 } from "@tokuly/core/chat";
@@ -39,6 +37,7 @@ import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useAbilities } from "./abilities";
 import { useFeature } from "./api";
 import { TranslationBlock, useIsTranslated, useToggleTranslation } from "./assist";
 import { BotMemoryLine } from "./bot";
@@ -60,6 +59,7 @@ import { useMessageActions } from "./messages";
 import { CallCard, SystemLine } from "./notice-rows";
 import { discard, retry, send, useOutgoing } from "./outbox";
 import { useHover } from "./parts";
+import { MessagePoll } from "./poll";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { clock } from "./text";
 import { OnceCard } from "./view-once";
@@ -103,19 +103,6 @@ function useReaders(conversation: chat.Conversation, message: chat.Message, myId
     for (const userId in cursors)
       if (userId !== myId && hasRead(cursors[userId], message)) readers++;
     return readers;
-  });
-}
-
-/** What the viewer may do with a message right now. */
-function useAbilities(message: chat.Message): MessageAbilities {
-  const context = useConversationContext();
-  return abilitiesOf(message, {
-    myId: context.me.id,
-    role: context.conversation.viewer?.role,
-    writable: context.writable,
-    open: isOpen(context.conversation),
-    accepted: context.accepted,
-    editWindowSeconds: context.capabilities.editWindowSeconds,
   });
 }
 
@@ -514,6 +501,19 @@ function Bubble({
             location={message.location}
             onOpen={() => onOpenLocation(message.location!)}
           />
+        </div>
+      ) : null;
+
+    case chat.MessageKind.POLL:
+      return message.poll ? (
+        <div className={cn("flex flex-col", own ? "items-end" : "items-start")}>
+          {(quote || label) && (
+            <div className={cn(shape, "mb-1")}>
+              {label}
+              {quote}
+            </div>
+          )}
+          <MessagePoll message={message} poll={message.poll} />
         </div>
       ) : null;
 

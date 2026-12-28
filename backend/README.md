@@ -33,7 +33,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | geo | 0300 | social, media, stamp, wallet |
 | media | 0400 | — |
 | stamp | 0500 | identity, media, wallet |
-| chat | 0600 | social, stamp, media |
+| chat | 0600 | social, stamp, media, polls |
 | notes | 0700 | social, stamp, media, emoji |
 | video | 0800 | social, media |
 | live | 0900 | social, media, stamp, wallet, video |
@@ -55,6 +55,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | moments | 2500 | social, media, stamp, chat |
 | federation | 2600 | social, media |
 | monetization | 2700 | wallet |
+| polls | 2800 | — |
 | realtime | — | — |
 
 A crate may only depend on crates listed for it (plus `core`, `proto`, `identity`). Everything else goes

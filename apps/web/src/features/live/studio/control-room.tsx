@@ -21,7 +21,7 @@ import { ViewerList } from "../chat/viewers";
 import { ReceivedGifts } from "../gifts/history-screen";
 import { formatCount, useNow } from "../parts";
 import { clock } from "../player/live-player";
-import { CreatePollDialog, PollCard } from "../polls";
+import { CreatePollDialog, StreamPoll } from "../polls";
 import { useLiveRoom } from "../room";
 import { ViewerChart } from "./analytics";
 import { NoChannel, Section, Stat } from "./shared";
@@ -264,12 +264,12 @@ function PollsPane({ stream }: { stream: live.Stream }) {
           {t("poll.create")}
         </Button>
       )}
-      {open && <PollCard poll={open} canVote={false} canManage />}
+      {open && <StreamPoll poll={open} canVote={false} canManage />}
       {past.length > 0 && (
         <h3 className="mt-2 text-sm font-black text-ink-soft">{t("poll.past")}</h3>
       )}
       {past.map((poll) => (
-        <PollCard key={poll.id} poll={poll} canVote={false} canManage={false} />
+        <StreamPoll key={poll.id} poll={poll} canVote={false} canManage={false} />
       ))}
       {query.isLoadingError && (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
@@ -277,7 +277,7 @@ function PollsPane({ stream }: { stream: live.Stream }) {
       {!open && past.length === 0 && query.isSuccess && (
         <EmptyState emoji="📊" title={t("poll.emptyTitle")} body={t("poll.emptyBody")} />
       )}
-      <CreatePollDialog streamId={streamId} open={creating} onOpenChange={setCreating} />
+      {creating && <CreatePollDialog streamId={streamId} onClose={() => setCreating(false)} />}
     </div>
   );
 }

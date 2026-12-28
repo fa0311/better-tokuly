@@ -44,7 +44,7 @@ import { chatClient, streamClient, useGiftTiers, useStream } from "./data";
 import { StreamDetailsSheet } from "./details-sheet";
 import { Countdown, formatMoment, LiveMark, StreamCard, thumbnailOf, ViewerCount } from "./parts";
 import { LivePlayer } from "./player";
-import { PollSheet } from "./poll-sheet";
+import { StreamPollSheet } from "./poll";
 import { useLiveRoom, useWatchingReport } from "./room";
 import { ViewersSheet } from "./viewers";
 
@@ -544,7 +544,9 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
         </Pressable>
       </View>
       <StreamDetailsSheet stream={stream} visible={details} onClose={() => setDetails(false)} />
-      {polling && !ended && <PollSheet streamId={summary.id} onClose={() => setPolling(false)} />}
+      {polling && !ended && (
+        <StreamPollSheet streamId={summary.id} onClose={() => setPolling(false)} />
+      )}
       {/* Someone dismissed as a moderator while it is open no longer sees who watches. */}
       {viewing && moderator && <ViewersSheet stream={stream} onClose={() => setViewing(false)} />}
       <ContentActions className="flex-nowrap">
