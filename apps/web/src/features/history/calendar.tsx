@@ -11,6 +11,7 @@ import {
 } from "@tokuly/core/history";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
@@ -32,8 +33,8 @@ export function HistoryCalendar() {
   const [month, setMonth] = useState<Month>(thisMonth);
   const isCurrent = month.year === thisMonth.year && month.month === thisMonth.month;
 
-  const { data, isPending } = useQuery(historyQueries.month(historyClient, month, timeZone));
-  const days = new Map((data?.days ?? []).map((day) => [day.date, day]));
+  const read = useQuery(historyQueries.month(historyClient, month, timeZone));
+  const days = new Map((read.data?.days ?? []).map((day) => [day.date, day]));
   const active = [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
   const title = new Date(month.year, month.month - 1, 1).toLocaleDateString(i18n.language, {
     year: "numeric",
@@ -85,7 +86,7 @@ export function HistoryCalendar() {
         <div
           className="mt-1 grid grid-cols-7 gap-1.5"
           data-testid="history-calendar"
-          aria-busy={isPending}
+          aria-busy={read.isPending}
         >
           {monthGrid(month)
             .flat()
@@ -172,11 +173,16 @@ export function HistoryCalendar() {
       </section>
 
       <section aria-label={t("calendar.days")}>
-        {isPending ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-          </div>
+        {notRead(read) ? (
+          <NotRead
+            query={read}
+            loading={
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-20" />
+                <Skeleton className="h-20" />
+              </div>
+            }
+          />
         ) : active.length === 0 ? (
           isCurrent ? (
             <Nothing of="history" />

@@ -143,6 +143,9 @@ export default {
     offline: "オフラインだよ",
     offlineBody: "電波が戻ったら、ひとりでに出てくるよ",
     reconnecting: "再接続中...",
+    /** What was deleted, taken down, has ended, or is not this person's to see: the server does not tell which. */
+    gone: "もう見られないみたい",
+    goneBody: "なくなったか、見られる人が限られているみたい。リンクがまちがっていることもあるよ",
     notLoaded: "うまく読み込めなかった… つながったらもう一度ためしてね！",
     moreFailed: "つづきを読み込めなかった…",
     rereadFailed: "最新の内容を読み込めなかった… いまは前の内容を表示しているよ",

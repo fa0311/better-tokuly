@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Card } from "#/components/card";
-import { LoadFailed, Row, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -42,6 +42,7 @@ export function StatsPanel() {
           ? startOf(`${today.slice(0, 4)}-01-01`)
           : null;
   const stats = useStats(from);
+  // Unread is quiet: the numbers stand without the list of favourite places.
   const places = useMyPlaces();
   const top = [...(places.data?.places ?? [])]
     .filter((place) => place.myVisitCount > 0)
@@ -73,10 +74,8 @@ export function StatsPanel() {
         value={period}
         onChange={setPeriod}
       />
-      {stats.isPending ? (
-        <Spinner />
-      ) : stats.isLoadingError ? (
-        <LoadFailed error={stats.error} namespace={NS} retry={() => void stats.refetch()} />
+      {notRead(stats) ? (
+        <NotRead query={stats} loading={<Spinner />} namespace={NS} />
       ) : !data || nothing ? (
         <Nothing of="historyStats" />
       ) : (

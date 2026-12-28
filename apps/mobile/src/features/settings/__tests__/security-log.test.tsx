@@ -56,7 +56,9 @@ describe("the security log", () => {
 
   it("offers another try when it could not be read", async () => {
     await open(<SecurityLogScreen />, {
-      listSecurityEvents: jest.fn(async () => Promise.reject(refused("INTERNAL"))),
+      listSecurityEvents: jest.fn(async () =>
+        Promise.reject(new ConnectError("no", Code.Internal)),
+      ),
     });
     await screen.findByTestId("security-log-failed");
   });

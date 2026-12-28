@@ -107,6 +107,7 @@ function OtherWays() {
   const { t } = useTranslation("mobile");
   const [invite, setInvite] = useState("");
   const { colors } = useTheme();
+  // Unread is quiet: suggestions are an extra beside the ways to add somebody.
   const suggestions = useQuery(friendQueries.suggestions(friendClient));
   const known = suggestions.data?.suggestions ?? [];
   return (

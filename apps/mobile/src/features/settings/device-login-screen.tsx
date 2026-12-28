@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { FormError, TextField } from "#/components/text-field";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
@@ -116,18 +116,8 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
         action={another}
       />
     );
-  if (request.isPending) return <Skeleton className="h-72 w-full" />;
-  if (request.isError) {
-    // No such code: the way on is another one. Anything else (no connection) is tried again.
-    if (errorReason(request.error) !== "DEVICE_CODE_INVALID")
-      return (
-        <LoadFailed
-          testID="device-login-failed"
-          namespace="settings"
-          error={request.error}
-          retry={() => void request.refetch()}
-        />
-      );
+  // No such code: the way on is another one. Anything else (no connection) is tried again.
+  if (errorReason(request.error) === "DEVICE_CODE_INVALID")
     return (
       <EmptyState
         emoji="🤔"
@@ -136,7 +126,15 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
         action={another}
       />
     );
-  }
+  if (notRead(request))
+    return (
+      <NotRead
+        testID="device-login-failed"
+        namespace="settings"
+        query={request}
+        loading={<Skeleton className="h-72 w-full" />}
+      />
+    );
 
   const { client, status, expiresAt } = request.data;
   if (status !== identity.DeviceLoginStatus.PENDING) {
