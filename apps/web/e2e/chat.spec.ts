@@ -6,7 +6,6 @@ import { keepAsIs } from "./media";
 import { realtimeLine } from "./races";
 import {
   type Account,
-  atRest,
   backOnline,
   expect as baseExpect,
   befriend,
@@ -1702,11 +1701,14 @@ test("calling again keeps its place, and says why, while nobody knows whether th
   // What else hangs on the same answer is there too, and says why.
   await page.getByRole("button", { name: "トークのメニュー" }).click();
   const secret = page.getByRole("menuitem", { name: "シークレットトークをはじめる" });
-  await secret.scrollIntoViewIfNeeded();
-  // On a phone the menu slides up, and a forced press does not wait for it to be there.
-  await atRest(page.getByRole("menu"));
-  await secret.click({ force: true });
-  await expect(page.getByText("使えるかまだ確認できてないよ").first()).toBeVisible();
+  // On a phone the menu slides up and then goes to its first entry; a forced press waits for neither.
+  await expect(async () => {
+    await secret.scrollIntoViewIfNeeded();
+    await secret.click({ force: true, timeout: 1_000 });
+    await expect(page.getByText("使えるかまだ確認できてないよ").first()).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass();
 
   await page.unroute(capabilities);
   await page.goto(`/chat/${conversationId}`);
