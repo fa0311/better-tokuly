@@ -233,7 +233,7 @@ impl Community {
             .bind(community.id)
             .execute(&mut **tx)
             .await?;
-        let plans = self.plans.withdraw_from_community(&mut **tx, community.id, user_id).await?;
+        let plans = self.plans.withdraw_from_community(tx, community.id, user_id).await?;
         core_events::emit(
             &mut **tx,
             events::MEMBER_LEFT,
