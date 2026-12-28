@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
-import { showMyRsvp } from "@tokuly/core/plans";
+import { rsvpAnswer, showMyRsvp } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
@@ -44,17 +44,7 @@ export function useRespond(plan: plans.Plan, onAnswered?: () => void) {
     onSuccess: (response, { rsvp: asked }) => {
       void queryClient.invalidateQueries({ queryKey: keys.split(plan.id) });
       onAnswered?.();
-      if (asked === plans.Rsvp.GOING && response.rsvp === plans.Rsvp.WAITLISTED)
-        say(PLANS_ANSWERS, "rsvp.waitlistedToast");
-      else
-        say(
-          PLANS_ANSWERS,
-          asked === plans.Rsvp.GOING
-            ? "rsvp.toast.going"
-            : asked === plans.Rsvp.MAYBE
-              ? "rsvp.toast.maybe"
-              : "rsvp.toast.declined",
-        );
+      say(PLANS_ANSWERS, rsvpAnswer(asked, response.rsvp));
     },
     onError: (error, _asked, context) => {
       // Only the answer goes back: whatever else arrived meanwhile (a new item, someone else's answer) stays.
