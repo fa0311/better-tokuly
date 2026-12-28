@@ -95,7 +95,8 @@ setting, applied by the server ([`domains/notify.md`](../domains/notify.md#notif
 What is not native opens in a web view, signed in as the account in use (`features/web`). It
 plugs in through the same seams as a native feature, so pushes, inbox entries and deep links to
 web-only paths open there too. A feature that becomes native leaves `features/web/features.ts` and
-`features/web/links.ts`; the route-by-route state is in [`mobile-parity.md`](mobile-parity.md).
+`features/web/links.ts`, and its calls leave [`client-calls.json`](../../tools/ci/client-calls.json), the list of
+what only one of the two clients asks of the server (`tools/ci/client-calls.mjs --list` prints it from the code).
 
 - Sign-in is the identity domain's hand-off: a one-time code (`CreateWebHandoff`, valid for 60
   seconds, bound to a verifier the first load sends in a header) loaded at

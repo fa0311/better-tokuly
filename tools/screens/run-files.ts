@@ -43,7 +43,7 @@ export interface ShotRecord {
   image: string;
   /** The screen forbids screenshots: its record has no picture, and none is missing. */
   secure?: boolean;
-  /** For an app screen: the web route file it pairs with (docs/develop/mobile-parity.md). */
+  /** For an app screen: the web route file it pairs with. */
   pairsWith?: string;
   note?: string;
   problems: string[];

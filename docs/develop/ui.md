@@ -3,7 +3,7 @@
 What every screen of the web app and the phone app does the same way, so that a person who has learned one
 screen knows the others. The look (tokens, `sticker`, `pressable`, `glass`) and the code conventions are in
 [`apps/web/README.md`](../../apps/web/README.md) and [`apps/mobile/README.md`](../../apps/mobile/README.md);
-which web screens the app has is in [`mobile-parity.md`](mobile-parity.md).
+what only one of the two can do is in [`client-calls.json`](../../tools/ci/client-calls.json).
 
 A rule here is kept by a shared component, and by a lint rule or a test wherever one can check it. A screen
 that needs something a shared component cannot do extends the component; it never writes its own version, since
