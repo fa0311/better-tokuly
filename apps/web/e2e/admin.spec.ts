@@ -1252,6 +1252,7 @@ test.describe("audit log", () => {
     request,
   }) => {
     const admin = await asAdmin(page, request);
+    const earlier = await createAccount(request, "audit");
     const target = await createAccount(request, "audit");
     const note = `e2e: 本人確認ずみ ${tag()}`;
     await rpc(
@@ -1333,6 +1334,15 @@ test.describe("audit log", () => {
     await expect(page).not.toHaveURL(/targetUser=/);
     await picker.press("Enter");
     await expect(page).toHaveURL(new RegExp(`targetUser=${target.userId}`));
+
+    // Typed fast, with Enter before the list has caught up: the account typed, not the first one of
+    // the list that was still there.
+    await page.getByRole("button", { name: "絞り込みをリセット" }).click();
+    await picker.click();
+    await expect(accounts.getByRole("option").first()).toBeVisible();
+    await picker.fill(earlier.handle);
+    await picker.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`targetUser=${earlier.userId}`));
   });
 
   test("names the community a moderator looked into without being a member", async ({

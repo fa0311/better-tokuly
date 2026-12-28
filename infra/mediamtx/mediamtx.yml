@@ -2,7 +2,7 @@
 # (WHIP), viewers watch over Low-Latency HLS or WebRTC (WHEP), and everything
 # that is published is recorded for rewinding (DVR), clips and the archive.
 #
-# Written for MediaMTX 1.21 (the keys change between versions; the reference
+# Written for MediaMTX 1.23 (the keys change between versions; the reference
 # is mediamtx.yml in the release). Every setting can be overridden with an
 # environment variable named MTX_<UPPERCASE KEY>, which is how compose.yaml
 # and the tests adapt this file (ports, the hook address with its credentials).
@@ -33,11 +33,12 @@ authMethod: http
 # The user name is ignored. Without the secret the hook answers 403 and
 # nothing can be published or watched.
 authHTTPAddress: http://api:8081/hooks/live/auth
-# Nothing is excluded: the control API is answered only to callers that
-# present the control API secret (TOKULY_MEDIAMTX_API_SECRET, user `tokuly`;
-# the Tokuly worker does). It is a different secret from the hook's, which
-# MediaMTX itself holds. Metrics and pprof are off.
-authHTTPExclude: []
+# The hook is asked about everything, calls to the control API included: it is
+# answered only to callers that present the control API secret
+# (TOKULY_MEDIAMTX_API_SECRET, user `tokuly`; the Tokuly worker does). It is a
+# different secret from the hook's, which MediaMTX itself holds. Metrics and
+# pprof are off. Before 1.23 MediaMTX left the control API out unless
+# `authHTTPExclude` was empty: do not run this file with an older one.
 
 ###############################################
 # Control API (read by the live worker: who is on air, who is watching)

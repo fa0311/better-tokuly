@@ -45,18 +45,13 @@ updates:
       # NativeWind 4 is built on Tailwind CSS 3; the web app's Tailwind 4 comes from the catalog.
       - dependency-name: tailwindcss
         versions: [">=4"]
-      - dependency-name: expo
-        update-types: ["version-update:semver-major"]
       - dependency-name: react-native
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # Their major is the SDK's: 59 asks for `@react-native/jest-preset` 0.89 and `expo-widgets` 59,
-      # which an app on SDK 58 and React Native 0.88 does not have.
-      - dependency-name: babel-preset-expo
-        update-types: ["version-update:semver-major"]
-      - dependency-name: jest-expo
-        update-types: ["version-update:semver-major"]
       # The rest of what Expo pins per SDK (`pnpm exec expo install --check`): native modules and
-      # the React it was built with. They move with the SDK, never on their own.
+      # the React it was built with. They move with the SDK, never on their own. The lock file can hold a
+      # release of theirs younger than the cooldown, which Dependabot then "updates" to the one before it.
+      - dependency-name: babel-preset-expo
+      - dependency-name: jest-expo
       - dependency-name: "react-native-*"
       - dependency-name: "expo-*"
       - dependency-name: "@expo/*"
@@ -64,6 +59,15 @@ updates:
       - dependency-name: "@maplibre/maplibre-react-native"
       - dependency-name: react
       - dependency-name: react-dom
+      # Patched by us at one exact version (`patchedDependencies` in pnpm-workspace.yaml): another version
+      # leaves the patch unused, which pnpm refuses, and the whole run fails. By hand, with their patch
+      # (docs/develop/dependencies.md).
+      - dependency-name: "@base-ui/react"
+      - dependency-name: "@react-native-segmented-control/segmented-control"
+      - dependency-name: "@tanstack/form-core"
+      - dependency-name: expo
+      - dependency-name: hls.js
+      - dependency-name: sonner-native
     cooldown: { default-days: 7 }
 
   - package-ecosystem: docker
