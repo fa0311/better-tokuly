@@ -112,6 +112,12 @@ export function Thread({
     },
   };
   const reveal = useReveal(scroller);
+  // Where the list begins, what was just written shows above the rest; further down, nothing moves.
+  const [atStart, setAtStart] = useState(true);
+  const choose = (next: CommentOrder) => {
+    setAtStart(true);
+    setOrder(next);
+  };
   const total = Number(first?.totalCount ?? 0n);
 
   const confirmRemove = (comment: engagement.Comment) =>
@@ -242,7 +248,7 @@ export function Thread({
         label={t("common:choose.order")}
         testID="comments-order"
         value={order}
-        onChange={setOrder}
+        onChange={choose}
         options={[
           { value: "top", label: t("sort.top") },
           { value: "new", label: t("sort.new") },
@@ -272,7 +278,11 @@ export function Thread({
         <Reveal value={reveal}>
           <LineMenus>
             <FlashList
+              // Another order begins at its start.
+              key={order}
               ref={list}
+              maintainVisibleContentPosition={{ disabled: atStart }}
+              onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
               contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
               ItemSeparatorComponent={() => <View className="h-1" />}
               keyboardShouldPersistTaps="handled"
