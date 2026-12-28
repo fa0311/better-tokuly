@@ -1,7 +1,6 @@
 /** Polls (`docs/develop/ui.md`): the one card and the one editor, wherever a poll is asked. */
 export default {
   title: "Poll",
-  add: "Add a poll",
   remove: "Remove the poll",
   card: {
     vote: "Vote",

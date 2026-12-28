@@ -10,16 +10,15 @@ import {
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { EyeOff, ImagePlus, Lock, Users, X } from "lucide-react";
+import { EyeOff, Lock, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
 import { UserByline, UserLink } from "#/components/identity";
-import { type FormPicture, PictureVeil, usePictureUploads } from "#/components/picture-upload";
+import { usePictureUploads } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
-import { useAddMedia } from "#/features/media";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -446,72 +445,6 @@ export function useImageAttachments(max: number) {
     full: room === 0,
     room,
   };
-}
-
-export function ImageAttachmentRow({
-  images,
-  onRemove,
-}: {
-  images: FormPicture[];
-  onRemove(key: string): void;
-}) {
-  const { t } = useTranslation(NS);
-  if (images.length === 0) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {images.map((image) => (
-        <div key={image.key} className="relative">
-          <img
-            src={image.url}
-            alt=""
-            className="size-20 rounded-2xl border-2 border-line object-cover"
-          />
-          <PictureVeil picture={image} className="rounded-2xl" />
-          <button
-            type="button"
-            onClick={() => onRemove(image.key)}
-            aria-label={t("compose.removeImage")}
-            className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border-2 border-ink bg-surface"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** An icon button that opens the add-media sheet for pictures. */
-export function ImagePickButton({
-  onPick,
-  room,
-  disabled,
-  label,
-}: {
-  onPick(files: File[]): void;
-  /** How many more pictures the post takes. */
-  room: number;
-  disabled?: boolean;
-  label: string;
-}) {
-  const input = useAddMedia({
-    rules: { kinds: ["image"], max: room },
-    onAdd: onPick,
-  });
-  return (
-    <>
-      {input.node}
-      <button
-        type="button"
-        disabled={disabled}
-        aria-label={label}
-        onClick={input.open}
-        className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 disabled:opacity-40"
-      >
-        <ImagePlus className="size-5" />
-      </button>
-    </>
-  );
 }
 
 /** A line of small print that explains something; `tone` picks the colour. */
