@@ -164,7 +164,7 @@ describe("changing who sees a note", () => {
     });
     const onClose = jest.fn();
     await show(<VisibilitySheet note={note()} onClose={onClose} />);
-    expect(screen.getByText("公開範囲を変える")).toBeTruthy();
+    expect(screen.getByText("見られる人を変える")).toBeTruthy();
     expect(screen.getByTestId("note-visibility-save").props.accessibilityState?.disabled).toBe(
       true,
     );
@@ -176,7 +176,7 @@ describe("changing who sees a note", () => {
       noteId: "n1",
       visibility: common.Visibility.FRIENDS,
     });
-    expect(said).toHaveBeenCalledWith("公開範囲を変えたよ");
+    expect(said).toHaveBeenCalledWith("見られる人を変えたよ");
   });
 
   it("says a reply cannot be wider than the note it answers", async () => {

@@ -104,8 +104,8 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
 
     // Shown to more people the answer goes, and nothing is asked until its author says so, in the same place.
     await card(short).getByRole("button", { name: "メニュー" }).click();
-    await page.getByRole("menuitem", { name: "公開範囲を変える" }).click();
-    const audiences = page.getByRole("dialog", { name: "公開範囲を変える" });
+    await page.getByRole("menuitem", { name: "見られる人を変える" }).click();
+    const audiences = page.getByRole("dialog", { name: "見られる人を変える" });
     await audiences.getByRole("radio", { name: /^フォロワー/ }).click();
     const height = (await box(short))?.height;
     await audiences.getByRole("button", { name: "変更する" }).click();

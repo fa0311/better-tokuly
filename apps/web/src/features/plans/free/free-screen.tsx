@@ -119,10 +119,10 @@ function MyStatus({
 
   const audience =
     status.audience === plans.FreeAudience.BEST_FRIENDS
-      ? t("free.audience.best")
+      ? t("audience:who.bestFriends.label")
       : status.audience === plans.FreeAudience.CHOSEN
         ? t("free.audience.chosenCount", { count: status.chosen.length })
-        : t("free.audience.friends");
+        : t("audience:who.friends.label");
   return (
     <Card className="bg-lime text-[#17122b]" data-testid="my-free-status">
       <div className="flex items-center gap-4">

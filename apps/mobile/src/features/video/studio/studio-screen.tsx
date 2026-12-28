@@ -1,14 +1,9 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { common, video } from "@tokuly/api";
+import { video } from "@tokuly/api";
+import { offeredAudiences, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { beingChecked } from "@tokuly/core/media";
-import {
-  formatCount,
-  STUDIO_FILTERS,
-  type StudioFilter,
-  VIDEO_VISIBILITIES,
-  videoKeys,
-} from "@tokuly/core/video";
+import { formatCount, STUDIO_FILTERS, type StudioFilter, videoKeys } from "@tokuly/core/video";
 import { router } from "expo-router";
 import { ChartNoAxesColumn, Eye, Pencil, Plus, Upload } from "lucide-react-native";
 import { useState } from "react";
@@ -31,6 +26,9 @@ import { studioVideos, useStudioActions, useStudioChannel, useStudioVideos } fro
 import { VideoStateChips } from "./state-chips";
 
 const { ProcessingState, VideoStatus } = video;
+
+/** Who a video can be published for in one tap. A list needs one chosen: that is the editor's. */
+const { circle: _, ...ONE_TAP_FOR } = PUBLISHED_FOR;
 
 /**
  * The creator's home: without a channel the three steps to a first video;
@@ -353,16 +351,13 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       />
       <ActionSheet
         visible={publishing !== null}
-        title={t("studio.editor.audience")}
-        actions={VIDEO_VISIBILITIES
-          // A circle needs one chosen: that is the editor's.
-          .filter((option) => option.value !== common.Visibility.CIRCLE)
-          .map((option) => ({
-            key: option.key,
-            label: t(`visibility.${option.key}`),
-            onPress: () =>
-              publishing && void actions.publish(publishing.id, option.value).catch(alertError),
-          }))}
+        title={t("audience:title")}
+        actions={offeredAudiences(ONE_TAP_FOR).map((key) => ({
+          key,
+          label: t(`audience:who.${key}.label`),
+          onPress: () =>
+            publishing && void actions.publish(publishing.id, ONE_TAP_FOR[key]).catch(alertError),
+        }))}
         onClose={() => setPublishing(null)}
       />
       <ActionSheet

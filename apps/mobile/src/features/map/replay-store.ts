@@ -1,5 +1,11 @@
 import { zonedDate } from "@tokuly/core/format";
-import { type Happening, NO_REPLAY, type ReplayState, replayOpened } from "@tokuly/core/happenings";
+import {
+  dayToPlay,
+  type Happening,
+  NO_REPLAY,
+  type ReplayState,
+  replayOpened,
+} from "@tokuly/core/happenings";
 import { serverNow } from "@tokuly/core/server/clock";
 import { create } from "zustand";
 
@@ -14,15 +20,20 @@ const NOTHING: readonly Happening[] = [];
 export const replayShown = ({ moment }: ReplayState): readonly Happening[] =>
   moment?.shown ?? NOTHING;
 
-/** Plays `date` on the map, or another day of the same replay. */
+/** Another day of the same replay. */
 export function replayDay(date: string): void {
   useReplay.setState((state) => replayOpened(state, date, serverNow()));
 }
 
-/** Plays today on the map, on the calendar of `zone`: one clock says which day it is and how far it has come. */
-export function replayToday(zone: string): void {
+/**
+ * Plays a day on the map, today on the calendar of `zone` unless one is asked for: one clock says
+ * which day it is and how far it has come. A day that plays already goes on.
+ */
+export function openReplay(zone: string, asked?: string): void {
   const now = serverNow();
-  useReplay.setState((state) => replayOpened(state, zonedDate(now, zone), now));
+  const date = dayToPlay(asked, zonedDate(now, zone));
+  if (isReplaying() && (asked === undefined || date === useReplay.getState().date)) return;
+  useReplay.setState((state) => replayOpened(state, date, now));
 }
 
 /** The live map again. */

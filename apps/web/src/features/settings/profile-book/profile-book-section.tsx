@@ -1,14 +1,14 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { common, create, identity, maxItems, media, social } from "@tokuly/api";
+import { PROFILE_CARD_FOR, PROFILE_PART_FOR } from "@tokuly/core/audience";
 import { ownAddress } from "@tokuly/core/hosts";
 import {
-  AUDIENCES,
-  type AudienceName,
-  audienceName,
   audiencesOf,
+  cardAudienceRef,
   cardDraftOf,
   cardList,
+  chosenCardAudience,
   type ExtrasAudiences,
   type ExtrasPatch,
   newCardDraft,
@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -139,31 +140,6 @@ function refused<Name extends string>(
 ) {
   const text = refuseFields(form, error, fieldOf, NS);
   if (text) toast.error(text);
-}
-
-/** The audience picker shown beside a field. */
-function AudienceSelect({
-  value,
-  onChange,
-  label,
-}: {
-  value: common.Visibility;
-  onChange(next: common.Visibility): void;
-  label: string;
-}) {
-  const { t } = useTranslation(NS);
-  const current = audienceName(value);
-  return (
-    <SelectField<AudienceName>
-      label={label}
-      value={current}
-      onChange={(next) => onChange(common.Visibility[next])}
-      options={AUDIENCES.map((name) => ({
-        value: name,
-        label: t(`audience.${name}`),
-      }))}
-    />
-  );
 }
 
 /**
@@ -260,13 +236,18 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
   });
   const saving = useStore(form.store, (state) => state.isSubmitting);
   const row = (field: keyof ReturnType<typeof aboutAudiences>, control: ReactNode) => (
-    <div className="grid gap-2 sm:grid-cols-[1fr_11rem] sm:items-start">
+    <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
       {control}
       <form.AppField name={`visibility.${field}`}>
         {(audience) => (
           <audience.Control>
             {(value: common.Visibility, change) => (
-              <AudienceSelect label={t("whoSees")} value={value} onChange={change} />
+              <AudienceField
+                what={t(`about.${field}`)}
+                offer={PROFILE_PART_FOR}
+                value={value}
+                onChange={change}
+              />
             )}
           </audience.Control>
         )}
@@ -395,6 +376,32 @@ const cardValues = (extras: identity.ProfileExtras) => ({
   cards: extras.qaCards.map(cardDraftOf),
 });
 
+/** Who sees one question card: also one of the owner's lists. */
+function CardAudience({
+  value,
+  onChange,
+  lists,
+}: {
+  /** As `CardDraft.audience` has it. */
+  value: string;
+  onChange(value: string): void;
+  lists: boolean | undefined;
+}) {
+  const { visibility, circleId } = cardAudienceRef(value);
+  const inList = visibility === common.Visibility.CIRCLE;
+  return (
+    <AudienceField<common.Visibility>
+      offer={lists || inList ? PROFILE_CARD_FOR : PROFILE_PART_FOR}
+      value={visibility}
+      onChange={(next) => onChange(chosenCardAudience(next, circleId))}
+      circle={{
+        id: circleId,
+        onChange: (id) => onChange(chosenCardAudience(common.Visibility.CIRCLE, id)),
+      }}
+    />
+  );
+}
+
 function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t, i18n } = useTranslation(NS);
   const { base, save } = usePart(extras);
@@ -430,18 +437,10 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   };
   const used = new Set(cards.map((c) => c.promptId));
   const available = (prompts?.prompts ?? []).filter((p) => !used.has(p.id));
-  const audienceOptions = [
-    ...AUDIENCES.map((name) => ({
-      value: name,
-      label: t(`audience.${name}`),
-    })),
-    ...(circles?.circles ?? [])
-      .filter((circle) => circle.kind !== social.CircleKind.CLOSE_FRIENDS)
-      .map((circle) => ({
-        value: `circle:${circle.id}`,
-        label: t("audience.circle", { name: `${circle.emoji} ${circle.name}`.trim() }),
-      })),
-  ];
+  // A list is offered to who has one.
+  const hasLists = circles?.circles.some(
+    (circle) => circle.kind !== social.CircleKind.CLOSE_FRIENDS,
+  );
 
   return (
     <Part saving={saving} title={t("cards.title")} lead={t("cards.lead")}>
@@ -522,12 +521,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                           {(field) => (
                             <field.Control>
                               {(audience: string, change) => (
-                                <SelectField<string>
-                                  label={t("whoSees")}
-                                  value={audience}
-                                  onChange={change}
-                                  options={audienceOptions}
-                                />
+                                <CardAudience value={audience} onChange={change} lists={hasLists} />
                               )}
                             </field.Control>
                           )}
@@ -720,12 +714,17 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
                   >
                     {t("oshi.add")}
                   </Button>
-                  <div className="ml-auto w-44">
+                  <div className="ml-auto w-64">
                     <form.AppField name="audience">
                       {(field) => (
                         <field.Control>
                           {(audience: common.Visibility, change) => (
-                            <AudienceControl value={audience} onChange={change} />
+                            <AudienceField
+                              what={t("oshi.title")}
+                              offer={PROFILE_PART_FOR}
+                              value={audience}
+                              onChange={change}
+                            />
                           )}
                         </field.Control>
                       )}
@@ -742,18 +741,6 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
       </form.AppForm>
     </Part>
   );
-}
-
-/** The audience picker of a list part, for its form's `audience` field. */
-function AudienceControl({
-  value,
-  onChange,
-}: {
-  value: common.Visibility;
-  onChange(next: common.Visibility): void;
-}) {
-  const { t } = useTranslation(NS);
-  return <AudienceSelect label={t("whoSees")} value={value} onChange={onChange} />;
 }
 
 // ───────────────────────────── Favourite things ─────────────────────────────
@@ -882,12 +869,17 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
       )}
       <form.AppForm>
         <form.Form className="mt-4 flex items-end justify-between gap-2">
-          <div className="w-44">
+          <div className="w-64">
             <form.AppField name="audience">
               {(field) => (
                 <field.Control>
                   {(audience: common.Visibility, change) => (
-                    <AudienceControl value={audience} onChange={change} />
+                    <AudienceField
+                      what={t("tags.title")}
+                      offer={PROFILE_PART_FOR}
+                      value={audience}
+                      onChange={change}
+                    />
                   )}
                 </field.Control>
               )}
@@ -1025,12 +1017,17 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
                   >
                     {t("links.recheck")}
                   </Button>
-                  <div className="ml-auto w-44">
+                  <div className="ml-auto w-64">
                     <form.AppField name="audience">
                       {(field) => (
                         <field.Control>
                           {(audience: common.Visibility, change) => (
-                            <AudienceControl value={audience} onChange={change} />
+                            <AudienceField
+                              what={t("links.title")}
+                              offer={PROFILE_PART_FOR}
+                              value={audience}
+                              onChange={change}
+                            />
                           )}
                         </field.Control>
                       )}

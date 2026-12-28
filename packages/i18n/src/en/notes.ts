@@ -93,27 +93,11 @@ export default {
     confirm: "Delete",
   },
   visibility: {
-    title: "Who can see it",
     changeTitle: "Change who can see it",
     replyHint: "A reply can't be shown more widely than the note it answers.",
     cancel: "Cancel",
     save: "Change",
     done: "Done",
-    public: {
-      label: "Everyone",
-      hint: "Anyone can see it (followers and friends only if your account is private)",
-    },
-    followers: { label: "Followers", hint: "Your followers and friends can see it" },
-    friends: { label: "Friends", hint: "Only your friends can see it" },
-    closeFriends: { label: "Close friends", hint: "Only people on your close friends list" },
-    circle: { label: "List", hint: "Only people on this list (they aren't told about it)" },
-    direct: {
-      label: "Specific people",
-      hint: "Only the people you pick",
-      pick: "Send to",
-      noFriends: "Once you have friends you can pick them here",
-    },
-    private: { label: "Only me", hint: "Nobody but you can see it" },
   },
   stats: {
     byHour: "Views by hour (48 h)",
@@ -298,7 +282,7 @@ export default {
     tabs: { mine: "Me", friends: "Friends", reports: "My reports" },
     filter: "Filter by kind",
     allKinds: "All",
-    audience: { private: "Only me", friends: "Friends", public: "Everyone", hidden: "Hidden kind" },
+    audience: { hidden: "Hidden kind" },
     delete: "Delete this entry",
     deleteTitle: "Delete this entry?",
     deleteBody:

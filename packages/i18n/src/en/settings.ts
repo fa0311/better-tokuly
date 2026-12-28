@@ -325,13 +325,8 @@ export default {
 
   privacy: {
     birthdayVisibleTo: {
-      label: "Who sees your birthday",
+      what: "your birthday",
       hint: "Shown on your profile and in friends' calendars",
-      options: {
-        EVERYONE: "Everyone who views your profile",
-        FRIENDS: "Friends only",
-        NOBODY: "Nobody",
-      },
     },
     audience: {
       EVERYONE: "Everyone",
@@ -377,24 +372,12 @@ export default {
       },
     },
     friendListVisibleTo: {
-      label: "Who can see your friend list",
+      what: "your friends list",
       hint: "Who gets to see who your friends are",
-      options: {
-        EVERYONE: "Everyone who opens your profile",
-        FRIENDS_OF_FRIENDS: "Your friends and their friends",
-        FRIENDS: "Only your friends",
-        NOBODY: "Only you",
-      },
     },
     footprintsVisibleTo: {
-      label: "Who can see your footprint map",
+      what: "your footprint map",
       hint: "Everyone else only sees how much you have explored, as a percentage",
-      options: {
-        EVERYONE: "Anyone can see the map of where you have been",
-        FRIENDS_OF_FRIENDS: "Your friends and their friends see the map",
-        FRIENDS: "Only your friends see the map",
-        NOBODY: "Only you. Others see the percentage",
-      },
     },
     directMessagesFrom: {
       label: "Who can message you",
@@ -486,18 +469,12 @@ export default {
       hint: "When you view a profile or a location, you appear in their viewers",
     },
     defaultNoteVisibility: {
-      label: "Default audience for notes",
+      what: "your new notes",
       hint: "You can still change it for each note",
     },
     errorReports: {
       label: "Tell the operator about app errors",
       hint: "When something fails, only the kind of error, the screen, the app's version and the system are sent. Never your name, what you wrote or where you are",
-    },
-    visibility: {
-      PUBLIC: { label: "Public", hint: "Anyone can see it, and it appears in feeds and search" },
-      FOLLOWERS: { label: "Followers", hint: "Your followers and friends see it" },
-      FRIENDS: { label: "Friends only", hint: "Only your friends see it" },
-      PRIVATE: { label: "Only me", hint: "Nobody but you sees it" },
     },
     blocked: {
       title: "Blocked people",

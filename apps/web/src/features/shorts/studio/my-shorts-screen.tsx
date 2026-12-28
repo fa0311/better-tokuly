@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { shorts } from "@tokuly/api";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { beingChecked } from "@tokuly/core/media";
-import { imageUrl, visibilityKey } from "@tokuly/core/shorts";
+import { imageUrl } from "@tokuly/core/shorts";
 import {
   BarChart3,
   Eye,
@@ -288,7 +289,7 @@ function MyShortRow({ short }: { short: shorts.Short }) {
             )}
           </span>
           <span className="rounded-full bg-surface-2 px-2 py-0.5 text-ink-soft">
-            {t(`visibility.${visibilityKey(short.visibility)}.label`)}
+            {t(`audience:who.${audienceOf(PUBLISHED_FOR, short.visibility)}.label`)}
           </span>
           {short.pinned && (
             <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-ink-soft">

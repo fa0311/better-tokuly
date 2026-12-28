@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { common } from "@tokuly/api";
+import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import {
   chapterAtMoment,
   DESCRIPTION_MAX,
@@ -15,18 +16,16 @@ import { GAME_MAX, gameRule, videoDescriptionRule, videoTitleRule } from "@tokul
 import { Clock, Plus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
-import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { type FormTextField, reasonOf, withForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
-import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
-import { CircleField, LockedNote } from "../audience";
-import { CATEGORIES, VIDEO_VISIBILITIES } from "../labels";
+import { CATEGORIES } from "../labels";
 import { FormSection } from "./shared";
 
 const NO_CATEGORY = "0";
@@ -185,53 +184,17 @@ export const DetailsForm = withForm({
         </FormSection>
 
         <FormSection title={t("studio.editor.audience")} lead={t("studio.editor.audienceLead")}>
-          <ChoiceGroup
-            label={t("studio.editor.audience")}
+          <AudienceField
+            open
+            offer={PUBLISHED_FOR}
             value={draft.visibility}
             onChange={(visibility) => form.setFieldValue("visibility", visibility)}
-            className="flex flex-col gap-2"
-          >
-            {VIDEO_VISIBILITIES.map((option) => {
-              const Icon = option.icon;
-              const selected = draft.visibility === option.value;
-              return (
-                <Choice
-                  key={option.value}
-                  value={option.value}
-                  className={cn(
-                    "flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors",
-                    selected
-                      ? "border-ink bg-brand-soft"
-                      : "border-line bg-surface hover:border-ink-faint",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
-                      selected ? "bg-brand text-on-brand" : "bg-surface-2",
-                    )}
-                  >
-                    <Icon className="size-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-black">{t(`visibility.${option.key}`)}</span>
-                    <span className="block text-sm text-ink-soft">
-                      {t(`visibility.${option.key}Hint`)}
-                    </span>
-                  </span>
-                </Choice>
-              );
-            })}
-          </ChoiceGroup>
-          {draft.visibility === common.Visibility.CIRCLE && (
-            <CircleField
-              label={t("visibility.circlePick")}
-              emptyText={t("visibility.circleNone")}
-              missingText={t("visibility.circleMissing")}
-              value={draft.circleId}
-              onChange={(circleId) => form.setFieldValue("circleId", circleId)}
-            />
-          )}
+            circle={{
+              id: draft.circleId,
+              onChange: (circleId) => form.setFieldValue("circleId", circleId),
+            }}
+            locks
+          />
           {draft.visibility === common.Visibility.FRIENDS && (
             <SwitchRow
               label={t("studio.editor.allowLink")}
@@ -240,7 +203,6 @@ export const DetailsForm = withForm({
               onChange={(value) => form.setFieldValue("allowLink", value)}
             />
           )}
-          <LockedNote text={t("visibility.lockedNote")} />
         </FormSection>
 
         <FormSection title={t("studio.editor.options")}>

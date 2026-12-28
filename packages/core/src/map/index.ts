@@ -22,6 +22,8 @@ export {
   postOnMapPath,
   pressedPoint,
   reelPath,
+  replayDayOf,
+  replayPath,
   type Whereabouts,
   wherePath,
   wherePoint,

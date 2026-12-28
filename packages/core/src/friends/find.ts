@@ -1,4 +1,4 @@
-import type { identity } from "@tokuly/api";
+import type { common, identity } from "@tokuly/api";
 import type { ClientSource } from "../query";
 
 type Profiles = ClientSource<typeof identity.ProfileService>;
@@ -25,6 +25,29 @@ export const findPeople = (client: Profiles, query: string) => ({
     before: { queryKey: readonly unknown[] } | undefined,
   ) => (sameTyping(before?.queryKey[2], query) ? found : undefined),
 });
+
+/** Who the accounts behind `userIds` are, for what keeps only the IDs of the people it names. */
+export const peopleNamed = (client: Profiles, userIds: readonly string[]) => ({
+  queryKey: ["identity", "named", ...userIds] as const,
+  queryFn: async () => (await client().batchGetUsers({ userIds: [...userIds] })).users,
+  // Nobody to ask about: the answer is there at once.
+  enabled: userIds.length > 0,
+  initialData: userIds.length > 0 ? undefined : ([] as common.UserSummary[]),
+  staleTime: 60_000,
+});
+
+/**
+ * `ids` after the people shown for them went from `shown` to `picked`: one the server names nobody
+ * for (an account that is gone) is not on screen, so a pick of others does not take it out.
+ */
+export function idsAfterPick(
+  ids: readonly string[],
+  shown: readonly common.UserSummary[],
+  picked: readonly common.UserSummary[],
+): string[] {
+  const seen = new Set(shown.map(({ id }) => id));
+  return [...ids.filter((id) => !seen.has(id)), ...picked.map(({ id }) => id)];
+}
 
 function sameTyping(before: unknown, now: string): boolean {
   return (

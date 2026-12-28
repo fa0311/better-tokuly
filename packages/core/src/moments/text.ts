@@ -60,10 +60,10 @@ export function vlogHourLabel(
 
 const VLOG_AUDIENCES = {
   [moments.VlogAudience.UNSPECIFIED]: undefined,
-  [moments.VlogAudience.FRIENDS]: "moments:vlog.review.audienceFriends",
-  [moments.VlogAudience.CLOSE_FRIENDS]: "moments:vlog.review.audienceCloseFriends",
-  [moments.VlogAudience.CIRCLE]: "moments:vlog.review.circle",
-  [moments.VlogAudience.GROUP]: "moments:vlog.review.group",
+  [moments.VlogAudience.FRIENDS]: "audience:who.friends.label",
+  [moments.VlogAudience.CLOSE_FRIENDS]: "audience:who.closeFriends.label",
+  [moments.VlogAudience.CIRCLE]: "audience:who.circle.label",
+  [moments.VlogAudience.GROUP]: "audience:who.group.label",
 } as const;
 
 /** When a vlog was posted and, on one's own, who sees it. */

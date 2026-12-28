@@ -340,7 +340,6 @@ export default {
         OTHER: "Something else",
       },
     },
-    timerStart: "Start it and track your study time!",
     subject: "Subject",
     noSubject: "None",
     timerNote:
@@ -369,7 +368,6 @@ export default {
     saveClass: "Save",
     onWeb: "Opens on the web",
     free: "Free periods (web)",
-    settings: "School settings (web)",
     changeHint: "Tap a period to add a change for that day only (cancelled, another room…)",
     dueOn: "When is it due?",
     dueDays: { today: "Today", tomorrow: "Tomorrow", dayAfter: "In 2 days", nextWeek: "In a week" },

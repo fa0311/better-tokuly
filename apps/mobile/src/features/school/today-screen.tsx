@@ -18,11 +18,8 @@ import { Block, ClassNowCard, DayClasses, SeeAll } from "./parts";
 import { StudyingFriends } from "./studying-friends";
 import { TimerEntry } from "./timer-card";
 
-/** What stays on the web for now: exams, free periods with friends, settings. */
-const ON_WEB = [
-  { key: "free", path: "/school/friends?tab=free" },
-  { key: "settings", path: "/school/settings" },
-] as const;
+/** What stays on the web for now: the free periods shared with friends. */
+const ON_WEB = [{ key: "free", path: "/school/friends?tab=free" }] as const;
 
 /**
  * `/school`: the study timer, the class that is on and the next one, the

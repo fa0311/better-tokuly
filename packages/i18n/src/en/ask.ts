@@ -186,6 +186,7 @@ export default {
     },
   },
   answer: {
+    publicNote: "It goes on your Q&A page",
     title: "Answer",
     editTitle: "Edit answer",
     placeholder: "Write your answer",
@@ -196,15 +197,6 @@ export default {
     stamp: "Stamp",
     image: "Picture",
     removeAttachment: "Remove attachment",
-    audience: "Who can read the answer",
-    audiences: {
-      public: "Everyone",
-      publicHint: "Goes on your Q&A page",
-      friends: "Friends",
-      friendsHint: "Only your friends can see it",
-      private: "Private",
-      privateHint: "Only the asker gets it",
-    },
     edited: "Edited",
     badge: { friends: "Friends only", private: "Private answer" },
   },

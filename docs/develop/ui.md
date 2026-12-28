@@ -190,6 +190,9 @@ profile and their conversation alike, and never asks again who is meant.
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan or an event
   whose place is only words has 経路 in the place of 向かう, and a place sent into a talk has it on its map: no
   screen builds a link to a map app of its own, `openInMaps` of either app's `lib/maps` does.
+- **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
+  `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
+  same day. A new screen that plays a day uses it too.
 - **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an
   alert, a note, an event, a plan, a place sent into a talk) it is `PlaceFinder` of `features/places` in either app,
   or `PickPlaceDialog` / `PickPlaceSheet` around it; what it reads and in which order is `placeFinderQuery`,
@@ -256,6 +259,26 @@ place holds more than a name (a conversation, a mini app), draws `ScreenHeader` 
 to its `fallback` when nothing is under the screen (it was opened by a link or a notification), and their
 controls are `IconButton`s with `look="bar"`. `apps/mobile/lint/no-hand-rolled-back.grit` fails a way back
 written in a screen.
+
+## Who sees a thing
+
+- **Every post, room, status and part of a profile asks who sees it through one field**, `AudienceField` of
+  `components/audience-field.tsx` in both apps: one title (見られる人, or 「…を見られる人」 on a page that asks it of
+  several things), one order from the widest to the narrowest, one explanation per choice. A screen draws no list,
+  tabs or chips of its own for it, and writes no words of its own: they are the `audience` strings.
+- **A place says what it offers**, as an `AudienceOffer` of `@tokuly/core/audience` (`offers.ts`): each choice it
+  has with its own value for it. A choice that is new to every place joins `AUDIENCES`, in its order, and the
+  strings. A value a place does not offer is shown as its narrowest choice, never as a wider one.
+- **What differs in a place stands under the field**, as its `note`: that the invited come into a room too, that an
+  answer goes on the Q&A page. The explanation of the choice stays the same.
+- **親しいともだち is the list kept in ともだち**, everywhere. One's other lists are リスト, and which one is asked
+  under the field; people named for one thing are えらんだともだち, and their picker is the field's `people`.
+- **Where a thing says who it is for**, on a card, a chip or a button, it uses the same name and icon
+  (`audienceOf`, `AUDIENCE_ICONS`).
+- `open` shows every choice at once, for a sheet or a section that is about nothing else; elsewhere the field is a
+  select. `locks` says what a locked account makes of the wide choices.
+- Who may *do* something (send a message, ask a question, join a community) is another question, with words of
+  its own.
 
 ## Wide windows
 
@@ -729,3 +752,9 @@ empty state), so a
 screen can be carried over by reading it. In the app, a sticker-outlined block is a `Card` (a quiet one a
 `Panel`), a label over a control is a `Field` (`TextField` is one), a number in a range is a `Slider`, and the
 end of a paged list is `LoadMore` (`loadMore(query)` for a list's `onEndReached`).
+
+**An app screen has everything its web page has**: every action, every entry of its menus, every fact it states,
+and its loading, empty, failed and offline states. What the web says in a dialog the app may say in a sheet or a
+screen of its own, but no row of the app names the web as the place where a thing is done. What stays on the web
+is the short list of [`product.md`](../product.md#web-only). A page that gains something gains it in both apps in the
+same change.

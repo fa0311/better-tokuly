@@ -312,7 +312,7 @@ describe("the upload screen", () => {
     await act(() => editVideoPost("post-1", { visibility: common.Visibility.CIRCLE }));
     await fireEvent.press(screen.getByTestId("upload-publish"));
     expect(screen.getByTestId("upload-note")).toHaveTextContent(
-      "どのサークルに公開するかえらんでね",
+      "どのリストの人に見せるかえらんでね",
     );
     expect(publishVideoPost).not.toHaveBeenCalled();
   });

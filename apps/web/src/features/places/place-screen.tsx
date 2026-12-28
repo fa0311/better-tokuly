@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
-import { friendsAt, labelMeta, placeQueries, visibilityKey } from "@tokuly/core/places";
+import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
+import { friendsAt, labelMeta, placeQueries } from "@tokuly/core/places";
 import { EllipsisVertical, MapPinned, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -60,7 +61,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const center = toLatLng(place?.center);
   const mine = Boolean(place && place.ownerId === me?.user?.id);
   // Only the audiences this client knows count as shared; anything else reads as private.
-  const shared = Boolean(place && visibilityKey(place.visibility) !== "private");
+  const shared = Boolean(place && audienceOf(PLACE_FOR, place.visibility) !== "private");
 
   const area = useQuery({
     queryKey: center ? placeKeys.reverse(center, i18n.language) : ["geo", "reverse", "none"],
@@ -190,7 +191,11 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                     place.label !== geo.PlaceLabel.UNSPECIFIED && (
                       <Chip>{t(`labels.${meta.key}`)}</Chip>
                     )}
-                  {mine && <Chip>{t(`visibility.${visibilityKey(place.visibility)}`)}</Chip>}
+                  {mine && (
+                    <Chip>
+                      {t(`audience:who.${audienceOf(PLACE_FOR, place.visibility)}.label`)}
+                    </Chip>
+                  )}
                   {place.category && (
                     <Chip>
                       {t(`categories.${place.category}`, { defaultValue: place.category })}

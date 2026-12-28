@@ -143,8 +143,8 @@ test("a picture only for chosen people says so while the note is for everyone, a
   );
   await expect(page.getByRole("button", { name: "ノートする", exact: true })).toBeEnabled();
   const before = await page.getByTestId("upload").first().boundingBox();
-  await page.getByRole("button", { name: "公開範囲" }).click();
-  await page.getByRole("radio", { name: /ともだちだけが見られる/ }).click();
+  await page.getByRole("button", { name: "見られる人" }).click();
+  await page.getByRole("radio", { name: /ともだちみんなが見られる/ }).click();
   await page.getByRole("button", { name: "これでOK" }).click();
   await expect(hint).toHaveCount(0);
   expect(await page.getByTestId("upload").first().boundingBox()).toEqual(before);

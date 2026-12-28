@@ -133,11 +133,12 @@ test("a shared timetable shows up for a friend, who copies it as a starting poin
 
   // Share it with every friend.
   await page.goto("/school/timetable");
-  await page.getByRole("button", { name: "自分だけ" }).click();
+  await page.getByRole("button", { name: "じぶんだけ" }).click();
   const share = page.getByRole("dialog");
-  await share.getByRole("radio", { name: "ともだち全員" }).click();
+  await share.getByRole("combobox", { name: "見られる人" }).click();
+  await page.getByRole("option", { name: /^ともだち/ }).click();
   await share.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByRole("button", { name: "ともだち全員" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "ともだち", exact: true })).toBeVisible();
 
   // The friend finds it, looks at it, and copies it.
   await theirs.reload();

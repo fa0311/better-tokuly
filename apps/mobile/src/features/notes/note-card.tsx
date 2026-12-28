@@ -1,11 +1,12 @@
 import { common, type notes, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { visibilityOption } from "@tokuly/core/notes";
+import { audienceOption, noteAudience } from "@tokuly/core/notes";
 import { router } from "expo-router";
-import { AtSign, Lock, Pin, Repeat2, Star, UserRoundCheck, UsersRound } from "lucide-react-native";
+import { Pin, Repeat2 } from "lucide-react-native";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { UserByline, UserFace, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { TextLinkCard } from "#/features/engagement/link-card";
@@ -49,20 +50,10 @@ function AudienceMark({ note }: { note: notes.Note }) {
     note.visibility === common.Visibility.UNSPECIFIED
   )
     return null;
-  const shown = visibilityOption(note.visibility);
-  const key = shown.key === "private" && note.directRecipients.length > 0 ? "direct" : shown.key;
-  const Icon =
-    key === "closeFriends"
-      ? Star
-      : key === "friends"
-        ? UsersRound
-        : key === "followers" || key === "circle"
-          ? UserRoundCheck
-          : key === "direct"
-            ? AtSign
-            : Lock;
+  const { key } = audienceOption(noteAudience(note));
+  const Icon = AUDIENCE_ICONS[key];
   return (
-    <View accessibilityRole="image" accessibilityLabel={t(`visibility.${key}.label`)}>
+    <View accessibilityRole="image" accessibilityLabel={t(`audience:who.${key}.label`)}>
       <Icon
         color={key === "closeFriends" ? colors.success : colors["ink-faint"]}
         fill={key === "closeFriends" ? colors.success : "transparent"}

@@ -41,8 +41,6 @@ export {
   labelMeta,
   placeEmoji,
   toLatLng,
-  VISIBILITIES,
-  visibilityKey,
 } from "./model";
 export { mayNamePlace, type PickedPlace } from "./naming";
 export { placeQueries } from "./queries";

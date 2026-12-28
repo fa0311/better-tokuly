@@ -532,6 +532,7 @@ export const APP_SCREENS: Record<string, Entry> = {
       search: (w) => `examId=${w.school.exam}&examSubjectId=${w.school.examSubject}`,
     }),
     "(app)/(pages)/school/study.tsx": owner("_app/school.study.tsx"),
+    "(app)/(pages)/school/settings.tsx": owner("_app/school.settings.tsx"),
     "(app)/(pages)/school/rooms.tsx": member("_app/school.rooms.index.tsx"),
     "(app)/school/new-room.tsx": owner(),
     "(app)/(pages)/school/room.tsx": owner("_app/school.rooms.$roomId.tsx", {

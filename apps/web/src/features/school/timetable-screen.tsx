@@ -335,10 +335,10 @@ export function TimetableScreen({
 
   const audienceLabel =
     term.audience === school.TimetableAudience.FRIENDS
-      ? t("share.friends")
+      ? t("audience:who.friends.label")
       : term.audience === school.TimetableAudience.CHOSEN
         ? t("share.chosenCount", { count: term.sharedWith.length })
-        : t("share.nobody");
+        : t("audience:who.private.label");
 
   return (
     <SchoolPage

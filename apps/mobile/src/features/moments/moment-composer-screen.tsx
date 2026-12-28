@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ConnectError, media, moments } from "@tokuly/api";
 import { AFTER, momentThings } from "@tokuly/core/actions";
+import { MOMENT_FOR } from "@tokuly/core/audience/moments";
 import { beingChecked } from "@tokuly/core/media";
 import {
   CAPTION_MAX,
@@ -19,8 +20,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
-import { SelectField } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
@@ -41,7 +42,6 @@ import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentToday } from "./data";
 
 type Side = "back" | "front";
-type MomentAudienceChoice = "friends" | "closeFriends";
 
 interface CapturedPhoto {
   media: LocalMedia;
@@ -106,7 +106,7 @@ function MomentComposer() {
   const [retakes, setRetakes] = useState(0);
   const [caption, setCaption] = useState("");
   const [audienceOverride, setAudienceOverride] = useState<
-    { promptKey: string; value: MomentAudienceChoice } | undefined
+    { promptKey: string; value: moments.MomentAudience } | undefined
   >();
   const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
@@ -120,10 +120,7 @@ function MomentComposer() {
   const controller = useRef<AbortController | null>(null);
   const posting = useRef(false);
   const draftId = useRef(randomUUID()).current;
-  const savedAudience =
-    today.data?.settings?.audience === moments.MomentAudience.CLOSE_FRIENDS
-      ? "closeFriends"
-      : "friends";
+  const savedAudience = today.data?.settings?.audience || moments.MomentAudience.FRIENDS;
   const day = today.data?.day;
   const currentPromptKey = promptKey(day);
   const audience =
@@ -261,10 +258,7 @@ function MomentComposer() {
           adultsOnly,
           onMap: map.onMap,
           retakes,
-          audience:
-            audience === "closeFriends"
-              ? moments.MomentAudience.CLOSE_FRIENDS
-              : moments.MomentAudience.FRIENDS,
+          audience,
         },
         { signal: abort.signal },
       );
@@ -441,15 +435,11 @@ function MomentComposer() {
         />
 
         <View pointerEvents={busy ? "none" : "auto"} className={busy ? "opacity-50" : ""}>
-          <SelectField<MomentAudienceChoice>
+          <AudienceField
             testID="moment-audience"
-            label={t("camera.audience")}
-            hint={t("camera.audienceHint")}
+            offer={MOMENT_FOR}
             value={audience}
-            options={[
-              { value: "friends", label: t("camera.friends") },
-              { value: "closeFriends", label: t("camera.closeFriends") },
-            ]}
+            note={t("camera.audienceHint")}
             onChange={(value) => {
               if (currentPromptKey) setAudienceOverride({ promptKey: currentPromptKey, value });
             }}

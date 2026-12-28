@@ -116,14 +116,6 @@ export function vlogHours(vlogs: readonly moments.Vlog[]): VlogHour[] {
 /** Who a vlog is for, as the capture screen offers it. */
 export type VlogAudienceChoice = "friends" | "closeFriends" | "circle" | "group";
 
-/** The choices in the order both apps list them, each with its words' key. */
-export const VLOG_AUDIENCE_CHOICES = [
-  { value: "friends", label: "moments:vlog.review.audienceFriends" },
-  { value: "closeFriends", label: "moments:vlog.review.audienceCloseFriends" },
-  { value: "circle", label: "moments:vlog.review.audienceCircle" },
-  { value: "group", label: "moments:vlog.review.audienceGroup" },
-] as const satisfies readonly { value: VlogAudienceChoice; label: string }[];
-
 const AUDIENCES: Record<VlogAudienceChoice, VlogAudience> = {
   friends: VlogAudience.FRIENDS,
   closeFriends: VlogAudience.CLOSE_FRIENDS,

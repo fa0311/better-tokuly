@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { geo, type MessageInitShape } from "@tokuly/api";
+import { type AudienceKey, DROP_FOR, offeredAudiences } from "../audience";
 import { dropHappening } from "../happenings/listing";
 import type { MapPoint } from "../map/address";
 import { mapKeys } from "../map/keys";
@@ -8,14 +9,8 @@ import { walletKeys } from "../wallet/keys";
 
 type Drops = ClientSource<typeof geo.DropService>;
 
-/** Whom a drop can be for, as the form offers it. */
-export const WHOM = [
-  { value: "friends", label: "map:drops.whom.friends" },
-  { value: "close", label: "map:drops.whom.close" },
-  { value: "circle", label: "map:drops.whom.circle" },
-  { value: "people", label: "map:drops.whom.people" },
-] as const;
-export type Whom = (typeof WHOM)[number]["value"];
+/** Whom a drop can be for, as the form holds it. */
+export type Whom = (typeof DROP_FOR)[keyof typeof DROP_FOR];
 
 const AUDIENCES: Record<Whom, geo.DropAudience> = {
   friends: geo.DropAudience.FRIENDS,
@@ -24,9 +19,9 @@ const AUDIENCES: Record<Whom, geo.DropAudience> = {
   people: geo.DropAudience.PEOPLE,
 };
 
-/** The words for whom a drop of the viewer's own is. */
-export const whomLabel = (drop: geo.Drop) =>
-  WHOM.find(({ value }) => AUDIENCES[value] === drop.audience)?.label ?? WHOM[0].label;
+/** Whom a drop of the viewer's own is for, as the `audience` strings name it. */
+export const whomKey = (drop: geo.Drop): AudienceKey =>
+  offeredAudiences(DROP_FOR).find((key) => AUDIENCES[DROP_FOR[key]] === drop.audience) ?? "chosen";
 
 /** Where a drop is left: a place of the map, or a point. */
 export type DropSpot = MapPoint & { placeId?: string };
