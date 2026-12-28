@@ -13,6 +13,7 @@ import {
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -51,7 +52,8 @@ export function WalletHomeScreen() {
 /** The balance, front and centre; it rolls to its new value whenever coins arrive or leave. */
 function BalanceHero() {
   const { t } = useTranslation("wallet");
-  const { coins, earnings, isLoadingError, refresh } = useBalance();
+  const balance = useBalance();
+  const { coins, earnings } = balance;
   const shown = useCountUp(coins);
 
   return (
@@ -65,22 +67,19 @@ function BalanceHero() {
       <p className="text-sm font-black opacity-80">{t("home.balance")}</p>
       <div className="mt-1 flex min-h-14 items-center">
         {shown === undefined ? (
-          isLoadingError ? (
-            <button
-              type="button"
-              onClick={() => void refresh()}
-              className="font-bold underline decoration-2 underline-offset-2"
-            >
-              {t("home.balanceError")}
-            </button>
-          ) : (
-            <Skeleton className="h-11 w-40 opacity-40" />
-          )
+          <div className="relative min-w-0 flex-1">
+            <NotRead
+              query={balance.read}
+              namespace="wallet"
+              compact
+              loading={<Skeleton className="h-11 w-40 opacity-40" />}
+            />
+          </div>
         ) : (
           <Coins amount={shown} size="lg" className="text-5xl [&>span]:size-11 [&>span]:text-2xl" />
         )}
       </div>
-      {coins === undefined && !isLoadingError && <Held />}
+      {balance.read.isPending && <Held />}
       {earnings !== undefined && earnings > 0n && (
         <Link
           to="/wallet/earnings"
@@ -188,12 +187,19 @@ function RecentActivity() {
         {t("home.recent")}
       </SectionTitle>
       <Card className="mt-1 p-1.5">
-        {query.isPending ? (
-          <div className="flex flex-col gap-2 p-1.5">
-            {[0, 1, 2].map((row) => (
-              <Skeleton key={row} className="h-14" />
-            ))}
-          </div>
+        {notRead(query) ? (
+          <NotRead
+            query={query}
+            namespace="wallet"
+            compact
+            loading={
+              <div className="flex flex-col gap-2 p-1.5">
+                {[0, 1, 2].map((row) => (
+                  <Skeleton key={row} className="h-14" />
+                ))}
+              </div>
+            }
+          />
         ) : entries.length > 0 ? (
           <LedgerList entries={entries} />
         ) : (

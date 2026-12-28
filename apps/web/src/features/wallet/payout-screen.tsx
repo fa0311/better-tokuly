@@ -12,7 +12,8 @@ import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { earningsClient } from "./api";
@@ -22,7 +23,8 @@ import { PayoutAmount, PayoutStatusChip, useCancelPayout } from "./payouts";
 /** One payout request from start to finish (where the "payout approved / rejected / paid" notifications lead). */
 export function PayoutScreen({ payoutId }: { payoutId: string }) {
   const { t, i18n } = useTranslation("wallet");
-  const { data: payout, isPending } = useQuery(walletQueries.payout(earningsClient, payoutId));
+  const query = useQuery(walletQueries.payout(earningsClient, payoutId));
+  const payout = query.data;
   const [confirming, setConfirming] = useState(false);
   const cancel = useCancelPayout();
   const format = (value: Date | undefined) =>
@@ -30,13 +32,12 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
 
   return (
     <Page title={t("payout.title")} back="/wallet/earnings">
-      {isPending ? (
-        <Skeleton className="h-80 rounded-card" />
-      ) : !payout ? (
-        <EmptyState
-          emoji="🏦"
-          title={t("payout.notFound")}
-          action={
+      {notRead(query) || !payout ? (
+        <NotRead
+          query={query}
+          namespace="wallet"
+          loading={<Skeleton className="h-80 rounded-card" />}
+          gone={
             <LinkButton to="/wallet/earnings" variant="secondary">
               {t("payout.toEarnings")}
             </LinkButton>

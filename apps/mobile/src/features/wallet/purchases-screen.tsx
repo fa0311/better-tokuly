@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import { usePurchases } from "./data";
@@ -80,13 +80,7 @@ export function PurchasesScreen() {
           );
         }}
         ListEmptyComponent={
-          list.isPending ? (
-            <Spinner />
-          ) : list.isLoadingError ? (
-            <LoadFailed error={list.error} namespace="wallet" retry={() => void list.refetch()} />
-          ) : (
-            <Nothing of="purchases" />
-          )
+          notRead(list) ? <NotRead query={list} namespace="wallet" /> : <Nothing of="purchases" />
         }
         ListFooterComponent={<LoadMore query={list} />}
       />

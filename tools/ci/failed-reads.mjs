@@ -66,7 +66,6 @@ const WAITING = [
   "apps/mobile/src/features/stories/tray.tsx",
   "apps/mobile/src/features/stories/viewer-screen.tsx",
   "apps/mobile/src/features/video/",
-  "apps/mobile/src/features/wallet/",
   "apps/web/src/features/admin/",
   "apps/web/src/features/chat/info-panel.tsx",
   "apps/web/src/features/community/discover-screen.tsx",
@@ -95,7 +94,6 @@ const WAITING = [
   "apps/web/src/features/stories/tray.tsx",
   "apps/web/src/features/stories/viewer.tsx",
   "apps/web/src/features/video/",
-  "apps/web/src/features/wallet/",
 ];
 
 const strip = (node) => {

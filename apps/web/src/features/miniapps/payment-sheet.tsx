@@ -207,7 +207,7 @@ function BalanceValue({
   none?: boolean;
 }) {
   if (value !== undefined) return <Coins amount={value} />;
-  if (none || balance.isLoadingError) return "－";
+  if (none || balance.read.isLoadingError) return "－";
   return <Skeleton className="h-6 w-16" />;
 }
 
