@@ -27,6 +27,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Sortable } from "#/components/ui/sortable";
@@ -139,8 +140,9 @@ function RowsSkeleton() {
 
 function SearchResults({ query, onOpen }: { query: string; onOpen: OpenStamp }) {
   const { t } = useTranslation("stamps");
-  const { data, isPending } = useQuery(stampQueries.librarySearch(libraryClient, query));
-  if (isPending) return <GridSkeleton />;
+  const read = useQuery(stampQueries.librarySearch(libraryClient, query));
+  const data = read.data;
+  if (notRead(read)) return <NotRead query={read} namespace="stamps" loading={<GridSkeleton />} />;
   if (!data?.stamps.length)
     return (
       <EmptyState
@@ -205,7 +207,8 @@ function InstalledPacks() {
     else setConfirming(pack);
   };
 
-  if (installed.isPending) return <RowsSkeleton />;
+  if (notRead(installed))
+    return <NotRead query={installed} namespace="stamps" loading={<RowsSkeleton />} />;
   if (packs.length === 0) return <Nothing of="stampPacks" />;
 
   return (
@@ -312,8 +315,8 @@ function PersonalStamps({
       <p className="px-1 text-xs font-bold text-ink-faint">
         {stamps.length > 1 ? t("library.personalHint") : t("library.personalLead")}
       </p>
-      {personal.isPending ? (
-        <GridSkeleton />
+      {notRead(personal) ? (
+        <NotRead query={personal} namespace="stamps" loading={<GridSkeleton />} />
       ) : stamps.length === 0 ? (
         <Nothing of="ownStamps" runs={{ makeStamp: () => setMaking(true) }} />
       ) : (
@@ -341,7 +344,8 @@ function PersonalStamps({
 function Favorites({ onOpen }: { onOpen: OpenStamp }) {
   const favorites = useInfiniteQuery(stampQueries.favorites(libraryClient));
   const stamps = favorites.data?.pages.flatMap((page) => page.stamps) ?? [];
-  if (favorites.isPending) return <GridSkeleton />;
+  if (notRead(favorites))
+    return <NotRead query={favorites} namespace="stamps" loading={<GridSkeleton />} />;
   if (stamps.length === 0) return <Nothing of="stampFavorites" />;
   return (
     <>
@@ -425,8 +429,8 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
           </div>
         )}
       </div>
-      {recents.isPending ? (
-        <GridSkeleton />
+      {notRead(recents) ? (
+        <NotRead query={recents} namespace="stamps" loading={<GridSkeleton />} />
       ) : stamps.length === 0 ? (
         <Nothing of="stampRecents" />
       ) : (
@@ -473,7 +477,8 @@ function Purchased() {
   const install = useInstallPack();
   const purchased = useInfiniteQuery(stampQueries.purchased(libraryClient));
   const packs = purchased.data?.pages.flatMap((page) => page.packs) ?? [];
-  if (purchased.isPending) return <RowsSkeleton />;
+  if (notRead(purchased))
+    return <NotRead query={purchased} namespace="stamps" loading={<RowsSkeleton />} />;
   if (packs.length === 0) return <Nothing of="stampPurchases" />;
   return (
     <>
@@ -512,7 +517,7 @@ function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
   const { t, i18n } = useTranslation("stamps");
   const log = useInfiniteQuery(stampQueries.usageLog(libraryClient));
   const entries = log.data?.pages.flatMap((page) => page.entries) ?? [];
-  if (log.isPending) return <RowsSkeleton />;
+  if (notRead(log)) return <NotRead query={log} namespace="stamps" loading={<RowsSkeleton />} />;
   if (entries.length === 0) return <Nothing of="stampLog" />;
 
   const days = usageDays(entries, i18n.language, {

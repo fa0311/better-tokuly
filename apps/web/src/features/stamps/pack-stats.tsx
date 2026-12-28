@@ -5,6 +5,7 @@ import { contextKey, stampKeys } from "@tokuly/core/stamps";
 import { type ReactNode, useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
 import { cn } from "#/lib/cn";
@@ -29,14 +30,18 @@ export function PackStats({
   const [range, setRange] = useState<Range>("30");
   const [metric, setMetric] = useState<Metric>("sends");
   const days = Number(range);
-  const { data, isPending, isPlaceholderData } = useQuery({
+  const query = useQuery({
     queryKey: stampKeys.packStats(packId, days),
     queryFn: () => studioClient().getPackStats({ packId, days }),
     // Changing the range keeps the previous numbers on screen until the new ones arrive.
     placeholderData: (previous) => previous,
   });
+  const data = query.data;
 
-  if (isPending || !data) return <Skeleton className="h-72" />;
+  if (!data)
+    return (
+      <NotRead compact query={query} namespace="stamps" loading={<Skeleton className="h-72" />} />
+    );
   const metrics: readonly Metric[] = paid || data.saleCount > 0n ? METRICS : ["sends", "installs"];
   const shownMetric = metrics.includes(metric) ? metric : "sends";
   const contexts = [...data.contexts]
@@ -46,7 +51,10 @@ export function PackStats({
 
   return (
     <div
-      className={cn("flex flex-col gap-4 transition-opacity", isPlaceholderData && "opacity-60")}
+      className={cn(
+        "flex flex-col gap-4 transition-opacity",
+        query.isPlaceholderData && "opacity-60",
+      )}
     >
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Total label={t("stats.installs")} value={formatCount(data.installCount)} />

@@ -176,6 +176,8 @@ taking! { TAKING, Everywhere:
     plans_anniversary(id) = "/plans/anniversaries/{id}";
     school_timetable_of(owner) = "/school/timetable/{owner}";
     school_exam(id) = "/school/exams/{id}";
+    /// The assignments, with one of them open.
+    school_assignment(assignment) = "/school/assignments{?assignment}";
     quest_of(handle) = "/quest/u/{handle}";
     quest_badge(key) = "/quest/badges/{key}";
     /// A year (`2026`) or a month (`2026-03`) looked back at.

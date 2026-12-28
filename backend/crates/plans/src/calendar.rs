@@ -1,10 +1,16 @@
 //! The calendar: one month of everything dated for a user — plans, poll
-//! deadlines, countdowns, anniversary milestones and birthdays — in one list.
+//! deadlines, countdowns, anniversary milestones and birthdays, and what the
+//! other domains have with a date (`tokuly_core::dated`) — in one list.
 use buffa::Enumeration as _;
 use chrono::{Datelike as _, Months, NaiveDate};
 use chrono_tz::Tz;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{calendar, outbound::Localized, prelude::*};
+use tokuly_core::{
+    calendar,
+    dated::{Days, Kind, When},
+    outbound::Localized,
+    prelude::*,
+};
 use tokuly_proto::{common::LocalizedText, plans::*};
 
 use crate::{
@@ -16,8 +22,11 @@ use crate::{
 struct Entry {
     kind: CalendarEntryKind,
     date: NaiveDate,
+    /// The last day, where it is on several.
+    end_date: Option<NaiveDate>,
     /// Unset for all-day entries.
     start_at: Option<Time>,
+    end_at: Option<Time>,
     title: String,
     emoji: String,
     ref_id: Option<Uuid>,
@@ -34,7 +43,9 @@ impl Entry {
         Self {
             kind,
             date,
+            end_date: None,
             start_at: None,
+            end_at: None,
             title: String::new(),
             emoji: String::new(),
             ref_id: None,
@@ -44,10 +55,32 @@ impl Entry {
             rsvp: Rsvp::RSVP_UNSPECIFIED,
         }
     }
+
+    /// On every day that `when` lasts in `zone`.
+    fn over(kind: CalendarEntryKind, when: When, zone: Tz) -> Self {
+        let (first, last) = when.days(zone);
+        Self {
+            end_date: (last > first).then_some(last),
+            start_at: when.starts(),
+            end_at: when.ends(),
+            ..Self::new(kind, first)
+        }
+    }
 }
 
 fn constant(label: (&'static str, &'static str)) -> Option<Box<dyn Fn(&str) -> Localized + Send>> {
     Some(Box::new(move |_| Localized::new(label.0, label.1)))
+}
+
+/// What the API calls a thing of another domain.
+fn kind_of(kind: Kind) -> CalendarEntryKind {
+    match kind {
+        Kind::Event => CalendarEntryKind::CALENDAR_ENTRY_KIND_EVENT,
+        Kind::Exam => CalendarEntryKind::CALENDAR_ENTRY_KIND_EXAM,
+        Kind::Assignment => CalendarEntryKind::CALENDAR_ENTRY_KIND_ASSIGNMENT,
+        Kind::Room => CalendarEntryKind::CALENDAR_ENTRY_KIND_ROOM,
+        Kind::Stream => CalendarEntryKind::CALENDAR_ENTRY_KIND_STREAM,
+    }
 }
 
 /// The first and last day of a month written `YYYY-MM`.
@@ -59,21 +92,31 @@ fn month_range(month: &str) -> AppResult<(NaiveDate, NaiveDate)> {
 
 impl Plans {
     /// Everything dated for `user_id` in `month`, sorted by day, all-day
-    /// entries before timed ones.
-    pub(crate) async fn calendar(&self, user_id: Uuid, month: &str, time_zone: &str) -> AppResult<Vec<CalendarEntry>> {
+    /// entries before timed ones. `allowed` says which scopes the caller has:
+    /// another domain's things take that domain's.
+    pub(crate) async fn calendar(
+        &self,
+        user_id: Uuid,
+        month: &str,
+        time_zone: &str,
+        allowed: impl Fn(&str) -> bool,
+    ) -> AppResult<Vec<CalendarEntry>> {
         let core = &self.core;
         let (first, last) = month_range(month)?;
         let zone: Tz = input::zone(time_zone, dates::zone_of(core, user_id).await?)?;
-        let (from, until) = (calendar::start_of_day(first, zone), calendar::end_of_day(last, zone));
+        let days = Days::new(first, last, zone);
+        let (from, until) = (days.from, days.until);
         let in_month = |date: &NaiveDate| (first..=last).contains(date);
         let mut entries: Vec<Entry> = Vec::new();
 
-        // Plans the caller has not declined: on their start day.
-        let plans: Vec<(Uuid, String, String, Option<Time>, Option<NaiveDate>, i16)> = sqlx::query_as(
-            "SELECT p.id, p.title, p.emoji, p.start_at, p.start_date, me.rsvp
+        // Plans the caller has not declined: on every day they last.
+        type Planned = (Uuid, String, String, Option<Time>, Option<Time>, Option<NaiveDate>, Option<NaiveDate>, i16);
+        let plans: Vec<Planned> = sqlx::query_as(
+            "SELECT p.id, p.title, p.emoji, p.start_at, p.end_at, p.start_date, p.end_date, me.rsvp
              FROM plans p JOIN plan_participants me ON me.plan_id = p.id AND me.user_id = $1
              WHERE p.removed_at IS NULL AND p.status = 1 AND me.rsvp <> 4
-               AND ((p.start_kind = 1 AND p.start_at >= $2 AND p.start_at < $3) OR (p.start_kind = 2 AND p.start_date BETWEEN $4 AND $5))",
+               AND ((p.start_kind = 1 AND p.start_at < $3 AND (p.start_at >= $2 OR p.end_at > $2))
+                 OR (p.start_kind = 2 AND p.start_date <= $5 AND COALESCE(p.end_date, p.start_date) >= $4))",
         )
         .bind(user_id)
         .bind(from)
@@ -82,16 +125,19 @@ impl Plans {
         .bind(last)
         .fetch_all(&core.db)
         .await?;
-        for (id, title, emoji, start_at, start_date, rsvp) in plans {
-            let Some(date) = start_at.map(|at| calendar::day_of(at, zone)).or(start_date) else { continue };
+        for (id, title, emoji, start_at, end_at, start_date, end_date, rsvp) in plans {
+            let when = match (start_at, start_date) {
+                (Some(from), _) => end_at.map_or(When::At(from), |to| When::Between(from, to)),
+                (None, Some(first)) => When::Days(first, end_date.unwrap_or(first)),
+                (None, None) => continue,
+            };
             entries.push(Entry {
-                start_at,
                 title,
                 emoji,
                 ref_id: Some(id),
                 path: Some(plan_path(id)),
                 rsvp: Rsvp::from_i32(rsvp as i32).unwrap_or(Rsvp::RSVP_UNSPECIFIED),
-                ..Entry::new(CalendarEntryKind::CALENDAR_ENTRY_KIND_PLAN, date)
+                ..Entry::over(CalendarEntryKind::CALENDAR_ENTRY_KIND_PLAN, when, zone)
             });
         }
 
@@ -169,6 +215,16 @@ impl Plans {
             }
         }
 
+        // Events, exams, assignments, rooms and streams: their domains say which.
+        for dated in core.dated.of(user_id, &days, allowed).await? {
+            entries.push(Entry {
+                title: dated.title,
+                ref_id: Some(dated.id),
+                path: Some(dated.path),
+                ..Entry::over(kind_of(dated.kind), dated.when, zone)
+            });
+        }
+
         entries.sort_by_key(|entry| {
             (entry.date, entry.start_at.is_some(), entry.start_at, entry.kind as i32, entry.ref_id, entry.user)
         });
@@ -182,7 +238,9 @@ impl Plans {
                 CalendarEntry {
                     kind: entry.kind.into(),
                     date: dates::format_date(entry.date),
+                    end_date: entry.end_date.map(dates::format_date).unwrap_or_default(),
                     start_at: opt_ts(entry.start_at),
+                    end_at: opt_ts(entry.end_at),
                     title: entry.title,
                     label: label.map(|label| LocalizedText { ja: label.ja, en: label.en, ..Default::default() }).into(),
                     emoji: entry.emoji,
@@ -205,7 +263,8 @@ impl CalendarService for Plans {
         request: ServiceRequest<'_, GetCalendarRequest>,
     ) -> ServiceResult<GetCalendarResponse> {
         handle(async {
-            let entries = self.calendar(ctx.user_id()?, request.month, request.time_zone).await?;
+            let (auth, user_id) = (ctx.auth()?, ctx.user_id()?);
+            let entries = self.calendar(user_id, request.month, request.time_zone, |scope| auth.allows(scope)).await?;
             ok(GetCalendarResponse { entries, ..Default::default() })
         })
         .await

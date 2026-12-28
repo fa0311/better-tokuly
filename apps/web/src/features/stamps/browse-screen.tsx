@@ -7,9 +7,9 @@ import { useEffect, useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
 import { type BrowseSearch, PRICES, type Price, SECTIONS, type Section } from "./browse-search";
@@ -73,6 +73,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
   );
   const items = packs.data?.pages.flatMap((page) => page.packs) ?? [];
   // Tags to narrow a shelf by, offered until one is chosen.
+  // Unread is quiet: a filter less over the packs, which say themselves when they were not read.
   const tags = useQuery({ ...stampQueries.tags(storeClient), enabled: !query && !tag });
 
   return (
@@ -127,10 +128,8 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
           </nav>
         )}
 
-        {packs.isPending ? (
-          <PackGridSkeleton count={12} />
-        ) : readFailed(packs) ? (
-          <EmptyState emoji="😵‍💫" title={t("store.error")} />
+        {notRead(packs) ? (
+          <NotRead query={packs} namespace="stamps" loading={<PackGridSkeleton count={12} />} />
         ) : items.length === 0 ? (
           <EmptyState
             emoji={query ? "🔍" : "🧺"}

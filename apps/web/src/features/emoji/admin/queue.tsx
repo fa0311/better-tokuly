@@ -9,9 +9,9 @@ import { UserHandle, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "../emoji";
 import { ThemePreview } from "../parts";
@@ -32,20 +32,17 @@ export function useReviewQueue() {
 export function ReviewQueue() {
   const { t } = useTranslation("emoji");
   const queue = useReviewQueue();
-  if (queue.isPending) {
+  if (notRead(queue))
     return (
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Skeleton className="h-64" />
-        <Skeleton className="h-64" />
-      </div>
-    );
-  }
-  if (readFailed(queue))
-    return (
-      <EmptyState
-        emoji="😵‍💫"
-        title={t("browse.error")}
-        body={errorMessage(queue.error, { namespace: "emoji" })}
+      <NotRead
+        query={queue}
+        namespace="emoji"
+        loading={
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Skeleton className="h-64" />
+            <Skeleton className="h-64" />
+          </div>
+        }
       />
     );
   const items = queue.data.pages.flatMap((page) => page.emojis);

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common, isNotFound, stamp, toDate } from "@tokuly/api";
+import { common, stamp, toDate } from "@tokuly/api";
 import { stampKeys } from "@tokuly/core/stamps";
 import { BadgeCheck, Check, Download, Pencil } from "lucide-react";
 import { useState } from "react";
@@ -11,7 +11,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { CoinIcon } from "#/components/ui/coins";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import {
@@ -39,40 +39,32 @@ import { StampSheet } from "./stamp-sheet";
 /** A pack in the store: what it is, who made it, every stamp, and the way to get it. */
 export function PackScreen({ packId }: { packId: string }) {
   const { t, i18n } = useTranslation("stamps");
-  const { data: pack, isPending, error, refetch } = usePack(packId);
+  const query = usePack(packId);
+  const pack = query.data;
   const [openStamp, setOpenStamp] = useState<string>();
   const summary = pack?.summary;
 
-  if (isPending) {
-    return (
-      <Page title=" " back="/stamps" wide>
-        <div className="grid gap-5 md:grid-cols-[20rem_1fr]">
-          <Skeleton className="h-72" />
-          <Skeleton className="h-96" />
-        </div>
-      </Page>
-    );
-  }
   if (!pack || !summary) {
     return (
-      <Page title={t("title")} back="/stamps">
-        {error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="stamps" />
-        ) : (
-          <EmptyState
-            emoji="🫥"
-            title={t("pack.notFound")}
-            body={t("pack.notFoundBody")}
-            action={
-              <Link
-                to="/stamps"
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                {t("pack.toStore")}
-              </Link>
-            }
-          />
-        )}
+      <Page title={query.isPending ? " " : t("title")} back="/stamps" wide>
+        <NotRead
+          query={query}
+          namespace="stamps"
+          loading={
+            <div className="grid gap-5 md:grid-cols-[20rem_1fr]">
+              <Skeleton className="h-72" />
+              <Skeleton className="h-96" />
+            </div>
+          }
+          gone={
+            <Link
+              to="/stamps"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("pack.toStore")}
+            </Link>
+          }
+        />
       </Page>
     );
   }
@@ -301,6 +293,7 @@ function PackActions({ summary }: { summary: stamp.PackSummary }) {
 
 function MoreByCreator({ creatorId, exceptPackId }: { creatorId: string; exceptPackId: string }) {
   const { t } = useTranslation("stamps");
+  // Unread is quiet: more by the creator is an extra under the pack, and their page has it.
   const { data } = useQuery({
     queryKey: [...stampKeys.creator(creatorId), "preview"],
     queryFn: () => storeClient().listCreatorPacks({ userId: creatorId, page: { limit: 7 } }),

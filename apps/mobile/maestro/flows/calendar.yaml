@@ -1,0 +1,132 @@
+appId: app.tokuly.mobile
+name: The calendar has one thing of each kind on its day; chips filter it, and each opens
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/calendar.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- openLink: "tokuly://plans/calendar"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "calendar-screen" }
+    timeout: 20000
+- runFlow:
+    when: { true: "${output.nextPage == 'true'}" }
+    commands:
+      - tapOn: { id: "calendar-month-next" }
+- extendedWaitUntil:
+    visible: { id: "${'calendar-month-' + output.day}" }
+    timeout: 15000
+- tapOn: { id: "${'calendar-month-' + output.day}" }
+- waitForAnimationToEnd
+- takeScreenshot: calendar-01-day
+- scrollUntilVisible:
+    element: ".*e2e stream.*"
+- takeScreenshot: calendar-02-entries
+- scrollUntilVisible:
+    element: ".*e2e trip.*"
+    direction: UP
+- scrollUntilVisible:
+    element: ".*e2e exam.*"
+    direction: DOWN
+- scrollUntilVisible:
+    element: ".*e2e countdown.*"
+    direction: DOWN
+- scrollUntilVisible:
+    element: ".*e2e event.*"
+    direction: DOWN
+- scrollUntilVisible:
+    element: ".*e2e homework.*"
+    direction: DOWN
+- scrollUntilVisible:
+    element: ".*e2e room.*"
+    direction: DOWN
+- scrollUntilVisible:
+    element: ".*e2e stream.*"
+    direction: DOWN
+
+# A chip leaves its kind alone; pressed again, all of them are back.
+- scrollUntilVisible:
+    element: { id: "calendar-kind-exam" }
+    direction: UP
+    centerElement: true
+- tapOn: { id: "calendar-kind-exam" }
+- waitForAnimationToEnd
+- takeScreenshot: calendar-03-exams
+- scrollUntilVisible:
+    element: ".*e2e exam.*"
+- assertNotVisible: ".*e2e trip.*"
+- assertNotVisible: ".*e2e countdown.*"
+
+# It opens the exam itself; the way back is the calendar as it was.
+- tapOn: ".*e2e exam.*"
+- extendedWaitUntil:
+    notVisible: { id: "calendar-screen" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*e2e exam.*"
+    timeout: 15000
+- takeScreenshot: calendar-04-exam
+- runFlow: ../subflows/back.yaml
+- assertVisible: { id: "calendar-screen" }
+- scrollUntilVisible:
+    element: { id: "calendar-kind-exam" }
+    direction: UP
+    centerElement: true
+- tapOn: { id: "calendar-kind-exam" }
+
+# The other kinds, each on its own page.
+- scrollUntilVisible:
+    element: ".*e2e event.*"
+    centerElement: true
+- tapOn: ".*e2e event.*"
+- extendedWaitUntil:
+    notVisible: { id: "calendar-screen" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*e2e event.*"
+    timeout: 15000
+- takeScreenshot: calendar-05-event
+- runFlow: ../subflows/back.yaml
+- scrollUntilVisible:
+    element: ".*e2e homework.*"
+    centerElement: true
+- tapOn: ".*e2e homework.*"
+- extendedWaitUntil:
+    notVisible: { id: "calendar-screen" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*e2e homework.*"
+    timeout: 15000
+- takeScreenshot: calendar-05-homework
+- runFlow: ../subflows/back.yaml
+- scrollUntilVisible:
+    element: ".*e2e room.*"
+    centerElement: true
+- tapOn: ".*e2e room.*"
+- extendedWaitUntil:
+    notVisible: { id: "calendar-screen" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*e2e room.*"
+    timeout: 15000
+- takeScreenshot: calendar-05-room
+- runFlow: ../subflows/back.yaml
+- scrollUntilVisible:
+    element: ".*e2e stream.*"
+    centerElement: true
+- tapOn: ".*e2e stream.*"
+- extendedWaitUntil:
+    notVisible: { id: "calendar-screen" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*e2e stream.*"
+    timeout: 15000
+- takeScreenshot: calendar-05-stream
+- runFlow: ../subflows/back.yaml

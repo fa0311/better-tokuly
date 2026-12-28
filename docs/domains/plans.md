@@ -8,7 +8,7 @@ today, this weekend, with a note, window and audience: friends, best friends or 
 「あそぼ!」 in one tap; expires by itself), plans (time or "to be decided", place, invitees, RSVP going / maybe / no
 with a comment, reminders, a checklist, a cost split 割り勘), date polls (調整さん: candidate slots, ○ △ ×, finalizing
 turns the poll into a plan), countdowns and anniversaries ("days since" with milestones for friendships and couples),
-and a calendar view of the month.
+and the calendar of what is coming: everything a person has with a date, of every domain, in one month.
 
 ## Behaviour
 
@@ -55,6 +55,14 @@ and a calendar view of the month.
 - **A plan's place says only where.** One that was found by meeting halfway on the map
   ([geo](geo.md#meeting-halfway)) is a place like any other: the request has no field for how it was found or for whose
   position went into it, and none is to be added.
+- **The calendar has everything with a date.** `GetCalendar` answers with the plans not declined, the deadlines of open
+  polls, countdowns, milestones and birthdays, and with what the other domains have: the community events the caller goes
+  to, their exams, their assignments not done, and the audio rooms and streams planned for a time that they host or asked
+  to be reminded of. Each domain says itself what is the caller's and what they may see now (`DatedSource`,
+  [below](#for-other-domains)); the calendar adds no rule of its own, and an API token sees of another domain only what
+  its scope for that domain reads. What lasts several days (`end_date`) is on each of them, so a day in the middle of a
+  trip does not look free. The clients draw each kind with its colour, dot and chip (`CALENDAR_KINDS` in
+  `packages/core/src/plans/calendar.ts`).
 - **Rate limits** are per account and refused with `RATE_LIMITED`; changes of a plan's time or place (each notifies
   everyone in it) are limited per plan. Values are in the code (`plans:*` keys).
 
@@ -65,6 +73,9 @@ and a calendar view of the month.
   (Tokuly Bot, with their leave). A plan keeps, per field, everyone who ever wrote its title or place, former
   organizers too, so their words leave only with all their consent and past no block (chat withholds them). A block
   does not take the plan itself out: what is missing would tell about it.
+- `tokuly_core::dated` — a domain that has something with a date registers a `DatedSource` with `core.dated` (community,
+  school, spaces and live do), and it is in the calendar: with its title, when it is, and the page it opens. A new kind
+  gets a `dated::Kind`, a `CalendarEntryKind` and its colour.
 - `tokuly_core::outings` (`OutingSource for Plans`) — a plan's place, whether it is still ahead, and who is in it and has
   not declined, for [trips to a plan](geo.md#on-the-way-to-a-plan). Geo decides who sees the way.
 

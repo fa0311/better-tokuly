@@ -14,17 +14,13 @@ import { planQueries } from "./queries";
  */
 export function entryUid(entry: plans.CalendarEntry): string {
   switch (entry.kind) {
-    case plans.CalendarEntryKind.PLAN:
-      // The same UID the plan page writes ("add to calendar").
-      return `plan-${entry.refId}`;
-    case plans.CalendarEntryKind.POLL_DEADLINE:
-      return `poll-${entry.refId}`;
-    case plans.CalendarEntryKind.COUNTDOWN:
-      return `countdown-${entry.refId}`;
+    case plans.CalendarEntryKind.BIRTHDAY:
+      return `birthday-${entry.user?.id ?? "unknown"}-${entry.date}`;
     case plans.CalendarEntryKind.ANNIVERSARY:
       return `anniversary-${entry.refId}-${entry.date}`;
     default:
-      return `birthday-${entry.user?.id ?? "unknown"}-${entry.date}`;
+      // A plan's is the one its own page writes ("add to calendar").
+      return `${calendarKindOf(entry).key}-${entry.refId}`;
   }
 }
 
@@ -57,7 +53,7 @@ export async function monthPlans(
  * A month's entries as calendar-file events. A plan found in `plansById` is
  * written from the plan itself — with its end, its place and its notes,
  * exactly as its own page exports it; the calendar entry alone only knows
- * when it starts.
+ * when it is.
  */
 export function calendarIcsEvents(
   entries: plans.CalendarEntry[],
@@ -74,7 +70,9 @@ export function calendarIcsEvents(
       uid: entryUid(entry),
       title: `${entry.emoji || calendarKindOf(entry).emoji} ${entryTitle(entry, language)}`.trim(),
       date: entry.startAt ? undefined : entry.date,
+      endDate: entry.startAt ? undefined : entry.endDate || undefined,
       start: toDate(entry.startAt),
+      end: toDate(entry.endAt),
       description: (entry.title && localized(entry.label, language)) || undefined,
       url,
     };

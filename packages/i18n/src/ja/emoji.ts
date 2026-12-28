@@ -54,8 +54,6 @@ export default {
     showSensitiveHint: "オフのときは、ぼかして表示するよ。",
   },
   detail: {
-    notFound: "その絵文字は見つからないよ",
-    notFoundBody: "{{code}} はなくなったか、まだ公開されていないみたい。",
     showSensitive: "タップして表示する",
     hideSensitive: "またぼかす",
     toCatalog: "絵文字をさがす",

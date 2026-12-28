@@ -7,11 +7,11 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { emojiClient, useDeck, useRecentEmoji } from "./api";
@@ -94,15 +94,15 @@ export function DeckScreen() {
       <p className="text-sm leading-relaxed text-ink-soft">{t("deck.lead")}</p>
 
       <section aria-label={t("deck.title")} className="mt-4 rounded-card bg-surface p-3">
-        {deck.isPending ? (
-          <Held>
-            <Skeleton className="h-40" />
-          </Held>
-        ) : readFailed(deck) ? (
-          <EmptyState
-            emoji="😵‍💫"
-            title={t("browse.error")}
-            body={errorMessage(deck.error, { namespace: "emoji" })}
+        {notRead(deck) ? (
+          <NotRead
+            query={deck}
+            namespace="emoji"
+            loading={
+              <Held>
+                <Skeleton className="h-40" />
+              </Held>
+            }
           />
         ) : choices.length === 0 ? (
           <EmptyState emoji="📌" title={t("deck.empty")} body={t("deck.emptyBody")} />
@@ -181,10 +181,16 @@ export function DeckScreen() {
             </Button>
           )}
         </div>
-        {recent.isPending ? (
-          <Held>
-            <Skeleton className="mt-2 h-16" />
-          </Held>
+        {notRead(recent) ? (
+          <NotRead
+            query={recent}
+            namespace="emoji"
+            loading={
+              <Held>
+                <Skeleton className="mt-2 h-16" />
+              </Held>
+            }
+          />
         ) : recentChoices.length === 0 ? (
           <p className="mt-2 rounded-card bg-surface px-4 py-6 text-center text-sm text-ink-soft">
             {t("deck.recentEmpty")}

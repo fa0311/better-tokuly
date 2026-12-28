@@ -50,6 +50,7 @@ pub mod audience;
 pub mod chat;
 pub mod clips;
 pub mod config;
+mod dated;
 mod dvr;
 pub mod events;
 pub mod gifts;
@@ -150,6 +151,7 @@ impl Live {
             recorded: dvr::Recorded::new(),
             reconcile_runs: Default::default(),
         }));
+        live.core.dated.register(Arc::new(live.clone()));
         live.register_jobs();
         Ok(live)
     }

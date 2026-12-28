@@ -23,7 +23,8 @@ import {
   scoreRule,
 } from "@tokuly/core/school/rules";
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -41,7 +42,7 @@ import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { examClient, toastError, useAssignments, useExams } from "./api";
+import { examClient, toastError, useAssignment, useAssignments, useExams } from "./api";
 import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
 import { Block, RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
@@ -704,7 +705,14 @@ const FILTERS: Record<AssignmentTab, school.AssignmentFilter> = {
 };
 
 /** Every assignment: the open ones by urgency, the finished ones, adding and changing them. */
-export function AssignmentsScreen() {
+export function AssignmentsScreen({
+  linked,
+  onLinkedClosed,
+}: {
+  /** The assignment a link names, opened over the list. */
+  linked?: string;
+  onLinkedClosed(): void;
+}) {
   const { t } = useTranslation("school");
   const [tab, setTab] = useState<AssignmentTab>("open");
   const [opened, setOpened] = useState<school.Assignment | "new" | undefined>(undefined);
@@ -761,6 +769,20 @@ export function AssignmentsScreen() {
           onClose={() => setOpened(undefined)}
         />
       )}
+      {linked && <LinkedAssignment key={linked} id={linked} onClose={onLinkedClosed} />}
     </SchoolPage>
   );
+}
+
+/** The assignment a link names, or a word that it is not there (any more). */
+function LinkedAssignment({ id, onClose }: { id: string; onClose(): void }) {
+  const { i18n } = useTranslation("school");
+  const assignment = useAssignment(id);
+  const gone = assignment === null;
+  useEffect(() => {
+    if (!gone) return;
+    toast.error(i18n.getFixedT(null, "errors")("NOT_FOUND"));
+    onClose();
+  }, [gone, onClose, i18n]);
+  return assignment ? <AssignmentDialog assignment={assignment} onClose={onClose} /> : null;
 }

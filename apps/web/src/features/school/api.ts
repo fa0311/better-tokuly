@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { loadedAssignments, schoolKeys, schoolQueries } from "@tokuly/core/school";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -57,4 +58,20 @@ export function useExams() {
 export function useAssignments(filter: school.AssignmentFilter) {
   const query = useInfiniteQuery(schoolQueries.assignments(assignmentClient, filter));
   return { ...query, data: loadedAssignments(query.data?.pages), paging: query };
+}
+
+/**
+ * The assignment `id`, read on through the caller's until it is found: `undefined` while they are on
+ * their way, `null` when it is none of them.
+ */
+export function useAssignment(id: string) {
+  const { data, paging } = useAssignments(school.AssignmentFilter.ALL);
+  const found = data?.assignments.find((assignment) => assignment.id === id);
+  const readOn =
+    !found && paging.hasNextPage && !paging.isFetchingNextPage && !paging.isFetchNextPageError;
+  useEffect(() => {
+    if (readOn) void paging.fetchNextPage();
+  }, [readOn, paging]);
+  if (found) return found;
+  return paging.isPending || paging.hasNextPage ? undefined : null;
 }
