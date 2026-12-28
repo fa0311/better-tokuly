@@ -185,8 +185,9 @@ export function PublishPanel({
               aria-pressed={source === option.value}
               onClick={() => {
                 if (busy) return void toast.message(t("publish.stopFirst"));
-                // What went wrong with the one source says nothing about the other.
-                if (option.value !== source) setProblem("");
+                // The chosen one again: its picture, or what went wrong with it, stays.
+                if (option.value === source) return;
+                setProblem("");
                 setMedia(null);
                 setScreenAsked(0);
                 setSource(option.value);
