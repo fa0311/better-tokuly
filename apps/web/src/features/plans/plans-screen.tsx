@@ -48,7 +48,7 @@ export function PlansScreen({
           {/* A plan is made from the create sheet. */}
           {tab === "polls" && <NewLink to="/plans/polls/new">{t("poll.new")}</NewLink>}
           {tab === "moments" && (
-            <NewButton onClick={() => setCreating(true)}>{t("countdown.newTitle")}</NewButton>
+            <NewButton onClick={() => setCreating(true)}>{t("countdown.add")}</NewButton>
           )}
           {/* Last, so that it stands still from tab to tab; its name where there is room for it. */}
           <Link

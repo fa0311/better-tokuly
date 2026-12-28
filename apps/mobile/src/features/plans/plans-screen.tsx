@@ -52,7 +52,7 @@ export function PlansScreen() {
         </NewButton>
       ) : (
         <NewButton testID="countdowns-new" onPress={() => setCounting(true)}>
-          {t("plans:countdown.newTitle")}
+          {t("plans:countdown.add")}
         </NewButton>
       )}
       <FreeStrip />
