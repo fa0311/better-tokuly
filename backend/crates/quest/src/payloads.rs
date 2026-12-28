@@ -458,18 +458,18 @@ pub fn note_posted(event: &Event) -> Vec<Deed> {
 #[serde(default)]
 struct Story {
     owner_id: Option<Uuid>,
-    audience: i32,
+    visibility: i32,
 }
 
-/// `tokuly.notes.v1.StoryAudience`: 2 = close friends only.
-const STORY_CLOSE_FRIENDS: i32 = 2;
+/// `tokuly.common.v1.Visibility.VISIBILITY_FRIENDS`.
+const VISIBILITY_FRIENDS: i32 = 4;
 
-/// `notes.story.created { owner_id, audience, … }`: a story for the
-/// owner's friends. A story for chosen close friends is not counted: the
+/// `notes.story.created { owner_id, visibility, … }`: a story for the
+/// owner's friends. A story for chosen friends is not counted: the
 /// friends who were not chosen are not to know it exists.
 pub fn story_posted(event: &Event) -> Vec<Deed> {
     let Some(story) = payload::<Story>(event) else { return Vec::new() };
-    story.owner_id.filter(|_| story.audience != STORY_CLOSE_FRIENDS).map(Deed::by).into_iter().collect()
+    story.owner_id.filter(|_| story.visibility == VISIBILITY_FRIENDS).map(Deed::by).into_iter().collect()
 }
 
 /// Analytics `note.like` (user = who liked, subject = the note, owner =
@@ -990,15 +990,15 @@ mod tests {
         );
         assert!(comment(&as_channel).is_empty());
 
-        let story = |audience: i32| {
+        let story = |visibility: i32| {
             story_posted(&event(
                 "notes.story.created",
                 Some(author),
-                json!({ "story_id": Uuid::now_v7(), "owner_id": author, "audience": audience }),
+                json!({ "story_id": Uuid::now_v7(), "owner_id": author, "visibility": visibility }),
             ))
         };
-        assert_eq!(story(1), vec![Deed::by(author)]);
-        assert!(story(2).is_empty(), "a close-friends story is not for the other friends to notice");
+        assert_eq!(story(4), vec![Deed::by(author)]);
+        assert!(story(9).is_empty(), "a story for chosen friends is not for the other friends to notice");
 
         // Only a public video counts, the first time it is published.
         let video = |visibility: i32, first: bool| {

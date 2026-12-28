@@ -32,7 +32,7 @@ async fn note(app: &TestApp, author: &TestUser, request: Value) -> (String, Stri
 
 /// The ID of a story of `author` with the card of `address` alone.
 async fn story_of(app: &TestApp, author: &TestUser, address: &str) -> String {
-    let request = json!({ "items": [{ "thingUrl": address }], "audience": "STORY_AUDIENCE_FRIENDS" });
+    let request = json!({ "items": [{ "thingUrl": address }], "visibility": "VISIBILITY_FRIENDS" });
     let posted = done(app, author, "notes.v1.StoryService/CreateStory", request).await;
     posted["story"]["id"].as_str().expect("the story").to_owned()
 }

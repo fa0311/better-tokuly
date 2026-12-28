@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { common, create, media, notes } from "@tokuly/api";
+import { common, create, media } from "@tokuly/api";
 import * as v from "valibot";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -110,8 +110,8 @@ describe("a story with a shared thing", () => {
         story: {
           title: "",
           items: [{ thingUrl: url, caption: "みて！" }],
-          audience: notes.StoryAudience.FRIENDS,
-          audienceUserIds: [],
+          visibility: common.Visibility.FRIENDS,
+          chosenUserIds: [],
         },
       },
       [],
@@ -122,25 +122,33 @@ describe("a story with a shared thing", () => {
     });
   });
 
-  it("reads a story the queue kept from before stories held things", async () => {
-    const createStory = created();
-    jest.mocked(readQueue).mockImplementationOnce(async (schema) => [
-      v.parse(schema as never, {
-        id: "old",
-        sessionId: "A",
-        kind: "story",
-        story: { title: "", captions: ["うみ"], audience: 1, audienceUserIds: [] },
-        media: [{ kind: "image", upload: {}, assetId: "asset-1" }],
-        status: "interrupted",
-        createdAt: Date.now(),
-      }),
-    ]);
-    await resumePosts(new Set(["A"]));
-    await runPost("old");
-    expect(createStory.mock.calls[0]?.[0]).toMatchObject({
-      items: [{ content: { case: "assetId", value: "asset-1" }, caption: "うみ" }],
-    });
-  });
+  it.each([
+    [1, [], common.Visibility.FRIENDS],
+    [2, ["friend-1"], common.Visibility.CHOSEN],
+  ])(
+    "reads a story the queue kept from an earlier version (%s)",
+    async (audience, people, visibility) => {
+      const createStory = created();
+      jest.mocked(readQueue).mockImplementationOnce(async (schema) => [
+        v.parse(schema as never, {
+          id: "old",
+          sessionId: "A",
+          kind: "story",
+          story: { title: "", captions: ["うみ"], audience, audienceUserIds: people },
+          media: [{ kind: "image", upload: {}, assetId: "asset-1" }],
+          status: "interrupted",
+          createdAt: Date.now(),
+        }),
+      ]);
+      await resumePosts(new Set(["A"]));
+      await runPost("old");
+      expect(createStory.mock.calls[0]?.[0]).toMatchObject({
+        items: [{ content: { case: "assetId", value: "asset-1" }, caption: "うみ" }],
+        visibility,
+        chosenUserIds: people,
+      });
+    },
+  );
 });
 
 describe("uploads", () => {
@@ -154,8 +162,8 @@ describe("uploads", () => {
       story: {
         title: "",
         items: [{ caption: "" }],
-        audience: notes.StoryAudience.FRIENDS,
-        audienceUserIds: [],
+        visibility: common.Visibility.FRIENDS,
+        chosenUserIds: [],
       },
       media: [
         {
@@ -382,8 +390,8 @@ describe("uploads", () => {
         story: {
           title: "",
           items: [{ caption: "" }],
-          audience: notes.StoryAudience.FRIENDS,
-          audienceUserIds: [],
+          visibility: common.Visibility.FRIENDS,
+          chosenUserIds: [],
         },
       },
       [{ uri: "file:///photo.jpg", kind: "image", name: "photo.jpg", contentType: "image/jpeg" }],
@@ -428,8 +436,8 @@ describe("uploads", () => {
         story: {
           title: "",
           items: [{ caption: "" }],
-          audience: notes.StoryAudience.FRIENDS,
-          audienceUserIds: [],
+          visibility: common.Visibility.FRIENDS,
+          chosenUserIds: [],
         },
       },
       [{ uri: "file:///photo.jpg", kind: "image", name: "photo.jpg", contentType: "image/jpeg" }],
@@ -466,8 +474,8 @@ describe("uploads", () => {
         story: {
           title: "",
           items: [{ caption: "" }],
-          audience: notes.StoryAudience.FRIENDS,
-          audienceUserIds: [],
+          visibility: common.Visibility.FRIENDS,
+          chosenUserIds: [],
         },
       },
       [{ uri: "file:///photo.jpg", kind: "image", name: "photo.jpg", contentType: "image/jpeg" }],
@@ -512,8 +520,8 @@ describe("uploads", () => {
         story: {
           title: "",
           items: [{ caption: "" }, { caption: "" }],
-          audience: notes.StoryAudience.FRIENDS,
-          audienceUserIds: [],
+          visibility: common.Visibility.FRIENDS,
+          chosenUserIds: [],
         },
       },
       [

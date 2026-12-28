@@ -236,8 +236,8 @@ async fn an_erased_account_leaves_nothing_behind() {
     ctx.quote(&alice, &bobs, "alice quotes bob").await;
     let bobs_story = ctx
         .story_with(&bob, "for alice", 1, |r| {
-            r.audience = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS.into();
-            r.audience_user_ids = vec![alice.id.to_string()];
+            r.visibility = Visibility::VISIBILITY_CHOSEN.into();
+            r.chosen_user_ids = vec![alice.id.to_string()];
         })
         .await;
     let reaction = ReactToStoryRequest { story_id: bobs_story.id.clone(), emoji: "🎉".into(), ..Default::default() };
@@ -418,8 +418,8 @@ async fn a_block_ends_standing_grants_between_the_two() {
     ctx.befriend(&alice, &bob).await;
     let story = ctx
         .story_with(&alice, "for bob", 1, |r| {
-            r.audience = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS.into();
-            r.audience_user_ids = vec![bob.id.to_string()];
+            r.visibility = Visibility::VISIBILITY_CHOSEN.into();
+            r.chosen_user_ids = vec![bob.id.to_string()];
         })
         .await;
     ctx.block(&bob, &alice).await;
@@ -432,7 +432,7 @@ async fn a_block_ends_standing_grants_between_the_two() {
         .await
         .unwrap();
     assert_eq!(count(&ctx, "SELECT count(*) FROM story_audience WHERE story_id = $1", id(&story.id)).await, 0);
-    assert!(ctx.get_story(&alice, &story.id).await.unwrap().audience_user_ids.is_empty());
+    assert!(ctx.get_story(&alice, &story.id).await.unwrap().chosen_user_ids.is_empty());
     // Events of no interest are acknowledged.
     ctx.notes
         .handle_event(event("social.user.unblocked", serde_json::json!({ "user_id": bob.id, "blocked_id": alice.id })))

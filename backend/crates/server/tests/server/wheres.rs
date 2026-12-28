@@ -294,7 +294,7 @@ async fn every_kind_is_on_the_map_of_friends_whatever_ghost_mode_is() {
         posted.push(("draft", text(&note["note"]["id"])));
 
         let items = json!([{ "assetId": image(world, AssetPurpose::ASSET_PURPOSE_STORY).await }]);
-        let story = json!({ "items": items, "audience": "STORY_AUDIENCE_FRIENDS", "onMap": on_map });
+        let story = json!({ "items": items, "visibility": "VISIBILITY_FRIENDS", "onMap": on_map });
         let story = world.post("notes.v1.StoryService/CreateStory", story).await;
         posted.push(("story", text(&story["story"]["id"])));
 
@@ -456,7 +456,7 @@ async fn what_is_withdrawn_is_off_the_map_at_once() {
 
         if !narrow {
             let items = json!([{ "assetId": image(world, AssetPurpose::ASSET_PURPOSE_STORY).await }]);
-            let story = json!({ "items": items, "audience": "STORY_AUDIENCE_FRIENDS", "onMap": true });
+            let story = json!({ "items": items, "visibility": "VISIBILITY_FRIENDS", "onMap": true });
             let story = text(&world.post("notes.v1.StoryService/CreateStory", story).await["story"]["id"]);
             let request = json!({ "storyId": story });
             withdraw.push(("story", story, "notes.v1.StoryService/DeleteStory", request));

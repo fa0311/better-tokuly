@@ -218,7 +218,7 @@ impl ShortRow {
     /// The audience the short is shared with, as the social graph names
     /// it, given whether the owner is `locked`: open shorts of a locked
     /// owner reach followers (and friends) only.
-    pub fn audience(&self, locked: bool) -> ContentAudience {
+    pub fn audience(&self, locked: bool) -> ContentAudience<'static> {
         if tokuly_video::access::is_open(self.visibility) {
             if locked { ContentAudience::Followers } else { ContentAudience::Public }
         } else {
@@ -515,8 +515,11 @@ pub fn validate_visibility(value: buffa::EnumValue<tokuly_proto::common::Visibil
     use tokuly_proto::common::Visibility;
     match value.as_known() {
         Some(Visibility::VISIBILITY_UNSPECIFIED) => Ok(default),
+        // A short is not for people named one by one.
+        Some(Visibility::VISIBILITY_CHOSEN) | None => {
+            Err(AppError::invalid("VISIBILITY_INVALID", "unknown visibility"))
+        }
         Some(known) => Ok(known as i32),
-        None => Err(AppError::invalid("VISIBILITY_INVALID", "unknown visibility")),
     }
 }
 
