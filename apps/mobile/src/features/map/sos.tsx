@@ -3,19 +3,10 @@ import { type common, type geo, identity, type social, toMillis } from "@tokuly/
 import { compactAge } from "@tokuly/core/format";
 import { mapKeys, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded, sosTold } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
-import { useIsFocused } from "expo-router";
 import { Siren } from "lucide-react-native";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AppState,
-  type LayoutChangeEvent,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { AppState, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -28,12 +19,11 @@ import { Button } from "#/components/button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
-import { toast, Urgent } from "#/components/toast";
+import { toast } from "#/components/toast";
 import { ActionMain } from "#/features/engagement/action-tiles";
 import { useFriendActions } from "#/features/friends/actions";
 import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
-import { useLayout } from "#/lib/layout";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { safetyClient, useActiveSos, useFriendName } from "./data";
@@ -214,7 +204,7 @@ export function SosCountdown() {
 }
 
 /** My own running SOS, and the button that ends it. */
-function MySos({ sos }: { sos: geo.Sos }) {
+export function MySos({ sos }: { sos: geo.Sos }) {
   const { t } = useTranslation("map");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -258,7 +248,7 @@ function MySos({ sos }: { sos: geo.Sos }) {
   );
 }
 
-function FriendSos({ sos, now, onPress }: { sos: geo.Sos; now: number; onPress(): void }) {
+export function FriendSos({ sos, now, onPress }: { sos: geo.Sos; now: number; onPress(): void }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
@@ -282,59 +272,6 @@ function FriendSos({ sos, now, onPress }: { sos: geo.Sos; now: number; onPress()
       </View>
       <Siren size={20} color="#ffffff" />
     </Pressable>
-  );
-}
-
-/**
- * The line of the map's top that belongs to SOS: mine, then friends' in the
- * order they started, side by side when several run. It has its room whether
- * or not one does, so an SOS moves nothing and nothing moves it.
- */
-export function SosLine({
-  now,
-  onFriend,
-  onLayout,
-}: {
-  now: number;
-  onFriend(sos: geo.Sos): void;
-  /** Where its room is: what the map shows beside a sheet stays below it. */
-  onLayout(event: LayoutChangeEvent): void;
-}) {
-  const { data } = useActiveSos();
-  const focused = useIsFocused();
-  const { fontScale } = useWindowDimensions();
-  const { width } = useLayout();
-  // Three lines of text and what is around them; beside the round buttons, with the next one peeking in.
-  const box = { width: Math.min(width - 104, 420), height: 8 + Math.ceil(52 * fontScale) };
-  return (
-    <View
-      testID="sos-line"
-      pointerEvents="box-none"
-      onLayout={onLayout}
-      style={{ height: box.height + 4 }}
-    >
-      {(data?.mine || Boolean(data?.friends.length)) && (
-        <Urgent on={focused} pointerEvents="box-none">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="grow-0"
-            contentContainerClassName="gap-2"
-          >
-            {data?.mine && (
-              <View style={box}>
-                <MySos sos={data.mine} />
-              </View>
-            )}
-            {data?.friends.map((sos) => (
-              <View key={sos.id} style={box}>
-                <FriendSos sos={sos} now={now} onPress={() => onFriend(sos)} />
-              </View>
-            ))}
-          </ScrollView>
-        </Urgent>
-      )}
-    </View>
   );
 }
 

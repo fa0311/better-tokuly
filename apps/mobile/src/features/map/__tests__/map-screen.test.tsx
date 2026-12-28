@@ -6,7 +6,7 @@ import { applyFeedEvent } from "@tokuly/core/happenings";
 import { ME_PARTS } from "@tokuly/core/map";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { testQueryClient } from "#/testing/query";
@@ -181,18 +181,20 @@ describe("MapScreen", () => {
     expect(screen.getByTestId("sharing-needsConsent")).toBeOnTheScreen();
   });
 
-  it("says that positions do not get through below the other notices, so that none of them moves", async () => {
+  it("says that positions do not get through within the room of the status line, so that nothing moves", async () => {
     const access = useSharing.getState().access;
     if (access) useSharing.setState({ access: { ...access, foreground: "granted" }, choice: "on" });
     jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
     await renderMap();
     await act(() => useSharing.setState({ delivery: { acceptedAt: null, at: null, missed: 2 } }));
-    const shown = JSON.stringify(screen.toJSON());
-    expect(screen.getAllByTestId("sharing-status-undelivered")).toHaveLength(1);
-    expect(shown.indexOf('"happenings-list"')).toBeGreaterThan(-1);
-    expect(shown.indexOf('"sharing-status-undelivered"')).toBeGreaterThan(
-      shown.indexOf('"happenings-list"'),
+    const { minHeight } = StyleSheet.flatten(screen.getByTestId("map-status").props.style);
+    const { height } = StyleSheet.flatten(
+      screen.getByTestId("sharing-status-undelivered").props.style,
     );
+    expect(height).toBeLessThanOrEqual(minHeight as number);
+    // The rest of its words is one tap away.
+    await fireEvent.press(screen.getByTestId("sharing-status-undelivered"));
+    expect(screen.getByTestId("sharing-panel")).toBeOnTheScreen();
   });
 
   it("puts the card away with ×, leaving the map clear", async () => {
@@ -641,9 +643,15 @@ describe("the happenings layer", () => {
     await map();
     await fireEvent.press(screen.getByTestId("happenings-list"));
     expect(screen.getByTestId("happening-post")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("map-more"));
     await fireEvent.press(screen.getByTestId("map-calm"));
     expect(drawn()).toEqual([]);
     expect(useHappenings.getState().calm).toBe(true);
+    // Its bar says so, and leaves it.
+    expect(screen.getByTestId("calm-bar")).toHaveTextContent(/しずかなマップ/);
+    await fireEvent.press(screen.getByTestId("calm-close"));
+    expect(screen.queryByTestId("calm-bar")).toBeNull();
+    expect(useHappenings.getState().calm).toBe(false);
   });
 
   it("leaves with the account", async () => {
