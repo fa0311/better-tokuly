@@ -109,8 +109,14 @@ channel and a community.
 - **The hub holds at most twelve entries**, grouped in titled sections. A new area joins an existing entry as a
   sub-page unless it replaces one. The same hub (sections, order, names, icons, badges) is shown by both apps,
   as tiles two abreast on a phone.
-- **Settings are groups of related pages**, at most eight on the first screen; a single-purpose page is a row
-  inside its group.
+- **A setting is in the same place whichever client one holds.** The settings open on groups of related pages, at
+  most eight, and nothing else but signing out; each group is a page of rows, and a group with one row opens that
+  row's page. Which groups there are, what is in each, the order and every name are `SETTINGS_GROUPS` and
+  `SETTINGS_PAGES` of `@tokuly/core/navigation`, and a client adds, moves and renames none. A new setting is a
+  page there, or a part of a page, in both clients by the same change; one that only a browser or only the app can
+  have by its nature says so (`only`), and tests hold each client to all the others. In the app a setting is a
+  screen of the app, never the web's page; the web-only pages of [`product.md`](../product.md#web-only) carry
+  the mark of what leaves the app. What waits for its reader in a page is said on its row and on its group.
 - **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header. This is
   about destinations, not about what a person does with a thing (below).
 - **What has a name is found by it.** The search finds every area, sub-page and setting by its name and by the

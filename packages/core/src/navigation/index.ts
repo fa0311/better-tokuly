@@ -838,6 +838,7 @@ export {
   type SettingsGroupId,
   type SettingsPage,
   settingsGroup,
+  settingsOf,
   withSettings,
 } from "./settings";
 export {

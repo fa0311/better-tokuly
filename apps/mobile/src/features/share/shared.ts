@@ -1,4 +1,5 @@
 import { type AttachmentKind, classifyAttachment } from "@tokuly/core/chat";
+import { File } from "expo-file-system";
 import type { ResolvedSharePayload } from "expo-sharing";
 import { create } from "zustand";
 import { preparePhoto } from "#/features/media/prepare";
@@ -26,7 +27,9 @@ const nameOf = (uri: string) => decodeURIComponent(uri.split(/[/\\]/).pop() || "
 /**
  * Reads the payloads the system handed over. Text and addresses are joined, one per line, in
  * the order they came. A photo is always sent as a picture (a file would keep where it was
- * taken): one that cannot be converted is left out and counted in `unreadable`.
+ * taken). What cannot be read is left out and counted in `unreadable`: a photo that cannot be
+ * converted, and a file the other app named but did not let this one read, whose copy
+ * (`contentUri`) the system's reader promises without having made it.
  */
 export async function readShared(
   payloads: ResolvedSharePayload[],
@@ -37,6 +40,10 @@ export async function readShared(
   for (const payload of payloads) {
     if (payload.shareType === "text" || payload.shareType === "url" || !payload.contentUri) {
       if (payload.value.trim()) lines.push(payload.value.trim());
+      continue;
+    }
+    if (!new File(payload.contentUri).exists) {
+      unreadable += 1;
       continue;
     }
     const contentType = payload.contentMimeType ?? payload.mimeType ?? "";

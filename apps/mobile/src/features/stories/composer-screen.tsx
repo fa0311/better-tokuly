@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { maxItems, media, notes } from "@tokuly/api";
+import { common, maxItems, media, notes } from "@tokuly/api";
 import { durationLimit } from "@tokuly/core/errors";
 import { friendQueries } from "@tokuly/core/friends";
 import { clock } from "@tokuly/core/shorts";
@@ -73,14 +73,14 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
     );
   }, []);
   const [title, setTitle] = useState("");
-  const [audience, setAudience] = useState(notes.StoryAudience.FRIENDS);
+  const [audience, setAudience] = useState<common.Visibility>(common.Visibility.FRIENDS);
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
   const friends = useQuery({
     ...friendQueries.list(friendClient, ""),
-    enabled: audience === notes.StoryAudience.CLOSE_FRIENDS,
+    enabled: audience === common.Visibility.CHOSEN,
   });
 
   // The camera, the library, the editor and the trimmer (a video over the limit is cut first).
@@ -111,8 +111,8 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
               caption: caption.trim(),
               ...("thingUrl" in content && content),
             })),
-            audience,
-            audienceUserIds: picked,
+            visibility: audience,
+            chosenUserIds: picked,
             adultsOnly,
             onMap: map.onMap,
           },
@@ -127,8 +127,8 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
     }
   };
 
-  const closeOnly = audience === notes.StoryAudience.CLOSE_FRIENDS;
-  const canPost = items.length > 0 && (!closeOnly || picked.length > 0) && !busy;
+  const forChosen = audience === common.Visibility.CHOSEN;
+  const canPost = items.length > 0 && (!forChosen || picked.length > 0) && !busy;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="story-composer">
       <KeyboardAwareScrollView contentContainerClassName="gap-4 px-4 pt-4 pb-12">
@@ -219,16 +219,16 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
           <View className="flex-row gap-2">
             {[
               {
-                value: notes.StoryAudience.FRIENDS,
+                value: common.Visibility.FRIENDS,
                 label: t("create.everyFriend"),
                 id: "story-audience-friends",
               },
               {
-                value: notes.StoryAudience.CLOSE_FRIENDS,
+                value: common.Visibility.CHOSEN,
                 label: picked.length
-                  ? t("create.closeCount", { count: picked.length })
-                  : t("create.close"),
-                id: "story-audience-close",
+                  ? t("create.chosenCount", { count: picked.length })
+                  : t("create.chosen"),
+                id: "story-audience-chosen",
               },
             ].map((option) => (
               <Pressable
@@ -252,7 +252,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
               {t("create.thingAudience")}
             </Text>
           )}
-          {closeOnly && (
+          {forChosen && (
             <View className="overflow-hidden rounded-card bg-surface">
               {(friends.data?.friends ?? []).map((friend) => {
                 const id = friend.user?.id ?? "";

@@ -40,7 +40,6 @@ export default {
     "dev-authorized": { title: "Connected apps", hint: "Apps that can access your account" },
     dev: { title: "Developers", hint: "Tokens, apps, bots, webhooks" },
     server: { title: "This server", hint: "The server this device is connected to" },
-    web: { title: "More settings", hint: "Settings the app doesn't have yet open on the web" },
     terms: { title: "Terms of Service", hint: "Written by the people who run this server" },
     privacyPolicy: {
       title: "Privacy Policy",

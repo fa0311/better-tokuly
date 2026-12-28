@@ -478,7 +478,7 @@ export default {
     story: "Make a story",
     files_one: "1 file",
     files_other: "{{count}} files",
-    unreadable: "{{count}} photos couldn't be opened",
+    unreadable: "Couldn't be opened: {{count}}",
     empty: "Nothing to share",
     emptyBody: "Pick Tokuly from another app's share menu",
     failed: "Couldn't read what was shared. Try again",

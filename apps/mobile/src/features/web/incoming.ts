@@ -1,7 +1,7 @@
 import { appHasScreen, isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import { SERVER_URL } from "#/lib/config";
-import { carriesWords, screenFor } from "#/seams/links";
-import { webScreenHref } from "./web-href";
+import { screenFor } from "#/seams/links";
+import { isWebScreen, webScreenHref } from "./web-href";
 
 /**
  * Where a page of the web (`link`: its path, with its query) is in the app: the screen a
@@ -17,22 +17,22 @@ export function routeOf(link: string): string | null {
  * What the router opens for a link that opened the app from outside (`app/+native-intent.tsx`).
  *
  * An address of the server the phone handed over (`https://<server>/chat/abc`: Android App
- * Links, iOS Universal Links) names a page of the web: the screen a feature claims for it,
- * else its path, which the router knows or `+not-found` reads. An address of another site than
- * the server in use is not this account's content: the app's start.
+ * Links, iOS Universal Links) names a page of the web, and so does the app's own address of it
+ * (`tokuly://chat/abc`: the web's 「アプリで開く」, a test, a debug tool): both are read the same
+ * way, and open the screen a feature claims for that page. An address of another site than the
+ * server in use is not this account's content: the app's start.
  *
- * The app's own address (`tokuly://chat/abc`: the web's 「アプリで開く」, a test, a debug tool)
- * is the router's as it came: its routes first, and a page of the web that is not one of them
- * through `+not-found`, the same way. Except the address the system's share sheet opens the app
- * with: that is the share chooser. And an address with a person's words in it (`takesWords`), which
- * the router would cut at a `#`.
+ * What no feature claims goes to the router as it came: it knows the routes only the app has
+ * (`tokuly://plans/abc/comments`), and `+not-found` reads the rest. Only the address the
+ * system's share sheet opens the app with is neither: that is the share chooser.
  */
 export function incomingRoute(url: string, origin = SERVER_URL): string {
   // The system's share sheet (`expo-sharing`): the chooser of where it goes on.
   if (/^[a-z][a-z0-9+.-]*:\/\/expo-sharing\b/i.test(url)) return "/share";
   if (!/^https?:\/\//i.test(url)) {
-    const link = url.replace(/^[a-z][a-z0-9+.-]*:\/\/\/?/i, "/");
-    return carriesWords(link) ? (screenFor(link) ?? url) : url;
+    const screen = screenFor(url.replace(/^[a-z][a-z0-9+.-]*:\/\/\/?/i, "/"));
+    // A route of the app's own may lie where the web view would show the web's area.
+    return screen && !isWebScreen(screen) ? screen : url;
   }
   if (!origin || !isOwnLink(url, origin)) return "/";
   const link = ownLinkPath(url);

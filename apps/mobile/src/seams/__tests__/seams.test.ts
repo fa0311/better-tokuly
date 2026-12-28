@@ -1,4 +1,4 @@
-import { MAX_PRIMARY_ITEMS, SETTINGS_GROUPS } from "@tokuly/core/navigation";
+import { MAX_PRIMARY_ITEMS, SETTINGS_GROUPS, settingsOf } from "@tokuly/core/navigation";
 import { navLabelOf } from "#/features/navigation/destinations";
 import { targetOf } from "#/features/notifications/target";
 import { SERVER_URL } from "#/lib/config";
@@ -6,7 +6,7 @@ import i18n from "#/lib/i18n";
 import { HUB, waitingInHub } from "../hub";
 import { screenFor } from "../links";
 import { SCREENS } from "../screens";
-import { rowsOf, SETTINGS_CARDS, SETTINGS_ROWS } from "../settings";
+import { rowsOf, SETTINGS_ROWS } from "../settings";
 import { TABS } from "../tabs";
 
 // The rows only name the router; no navigation is mounted here.
@@ -69,24 +69,24 @@ describe("the features on the seams", () => {
       ["data", "data"],
       ["about", "server"],
       ["about", "decisions"],
-      ["about", "web"],
       ["about", "dev"],
       ["about", "terms"],
       ["about", "privacyPolicy"],
       ["about", "rules"],
       ["about", "licenses"],
     ]);
-    expect(SETTINGS_ROWS.filter((row) => row.unlisted).map((row) => row.id)).toEqual([
-      "birthdate",
-      "security-log",
-      "device-login",
-      "blocked",
+    // Every setting there is, but for those that only a browser can have: none is missing in the app.
+    expect(SETTINGS_ROWS.map((row) => row.id)).toEqual(settingsOf("app"));
+    // What still opens the web's page.
+    expect(SETTINGS_ROWS.filter((row) => row.onWeb).map((row) => row.id)).toEqual([
+      "school",
+      "dev-authorized",
+      "dev",
     ]);
     // Every group has a row, natively or on the web.
     expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
       new Set(SETTINGS_GROUPS.map((group) => group.id)),
     );
-    expect(SETTINGS_CARDS.map((card) => card.id)).toEqual([]);
   });
 
   it("the screens pushed over the tabs, each named once", () => {
@@ -259,6 +259,7 @@ describe("the features on the seams", () => {
       "settings/device-login",
       "settings/federation",
       "settings/follows",
+      "settings/group/[id]",
       "settings/import",
       "settings/index",
       "settings/move",
@@ -295,14 +296,14 @@ describe("the features on the seams", () => {
       "stamps/library",
       "stamps/studio/[packId]",
       "stamps/studio/index",
-      "stories/[userId]",
+      "stories/[storyId]",
       "stories/archive/[storyId]",
       "stories/archive/index",
       "stories/highlight/[highlightId]",
       "stories/highlights/edit",
       "stories/highlights/index",
       "stories/new",
-      "stories/story/[storyId]",
+      "stories/of/[userId]",
       "studio/analytics",
       "studio/channels/[id]",
       "studio/channels/new",
@@ -398,6 +399,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/quest/badges/chatter_gold")).toBe("/quest/badges/chatter_gold");
     expect(screenFor("/quest/streaks")).toBe("/quest/streaks");
     expect(screenFor("/quest/guide")).toBe(`/web?path=${encodeURIComponent("/quest/guide")}`);
+    expect(screenFor("/settings/group/privacy")).toBe("/settings/group/privacy");
     expect(screenFor("/settings/privacy")).toBe("/settings/privacy");
     expect(screenFor("/notifications/settings")).toBe("/settings/notifications");
     expect(screenFor("/settings/deck")).toBe(`/web?path=${encodeURIComponent("/settings/deck")}`);

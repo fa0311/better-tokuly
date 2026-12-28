@@ -204,6 +204,11 @@ enum Visibility {
   // (AudienceRef.circle_id); shown to everyone but the owner as
   // VISIBILITY_FOLLOWERS. See VISIBILITY_FOLLOWERS for who honours it.
   VISIBILITY_CIRCLE = 8;
+  // Only the friends the owner named for this one thing ("えらんだともだち"),
+  // while they are friends; the domain keeps their names with the thing.
+  // CLOSE_FRIENDS is never this: it is always the list kept among the
+  // friends. Honoured by stories; the others refuse it on input.
+  VISIBILITY_CHOSEN = 9;
 }
 
 // An audience as a visibility plus, for VISIBILITY_CIRCLE, which circle of

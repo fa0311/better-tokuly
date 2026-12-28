@@ -34,7 +34,7 @@ impl HomeFeedService for Feed {
             let user_id = ctx.user_id()?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
-            let mut reader = self.reader_for(user_id).await?;
+            let mut reader = self.reader(&ctx).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
 
             let sighted = self.geo.sighted(user_id, &friends).await?;

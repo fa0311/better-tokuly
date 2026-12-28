@@ -172,7 +172,7 @@ impl StreamRow {
     }
 
     /// The audience the stream reaches, given whether the owner is `locked`.
-    pub fn audience(&self, locked: bool) -> tokuly_social::graph::ContentAudience {
+    pub fn audience(&self, locked: bool) -> tokuly_social::graph::ContentAudience<'static> {
         access::audience(self.visibility, self.circle_id, locked)
     }
 
@@ -684,7 +684,11 @@ pub(crate) async fn emit_visibility_changed_in(
 
 /// Who besides the owner is in `audience` of `owner_id`'s streams (`None`:
 /// everyone), read from the social graph. Sorted.
-pub async fn audience_members(core: &Core, owner_id: Uuid, audience: ContentAudience) -> AppResult<Option<Vec<Uuid>>> {
+pub async fn audience_members(
+    core: &Core,
+    owner_id: Uuid,
+    audience: ContentAudience<'_>,
+) -> AppResult<Option<Vec<Uuid>>> {
     Ok(match audience {
         ContentAudience::Public => None,
         ContentAudience::Private => Some(Vec::new()),

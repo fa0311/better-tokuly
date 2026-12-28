@@ -98,6 +98,22 @@ impl Ctx {
         self.app.call(&format!("{service}/{method}"), user, request).await
     }
 
+    /// [`Self::call`] from an app in `language`; an empty one is not said.
+    pub async fn call_in<Req: Serialize, Resp: DeserializeOwned>(
+        &self,
+        language: &str,
+        service: &str,
+        method: &str,
+        user: &TestUser,
+        request: &Req,
+    ) -> Resp {
+        let procedure = format!("{service}/{method}");
+        self.app
+            .call_in(language, &procedure, Some(user), request)
+            .await
+            .unwrap_or_else(|e| panic!("{procedure}: {e:?}"))
+    }
+
     /// Makes two users friends through the social API.
     pub async fn befriend(&self, a: &TestUser, b: &TestUser) {
         let request = SendFriendRequestRequest {

@@ -35,9 +35,25 @@ describe("a link that opens the app from outside", () => {
     expect(incomingRoute("https://ゆき.example/chat/abc", server)).toBe("/");
   });
 
-  // Tests, the debug tools and the web's 「アプリで開く」 name the app's routes (and pages of the
-  // web, which `+not-found` reads): the router has them as they came.
-  it("leaves the app's own addresses, and what is no link, to the router", () => {
+  // The web's 「アプリで開く」 and the phone hand over the same page by two addresses.
+  it("opens the same screen for the app's own address of a page as for the server's", () => {
+    for (const [path, screen] of [
+      ["stories/s9", "/stories/s9"],
+      ["shorts/s1", "/shorts/shared/s1"],
+      ["friends?tab=find", "/add-friend?tab=find"],
+      ["watch/v1?t=90", "/watch/v1?t=90"],
+    ]) {
+      expect(incomingRoute(`tokuly://${path}`, ORIGIN)).toBe(screen);
+      expect(incomingRoute(`${ORIGIN}/${path}`, ORIGIN)).toBe(screen);
+    }
+  });
+
+  // Tests and the debug tools name routes only the app has (and pages of the web, which
+  // `+not-found` reads): the router has them as they came.
+  it("leaves the app's own routes, and what is no link, to the router", () => {
+    expect(incomingRoute("tokuly://settings/notifications", ORIGIN)).toBe(
+      "tokuly://settings/notifications",
+    );
     expect(incomingRoute("tokuly://plans/p1/comments", ORIGIN)).toBe("tokuly://plans/p1/comments");
     expect(incomingRoute("/chat/abc", ORIGIN)).toBe("/chat/abc");
     const client = "exp+tokuly://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081";
@@ -60,7 +76,7 @@ describe("a link with a person's words in it", () => {
       "/notes/compose?text=%23cats",
     );
     expect(incomingRoute("tokuly://notes/compose", ORIGIN)).toBe("/notes/compose");
-    expect(incomingRoute("tokuly://notes/n1#c9", ORIGIN)).toBe("tokuly://notes/n1#c9");
+    expect(incomingRoute("tokuly://notes/n1#c9", ORIGIN)).toBe("/notes/n1#c9");
   });
 });
 

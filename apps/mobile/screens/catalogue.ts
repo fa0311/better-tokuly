@@ -232,11 +232,11 @@ export const APP_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("stories", {
-    "(app)/stories/[userId].tsx": member("_app/stories.$storyId.tsx", {
+    "(app)/stories/of/[userId].tsx": member("_app/stories.$storyId.tsx", {
       params: (w) => ({ userId: w.friend.userId }),
       moving: true,
     }),
-    "(app)/stories/story/[storyId].tsx": member(
+    "(app)/stories/[storyId].tsx": member(
       (variant) => `_app/stories.$storyId.tsx${variant && `#${variant}`}`,
       {
         variants: ["", "thing", "gone"],
@@ -653,6 +653,14 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("settings", {
     "(app)/(pages)/settings/index.tsx": owner("_app/settings.index.tsx"),
+    "(app)/(pages)/settings/group/[id].tsx": owner(
+      (id) => `_app/settings.group.$groupId.tsx#${id}`,
+      {
+        // The groups of one row open that row's page.
+        variants: ["account", "privacy", "appearance", "features", "connections", "about"],
+        params: (_w, id) => ({ id }),
+      },
+    ),
     "(app)/(pages)/settings/account.tsx": owner("_app/settings.account.tsx"),
     "(app)/(pages)/accounts.tsx": owner("_app/settings.accounts.tsx"),
     "(app)/add-account.tsx": owner(),

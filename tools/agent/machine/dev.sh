@@ -307,7 +307,7 @@ case "${1:-}" in
     not_older_than_checkout "$TOKULY_BIN"
     stop_one "api-$name"
     eval "$("$REPO/tools/dev/infra.sh" env)"
-    ADMIN_URL="$TOKULY_DATABASE_URL"; own_places "$name"; db=$OWN_DB; own_record "$name" "$port"
+    ADMIN_URL="$TOKULY_DATABASE_URL"; own_places "$name"; db=$OWN_DB; own_record "$name" "$port" "$webport"
     psql "$ADMIN_URL" -qc "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db" >/dev/null
     curl -fsS "$TOKULY_CLICKHOUSE_URL/" --user "$TOKULY_CLICKHOUSE_USER:$TOKULY_CLICKHOUSE_PASSWORD" \
       --data-binary "CREATE DATABASE IF NOT EXISTS $db" >/dev/null
@@ -318,6 +318,8 @@ case "${1:-}" in
     export TOKULY_S3_MEDIA_BUCKET="tokuly-media-$OWN_BUCKET" TOKULY_S3_PRIVATE_BUCKET="tokuly-private-$OWN_BUCKET"
     export TOKULY_PUBLIC_URL="http://$DEV_HOST:$webport" TOKULY_API_LISTEN="127.0.0.1:$port"
     export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true
+    # It takes part in the fediverse with servers on this machine: the tests' and the gallery's stand-in.
+    export TOKULY_FEDERATION_ENABLED=true TOKULY_FEDERATION_ALLOW_LOOPBACK=true
     export TOKULY_RT_WS_LISTEN="127.0.0.1:$((port + 1))" TOKULY_RT_WT_LISTEN="0.0.0.0:$((port + 2))"
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"

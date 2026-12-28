@@ -5,7 +5,7 @@ import {
   NOTIFICATIONS,
   SUB_PAGES,
 } from "@tokuly/core/navigation";
-import { webScreenHref } from "#/features/web/web-href";
+import { isWebScreen, webScreenHref } from "#/features/web/web-href";
 import { screenFor } from "#/seams/links";
 
 /**
@@ -20,7 +20,7 @@ export function hrefOf(path: string): string {
 
 /** Whether the app shows `path` in a screen of its own. */
 export function isNative(path: string): boolean {
-  return !hrefOf(path).startsWith("/web?");
+  return !isWebScreen(hrefOf(path));
 }
 
 /** The routes of the tab bar (`app/(app)/(pages)/(tabs)`): `openTab` leads to one. */

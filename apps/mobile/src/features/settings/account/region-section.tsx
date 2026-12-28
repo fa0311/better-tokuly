@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { formatUtcOffset, searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
 import {
@@ -37,6 +37,7 @@ export function RegionSection({ me }: { me: identity.Me }) {
   const { t, i18n } = useTranslation("settings");
   const [picking, setPicking] = useState(false);
   const device = deviceZone();
+  const queryClient = useQueryClient();
   // Language and time zone are stored with the profile on the account.
   const save = useMutation({
     mutationFn: (patch: { locale?: string; timeZone?: string }) =>
@@ -52,6 +53,8 @@ export function RegionSection({ me }: { me: identity.Me }) {
   const changeLanguage = async (language: Language) => {
     // The app switches at once; the account remembers it for mails and other devices.
     await setAppLanguage(language);
+    // Words the server wrote (a recap's, the log's) were in the language before: read again.
+    void queryClient.invalidateQueries();
     save.mutate({ locale: language });
   };
   return (

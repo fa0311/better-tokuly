@@ -189,12 +189,12 @@ impl VideoRow {
 
     /// The audience the video is shared with, as the social graph names it:
     /// open videos of a locked owner reach followers (and friends) only.
-    pub fn effective_audience(&self) -> ContentAudience {
+    pub fn effective_audience(&self) -> ContentAudience<'static> {
         self.audience(self.owner_locked)
     }
 
     /// The same, given whether the owner is `locked`.
-    pub fn audience(&self, locked: bool) -> ContentAudience {
+    pub fn audience(&self, locked: bool) -> ContentAudience<'static> {
         if self.is_open() {
             if locked { ContentAudience::Followers } else { ContentAudience::Public }
         } else {
@@ -1008,7 +1008,7 @@ pub(crate) async fn emit_visibility_changed_in(
 /// from the social graph before a transaction opens.
 #[derive(Debug, Clone)]
 pub(crate) struct PlannedAudience {
-    pub audience: ContentAudience,
+    pub audience: ContentAudience<'static>,
     pub members: Vec<Uuid>,
 }
 

@@ -1,5 +1,4 @@
 import { Page } from "#/components/ui/page";
-import { LegalLinks } from "#/features/legal";
 import { useTranslation } from "#/lib/use-translation";
 import { ProfileSection } from "../profile/profile-section";
 import { IdentityCard, SettingsNav, SignOutButton } from "./settings-nav";
@@ -20,7 +19,6 @@ export function SettingsHome() {
         <SettingsNav />
       </div>
       <SignOutButton className="mt-6" />
-      <LegalLinks className="mt-2" />
     </Page>
   );
 }

@@ -66,6 +66,7 @@ async function open(
       }),
     } as never,
   });
+  queryClient = testQueryClient();
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -73,13 +74,15 @@ async function open(
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <AccountScreen />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
   await screen.findByTestId("account-screen");
 }
+
+let queryClient: ReturnType<typeof testQueryClient>;
 
 afterEach(() => {
   useSessionStore.setState({ state: { status: "unknown" } });
@@ -209,6 +212,7 @@ describe("account settings", () => {
     await act(() => i18n.changeLanguage("en"));
     const main = account();
     await open(main);
+    queryClient.setQueryData(["recap"], "October 2026 recap");
     expect(screen.getByText("Language")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("account-language"));
     await fireEvent.press(await screen.findByTestId("account-language-ja"));
@@ -218,6 +222,8 @@ describe("account settings", () => {
     // The row names the new language and the texts are in it.
     expect(await screen.findByText("ことば")).toBeTruthy();
     expect(screen.getByText("日本語")).toBeTruthy();
+    // What the server had worded in English is asked for again.
+    expect(queryClient.getQueryState(["recap"])?.isInvalidated).toBe(true);
   });
 
   it("sends a change as the account that made it, and shows nothing once another is active", async () => {

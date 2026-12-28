@@ -23,7 +23,7 @@ function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
         mine ? t("tray.mine") : unseen ? t("tray.unseen", { name }) : t("tray.seen", { name })
       }
       onPress={() =>
-        router.push({ pathname: "/stories/[userId]", params: { userId: user?.id ?? "" } })
+        router.push({ pathname: "/stories/of/[userId]", params: { userId: user?.id ?? "" } })
       }
       className="w-[72px] items-center gap-1"
     >
