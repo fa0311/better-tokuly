@@ -1,7 +1,7 @@
 export default {
   tile: "あそぶ",
   title: "あそぶ",
-  tabs: { plans: "予定", polls: "日程調整", moments: "カウントダウン" },
+  tabs: { plans: "予定", polls: "日程調整", moments: "あと◯日" },
   picker: {
     confirm: "これでOK",
     empty: "まだともだちがいないよ",
@@ -450,7 +450,6 @@ export default {
   },
   countdown: {
     title: "カウントダウン",
-    listTitle: "カウントダウン",
     add: "つくる",
     first: "カウントダウンをつくる",
     newTitle: "あたらしいカウントダウン",
@@ -504,9 +503,14 @@ export default {
       profileHint: "プロフィールにピン留めできるのは3つまで。ともだちみんなが見られるよ",
     },
   },
+  /** あと◯日: countdowns, exams and anniversaries in one list and on one card of a profile. */
+  days: {
+    title: "あと◯日",
+    /** How far a counter is, beside what it counts to: 「51日目」. */
+    sofar: "{{days}}{{unit}}",
+  },
   anniv: {
     title: "記念日",
-    listTitle: "何日目？",
     add: "はじめる",
     newTitle: "記念日カウンター",
     newLead: "ともだちやパートナーと「何日目」を数えよう。",
@@ -523,7 +527,6 @@ export default {
     sendInvite: "さそう",
     started: "カウンターをはじめたよ！",
     invited: "{{name}}をさそったよ。返事を待とう！",
-    empty: "まだないよ。ともだちと「何日目」を数えてみよう！",
     with: "{{name}}と",
     daysUnit: "日",
     dayNth: "日目",

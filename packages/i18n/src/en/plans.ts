@@ -1,7 +1,7 @@
 export default {
   tile: "Hang out",
   title: "Hang out",
-  tabs: { plans: "Plans", polls: "Date polls", moments: "Countdowns" },
+  tabs: { plans: "Plans", polls: "Date polls", moments: "Days to go" },
   picker: {
     confirm: "Done",
     empty: "No friends yet",
@@ -457,7 +457,6 @@ export default {
   },
   countdown: {
     title: "Countdown",
-    listTitle: "Countdowns",
     add: "New",
     first: "Start a countdown",
     newTitle: "New countdown",
@@ -513,9 +512,14 @@ export default {
       profileHint: "Up to 3 can be pinned to your profile, where all your friends see them",
     },
   },
+  /** あと◯日: countdowns, exams and anniversaries in one list and on one card of a profile. */
+  days: {
+    title: "Days to go",
+    /** How far a counter is, beside what it counts to: "51 days in". */
+    sofar: "{{days}} {{unit}}",
+  },
   anniv: {
     title: "Anniversary",
-    listTitle: "Days together",
     add: "Start",
     newTitle: "Days-together counter",
     newLead: "Count the days with a friend or your partner.",
@@ -532,7 +536,6 @@ export default {
     sendInvite: "Invite",
     started: "Counter started!",
     invited: "{{name}} is invited. Now wait for the answer!",
-    empty: "None yet. Count the days with a friend!",
     with: "With {{name}}",
     daysUnit_one: "day",
     daysUnit_other: "days",

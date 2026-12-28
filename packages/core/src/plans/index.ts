@@ -64,6 +64,15 @@ export {
   ymd,
 } from "./dates";
 export {
+  DAY_CARDS,
+  type DayKind,
+  type DayLine,
+  type DayMark,
+  type DayReader,
+  dayLines,
+  profileDayLines,
+} from "./days";
+export {
   draftFromFreeStatus,
   freeBadge,
   freeClock,
