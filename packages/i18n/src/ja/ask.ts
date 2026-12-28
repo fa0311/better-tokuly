@@ -78,7 +78,6 @@ export default {
     answerCardCta: "質問はここから！",
     qr: "QRコードをのせる",
     copy: "リンクをコピー",
-    copied: "リンクをコピーしたよ！",
     save: "画像を保存",
     saved: "画像を保存したよ！",
     shareImage: "画像をシェア",

@@ -12,6 +12,7 @@ import { AntennasScreen } from "../antennas-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true },
 }));
 // The antenna's page is its card here: the notes under it are the timeline's own tests.

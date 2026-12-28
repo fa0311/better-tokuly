@@ -9,6 +9,7 @@ import {
   filterKinds,
   rangeStart,
 } from "@tokuly/core/feed";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Stack } from "expo-router";
 import { CalendarHeart, ChevronRight, MoreHorizontal, Sparkles, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -32,6 +33,7 @@ import { openPath } from "#/features/history/open";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useNote } from "../data";
 import { NoteCard, noteAge } from "../note-card";
@@ -171,7 +173,7 @@ function MyLog() {
         // The counts beside the kinds follow.
         queryClient.invalidateQueries({ queryKey: feedKeys.preferences }),
       ]);
-      toast(t("activity.deleted"));
+      say(NOTES_ANSWERS, "activity.deleted");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     }
@@ -346,7 +348,7 @@ function ClearDialog({ onClose }: { onClose(): void }) {
         queryClient.invalidateQueries({ queryKey: feedKeys.activity }),
         queryClient.invalidateQueries({ queryKey: feedKeys.preferences }),
       ]);
-      toast(t("activity.clear.done", { count: answer.deletedCount }));
+      say(NOTES_ANSWERS, "activity.clear.done", { count: answer.deletedCount });
       onClose();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));

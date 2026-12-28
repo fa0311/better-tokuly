@@ -1,15 +1,12 @@
-import { type Month, monthGrid, monthOf, monthOfDay, shiftMonth } from "@tokuly/core/history";
-import { momentDayLabel } from "@tokuly/core/moments";
-import { formatterLocale } from "@tokuly/i18n/language";
-import { Image } from "expo-image";
+import { formatDay, monthOf } from "@tokuly/core/format";
+import { latenessText, momentDayLabel } from "@tokuly/core/moments";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { IconButton } from "#/components/icon-button";
+import { MonthGrid } from "#/components/month-grid";
 import { LoadFailed, Page, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { pictureUrl } from "#/lib/picture";
@@ -23,173 +20,66 @@ export function MomentCalendarScreen() {
   const params = useLocalSearchParams<{ year?: string; month?: string }>();
   const routeYear = Number(params.year);
   const routeMonth = Number(params.month);
-  const hasRouteMonth =
+  // The month the year's page sent the person to; else the one of today on the server's clock,
+  // which is not known when the screen opens.
+  const asked =
     Number.isInteger(routeYear) &&
     Number.isInteger(routeMonth) &&
     routeYear >= 1970 &&
     routeYear <= 9999 &&
     routeMonth >= 1 &&
-    routeMonth <= 12;
-  const [month, setMonth] = useState<Month>(() =>
-    hasRouteMonth ? { year: routeYear, month: routeMonth } : monthOf(new Date()),
-  );
-  const todayDate = today.data?.day?.date;
-  const currentMonth = todayDate ? monthOfDay(todayDate) : monthOf(new Date());
-  const hasManuallySelectedMonth = useRef(false);
-
-  useEffect(() => {
-    if (hasRouteMonth) {
-      setMonth({ year: routeYear, month: routeMonth });
-    }
-    hasManuallySelectedMonth.current = false;
-  }, [hasRouteMonth, routeMonth, routeYear]);
-
-  useEffect(() => {
-    if (!hasRouteMonth && todayDate && !hasManuallySelectedMonth.current) {
-      const todayMonth = monthOfDay(todayDate);
-      setMonth((current) =>
-        current.year === todayMonth.year && current.month === todayMonth.month
-          ? current
-          : todayMonth,
-      );
-    }
-  }, [hasRouteMonth, todayDate]);
+    routeMonth <= 12
+      ? `${routeYear}-${String(routeMonth).padStart(2, "0")}`
+      : undefined;
+  const day = today.data?.day?.date ?? formatDay(new Date());
+  const [picked, setPicked] = useState<string>();
+  const month = picked ?? asked ?? monthOf(day);
 
   const query = useMomentCalendar(month, !today.isPending);
   const entries = query.data?.days ?? [];
   const days = new Map(entries.map((entry) => [entry.date, entry]));
-  const isCurrent = month.year === currentMonth.year && month.month === currentMonth.month;
-  const title = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    year: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(month.year, month.month - 1, 1)));
-  const weekdays = Array.from({ length: 7 }, (_, index) =>
-    new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      weekday: "narrow",
-      timeZone: "UTC",
-    }).format(new Date(Date.UTC(2023, 0, index + 1))),
-  );
 
   if (today.isPending) {
     return (
-      <Page testID="moment-calendar">
+      <Page testID="moment-calendar-screen">
         <Spinner />
       </Page>
     );
   }
 
   return (
-    <Page testID="moment-calendar">
+    <Page testID="moment-calendar-screen">
       {/* One sign, when both reads failed: the calendar's own, below. */}
       {today.isLoadingError && !query.isLoadingError && (
         <LoadFailed error={today.error} namespace="moments" retry={() => void today.refetch()} />
       )}
-      <Card className="gap-2 p-3">
-        <View className="flex-row items-center justify-between">
-          <IconButton
-            testID="moment-calendar-previous"
-            label={t("calendar.previous")}
-            icon={<ChevronLeft size={20} color={colors.ink} />}
-            onPress={() => {
-              hasManuallySelectedMonth.current = true;
-              setMonth(shiftMonth(month, -1));
-            }}
-          />
-          <Text accessibilityLiveRegion="polite" className="text-lg font-black text-ink">
-            {title}
-          </Text>
-          <View className={isCurrent ? "opacity-30" : ""}>
-            <IconButton
-              testID="moment-calendar-next"
-              label={t("calendar.next")}
-              icon={<ChevronRight size={20} color={colors.ink} />}
-              onPress={() => {
-                if (!isCurrent) {
-                  hasManuallySelectedMonth.current = true;
-                  setMonth(shiftMonth(month, 1));
-                }
-              }}
-            />
-          </View>
-        </View>
-
-        <View className="flex-row">
-          {weekdays.map((weekday, index) => (
-            <Text
-              key={index}
-              className={`flex-1 py-1 text-center text-xs font-black ${index === 0 ? "text-pink" : index === 6 ? "text-sky" : "text-ink-faint"}`}
-            >
-              {weekday}
-            </Text>
-          ))}
-        </View>
-
-        {monthGrid(month).map((week, row) => (
-          <View key={row} className="flex-row">
-            {week.map((date, column) => {
-              if (!date) return <View key={column} className="aspect-square flex-1" />;
-              const entry = days.get(date);
-              const momentId = entry?.momentId || undefined;
-              const labelDate = momentDayLabel(date, i18n.language);
-              const late = Number(entry?.lateSeconds ?? 0) > 0;
-              const imageUrl = pictureUrl(entry?.back, 64);
-              const accessibilityLabel = momentId
-                ? t("calendar.day", { date: labelDate })
-                : t("calendar.emptyDay", { date: labelDate });
-
-              return (
-                <View key={date} className="aspect-square flex-1 p-0.5">
-                  <Pressable
-                    testID={`moment-calendar-day-${date}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={accessibilityLabel}
-                    accessibilityState={{ disabled: !momentId }}
-                    disabled={!momentId}
-                    onPress={() =>
-                      momentId &&
-                      router.push({
-                        pathname: "/moments/friends/[momentId]",
-                        params: { momentId },
-                      })
-                    }
-                    className="flex-1 items-center justify-center overflow-hidden rounded-xl"
-                    style={{
-                      backgroundColor: entry?.back?.dominantColor || colors["surface-2"],
-                    }}
-                  >
-                    {imageUrl && (
-                      <Image
-                        source={{ uri: imageUrl }}
-                        placeholder={
-                          entry?.back?.thumbhash ? { thumbhash: entry.back.thumbhash } : undefined
-                        }
-                        contentFit="cover"
-                        style={{
-                          position: "absolute",
-                          top: 0,
-                          right: 0,
-                          bottom: 0,
-                          left: 0,
-                          width: "100%",
-                          height: "100%",
-                        }}
-                      />
-                    )}
-                    <Text className="rounded-full bg-surface px-1.5 text-xs font-black text-ink">
-                      {Number(date.slice(8))}
-                    </Text>
-                    {late && (
-                      <Text className="absolute right-1 bottom-1 rounded-full bg-surface px-1 text-[9px] font-black text-brand">
-                        {t("calendar.lateMark")}
-                      </Text>
-                    )}
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
-        ))}
+      <Card className="p-3">
+        <MonthGrid
+          testID="moment-calendar"
+          month={month}
+          onMonthChange={setPicked}
+          today={day}
+          lastMonth={monthOf(day)}
+          day={(date) => {
+            const entry = days.get(date);
+            const name = momentDayLabel(date, i18n.language);
+            if (!entry) return { label: t("calendar.emptyDay", { date: name }) };
+            return {
+              label: `${t("calendar.day", { date: name })} (${latenessText(i18n, entry.lateSeconds)})`,
+              onPress: () =>
+                router.push({
+                  pathname: "/moments/friends/[momentId]",
+                  params: { momentId: entry.momentId },
+                }),
+              active: true,
+              picture: pictureUrl(entry.back, 64),
+              placeholder: entry.back?.thumbhash ? { thumbhash: entry.back.thumbhash } : undefined,
+              color: entry.back?.dominantColor,
+              paper: entry.back?.dominantColor || colors["surface-3"],
+              corner: Number(entry.lateSeconds) <= 0 && <Text className="text-[10px]">⚡</Text>,
+            };
+          }}
+        />
       </Card>
 
       {query.isPending ? (

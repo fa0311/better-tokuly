@@ -1,5 +1,6 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
+import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import type { Subject } from "@tokuly/core/engagement";
 import { compactAge, durationClock } from "@tokuly/core/format";
 import { Clock, Heart, MessageCircle, MoreHorizontal } from "lucide-react-native";
@@ -13,11 +14,11 @@ import { UserByline, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
-import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { StampImage } from "#/features/stamps/stamp-image";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CommentComposer, type CommentVideo } from "./composer";
 import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
@@ -158,7 +159,8 @@ export function Thread({
           if (!written) return false;
           setReplyTo(undefined);
           // Held for the owner's review: it shows once approved.
-          if (written.comment?.status === engagement.CommentStatus.HELD) toast(t("composer.held"));
+          if (written.comment?.status === engagement.CommentStatus.HELD)
+            say(COMMENTS_ANSWERS, "composer.held");
           return true;
         }}
       />

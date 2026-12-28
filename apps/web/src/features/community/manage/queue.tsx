@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
 import { can, communityKeys, reviewedPost } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { Eye, History } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useReviewQueue } from "../api";
 import { ContentHistoryDialog, ReasonDialog, RevealAuthorDialog } from "../mod-dialogs";
@@ -70,10 +72,11 @@ function QueueItem({
       void queryClient.invalidateQueries({ queryKey: communityKeys.queue(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
-      toast(
+      say(
+        COMMUNITY_ANSWERS,
         decision === community.ReviewDecision.RESTORE
-          ? t("manage.queue.restored")
-          : t("manage.queue.removed"),
+          ? "manage.queue.restored"
+          : "manage.queue.removed",
       );
     },
   });

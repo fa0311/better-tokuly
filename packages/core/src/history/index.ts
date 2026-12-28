@@ -8,13 +8,8 @@ export { activityMeta } from "./activity";
 export {
   dayRange,
   formatDay,
-  type Month,
-  monthGrid,
-  monthOf,
-  monthOfDay,
   parseDay,
   shiftDay,
-  shiftMonth,
 } from "./dates";
 export { DELETED_HISTORY_KEYS, historyKeys } from "./keys";
 export { historyQueries } from "./queries";

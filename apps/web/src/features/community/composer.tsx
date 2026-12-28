@@ -17,6 +17,7 @@ import {
   type ThreadPollDraft,
   upsertReply,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
   communityTitleRule,
   NEW_THREAD_FIELD_OF_REASON,
@@ -40,6 +41,7 @@ import { StampImage, StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { isInputMethodKey } from "#/lib/input-method";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS } from "./api";
 import {
@@ -216,13 +218,9 @@ function slowApplies(c: community.Community, channel: community.Channel): boolea
 }
 
 /** Says what happened to a post the server took. */
-function announcePost(
-  t: (key: string) => string,
-  state: community.PostState,
-  what: "thread" | "reply",
-) {
-  if (state === community.PostState.HIDDEN) toast(t("compose.held"), { icon: "🕵️" });
-  else toast.success(t(what === "thread" ? "compose.posted" : "compose.replied"));
+function announcePost(state: community.PostState, what: "thread" | "reply") {
+  if (state === community.PostState.HIDDEN) say(COMMUNITY_ANSWERS, "compose.held");
+  else say(COMMUNITY_ANSWERS, what === "thread" ? "compose.posted" : "compose.replied");
 }
 
 /** Starting a thread: where, a title, and at least one of text, pictures, a stamp or a poll. */
@@ -277,7 +275,7 @@ export function ThreadComposer({
         void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
         void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
         queryClient.setQueryData(communityKeys.thread(thread.shortId), thread);
-        announcePost(t, thread.state, "thread");
+        announcePost(thread.state, "thread");
         formApi.reset();
         attachments.reset();
         onOpenChange(false);
@@ -549,7 +547,7 @@ export function ReplyComposer({
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
-      announcePost(t, reply.state, "reply");
+      announcePost(reply.state, "reply");
     },
     onError: (error) => {
       if (errorReason(error) === "SLOW_MODE" && channel)

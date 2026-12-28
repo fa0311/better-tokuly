@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
 import { anniversaryEmoji, anniversaryTitle, inDaysText, milestoneEmoji } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   ANNIVERSARY_TITLE_MAX,
   anniversaryTitleRule,
@@ -26,6 +27,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { anniversaryClient, keys, useAnniversaries } from "../api";
@@ -113,7 +115,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
       anniversaryClient().respondCoupleInvite({ anniversaryId: anniversary.id, accept }),
     onSuccess: (_response, accept) => {
       refresh();
-      if (accept) toast.success(t("anniv.accepted"));
+      if (accept) say(PLANS_ANSWERS, "anniv.accepted");
       else void navigate({ to: "/plans", search: { tab: "moments" } });
     },
     onError,
@@ -125,7 +127,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         list?.filter((item) => item.id !== anniversary.id),
       );
       refresh();
-      toast(pending ? t("anniv.withdrawn") : t("anniv.ended"));
+      say(PLANS_ANSWERS, pending ? "anniv.withdrawn" : "anniv.ended");
       void navigate({ to: "/plans", search: { tab: "moments" } });
     },
     onError,
@@ -358,7 +360,7 @@ function TitleForm({
     onSubmit: async ({ value, formApi }) => {
       try {
         await onSave(value.title.trim());
-        toast.success(t("anniv.saved"));
+        say(PLANS_ANSWERS, "anniv.saved");
       } catch (error) {
         showRefusal(formApi, error, { TITLE_TOO_LONG: "title" }, "plans");
       }
@@ -406,7 +408,7 @@ function StartDateForm({
     onSubmit: async ({ value, formApi }) => {
       try {
         await onSave(value.startDate);
-        toast.success(t("anniv.saved"));
+        say(PLANS_ANSWERS, "anniv.saved");
       } catch (error) {
         showRefusal(formApi, error, STARTED_DAY_FIELD_OF_REASON, "plans");
       }

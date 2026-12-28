@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create, notify } from "@tokuly/api";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
-import { useTranslation } from "#/lib/use-translation";
+import { say } from "#/lib/say";
 import { notifyKeys, preferencesClient } from "./api";
 
 const MUTATION_KEY = ["notify", "preferences"] as const;
@@ -24,7 +25,6 @@ export interface QuietHoursValue {
  * tapped; the server's answer (the whole preferences) then replaces the guess.
  */
 export function usePreferenceActions() {
-  const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
 
   const guess = (edit: (preferences: notify.Preferences) => notify.Preferences) =>
@@ -95,7 +95,7 @@ export function usePreferenceActions() {
     mutationFn: (durationSeconds: number) => preferencesClient().pausePush({ durationSeconds }),
     onSuccess: (response) => {
       settle(response.preferences);
-      toast.success(t("pause.toast.paused"));
+      say(NOTIFICATIONS_ANSWERS, "pause.toast.paused");
     },
     onError,
   });
@@ -106,7 +106,7 @@ export function usePreferenceActions() {
     mutationFn: () => preferencesClient().resumePush({}),
     onSuccess: (response) => {
       settle(response.preferences);
-      toast.success(t("pause.toast.resumed"));
+      say(NOTIFICATIONS_ANSWERS, "pause.toast.resumed");
     },
     onError,
   });

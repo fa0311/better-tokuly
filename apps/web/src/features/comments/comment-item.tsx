@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { common, create, engagement, toMillis } from "@tokuly/api";
+import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
   COMMENT_INPUT_MAX,
   COMMENT_MAX,
@@ -44,6 +45,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -220,7 +222,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       setConfirming(null);
       dropComment(queryClient, thread.subject, comment, removedCount);
       void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
-      toast.success(t("toast.deleted"));
+      say(COMMENTS_ANSWERS, "toast.deleted");
     },
     onError: (error) => {
       setConfirming(null);
@@ -234,7 +236,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     },
     onSuccess: (_response, pinned) => {
       updateThread(queryClient, thread.subject, (data) => withPinned(data, comment.id, pinned));
-      toast.success(pinned ? t("toast.pinned") : t("toast.unpinned"));
+      say(COMMENTS_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
     },
     onError,
   });
@@ -256,7 +258,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     onSuccess: () => {
       dropComment(queryClient, thread.subject, comment, 1 + comment.replyCount);
       void queryClient.invalidateQueries({ queryKey: commentKeys.received });
-      toast.success(t("toast.hidden"));
+      say(COMMENTS_ANSWERS, "toast.hidden");
     },
     onError,
   });
@@ -269,7 +271,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       void queryClient.invalidateQueries({ queryKey: commentKeys.subject(thread.subject) });
       void queryClient.invalidateQueries({ queryKey: commentKeys.repliesOf(thread.subject) });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
-      toast.success(t("toast.blocked", { name: nameOf({ author: comment.author }) }));
+      say(COMMENTS_ANSWERS, "toast.blocked", { name: nameOf({ author: comment.author }) });
     },
     onError: (error) => {
       setConfirming(null);
@@ -722,7 +724,7 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
         putComment(queryClient, thread.subject, updated);
         // The new words may have tripped the owner's filters.
         if (comment.status === CommentStatus.PUBLISHED && updated.status === CommentStatus.HELD)
-          toast.message(t("composer.held"));
+          say(COMMENTS_ANSWERS, "composer.held");
       }
       void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
       onDone();

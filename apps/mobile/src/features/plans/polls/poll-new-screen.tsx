@@ -5,11 +5,13 @@ import {
   rememberPoll,
   toCreatePollRequest,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { POLL_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { showRefusal, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
+import { say } from "#/lib/say";
 import { asPollViewer } from "../actions";
 import { usePlanZone } from "../data";
 import { PollFields } from "./poll-form";
@@ -26,6 +28,7 @@ export function PollNewScreen() {
       const poll = response?.poll;
       if (!poll) return;
       rememberPoll(queryClient, poll);
+      say(PLANS_ANSWERS, "poll.created");
       router.replace(`/plans/polls/${poll.shortId || poll.id}`);
     },
   });

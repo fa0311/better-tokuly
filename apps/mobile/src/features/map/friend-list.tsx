@@ -43,7 +43,7 @@ export function FriendList({
   onPick(userId: string): void;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const formatDistance = useFormatDistance();
   const own = useLocations((locations) => locations.own);
   const [sort, setSort] = useState<"distance" | "recent">("distance");
@@ -77,7 +77,9 @@ export function FriendList({
   const row = (userId: string, location?: geo.FriendLocation, distance?: number | null) => {
     const friend = friends[userId];
     const caption = location
-      ? [placeText(placeWords(location), t), pinLabel(location, now)].filter(Boolean).join(" · ")
+      ? [placeText(placeWords(location), t, i18n.language), pinLabel(location, now)]
+          .filter(Boolean)
+          .join(" · ")
       : null;
     return (
       <UserRow

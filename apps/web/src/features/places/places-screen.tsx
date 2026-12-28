@@ -14,6 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewLink } from "#/components/ui/new-button";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -36,19 +37,13 @@ export function PlacesScreen({ tab, query }: { tab: PlacesTab; query: string }) 
     void navigate({ to: "/places", search: next === "mine" ? {} : { tab: next }, replace: true });
 
   return (
-    <Page title={t("common:nav.map")} section="map" oneColumn>
-      <div className="flex flex-wrap gap-2">
-        <Link
-          to="/places/new"
-          className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-        >
-          <Plus className="size-4" />
-          {t("actions.add")}
-        </Link>
-      </div>
-
+    <Page
+      title={t("common:nav.map")}
+      section="map"
+      oneColumn
+      actions={<NewLink to="/places/new">{t("actions.add")}</NewLink>}
+    >
       <Tabs
-        className="mt-5"
         items={[
           { value: "mine", label: t("tabs.mine") },
           { value: "saved", label: t("tabs.saved") },

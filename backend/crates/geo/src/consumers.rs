@@ -188,7 +188,6 @@ impl Geo {
     /// Status or language: rebuild the context and show friends the pin again.
     async fn user_changed(&self, user_id: Uuid) -> AppResult<()> {
         self.invalidate_ctx(&[user_id]).await;
-        self.forget_language(user_id);
         self.refresh_friends(user_id).await
     }
 
@@ -441,7 +440,6 @@ impl Geo {
         self.drop_state(user_id).await?;
         self.drop_changes(user_id).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
-        self.forget_language(user_id);
         Ok(())
     }
 }

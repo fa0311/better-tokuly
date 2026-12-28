@@ -42,7 +42,7 @@
 //! [`tokuly_core::wheres`]), and the
 //! maintenance entry points
 //! ([`Geo::sweep`], [`Geo::enforce_retention`], [`Geo::flush_history`]).
-use std::{ops::Deref, sync::Arc, time::Duration};
+use std::{ops::Deref, sync::Arc};
 
 use tokuly_core::{
     copies::{Copied, Rows},
@@ -109,8 +109,6 @@ pub struct GeoInner {
     /// Raw history rows waiting to be written to ClickHouse.
     history: history::Buffer,
     regions: regions::Regions,
-    /// Whether an account's language is Japanese, cached briefly.
-    locales: moka::sync::Cache<Uuid, bool>,
 }
 
 /// The geo domain. Cheap to clone.
@@ -137,7 +135,6 @@ impl Geo {
             blur_mac: Geo::make_blur_mac(&core),
             history: history::Buffer::default(),
             regions: regions::Regions::default(),
-            locales: moka::sync::Cache::builder().max_capacity(200_000).time_to_live(Duration::from_secs(300)).build(),
             core: core.clone(),
             identity: identity.clone(),
             cfg,

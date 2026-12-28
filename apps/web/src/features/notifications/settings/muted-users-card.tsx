@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, toMillis } from "@tokuly/api";
 import { inParts } from "@tokuly/core/friends";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { UserPlus, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys, preferencesClient } from "../api";
 import { formatWhen, useNow } from "../when";
@@ -39,7 +41,7 @@ export function MutedUsersCard() {
   const unmute = useMutation({
     mutationFn: (user: common.UserSummary) => preferencesClient().unmuteUser({ userId: user.id }),
     onSuccess: (_, user) => {
-      toast.success(t("muted.toast.unmuted", { name: nameOf({ user }) }));
+      say(NOTIFICATIONS_ANSWERS, "muted.toast.unmuted", { name: nameOf({ user }) });
       return queryClient.invalidateQueries({ queryKey: notifyKeys.muted });
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -49,7 +51,7 @@ export function MutedUsersCard() {
     mutationFn: (picked: common.UserSummary[]) =>
       inParts(picked, 1, ([userId]) => preferencesClient().muteUser({ userId })),
     onSuccess: (_, picked) => {
-      toast.success(t("muted.toast.muted", { count: picked.length }));
+      say(NOTIFICATIONS_ANSWERS, "muted.toast.muted", { count: picked.length });
       setAdding(false);
     },
     onError: (error) => toast.error(errorMessage(error)),

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { plans } from "@tokuly/api";
 import { answerPlan, canInvite, rsvpKey } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +11,7 @@ import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { UserRow } from "#/components/identity";
 import { PeoplePickerSheet } from "#/components/people-picker";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
@@ -44,11 +45,9 @@ export function Participants({ plan }: { plan: plans.Plan }) {
     onSuccess: (response) => {
       if (!response) return;
       setPicking(false);
-      toast.success(
-        response.invitedCount > 0
-          ? t("people.invited", { count: response.invitedCount })
-          : t("people.invitedNone"),
-      );
+      say(PLANS_ANSWERS, response.invitedCount > 0 ? "people.invited" : "people.invitedNone", {
+        count: response.invitedCount,
+      });
     },
     onError: showPlanError,
   });

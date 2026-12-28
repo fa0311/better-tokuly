@@ -68,7 +68,7 @@ import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
-import { canCopy, copyText } from "#/lib/clipboard";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
@@ -764,11 +764,7 @@ function Open({
         key: "copy",
         label: t("message.copy"),
         icon: icon(Copy),
-        onPress: () =>
-          void copyText(message.text).then(
-            () => toast.success(t("toast.copied")),
-            (error) => toast.error(errorMessage(error, { namespace: "chat" })),
-          ),
+        onPress: () => void copyAndSay(message.text),
       });
     if (abilities.translate && assists) {
       const shown = translated.has(message.id);

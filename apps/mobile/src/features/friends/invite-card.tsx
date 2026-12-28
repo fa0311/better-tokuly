@@ -4,8 +4,7 @@ import { Share, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { LoadFailed, Skeleton } from "#/components/page";
-import { toast } from "#/components/toast";
-import { canCopy, copyText } from "#/lib/clipboard";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { sticker, useTheme } from "#/lib/theme";
 import { useMyInvite } from "./data";
 
@@ -31,15 +30,7 @@ export function InviteCard() {
       />
     );
 
-  const copy = async () => {
-    if (!url) return;
-    try {
-      await copyText(url);
-      toast(tc("actions.copied"));
-    } catch {
-      toast.error(tc("actions.copyFailed"));
-    }
-  };
+  const copy = () => url && copyAndSay(url);
 
   return (
     <View className="items-center gap-3 p-4">

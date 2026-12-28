@@ -10,7 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay } from "#/lib/clipboard";
 import i18n from "#/lib/i18n";
 import { useHiddenFromCapture } from "#/platform/capture";
 import { answerConfirm } from "#/testing/overlays";
@@ -31,7 +31,7 @@ jest.mock("expo-router", () => ({
       options.headerRight?.() ?? null,
   },
 }));
-jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
+jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyAndSay: jest.fn() }));
 jest.mock("#/platform/capture", () => ({ useHiddenFromCapture: jest.fn() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
 jest.mock("#/platform/permissions", () => ({
@@ -503,9 +503,13 @@ describe("the control room", () => {
     expect(useHiddenFromCapture).toHaveBeenCalled();
     // Copied as a secret: Android's own preview of the clipboard shows dots.
     await open("ingest-key-copy");
-    expect(copyText).toHaveBeenLastCalledWith("secret", { secret: true });
+    expect(copyAndSay).toHaveBeenLastCalledWith(
+      "secret",
+      "live:secret.copied",
+      expect.objectContaining({ secret: true }),
+    );
     await open("ingest-server-copy");
-    expect(jest.mocked(copyText).mock.lastCall?.[1]).toEqual({ secret: false });
+    expect(jest.mocked(copyAndSay).mock.lastCall?.[2]).toMatchObject({ secret: false });
 
     await open("ingest-rotate");
     expect(a.calls).toEqual(["a:ingest"]);

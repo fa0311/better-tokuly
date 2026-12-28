@@ -1,3 +1,4 @@
+import { notThere } from "@tokuly/api";
 import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import type { ReactNode } from "react";
 import { Gone, LoadFailed } from "./load-failed";
@@ -7,7 +8,7 @@ export { notRead } from "@tokuly/core/query";
 
 /**
  * In place of the content while `notRead(query)`: `loading` (the content's
- * skeleton) while it is on its way, `Gone` when it is not there for this person, `LoadFailed` with
+ * skeleton) while it is on its way, `Gone` when it is not there for this person (in the server's own reason, if it told one), `LoadFailed` with
  * its other try when the read failed. A read that has come without the thing in it says `Gone` too.
  * Every screen draws its reads through it, so that none can say
  * "nothing here" of what it could not read (`tools/ci/failed-reads.mjs`).
@@ -45,7 +46,14 @@ export function NotRead({
     case "loading":
       return loading;
     default:
-      return <Gone action={gone} compact={compact} />;
+      return (
+        <Gone
+          error={reads.find((read) => notThere(read.error))?.error}
+          namespace={failed.namespace}
+          action={gone}
+          compact={compact}
+        />
+      );
   }
 }
 

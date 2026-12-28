@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fromDate, type school, toDate } from "@tokuly/api";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { addDays, refreshSchool } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   ASSIGNMENT_FIELD_OF_REASON,
   ASSIGNMENT_TITLE_MAX,
@@ -22,6 +23,7 @@ import { Page, Section } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { asAccount, assignmentClient, NS, useAccountNow } from "./data";
 import { DayInput } from "./day-input";
 import { SubjectChoice } from "./subject-choice";
@@ -82,7 +84,7 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
             : assignmentClient().createAssignment(input),
         );
         if (answer && !assignment)
-          toast.success(t(value.remind ? "assignments.addedWithReminder" : "assignments.added"));
+          say(SCHOOL_ANSWERS, value.remind ? "assignments.addedWithReminder" : "assignments.added");
         finish(answer);
       } catch (error) {
         showRefusal(formApi, error, ASSIGNMENT_FIELD_OF_REASON, NS);

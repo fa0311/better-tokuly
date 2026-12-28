@@ -1,12 +1,13 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { markRead, newsKeys, newsQueries, patchArticle } from "@tokuly/core/news";
+import { NEWS_ANSWERS } from "@tokuly/core/news/answers";
 import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 
 /**
  * The news in the query cache. The keys, query options and cache edits are
@@ -92,7 +93,7 @@ export function useResetInterests() {
       asAccount((account) => newsOf(account).resetNewsInterests({ clearHistory })),
     onSuccess: (answer) => {
       if (!answer) return;
-      toast.success(i18n.t("news:interests.resetDone"));
+      say(NEWS_ANSWERS, "interests.resetDone");
       void queryClient.invalidateQueries({ queryKey: newsKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),

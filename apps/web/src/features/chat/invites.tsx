@@ -381,7 +381,7 @@ function InviteDialog({
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   icon={<Copy className="size-4 shrink-0" />}
-                  onClick={() => void copyAndSay(invite.url, t("invite.copied"))}
+                  onClick={() => void copyAndSay(invite.url, "engagement:share.copied")}
                 >
                   {t("invite.copy")}
                 </Button>

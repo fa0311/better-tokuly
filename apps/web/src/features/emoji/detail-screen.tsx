@@ -32,7 +32,7 @@ import { TextArea } from "#/components/ui/field";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { ReportButton } from "#/features/engagement";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
@@ -247,9 +247,8 @@ function CopyCode({ code }: { code: string }) {
   const { t } = useTranslation("emoji");
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    if (!(await copyText(code))) return void toast.error(t("detail.copyFailed"));
+    if (!(await copyAndSay(code, "emoji:detail.copied", { code }))) return;
     setCopied(true);
-    toast.success(t("detail.copied", { code }));
     setTimeout(() => setCopied(false), 1600);
   };
   return (

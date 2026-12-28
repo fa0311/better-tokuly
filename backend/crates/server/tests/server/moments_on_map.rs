@@ -272,7 +272,7 @@ async fn told(app: &mut FrameListener) -> (HashSet<String>, HashSet<String>) {
     for event in events.into_iter().filter_map(|event| event.event) {
         match event {
             FeedPush::Happened(item) => {
-                happened.insert(item.activity.subject.id.clone());
+                happened.insert(item.ja.activity.subject.id.clone());
             }
             FeedPush::GoneWhereId(id) => {
                 gone.insert(id);

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { quest, toMillis } from "@tokuly/api";
 import { difficultyKey, fraction, showClaim, showReroll } from "@tokuly/core/quest";
+import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { ArrowRight, Check, Gift, Shuffle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import { useBalance } from "#/features/wallet";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { missionClient, useLocalized, useMissions } from "./api";
 import { reveal } from "./celebrate";
@@ -57,9 +59,7 @@ export function Missions() {
       if (shown === "toast") {
         const coins = (response.reward?.coins ?? 0) + (response.bonus?.coins ?? 0);
         const xp = (response.reward?.xp ?? 0) + (response.bonus?.xp ?? 0);
-        toast.success(t("missions.claimed", { coins, xp }), {
-          description: response.bonus ? t("celebrate.claim.bonus") : undefined,
-        });
+        say(QUEST_ANSWERS, "missions.claimed", { coins, xp }, { detail: Boolean(response.bonus) });
       }
     },
     onError: (error) => {
@@ -74,7 +74,7 @@ export function Missions() {
     onSuccess: (response) => {
       showReroll(queryClient, response);
       setRerolling(null);
-      toast.success(t("missions.rerolled"));
+      say(QUEST_ANSWERS, "missions.rerolled");
     },
     onError: (error) => {
       setRerolling(null);

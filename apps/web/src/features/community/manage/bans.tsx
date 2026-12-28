@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
@@ -8,6 +9,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useBans } from "../api";
 import { Notice, useWhen } from "../parts";
@@ -23,7 +25,7 @@ export function BansSection({ community: c }: { community: community.Community }
     mutationFn: (userId: string) => moderationClient().unbanMember({ communityId: c.id, userId }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
-      toast(t("manage.bans.lifted"));
+      say(COMMUNITY_ANSWERS, "manage.bans.lifted");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

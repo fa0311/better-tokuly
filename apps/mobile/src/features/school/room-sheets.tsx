@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
 import { refreshSchool, roomFormOf, schoolKeys, updateRoomRequest } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { ROOM_FIELD_OF_REASON } from "@tokuly/core/school/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,6 +16,7 @@ import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { asAccount, NS, roomClient } from "./data";
 import { type RoomDraft, RoomFormFields } from "./room-form";
 
@@ -95,7 +97,7 @@ export function InviteSheet({
     onSuccess: (response, userIds) => {
       if (!response) return;
       setPicking(false);
-      toast.success(t("rooms.invitedToast", { count: userIds.length }));
+      say(SCHOOL_ANSWERS, "rooms.invitedToast", { count: userIds.length });
       reread();
     },
     onError: fail,

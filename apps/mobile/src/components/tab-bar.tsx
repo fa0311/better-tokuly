@@ -28,7 +28,7 @@ const badgeText = (count = 0) => (count > 0 ? (count > 99 ? "99+" : String(count
 /**
  * The primary items in the web's phone chrome: one icon-only pill, laid once over the stack of
  * pages (`app/(app)/(pages)/_layout.tsx`), so it stays where it is while pages come and go under
- * it, and the keyboard covers it like the rest of the page's foot. The item one came from is
+ * it, and the keyboard covers it like the rest of the page's foot. The item the page in front belongs to is
  * marked. The map shows around it; every other page ends above it (`AboveTabBar`). The
  * create button stands beside the pill, in one spot on every page. It is the same bar on a wide
  * window: the navigator's own rail belongs to the tabs alone, and would go with every page opened
@@ -81,10 +81,10 @@ export function TabBar() {
           },
         ]}
       >
-        {TABS.map(({ name, item, badge: counter }) => {
+        {TABS.map(({ name, item }) => {
           const focused = name === marked;
           const Icon = NAV_ICONS[item.icon];
-          const badge = counter ? badgeText(badges[counter]) : undefined;
+          const badge = item.badge ? badgeText(badges[item.badge]) : undefined;
           const open = () => {
             logTab("tab", name);
             openTab(name);

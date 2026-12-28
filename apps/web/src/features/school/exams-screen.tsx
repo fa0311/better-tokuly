@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
 import { addDays, dayLabel, refreshSchool, schoolKeys } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   averageRule,
   DEFAULT_MAX_SCORE,
@@ -23,7 +24,6 @@ import {
 } from "@tokuly/core/school/rules";
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -31,6 +31,7 @@ import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -38,6 +39,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { examClient, toastError, useAssignments, useExams } from "./api";
 import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
@@ -54,7 +56,11 @@ export function ExamsScreen() {
   const list = exams.data ?? [];
 
   return (
-    <SchoolPage section="exams" oneColumn>
+    <SchoolPage
+      section="exams"
+      oneColumn
+      actions={<NewButton onClick={() => setCreating(true)}>{t("exams.add")}</NewButton>}
+    >
       <Block
         title={t("due.title")}
         action={
@@ -78,14 +84,7 @@ export function ExamsScreen() {
         </Link>
       </Block>
 
-      <Block
-        title={t("exams.title")}
-        action={
-          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            {t("exams.add")}
-          </Button>
-        }
-      >
+      <Block title={t("exams.title")}>
         {notRead(exams) ? (
           <NotRead
             query={exams}
@@ -272,7 +271,7 @@ export function ExamScreen({ examId }: { examId: string }) {
   const remove = useMutation({
     mutationFn: () => examClient().deleteExam({ examId }),
     onSuccess: () => {
-      toast.success(t("exams.deleted"));
+      say(SCHOOL_ANSWERS, "exams.deleted");
       refreshSchool(queryClient, "exams");
       void navigate({ to: "/school/exams" });
     },
@@ -711,11 +710,7 @@ export function AssignmentsScreen() {
   const [opened, setOpened] = useState<school.Assignment | "new" | undefined>(undefined);
   const assignments = useAssignments(FILTERS[tab]);
   const list = assignments.data?.assignments ?? [];
-  const add = (
-    <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setOpened("new")}>
-      {t("assignments.add")}
-    </Button>
-  );
+  const add = <NewButton onClick={() => setOpened("new")}>{t("assignments.add")}</NewButton>;
   return (
     <SchoolPage back="/school/exams" title={t("assignments.title")} actions={add}>
       <div className="mb-4 flex flex-wrap items-center gap-2">

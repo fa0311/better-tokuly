@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/query-core";
 import { geo } from "@tokuly/api";
 import type { FoundPlace } from "../places/finder";
 import type { ClientSource } from "../query";
+import { localized } from "../quest/text";
 import { mapKeys } from "./keys";
 import { pinState } from "./model";
 
@@ -70,13 +71,15 @@ export interface NewAlert extends Around {
   recurring: boolean;
   /** What a point is called in the alert: where they are when it has no name, and where I am. */
   names: { thisSpot: string; mySpot: string };
+  /** The app's language, for the area they are in. */
+  language: string;
 }
 
 /** Sets the alert. Answers whether it waits for the friend to say yes. */
 export async function createAlert(
   queryClient: QueryClient,
   client: Safety,
-  { subjectId, spot, found, trigger, recurring, theirs, own, names }: NewAlert,
+  { subjectId, spot, found, trigger, recurring, theirs, own, names, language }: NewAlert,
 ): Promise<{ pending: boolean }> {
   const where = () => {
     if (isLabelled(spot))
@@ -84,7 +87,7 @@ export async function createAlert(
     if (spot === "theirSpot" && theirs?.position)
       return {
         where: { case: "center" as const, value: theirs.position },
-        placeName: theirs.placeName || theirs.locality || names.thisSpot,
+        placeName: theirs.placeName || localized(theirs.locality, language) || names.thisSpot,
       };
     if (spot === "mySpot" && own)
       return {

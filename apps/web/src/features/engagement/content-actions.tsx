@@ -1,5 +1,6 @@
 import { type common, engagement } from "@tokuly/api";
 import { compactCount, LIKE, type Subject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import {
   Bookmark,
   Heart,
@@ -19,11 +20,11 @@ import {
   use,
   useState,
 } from "react";
-import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { useCommentInAddress } from "#/features/comments/address";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { askToSignUp } from "#/stores/guest-prompt";
 import { useSessionStatus } from "#/stores/session";
@@ -431,9 +432,12 @@ export function SaveAction({
     }
     fire();
     if (await bookmark.save())
-      toast.success(t("bookmarks.saved"), {
-        action: { label: t("bookmarks.choose"), onClick: () => openCollectionChooser(subject) },
-      });
+      say(
+        ENGAGEMENT_ANSWERS,
+        "bookmarks.saved",
+        {},
+        { step: () => openCollectionChooser(subject) },
+      );
   };
 
   const button = (

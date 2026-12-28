@@ -34,6 +34,7 @@ import {
   useMarkRecapSeen,
   useRecap,
 } from "./data";
+import { useNewLevels } from "./level-ups";
 import { Meter } from "./meter";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -89,6 +90,7 @@ function MyFootprints() {
   const refresh = useRefreshFootprints();
   const stats = useFootprintStats();
   const recap = useRecap();
+  useNewLevels(stats.data);
   if (stats.isPending) return <Spinner />;
   if (stats.isLoadingError)
     return (
@@ -197,7 +199,7 @@ function FriendFootprints({ userId }: { userId: string }) {
 }
 
 function Hero({ stats }: { stats: geo.GetFootprintStatsResponse }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const total = Number(stats.totalCellCount);
   const explorer = explorerLevel(total);
@@ -209,7 +211,7 @@ function Hero({ stats }: { stats: geo.GetFootprintStatsResponse }) {
       {top?.region && (
         <Text className="text-2xl font-black text-ink">
           {t("hero.headline", {
-            region: regionName(top.region),
+            region: regionName(top.region, i18n.language),
             percent: formatPercent(top.percent),
           })}
         </Text>
@@ -288,7 +290,8 @@ function RecapCard() {
       )}
       {recap.data.newRegions.map((region) => (
         <Text key={region.id} className="font-bold" style={{ color: INK_ON_BRIGHT }}>
-          {flagEmoji(region.countryCode)} {t("recap.newRegion", { region: regionName(region) })}
+          {flagEmoji(region.countryCode)}{" "}
+          {t("recap.newRegion", { region: regionName(region, i18n.language) })}
         </Text>
       ))}
       <View className="items-end">
@@ -310,7 +313,7 @@ type Kind = "admin1" | "country";
 
 /** Percent explored per prefecture and per country, each with its level and the way to the next. */
 function RegionList({ stats }: { stats: geo.RegionStat[] }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const [kind, setKind] = useState<Kind>("admin1");
   const admin1 = stats.filter((stat) => stat.region?.kind === geo.RegionKind.ADMIN1);
   const countries = stats.filter((stat) => stat.region?.kind === geo.RegionKind.COUNTRY);
@@ -340,7 +343,7 @@ function RegionList({ stats }: { stats: geo.RegionStat[] }) {
               <Text className="text-3xl">{flagEmoji(region.countryCode)}</Text>
               <View className="min-w-0 flex-1">
                 <Text numberOfLines={1} className="font-black text-ink">
-                  {regionName(region)}
+                  {regionName(region, i18n.language)}
                 </Text>
                 <Text className="text-xs font-bold text-ink-faint">
                   {t("regions.cells", {
@@ -358,7 +361,7 @@ function RegionList({ stats }: { stats: geo.RegionStat[] }) {
             </View>
             <Meter
               value={level.progress}
-              label={t("regions.progressLabel", { region: regionName(region) })}
+              label={t("regions.progressLabel", { region: regionName(region, i18n.language) })}
             />
             <Text className="text-xs font-bold text-ink-soft">
               {level.progress >= 1 && level.nextPercent === 100
@@ -377,7 +380,7 @@ type Scope = "friends" | "global";
 
 /** The ranking among friends or everyone who shows their footprints, by region. */
 function Leaderboard({ regions }: { regions: geo.Region[] }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const me = useMe();
   const [regionId, setRegionId] = useState("world");
   const [scope, setScope] = useState<Scope>("friends");
@@ -389,7 +392,9 @@ function Leaderboard({ regions }: { regions: geo.Region[] }) {
   const mine = board.data?.me;
   const mineListed = mine?.user && entries.some((entry) => entry.user?.id === mine.user?.id);
   const choices = [{ id: "world", name: t("leaderboard.world") }].concat(
-    regions.slice(0, 6).map((region) => ({ id: region.id, name: regionName(region) })),
+    regions
+      .slice(0, 6)
+      .map((region) => ({ id: region.id, name: regionName(region, i18n.language) })),
   );
   return (
     <View testID="footprints-leaderboard" className="gap-3">

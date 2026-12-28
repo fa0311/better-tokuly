@@ -66,8 +66,6 @@ export default {
     title: "Story archive",
     add: "Add",
     calendar: "Story calendar",
-    previousMonth: "Previous month",
-    nextMonth: "Next month",
     day: "{{date}}: {{count}} stories",
     all: "All stories",
     showAll: "Show all",

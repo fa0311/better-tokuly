@@ -49,7 +49,7 @@ const pin = (userId: string, lat = 35.66) =>
     position: { lat, lng: 139.7 },
     precision: geo.GhostMode.PRECISE,
     recordedAt: timestampFromMs(Date.now()),
-    locality: `${lat}`,
+    locality: { ja: `${lat}`, en: `${lat}` },
   });
 const heard = (...pins: geo.FriendLocation[]) => {
   const { askSnapshot, setSnapshot } = useLocations.getState();
@@ -113,9 +113,9 @@ it("draws who moves now and then, and as the app leaves the screen", async () =>
     useLocations.getState().upsert(pin("aoi", 35.7));
     await new Promise((resolve) => setTimeout(resolve, 40));
   });
-  expect(place()).toEqual({ text: "35.66" });
+  expect(place()).toEqual({ area: { ja: "35.66", en: "35.66" } });
   await act(async () => leaveScreen());
-  expect(place()).toEqual({ text: "35.7" });
+  expect(place()).toEqual({ area: { ja: "35.7", en: "35.7" } });
 });
 
 it("waits for the server's word: the pins of the last run may be older than the widget", async () => {

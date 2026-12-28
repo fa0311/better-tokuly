@@ -10,14 +10,13 @@ import {
   withConfirmed,
   withToggle,
 } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useMe } from "#/stores/session";
 import { loadNote, markNoteDeleted, noteClient, readCardAgain } from "./api";
 import { openCompose } from "./compose-store";
-
-const say = (key: string) => i18n.t(key, { ns: "notes" });
 
 /**
  * Likes a note or takes the like back. The heart and the count move at
@@ -60,7 +59,7 @@ export function useRenote(): (note: notes.Note) => Promise<void> {
         withConfirmed(current, "renote", renoted, response.counters),
       );
       void queryClient.invalidateQueries({ queryKey: notesKeys.renoters(note.id) });
-      toast.success(say(renoted ? "toast.renoted" : "toast.renoteUndone"));
+      say(NOTES_ANSWERS, renoted ? "toast.renoted" : "toast.renoteUndone");
     } catch (error) {
       patchNote(queryClient, note.id, (current) =>
         current.viewer?.renoted === renoted ? withToggle(current, "renote", !renoted) : current,
@@ -95,7 +94,7 @@ export function useDeleteNote(): (note: notes.Note) => Promise<boolean> {
       toast.error(errorMessage(error, { namespace: "notes" }));
       return false;
     }
-    toast(say("toast.deleted"));
+    say(NOTES_ANSWERS, "toast.deleted");
     return true;
   };
 }
@@ -121,7 +120,7 @@ export function useAskBotAgain(): (noteId: string) => Promise<void> {
 export async function answerNote(noteId: string): Promise<void> {
   const replyTo = await loadNote(noteId);
   if (replyTo) openCompose({ replyTo });
-  else toast(say("common:state.gone"));
+  else say(NOTES_ANSWERS, "common:state.gone");
 }
 
 /** Pins a note to the viewer's profile (up to five) or takes it off. */
@@ -139,7 +138,7 @@ export function usePin(): (note: notes.Note, pinned: boolean) => Promise<void> {
     patchNote(queryClient, note.id, (current) => ({ ...current, pinned }));
     if (me?.user)
       void queryClient.invalidateQueries({ queryKey: notesKeys.userTimelines(me.user.id) });
-    toast.success(say(pinned ? "toast.pinned" : "toast.unpinned"));
+    say(NOTES_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
   };
 }
 
@@ -168,7 +167,7 @@ export function useSetVisibility(): (note: notes.Note, audience: Audience) => Pr
             }
           : current,
       );
-      toast.success(say("toast.visibilityChanged"));
+      say(NOTES_ANSWERS, "toast.visibilityChanged");
       return true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));

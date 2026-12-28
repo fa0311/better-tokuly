@@ -36,7 +36,7 @@ export function ProgressBar({
   );
 }
 
-const MEDAL_SIZES = { sm: 40, md: 64, xl: 128 } as const;
+const MEDAL_SIZES = { sm: 40, md: 64, lg: 96, xl: 128 } as const;
 const TIER_FILL: Record<"bronze" | "silver" | "gold", ColorName> = {
   bronze: "coral",
   silver: "surface-3",

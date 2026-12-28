@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type common, geo } from "@tokuly/api";
 import { deletable, type Offers, offers, type Said, type Surface } from "@tokuly/core/actions";
 import { postSubject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { takeOffMap } from "@tokuly/core/happenings";
 import type { PostRef } from "@tokuly/core/map";
 import { momentReply } from "@tokuly/core/moments";
@@ -16,6 +17,7 @@ import { composeHref } from "#/features/notes/compose-href";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import type { ActionRuns } from "./action-tiles";
 import { AnswerSheet } from "./answer-sheet";
 import { useBookmark } from "./bookmarks";
@@ -107,7 +109,6 @@ export function usePostActions(
 
 /** Takes one of the viewer's own things off everybody's map, by its `Where`; the thing itself stays. */
 export function useTakeOff(): (whereId: string | undefined) => Promise<void> {
-  const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   return async (whereId = "") => {
     try {
@@ -115,7 +116,7 @@ export function useTakeOff(): (whereId: string | undefined) => Promise<void> {
         await takeOffMap(queryClient, () => api.service(geo.WhereService), whereId);
         return true;
       });
-      if (done) toast.success(t("happenings.takenOff"));
+      if (done) say(ENGAGEMENT_ANSWERS, "map:happenings.takenOff");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "map" }));
     }

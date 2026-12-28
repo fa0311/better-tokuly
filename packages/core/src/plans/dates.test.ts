@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays,
-  addMonths,
   combine,
   daysBetween,
   formatDay,
   formatTime,
-  monthGrid,
-  monthOf,
   parseYmd,
   timeOf,
   todayYmd,
@@ -28,9 +25,6 @@ describe("days", () => {
   it("moves across month and year ends", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
-    expect(addMonths("2026-12", 1)).toBe("2027-01");
-    expect(addMonths("2026-01", -1)).toBe("2025-12");
-    expect(monthOf("2026-11-22")).toBe("2026-11");
   });
 
   it("counts whole days in both directions", () => {
@@ -45,27 +39,6 @@ describe("days", () => {
     expect(timeOf(at, TOKYO)).toBe("18:05");
     expect(combine("2026-11-22", "6pm", TOKYO)).toBeNull();
     expect(combine("2026-11-31", "18:05", TOKYO)).toBeNull();
-  });
-});
-
-describe("monthGrid", () => {
-  it("lays a month out in full weeks starting on Sunday", () => {
-    const weeks = monthGrid("2026-11");
-    expect(weeks).toHaveLength(5);
-    expect(weeks[0]![0]).toBe("2026-11-01"); // November 2026 starts on a Sunday.
-    expect(weeks[4]![6]).toBe("2026-12-05");
-    expect(weeks.every((week) => week.length === 7)).toBe(true);
-  });
-
-  it("includes the days of the previous month that share the first week", () => {
-    const weeks = monthGrid("2026-12");
-    expect(weeks[0]![0]).toBe("2026-11-29");
-    expect(weeks.flat()).toContain("2026-12-31");
-    expect(weeks).toHaveLength(5);
-  });
-
-  it("gives a month that spans six weeks all of them", () => {
-    expect(monthGrid("2026-08")).toHaveLength(6);
   });
 });
 
@@ -118,7 +91,5 @@ describe("the zone given, not the device's", () => {
   it("keeps calendar arithmetic free of any zone", () => {
     expect(addDays("2026-03-08", 1)).toBe("2026-03-09");
     expect(daysBetween("2026-03-07", "2026-03-09")).toBe(2);
-    expect(monthGrid("2026-11")[0]?.[0]).toBe("2026-11-01");
-    expect(monthGrid("2026-11").flat()).toContain("2026-11-30");
   });
 });

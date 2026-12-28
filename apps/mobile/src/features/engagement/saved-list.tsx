@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { common, type engagement, toDate } from "@tokuly/api";
 import { SAVED_KINDS, type SavedKind, type Subject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { BookmarkX, FolderPlus } from "lucide-react-native";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,9 +10,9 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, NotRead, notRead } from "#/components/page";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { NoteSubjectCard } from "#/features/notes/subject-card";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useBookmark, useBookmarks } from "./bookmarks";
 import { CollectionChooser } from "./collection-chooser";
@@ -160,7 +161,10 @@ function OwnRow({
   const bookmark = useBookmark(subject);
   const remove = async () => {
     if ((await bookmark.remove(collectionId)) !== undefined)
-      toast(t(collectionId ? "bookmarks.removedFromCollection" : "bookmarks.removed"));
+      say(
+        ENGAGEMENT_ANSWERS,
+        collectionId ? "bookmarks.removedFromCollection" : "bookmarks.removed",
+      );
   };
   return (
     <View className="flex-row items-center gap-1 px-1">

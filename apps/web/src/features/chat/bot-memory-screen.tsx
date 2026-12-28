@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { chat, toMillis } from "@tokuly/api";
 import { BOT_MEMORY_FIELD_OF_REASON, BOT_MEMORY_MAX, botMemoryRule } from "@tokuly/core/chat/rules";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
@@ -11,6 +11,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings } from "./ai-settings";
@@ -57,7 +58,15 @@ export function BotMemoryScreen() {
   const data = query.data;
   const on = settings.data?.botToolsAllowed.includes(chat.BotTool.MEMORY);
   return (
-    <Page title={t("bot.memory.title")} back="/settings/chat-ai">
+    <Page
+      title={t("bot.memory.title")}
+      back="/settings/chat-ai"
+      actions={
+        <NewButton disabled={!on} onClick={() => setEditing({ note: null, open: true })}>
+          {t("bot.memory.add")}
+        </NewButton>
+      }
+    >
       {query.isLoadingError || settings.isLoadingError ? (
         <LoadFailed
           error={query.error ?? settings.error}
@@ -80,14 +89,6 @@ export function BotMemoryScreen() {
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              icon={<Plus className="size-4" />}
-              disabled={!on}
-              onClick={() => setEditing({ note: null, open: true })}
-            >
-              {t("bot.memory.add")}
-            </Button>
             <Button
               size="sm"
               variant="ghost"

@@ -128,7 +128,11 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
   const [entering, setEntering] = useState(false);
 
   const next = useNextStep(AFTER.hangoutMade, { invite: () => setSheet("invite") });
-  useJustMade(hangoutId, t("toast.hangoutCreated"), () => next({ hangout: { id: hangoutId } }));
+  useJustMade(
+    hangoutId,
+    (step) => toast.success(t("toast.hangoutCreated"), step),
+    () => next({ hangout: { id: hangoutId } }),
+  );
 
   const members = hangout.members.filter((member) => member.state === State.MEMBER);
   const pending = hangout.members.filter((member) => member.state === State.INVITED);

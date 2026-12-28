@@ -1,16 +1,14 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { promptQueries } from "@tokuly/core/ask";
 import { router } from "expo-router";
-import { Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { useTheme } from "#/lib/theme";
 import { promptClient } from "./data";
 import { PromptCard } from "./prompt-card";
 
@@ -20,7 +18,6 @@ import { PromptCard } from "./prompt-card";
  */
 export function PromptsScreen() {
   const { t } = useTranslation("ask");
-  const { colors } = useTheme();
   const friends = useInfiniteQuery(promptQueries.friends(promptClient));
   const mine = useInfiniteQuery(promptQueries.of(promptClient, ""));
   const friendPrompts = friends.data?.pages.flatMap((page) => page.prompts) ?? [];
@@ -28,6 +25,9 @@ export function PromptsScreen() {
   const create = () => router.push("/ask/new-prompt");
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <NewButton testID="prompts-create" onPress={create}>
+        {t("prompts.create")}
+      </NewButton>
       <ScrollView
         testID="ask-prompts"
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
@@ -40,13 +40,7 @@ export function PromptsScreen() {
         }
       >
         <Text className="px-1 text-sm text-ink-soft">{t("prompts.lead")}</Text>
-        <Button
-          testID="prompts-create"
-          icon={<Plus size={18} color={colors["on-brand"]} />}
-          onPress={create}
-        >
-          {t("prompts.create")}
-        </Button>
+
         <View className="gap-3">
           <Text className="px-1 text-lg font-black text-ink">{t("prompts.friends")}</Text>
           {notRead(friends) ? (

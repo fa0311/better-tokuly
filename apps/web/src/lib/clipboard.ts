@@ -1,5 +1,6 @@
-import { toast } from "sonner";
-import i18n from "#/lib/i18n";
+import type { Values } from "@tokuly/core/answers";
+import { COPY_ANSWERS, type Copied } from "@tokuly/core/copy/answers";
+import { say } from "#/lib/say";
 
 /**
  * Puts text on the clipboard, also where the async clipboard API is unavailable (older browsers,
@@ -24,13 +25,15 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 /**
- * Copies `text` and says how it went in a toast: `copied` (default 「コピーしたよ！」), or that it
- * could not be copied. Answers whether it was.
+ * Copies `text` and says how it went: that it was copied (`what`, 「コピーしたよ！」 where nothing
+ * is said of it), or that it could not be. Answers whether it was.
  */
-export async function copyAndSay(text: string, copied?: string): Promise<boolean> {
-  const t = i18n.getFixedT(null, "common");
-  const done = await copyText(text);
-  if (done) toast.success(copied ?? t("actions.copied"));
-  else toast.error(t("actions.copyFailed"));
-  return done;
+export async function copyAndSay(
+  text: string,
+  what: Copied = "actions.copied",
+  values?: Values,
+): Promise<boolean> {
+  const copied = await copyText(text);
+  say(COPY_ANSWERS, copied ? what : "actions.copyFailed", values);
+  return copied;
 }

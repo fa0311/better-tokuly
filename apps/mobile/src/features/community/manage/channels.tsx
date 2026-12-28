@@ -7,20 +7,21 @@ import {
   channelChanges,
   communityKeys,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
   CHANNEL_FIELD_OF_REASON,
   channelDescriptionRule,
   channelNameRule,
 } from "@tokuly/core/community/rules";
-import { Pencil, Plus, Trash2 } from "lucide-react-native";
+import { Pencil, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { refuseFields, SentFields, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -29,6 +30,7 @@ import { FieldRow, FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS, useChannels } from "../data";
 import { Notice } from "../parts";
@@ -67,7 +69,7 @@ export function ChannelsSection({ community: c }: { community: community.Communi
     () => {
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
-      toast(t("manage.channels.deleted"));
+      say(COMMUNITY_ANSWERS, "manage.channels.deleted");
     },
     { once: true },
   );
@@ -84,15 +86,9 @@ export function ChannelsSection({ community: c }: { community: community.Communi
   const list = channels.data ?? [];
   return (
     <>
-      <View className="self-start">
-        <Button
-          testID="channel-add"
-          icon={<Plus size={18} color={colors["on-brand"]} />}
-          onPress={() => setEditing("new")}
-        >
-          {t("manage.channels.add")}
-        </Button>
-      </View>
+      <NewButton testID="channel-add" onPress={() => setEditing("new")}>
+        {t("manage.channels.add")}
+      </NewButton>
       <Sortable<community.Channel>
         testID="channels-list"
         items={list}
@@ -184,7 +180,7 @@ function ChannelSheet({
     },
     () => {
       void queryClient.invalidateQueries({ queryKey: communityKeys.channels(communityId) });
-      toast.success(t(channel ? "saved" : "manage.channels.added"));
+      say(COMMUNITY_ANSWERS, channel ? "saved" : "manage.channels.added");
       onClose();
     },
   );

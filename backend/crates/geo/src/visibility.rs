@@ -92,14 +92,6 @@ pub struct Subject<'a> {
     pub weather: Option<&'a Weather>,
 }
 
-/// The person looking.
-#[derive(Debug, Clone, Copy)]
-pub struct Viewer {
-    pub id: Uuid,
-    /// Wants Japanese place names.
-    pub ja: bool,
-}
-
 /// How a viewer sees a subject right now.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Sight<'a> {
@@ -218,7 +210,7 @@ struct Detail {
     /// Ignore the owner's privacy switches (their own view, SOS).
     everything: bool,
     /// The viewer, when there is one (place names depend on who looks).
-    viewer: Option<Viewer>,
+    viewer: Option<Uuid>,
     /// The halo, status and trips are for friends only (not for public share links).
     social: bool,
 }
@@ -226,7 +218,6 @@ struct Detail {
 /// The exact pin with the owner's privacy settings applied.
 fn precise_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, detail: Detail) -> FriendLocation {
     let (ctx, privacy) = (subject.ctx, &subject.ctx.privacy);
-    let ja = detail.viewer.is_some_and(|viewer| viewer.ja);
     let show_activity = detail.everything || privacy.share_activity;
     let show_battery = detail.everything || privacy.share_battery;
     let online = detail.social && subject.online && (detail.everything || privacy.share_online_status);
@@ -237,7 +228,7 @@ fn precise_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, detail: Det
         recorded_at: ts(from_millis(pin.recorded_ms)),
         precision: GhostMode::GHOST_MODE_PRECISE.into(),
         stationary_since: opt_ts(pin.stationary_since_ms.map(from_millis)),
-        locality: pin.area.label(ja),
+        locality: pin.area.label_in_both().into(),
         country_code: pin.area.country_code.clone(),
         time_zone: pin.area.time_zone.clone(),
         online,
@@ -260,8 +251,7 @@ fn precise_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, detail: Det
     }
     if let Some(place) = &pin.place {
         let share_labels = detail.everything || privacy.share_place_labels;
-        let viewer = detail.viewer.map(|viewer| viewer.id);
-        if let Some(shown) = shown_place(subject.id, place, share_labels, viewer, detail.social) {
+        if let Some(shown) = shown_place(subject.id, place, share_labels, detail.viewer, detail.social) {
             view.place_label = shown.label.into();
             view.place_name = shown.name;
             view.place_emoji = shown.emoji;
@@ -273,8 +263,8 @@ fn precise_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, detail: Det
             // A trip towards a friend says where that friend is: on the pin
             // it shows to the two of them only (who else may see it is
             // decided where both people's rules are at hand).
-            let about_someone = trip.dest_user_id.is_some_and(|friend| friend != viewer.id);
-            if viewer.id == subject.id || (trip.shared_with(viewer.id) && !about_someone) {
+            let about_someone = trip.dest_user_id.is_some_and(|friend| friend != viewer);
+            if viewer == subject.id || (trip.shared_with(viewer) && !about_someone) {
                 view.trip_id = trip.id.to_string();
             }
         }
@@ -287,9 +277,9 @@ fn precise_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, detail: Det
 }
 
 /// The approximate pin: a stand-in position and nothing that would narrow it down.
-fn blurred_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, viewer: Viewer) -> FriendLocation {
+fn blurred_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, viewer: Uuid) -> FriendLocation {
     let (ctx, privacy) = (subject.ctx, &subject.ctx.privacy);
-    let (lat, lng) = blur(env.mac, subject.id, viewer.id, pin.stay_center.unwrap_or(pin.position()));
+    let (lat, lng) = blur(env.mac, subject.id, viewer, pin.stay_center.unwrap_or(pin.position()));
     let area = (env.area_at)(lat, lng);
     let mut view = FriendLocation {
         user_id: subject.id.to_string(),
@@ -298,7 +288,7 @@ fn blurred_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, viewer: Vie
         recorded_at: ts(from_millis(pin.recorded_ms.div_euclid(BLUR_TIME_STEP_MS) * BLUR_TIME_STEP_MS)),
         precision: GhostMode::GHOST_MODE_BLURRED.into(),
         activity: Activity::ACTIVITY_UNSPECIFIED.into(),
-        locality: area.label(viewer.ja),
+        locality: area.label_in_both().into(),
         country_code: area.country_code,
         time_zone: area.time_zone,
         online: subject.online && privacy.share_online_status,
@@ -316,12 +306,12 @@ fn blurred_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, viewer: Vie
 /// What `viewer` (a friend) sees of `subject`: `None` when they see nothing
 /// at all. Callers check the friendship; this function applies ghost mode,
 /// SOS and the privacy settings.
-pub fn friend_view(env: &ViewEnv<'_>, subject: &Subject<'_>, viewer: Viewer) -> Option<FriendLocation> {
+pub fn friend_view(env: &ViewEnv<'_>, subject: &Subject<'_>, viewer: Uuid) -> Option<FriendLocation> {
     if !subject.ctx.active {
         return None;
     }
     let friend = Detail { everything: false, viewer: Some(viewer), social: true };
-    match sight(subject.ctx, viewer.id, env.now) {
+    match sight(subject.ctx, viewer, env.now) {
         Sight::Precise { sos } => Some(precise_view(env, subject, subject.pin?, Detail { everything: sos, ..friend })),
         Sight::Blurred => Some(blurred_view(env, subject, subject.pin?, viewer)),
         Sight::Frozen(frozen) => {
@@ -355,20 +345,19 @@ pub fn place_named_by(subject: &Subject<'_>, viewer: Uuid, now: DateTime<Utc>) -
 
 /// The owner's own pin, with nothing withheld.
 pub fn own_view(env: &ViewEnv<'_>, subject: &Subject<'_>) -> Option<FriendLocation> {
-    let viewer = Viewer { id: subject.id, ja: subject.ctx.ja };
-    Some(precise_view(env, subject, subject.pin?, Detail { everything: true, viewer: Some(viewer), social: true }))
+    let detail = Detail { everything: true, viewer: Some(subject.id), social: true };
+    Some(precise_view(env, subject, subject.pin?, detail))
 }
 
 /// The pin behind a public live share: the exact position, and the battery
 /// and movement the owner's privacy switches allow, but no badges, halo,
 /// status or anything else meant for friends. A share link is an explicit
 /// grant: ghost mode does not apply to it.
-pub fn share_view(env: &ViewEnv<'_>, subject: &Subject<'_>, ja: bool) -> Option<FriendLocation> {
+pub fn share_view(env: &ViewEnv<'_>, subject: &Subject<'_>) -> Option<FriendLocation> {
     if !subject.ctx.active {
         return None;
     }
     let mut view = precise_view(env, subject, subject.pin?, Detail { everything: false, viewer: None, social: false });
-    view.locality = subject.pin?.area.label(ja);
     view.stationary_since = Default::default();
     Some(view)
 }
@@ -517,7 +506,7 @@ pub(crate) mod tests {
 
     struct World {
         owner: Uuid,
-        viewer: Viewer,
+        viewer: Uuid,
         pin: Pin,
         ctx: OwnerCtx,
         online: bool,
@@ -527,7 +516,7 @@ pub(crate) mod tests {
         fn new() -> Self {
             Self {
                 owner: Uuid::now_v7(),
-                viewer: Viewer { id: Uuid::now_v7(), ja: true },
+                viewer: Uuid::now_v7(),
                 pin: pin_at(HOME, noon()),
                 ctx: active_ctx(),
                 online: true,
@@ -566,7 +555,7 @@ pub(crate) mod tests {
         assert_eq!(from_ts(view.recorded_at.as_option().unwrap()), noon());
         assert_eq!(from_ts(view.stationary_since.as_option().unwrap()), noon() - Duration::minutes(40));
         assert_eq!(
-            (view.locality.as_str(), view.country_code.as_str(), view.time_zone.as_str()),
+            (view.locality.ja.as_str(), view.country_code.as_str(), view.time_zone.as_str()),
             ("渋谷区", "JP", "Asia/Tokyo")
         );
         assert!(view.online && !view.sleeping && !view.sharing_paused);
@@ -574,10 +563,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_viewers_language_picks_the_area_name() {
-        let mut world = World::new();
-        world.viewer.ja = false;
-        assert_eq!(world.seen().unwrap().locality, "Shibuya, Tokyo");
+    fn the_area_is_named_in_both_languages() {
+        let area = World::new().seen().unwrap().locality.into_option().unwrap();
+        assert_eq!((area.ja.as_str(), area.en.as_str()), ("渋谷区", "Shibuya, Tokyo"));
     }
 
     #[test]
@@ -651,7 +639,7 @@ pub(crate) mod tests {
         let seen = |world: &World| {
             let env = env(noon());
             let friend = friend_view(&env, &world.subject(), world.viewer).unwrap().place_name;
-            (friend, share_view(&env, &world.subject(), true).unwrap().place_name)
+            (friend, share_view(&env, &world.subject()).unwrap().place_name)
         };
         let named = "カフェ モカ".to_owned();
         for owner in [stranger, world.owner] {
@@ -661,7 +649,7 @@ pub(crate) mod tests {
         // A third person's friends-only place is named only to that person.
         world.pin.place = place(stranger, Visibility::VISIBILITY_FRIENDS);
         assert!(world.seen().unwrap().place_name.is_empty());
-        world.pin.place = place(world.viewer.id, Visibility::VISIBILITY_FRIENDS);
+        world.pin.place = place(world.viewer, Visibility::VISIBILITY_FRIENDS);
         assert_eq!(world.seen().unwrap().place_name, "カフェ モカ");
     }
 
@@ -713,7 +701,7 @@ pub(crate) mod tests {
         world.ghost_everyone(GhostMode::GHOST_MODE_BLURRED);
         let view = world.seen().unwrap();
         let expected = test_area(position_of(&view).0, 0.0).locality_ja;
-        assert_eq!(view.locality, expected);
+        assert_eq!(view.locality.ja, expected);
     }
 
     #[test]
@@ -792,7 +780,7 @@ pub(crate) mod tests {
         let mut world = World::new();
         world.ghost_everyone(GhostMode::GHOST_MODE_BLURRED);
         let first = position_of(&world.seen().unwrap());
-        world.viewer.id = Uuid::now_v7();
+        world.viewer = Uuid::now_v7();
         let second = position_of(&world.seen().unwrap());
         assert_ne!(first, second);
         // And a different owner at the same spot is blurred differently for the same viewer.
@@ -922,10 +910,10 @@ pub(crate) mod tests {
     #[test]
     fn overrides_apply_to_one_friend_only() {
         let mut world = World::new();
-        let other = Viewer { id: Uuid::now_v7(), ja: true };
+        let other = Uuid::now_v7();
         // Everyone is frozen, except one friend who stays precise.
         world.ghost_everyone(GhostMode::GHOST_MODE_FROZEN);
-        world.ctx.ghost.overrides.insert(world.viewer.id, rule(GhostMode::GHOST_MODE_PRECISE, None));
+        world.ctx.ghost.overrides.insert(world.viewer, rule(GhostMode::GHOST_MODE_PRECISE, None));
         let later = noon() + Duration::hours(1);
         let moved = math::destination(HOME.0, HOME.1, 0.0, 3000.0);
         world.pin = pin_at(moved, later);
@@ -935,7 +923,7 @@ pub(crate) mod tests {
 
         // The reverse: everyone precise, one friend blurred.
         world.ctx.ghost = GhostConfig::default();
-        world.ctx.ghost.overrides.insert(world.viewer.id, rule(GhostMode::GHOST_MODE_BLURRED, None));
+        world.ctx.ghost.overrides.insert(world.viewer, rule(GhostMode::GHOST_MODE_BLURRED, None));
         assert_eq!(world.seen_at(later).unwrap().precision, GhostMode::GHOST_MODE_BLURRED);
         assert_eq!(position_of(&friend_view(&env(later), &world.subject(), other).unwrap()), moved);
     }
@@ -960,7 +948,7 @@ pub(crate) mod tests {
     fn sos_overrides_every_ghost_mode_for_the_people_alerted() {
         for mode in [GhostMode::GHOST_MODE_BLURRED, GhostMode::GHOST_MODE_FROZEN] {
             let mut world = World::new();
-            let bystander = Viewer { id: Uuid::now_v7(), ja: true };
+            let bystander = Uuid::now_v7();
             world.ghost_everyone(mode);
             world.ctx.privacy.share_battery = false;
             let later = noon() + Duration::minutes(30);
@@ -969,7 +957,7 @@ pub(crate) mod tests {
             world.ctx.sos = Some(SosCtx {
                 id: Uuid::now_v7(),
                 message: "助けて".into(),
-                notify: vec![world.viewer.id],
+                notify: vec![world.viewer],
                 started_ms: 0,
             });
 
@@ -993,7 +981,7 @@ pub(crate) mod tests {
         let mut world = World::new();
         world.ctx.active = false;
         assert!(world.seen().is_none());
-        assert!(seen_pin(&env(noon()), &world.subject(), world.viewer.id).is_none());
+        assert!(seen_pin(&env(noon()), &world.subject(), world.viewer).is_none());
         world.ctx.active = true;
         let nowhere = Subject { pin: None, ..world.subject() };
         assert!(friend_view(&env(noon()), &nowhere, world.viewer).is_none());
@@ -1052,7 +1040,7 @@ pub(crate) mod tests {
         assert_eq!(world.seen().unwrap().trip_id, trip_id.to_string(), "empty = all friends");
         world.ctx.trip = trip(vec![Uuid::now_v7()]);
         assert!(world.seen().unwrap().trip_id.is_empty());
-        world.ctx.trip = trip(vec![world.viewer.id]);
+        world.ctx.trip = trip(vec![world.viewer]);
         assert_eq!(world.seen().unwrap().trip_id, trip_id.to_string());
     }
 
@@ -1111,18 +1099,18 @@ pub(crate) mod tests {
             emoji: "🏠".into(),
             visibility: 5,
         });
-        let view = share_view(&env(noon()), &world.subject(), false).unwrap();
+        let view = share_view(&env(noon()), &world.subject()).unwrap();
         // A share link is an explicit grant: ghost mode does not apply to it.
         assert_eq!(position_of(&view), HOME);
         assert_eq!((view.speed_mps, view.battery_percent), (1.3, Some(64)));
         // The owner's switches hold for strangers with a link as much as for friends.
         world.ctx.privacy.share_battery = false;
         world.ctx.privacy.share_activity = false;
-        let quiet = share_view(&env(noon()), &world.subject(), false).unwrap();
+        let quiet = share_view(&env(noon()), &world.subject()).unwrap();
         assert_eq!((quiet.speed_mps, quiet.battery_percent), (0.0, None));
         assert_eq!(quiet.activity, Activity::ACTIVITY_UNSPECIFIED);
         assert_eq!(position_of(&quiet), HOME);
-        assert_eq!(view.locality, "Shibuya, Tokyo");
+        assert_eq!(view.locality.en, "Shibuya, Tokyo");
         assert_eq!(view.place_label, PlaceLabel::PLACE_LABEL_UNSPECIFIED);
         assert!(
             view.place_name.is_empty()
@@ -1136,15 +1124,15 @@ pub(crate) mod tests {
     fn the_pin_a_viewer_has_follows_ghost_mode() {
         let mut world = World::new();
         let e = env(noon());
-        assert_eq!(seen_pin(&e, &world.subject(), world.viewer.id).unwrap().position, HOME);
+        assert_eq!(seen_pin(&e, &world.subject(), world.viewer).unwrap().position, HOME);
         world.ghost_everyone(GhostMode::GHOST_MODE_BLURRED);
-        let blurred = seen_pin(&e, &world.subject(), world.viewer.id).unwrap().position;
+        let blurred = seen_pin(&e, &world.subject(), world.viewer).unwrap().position;
         assert_eq!(blurred, position_of(&world.seen().unwrap()), "the same point the map shows");
-        assert!(!sees_precisely(&world.ctx, world.viewer.id, noon()));
+        assert!(!sees_precisely(&world.ctx, world.viewer, noon()));
         world.ctx.sos =
-            Some(SosCtx { id: Uuid::now_v7(), message: String::new(), notify: vec![world.viewer.id], started_ms: 0 });
-        assert!(sees_precisely(&world.ctx, world.viewer.id, noon()));
-        assert_eq!(mode_for(&world.ctx, world.viewer.id, noon()), BLURRED, "the rule itself is unchanged by an SOS");
+            Some(SosCtx { id: Uuid::now_v7(), message: String::new(), notify: vec![world.viewer], started_ms: 0 });
+        assert!(sees_precisely(&world.ctx, world.viewer, noon()));
+        assert_eq!(mode_for(&world.ctx, world.viewer, noon()), BLURRED, "the rule itself is unchanged by an SOS");
     }
 
     #[test]
@@ -1160,22 +1148,22 @@ pub(crate) mod tests {
         frozen.pin = pin_at(math::destination(HOME.0, HOME.1, 60.0, 12_000.0), later);
         for sharing in [true, false] {
             frozen.pin.sharing = sharing;
-            let seen = seen_pin(&env(later), &frozen.subject(), frozen.viewer.id).unwrap();
-            let stale = seen_pin(&env(later), &dead_phone.subject(), dead_phone.viewer.id).unwrap();
+            let seen = seen_pin(&env(later), &frozen.subject(), frozen.viewer).unwrap();
+            let stale = seen_pin(&env(later), &dead_phone.subject(), dead_phone.viewer).unwrap();
             assert_eq!(seen, stale);
             assert_eq!(seen.position, HOME);
-            assert!(!sees_precisely(&frozen.ctx, frozen.viewer.id, later));
+            assert!(!sees_precisely(&frozen.ctx, frozen.viewer, later));
         }
         // Frozen while blurred: the stand-in of the copy.
         let mut world = World::new();
         world.ctx.ghost.everyone =
             Some(rule(GhostMode::GHOST_MODE_FROZEN, Some(FrozenPin { pin: Some(world.pin.clone()), base: BLURRED })));
-        let expected = blur(&test_mac, world.owner, world.viewer.id, HOME);
+        let expected = blur(&test_mac, world.owner, world.viewer, HOME);
         world.pin = pin_at(math::destination(HOME.0, HOME.1, 60.0, 12_000.0), later);
-        assert_eq!(seen_pin(&env(later), &world.subject(), world.viewer.id).unwrap().position, expected);
+        assert_eq!(seen_pin(&env(later), &world.subject(), world.viewer).unwrap().position, expected);
         // Frozen before any position was known: no pin at all, then and later.
         world.ctx.ghost.everyone = Some(rule(GhostMode::GHOST_MODE_FROZEN, None));
-        assert_eq!(seen_pin(&env(later), &world.subject(), world.viewer.id), None);
+        assert_eq!(seen_pin(&env(later), &world.subject(), world.viewer), None);
     }
 
     #[test]
@@ -1186,20 +1174,20 @@ pub(crate) mod tests {
         for mode in [GhostMode::GHOST_MODE_BLURRED, GhostMode::GHOST_MODE_FROZEN] {
             // One friend shut out is not everybody.
             world.ctx.ghost = GhostConfig::default();
-            world.ctx.ghost.overrides.insert(world.viewer.id, rule(mode, None));
+            world.ctx.ghost.overrides.insert(world.viewer, rule(mode, None));
             assert!(!hides(&world), "{mode:?}");
             world.ghost_everyone(mode);
             assert!(hides(&world), "{mode:?}");
             // One friend let in is enough, until that ends.
             let mut exception = rule(GhostMode::GHOST_MODE_PRECISE, None);
-            world.ctx.ghost.overrides.insert(world.viewer.id, exception.clone());
+            world.ctx.ghost.overrides.insert(world.viewer, exception.clone());
             assert!(!hides(&world), "{mode:?}");
             exception.until_ms = Some(noon().timestamp_millis() - 1);
-            world.ctx.ghost.overrides.insert(world.viewer.id, exception);
+            world.ctx.ghost.overrides.insert(world.viewer, exception);
             assert!(hides(&world), "{mode:?}");
         }
         world.ctx.sos =
-            Some(SosCtx { id: Uuid::now_v7(), message: String::new(), notify: vec![world.viewer.id], started_ms: 0 });
+            Some(SosCtx { id: Uuid::now_v7(), message: String::new(), notify: vec![world.viewer], started_ms: 0 });
         assert!(!hides(&world), "whoever an SOS alerted sees them");
     }
 }

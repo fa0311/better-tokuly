@@ -1,14 +1,6 @@
 import { formatterLocale } from "@tokuly/i18n/language";
-import {
-  addMonths as addCalendarMonths,
-  differenceInCalendarDays,
-  eachDayOfInterval,
-  eachWeekOfInterval,
-  endOfMonth,
-  endOfWeek,
-  lightFormat,
-} from "date-fns";
-import { formatDay as formatCalendarDay, parseDay, shiftDay } from "../format/days";
+import { differenceInCalendarDays } from "date-fns";
+import { parseDay, shiftDay } from "../format/days";
 import { zonedClock, zonedMoment, zonedTime } from "../format/zoned";
 
 /**
@@ -18,7 +10,7 @@ import { zonedClock, zonedMoment, zonedTime } from "../format/zoned";
  * with each other and with the server.
  *
  * A day without a time is a `YYYY-MM-DD` string (the API's `*_date` fields).
- * Arithmetic on days (`addDays`, `monthGrid`…) is plain calendar arithmetic
+ * Arithmetic on days (`addDays`…) is plain calendar arithmetic
  * and involves no zone.
  */
 
@@ -44,28 +36,6 @@ export const addDays = shiftDay;
 export function daysBetween(from: string, to: string): number {
   const [a, b] = [parseDay(from), parseDay(to)];
   return a && b ? differenceInCalendarDays(b, a) : 0;
-}
-
-/** `YYYY-MM` of a day. */
-export function monthOf(day: string): string {
-  return day.slice(0, 7);
-}
-
-export function addMonths(month: string, count: number): string {
-  const first = parseDay(`${month}-01`);
-  return first ? lightFormat(addCalendarMonths(first, count), "yyyy-MM") : month;
-}
-
-/**
- * The weeks a month page shows, Sunday first: every cell is a day, the ones
- * before the 1st and after the last belong to the neighbouring months.
- */
-export function monthGrid(month: string): string[][] {
-  const first = parseDay(`${month}-01`);
-  if (!first) return [];
-  return eachWeekOfInterval({ start: first, end: endOfMonth(first) }).map((sunday) =>
-    eachDayOfInterval({ start: sunday, end: endOfWeek(sunday) }).map(formatCalendarDay),
-  );
 }
 
 /** `HH:MM` of an instant on the zone's clock. */
@@ -99,24 +69,4 @@ export function formatTime(date: Date, language: string, zone: string): string {
     minute: "2-digit",
     timeZone: zone,
   }).format(date);
-}
-
-/** "2026年12月" / "December 2026". */
-export function formatMonth(month: string, language: string): string {
-  const date = parseYmd(`${month}-01`);
-  return date
-    ? new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-        year: "numeric",
-        month: "long",
-      }).format(date)
-    : month;
-}
-
-/** The seven weekday initials of a month page, Sunday first. */
-export function weekdayLabels(language: string): string[] {
-  const format = new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    weekday: "narrow",
-  });
-  // 2023-01-01 was a Sunday.
-  return Array.from({ length: 7 }, (_, i) => format.format(new Date(2023, 0, 1 + i)));
 }

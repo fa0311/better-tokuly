@@ -22,6 +22,7 @@ import {
   timeoutUntilMs,
   upsertReply,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
   communityTitleRule,
   REPLY_FIELD_OF_REASON,
@@ -66,6 +67,7 @@ import { useTextInLine } from "#/features/engagement/link-target";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
 import { PostTextArea, ReplyComposer } from "./composer";
@@ -311,7 +313,7 @@ function FollowButton({ thread }: { thread: community.Thread }) {
         each.viewer ? { ...each, viewer: { ...each.viewer, following: next } } : each,
       );
       void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
-      toast(next ? t("follow.on") : t("follow.off"));
+      say(COMMUNITY_ANSWERS, next ? "follow.on" : "follow.off");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
@@ -362,7 +364,7 @@ function ThreadActions({
     mutationFn: (pinned: boolean) => boardClient().pinThread({ threadId: thread.id, pinned }),
     onSuccess: ({ thread: next }) => {
       store(next);
-      toast.success(next?.pinned ? t("thread.pinDone") : t("thread.unpinDone"));
+      say(COMMUNITY_ANSWERS, next?.pinned ? "thread.pinDone" : "thread.unpinDone");
     },
     onError,
   });
@@ -370,7 +372,7 @@ function ThreadActions({
     mutationFn: (locked: boolean) => boardClient().lockThread({ threadId: thread.id, locked }),
     onSuccess: ({ thread: next }) => {
       store(next);
-      toast.success(next?.locked ? t("thread.lockDone") : t("thread.unlockDone"));
+      say(COMMUNITY_ANSWERS, next?.locked ? "thread.lockDone" : "thread.unlockDone");
     },
     onError,
   });
@@ -379,7 +381,7 @@ function ThreadActions({
       boardClient().setAnnouncement({ threadId: thread.id, announcement }),
     onSuccess: ({ thread: next }) => {
       store(next);
-      toast.success(next?.announcement ? t("thread.announceDone") : t("thread.unannounceDone"));
+      say(COMMUNITY_ANSWERS, next?.announcement ? "thread.announceDone" : "thread.unannounceDone");
     },
     onError,
   });
@@ -396,7 +398,7 @@ function ThreadActions({
     onSuccess: () => {
       setDeleting(false);
       dropThread(queryClient, thread);
-      toast(t("thread.deleted"));
+      say(COMMUNITY_ANSWERS, "thread.deleted");
       void navigate({ to: "/g/$handle", params: { handle: c.handle } });
     },
   });
@@ -504,7 +506,7 @@ function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClo
           ...changes,
         });
         if (next) storeThread(queryClient, next);
-        toast.success(t("saved"));
+        say(COMMUNITY_ANSWERS, "saved");
         onClose();
       } catch (error) {
         showRefusal(formApi, error, THREAD_FIELD_OF_REASON, NS);
@@ -601,7 +603,7 @@ function ReplyItem({
     onSuccess: () => {
       setDeleting(false);
       dropReply(queryClient, reply);
-      toast(t("reply.deleted"));
+      say(COMMUNITY_ANSWERS, "reply.deleted");
     },
   });
 

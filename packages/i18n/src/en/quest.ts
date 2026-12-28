@@ -175,8 +175,6 @@ export default {
     noTitle: "None",
     noTitles: "Earn a badge that comes with a title and it shows up here",
     titleFrom: "{{emoji}} {{name}}",
-    titleSaved: "Title on!",
-    titleRemoved: "Title off",
   },
   streaks: {
     empty: "No streaks yet",

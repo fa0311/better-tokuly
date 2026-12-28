@@ -8,6 +8,7 @@ import {
   formatWhen,
   type InboxFilter,
 } from "@tokuly/core/notifications";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import * as WebBrowser from "expo-web-browser";
 import { MailCheck, Trash2, UserRound } from "lucide-react-native";
 import { useState } from "react";
@@ -26,6 +27,7 @@ import { openHref } from "#/features/navigation/tabs-under";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { markRead, removeNotifications, useInbox, useUnread } from "./data";
 import { EntryText } from "./entry-text";
@@ -93,8 +95,9 @@ export function InboxScreen() {
   const readAll = () => {
     const newest = entries[0];
     if (!newest) return;
-    markRead(queryClient, { upToId: newest.id }).catch((error) =>
-      toast.error(errorMessage(error, { namespace: "notifications" })),
+    markRead(queryClient, { upToId: newest.id }).then(
+      (count) => count > 0 && say(NOTIFICATIONS_ANSWERS, "toast.markedRead", { count }),
+      (error) => toast.error(errorMessage(error, { namespace: "notifications" })),
     );
   };
 

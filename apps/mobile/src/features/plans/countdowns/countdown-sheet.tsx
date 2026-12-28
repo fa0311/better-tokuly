@@ -10,6 +10,7 @@ import {
   planKeys,
   todayYmd,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   COUNTDOWN_FIELD_OF_REASON,
   COUNTDOWN_TITLE_MAX,
@@ -26,6 +27,7 @@ import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer } from "../actions";
 import { usePlanZone } from "../data";
@@ -92,6 +94,7 @@ export function CountdownSheet({
     onSuccess: (response) => {
       const saved = response?.countdown;
       if (!saved) return;
+      say(PLANS_ANSWERS, countdown ? "countdown.saved" : "countdown.created");
       queryClient.setQueryData(planKeys.countdown(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: planKeys.countdowns });
       void queryClient.invalidateQueries({ queryKey: planKeys.calendars });

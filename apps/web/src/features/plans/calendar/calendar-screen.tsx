@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { plans, toDate } from "@tokuly/api";
+import { formatMonth } from "@tokuly/core/format";
 import {
   CALENDAR_KINDS,
   type CalendarKind,
@@ -9,27 +10,29 @@ import {
   entryTitle,
   planQueries,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CalendarPlus, ChevronRight, Download, Hourglass } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { MonthGrid } from "#/components/ui/month-grid";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { planClient, useCalendar } from "../api";
 import { CountdownDialog } from "../countdown/countdown-dialog";
 import { localized } from "../countdown/model";
-import { formatDay, formatMonth, formatTime, monthOf, planTimeZone, todayYmd } from "../dates";
+import { formatDay, formatTime, monthOf, planTimeZone, todayYmd } from "../dates";
 import { setPlanDraft } from "../draft";
 import { buildIcs, downloadIcs } from "../ics";
 import { RsvpChip } from "../plan/plan-card";
 import { calendarIcsEvents } from "./ics-events";
-import { MonthGrid } from "./month-grid";
 
 /** The dot of each kind of entry (its colour in `@tokuly/core/plans`), as classes Tailwind can see. */
 const DOT: Record<CalendarKind["key"], string> = {
@@ -95,7 +98,7 @@ export function CalendarScreen({
         ),
       );
     },
-    onSuccess: () => toast.success(t("calendar.exported", { count: entries.length })),
+    onSuccess: () => say(PLANS_ANSWERS, "calendar.exported", { count: entries.length }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });
   const planOnDay = () => {
@@ -131,7 +134,9 @@ export function CalendarScreen({
             aria-label={t("calendar.export")}
             loading={exportMonth.isPending}
             onClick={() =>
-              entries.length === 0 ? toast(t("calendar.exportEmpty")) : exportMonth.mutate()
+              entries.length === 0
+                ? say(PLANS_ANSWERS, "calendar.exportEmpty")
+                : exportMonth.mutate()
             }
           >
             {!exportMonth.isPending && <Download className="size-5" />}
@@ -146,43 +151,22 @@ export function CalendarScreen({
             onMonthChange={(next) =>
               onChange({ month: next, day: next === monthOf(today) ? today : `${next}-01` })
             }
-            onPick={(picked) => onChange({ month: monthOf(picked), day: picked })}
-            isPressed={(cellDay) => cellDay === day}
-            dayLabel={(cell) => {
-              const count = byDay.get(cell.day)?.length ?? 0;
-              return count > 0
-                ? t("calendar.dayLabel", { day: formatDay(cell.day, i18n.language), count })
-                : formatDay(cell.day, i18n.language);
-            }}
-            cellClassName={(cell) =>
-              cell.day === day ? "border-ink bg-brand-soft shadow-pop-sm" : "hover:bg-surface-2"
-            }
-            renderCell={(cell) => {
-              const items = cell.inMonth ? (byDay.get(cell.day) ?? []) : [];
-              if (items.length === 0) return null;
-              return (
-                <span
-                  className="flex max-w-full flex-wrap items-center justify-center gap-0.5"
-                  aria-hidden
-                  data-testid="calendar-marks"
-                >
-                  {/* Wide cells show what is on; narrow ones a dot per kind. */}
-                  <span className="hidden text-base leading-none sm:inline">
-                    {items[0]!.emoji || kindOf(items[0]!).emoji}
-                  </span>
-                  {items.length > 1 && (
-                    <span className="hidden text-[10px] font-black text-ink-soft sm:inline">
-                      +{items.length - 1}
-                    </span>
-                  )}
-                  {items.slice(0, 3).map((entry, index) => (
-                    <span
-                      key={index}
-                      className={cn("size-1.5 rounded-full sm:hidden", kindOf(entry).dot)}
-                    />
-                  ))}
-                </span>
-              );
+            today={today}
+            testId="calendar-month"
+            day={(date, inMonth) => {
+              const items = inMonth ? (byDay.get(date) ?? []) : [];
+              const name = formatDay(date, i18n.language);
+              return {
+                label:
+                  items.length > 0
+                    ? t("calendar.dayLabel", { day: name, count: items.length })
+                    : name,
+                onPick: () => onChange({ month: monthOf(date), day: date }),
+                chosen: date === day,
+                active: items.length > 0,
+                className: date === day ? "bg-brand-soft" : undefined,
+                mark: items.length > 0 && <Marks items={items} />,
+              };
             }}
           />
           <ul
@@ -210,7 +194,7 @@ export function CalendarScreen({
             </h2>
           </div>
           {notRead(calendar) ? (
-            <NotRead query={calendar} loading={<Skeleton className="h-24 rounded-card" />} />
+            <NotRead query={calendar} loading={<Skeleton className="h-19 rounded-card" />} />
           ) : dayEntries.length === 0 ? (
             <p className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
               {t("calendar.emptyDay")}
@@ -290,5 +274,25 @@ export function CalendarScreen({
       </div>
       <CountdownDialog open={counting} onOpenChange={setCounting} initialDate={day} />
     </Page>
+  );
+}
+
+/** Wide cells show what is on; narrow ones a dot per kind. */
+function Marks({ items }: { items: plans.CalendarEntry[] }) {
+  const [first, ...more] = items;
+  return (
+    <span className="flex items-center gap-0.5" data-testid="calendar-marks">
+      <span className="hidden text-base leading-none sm:inline">
+        {first!.emoji || kindOf(first!).emoji}
+      </span>
+      {more.length > 0 && (
+        <span className="hidden text-[10px] font-black text-ink-soft sm:inline">
+          +{more.length}
+        </span>
+      )}
+      {items.slice(0, 3).map((entry, index) => (
+        <span key={index} className={cn("size-1.5 rounded-full sm:hidden", kindOf(entry).dot)} />
+      ))}
+    </span>
   );
 }

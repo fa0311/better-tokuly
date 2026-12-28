@@ -16,6 +16,7 @@ import {
   toPeriodDrafts,
   WEEKDAYS,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   endDateRule,
   MAX_PERIODS,
@@ -39,6 +40,7 @@ import { NotRead, notRead, Page, Section } from "#/components/page";
 import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useAccountNow, usePresets, useTerms } from "./data";
 import { DayInput } from "./day-input";
@@ -92,7 +94,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
         });
         if (!answer) return;
         if (answer.removedEntryCount > 0)
-          toast.success(t("terms.removedEntries", { count: answer.removedEntryCount }));
+          say(SCHOOL_ANSWERS, "terms.removedEntries", { count: answer.removedEntryCount });
         refreshSchool(queryClient, "timetable");
         // A new term is the one on the screen it was made from.
         if (term) router.back();
@@ -118,7 +120,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
     mutationFn: () => asAccount(() => timetableClient().deleteTerm({ termId: term?.id ?? "" })),
     onSuccess: (answer) => {
       if (!answer) return;
-      toast.success(t("terms.deleted"));
+      say(SCHOOL_ANSWERS, "terms.deleted");
       refreshSchool(queryClient, "timetable");
       router.back();
     },

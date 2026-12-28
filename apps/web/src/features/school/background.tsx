@@ -3,10 +3,11 @@ import { useRouter } from "@tanstack/react-router";
 import { errorReason, school } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { useEffect } from "react";
-import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient } from "./api";
 import {
@@ -34,7 +35,6 @@ export default function SchoolBackground() {
 
   // The timer as the server has it: on sign-in, and on every Welcome of the connection.
   useEffect(() => {
-    const t = i18n.getFixedT(null, "school");
     const load = () => loadActiveSession(() => studyClient().getCurrentStudySession({}));
     void load();
     const client = realtime();
@@ -58,7 +58,7 @@ export default function SchoolBackground() {
           void queryClient.invalidateQueries({ queryKey: schoolKeys.studying });
           break;
         case "cheer": {
-          toast(t("study.cheered", { name: nameOf({ user: event.value.from }) }), { icon: "📣" });
+          say(SCHOOL_ANSWERS, "study.cheered", { name: nameOf({ user: event.value.from }) });
           void queryClient.invalidateQueries({
             queryKey: schoolKeys.cheers(event.value.sessionId),
           });
@@ -71,14 +71,15 @@ export default function SchoolBackground() {
         }
         case "roomInvitation": {
           const room = event.value;
-          toast(t("rooms.invited", { name: nameOf({ user: room.host }), title: room.title }), {
-            icon: "🚪",
-            action: {
-              label: t("rooms.open"),
-              onClick: () =>
+          say(
+            SCHOOL_ANSWERS,
+            "rooms.invited",
+            { name: nameOf({ user: room.host }), title: room.title },
+            {
+              step: () =>
                 void router.navigate({ to: "/school/rooms/$roomId", params: { roomId: room.id } }),
             },
-          });
+          );
           refreshSchool(queryClient, "rooms");
           break;
         }
@@ -86,13 +87,13 @@ export default function SchoolBackground() {
           const reason = event.value.reason;
           if (event.value.session) setActiveSession(event.value.session);
           else setActiveSession(undefined);
-          toast(
+          say(
+            SCHOOL_ANSWERS,
             reason === school.RoomLeaveReason.CLOSED
-              ? t("rooms.left.closed")
+              ? "rooms.left.closed"
               : reason === school.RoomLeaveReason.REMOVED
-                ? t("rooms.left.removed")
-                : t("rooms.left.idle"),
-            { icon: "🚪" },
+                ? "rooms.left.removed"
+                : "rooms.left.idle",
           );
           refreshSchool(queryClient, "rooms", "study");
           break;
@@ -125,7 +126,6 @@ export default function SchoolBackground() {
   // "Still here": the server counts study time up to the last heartbeat only.
   useEffect(() => {
     if (!sessionId) return;
-    const t = i18n.getFixedT(null, "school");
     let stopped = false;
     const beat = async () => {
       try {
@@ -133,7 +133,7 @@ export default function SchoolBackground() {
         if (stopped) return;
         setActiveSession(response.session, response.heartbeatIntervalSeconds);
         if (response.session?.state === school.SessionState.ENDED) {
-          if (response.session.autoStopped) toast(t("study.autoStopped"), { icon: "⏱️" });
+          if (response.session.autoStopped) say(SCHOOL_ANSWERS, "study.autoStopped");
           refreshSchool(queryClient, "study", "rooms");
         }
       } catch (error) {

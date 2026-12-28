@@ -344,16 +344,18 @@ function rereadDrop(queryClient: QueryClient, subject: common.SubjectRef | undef
  * here has is ignored. An event may be lost: the apps also read again when they
  * come to the front, on every Welcome, and when the people seen on the map
  * change (`pinnedChanged`). Two pushes, or a push and an answer, may arrive in another order than
- * they were read in: the reading's number says which is the newer.
+ * they were read in: the reading's number says which is the newer. What
+ * happened comes worded in both languages, for apps in either: `language` is this one's.
  */
 export function applyFeedEvent(
   queryClient: QueryClient,
+  language: string,
   { event, goneReadNumber }: Pick<feed.FeedEvent, "event" | "goneReadNumber">,
 ): void {
   switch (event.case) {
     case "happened": {
-      const { value } = event;
-      if (goneSince(queryClient, value)) break;
+      const value = language.startsWith("ja") ? event.value.ja : event.value.en;
+      if (!value || goneSince(queryClient, value)) break;
       change(queryClient, (listing) => withHappened(listing, value));
       rereadDrop(queryClient, value.activity?.subject);
       break;

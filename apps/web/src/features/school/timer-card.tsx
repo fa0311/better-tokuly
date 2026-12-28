@@ -3,10 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { school, toDate } from "@tokuly/api";
 import { phaseKey, refreshSchool, schoolKeys, studyTime, timerText } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
 import { DoorOpen, Pause, Play, RotateCw, SkipForward, Square } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -18,6 +18,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError, useSchoolSettings } from "./api";
 
@@ -351,8 +352,8 @@ function StopDialog({ session, onClose }: { session: school.StudySession; onClos
           response.progress?.goalReached &&
           response.progress.todaySeconds - seconds < response.progress.goalMinutes * 60
         )
-          toast.success(t("timer.goalReached"), { icon: "🎉" });
-        else toast.success(t("timer.stopped", { time: studyTime(seconds, i18n.language) }));
+          say(SCHOOL_ANSWERS, "timer.goalReached");
+        else say(SCHOOL_ANSWERS, "timer.stopped", { time: studyTime(seconds, i18n.language) });
         onClose();
       } catch (error) {
         showRefusal(formApi, error, {}, "school");

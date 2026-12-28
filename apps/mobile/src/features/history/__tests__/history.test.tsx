@@ -175,7 +175,7 @@ describe("the history screen", () => {
     historyOf();
     await show(<HistoryScreen />);
     expect(await screen.findByTestId("history-month-totals")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("history-day-2026-11-21"));
+    await fireEvent.press(screen.getByTestId("history-calendar-2026-11-21"));
     expect(router.push).toHaveBeenCalledWith("/history/2026-11-21");
     expect(screen.queryByTestId("history-recording-off")).toBeNull();
   });
@@ -192,7 +192,7 @@ describe("the history screen", () => {
     await show(<HistoryScreen />);
     expect(await screen.findByTestId("nothing-history")).toBeTruthy();
     expect(screen.getByTestId(/^fill-/)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("history-month-previous"));
+    await fireEvent.press(screen.getByTestId("history-calendar-previous"));
     expect(await screen.findByText("この月のきろくはないよ")).toBeTruthy();
     expect(screen.queryByTestId("nothing-history")).toBeNull();
   });

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans, toDate } from "@tokuly/api";
 import { answerPoll, deadlineText, planKeys, slotText, takesAnswers } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { router, Stack } from "expo-router";
 import { Crown, MoreHorizontal, PartyPopper, UserMinus } from "lucide-react-native";
 import { useState } from "react";
@@ -14,11 +15,11 @@ import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { notRead, Page } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
-import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { webLink } from "#/lib/config";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asPollViewer, showPlanError } from "../actions";
 import { usePlanZone, usePoll } from "../data";
@@ -61,7 +62,8 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
 
   const answered = <A extends { poll?: plans.Poll }>(request: Promise<A>) =>
     answerPoll(queryClient, poll, request);
-  const gone = () => {
+  const gone = (why: "poll.left" | "poll.deleted") => {
+    say(PLANS_ANSWERS, why);
     queryClient.removeQueries({ queryKey: planKeys.poll(poll.id) });
     queryClient.removeQueries({ queryKey: planKeys.poll(poll.shortId) });
     void queryClient.invalidateQueries({ queryKey: planKeys.polls });
@@ -70,10 +72,16 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
   };
   const close = useMutation({
     mutationFn: () => asPollViewer((service) => answered(service.closePoll({ pollId: poll.id }))),
+    onSuccess: (response) => {
+      if (response) say(PLANS_ANSWERS, "poll.closed");
+    },
     onError: showPlanError,
   });
   const reopen = useMutation({
     mutationFn: () => asPollViewer((service) => answered(service.reopenPoll({ pollId: poll.id }))),
+    onSuccess: (response) => {
+      if (response) say(PLANS_ANSWERS, "poll.reopened");
+    },
     onError: showPlanError,
   });
   const remind = useMutation({
@@ -81,17 +89,15 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
       asPollViewer((service) => service.remindPollParticipants({ pollId: poll.id })),
     onSuccess: (response) => {
       if (!response) return;
-      toast(
-        response.remindedCount > 0
-          ? t("plans:poll.reminded", { count: response.remindedCount })
-          : t("plans:poll.remindedNone"),
-      );
+      say(PLANS_ANSWERS, response.remindedCount > 0 ? "poll.reminded" : "poll.remindedNone", {
+        count: response.remindedCount,
+      });
     },
     onError: showPlanError,
   });
   const leave = useMutation({
     mutationFn: () => asPollViewer((service) => service.leavePoll({ pollId: poll.id })),
-    onSuccess: (response) => response && gone(),
+    onSuccess: (response) => response && gone("poll.left"),
     onError: showPlanError,
   });
   const invite = useMutation({
@@ -100,11 +106,9 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     onSuccess: (response) => {
       if (!response) return;
       setSheet(null);
-      toast.success(
-        response.invitedCount > 0
-          ? t("plans:people.invited", { count: response.invitedCount })
-          : t("plans:people.invitedNone"),
-      );
+      say(PLANS_ANSWERS, response.invitedCount > 0 ? "people.invited" : "people.invitedNone", {
+        count: response.invitedCount,
+      });
     },
     onError: showPlanError,
   });
@@ -113,11 +117,14 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
       asPollViewer((service) =>
         answered(service.removePollParticipant({ pollId: poll.id, userId })),
       ),
+    onSuccess: (response) => {
+      if (response) say(PLANS_ANSWERS, "people.removed");
+    },
     onError: showPlanError,
   });
   const destroy = useMutation({
     mutationFn: () => asPollViewer((service) => service.deletePoll({ pollId: poll.id })),
-    onSuccess: (response) => response && gone(),
+    onSuccess: (response) => response && gone("poll.deleted"),
     onError: showPlanError,
   });
 

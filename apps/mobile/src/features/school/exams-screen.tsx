@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { dayLabel, examCountdown, refreshSchool } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router, useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react-native";
@@ -9,10 +10,12 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, examClient, NS, useExam, useExams } from "./data";
 import { DueList } from "./due";
@@ -50,6 +53,9 @@ export function ExamsScreen() {
         })
       }
     >
+      <NewButton testID="exam-add" onPress={() => router.push("/school/exam-form")}>
+        {t("exams.add")}
+      </NewButton>
       <Block
         title={t("due.title")}
         action={
@@ -75,19 +81,7 @@ export function ExamsScreen() {
           <ChevronRight size={16} color={colors.brand} />
         </Pressable>
       </Block>
-      <Block
-        title={t("exams.title")}
-        action={
-          <Button
-            testID="exam-add"
-            size="sm"
-            icon={<Plus size={16} color={colors.surface} />}
-            onPress={() => router.push("/school/exam-form")}
-          >
-            {t("exams.add")}
-          </Button>
-        }
-      >
+      <Block title={t("exams.title")}>
         {notRead(exams) ? (
           <NotRead
             query={exams}
@@ -157,7 +151,7 @@ export function ExamScreen() {
     mutationFn: () => asAccount(() => examClient().deleteExam({ examId })),
     onSuccess: (answer) => {
       if (!answer) return;
-      toast.success(t("exams.deleted"));
+      say(SCHOOL_ANSWERS, "exams.deleted");
       refreshSchool(queryClient, "exams");
       router.back();
     },

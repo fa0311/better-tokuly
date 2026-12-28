@@ -1,13 +1,13 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { media, type notes } from "@tokuly/api";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   channelDescriptionRule,
   channelNameRule,
   NAMED_FIELD_OF_REASON,
 } from "@tokuly/core/notes/rules";
 import { Check, ImagePlus, X } from "lucide-react";
-import { toast } from "sonner";
 import { OwnPicture } from "#/components/being-checked";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
@@ -15,6 +15,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import {
   CHANNEL_COLORS,
@@ -65,7 +66,7 @@ export function ChannelForm({
           : await channelClient().createChannel(fields);
         const saved = response.channel!;
         storeChannel(queryClient, saved);
-        toast.success(t(channel ? "form.saved" : "form.created"));
+        say(NOTES_ANSWERS, channel ? "channels:form.saved" : "channels:form.created");
         onSaved(saved);
       } catch (error) {
         showRefusal(formApi, error, NAMED_FIELD_OF_REASON, "channels");

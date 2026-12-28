@@ -21,7 +21,9 @@ import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
  * - each account's agreements to send text to an AI service (`<server>.<session>.agreed`: which
  *   services, `#/features/chat/assist-consent`), so that it is asked once;
  * - whom each account showed its last ひま to (`<server>.<session>.free`,
- *   `#/features/plans/free/data`), where the next one starts.
+ *   `#/features/plans/free/data`), where the next one starts;
+ * - the あしあと levels each account was told of (`<server>.<session>.levels`,
+ *   `#/features/footprints/level-ups`), so that each is celebrated once.
  *
  * An account's files are its own: another account never reads them (the name carries the
  * session), and they are removed when it signs out here, when the server ends its session, and
@@ -36,8 +38,9 @@ const outboxName = (sessionId: string) => `${scope()}.${sessionId}.outbox`;
 const draftsName = (sessionId: string) => `${scope()}.${sessionId}.drafts`;
 const agreedName = (sessionId: string) => `${scope()}.${sessionId}.agreed`;
 const freeName = (sessionId: string) => `${scope()}.${sessionId}.free`;
+const levelsName = (sessionId: string) => `${scope()}.${sessionId}.levels`;
 /** The endings of an account's own files. */
-const ACCOUNT_FILES = [".cache", ".outbox", ".drafts", ".free", ".agreed"];
+const ACCOUNT_FILES = [".cache", ".outbox", ".drafts", ".free", ".agreed", ".levels"];
 
 /** The session whose files may be written: the one signed in on this device now. */
 let active: string | null = null;
@@ -78,6 +81,7 @@ export function forgetKept(sessionId: string): void {
   removeKept(draftsName(sessionId));
   removeKept(agreedName(sessionId));
   removeKept(freeName(sessionId));
+  removeKept(levelsName(sessionId));
 }
 
 /** What the account's outbox last wrote (`writeKeptOutbox`), if anything. */
@@ -124,6 +128,16 @@ export function writeKeptFreeAudience(sessionId: string, text: string | null): v
   if (active !== sessionId) return;
   if (text === null) removeKept(freeName(sessionId));
   else writeKept(freeName(sessionId), text);
+}
+
+/** The あしあと levels the account was told of (`writeKeptLevels`), if kept. */
+export function readKeptLevels(sessionId: string): Promise<string | null> {
+  return readKept(levelsName(sessionId));
+}
+
+/** Writes the あしあと levels the account was told of. Only while it is signed in. */
+export function writeKeptLevels(sessionId: string, text: string): void {
+  if (active === sessionId) writeKept(levelsName(sessionId), text);
 }
 
 /**

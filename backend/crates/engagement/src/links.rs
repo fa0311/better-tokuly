@@ -107,6 +107,12 @@ fn unavailable(url: String, kind: SubjectType) -> LinkTarget {
     }
 }
 
+/// What a preview shows, when it is there and has no picture.
+fn bare_subject(preview: &SubjectPreview) -> Option<(SubjectType, Uuid)> {
+    let subject = preview.subject.as_option().filter(|_| preview.available && preview.image_url.is_empty())?;
+    Some((subject.r#type.as_known()?, Uuid::parse_str(&subject.id).ok()?))
+}
+
 impl Engagement {
     /// `ResolveLinks`: one target per URL, in order. `client_ip` tells guests
     /// apart for the rate limit; `language` is the one a title that holds a
@@ -153,15 +159,15 @@ impl Engagement {
                 },
             })
             .collect();
-        self.name_links_in(viewer, language, targets.iter_mut().filter_map(|target| target.subject.as_option_mut()))
+        self.finish_previews(viewer, language, targets.iter_mut().filter_map(|target| target.subject.as_option_mut()))
             .await;
         Ok(targets)
     }
 
-    /// Puts what the links in the titles of `previews` name for `viewer` in
-    /// place of their addresses: a note that only shares a video is titled with
-    /// that video.
-    pub(crate) async fn name_links_in<'a>(
+    /// What `previews` still need before `viewer` gets them: what the links in
+    /// their titles name, in place of the addresses (a note that only shares a
+    /// video is titled with that video), and the emoji of what has no picture.
+    pub(crate) async fn finish_previews<'a>(
         &self,
         viewer: Option<Uuid>,
         language: &str,
@@ -174,6 +180,27 @@ impl Engagement {
         for preview in &mut previews {
             preview.title = links.in_line(&preview.title, language);
         }
+        if let Err(error) = self.mark_with_emojis(viewer, &mut previews).await {
+            // The kind's own stands there then.
+            tracing::warn!(%error, "the emojis of a list of subjects could not be read");
+        }
+    }
+
+    async fn mark_with_emojis(&self, viewer: Option<Uuid>, previews: &mut [&mut SubjectPreview]) -> AppResult<()> {
+        let mut bare: BTreeMap<i32, (SubjectType, Vec<Uuid>)> = BTreeMap::new();
+        for (kind, id) in previews.iter().filter_map(|preview| bare_subject(preview)) {
+            bare.entry(kind as i32).or_insert_with(|| (kind, Vec::new())).1.push(id);
+        }
+        let mut emojis = HashMap::new();
+        for (kind, ids) in bare.into_values() {
+            emojis.extend(self.core.subjects.emojis_now(kind, &ids, viewer).await?);
+        }
+        for preview in previews {
+            if let Some(emoji) = bare_subject(preview).and_then(|(_, id)| emojis.get(&id)) {
+                preview.emoji = emoji.clone();
+            }
+        }
+        Ok(())
     }
 
     /// What each of `urls` names for `viewer`, in order: what a card shows and

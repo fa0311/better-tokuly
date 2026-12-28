@@ -10,6 +10,7 @@ import {
   shareSurfaces,
   subjectTypeKey,
 } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { router } from "expo-router";
 import {
   CodeXml,
@@ -27,9 +28,10 @@ import { Share } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { canCopy, copyText } from "#/lib/clipboard";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { WEB_URL, webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 
 /** A way a share goes (`@tokuly/core/engagement`'s surfaces): what `record` is told. */
@@ -79,16 +81,12 @@ const query = (params: Record<string, string | undefined>) =>
 const useWays = (
   title: string | undefined,
 ): Record<Exclude<ShareSurface, "embed">, (url: string) => unknown> => {
-  const { t } = useTranslation("engagement");
   return {
     chat: (url) => router.push(`/share-chat?${query({ url, title })}` as never),
     note: (url) => router.push(`/notes/compose?${query({ text: url })}` as never),
     story: (url) => router.push(`/stories/new?${query({ thing: url })}` as never),
     thread: (url) => router.push(`/share-thread?${query({ url })}` as never),
-    copy: async (url) => {
-      await copyText(url);
-      toast.success(t("share.copied"));
-    },
+    copy: (url) => copyAndSay(url, "engagement:share.copied"),
     system: (url) => Share.share({ url, message: title ? `${title}\n${url}` : url }),
   };
 };
@@ -151,7 +149,6 @@ export function useShareLink(path: string, title: string): ShareSheet {
  *   {share.sheet}
  */
 export function useShareSheet(subject: Subject, { title, record }: ShareOptions = {}): ShareSheet {
-  const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const go = useWays(title);
 
@@ -169,10 +166,9 @@ export function useShareSheet(subject: Subject, { title, record }: ShareOptions 
   return useWaysSheet(shareSurfaces(subjectTypeKey(subject.type), canGo), title, async (way) => {
     if (way === "embed") {
       const code = await embedCode(WEB_URL, subject);
-      if (!code) return void toast.error(t("share.notEmbeddable"));
+      if (!code) return void say(ENGAGEMENT_ANSWERS, "share.notEmbeddable");
       await link(way);
-      await copyText(code);
-      return void toast.success(t("share.embedCopied"));
+      return void (await copyAndSay(code, "engagement:share.embedCopied"));
     }
     const url = await link(way);
     if (url) await go[way](url);

@@ -10,6 +10,7 @@ import {
   studyTime,
   toLocalInput,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   SCHOOL_MEMO_MAX,
   SESSION_FIELD_OF_REASON,
@@ -18,7 +19,6 @@ import {
 } from "@tokuly/core/school/rules";
 import { PenLine, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
@@ -29,6 +29,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone } from "#/lib/account-time";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError } from "./api";
 
@@ -144,7 +145,7 @@ function LogDialog({ onClose }: { onClose(): void }) {
           subjectId: value.subjectId,
           memo: value.memo,
         });
-        toast.success(t("log.added"));
+        say(SCHOOL_ANSWERS, "log.added");
         refreshSchool(queryClient, "study");
         onClose();
       } catch (error) {
@@ -254,7 +255,7 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
   const remove = useMutation({
     mutationFn: () => studyClient().deleteStudySession({ sessionId: session.id }),
     onSuccess: () => {
-      toast.success(t("log.deleted"));
+      say(SCHOOL_ANSWERS, "log.deleted");
       done();
     },
     onError: toastError,

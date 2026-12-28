@@ -8,9 +8,10 @@ import {
   INVITE_USES,
   inviteHref,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { INVITE_FIELD_OF_REASON, inviteNoteRule } from "@tokuly/core/community/rules";
 import { ownAddress } from "@tokuly/core/hosts";
-import { Copy, Plus, QrCode, Trash2 } from "lucide-react";
+import { Copy, QrCode, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -27,21 +28,22 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useInvites } from "../api";
 import { Notice, useDurationLabel, useWhen } from "../parts";
+import type { SectionProps } from "./manage-screen";
 
 /** The link this app opens an invite at (the QR code carries the same). */
 const linkOf = (invite: community.Invite) => `${window.location.origin}${inviteHref(invite.code)}`;
 
 /** Invites: one token usable as a code, a link and a QR code, with an optional expiry and use limit. */
-export function InvitesSection({ community: c }: { community: community.Community }) {
+export function InvitesSection({ community: c, creating, onCreating: setCreating }: SectionProps) {
   const handleOf = useHandleOf();
   const { t } = useTranslation(NS);
   const when = useWhen();
   const queryClient = useQueryClient();
   const invites = useInvites(c.id);
-  const [creating, setCreating] = useState(false);
   const [showing, setShowing] = useState<community.Invite>();
   const [revoking, setRevoking] = useState<community.Invite>();
   const revoke = useMutation({
@@ -49,23 +51,16 @@ export function InvitesSection({ community: c }: { community: community.Communit
     onSuccess: () => {
       setRevoking(undefined);
       void queryClient.invalidateQueries({ queryKey: communityKeys.invites(c.id) });
-      toast(t("invite.revoked"));
+      say(COMMUNITY_ANSWERS, "invite.revoked");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const copy = async (invite: community.Invite) => {
-    await copyAndSay(linkOf(invite), t("share.copied"));
+    await copyAndSay(linkOf(invite));
   };
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("invite.hint")}</Notice>
-      <Button
-        className="self-start"
-        icon={<Plus className="size-4" />}
-        onClick={() => setCreating(true)}
-      >
-        {t("invite.create")}
-      </Button>
       {notRead(invites) ? (
         <NotRead query={invites} loading={<Skeleton className="h-24" />} namespace={NS} />
       ) : invites.items?.length === 0 ? (
@@ -279,7 +274,7 @@ function InviteQrDialog({
           <Button
             icon={<Copy className="size-4" />}
             onClick={async () => {
-              await copyAndSay(link, t("share.copied"));
+              await copyAndSay(link);
             }}
           >
             {t("invite.copyLink")}

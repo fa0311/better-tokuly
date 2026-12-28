@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create, identity, notify } from "@tokuly/api";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { Globe, Moon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useRequestRules } from "#/lib/request-rules";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys } from "../api";
 import { type QuietHoursValue, usePreferenceActions } from "../preferences";
@@ -126,7 +128,7 @@ function TimeZone({ accountZone }: { accountZone: string }) {
       api().service(identity.AccountService).updateProfile({ timeZone: deviceZone }),
     onSuccess: (response) => {
       if (response.me) api().session.updateMe(response.me);
-      toast.success(t("quiet.zoneChanged", { zone: deviceZone }));
+      say(NOTIFICATIONS_ANSWERS, "quiet.zoneChanged", { zone: deviceZone });
       return queryClient.invalidateQueries({ queryKey: notifyKeys.preferences });
     },
     onError: (error) => toast.error(errorMessage(error)),

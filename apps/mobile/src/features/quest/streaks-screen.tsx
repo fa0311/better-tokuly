@@ -12,6 +12,7 @@ import {
   type StreakStatus,
   streakStatus,
 } from "@tokuly/core/quest";
+import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { MessageCircle } from "lucide-react-native";
@@ -20,7 +21,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
@@ -33,6 +33,7 @@ import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { chatWith } from "./actions";
 import { asAccount, useCoins } from "./data";
@@ -71,12 +72,10 @@ export function StreaksScreen() {
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       void queryClient.invalidateQueries({ queryKey: questKeys.profiles });
       void coins.refetch();
-      toast.success(
-        t("streaks.restored", {
-          name: nameOf({ user: streak.friend }),
-          count: answer.streak?.days ?? streak.lostDays,
-        }),
-      );
+      say(QUEST_ANSWERS, "streaks.restored", {
+        name: nameOf({ user: streak.friend }),
+        count: answer.streak?.days ?? streak.lostDays,
+      });
     },
     onError: async (error, { streak }) => {
       if (errorReason(error) === "PRICE_CHANGED") {
@@ -92,11 +91,7 @@ export function StreaksScreen() {
       setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       if (restoreFailure(errorReason(error)) === "buy")
-        void confirm({
-          title: t("errors:INSUFFICIENT_COINS"),
-          confirmLabel: t("streaks.buyCoins"),
-          onConfirm: () => router.push("/wallet"),
-        });
+        say(QUEST_ANSWERS, "errors:INSUFFICIENT_COINS", {}, { step: () => router.push("/wallet") });
       else toast.error(errorMessage(error, { namespace: "quest" }));
     },
   });

@@ -63,9 +63,9 @@ fn percent(explored_km2: f64, area_km2: f64) -> f64 {
     if area_km2 > 0.0 { (explored_km2 / area_km2 * 100.0).clamp(0.0, 100.0) } else { 0.0 }
 }
 
-fn region_stat(meta: &RegionMeta, cell_count: i64, explored_km2: f64, friend_rank: i32, ja: bool) -> RegionStat {
+fn region_stat(meta: &RegionMeta, cell_count: i64, explored_km2: f64, friend_rank: i32) -> RegionStat {
     RegionStat {
-        region: meta.to_proto(ja).into(),
+        region: meta.to_proto().into(),
         percent: percent(explored_km2, meta.area_km2),
         cell_count,
         explored_km2,
@@ -687,9 +687,9 @@ fn ranking_query(region_id: Option<&str>, viewer: Uuid, rivals: &Rivals) -> sqlx
     query
 }
 
-fn world_stat(index: &RegionIndex, cell_count: i64, explored_km2: f64, friend_rank: i32, ja: bool) -> RegionStat {
+fn world_stat(index: &RegionIndex, cell_count: i64, explored_km2: f64, friend_rank: i32) -> RegionStat {
     RegionStat {
-        region: index.world(ja).into(),
+        region: index.world().into(),
         percent: percent(explored_km2, index.world_area_km2),
         cell_count,
         explored_km2,
@@ -787,7 +787,6 @@ impl FootprintService for Geo {
             let viewer = ctx.user_id()?;
             let req = request.to_owned_message();
             let owner = self.footprint_owner(viewer, &req.user_id).await?;
-            let ja = self.replies_in_japanese(&ctx).await?;
             let index = self.region_index().await?;
 
             let totals = self.footprint_totals(owner, owner == viewer).await?;
@@ -846,11 +845,11 @@ impl FootprintService for Geo {
                     RegionKind::REGION_KIND_WORLD | RegionKind::REGION_KIND_CITY => false,
                 })
                 .filter(|(meta, _, _)| containing.as_ref().is_none_or(|here| meta.id == here.country_id || meta.id == here.admin1_id))
-                .map(|(meta, cells, km2)| region_stat(meta, cells, km2, ranks.get(&meta.id).copied().unwrap_or(0), ja))
+                .map(|(meta, cells, km2)| region_stat(meta, cells, km2, ranks.get(&meta.id).copied().unwrap_or(0)))
                 .collect();
             regions.sort_by(|a, b| b.percent.total_cmp(&a.percent).then_with(|| b.cell_count.cmp(&a.cell_count)));
             ok(GetFootprintStatsResponse {
-                world: world_stat(&index, total_cells, total_km2, world_rank, ja).into(),
+                world: world_stat(&index, total_cells, total_km2, world_rank).into(),
                 regions,
                 total_cell_count: total_cells,
                 country_count,
@@ -871,15 +870,14 @@ impl FootprintService for Geo {
             self.core.cache.rate_limit(limits::GEO_LEADERBOARD, viewer, 60, std::time::Duration::from_secs(60)).await?;
             let limit = if request.limit <= 0 { 20 } else { request.limit.min(100) } as i64;
             let global = request.scope.as_known() == Some(LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL);
-            let ja = self.replies_in_japanese(&ctx).await?;
             let index = self.region_index().await?;
             let region = match request.region_id {
                 "" | WORLD_ID => None,
                 id => Some(index.get(id).or_not_found("REGION_NOT_FOUND", "region not found")?),
             };
             let (region_message, area_km2) = match region {
-                Some(meta) => (meta.to_proto(ja), meta.area_km2),
-                None => (index.world(ja), index.world_area_km2),
+                Some(meta) => (meta.to_proto(), meta.area_km2),
+                None => (index.world(), index.world_area_km2),
             };
 
             // Who competes: the caller plus either the friends whose footprints
@@ -951,7 +949,6 @@ impl FootprintService for Geo {
             let user_id = ctx.user_id()?;
             let db = &self.core.db;
             self.settle_odometer(user_id).await?;
-            let ja = self.replies_in_japanese(&ctx).await?;
             let index = self.region_index().await?;
             let now = Utc::now();
             // Never looked before: everything since the first footprint.
@@ -997,8 +994,8 @@ impl FootprintService for Geo {
             .fetch_all(db)
             .await?;
             let new_regions: Vec<Region> =
-                gained.iter().filter(|(_, new, total, _)| new == total).filter_map(|(id, _, _, _)| index.get(id)).map(|meta| meta.to_proto(ja)).collect();
-            let mut regions: Vec<RegionStat> = gained.iter().filter_map(|(id, _, cells, km2)| index.get(id).map(|meta| region_stat(meta, *cells, *km2, 0, ja))).collect();
+                gained.iter().filter(|(_, new, total, _)| new == total).filter_map(|(id, _, _, _)| index.get(id)).map(|meta| meta.to_proto()).collect();
+            let mut regions: Vec<RegionStat> = gained.iter().filter_map(|(id, _, cells, km2)| index.get(id).map(|meta| region_stat(meta, *cells, *km2, 0))).collect();
             regions.sort_by(|a, b| b.percent.total_cmp(&a.percent));
             let distance_meters: f64 = sqlx::query_scalar("SELECT COALESCE(sum(distance_m), 0)::float8 FROM geo_activity_hours WHERE user_id = $1 AND hour >= date_trunc('hour', $2::timestamptz)")
                 .bind(user_id)

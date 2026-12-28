@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
+import { COPY_ANSWERS } from "@tokuly/core/copy/answers";
 import { compactDuration } from "@tokuly/core/format";
 import { createShare, revokeShare, runningShares, SHARE_DURATIONS } from "@tokuly/core/map";
 import { SHARE_FIELD_OF_REASON, SHARE_LABEL_MAX, shareLabelRule } from "@tokuly/core/map/rules";
@@ -14,9 +15,10 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { toast } from "#/components/toast";
-import { canCopy, copyText } from "#/lib/clipboard";
+import { canCopy, copyAndSay, copyText } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { locationClient, useLiveShares } from "./data";
 import { PanelEmpty, PanelLoading, PanelSection } from "./panel-parts";
@@ -47,7 +49,8 @@ export function SharesPanel({ now }: { now: number }) {
         formApi.reset({ ...value, label: "" }, { keepDefaultValues: true });
         const copy = share && canCopy();
         if (copy) await copyText(shareLink(share));
-        toast.success(t(copy ? "shares.createdCopied" : "shares.created"));
+        if (copy) say(COPY_ANSWERS, "map:shares.createdCopied");
+        else toast.success(t("shares.created"));
       } catch (error) {
         showRefusal(formApi, error, SHARE_FIELD_OF_REASON, "map");
       }
@@ -155,9 +158,7 @@ export function SharesPanel({ now }: { now: number }) {
                     testID="share-copy"
                     variant="secondary"
                     icon={<Copy size={14} color={colors.ink} />}
-                    onPress={() =>
-                      void copyText(shareLink(share)).then(() => toast.success(t("shares.copied")))
-                    }
+                    onPress={() => void copyAndSay(shareLink(share))}
                   >
                     {t("shares.copy")}
                   </Button>

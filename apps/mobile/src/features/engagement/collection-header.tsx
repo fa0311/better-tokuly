@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
 import { isFavorites } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { router } from "expo-router";
 import {
   FolderOpen,
@@ -22,6 +23,7 @@ import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { bookmarkClient, refreshBookmarks } from "./bookmarks";
 import { useCollectionName } from "./collection-chooser";
@@ -63,7 +65,7 @@ export function CollectionHeader({
       if (!done) return;
       onDeleted();
       await refreshBookmarks(queryClient);
-      toast(t("bookmarks.collectionDeleted"));
+      say(ENGAGEMENT_ANSWERS, "bookmarks.collectionDeleted");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "engagement" }));
     }

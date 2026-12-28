@@ -9,7 +9,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { PersonalStamps } from "../personal";
+import { PersonalStamps, usePersonalStampMaker } from "../personal";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
@@ -52,6 +52,16 @@ function serve(stamps: stamp.Stamp[], methods: Record<string, unknown> = {}) {
   jest.mocked(currentAccount).mockReturnValue({ sessionId: "s", api: client } as never);
   jest.mocked(isActive).mockReturnValue(true);
 }
+/** The tab as the library holds it, with the maker its header opens. */
+function Personal() {
+  const maker = usePersonalStampMaker();
+  return (
+    <>
+      <PersonalStamps maker={maker} />
+      {maker.node}
+    </>
+  );
+}
 const show = () =>
   render(
     <SafeAreaProvider
@@ -63,7 +73,7 @@ const show = () =>
       <QueryClientProvider
         client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <PersonalStamps />
+        <Personal />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
