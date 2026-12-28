@@ -19,6 +19,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
@@ -59,7 +60,9 @@ export function ImportScreen() {
       <h2 className="mt-8 mb-2 px-1 text-sm font-black text-ink-soft">
         {t("import.historyTitle")}
       </h2>
-      {list.length === 0 && !imports.isPending ? (
+      {notRead(imports) ? (
+        <NotRead query={imports} namespace="footprints" />
+      ) : list.length === 0 ? (
         <p className="rounded-card bg-surface p-4 text-sm text-ink-soft">{t("import.empty")}</p>
       ) : (
         <ul className="flex flex-col gap-3">
@@ -346,8 +349,8 @@ function ImportSuggestions({ importId }: { importId: string }) {
   const { t: place } = useTranslation("places");
   const queryClient = useQueryClient();
   const [shown, setShown] = useState(SUGGESTIONS_SHOWN);
-  const { data } = useQuery(placeQueries.suggestions(placeClient));
-  const suggestions = suggestionsOfImport(data?.suggestions ?? [], importId);
+  const query = useQuery(placeQueries.suggestions(placeClient));
+  const suggestions = suggestionsOfImport(query.data?.suggestions ?? [], importId);
   const nameOf = (suggestion: geo.PlaceSuggestion) =>
     suggestion.suggestedName || place(`labels.${labelMeta(suggestion.suggestedLabel).key}`);
   // The address the export gave, else how often it was visited (a GPX waypoint has neither).
@@ -381,6 +384,8 @@ function ImportSuggestions({ importId }: { importId: string }) {
     onError: fail,
   });
 
+  if (notRead(query))
+    return <NotRead compact query={query} namespace="footprints" loading={null} />;
   if (suggestions.length === 0) return null;
   return (
     <section

@@ -47,8 +47,6 @@ export default {
     tags: "Tags",
     readers: "Readers: {{count}}",
     related: "You might like these too",
-    goneTitle: "This article is no longer available",
-    goneBody: "It left its feed or was taken down.",
     backToNews: "Back to the news",
   },
   fresh: {

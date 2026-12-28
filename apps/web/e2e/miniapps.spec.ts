@@ -519,7 +519,7 @@ test.describe("mini apps", () => {
       developer,
     );
     await page.goto(`/miniapps/${app.id}?o=${encodeURIComponent(sample.origin)}`);
-    await expect(page.getByRole("heading", { name: "このミニアプリは開けないよ" })).toBeVisible();
+    await expect(page.getByTestId("gone")).toBeVisible();
     await expect(page.getByTestId("mini-app-frame")).toHaveCount(0);
   });
 
@@ -762,7 +762,7 @@ test.describe("mini apps", () => {
 
     await signInAs(page, me);
     await page.goto(`/miniapps/${app.id}`);
-    await expect(page.getByRole("heading", { name: "このミニアプリは開けないよ" })).toBeVisible();
+    await expect(page.getByTestId("gone")).toBeVisible();
     await page.goto(`/developers/apps/${app.id}`);
     await expect(page.getByTestId("mini-app-state")).toHaveText("公開停止");
     await expect(page.getByText(/にせのログイン画面が出るよ/)).toBeVisible();

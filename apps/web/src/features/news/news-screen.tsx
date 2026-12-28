@@ -8,17 +8,15 @@ import {
   sourceLanguages,
   tagChips,
 } from "@tokuly/core/news";
-import { Heart, RotateCw, Rss, SlidersHorizontal, X } from "lucide-react";
-import { Button } from "#/components/ui/button";
+import { Heart, Rss, SlidersHorizontal, X } from "lucide-react";
 import { chipClass } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { newsClient, useNewsSources, useNewsTags } from "./api";
 import { ArticleCard, ArticleSkeleton } from "./article-card";
@@ -39,23 +37,8 @@ export function NewsScreen({ params }: { params: NewsParams }) {
   return (
     <WatchPage>
       <Filters params={params} recommended={recommended} filtered={filtered} />
-      {list.isPending ? (
-        <ListSkeleton />
-      ) : readFailed(list) ? (
-        <EmptyState
-          emoji="🌀"
-          title={errorMessage(list.error, { namespace: "news" })}
-          action={
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<RotateCw className="size-4" />}
-              onClick={() => void list.refetch()}
-            >
-              {t("retry")}
-            </Button>
-          }
-        />
+      {notRead(list) ? (
+        <NotRead query={list} namespace="news" loading={<ListSkeleton />} />
       ) : articles.length === 0 ? (
         narrowed ? (
           <EmptyState
@@ -213,10 +196,17 @@ function Filters({
         )}
       </div>
       {/* Nobody knows how many rows the languages and the tags take before they are read. */}
-      {(tags.isLoading || sources.isLoading) && (
-        <Held>
-          <ListSkeleton />
-        </Held>
+      {(notRead(tags) || notRead(sources)) && (
+        <NotRead
+          compact
+          query={[tags, sources]}
+          namespace="news"
+          loading={
+            <Held>
+              <ListSkeleton />
+            </Held>
+          }
+        />
       )}
       {chips.length > 0 && (
         <nav

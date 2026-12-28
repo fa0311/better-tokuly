@@ -92,8 +92,6 @@ export default {
     done: "チェックインしたよ！",
   },
   place: {
-    notFound: "この場所は見つからなかったよ",
-    notFoundBody: "削除されたか、見られない場所みたい",
     more: "メニュー",
     edit: "編集する",
     delete: "削除する",

@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
-import { Spinner } from "#/components/page";
+import { NotRead, Spinner } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { GazetteerCredit } from "#/features/history/parts";
 import { isRecent, placeClient, useDevicePosition } from "#/features/places/data";
@@ -40,6 +40,7 @@ export function useHerePlace(given: HereSpot | undefined) {
   const device = useDevicePosition(!given, 60_000);
   const recent = !given && isRecent(device.data) ? device.data : undefined;
   const position = recent ? { lat: recent.lat, lng: recent.lng } : undefined;
+  // Unread is quiet: only the name beside "here" is missing.
   const area = useQuery({
     queryKey: position ? placeKeys.reverse(position, i18n.language) : ["geo", "reverse", "none"],
     queryFn: () => placeClient().reverseGeocode({ position, language: i18n.language }),
@@ -98,6 +99,8 @@ export function useHerePlace(given: HereSpot | undefined) {
   ];
   return {
     choices,
+    /** The places around, for when they could not be read. */
+    around,
     // Until somebody chooses, the first of what does not wait for a search.
     current: choices.find(({ key }) => key === chosen) ?? choices[0],
     choose,
@@ -120,7 +123,7 @@ export function HerePlaceField({ place }: { place: ReturnType<typeof useHerePlac
   const { t } = useTranslation("places");
   const { colors } = useTheme();
   const [finding, setFinding] = useState(false);
-  const { choices, current, choose, take, credited, device } = place;
+  const { choices, current, choose, take, around, credited, device } = place;
   return (
     <Field label={t("here.where")}>
       <View testID="here-where" className="min-h-[76px] gap-1.5">
@@ -148,6 +151,7 @@ export function HerePlaceField({ place }: { place: ReturnType<typeof useHerePlac
               ))}
             </ScrollView>
             {credited && <GazetteerCredit />}
+            {around.isLoadingError && <NotRead compact query={around} namespace="places" />}
           </>
         ) : device.searching ? (
           <Spinner />

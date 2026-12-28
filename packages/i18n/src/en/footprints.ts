@@ -88,12 +88,8 @@ export default {
     none: "{{name}} has no footprints yet",
     countries_one: "{{count}} country",
     countries_other: "{{count}} countries",
-    notFound: "User not found",
     privateTitle: "{{name}}'s footprints are a secret",
     privateBody: "Once they show them to you, they appear here",
-    failedTitle: "Could not load",
-    failedBody: "The connection seems shaky. Try again",
-    retry: "Try again",
   },
   import: {
     title: "Import",

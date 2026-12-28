@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { type dev, miniAppClient } from "./api";
@@ -59,10 +59,8 @@ export function MiniAppPicker({
           placeholder={t("store.search")}
           maxLength={50}
         />
-        {results.isPending ? (
-          <Spinner />
-        ) : results.isLoadingError ? (
-          <Text className="py-8 text-center text-sm text-danger">{t("store.failed")}</Text>
+        {notRead(results) ? (
+          <NotRead compact query={results} />
         ) : (
           <FlashList
             data={miniApps}

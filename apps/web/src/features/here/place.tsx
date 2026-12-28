@@ -5,6 +5,7 @@ import { MapPinned } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
+import { NotRead } from "#/components/ui/not-read";
 import { Spinner } from "#/components/ui/spinner";
 import { currentPosition, placeClient, placeKeys, refusedPosition } from "#/features/places/api";
 import { GazetteerCredit } from "#/features/places/credit";
@@ -27,6 +28,7 @@ export function useHerePlace(given: HereSpot | undefined) {
   const myId = useMe()?.user?.id;
   const [found, setFound] = useState<FoundPlace>();
   const [chosen, choose] = useState<string>();
+  // Unread is quiet: `NoPosition` says it, with its own other try.
   const here = useQuery({
     queryKey: ["geo", "device-position"],
     queryFn: currentPosition,
@@ -35,6 +37,7 @@ export function useHerePlace(given: HereSpot | undefined) {
     retry: false,
   });
   const position = given ? undefined : here.data;
+  // Unread is quiet: only the name beside "here" is missing.
   const area = useQuery({
     queryKey: position ? placeKeys.reverse(position, i18n.language) : ["geo", "reverse", "none"],
     queryFn: () => placeClient().reverseGeocode({ position: position!, language: i18n.language }),
@@ -91,6 +94,8 @@ export function useHerePlace(given: HereSpot | undefined) {
   const current = choices.find(({ key }) => key === chosen) ?? choices[0];
   return {
     choices,
+    /** The places around, for when they could not be read. */
+    around,
     current,
     choose,
     take: (place: FoundPlace) => {
@@ -111,7 +116,7 @@ export function useHerePlace(given: HereSpot | undefined) {
 export function HerePlaceField({ place }: { place: ReturnType<typeof useHerePlace> }) {
   const { t } = useTranslation("places");
   const [finding, setFinding] = useState(false);
-  const { choices, current, choose, take, credited, device } = place;
+  const { choices, current, choose, take, around, credited, device } = place;
   return (
     <fieldset data-testid="here-place" className="min-w-0">
       <legend className="px-1 text-sm font-bold text-ink-soft">{t("here.where")}</legend>
@@ -134,6 +139,7 @@ export function HerePlaceField({ place }: { place: ReturnType<typeof useHerePlac
               ))}
             </div>
             {credited && <GazetteerCredit className="mt-1.5 px-1" />}
+            {around.isLoadingError && <NotRead compact query={around} namespace="places" />}
           </>
         )}
       </div>
