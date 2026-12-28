@@ -158,7 +158,7 @@ export function CalendarScreen({
       }
     >
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-        <Card className="p-3 sm:p-5">
+        <Card className="min-w-0 p-3 sm:p-5">
           <MonthGrid
             month={month}
             onMonthChange={(next) =>
@@ -183,7 +183,7 @@ export function CalendarScreen({
             }}
           />
           {/* One row that scrolls where the calendar is narrow, all of them in sight where it is wide. */}
-          <fieldset className="scrollbar-none -mx-3 mt-3 flex gap-2 overflow-x-auto overscroll-x-contain px-3 py-1 sm:-mx-5 sm:flex-wrap sm:px-5">
+          <fieldset className="min-w-0 scrollbar-none -mx-3 mt-3 flex gap-2 overflow-x-auto overscroll-x-contain px-3 py-1 sm:-mx-5 sm:flex-wrap sm:px-5">
             <legend className="sr-only">{t("calendar.filter")}</legend>
             {CALENDAR_KINDS.map(({ key }) => (
               <FilterChip

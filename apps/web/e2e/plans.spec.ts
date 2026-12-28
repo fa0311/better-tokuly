@@ -435,6 +435,9 @@ test("the calendar has events, exams, assignments, rooms and streams, each a chi
     /夜のラジオ.*音声ルーム.*20:00/,
     /現像ライブ.*ライブ配信.*21:00/,
   ]);
+  // The row of chips scrolls by itself: the month is no wider than the page.
+  const month = await page.getByTestId("calendar-month").boundingBox();
+  expect(month!.x + month!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.screenshot({ path: testInfo.outputPath("calendar-kinds.png"), fullPage: true });
 
   // A chip leaves its kind, a second one adds another; none pressed shows them all.
