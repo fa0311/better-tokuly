@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
 import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel, type Video } from "./videos";
 
@@ -23,6 +23,38 @@ const SPACES = "tokuly.spaces.v1.SpaceService";
 const HANGOUTS = "tokuly.spaces.v1.HangoutService";
 const STUDY = "tokuly.school.v1.StudyRoomService";
 const PARTIES = "tokuly.video.v1.WatchPartyService";
+
+/** `account`'s own browser, signed in, on `path`. */
+async function browserOf(browser: Browser, testInfo: TestInfo, account: Account, path: string) {
+  const page = await browser.newPage({
+    baseURL: testInfo.project.use.baseURL,
+    locale: "ja-JP",
+    permissions: ["microphone"],
+  });
+  await signInAs(page, account);
+  await page.goto(path);
+  return page;
+}
+
+/** A group of `owner` and `member` in which `owner` started a call. */
+async function groupCall(
+  request: APIRequestContext,
+  browser: Browser,
+  testInfo: TestInfo,
+  owner: Account,
+  member: Account,
+) {
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "通話の班", memberIds: [member.userId] },
+    owner,
+  );
+  const page = await browserOf(browser, testInfo, owner, `/chat/${conversation.id}`);
+  await page.getByRole("button", { name: "音声通話" }).click();
+  await expect(page.getByTestId("call-screen")).toBeVisible();
+  return page;
+}
 
 /** A published video of `owner`, which needs a channel first. */
 async function videoOf(request: APIRequestContext, owner: Account, title: string): Promise<Video> {
@@ -100,13 +132,7 @@ test("every kind of place a friend is in is one list, over the conversations too
   await befriend(request, me, friend);
   const { hangoutId } = await everywhere(request, friend, me);
   // Inside a hangout is who hears it.
-  const theirs = await browser.newPage({
-    baseURL: testInfo.project.use.baseURL,
-    locale: "ja-JP",
-    permissions: ["microphone"],
-  });
-  await signInAs(theirs, friend);
-  await theirs.goto(`/spaces/hangouts/${hangoutId}`);
+  const theirs = await browserOf(browser, testInfo, friend, `/spaces/hangouts/${hangoutId}`);
   await theirs.getByTestId("join-hangout").click();
   await expect(theirs.getByTestId("leave-hangout")).toBeVisible({ timeout: 20_000 });
 
@@ -140,6 +166,26 @@ test("every kind of place a friend is in is one list, over the conversations too
   await page.goto("/spaces");
   await card(page, "hangout").getByTestId("together-join").click();
   await expect(page.getByTestId("leave-hangout")).toBeVisible({ timeout: 20_000 });
+  await theirs.context().close();
+});
+
+test("a group's call is in the list for its members, and one press joins it", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  const friend = await createAccount(request, "sora");
+  await befriend(request, me, friend);
+  const theirs = await groupCall(request, browser, testInfo, friend, me);
+  await page.goto("/chat");
+  await page.getByTestId("now-call").click();
+  const call = page.getByTestId("together-call");
+  await expect(call).toContainText("通話の班");
+  await expect(call).toContainText("sora");
+  await call.getByTestId("together-join").click();
+  await expect(page.getByTestId("call-screen")).toBeVisible();
+  await expect(page.getByTestId("call-status")).toHaveText(/^\d+:\d\d$/, { timeout: 40_000 });
   await theirs.context().close();
 });
 
