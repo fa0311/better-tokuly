@@ -60,7 +60,7 @@ Posts and stories:
   - It goes where the note goes and nowhere else: deleted, taken down, erased and exported with it, and a
     report quotes it with the note's words. The search, hashtags, trends, antennas, the activity log, echoes on the map,
     link cards, notifications and other servers have the note without it: they read the note's own text.
-- Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's
+- Stories: a title and items, visible to friends (or the friends chosen for it) while live, then the owner's
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
 - An item of a story is an upload or a thing of this instance (a note, a video, a place), and a story may be things
   only. Of a thing the item holds the address and nothing else: whoever watches reads its card with
@@ -86,7 +86,9 @@ audiences are `tokuly_social::graph::ContentAudience`):
 - A reply is never shown more widely than the note it answers: it takes the narrower of the two; an answer to a close
   friends, circle or direct note becomes a direct note to its author (and the people it named); an answer to a private
   note is private. A reply narrower than public is also visible to the author answered.
-- Stories: the owner; friends while live or while in a highlight; a close-friends story only the chosen friends.
+- Stories: the owner; friends while live or while in a highlight. `Story.visibility` is `FRIENDS` or `CHOSEN`: only the
+  friends named for this story (`story_audience`, えらんだともだち). It is never `CLOSE_FRIENDS`, which is the list kept in
+  ともだち; another audience is refused (`INVALID_VISIBILITY`).
 - Nobody sees anything across a block, and nobody sees content of a suspended or deleted account. Ties and blocks are
   read on every request, so an unfollow, unfriend or block applies at once.
 
@@ -227,7 +229,7 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
   a suspension and their ends in quick succession the last one holds. Who is told of a new note or of a poll that
   ended, and whose antennas take a note, is decided under the same lock. The timer `notes.author_standing` finds an account
   whose event was missed or whose notes were only partly brought in line.
-- `social.user.blocked` — removes the one standing grant between the two (the chosen friends of a close-friends story);
+- `social.user.blocked` — removes the one standing grant between the two (being chosen for a story);
   every read already asks social who is blocked.
 
 ## Counters
@@ -303,7 +305,7 @@ someone who muted the conversation; an edit announces only people mentioned for 
 
 Activity entries: `note.posted` (audience follows the note's: public if listed, friends for a friends or followers
 note and for a locked author's public note, private otherwise), `note.replied`, `story.posted` (friends; private for a
-close-friends story, since the feed cannot know who was chosen). A note's place tag is where it happened, as a named place;
+story for chosen friends, since the feed cannot know who was chosen). A note's place tag is where it happened, as a named place;
 a note without one and a story carry where the author was when they asked for it (`on_map`) ([`Where`](geo.md#where-things-happened)). A scheduled
 note records nothing: nobody is there when it goes out.
 

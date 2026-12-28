@@ -13,6 +13,7 @@
 //! | `Friends` | the owner's friends |
 //! | `CloseFriends` | members of the owner's close-friends circle |
 //! | `Circle(id)` | members of that circle of the owner |
+//! | `Chosen(people)` | the owner's friends among the people named for this one thing |
 //! | `Private` | nobody but the owner |
 //!
 //! Why "followers" includes friends: a friendship does not imply a follow
@@ -57,23 +58,27 @@ use crate::{
 
 /// The audience of a piece of content. See the module docs for who is in each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ContentAudience {
+pub enum ContentAudience<'a> {
     Public,
     Followers,
     Friends,
     CloseFriends,
     /// One of the owner's custom circles (a circle of someone else reaches nobody).
     Circle(Uuid),
+    /// The people the owner named for this one thing, which its domain keeps
+    /// with it. Not `CloseFriends`, which is always the kept list.
+    Chosen(&'a [Uuid]),
     Private,
 }
 
-impl ContentAudience {
+impl ContentAudience<'_> {
     /// The audience of content stored with the shared `Visibility` enum
     /// (`circle_id`: `AudienceRef.circle_id`, for `VISIBILITY_CIRCLE`).
     /// `NO_FEED` and `UNLISTED` are as visible as `PUBLIC` to someone who has
     /// the item (where it is listed is the content domain's business). An
-    /// unset value, or a circle without its ID, reads as `Private`: the
-    /// cautious reading.
+    /// unset value, a circle without its ID, or `CHOSEN` (whose names are not
+    /// here: a domain that has them builds [`Self::Chosen`]) reads as
+    /// `Private`: the cautious reading.
     pub fn from_visibility(visibility: Visibility, circle_id: Option<Uuid>) -> Self {
         match visibility {
             Visibility::VISIBILITY_PUBLIC | Visibility::VISIBILITY_NO_FEED | Visibility::VISIBILITY_UNLISTED => {
@@ -83,7 +88,9 @@ impl ContentAudience {
             Visibility::VISIBILITY_FRIENDS => Self::Friends,
             Visibility::VISIBILITY_CLOSE_FRIENDS => Self::CloseFriends,
             Visibility::VISIBILITY_CIRCLE => circle_id.map_or(Self::Private, Self::Circle),
-            Visibility::VISIBILITY_PRIVATE | Visibility::VISIBILITY_UNSPECIFIED => Self::Private,
+            Visibility::VISIBILITY_CHOSEN | Visibility::VISIBILITY_PRIVATE | Visibility::VISIBILITY_UNSPECIFIED => {
+                Self::Private
+            }
         }
     }
 
@@ -217,7 +224,7 @@ impl AudienceViewer {
 
     /// Whether the viewer may see content of `owner` shared with `audience`.
     /// `owner_locked`: whether the owner's account is locked ([`locked_among`]).
-    pub fn sees(&self, owner: Uuid, audience: ContentAudience, owner_locked: bool) -> bool {
+    pub fn sees(&self, owner: Uuid, audience: ContentAudience<'_>, owner_locked: bool) -> bool {
         let Some(viewer) = self.id else {
             return audience == ContentAudience::Public && !owner_locked;
         };
@@ -235,6 +242,7 @@ impl AudienceViewer {
             ContentAudience::Friends => friend,
             ContentAudience::CloseFriends => tied && self.close_friend_of.contains(&owner),
             ContentAudience::Circle(circle_id) => tied && self.circles.contains(&(circle_id, owner)),
+            ContentAudience::Chosen(people) => friend && people.contains(&viewer),
             ContentAudience::Private => false,
         }
     }
@@ -279,7 +287,7 @@ impl AudienceViewer {
 /// Whether `viewer` (`None` = signed out) may see content of `owner` shared
 /// with `audience`. Reads PostgreSQL: an unfollow, a removal from a circle
 /// or a block applies at once.
-pub async fn may_see(core: &Core, owner: Uuid, viewer: Option<Uuid>, audience: ContentAudience) -> AppResult<bool> {
+pub async fn may_see(core: &Core, owner: Uuid, viewer: Option<Uuid>, audience: ContentAudience<'_>) -> AppResult<bool> {
     if viewer == Some(owner) {
         return Ok(true);
     }
@@ -318,6 +326,7 @@ pub async fn may_see(core: &Core, owner: Uuid, viewer: Option<Uuid>, audience: C
         ContentAudience::Followers => tied,
         ContentAudience::Friends => friend,
         ContentAudience::CloseFriends | ContentAudience::Circle(_) => tied && member,
+        ContentAudience::Chosen(people) => friend && viewer.is_some_and(|viewer| people.contains(&viewer)),
         ContentAudience::Private => false,
     })
 }
@@ -327,7 +336,7 @@ pub async fn may_see(core: &Core, owner: Uuid, viewer: Option<Uuid>, audience: C
 pub async fn may_see_many(
     core: &Core,
     viewer: Option<Uuid>,
-    items: &[(Uuid, ContentAudience)],
+    items: &[(Uuid, ContentAudience<'_>)],
 ) -> AppResult<Vec<bool>> {
     if items.is_empty() {
         return Ok(Vec::new());
@@ -343,7 +352,7 @@ pub async fn may_see_many(
 /// fan-out: feeds to write into, people to notify. Active accounts only,
 /// nobody in a block with the owner. `Public` content fans out to the same
 /// people as `Followers` (its readers beyond them find it on their own).
-pub async fn audience_member_ids(core: &Core, owner: Uuid, audience: ContentAudience) -> AppResult<Vec<Uuid>> {
+pub async fn audience_member_ids(core: &Core, owner: Uuid, audience: ContentAudience<'_>) -> AppResult<Vec<Uuid>> {
     let tied = || async {
         let (friends, followers) = tokio::try_join!(graph::friend_ids(core, owner), graph::follower_ids(core, owner))?;
         AppResult::Ok(friends.into_iter().chain(followers).collect::<HashSet<Uuid>>())
@@ -365,6 +374,9 @@ pub async fn audience_member_ids(core: &Core, owner: Uuid, audience: ContentAudi
             let Some(circle) = circle else { return Ok(Vec::new()) };
             let tied = tied().await?;
             circle_member_ids(core, circle).await?.into_iter().filter(|member| tied.contains(member)).collect()
+        }
+        ContentAudience::Chosen(people) => {
+            graph::friend_ids(core, owner).await?.into_iter().filter(|friend| people.contains(friend)).collect()
         }
         ContentAudience::Private => return Ok(Vec::new()),
     };
@@ -388,7 +400,7 @@ pub async fn audience_member_ids(core: &Core, owner: Uuid, audience: ContentAudi
 pub async fn reached_among_in(
     conn: &mut PgConnection,
     owner: Uuid,
-    audience: ContentAudience,
+    audience: ContentAudience<'_>,
     account: Standing,
     copy: Standing,
     people: &[Uuid],
@@ -397,6 +409,14 @@ pub async fn reached_among_in(
     if people.is_empty() || owner_is.suspended || audience == ContentAudience::Private {
         return Ok(HashSet::new());
     }
+    let named: Vec<Uuid>;
+    let people = match audience {
+        ContentAudience::Chosen(chosen) => {
+            named = people.iter().filter(|person| chosen.contains(person)).copied().collect();
+            &named
+        }
+        _ => people,
+    };
     let open = audience == ContentAudience::Public && !owner_is.locked;
     let (member, circle) = match audience {
         ContentAudience::CloseFriends => (true, None),
@@ -419,7 +439,7 @@ pub async fn reached_among_in(
     .bind(owner)
     .bind(people)
     .bind(open)
-    .bind(audience == ContentAudience::Friends)
+    .bind(matches!(audience, ContentAudience::Friends | ContentAudience::Chosen(_)))
     .bind(member)
     .bind(circle)
     .fetch_all(conn)

@@ -159,8 +159,11 @@ pub fn category(value: buffa::EnumValue<VideoCategory>) -> AppResult<i32> {
 pub fn visibility(value: buffa::EnumValue<Visibility>, default: Visibility) -> AppResult<i32> {
     match value.as_known() {
         Some(Visibility::VISIBILITY_UNSPECIFIED) => Ok(default as i32),
+        // A video is not for people named one by one.
+        Some(Visibility::VISIBILITY_CHOSEN) | None => {
+            Err(AppError::invalid("VISIBILITY_INVALID", "unknown visibility"))
+        }
         Some(known) => Ok(known as i32),
-        None => Err(AppError::invalid("VISIBILITY_INVALID", "unknown visibility")),
     }
 }
 
