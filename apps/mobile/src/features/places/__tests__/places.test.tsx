@@ -13,7 +13,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { CheckInScreen } from "../check-in-screen";
+import { CheckInSheet } from "../check-in-sheet";
 import { PlaceScreen } from "../place-screen";
 import { PlacesScreen } from "../places-screen";
 
@@ -167,7 +167,10 @@ function show(children: ReactNode, cache = newCache()) {
   );
 }
 
+const onClose = jest.fn();
+const AT_CAFE = { placeId: "p1", name: "みんなのカフェ" };
 beforeEach(() => {
+  onClose.mockClear();
   mockIsFocused.mockReturnValue(true);
 });
 
@@ -278,7 +281,7 @@ describe("a place", () => {
     expect(open).toHaveBeenCalledWith(expect.stringContaining("35.66,139.7"));
     // Without the phone's position a check-in is still taken: the place says where.
     await fireEvent.press(screen.getByTestId("action-checkIn"));
-    expect(router.push).toHaveBeenLastCalledWith("/places/p1/check-in");
+    expect(await screen.findByTestId("check-in-target")).toHaveTextContent(/みんなのカフェ/);
   });
 
   it("says which friends are there now, from the pins of the map", async () => {
@@ -385,39 +388,31 @@ describe("a place", () => {
     expect(screen.queryByText("この場所は見つからなかったよ")).toBeNull();
   });
 
-  it("that cannot be read does not leave the check-in waiting forever", async () => {
-    placesOf({ unreachable: true });
-    await show(<CheckInScreen placeId="p1" />);
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.queryByTestId("check-in-submit")).toBeNull();
-  });
-
   it("is checked in at once", async () => {
     const written = placesOf();
-    await show(<CheckInScreen placeId="p1" />);
+    await show(<CheckInSheet visible target={AT_CAFE} onClose={onClose} />);
     await fireEvent.press(await screen.findByTestId("check-in-submit"));
-    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
     const submit = screen.getByTestId("check-in-submit");
     await waitFor(() => expect(submit.props.accessibilityState.disabled).toBe(true));
     await fireEvent.press(submit);
     expect(written.map((entry) => entry.name)).toEqual(["checkIn"]);
   });
 
-  it("checked in at after the screen was closed closes nothing else", async () => {
+  it("checked in at after the sheet was closed closes nothing else", async () => {
     const written = placesOf({ held: true });
-    const view = await show(<CheckInScreen placeId="p1" />);
+    const view = await show(<CheckInSheet visible target={AT_CAFE} onClose={onClose} />);
     await fireEvent.press(await screen.findByTestId("check-in-submit"));
     await waitFor(() => expect(written).toHaveLength(1));
     await view.unmount();
-    mockIsFocused.mockReturnValue(false);
     await answerWrites();
     expect(written.map((entry) => entry.name)).toEqual(["checkIn"]);
-    expect(router.back).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("is checked in at with a few words", async () => {
     const written = placesOf();
-    await show(<CheckInScreen placeId="p1" />);
+    await show(<CheckInSheet visible target={AT_CAFE} onClose={onClose} />);
     await fireEvent.changeText(await screen.findByTestId("check-in-message"), "まったり");
     await fireEvent.press(screen.getByTestId("check-in-submit"));
     await waitFor(() => expect(written).toHaveLength(1));
@@ -426,17 +421,17 @@ describe("a place", () => {
       message: "まったり",
       withUserIds: [],
     });
-    expect(router.back).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 });
 
 describe("a place write answered after an account switch", () => {
   it("does not close the check-in over the next account's screens", async () => {
     const written = placesOf({ switchOnWrite: true });
-    await show(<CheckInScreen placeId="p1" />);
+    await show(<CheckInSheet visible target={AT_CAFE} onClose={onClose} />);
     await fireEvent.press(await screen.findByTestId("check-in-submit"));
     await waitFor(() => expect(written).toHaveLength(1));
-    expect(router.back).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     expect(said).not.toHaveBeenCalled();
   });
 

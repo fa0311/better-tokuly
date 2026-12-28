@@ -9,7 +9,7 @@ import { type ReactNode, useState } from "react";
 import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareLink, useShareSheet } from "#/features/engagement/share-sheet";
 import { composeHref, placeParams } from "#/features/notes/compose-href";
-import { checkInPath } from "#/features/places/check-in-path";
+import { CheckInSheet } from "#/features/places/check-in-sheet";
 import { useSavePlace } from "#/features/places/data";
 import { useMe } from "#/features/session/store";
 import { openInMaps } from "#/lib/maps";
@@ -40,6 +40,7 @@ export function usePlaceActions(
   const share = useShareSheet({ type: common.SubjectType.PLACE, id }, { title: name });
   const save = useSavePlace(id);
   const [dropping, setDropping] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
   return {
     offers: offers(
       "place",
@@ -54,7 +55,7 @@ export function usePlaceActions(
       { surface, client: "app" },
     ),
     runs: {
-      checkIn: () => router.push(`/places/${id}/check-in`),
+      checkIn: () => setCheckingIn(true),
       drop: () => setDropping(true),
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
@@ -68,6 +69,11 @@ export function usePlaceActions(
       <>
         {wayThere.sheet}
         {share.sheet}
+        <CheckInSheet
+          visible={checkingIn}
+          target={{ placeId: id, name }}
+          onClose={() => setCheckingIn(false)}
+        />
         <LeaveDropForm
           visible={dropping}
           spot={{ lat: center.lat, lng: center.lng, placeId: id, name }}
@@ -87,11 +93,12 @@ export function usePointActions(
   const own = useLocations((state) => state.own);
   const wayThere = useWayThere({ ...point, name: title });
   const [dropping, setDropping] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
   const share = useShareLink(wherePath({ location: point }) ?? "/map", title);
   return {
     offers: offers("point", { ...point, name }, { own }, { surface: "mapCard", client: "app" }),
     runs: {
-      checkIn: () => router.push(checkInPath({ ...point, name: title }) as Href),
+      checkIn: () => setCheckingIn(true),
       drop: () => setDropping(true),
       note: writeNote({ ...point, name: title }),
       wayThere: wayThere.open,
@@ -102,6 +109,11 @@ export function usePointActions(
       <>
         {wayThere.sheet}
         {share.sheet}
+        <CheckInSheet
+          visible={checkingIn}
+          target={{ position: { lat: point.lat, lng: point.lng }, name: title }}
+          onClose={() => setCheckingIn(false)}
+        />
         <LeaveDropForm
           visible={dropping}
           spot={{ ...point, name }}

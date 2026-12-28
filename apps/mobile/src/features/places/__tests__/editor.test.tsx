@@ -8,7 +8,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { positionSoon } from "#/platform/location";
 import { testQueryClient } from "#/testing/query";
-import { CheckInScreen } from "../check-in-screen";
+import { CheckInSheet } from "../check-in-sheet";
 import links from "../links";
 import { EditPlaceScreen, NewPlaceScreen } from "../place-editor-screen";
 
@@ -96,7 +96,9 @@ async function show(children: ReactNode) {
   );
 }
 
+const onClose = jest.fn();
 beforeEach(() => {
+  onClose.mockClear();
   mockParams = {};
   jest.mocked(positionSoon).mockResolvedValue({
     ...here,
@@ -203,7 +205,7 @@ describe("the place editor", () => {
 describe("checking in", () => {
   it("here, at a place around, with a friend along", async () => {
     const written = signIn();
-    await show(<CheckInScreen />);
+    await show(<CheckInSheet visible onClose={onClose} />);
     await fireEvent.press(await screen.findByTestId("check-in-where-p1"));
     await fireEvent.press(screen.getByTestId("check-in-friend-open"));
     await fireEvent.press(await screen.findByTestId("check-in-friend-mio"));
@@ -220,7 +222,7 @@ describe("checking in", () => {
   it("has the room of the places from the start: one line, whatever arrives", async () => {
     let arrive = (_: unknown) => {};
     signIn({ searchPlaces: () => new Promise((resolve) => (arrive = resolve)) });
-    await show(<CheckInScreen />);
+    await show(<CheckInSheet visible onClose={onClose} />);
     const room = screen.getByTestId("check-in-where").props.style;
     await screen.findByText("いまここ(渋谷)");
     await act(async () => arrive({ results: [{ place: cafe, name: cafe.name }] }));
@@ -231,7 +233,7 @@ describe("checking in", () => {
 
   it("here, at the spot itself", async () => {
     const written = signIn();
-    await show(<CheckInScreen />);
+    await show(<CheckInSheet visible onClose={onClose} />);
     expect(await screen.findByText("いまここ(渋谷)")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("check-in-submit"));
     await waitFor(() => expect(written).toHaveLength(1));
@@ -241,7 +243,7 @@ describe("checking in", () => {
   it("says so when the phone cannot tell where it is now, and asks again", async () => {
     jest.mocked(positionSoon).mockResolvedValueOnce(null);
     const written = signIn();
-    await show(<CheckInScreen />);
+    await show(<CheckInSheet visible onClose={onClose} />);
     expect(await screen.findByText(/現在地がわからないよ/)).toBeTruthy();
     expect(screen.getByTestId("check-in-submit").props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByTestId("check-in-retry-position"));
@@ -259,7 +261,7 @@ describe("checking in", () => {
       recordedAt: Date.now() - 10 * 60_000,
     } as never);
     signIn();
-    await show(<CheckInScreen />);
+    await show(<CheckInSheet visible onClose={onClose} />);
     expect(await screen.findByText(/現在地がわからないよ/)).toBeTruthy();
   });
 });

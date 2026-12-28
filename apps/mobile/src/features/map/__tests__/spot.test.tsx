@@ -178,7 +178,7 @@ describe("a place on the map", () => {
     await openPlace();
     await shareWhereIAm();
     await fireEvent.press(screen.getByTestId("action-checkIn"));
-    expect(router.push).toHaveBeenLastCalledWith("/places/p1/check-in");
+    expect(await screen.findByTestId("check-in-target")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("action-plan"));
     expect(router.push).toHaveBeenLastCalledWith("/plans/new?place=p1");
     await fireEvent.press(screen.getByTestId("action-note"));
@@ -242,9 +242,7 @@ describe("a press on the map", () => {
       `/notes/compose?placeName=${encodeURIComponent("神南")}&at=${encodeURIComponent("35.1,139.2")}`,
     );
     await fireEvent.press(screen.getByTestId("action-checkIn"));
-    expect(router.push).toHaveBeenLastCalledWith(
-      `/places/check-in?at=${encodeURIComponent("35.1,139.2")}&name=${encodeURIComponent("神南")}`,
-    );
+    expect(await screen.findByTestId("check-in-target")).toHaveTextContent(/神南/);
     await fireEvent.press(screen.getByTestId("map-sheet-close"));
     expect(screen.queryByTestId("linked-point")).toBeNull();
   });

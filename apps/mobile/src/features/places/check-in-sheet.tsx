@@ -16,88 +16,76 @@ import {
   CHECK_IN_MESSAGE_MAX,
   checkInMessageRule,
 } from "@tokuly/core/places/rules";
-import { router, useNavigation } from "expo-router";
 import { MapPinned } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { Spinner } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
+import { FormScrollView } from "#/components/reveal";
+import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useTheme } from "#/lib/theme";
-import type { NamedPoint } from "./check-in-path";
-import { asAccount, isRecent, NS, placeClient, useDevicePosition, usePlace } from "./data";
-import { PlaceBubble } from "./parts";
+import { asAccount, isRecent, NS, placeClient, useDevicePosition } from "./data";
 import { PickPlaceSheet } from "./place-finder";
 
 const MAX_TAGGED = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? 20;
 
+/** Where a check-in goes when the caller already knows: a place, or a point with a name to show. */
+export type CheckInTarget = { name: string } & (
+  | { placeId: string }
+  | { position: { lat: number; lng: number } }
+);
+
 /**
- * `/places/<id>/check-in` and `/places/check-in`: "I'm here", at a place,
- * or — without one — where the phone is, with the places around it to pick
- * from, or one that is looked for. `point` is a spot of the map. A few words and the friends who are along are optional. It reaches
- * all friends, whatever ghost mode says.
+ * "I'm here", as the web's: checks in at `target`, or — without one — where the phone is, with the
+ * places around it to pick from, or one that is looked for. A few words and the friends who are
+ * along are optional. It reaches all friends, whatever ghost mode says.
  */
-export function CheckInScreen({ placeId, point }: { placeId?: string; point?: NamedPoint }) {
-  const { t } = useTranslation(NS);
-  const query = usePlace(placeId ?? "");
-  if (point)
-    return (
-      <CheckInForm point={point}>
-        <Text testID="check-in-point" className="text-xl font-black text-ink">
-          📍 {point.name}
-        </Text>
-        <Text className="text-sm text-ink-soft">{t("checkIn.lead")}</Text>
-      </CheckInForm>
-    );
-  if (!placeId) return <CheckInForm />;
-  if (query.isPending) return <Spinner />;
-  const place = query.data?.place;
-  if (!place) {
-    return (
-      <Page testID="check-in">
-        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
-      </Page>
-    );
-  }
+export function CheckInSheet({
+  visible,
+  target,
+  onClose,
+}: {
+  visible: boolean;
+  target?: CheckInTarget;
+  onClose(): void;
+}) {
   return (
-    <CheckInForm place={place}>
-      <PlaceBubble place={place} size="lg" />
-      <Text className="text-xl font-black text-ink">{place.name}</Text>
-      <Text className="text-sm text-ink-soft">{t("checkIn.lead")}</Text>
-    </CheckInForm>
+    <Sheet visible={visible} onClose={onClose} testID="check-in">
+      {visible && <CheckInForm target={target} onDone={onClose} />}
+    </Sheet>
   );
 }
 
 /** The place chosen: one around, or one that was looked for; null is where the phone is. */
 type Chosen = (Pick<FoundPlace, "placeId"> & Partial<Pick<FoundPlace, "location">>) | null;
 
-function CheckInForm({
-  place,
-  point,
-  children,
-}: {
-  place?: geo.Place;
-  point?: NamedPoint;
-  children?: ReactNode;
-}) {
+function CheckInForm({ target, onDone }: { target?: CheckInTarget; onDone(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const next = useNextStep(AFTER.checkedIn);
-  const navigation = useNavigation();
-  const fixed = Boolean(place ?? point);
-  const here = useHere(!fixed);
+  const here = useHere(!target);
+  // Closed by the person before the answer: another sheet may be open by then.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   const whereOf = (chosen: Chosen) =>
-    checkInWhere(
-      place?.id ?? chosen?.placeId,
-      (point && { lat: point.lat, lng: point.lng }) ?? chosen?.location ?? here.position,
-    );
+    target
+      ? "placeId" in target
+        ? checkInWhere(target.placeId, undefined)
+        : checkInWhere(undefined, target.position)
+      : checkInWhere(chosen?.placeId, chosen?.location ?? here.position);
   const checkIn = useMutation({
     mutationFn: (request: MessageInitShape<typeof geo.CheckInRequestSchema>) =>
       asAccount(() => placeClient().checkIn(request)),
@@ -127,8 +115,7 @@ function CheckInForm({
           message: value.message.trim(),
           withUserIds: value.tagged.map((user) => user.id),
         });
-        // Closing is this screen's own: once the person left it, the answer moves nothing.
-        if (answer && navigation.isFocused()) router.back();
+        if (answer && open.current) onDone();
       } catch (error) {
         showRefusal(formApi, error, CHECK_IN_FIELD_OF_REASON, NS);
       }
@@ -138,9 +125,21 @@ function CheckInForm({
   const ready = Boolean(whereOf(picked));
 
   return (
-    <Page testID="check-in">
-      {children}
-      {!fixed && (
+    <FormScrollView contentContainerClassName="gap-5 px-3 pt-1 pb-2">
+      <View className="gap-1">
+        <Text accessibilityRole="header" className="text-xl font-black text-ink">
+          {t("checkIn.title")}
+        </Text>
+        <Text className="text-sm text-ink-soft">{t("checkIn.lead")}</Text>
+      </View>
+      {target ? (
+        <Text
+          testID="check-in-target"
+          className="overflow-hidden rounded-2xl bg-surface-2 px-4 py-3 font-black text-ink"
+        >
+          📍 {target.name}
+        </Text>
+      ) : (
         <HerePicker
           here={here}
           picked={picked}
@@ -155,6 +154,7 @@ function CheckInForm({
             label={t("checkIn.message")}
             placeholder={t("checkIn.messagePlaceholder")}
             maxLength={CHECK_IN_MESSAGE_MAX}
+            multiline
           />
         )}
       </form.AppField>
@@ -179,7 +179,7 @@ function CheckInForm({
           {t("checkIn.submit")}
         </form.SubmitButton>
       </form.AppForm>
-    </Page>
+    </FormScrollView>
   );
 }
 
