@@ -50,6 +50,7 @@ import { joinCall, useCallSession } from "./calls/session";
 import { useFeature, useWho } from "./data";
 import { useNamedLink } from "./named-link";
 import { PlaceCard } from "./place-card";
+import { MessagePoll } from "./poll";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { callText, clock, contentText, replyText, systemText } from "./text";
 import { OnceCard, type OnceOpener } from "./view-once";
@@ -60,7 +61,16 @@ const STAMP_SIZE = 140;
  * The text of a message: links open in the in-app browser (a mini app's in
  * its own screen), mentions stand out, custom emoji are drawn.
  */
-function MessageText({ message, mine }: { message: chat.Message; mine: boolean }) {
+function MessageText({
+  message,
+  mine,
+  asks = false,
+}: {
+  message: chat.Message;
+  mine: boolean;
+  /** It is the question of the message's poll: as every poll's card has it. */
+  asks?: boolean;
+}) {
   const tokens = tokenizeMessage(message, useWho(message.conversationId));
   const big = message.bigEmojiCount > 0;
   const withEmoji = useEmojiText();
@@ -69,7 +79,7 @@ function MessageText({ message, mine }: { message: chat.Message; mine: boolean }
     // (which has "copy").
     <Text
       style={{ writingDirection: "auto", textAlign: "auto" }}
-      className={`${big ? "text-5xl" : "text-base"} ${mine ? "text-on-brand" : "text-ink"}`}
+      className={`${asks ? "text-sm font-black" : big ? "text-5xl" : "text-base"} ${mine ? "text-on-brand" : "text-ink"}`}
     >
       {tokens.map((token, index) =>
         token.type === "link" ? (
@@ -87,7 +97,7 @@ function MessageText({ message, mine }: { message: chat.Message; mine: boolean }
             {token.text}
           </Text>
         ) : token.type === "text" ? (
-          withEmoji(token.text, big ? 44 : 20)
+          withEmoji(token.text, asks ? 16 : big ? 44 : 20)
         ) : (
           <Text key={index} className="font-black">
             {token.text}
@@ -276,6 +286,8 @@ export function MessageBubble({
   canCall = false,
   canCallAgain = false,
   once,
+  mayVote = false,
+  mayEndPoll = false,
   onLongPress,
   onReact,
   onShowReactions,
@@ -298,6 +310,9 @@ export function MessageBubble({
   canCallAgain?: boolean;
   /** Opens a photo or video that is seen once. */
   once?: OnceOpener;
+  /** The viewer may vote in its poll, and end it. */
+  mayVote?: boolean;
+  mayEndPoll?: boolean;
   onLongPress(): void;
   onReact(emoji: string): void;
   /** A long press on a reaction: who reacted. */
@@ -350,14 +365,23 @@ export function MessageBubble({
     !(mine && message.asGroup) &&
     message.attachments.length > 0 &&
     message.attachments.every(isVisual);
-  const onBrand = mine && !stamp;
+  // A poll is a card of its own, without the bubble's colour around it.
+  const poll =
+    message.kind === chat.MessageKind.POLL && !message.deleted ? message.poll : undefined;
+  const onBrand = mine && !stamp && !poll;
   const place =
     message.kind === chat.MessageKind.LOCATION && !message.deleted ? message.location : undefined;
   // A POV answer nobody saved is gone after its time: the bubble says so in its place.
   const povGone = Boolean(message.povReply?.expired) && !message.deleted;
   const opensOnce = message.kind === chat.MessageKind.VIEW_ONCE && !message.deleted;
   const otherContent =
-    !hasText && !stamp && !place && !povGone && !opensOnce && message.attachments.length === 0;
+    !hasText &&
+    !stamp &&
+    !poll &&
+    !place &&
+    !povGone &&
+    !opensOnce &&
+    message.attachments.length === 0;
   return (
     <View
       testID={marked ? "message-marked" : undefined}
@@ -385,7 +409,7 @@ export function MessageBubble({
           testID={`message-${message.clientId || message.id}`}
           onLongPress={menu}
           delayLongPress={300}
-          className={`gap-1.5 rounded-3xl ${stamp || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
+          className={`gap-1.5 rounded-3xl ${stamp || poll || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
             pending && pending.status !== "failed" ? "opacity-60" : ""
           }`}
         >
@@ -446,9 +470,19 @@ export function MessageBubble({
               onLongPress={menu}
             />
           )}
+          {poll && (
+            <MessagePoll
+              message={message}
+              poll={poll}
+              question={hasText && <MessageText message={message} mine={false} asks />}
+              mayVote={mayVote}
+              mayEnd={mayEndPoll}
+              onLongPress={menu}
+            />
+          )}
           {place && <PlaceCard place={place} mine={mine} />}
           {stamp && <SentStamp stamp={stamp} size={STAMP_SIZE} onLongPress={menu} />}
-          {message.deleted ? (
+          {poll ? null : message.deleted ? (
             <Text className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}>
               {t("message.deleted")}
             </Text>

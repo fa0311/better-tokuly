@@ -876,6 +876,18 @@ service MessageService {
   // VIEW_ONCE_OVER (it was not sent to the caller, or is gone),
   // ASSET_NOT_READY (a video still being processed: it is not used up).
   rpc OpenViewOnce(OpenViewOnceRequest) returns (OpenViewOnceResponse);
+  // Makes `choices` the caller's vote in the poll of a message, in place of
+  // what they voted for before; no choices takes the vote back. Whoever may
+  // react to the message may vote. Votes are private: the others see the
+  // counts move (PollChanged), not whose vote it was.
+  // Errors: MESSAGE_NOT_FOUND, POLL_NOT_FOUND (the message has none),
+  // POLL_CLOSED, INVALID_CHOICE, REQUEST_PENDING, CONVERSATION_READ_ONLY,
+  // RATE_LIMITED.
+  rpc VotePoll(VotePollRequest) returns (VotePollResponse);
+  // Ends the poll of a message for everyone: nobody votes any more, the
+  // counts stay. Whoever may delete the message may do it.
+  // Errors: MESSAGE_NOT_FOUND, POLL_NOT_FOUND, NOT_ALLOWED.
+  rpc ClosePoll(ClosePollRequest) returns (ClosePollResponse);
   // The caller's device noticed a screenshot while it showed a VIEW_ONCE
   // message they opened: a system message (SCREENSHOT_TAKEN) tells everyone in
   // the conversation, the first time only. Devices notice what their system
@@ -949,6 +961,8 @@ enum MessageKind {
   // `view_once`: a photo or a video that each person it was sent to opens
   // once (MessageService.OpenViewOnce). The message never carries it.
   MESSAGE_KIND_VIEW_ONCE = 10;
+  // `poll`, with what is asked in `text` (possibly empty).
+  MESSAGE_KIND_POLL = 11;
 }
 
 message Message {
@@ -1034,6 +1048,9 @@ message Message {
   // events too; while the answer is being written, from the next read on.
   bool bot_remembered = 34;
   bool bot_forgot = 35;
+  // POLL messages. In events `my_choices` is empty, whatever the recipient
+  // voted for.
+  tokuly.common.v1.Poll poll = 36;
 }
 
 // Where an answer of Tokuly Bot stands. The message is one message from its
@@ -1221,6 +1238,9 @@ message SendMessageRequest {
   // Anonymous groups, owner and admins: posts as the group itself
   // (`Message.as_group`).
   bool as_group = 9;
+  // Asks a poll; `text` is the question. Not with a stamp, uploads or a
+  // location (MESSAGE_CONTENT_CONFLICT).
+  tokuly.common.v1.PollInput poll = 10;
 }
 
 message SendMessageResponse {
@@ -1250,6 +1270,25 @@ message OpenViewOnceResponse {
   google.protobuf.Timestamp ends_at = 2;
   // The message with the caller among those who opened it.
   Message message = 3;
+}
+
+message VotePollRequest {
+  string message_id = 1;
+  // Indexes into `Poll.choices`, from 0; several only where the poll takes
+  // several.
+  repeated int32 choices = 2;
+}
+
+message VotePollResponse {
+  tokuly.common.v1.Poll poll = 1;
+}
+
+message ClosePollRequest {
+  string message_id = 1;
+}
+
+message ClosePollResponse {
+  tokuly.common.v1.Poll poll = 1;
 }
 
 message ReportScreenshotRequest {
@@ -3210,7 +3249,20 @@ message ChatEvent {
     MessagesExpired messages_expired = 12;
     AnswerGrew answer_grew = 13;
     PersonaChanged persona_changed = 14;
+    PollChanged poll_changed = 15;
   }
+}
+
+// Somebody voted in the poll of a message, changed their vote or took it
+// back, or the poll was ended. Sent to who can read the message.
+message PollChanged {
+  string conversation_id = 1;
+  string message_id = 2;
+  // A client keeps the one with the higher `revision`.
+  tokuly.common.v1.Poll poll = 3;
+  // `poll.my_choices` is what the recipient votes for now. Set for whoever
+  // voted only; everybody else keeps the choices they have.
+  bool yours = 4;
 }
 
 // Somebody in an anonymous group changed who they are there. Sent to those

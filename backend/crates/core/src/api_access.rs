@@ -319,6 +319,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SearchAllMessages", Read, SignedIn),
         ("ForwardMessages", Write, SignedIn),
         ("OpenViewOnce", Write, SignedIn),
+        ("VotePoll", Write, SignedIn),
+        ("ClosePoll", Write, SignedIn),
         ("ReportScreenshot", Write, SignedIn),
         ("AddReaction", Write, SignedIn),
         ("RemoveReaction", Write, SignedIn),

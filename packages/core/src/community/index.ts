@@ -105,11 +105,11 @@ export {
   timeoutUntilMs,
   uniqueById,
   VISIBILITY_KEYS,
-  votePercent,
 } from "./model";
 export {
   BAN_DEFAULT,
   BAN_LENGTHS,
+  endsPoll,
   type MemberAction,
   memberActions,
   memberTimeoutMs,
@@ -123,15 +123,7 @@ export {
   threadChanges,
   threadEditOf,
 } from "./moderate";
-export {
-  emptyThreadPoll,
-  POLL_DEADLINES,
-  POLL_MAX_OPTIONS,
-  POLL_OPTION_MAX_CHARS,
-  pollInput,
-  pollReady,
-  type ThreadPollDraft,
-} from "./poll-draft";
+export { pollInput, pollOfThread } from "./poll";
 export {
   communityQueries,
   type MyCommunitiesPage,

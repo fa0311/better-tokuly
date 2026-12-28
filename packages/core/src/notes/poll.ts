@@ -1,104 +1,65 @@
 import type { Client } from "@connectrpc/connect";
-import { errorReason, notes, toMillis } from "@tokuly/api";
+import { errorReason, notes } from "@tokuly/api";
+import {
+  checkPoll,
+  NOTE_POLL,
+  newPoll,
+  type PollDraft,
+  type PollResults,
+  type PollView,
+  pollEnd,
+} from "../polls";
 
-/** A poll as a composer holds it. */
-export interface PollDraft {
-  choices: string[];
-  multiple: boolean;
-  durationSeconds: number;
-  results: notes.PollResultsVisibility;
-}
-
-export const POLL_MAX_CHOICES = 10;
-export const POLL_CHOICE_MAX_CHARS = 50;
-/** The lengths a composer offers: 5 minutes to a week (the server takes up to 30 days). */
-export const POLL_DURATIONS = [300, 3600, 6 * 3600, 86_400, 3 * 86_400, 7 * 86_400] as const;
-
-export function newPoll(): PollDraft {
-  return {
-    choices: ["", ""],
-    multiple: false,
-    durationSeconds: 86_400,
-    results: notes.PollResultsVisibility.ALWAYS,
-  };
-}
-
-/** What CreateNote takes for the poll. */
-export function pollInput(poll: PollDraft) {
-  return {
-    choices: poll.choices.map((choice) => choice.trim()),
-    multiple: poll.multiple,
-    durationSeconds: BigInt(poll.durationSeconds),
-    resultsVisibility: poll.results,
-  };
-}
-
-/** Whether every choice is filled in and they all differ. */
-export function pollReady(poll: PollDraft): boolean {
-  const choices = poll.choices.map((choice) => choice.trim());
-  return choices.every(Boolean) && new Set(choices).size === choices.length;
-}
-
-/**
- * What stands under a poll, as `notes:poll.*` string keys and their counts: how many voted, or that the results come
- * later, and how long it runs. A poll of another server may have no end, or not say how many people voted (then the
- * votes are counted).
- */
-export function pollFacts(poll: notes.Poll, nowMs: number): [string, number][] {
-  const votes = poll.choices.reduce((sum, choice) => sum + Number(choice.votes), 0);
+/** A note's poll as the card draws it. */
+export function pollOfNote(poll: notes.Poll): PollView {
+  const choices = poll.choices.map(({ text, votes }) => ({ text, votes: Number(votes) }));
   const voters = Number(poll.voterCount);
-  const facts: [string, number][] = [];
-  if (!poll.resultsVisible) facts.push(["poll.hidden", 0]);
-  else if (voters === 0 && votes > 0) facts.push(["poll.votes", votes]);
-  else facts.push(["poll.voters", voters]);
-  if (poll.closed) facts.push(["poll.ended", 0]);
-  else if (poll.endsAt) facts.push(pollRemaining(toMillis(poll.endsAt), nowMs));
-  return facts;
+  const afterVoting =
+    poll.resultsVisibility === notes.PollResultsVisibility.AFTER_VOTING &&
+    poll.myChoices.length === 0;
+  return {
+    version: poll.choicesVersion,
+    question: "",
+    choices,
+    multiple: poll.multiple,
+    mine: poll.myChoices,
+    changeable: false,
+    closed: poll.closed,
+    endsAt: pollEnd(poll.endsAt),
+    hidden: poll.resultsVisible ? undefined : afterVoting ? "voting" : "end",
+    // Another server may not say how many people its votes are of.
+    voters: voters === 0 && choices.some(({ votes }) => votes > 0) ? undefined : voters,
+  };
 }
 
-/** How long until a poll's end, as a `notes:poll.*` string key and its count. */
-export function pollRemaining(endsMs: number, nowMs: number): [string, number] {
-  const left = endsMs - nowMs;
-  if (left <= 0) return ["poll.ended", 0];
-  const minutes = Math.ceil(left / 60_000);
-  if (minutes < 60) return ["poll.minutesLeft", minutes];
-  const hours = Math.ceil(minutes / 60);
-  if (hours < 48) return ["poll.hoursLeft", hours];
-  return ["poll.daysLeft", Math.ceil(hours / 24)];
-}
+/** When the counts of a note's poll are seen, as the API says it. */
+const RESULTS = {
+  always: notes.PollResultsVisibility.ALWAYS,
+  afterVoting: notes.PollResultsVisibility.AFTER_VOTING,
+  afterEnd: notes.PollResultsVisibility.AFTER_END,
+} satisfies Record<PollResults, notes.PollResultsVisibility>;
 
-/** Each choice's share of the votes, in whole percent. */
-export function pollShares(poll: notes.Poll): number[] {
-  const total = poll.choices.reduce((sum, choice) => sum + Number(choice.votes), 0);
-  return poll.choices.map((choice) =>
-    total > 0 ? Math.round((Number(choice.votes) / total) * 100) : 0,
-  );
-}
+/** What `CreateNote` takes for the poll. */
+export const pollInput = (poll: PollDraft) => ({
+  choices: checkPoll(poll, NOTE_POLL).choices,
+  multiple: poll.multiple,
+  durationSeconds: BigInt(poll.seconds),
+  resultsVisibility: RESULTS[poll.results],
+});
 
-/** Whether the reader may still vote: signed in, not voted yet, the poll open. */
-export function canVote(poll: notes.Poll, signedIn: boolean): boolean {
-  return signedIn && poll.myChoices.length === 0 && !poll.closed;
-}
-
-/** The choices ticked in a poll, and the choices they were ticked among (`Poll.choicesVersion`). */
-export interface PollPicks {
-  version: string;
-  choices: number[];
-}
-
-export const NO_PICKS: PollPicks = { version: "", choices: [] };
-
-/** What is ticked in `poll`: nothing once it asks something else than when it was ticked. */
-export function picksIn(poll: notes.Poll, picks: PollPicks): number[] {
-  return picks.version === poll.choicesVersion ? picks.choices : [];
-}
-
-/** The picks with the choice `index` ticked, or no longer. */
-export function togglePick(poll: notes.Poll, picks: PollPicks, index: number): PollPicks {
-  const now = picksIn(poll, picks);
-  const choices = now.includes(index) ? now.filter((i) => i !== index) : [...now, index];
-  return { version: poll.choicesVersion, choices: choices.sort((a, b) => a - b) };
-}
+/** The poll of a note kept as a draft, to go on writing it. */
+export const pollDraftOf = (
+  poll: Pick<notes.PollInput, "choices" | "multiple" | "durationSeconds" | "resultsVisibility">,
+): PollDraft => ({
+  ...newPoll(NOTE_POLL),
+  choices: poll.choices,
+  multiple: poll.multiple,
+  seconds: Number(poll.durationSeconds),
+  results:
+    (Object.keys(RESULTS) as PollResults[]).find(
+      (when) => RESULTS[when] === poll.resultsVisibility,
+    ) ?? "always",
+});
 
 /**
  * Votes for `choices` of `poll` as the reader sees it. Resolves with the poll to show now, and why the vote was refused

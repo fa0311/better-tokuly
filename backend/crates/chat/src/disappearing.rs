@@ -485,6 +485,7 @@ impl Chat {
         }
         let ids: Vec<Uuid> = gone.iter().map(|message| message.id).collect();
         release_uploads(&mut tx, &ids).await?;
+        tokuly_polls::delete(&mut tx, &ids).await?;
         // Its earlier versions, reactions and uploads' rows go with it (`ON DELETE CASCADE`).
         sqlx::query("DELETE FROM chat_messages WHERE id = ANY($1)").bind(&ids).execute(&mut *tx).await?;
 
@@ -531,7 +532,7 @@ mod tests {
             ("assist/bot.rs", 1, "whether a question was unsent while the bot answered it"),
             ("assist/instructions.rs", 1, "a report about a message takes the chat's along, expired or not"),
             ("cleanup.rs", 2, "an upload is taken off the row, and an erased account's lookups go, expired or not"),
-            ("conversations.rs", 1, "a conversation that goes takes every row"),
+            ("conversations.rs", 2, "a conversation that goes takes every row, and every poll"),
             ("disappearing.rs", 5, "what is due, what a report may still name, what is erased"),
             ("messages.rs", 4, "a retry finds its message; an edit and a deletion lock a row they found live"),
             ("moderated.rs", 3, "whose a reported message is and who was there, for staff; not what it says"),

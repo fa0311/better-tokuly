@@ -3,7 +3,6 @@ import { common, community } from "@tokuly/api";
 import {
   dropReply,
   dropThread,
-  patchThread,
   REPLY_BODY_LENGTH,
   type ReplyAction,
   replyActions,
@@ -38,7 +37,6 @@ import {
   Pin,
   PinOff,
   Share2,
-  SquareCheckBig,
   Trash2,
   Unlock,
 } from "lucide-react-native";
@@ -133,14 +131,6 @@ export function ThreadMenu({
     },
     { once: true },
   );
-  const closePoll = useStaffWrite(
-    scope,
-    (account, threadId: string) => boards(account).closePoll({ threadId }),
-    ({ poll }) => {
-      if (poll) patchThread(queryClient, thread.id, (each) => ({ ...each, poll }));
-    },
-    { once: true },
-  );
   const mine = thread.viewer?.mine ?? false;
   const remove = useStaffWrite(
     scope,
@@ -174,20 +164,6 @@ export function ThreadMenu({
     unlock: marks("unlock", Unlock),
     announce: marks("announce", Megaphone),
     unannounce: marks("unannounce", Megaphone),
-    closePoll: {
-      key: "close-poll",
-      label: t("poll.close"),
-      icon: icon(SquareCheckBig),
-      onPress: () =>
-        closePoll.ask(
-          {
-            title: t("poll.closeTitle"),
-            description: t("poll.closeBody"),
-            confirmLabel: t("poll.close"),
-          },
-          thread.id,
-        ),
-    },
     history: {
       key: "history",
       label: t("history.action"),

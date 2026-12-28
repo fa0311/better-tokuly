@@ -31,6 +31,7 @@
 //! | [`search`] | finding messages by their text, in one conversation and in all |
 //! | [`signals`] | typing and co-presence from the realtime gateway |
 //! | [`pov`] | POV requests |
+//! | [`polls`] | voting in the poll of a message, ending it |
 //! | [`secret`] | secret talks: MLS devices, KeyPackages, commits, welcomes, encrypted messages |
 //! | [`calls`], [`livekit`] | calls and the LiveKit access tokens / API |
 //! | [`assist`] | the AI assistant: providers (Anthropic, OpenAI, OpenAI-compatible), operator and user settings, consent; Tokuly Bot |
@@ -69,6 +70,7 @@ mod messages;
 mod model;
 mod moderated;
 mod notices;
+mod polls;
 mod posting;
 mod pov;
 mod push;

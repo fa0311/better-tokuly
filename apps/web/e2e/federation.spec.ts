@@ -194,9 +194,8 @@ test("a poll of ours goes to other servers, whose votes count, and says when the
     await composer.getByRole("textbox", { name: "選択肢1" }).fill("うみ");
     await composer.getByRole("textbox", { name: "選択肢2" }).fill("やま");
     const line = composer.getByText("ほかのサーバーの人には、終わるまで結果は見えないよ");
-    await composer
-      .getByRole("combobox", { name: "結果を見られるのは" })
-      .selectOption("投票したあと");
+    await composer.getByRole("combobox", { name: "結果を見られるのは" }).click();
+    await page.getByRole("option", { name: "投票したあと" }).click();
     // Said where the note would go to them.
     for (const [audience, lines] of [
       [/^フォロワー/, 0],
@@ -309,11 +308,23 @@ test("a poll elsewhere is voted in from here, and says how old its counts are an
     await page.reload();
     await expect(page.getByTestId("remote-note")).toHaveCount(3);
     const votesSent = received("Create").length;
-    await send("Update", { ...changing, oneOf: options({ りんご: 0, ぶどう: 0 }), votersCount: 0 });
     await expect(poll).toContainText("みかん");
+    // While the vote is on its way: told before, the page would show the new choices by itself.
+    await page.route(
+      "**/tokuly.notes.v1.NoteService/VotePoll",
+      async (route) => {
+        await send("Update", {
+          ...changing,
+          oneOf: options({ りんご: 0, ぶどう: 0 }),
+          votersCount: 0,
+        });
+        await route.continue();
+      },
+      { times: 1 },
+    );
     await poll.getByRole("button", { name: "みかん" }).click();
     await expect(page.getByText("選択肢が変わったよ。もう一度えらんでね")).toBeVisible();
-    await expect(poll.getByRole("button")).toHaveText(["りんご", "ぶどう"]);
+    await expect(poll.getByRole("button")).toHaveText([/^りんご/, /^ぶどう/]);
     expect(received("Create").length).toBe(votesSent);
     await poll.getByRole("button", { name: "ぶどう" }).click();
     await expect.poll(() => received("Create").length).toBe(votesSent + 1);

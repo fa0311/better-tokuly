@@ -126,19 +126,19 @@ describe("the polls pane", () => {
     await show(<PollsPane stream={stream()} />);
     expect(await screen.findByText("まえの")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("poll-create"));
-    expect(await screen.findByTestId("poll-start")).toBeDisabled();
+    expect(await screen.findByTestId("poll-send")).toBeDisabled();
     await fireEvent.changeText(screen.getByTestId("poll-question"), " なにする？ ");
-    await fireEvent.changeText(screen.getByTestId("poll-option-text-1"), "ゲーム");
-    await fireEvent.press(screen.getByTestId("poll-option-add"));
-    await fireEvent.changeText(screen.getByTestId("poll-option-text-3"), "雑談");
+    await fireEvent.changeText(screen.getByTestId("poll-input-0"), "ゲーム");
+    await fireEvent.press(screen.getByTestId("poll-add-choice"));
+    await fireEvent.changeText(screen.getByTestId("poll-input-2"), "雑談");
     // The empty row between them goes, not the words of the one after it.
-    await fireEvent.press(screen.getByTestId("poll-option-remove-2"));
-    expect(screen.getByTestId("poll-option-text-2").props.value).toBe("雑談");
+    await fireEvent.press(screen.getByTestId("poll-remove-choice-1"));
+    expect(screen.getByTestId("poll-input-1").props.value).toBe("雑談");
     await fireEvent.press(screen.getByTestId("poll-for-120"));
-    await fireEvent.press(screen.getByTestId("poll-start"));
+    await fireEvent.press(screen.getByTestId("poll-send"));
     expect(await screen.findByTestId("poll-error")).toBeOnTheScreen();
     expect(screen.getByTestId("poll-question").props.value).toBe(" なにする？ ");
-    await fireEvent.press(screen.getByTestId("poll-start"));
+    await fireEvent.press(screen.getByTestId("poll-send"));
     expect(createPoll.mock.lastCall?.[0]).toEqual({
       streamId: "s1",
       question: "なにする？",
@@ -152,7 +152,7 @@ describe("the polls pane", () => {
     const open = poll("p1", "いまの");
     answers({ listPolls: async () => ({ polls: [open] }) });
     await show(<PollsPane stream={stream(StreamStatus.LIVE, { activePoll: open })} />);
-    expect(await screen.findAllByTestId("poll-card")).toHaveLength(1);
+    expect(await screen.findAllByTestId("poll")).toHaveLength(1);
     expect(screen.queryByTestId("poll-create")).toBeNull();
     await screen.unmount();
     await show(<PollsPane stream={stream(StreamStatus.ENDED)} />);
@@ -181,7 +181,7 @@ describe("closing a poll", () => {
     // The list still says it is open.
     const over = poll("p1", "いまの", { endedAt: { seconds: 1n } });
     await show(element(over));
-    expect(await screen.findByText(i18n.t("live:poll.closed"))).toBeOnTheScreen();
+    expect(await screen.findByText(new RegExp(i18n.t("polls:facts.ended")))).toBeOnTheScreen();
   });
 });
 

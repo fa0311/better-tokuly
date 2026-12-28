@@ -44,7 +44,6 @@ import {
   Pencil,
   Pin,
   Reply as ReplyIcon,
-  SquareCheckBig,
   Trash2,
   Unlock,
 } from "lucide-react";
@@ -74,7 +73,7 @@ import { PostTextArea, ReplyComposer } from "./composer";
 import { useCurrentCommunity } from "./context";
 import { ContentHistoryDialog, ReasonDialog, RevealAuthorDialog } from "./mod-dialogs";
 import { Notice, PostAuthor, PostBody, PostImages, TagList } from "./parts";
-import { PollCard } from "./poll";
+import { ThreadPoll } from "./poll";
 import { useShareMenu } from "./share";
 import { ThreadFlags } from "./thread-card";
 
@@ -227,7 +226,12 @@ function ThreadBody({
         )}
         {thread.poll && (
           <div className="mt-4">
-            <PollCard thread={thread} canVote={isMember(c) && !timedOut} />
+            <ThreadPoll
+              community={c}
+              thread={thread}
+              poll={thread.poll}
+              canVote={isMember(c) && !timedOut}
+            />
           </div>
         )}
         <TagList tags={thread.tags} className="mt-3" />
@@ -346,7 +350,6 @@ function ThreadActions({
   const viewer = thread.viewer;
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [closing, setClosing] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const [history, setHistory] = useState(false);
   const share = useShareMenu({
@@ -385,14 +388,6 @@ function ThreadActions({
     },
     onError,
   });
-  const closePoll = useMutation({
-    mutationFn: () => boardClient().closePoll({ threadId: thread.id }),
-    onSuccess: ({ poll }) => {
-      setClosing(false);
-      if (poll) patchThread(queryClient, thread.id, (each) => ({ ...each, poll }));
-    },
-    onError,
-  });
   const remove = useMutation({
     mutationFn: (reason: string) => boardClient().deleteThread({ threadId: thread.id, reason }),
     onSuccess: () => {
@@ -411,11 +406,6 @@ function ThreadActions({
     unlock: { icon: <Unlock />, onSelect: () => lock.mutate(false) },
     announce: { icon: <Megaphone />, onSelect: () => announce.mutate(true) },
     unannounce: { icon: <Megaphone />, onSelect: () => announce.mutate(false) },
-    closePoll: {
-      label: t("poll.close"),
-      icon: <SquareCheckBig />,
-      onSelect: () => setClosing(true),
-    },
     history: { label: t("history.action"), icon: <History />, onSelect: () => setHistory(true) },
     reveal: { label: t("reveal.action"), icon: <Eye />, onSelect: () => setRevealing(true) },
     delete: {
@@ -470,15 +460,6 @@ function ThreadActions({
           onConfirm={(reason) => remove.mutateAsync(reason)}
         />
       )}
-      <ConfirmDialog
-        open={closing}
-        onOpenChange={setClosing}
-        title={t("poll.closeTitle")}
-        description={t("poll.closeBody")}
-        confirmLabel={t("poll.close")}
-        loading={closePoll.isPending}
-        onConfirm={() => closePoll.mutate()}
-      />
       <RevealAuthorDialog
         post={revealing ? { case: "threadId", value: thread.id } : undefined}
         onClose={() => setRevealing(false)}

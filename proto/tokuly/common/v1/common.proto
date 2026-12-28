@@ -327,6 +327,40 @@ enum StampFormat {
   STAMP_FORMAT_LOTTIE = 3;
 }
 
+// A poll as one viewer sees it, wherever it stands. Who voted for what is
+// shown to nobody but the voter.
+message Poll {
+  // 2 to 10, in the order they were asked.
+  repeated PollChoice choices = 1;
+  // A vote may name several choices.
+  bool multiple = 2;
+  // When it ends by itself.
+  google.protobuf.Timestamp ends_at = 3;
+  // Nobody votes any more. A client also goes by `ends_at`: nothing is
+  // pushed when the time is over.
+  bool closed = 4;
+  // How many people voted.
+  int64 voter_count = 5;
+  // What the viewer voted for, as indexes into `choices`.
+  repeated int32 my_choices = 6;
+  // Grows with every change: the higher one is the later state.
+  int32 revision = 7;
+}
+
+message PollChoice {
+  string text = 1;
+  int64 votes = 2;
+}
+
+// A poll somebody asks.
+message PollInput {
+  // 2 to 10 different ones of 1 to 50 characters.
+  repeated string choices = 1;
+  bool multiple = 2;
+  // 5 minutes to 30 days.
+  int64 duration_seconds = 3;
+}
+
 // Client platform, reported at sign-in and by the realtime Hello frame.
 enum Platform {
   PLATFORM_UNSPECIFIED = 0;

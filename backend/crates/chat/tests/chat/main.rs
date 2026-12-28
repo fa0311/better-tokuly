@@ -23,6 +23,7 @@ mod looked_up_unsent_migration;
 mod message_use_migration;
 mod messages;
 mod notices;
+mod polls;
 mod reach;
 mod search;
 mod search_time_limit;

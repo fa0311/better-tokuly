@@ -71,6 +71,7 @@
     "./notifications/ended": "./src/notifications/ended.ts",
     "./pages/published.json": "./src/pages/published.json",
     "./places": "./src/places/index.ts",
+    "./polls": "./src/polls/index.ts",
     "./plans": "./src/plans/index.ts",
     "./plans/ics": "./src/plans/ics.ts",
     "./profile": "./src/profile/index.ts",

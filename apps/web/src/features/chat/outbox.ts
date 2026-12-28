@@ -7,6 +7,7 @@ import {
   isSecret,
   type OutgoingMessage,
   placeOf,
+  pollOf,
   SendQueue,
   sendChangesViewer,
 } from "@tokuly/core/chat";
@@ -239,6 +240,7 @@ function deliver(
               stampId: item.stamp?.id ?? "",
               attachmentAssetIds: assetIds,
               location: item.location ? placeOf(item.location) : undefined,
+              poll: item.poll && pollOf(item.poll),
               replyToMessageId: item.replyTo?.id ?? "",
               viewOnce: item.viewOnce ?? false,
               asGroup: item.asGroup ?? false,
@@ -266,7 +268,7 @@ export type Draft = Pick<Outgoing, "text"> &
   Partial<
     Pick<
       Outgoing,
-      "stamp" | "files" | "location" | "replyTo" | "povRequestId" | "viewOnce" | "asGroup"
+      "stamp" | "files" | "location" | "poll" | "replyTo" | "povRequestId" | "viewOnce" | "asGroup"
     >
   >;
 
@@ -280,6 +282,7 @@ export function send(queryClient: QueryClient, conversationId: string, draft: Dr
     stamp: draft.stamp,
     files: draft.files ?? [],
     location: draft.location,
+    poll: draft.poll,
     replyTo: draft.replyTo,
     povRequestId: draft.povRequestId,
     viewOnce: draft.viewOnce,

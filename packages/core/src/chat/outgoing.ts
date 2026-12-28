@@ -2,11 +2,12 @@ import {
   Code,
   ConnectError,
   chat,
-  type common,
+  common,
   create,
   errorReason,
   versionMismatch,
 } from "@tokuly/api";
+import type { PollDraft } from "../polls";
 
 /**
  * Messages on their way to the server, as far as every app handles them the
@@ -22,6 +23,9 @@ export interface OutgoingPlace {
   address: string;
 }
 
+/** A poll sent as a message. */
+export type OutgoingPoll = Pick<PollDraft, "choices" | "multiple" | "seconds">;
+
 /** A message on its way, without what it carries. */
 export interface OutgoingMessage {
   /** The idempotency key: retries with it can never send twice. */
@@ -31,6 +35,8 @@ export interface OutgoingMessage {
   text: string;
   stamp?: common.StampRef;
   location?: OutgoingPlace;
+  /** A poll; what it asks is the text. */
+  poll?: OutgoingPoll;
   /** The message this one answers. */
   replyTo?: chat.Message;
   /** Set when this is the answer to a POV request (sent through PovService). */
@@ -44,6 +50,10 @@ export interface OutgoingMessage {
   progress: number;
   error?: string;
 }
+
+/** A poll as the API takes it with a message. */
+export const pollOf = ({ choices, multiple, seconds }: OutgoingPoll): common.PollInput =>
+  create(common.PollInputSchema, { choices, multiple, durationSeconds: BigInt(seconds) });
 
 /** A place as the API carries it in a message. */
 export function placeOf(place: OutgoingPlace): chat.LocationShare {
