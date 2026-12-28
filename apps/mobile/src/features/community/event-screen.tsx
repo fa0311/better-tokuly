@@ -103,6 +103,7 @@ export function EventScreen({
       <ScrollView
         ref={scroll}
         testID="community-event"
+        keyboardShouldPersistTaps="handled"
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         refreshControl={
           <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />

@@ -42,7 +42,7 @@ const club = create(community.CommunitySchema, {
 });
 /** Tomorrow at a whole minute, as the form types it. */
 const tomorrow = (Math.floor(Date.now() / 60_000) + 1440) * 60_000;
-const practice = create(community.CalendarEventSchema, {
+const facts = {
   id: "e1",
   communityId: "c1",
   title: "朝練",
@@ -52,11 +52,12 @@ const practice = create(community.CalendarEventSchema, {
   capacity: 8,
   goingCount: 3,
   placesLeft: 5,
-});
+};
+const practice = create(community.CalendarEventSchema, facts);
 
 /** The same event, the caller's own. */
 const mine = create(community.CalendarEventSchema, {
-  ...practice,
+  ...facts,
   place: { name: "テニスコート", placeId: "p1", location: { lat: 35, lng: 139 } },
   viewer: { canManage: true },
 });
@@ -233,7 +234,7 @@ describe("community events", () => {
       )
       .mockResolvedValue({});
     const now = create(community.CalendarEventSchema, {
-      ...practice,
+      ...facts,
       startsAt: fromDate(new Date(Date.now() - 60_000)),
       viewer: { status: community.AttendanceStatus.GOING },
     });
