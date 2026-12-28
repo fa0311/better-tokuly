@@ -160,7 +160,7 @@ describe("an echo on the map", () => {
     await standingThere("on");
     await card();
     await act(() =>
-      applyFeedEvent(queryClient, {
+      applyFeedEvent(queryClient, "ja", {
         event: { case: "goneWhereId", value: "w1" },
         goneReadNumber: 0n,
       } as never),

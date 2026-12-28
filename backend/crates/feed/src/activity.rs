@@ -560,10 +560,11 @@ impl Feed {
     }
 
     /// Everyone the rows show to `reader`, and what the links in their words
-    /// name to them.
+    /// name to them, for the words in `languages`.
     pub(crate) async fn shown_in(
         &self,
         reader: &Reader,
+        languages: &[&str],
         rows: impl Iterator<Item = &ActivityRow>,
     ) -> AppResult<Context> {
         let rows: Vec<&ActivityRow> = rows.collect();
@@ -573,8 +574,11 @@ impl Feed {
         let people = tokuly_identity::summaries(&self.core, &ids).await?;
         let warned =
             self.core.subjects.behind_warning(rows.iter().filter_map(|row| row.about()), reader.viewer).await?;
-        let mut words: Vec<String> = rows.iter().flat_map(|row| row.words(&reader.locale)).collect();
-        words.extend(warned.values().map(|warning| warning.pick(&reader.locale).to_owned()));
+        let mut words: Vec<String> = Vec::new();
+        for language in languages {
+            words.extend(rows.iter().flat_map(|row| row.words(language)));
+            words.extend(warned.values().map(|warning| warning.pick(language).to_owned()));
+        }
         let public_url = self.core.cfg.public_url();
         let links = self.core.link_names.read(public_url, reader.viewer, words.iter().map(String::as_str)).await;
         let unnamed = self.learn_companions(reader, &rows).await?;
@@ -601,7 +605,7 @@ impl Feed {
 
     /// What the rows refer to, for this reader.
     pub(crate) async fn context_of(&self, reader: &Reader, rows: &[&ActivityRow]) -> AppResult<Context> {
-        let mut context = self.shown_in(reader, rows.iter().copied()).await?;
+        let mut context = self.shown_in(reader, &[&reader.locale], rows.iter().copied()).await?;
         let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
         context.wheres = self.geo.seen_wheres(reader.viewer, &ids).await?;
         Ok(context)

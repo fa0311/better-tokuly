@@ -17,7 +17,7 @@ const seen = (ageMs = 0) =>
     userId: "aoi",
     position: { lat: 35.68, lng: 139.76 },
     recordedAt: timestampFromMs(NOW - ageMs),
-    locality: "丸の内",
+    locality: { ja: "丸の内", en: "Marunouchi" },
   });
 const own = { lat: 35, lng: 139 };
 const place = { mine: true, placeId: "p", emoji: "☕", name: "カフェ", location: own };
@@ -67,6 +67,7 @@ describe("setting an alert", () => {
         theirs: seen(),
         own,
         names: { thisSpot: "この場所", mySpot: "待ち合わせ場所" },
+        language: "ja",
       },
     );
     return { pending, request: create_.mock.calls[0]?.[0] };

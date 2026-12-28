@@ -90,6 +90,7 @@ impl Geo {
     /// The asker's friends on the map, all of them, the freshest pins first.
     pub async fn friends_for_assistant(&self, asker: Uuid) -> AppResult<Vec<AssistantFriend>> {
         let here = self.assistant_position(asker).await?;
+        let ja = self.speaks_japanese(asker).await?;
         let mut friends: Vec<AssistantFriend> = self
             .friend_pins(asker)
             .await?
@@ -101,7 +102,7 @@ impl Geo {
                     .map(|(here, there)| told(math::distance(here, (there.lat, there.lng)), approximate));
                 Some(AssistantFriend {
                     user_id: pin.user_id.parse().ok()?,
-                    area: pin.locality.clone(),
+                    area: if ja { pin.locality.ja.clone() } else { pin.locality.en.clone() },
                     badge: pin.place_label.as_known().unwrap_or_default(),
                     place: place_owner.map(|owner| (pin.place_name.clone(), owner)),
                     activity: pin.activity.as_known().unwrap_or_default(),

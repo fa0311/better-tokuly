@@ -421,7 +421,7 @@ pub async fn told(listener: &mut FrameListener, window: Duration) -> Vec<Happeni
     events
         .into_iter()
         .filter_map(|event| match event.event? {
-            FeedPush::Happened(happening) => Some(*happening),
+            FeedPush::Happened(happened) => happened.ja.into_option(),
             _ => None,
         })
         .collect()

@@ -215,26 +215,41 @@ impl Feed {
     /// The items as the API shows them, a trip's recap with what happened
     /// along it.
     async fn to_happenings(&self, reader: &Reader, items: &[OnMap]) -> AppResult<Vec<Happening>> {
+        let mut said = self.happenings_in(reader, &[&reader.locale], items).await?;
+        Ok(said.pop().unwrap_or_default())
+    }
+
+    /// [`Self::to_happenings`] once for each of `languages`, from one reading.
+    async fn happenings_in(
+        &self,
+        reader: &Reader,
+        languages: &[&str],
+        items: &[OnMap],
+    ) -> AppResult<Vec<Vec<Happening>>> {
         let Some(viewer) = reader.viewer else { return Ok(Default::default()) };
         let along = self.along(reader, viewer, items).await?;
         let all: Vec<&OnMap> = items.iter().chain(along.values().flatten()).collect();
-        let mut context = self.shown_in(reader, all.iter().map(|item| &item.row)).await?;
+        let mut context = self.shown_in(reader, languages, all.iter().map(|item| &item.row)).await?;
         context.wheres = all.iter().map(|item| (item.place.id, item.place.clone())).collect();
-        let shown = |item: &OnMap| to_activity(&item.row, reader, &context, None);
-        Ok(items
-            .iter()
-            .map(|item| Happening {
-                activity: shown(item).into(),
-                along: item
-                    .place
-                    .trip_id
-                    .filter(|_| item.place.recap)
-                    .and_then(|trip_id| along.get(&trip_id))
-                    .map(|items| items.iter().map(shown).collect())
-                    .unwrap_or_default(),
-                ..Default::default()
-            })
-            .collect())
+        let in_language = |language: &&str| {
+            let reader = Reader { locale: (*language).to_owned(), ..reader.clone() };
+            let shown = |item: &OnMap| to_activity(&item.row, &reader, &context, None);
+            items
+                .iter()
+                .map(|item| Happening {
+                    activity: shown(item).into(),
+                    along: item
+                        .place
+                        .trip_id
+                        .filter(|_| item.place.recap)
+                        .and_then(|trip_id| along.get(&trip_id))
+                        .map(|items| items.iter().map(shown).collect())
+                        .unwrap_or_default(),
+                    ..Default::default()
+                })
+                .collect()
+        };
+        Ok(languages.iter().map(in_language).collect())
     }
 
     /// Map-story material: what `owners` did in the last hours that the
@@ -326,8 +341,12 @@ impl Feed {
             let reader = self.reader_for(viewer).await?;
             let place = self.geo.seen_wheres(Some(viewer), &[where_id]).await?.into_values().collect();
             let items = self.on_map(&reader, place).await?;
-            for happening in self.to_happenings(&reader, &items).await? {
-                let event = FeedEvent { event: Some(Push::Happened(Box::new(happening))), ..Default::default() };
+            // Nobody's request says which language the open apps are in: it is said in both.
+            let mut said = self.happenings_in(&reader, &["ja", "en"], &items).await?.into_iter();
+            let (ja, en) = (said.next().unwrap_or_default(), said.next().unwrap_or_default());
+            for (ja, en) in ja.into_iter().zip(en) {
+                let happened = Happened { ja: ja.into(), en: en.into(), ..Default::default() };
+                let event = FeedEvent { event: Some(Push::Happened(Box::new(happened))), ..Default::default() };
                 self.core.rt.notify_user(viewer, &event).await;
             }
         }
