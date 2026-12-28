@@ -128,7 +128,8 @@ notify their admins (`backend/crates/admin/src/releases.rs`), so it is never use
 The server images in the GitHub Container Registry, the self-host kit, and the apps people install: the
 Android APK with its source maps and Tokuly Studio for Linux, Windows and macOS; and the
 [SDK for mini apps](../develop/miniapps.md#installing-the-sdk) (`tokuly-miniapp-<its version>.tgz`), packed by the job
-`miniapp-sdk` with nothing for a person to do. The server comes first: the images are published
+`miniapp-sdk` with nothing for a person to do; the same package goes to GitHub Packages after the Release
+(`tools/ci/miniapp-github-package.sh`), unless that version of the SDK is there already. The server comes first: the images are published
 and the Release is made even when an app's build fails; run that job again and add its file with
 `gh release upload` (and `SHA256SUMS` again). The repository variable `APP_SERVER_URL`, when
 set, is the server the apps offer at first launch (https only).

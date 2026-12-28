@@ -34,6 +34,16 @@ npm install https://github.com/fa0311/better-tokuly/releases/download/<tag>/<fil
 # with pnpm: pnpm add https://github.com/fa0311/better-tokuly/releases/download/<tag>/<file>
 ```
 
+The same package is on GitHub Packages as `@fa0311/tokuly-miniapp` (GitHub names a package after the
+repository's owner). GitHub asks for a sign-in there even to read: a
+[personal access token](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-to-github-packages)
+with `read:packages`, in `NODE_AUTH_TOKEN`. Installed under its own name, the imports below stay as they are:
+
+```sh
+printf '%s\n' '@fa0311:registry=https://npm.pkg.github.com' '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' >> .npmrc
+npm install @tokuly/miniapp@npm:@fa0311/tokuly-miniapp@<version>
+```
+
 ### The page
 
 `vite.config.mjs`. Tokuly frames the page without an origin of its own, so its server lets every origin load it:

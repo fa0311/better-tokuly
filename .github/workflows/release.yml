@@ -291,6 +291,7 @@ jobs:
     if: ${{ !cancelled() && needs.version.outputs.dry-run == 'false' && needs.images.result == 'success' }}
     permissions:
       contents: write # create the GitHub Release and upload its files
+      packages: write # publish the mini app SDK to GitHub Packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -380,6 +381,18 @@ jobs:
           flags=(--title "Tokuly $VERSION" --notes-file notes.md --generate-notes)
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" dist/* "${flags[@]}"
+
+      # The same SDK on GitHub Packages, for people who would rather name a registry than a file.
+      # After the Release, which it never holds up; a version already there is left alone.
+      - name: Mini app SDK to GitHub Packages
+        continue-on-error: true
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          sdk=$(find dist -name 'tokuly-miniapp-*.tgz' | head -1)
+          if [ -z "$sdk" ]; then echo "The SDK was not built: nothing to publish."; exit 0; fi
+          tools/ci/miniapp-github-package.sh "$sdk" "$OWNER"
 
   # The source maps for the project's own error tracker, when it has one: the secret
   # SENTRY_AUTH_TOKEN and the variables SENTRY_URL, SENTRY_ORG and SENTRY_PROJECT of the environment
