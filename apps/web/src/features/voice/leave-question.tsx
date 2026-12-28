@@ -35,6 +35,8 @@ function Question({
   return (
     <ConfirmDialog
       open={open}
+      // Above the pill of the call it asks about.
+      layer="z-[70]"
       onOpenChange={(next) => !next && onAnswer(false)}
       title={t(`leave.${left}.title`, { title })}
       description={t(`leave.${left}.body`)}
