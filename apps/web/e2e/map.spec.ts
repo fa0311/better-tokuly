@@ -1737,7 +1737,7 @@ test("the browser is only asked for location when the person taps turn on", asyn
   await context.close();
 });
 
-test("map stories: the tray plays a friend's reel and remembers it was seen", async ({
+test("map stories: a friend's reel plays along the map and remembers it was seen", async ({
   page,
   me,
   request,
@@ -1760,11 +1760,8 @@ test("map stories: the tray plays a friend's reel and remembers it was seen", as
     ).unseenReelCount ?? 0;
   await expect.poll(unseen, { timeout: 20_000 }).toBe(1);
 
-  await openMap(page);
-  await page
-    .getByTestId("story-tray")
-    .getByRole("button", { name: /Aoiのストーリー/ })
-    .click();
+  // Where a friend's sheet and their actions lead; the row over the map is that of ノート.
+  await page.goto(`/map?reel=${aoi.userId}`);
   const panel = page.getByTestId("story-panel");
   await expect(panel.getByTestId("story-item")).toContainText("チェックイン");
   // The happenings layer stands the friend where it happened, for as long as it plays.

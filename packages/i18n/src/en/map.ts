@@ -427,7 +427,8 @@ export default {
   stories: {
     title: "Map stories",
     subtitle: "Recent footsteps",
-    play: "{{name}}'s stories ({{count}})",
+    today: "Posted today",
+    play: "What {{name}} posted today ({{count}})",
     mine: "Your map stories",
     playMine: "See what friends see ({{count}})",
     empty: "No stories right now",

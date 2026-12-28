@@ -419,7 +419,8 @@ export default {
   stories: {
     title: "マップストーリー",
     subtitle: "さいきんの足あと",
-    play: "{{name}}のストーリー（{{count}}件）",
+    today: "今日の投稿",
+    play: "{{name}}の今日の投稿（{{count}}件）",
     mine: "じぶんのマップストーリー",
     playMine: "ともだちからの見え方をチェック（{{count}}件）",
     empty: "いまはストーリーがないよ",

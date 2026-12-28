@@ -196,7 +196,10 @@ test("a friend's moment of today is among what happened at a place, once mine is
   await report(request, hina, HERE);
   const moment = await postMoment(request, hina, { onMap: true, caption: "放課後" });
 
-  await openMap(page, `/map?place=${place}`);
+  // Sharing is on before the place opens: her face over the map puts the notice that offers it lower,
+  // where a phone's sheet lies on it.
+  await openMap(page);
+  await page.goto(`/map?place=${place}`);
   const happened = page.getByTestId("place-sheet").getByTestId("happened-here");
   // Locked: not even that there is one.
   await expect(happened).toContainText("まだ何も起きてないよ");

@@ -323,6 +323,26 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
       keywords: { ja: ["ホーム", "投稿"], en: ["timeline", "home"] },
     },
     {
+      id: "moments",
+      path: "/moments",
+      label: "common:nav.moments",
+      icon: "Zap",
+      keywords: {
+        ja: ["瞬間", "しゅんかん", "カメラ", "BeReal", "写真"],
+        en: ["moments", "camera", "daily photo"],
+      },
+    },
+    {
+      id: "vlog",
+      path: "/vlog",
+      label: "common:nav.vlog",
+      icon: "Film",
+      keywords: {
+        ja: ["Vlog", "ブイログ", "2秒", "Setlog", "動画", "1日のログ"],
+        en: ["vlog", "2 seconds", "setlog", "clips", "day log"],
+      },
+    },
+    {
       id: "lists",
       path: "/notes/lists",
       label: "common:nav.noteLists",
@@ -448,26 +468,6 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
       keywords: {
         ja: ["予定", "よてい", "ひま", "遊ぶ", "カレンダー", "約束"],
         en: ["plans", "hang out", "calendar", "free now", "meet up"],
-      },
-    },
-    {
-      id: "moments",
-      path: "/moments",
-      label: "common:nav.moments",
-      icon: "Zap",
-      keywords: {
-        ja: ["瞬間", "しゅんかん", "カメラ", "BeReal", "写真"],
-        en: ["moments", "camera", "daily photo"],
-      },
-    },
-    {
-      id: "vlog",
-      path: "/vlog",
-      label: "common:nav.vlog",
-      icon: "Film",
-      keywords: {
-        ja: ["Vlog", "ブイログ", "2秒", "Setlog", "動画", "1日のログ"],
-        en: ["vlog", "2 seconds", "setlog", "clips", "day log"],
       },
     },
   ],

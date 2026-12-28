@@ -70,6 +70,10 @@ service MomentService {
   // One moment, as the caller sees it (locked or not).
   // Errors: MOMENT_NOT_FOUND.
   rpc GetMoment(GetMomentRequest) returns (GetMomentResponse);
+  // The caller watched someone's moment: `viewed` is true from then on. Its
+  // owner is not told. Nothing happens for one's own, or while it is locked.
+  // Errors: MOMENT_NOT_FOUND.
+  rpc MarkMomentViewed(MarkMomentViewedRequest) returns (MarkMomentViewedResponse);
   // Friends' moments of their current day that the caller may see, newest
   // first. Locked until the caller has posted (`unlocked`).
   rpc ListFriendMoments(ListFriendMomentsRequest) returns (ListFriendMomentsResponse);
@@ -172,6 +176,10 @@ service VlogService {
   // One vlog, as the caller sees it.
   // Errors: VLOG_NOT_FOUND.
   rpc GetVlog(GetVlogRequest) returns (GetVlogResponse);
+  // The caller watched someone's vlog: `viewed` is true from then on. Its
+  // owner is not told. Nothing happens for one's own.
+  // Errors: VLOG_NOT_FOUND.
+  rpc MarkVlogViewed(MarkVlogViewedRequest) returns (MarkVlogViewedResponse);
   // Friends' vlogs of the last 24 hours that the caller may see, newest
   // first; the caller's own are not among them.
   rpc ListFriendVlogs(ListFriendVlogsRequest) returns (ListFriendVlogsResponse);
@@ -267,6 +275,8 @@ message Moment {
   tokuly.common.v1.Where where = 17;
   // For adults only: shown to its owner and to accounts of 18 and over.
   bool adults_only = 18;
+  // The caller watched it (`MarkMomentViewed`), or it is theirs.
+  bool viewed = 19;
 }
 
 message MomentReaction {
@@ -335,6 +345,12 @@ message DeleteMomentRequest {
 }
 
 message DeleteMomentResponse {}
+
+message MarkMomentViewedRequest {
+  string moment_id = 1;
+}
+
+message MarkMomentViewedResponse {}
 
 message GetMomentRequest {
   string moment_id = 1;
@@ -551,6 +567,8 @@ message Vlog {
   string conversation_id = 13;
   // For adults only: shown to its owner and to accounts of 18 and over.
   bool adults_only = 14;
+  // The caller watched it (`MarkVlogViewed`), or it is theirs.
+  bool viewed = 15;
 }
 
 message PostVlogRequest {
@@ -582,6 +600,12 @@ message DeleteVlogRequest {
 }
 
 message DeleteVlogResponse {}
+
+message MarkVlogViewedRequest {
+  string vlog_id = 1;
+}
+
+message MarkVlogViewedResponse {}
 
 message GetVlogRequest {
   string vlog_id = 1;
