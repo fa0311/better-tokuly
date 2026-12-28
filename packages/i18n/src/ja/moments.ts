@@ -120,10 +120,7 @@ export default {
     title: "瞬間カレンダー",
     open: "自分のカレンダーを見る",
     lead: "過去の瞬間は自分だけが見られるよ",
-    previous: "前の月",
-    next: "次の月",
     emptyDay: "{{date}}（投稿なし）",
-    lateMark: "遅",
     summary: "{{posted}}日シェア・時間内 {{onTime}}回",
     day: "{{date}}の瞬間",
     emptyState: {

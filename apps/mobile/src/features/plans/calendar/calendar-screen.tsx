@@ -1,13 +1,12 @@
 import { plans, toDate } from "@tokuly/api";
+import { formatMonth, monthOf } from "@tokuly/core/format";
 import {
   CALENDAR_KINDS,
   calendarKindOf,
   entriesByDay,
   entryTitle,
   formatDay,
-  formatMonth,
   formatTime,
-  monthOf,
   todayYmd,
 } from "@tokuly/core/plans";
 import { localized } from "@tokuly/core/quest";
@@ -16,16 +15,14 @@ import { CalendarPlus, ChevronRight, Hourglass } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Calendar } from "react-native-calendars";
-import type { MarkedDates } from "react-native-calendars/src/types";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace } from "#/components/identity";
+import { MonthGrid } from "#/components/month-grid";
 import { NotRead, notRead, Page } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { sticker, useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
-import { useCalendarLocale } from "../calendar-locale";
 import { CountdownSheet } from "../countdowns/countdown-sheet";
 import { useCalendar, usePlanZone } from "../data";
 import { RsvpChip } from "../parts";
@@ -41,7 +38,6 @@ const openPath = (path: string) => router.push((screenFor(path) ?? webScreenHref
 export function CalendarScreen() {
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
-  const { monthFormat } = useCalendarLocale();
   const zone = usePlanZone();
   const today = todayYmd(zone);
   const [day, setDay] = useState(today);
@@ -51,24 +47,6 @@ export function CalendarScreen() {
   const entries = calendar.data ?? [];
   const byDay = entriesByDay(entries);
   const dayEntries = byDay.get(day) ?? [];
-
-  const marked: MarkedDates = Object.fromEntries(
-    [...byDay].map(([date, items]) => [
-      date,
-      {
-        // One dot per kind on the day, at most three.
-        dots: [...new Map(items.map((item) => [item.kind, calendarKindOf(item)])).values()]
-          .slice(0, 3)
-          .map((kind) => ({ key: kind.key, color: colors[kind.color] })),
-      },
-    ]),
-  );
-  marked[day] = {
-    ...marked[day],
-    selected: true,
-    selectedColor: colors["brand-soft"],
-    selectedTextColor: colors.ink,
-  };
 
   return (
     <Page testID="calendar-screen">
@@ -92,32 +70,41 @@ export function CalendarScreen() {
         }}
       />
       <Card className="overflow-hidden p-2">
-        <Calendar
+        <MonthGrid
           testID="calendar-month"
-          key={month}
-          initialDate={`${month}-01`}
-          markingType="multi-dot"
-          markedDates={marked}
-          monthFormat={monthFormat}
-          onDayPress={({ dateString }) => {
-            setDay(dateString);
-            setMonth(monthOf(dateString));
-          }}
-          onMonthChange={({ dateString }) => {
-            const next = monthOf(dateString);
+          month={month}
+          onMonthChange={(next) => {
             setMonth(next);
             setDay(next === monthOf(today) ? today : `${next}-01`);
           }}
-          theme={{
-            calendarBackground: colors.surface,
-            dayTextColor: colors.ink,
-            monthTextColor: colors.ink,
-            textDisabledColor: colors["ink-faint"],
-            textSectionTitleColor: colors["ink-soft"],
-            todayTextColor: colors.brand,
-            arrowColor: colors.brand,
-            textMonthFontWeight: "900",
-            textDayFontWeight: "700",
+          today={today}
+          day={(date, inMonth) => {
+            const items = inMonth ? (byDay.get(date) ?? []) : [];
+            // One dot per kind on the day, at most three.
+            const kinds = [
+              ...new Map(items.map((item) => [item.kind, calendarKindOf(item)])).values(),
+            ].slice(0, 3);
+            const name = formatDay(date, i18n.language, today);
+            return {
+              label:
+                items.length > 0
+                  ? t("calendar.dayLabel", { day: name, count: items.length })
+                  : name,
+              onPress: () => {
+                setDay(date);
+                setMonth(monthOf(date));
+              },
+              chosen: date === day,
+              active: items.length > 0,
+              paper: date === day ? colors["brand-soft"] : undefined,
+              mark: kinds.map((kind) => (
+                <View
+                  key={kind.key}
+                  className="size-1.5 rounded-full"
+                  style={{ backgroundColor: colors[kind.color] }}
+                />
+              )),
+            };
           }}
         />
         <View

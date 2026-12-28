@@ -49,18 +49,13 @@ export {
 } from "./countdown";
 export {
   addDays,
-  addMonths,
   combine,
   daysBetween,
   formatDay,
-  formatMonth,
   formatTime,
-  monthGrid,
-  monthOf,
   parseYmd,
   timeOf,
   todayYmd,
-  weekdayLabels,
   ymd,
 } from "./dates";
 export {

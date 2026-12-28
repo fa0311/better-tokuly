@@ -91,6 +91,7 @@ export function distanceMeters(
   return distance([a.lng, a.lat], [b.lng, b.lat], { units: "meters" });
 }
 export { graphemes } from "./graphemes";
+export { addMonths, formatMonth, monthGrid, monthOf, weekdayLabels, yearAndMonth } from "./months";
 export {
   DEFAULT_TIME_ZONE,
   shiftDate,
