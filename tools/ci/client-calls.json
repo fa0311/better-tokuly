@@ -113,9 +113,7 @@
         "shorts.ShortFeedService.markNotInterested",
         "shorts.ShortFeedService.undoNotInterested",
         "social.FollowService.updateFollowPrefs",
-        "social.FriendService.discoverNearby",
-        "spaces.SpaceService.deleteSpace",
-        "spaces.SpaceService.unbanUser"
+        "social.FriendService.discoverNearby"
       ]
     }
   ],

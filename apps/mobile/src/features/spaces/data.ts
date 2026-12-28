@@ -21,8 +21,8 @@ export function useSpace(spaceId: string) {
   return useQuery({ ...spacesQueries.space(spaceClient, spaceId), enabled: spaceId !== "" });
 }
 
-export function useLiveSpaces(scope: spaces.LiveScope) {
-  return useInfiniteQuery(spacesQueries.live(spaceClient, scope));
+export function useLiveSpaces(scope: spaces.LiveScope, tag = "", language = "") {
+  return useInfiniteQuery(spacesQueries.live(spaceClient, scope, tag, language));
 }
 
 /** The viewer's own rooms, planned, live and past. */
@@ -30,8 +30,13 @@ export function useMySpaces() {
   return useInfiniteQuery(spacesQueries.mine(spaceClient));
 }
 
-export function useUpcomingSpaces() {
-  return useInfiniteQuery(spacesQueries.upcoming(spaceClient));
+export function useUpcomingSpaces(tag = "", language = "", remindersOnly = false) {
+  return useInfiniteQuery(spacesQueries.upcoming(spaceClient, tag, language, remindersOnly));
+}
+
+/** The tags of the public rooms that are on, the most used first. */
+export function usePopularTags(language = "") {
+  return useQuery(spacesQueries.tags(spaceClient, language));
 }
 
 /** Friends who are inside a room or hangout the viewer could enter right now. */
@@ -54,6 +59,11 @@ export function useParticipants(spaceId: string, filter: spaces.ParticipantFilte
     hiddenCount: pages.reduce((sum, page) => sum + page.hiddenCount, 0),
     paging: query,
   };
+}
+
+/** Who is banned from a room (moderators only). */
+export function useBans(spaceId: string, enabled: boolean) {
+  return useInfiniteQuery({ ...spacesQueries.bans(spaceClient, spaceId), enabled });
 }
 
 /** Who holds an invitation to a room (moderators only). */
