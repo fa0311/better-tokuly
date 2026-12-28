@@ -164,7 +164,7 @@ test.describe("wallet home", () => {
     await row.click();
     await expect(page.getByRole("dialog").getByText("連続日数")).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
-    await page.getByRole("tab", { name: "収益" }).click();
+    await page.getByRole("radio", { name: "収益" }).click();
     await expect(page.getByText("収益はまだこれから！")).toBeVisible();
 
     // Coming back later the same day, the card remembers.
