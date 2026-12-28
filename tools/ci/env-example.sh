@@ -41,10 +41,11 @@ done
 # The services Compose would run, reading the given env file and the profiles given after it.
 services() {
   local file="$1"; shift
+  # Empty when no profile is given, which bash 3.2 (macOS) takes for unset: hence `${flags[@]+…}` below.
   local flags=()
   for profile in "$@"; do flags+=(--profile "$profile"); done
   env -u COMPOSE_PROFILES -u COMPOSE_FILE docker compose --project-directory . --env-file "$file" -f compose.yaml \
-    "${flags[@]}" config --services | sort
+    ${flags[@]+"${flags[@]}"} config --services | sort
 }
 # The profiles .env.example names, whichever of its lines names them.
 profiles="$(sed -n 's/^COMPOSE_PROFILES=//p' .env.example | tr ',' '\n' | sed '/^$/d' | sort -u | xargs)"
