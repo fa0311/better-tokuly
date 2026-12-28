@@ -1,17 +1,11 @@
 import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, geo, toDate, toMillis } from "@tokuly/api";
+import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
 import { wherePath } from "@tokuly/core/map";
-import {
-  friendsAt,
-  type LatLng,
-  labelMeta,
-  placeKeys,
-  toLatLng,
-  visibilityKey,
-} from "@tokuly/core/places";
+import { friendsAt, type LatLng, labelMeta, placeKeys, toLatLng } from "@tokuly/core/places";
 import { type Href, router, Stack, useNavigation } from "expo-router";
 import { MapPinned, Pencil, Trash2 } from "lucide-react-native";
 import { useRef } from "react";
@@ -118,11 +112,11 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
     place.label !== geo.PlaceLabel.CUSTOM && place.label !== geo.PlaceLabel.UNSPECIFIED
       ? t(`labels.${meta.key}`)
       : "",
-    mine ? t(`visibility.${visibilityKey(place.visibility)}`) : "",
+    mine ? t(`audience:who.${audienceOf(PLACE_FOR, place.visibility)}.label`) : "",
     place.category ? t(`categories.${place.category}`, { defaultValue: place.category }) : "",
     place.autoDetected ? t("place.autoDetected") : "",
   ].filter(Boolean);
-  const shared = visibilityKey(place.visibility) !== "private";
+  const shared = audienceOf(PLACE_FOR, place.visibility) !== "private";
   const regulars = query.data?.regulars ?? [];
   const friendsVisited = query.data?.friendsVisited ?? [];
 

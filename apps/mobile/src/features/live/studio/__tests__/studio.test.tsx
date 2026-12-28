@@ -250,7 +250,6 @@ const open = (id: string) => fireEvent.press(screen.getByTestId(id));
 /** What a place says once the answers on their way are in. */
 const reads = (id: string, text: string | RegExp) =>
   waitFor(() => expect(screen.getByTestId(id)).toHaveTextContent(text));
-const visibility = (value: common.Visibility) => `audience-${value}`;
 const CONTROLS = ["broadcast-mute", "broadcast-flip", "stage-action"];
 /** Where the controls stand: the same in every state. */
 const controls = () => buttonsIn("stage").filter((id) => CONTROLS.includes(id));
@@ -265,9 +264,9 @@ describe("a new stream", () => {
     expect(await screen.findByTestId("rtc-view")).toBeOnTheScreen();
     // A title that can stay, the audience, and a line that says that nothing goes out yet.
     expect(screen.getByTestId("form-title")).toHaveProp("value", "ミナの配信");
-    await reads("stage-audience", "公開");
+    await reads("stage-audience", "みんな");
     await reads("stage-note", i18n.t("live:stage.note.before"));
-    await reads("stage-action", /配信をはじめる.*公開/);
+    await reads("stage-action", /配信をはじめる.*みんな/);
     expect(a.calls).toEqual([]);
     expect(publishOverWhip).not.toHaveBeenCalled();
     expect(controls()).toEqual(CONTROLS);
@@ -325,7 +324,7 @@ describe("a new stream", () => {
     await screen.findByTestId("rtc-view");
     await fireEvent.changeText(screen.getByTestId("form-title"), "  放課後ゲーム  ");
     await open("stage-audience");
-    await fireEvent.press(await screen.findByTestId(visibility(common.Visibility.FOLLOWERS)));
+    await fireEvent.press(await screen.findByTestId("audience-followers"));
     await open("audience-done");
     await reads("stage-action", /フォロワー/);
     await open("stage-settings-open");
@@ -673,7 +672,7 @@ describe("changing a stream that exists", () => {
         }),
       );
     });
-    await reads("stage-audience", "ともだち限定");
+    await reads("stage-audience", "ともだち");
     expect(title).toHaveProp("value", "歌枠");
     await fireEvent(title, "endEditing");
     expect(a.updated).toEqual([{ streamId: "s1", title: "歌枠" }]);
@@ -685,11 +684,9 @@ describe("changing a stream that exists", () => {
     await show(<ControlRoomScreen streamId="abc" />);
     await screen.findByTestId("stage");
     await open("stage-audience");
-    await fireEvent.press(await screen.findByTestId(visibility(common.Visibility.CIRCLE)));
-    // Without the circle there is no audience to save.
-    expect(screen.getByTestId("audience-done")).toBeDisabled();
-    await fireEvent.press(await screen.findByTestId("editor-circle"));
-    await fireEvent.press(await screen.findByTestId("editor-circle-k1"));
+    await fireEvent.press(await screen.findByTestId("audience-circle"));
+    await fireEvent.press(await screen.findByTestId("audience-list"));
+    await fireEvent.press(await screen.findByTestId("audience-list-k1"));
     await open("audience-done");
     expect(a.updated).toEqual([
       { streamId: "s1", visibility: common.Visibility.CIRCLE, circleId: "k1" },

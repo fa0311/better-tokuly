@@ -1,9 +1,11 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { live, toMillis } from "@tokuly/api";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { liveQueries } from "@tokuly/core/live";
 import { BarChart3, Gift, Layers, Plus, Scissors, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
@@ -17,7 +19,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { analyticsClient, streamClient, useModeratedChannels } from "../api";
 import { ClipGrid } from "../clips/clip-list";
-import { visibilityOf } from "../labels";
 import { Countdown, formatCount, formatMoment, StreamPicture } from "../parts";
 import { clock } from "../player/live-player";
 import { NoChannel, StatusChip } from "./shared";
@@ -55,8 +56,8 @@ function ModeratedLink() {
 /** A stream of the caller as a row of the studio: where it stands and the way into its control room. */
 function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
   const { t, i18n } = useTranslation("live");
-  const visibility = visibilityOf(stream.visibility);
-  const VisibilityIcon = visibility.icon;
+  const audience = audienceOf(PUBLISHED_FOR, stream.visibility);
+  const VisibilityIcon = AUDIENCE_ICONS[audience];
   return (
     <li>
       <Link
@@ -74,7 +75,7 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
             <StatusChip status={stream.status} />
             <span className="inline-flex h-6 items-center gap-1 rounded-full bg-surface-2 px-2.5 text-xs font-black text-ink-soft">
               <VisibilityIcon className="size-3.5" />
-              {t(`visibility.${visibility.key}`)}
+              {t(`audience:who.${audience}.label`)}
             </span>
           </span>
           <span className="mt-1 block text-xs font-bold text-ink-faint">

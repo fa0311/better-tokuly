@@ -350,7 +350,7 @@ test("location history is imported from a GPX file: footprints, place suggestion
 
   // Shown to friends later, from the import itself.
   await card.getByRole("switch", { name: "ともだちにも見せる" }).click();
-  await expect(page.getByText("公開範囲を変えたよ")).toBeVisible();
+  await expect(page.getByText("見られる人を変えたよ")).toBeVisible();
   await expect(card.getByRole("switch", { name: "ともだちにも見せる" })).toBeChecked();
 
   // The added place stays a place; undoing takes the import's cells back.

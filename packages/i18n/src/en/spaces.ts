@@ -5,7 +5,6 @@ export default {
   live: "LIVE",
   audioOff: "Audio rooms are off on this server right now. You can still schedule one!",
   tabs: { discover: "Discover", hangouts: "Hangouts", mine: "Mine" },
-  audience: { public: "Everyone", friends: "Friends", invited: "Invite only" },
   state: { ended: "Ended", cancelled: "Called off" },
   language: { all: "All", none: "Not set", ja: "日本語", en: "English" },
   when: { today: "Today {{time}}", tomorrow: "Tomorrow {{time}}" },
@@ -38,6 +37,7 @@ export default {
     emptyBody: "Schedule one and your friends can set a reminder!",
   },
   form: {
+    audienceNote: "Whoever sees it can come in, and so can anyone you invite",
     createTitle: "Open a room",
     editTitle: "Room settings",
     title: "What's the talk about?",
@@ -45,12 +45,6 @@ export default {
     tags: "Tags",
     tagsPlaceholder: "#chat #games",
     tagsHint: "Separate with spaces (up to {{count}})",
-    audience: "Who can come in?",
-    audienceHint: {
-      public: "Anyone can find it and come in",
-      friends: "Your friends, and people you invite",
-      invited: "Only people you invite",
-    },
     language: "Language",
     now: "Right now",
     later: "Schedule",

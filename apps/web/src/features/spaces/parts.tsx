@@ -1,5 +1,7 @@
-import { type common, spaces } from "@tokuly/api";
-import { Globe, Lock, Users } from "lucide-react";
+import type { common, spaces } from "@tokuly/api";
+import { audienceOf } from "@tokuly/core/audience";
+import { SPACE_FOR } from "@tokuly/core/audience/spaces";
+import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -20,18 +22,6 @@ export function LiveBadge({ className }: { className?: string }) {
   );
 }
 
-const AUDIENCE_ICON = {
-  [spaces.SpaceAudience.PUBLIC]: Globe,
-  [spaces.SpaceAudience.FRIENDS]: Users,
-  [spaces.SpaceAudience.INVITED]: Lock,
-} as const;
-
-export function audienceKey(audience: spaces.SpaceAudience): "public" | "friends" | "invited" {
-  if (audience === spaces.SpaceAudience.PUBLIC) return "public";
-  if (audience === spaces.SpaceAudience.INVITED) return "invited";
-  return "friends";
-}
-
 /** Who may enter, as a small label. */
 export function AudienceLabel({
   audience,
@@ -41,14 +31,12 @@ export function AudienceLabel({
   className?: string;
 }) {
   const { t } = useTranslation("spaces");
-  const key = audienceKey(audience);
-  const Icon =
-    AUDIENCE_ICON[audience as keyof typeof AUDIENCE_ICON] ??
-    AUDIENCE_ICON[spaces.SpaceAudience.FRIENDS];
+  const key = audienceOf(SPACE_FOR, audience);
+  const Icon = AUDIENCE_ICONS[key];
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs font-bold", className)}>
       <Icon className="size-3.5" />
-      {t(`audience.${key}`)}
+      {t(`audience:who.${key}.label`)}
     </span>
   );
 }

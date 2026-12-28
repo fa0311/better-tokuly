@@ -132,8 +132,8 @@ describe("trips", () => {
     });
     await show(<TripsPanel now={NOW} onShow={jest.fn()} />);
     await press("trip-new");
-    await fireEvent.changeText(screen.getByTestId("trip-search"), "渋谷");
-    await press("trip-result");
+    await fireEvent.changeText(screen.getByTestId("place-finder-search"), "渋谷");
+    await press("found-area-0");
     await waitFor(() => expect(screen.getByTestId("trip-start")).toBeEnabled());
     await press("trip-start");
     await waitFor(() =>

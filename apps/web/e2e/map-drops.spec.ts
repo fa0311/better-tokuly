@@ -62,7 +62,7 @@ test("a drop is left where the map looks, says who it is for, and is taken back"
   await expect(sheet.getByRole("heading", { name: "じぶんのドロップ" })).toBeVisible();
   await expect(sheet).toContainText(WORDS);
   await expect(sheet).toContainText("まだだれもひらいてないよ");
-  await expect(sheet).toContainText("見える人：ともだち全員");
+  await expect(sheet).toContainText("見られる人：ともだち");
   await expect(page).toHaveURL(/\/map\?drop=/);
   await page.screenshot({ path: testInfo.outputPath("author.png") });
 

@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, media } from "@tokuly/api";
+import { PLACE_FOR } from "@tokuly/core/audience";
 import {
   CATEGORIES,
   EMOJI_CHOICES,
@@ -16,14 +17,13 @@ import {
   placeQueries,
   placeRequest,
   RADIUS,
-  VISIBILITIES,
-  visibilityKey,
   withLabel,
 } from "@tokuly/core/places";
 import { PLACE_FIELD_OF_REASON, PLACE_NAME_MAX, placeNameRule } from "@tokuly/core/places/rules";
 import { Crosshair, ImagePlus, LocateFixed, SmilePlus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -308,27 +308,13 @@ function PlaceEditor({
               <p className="px-1 text-xs text-ink-faint">{t("editor.radiusHint")}</p>
             </div>
 
-            <SelectField
-              label={t("editor.visibility")}
-              hint={isFixedPrivate ? t("editor.visibilityFixed") : undefined}
-              value={isFixedPrivate ? "private" : visibilityKey(form.visibility)}
+            <AudienceField
+              offer={PLACE_FOR}
+              value={isFixedPrivate ? common.Visibility.PRIVATE : form.visibility}
+              onChange={(visibility) => set({ visibility })}
               disabled={isFixedPrivate}
-              onChange={(key) =>
-                set({
-                  visibility:
-                    VISIBILITIES.find((entry) => entry.key === key)?.value ??
-                    common.Visibility.PRIVATE,
-                })
-              }
-              options={VISIBILITIES.map((entry) => ({
-                value: entry.key,
-                label: t(`visibility.${entry.key}`),
-                hint: t(`visibility.${entry.key}Hint`),
-              }))}
+              note={isFixedPrivate ? t("editor.visibilityFixed") : undefined}
             />
-            {isFixedPrivate && (
-              <p className="-mt-3 px-1 text-xs text-ink-faint">{t("editor.visibilityFixed")}</p>
-            )}
 
             <SelectField
               label={t("editor.category")}

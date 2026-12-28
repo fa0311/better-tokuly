@@ -78,10 +78,7 @@ describe("the features on the seams", () => {
     // Every setting there is, but for those that only a browser can have: none is missing in the app.
     expect(SETTINGS_ROWS.map((row) => row.id)).toEqual(settingsOf("app"));
     // What still opens the web's page.
-    expect(SETTINGS_ROWS.filter((row) => row.onWeb).map((row) => row.id)).toEqual([
-      "school",
-      "dev",
-    ]);
+    expect(SETTINGS_ROWS.filter((row) => row.onWeb).map((row) => row.id)).toEqual(["dev"]);
     // Every group has a row, natively or on the web.
     expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
       new Set(SETTINGS_GROUPS.map((group) => group.id)),
@@ -240,6 +237,7 @@ describe("the features on the seams", () => {
       "school/new-room",
       "school/room",
       "school/rooms",
+      "school/settings",
       "school/study",
       "school/subject",
       "school/term",

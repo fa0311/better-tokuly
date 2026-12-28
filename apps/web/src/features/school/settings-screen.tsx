@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type MessageInitShape, school } from "@tokuly/api";
+import { STUDYING_FOR } from "@tokuly/core/audience/school";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { useState } from "react";
+import { AudienceField } from "#/components/audience-field";
 import { Panel } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
-import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, toastError, useSchoolSettings } from "./api";
@@ -55,23 +56,12 @@ export function SchoolSettingsScreen() {
                 max={1440}
                 onCommit={(dailyGoalMinutes) => update.mutate({ dailyGoalMinutes })}
               />
-              <SelectField
-                label={t("settings.visibility")}
-                hint={t("settings.visibilityHint")}
-                value={String(data.studyVisibility || school.StudyVisibility.FRIENDS)}
-                onChange={(value) =>
-                  update.mutate({ studyVisibility: Number(value) as school.StudyVisibility })
-                }
-                options={[
-                  {
-                    value: String(school.StudyVisibility.FRIENDS),
-                    label: t("settings.visibilityFriends"),
-                  },
-                  {
-                    value: String(school.StudyVisibility.NOBODY),
-                    label: t("settings.visibilityNobody"),
-                  },
-                ]}
+              <AudienceField
+                what={t("settings.studying")}
+                offer={STUDYING_FOR}
+                value={data.studyVisibility || school.StudyVisibility.FRIENDS}
+                onChange={(studyVisibility) => update.mutate({ studyVisibility })}
+                note={t("settings.visibilityHint")}
               />
               <div className="-mx-3 flex flex-col">
                 <SwitchRow

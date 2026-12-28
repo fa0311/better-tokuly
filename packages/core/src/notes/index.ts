@@ -23,6 +23,7 @@ export {
   type AudienceOption,
   audienceFields,
   audienceOption,
+  chosenAudience,
   isOpenAudience,
   noteAudience,
   postsIntoChannel,

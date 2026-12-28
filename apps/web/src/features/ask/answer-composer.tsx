@@ -1,17 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ask, common } from "@tokuly/api";
-import {
-  ANSWER_AUDIENCES,
-  ANSWER_MAX,
-  type AnswerAudienceKey,
-  charCount,
-  dropFromInbox,
-  firstAnswerAudience,
-  refreshAnswers,
-} from "@tokuly/core/ask";
-import { Globe, Lock, Smile, Users, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ask, type common } from "@tokuly/api";
+import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
+import { ANSWER_FOR } from "@tokuly/core/audience/ask";
+import { Smile, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
@@ -23,17 +17,10 @@ import {
   Counter,
   ImageAttachmentField,
   Picture,
-  Segmented,
   Sender,
   toastError,
   useImageAttachment,
 } from "./parts";
-
-const AUDIENCE_ICONS: Record<AnswerAudienceKey, ReactNode> = {
-  public: <Globe className="size-4" />,
-  friends: <Users className="size-4" />,
-  private: <Lock className="size-4" />,
-};
 
 /**
  * Answering a question of one's own box, or editing that answer: text, one
@@ -45,7 +32,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
   const queryClient = useQueryClient();
   const existing = question.answer;
   const [text, setText] = useState(existing?.text ?? "");
-  const [audience, setAudience] = useState(firstAnswerAudience(existing?.audience));
+  const [audience, setAudience] = useState(existing?.audience || ask.AnswerAudience.PUBLIC);
   const [stamp, setStamp] = useState<common.StampRef | undefined>(existing?.stamp);
   // The picture already on the answer stays until it is taken out or replaced.
   const [keepImage, setKeepImage] = useState(Boolean(existing?.image));
@@ -61,7 +48,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
         questionId: question.id,
         text: text.trim(),
         stampId: stamp?.id ?? "",
-        audience: ANSWER_AUDIENCES.find(({ key }) => key === audience)?.value,
+        audience,
       };
       if (!existing)
         return (
@@ -189,20 +176,12 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
           </div>
         </div>
 
-        <div>
-          <p className="mb-1.5 px-1 text-sm font-bold text-ink-soft">{t("answer.audience")}</p>
-          <Segmented<AnswerAudienceKey>
-            label={t("answer.audience")}
-            value={audience}
-            onChange={setAudience}
-            options={ANSWER_AUDIENCES.map(({ key }) => ({
-              value: key,
-              label: t(`answer.audiences.${key}`),
-              hint: t(`answer.audiences.${key}Hint`),
-              icon: AUDIENCE_ICONS[key],
-            }))}
-          />
-        </div>
+        <AudienceField
+          offer={ANSWER_FOR}
+          value={audience}
+          onChange={setAudience}
+          note={audience === ask.AnswerAudience.PUBLIC ? t("answer.publicNote") : undefined}
+        />
         {/* Where it was given is where it is first given: an edit moves nothing. */}
         {!existing && <OnTheMapSwitch place={map} />}
       </div>

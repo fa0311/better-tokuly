@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { media, moments } from "@tokuly/api";
 import { AFTER, momentThings } from "@tokuly/core/actions";
+import { MOMENT_FOR } from "@tokuly/core/audience/moments";
 import {
   CAPTION_MAX,
   cleanCaption,
@@ -13,9 +14,9 @@ import { ImagePlus, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { useNextStep } from "#/features/engagement/next-step";
 import {
   CameraPermission,
@@ -41,8 +42,6 @@ interface Shot {
   blob: Blob;
   url: string;
 }
-
-type Audience = "friends" | "close";
 
 /**
  * Takes today's moment: the back and the front camera (at once where the
@@ -101,8 +100,8 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
   const [caption, setCaption] = useState("");
   const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
-  const [audience, setAudience] = useState<Audience>(
-    settings?.audience === moments.MomentAudience.CLOSE_FRIENDS ? "close" : "friends",
+  const [audience, setAudience] = useState<moments.MomentAudience>(
+    settings?.audience || moments.MomentAudience.FRIENDS,
   );
   const backVideo = useRef<HTMLVideoElement | null>(null);
   const frontVideo = useRef<HTMLVideoElement | null>(null);
@@ -225,10 +224,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
         adultsOnly,
         onMap: map.onMap,
         retakes,
-        audience:
-          audience === "close"
-            ? moments.MomentAudience.CLOSE_FRIENDS
-            : moments.MomentAudience.FRIENDS,
+        audience,
       });
     },
     onSuccess: ({ moment }) => {
@@ -368,17 +364,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
               className="h-11 rounded-control border-2 border-line bg-surface px-4 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand aria-invalid:border-danger"
             />
           </label>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm font-bold">{t("camera.audience")}</span>
-            <Tabs<Audience>
-              value={audience}
-              onChange={setAudience}
-              items={[
-                { value: "friends", label: t("camera.friends") },
-                { value: "close", label: t("camera.closeFriends") },
-              ]}
-            />
-          </div>
+          <AudienceField offer={MOMENT_FOR} value={audience} onChange={setAudience} />
           <AdultsOnlySwitch checked={adultsOnly} onChange={setAdultsOnly} />
           <OnTheMapSwitch place={map} />
           <Button

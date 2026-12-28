@@ -32,7 +32,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { NotRead, Page, Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { noteMade } from "#/features/engagement/next-step";
-import { PickPlaceSheet } from "#/features/places/pick-place-sheet";
+import { PickPlaceSheet } from "#/features/places/place-finder";
 import { useMe } from "#/features/session/store";
 import { asAccount, eventClient, NS, useCommunity } from "./data";
 
@@ -259,6 +259,7 @@ export function NewEventScreen({ handle }: { handle: string }) {
         </form.SubmitButton>
       </form.AppForm>
       <PickPlaceSheet
+        forOthers
         visible={picking}
         onClose={() => setPicking(false)}
         onPick={(place) => {

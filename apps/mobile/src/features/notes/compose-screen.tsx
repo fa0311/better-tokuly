@@ -577,7 +577,7 @@ function Composer({
             >
               <Text className="text-sm font-black text-brand">
                 {shownAudience
-                  ? t(`visibility.${shownAudience.key}.label`)
+                  ? t(`audience:who.${shownAudience.key}.label`)
                   : tm("notes.defaultAudience")}{" "}
                 ▾
               </Text>

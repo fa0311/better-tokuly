@@ -382,6 +382,8 @@ const PLACE: readonly Action<"place">[] = [
 ];
 
 const POINT: readonly Action<"point">[] = [
+  // `PlaceService/CheckIn` with the point itself
+  { id: "checkIn" },
   { id: "drop" },
   { id: "note" },
   {

@@ -3,7 +3,17 @@ import { Code, ConnectError, chat, create, geo, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import type { FoundPost } from "../happenings/find";
 import { account } from "../testing/person";
-import { dropPath, mapSubject, postOf, postOnMapPath, pressedPoint, wherePath } from "./address";
+import {
+  dropPath,
+  foundPath,
+  mapSubject,
+  postOf,
+  postOnMapPath,
+  pressedPoint,
+  replayDayOf,
+  replayPath,
+  wherePath,
+} from "./address";
 import { mapKeys } from "./keys";
 import { findSubject, type SubjectClients } from "./subject";
 
@@ -21,6 +31,17 @@ describe("the subject of a map address", () => {
     expect(mapSubject({ at: "35.68,-139.76" })).toEqual({ kind: "at", id: "35.68,-139.76" });
     for (const at of ["91,0", "0,181", "35.68", "35.68,", "a,b", "1,2,3", "1e1,2", " 1,2"])
       expect(mapSubject({ at })).toBeNull();
+  });
+});
+
+describe("the address of a day played on the map", () => {
+  it("names the day, and is about nothing else", () => {
+    const query = Object.fromEntries(new URL(replayPath("2026-05-01"), "http://x").searchParams);
+    expect(query).toEqual({ panel: "replay", day: "2026-05-01" });
+    expect(replayDayOf(query)).toBe("2026-05-01");
+    expect(mapSubject(query)).toBeNull();
+    for (const day of ["today", "2026-5-1", 20260501, undefined])
+      expect(replayDayOf({ day })).toBeUndefined();
   });
 });
 
@@ -48,6 +69,21 @@ describe("the address of where a thing is", () => {
     expect(read(wherePath({ placeId: "p", location }))).toEqual({ kind: "place", id: "p" });
     expect(read(wherePath({ placeId: "", location }))).toEqual({ kind: "at", id: "35.68,-139.76" });
     expect(wherePath({ placeId: "" })).toBeNull();
+  });
+
+  it("keeps the name a point was found by, and a place its own", () => {
+    const location = { lat: 35.68, lng: 139.76 };
+    const at = { kind: "at", id: "35.68,139.76" };
+    expect(read(foundPath({ location, name: "東京駅 & 丸の内" }))).toEqual({
+      ...at,
+      name: "東京駅 & 丸の内",
+    });
+    expect(read(foundPath({ placeId: "p", location, name: "駅" }))).toEqual({
+      kind: "place",
+      id: "p",
+    });
+    expect(mapSubject({ at: at.id, name: " " })).toEqual(at);
+    expect(mapSubject({ place: "p", name: "駅" })).toEqual({ kind: "place", id: "p" });
   });
 
   it("holds any point somebody presses", () => {

@@ -7,27 +7,22 @@ import {
   startTrip,
   TRAVEL_MODES,
   type TripDestination,
-  tripPlacesQuery,
   tripsOf,
   tripTo,
 } from "@tokuly/core/map";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { useDebounce } from "use-debounce";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { PlaceFinder } from "#/features/places/place-finder";
 import { useMe } from "#/features/session/store";
-import { useFormatDistance } from "#/features/settings/preferences";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
-import { placeClient, tripClient } from "./data";
-import { useLocations } from "./locations-store";
+import { tripClient } from "./data";
 import { useEta } from "./use-eta";
 
 /**
@@ -77,63 +72,15 @@ function TripForm({
   );
 }
 
-/** Looking for where to go. What is found has its room from the start. */
+/** Looking for where to go. */
 function WhereTo({ onPick }: { onPick(destination: TripDestination): void }) {
   const { t } = useTranslation("map");
-  const { colors } = useTheme();
-  const formatDistance = useFormatDistance();
-  const own = useLocations((state) => state.own);
-  const [query, setQuery] = useState("");
-  const [settled] = useDebounce(query.trim(), 300);
-  const { data, isFetching } = useQuery(tripPlacesQuery(placeClient, settled, own));
   return (
     <View className="gap-3 px-3 pt-1 pb-2">
       <Text accessibilityRole="header" className="text-xl font-black text-ink">
         {t("trips.whereTo")}
       </Text>
-      <TextField
-        testID="trip-search"
-        label={t("trips.searchLabel")}
-        placeholder={t("trips.searchPlaceholder")}
-        value={query}
-        onChangeText={setQuery}
-        maxLength={80}
-        returnKeyType="search"
-        autoCorrect={false}
-        passing
-      />
-      <ScrollView className="h-64" keyboardShouldPersistTaps="handled">
-        {isFetching && !data && <ActivityIndicator className="py-6" color={colors.brand} />}
-        {data?.length === 0 && (
-          <Text className="py-6 text-center text-sm text-ink-soft">{t("trips.searchEmpty")}</Text>
-        )}
-        {data?.map((result) => (
-          <Pressable
-            key={`${result.place?.id}${result.name}${result.position?.lat}`}
-            testID="trip-result"
-            accessibilityRole="button"
-            onPress={() => onPick(tripTo(result))}
-            className="min-h-14 flex-row items-center gap-3 rounded-2xl px-3 py-2 active:bg-surface-2"
-          >
-            <Text className="text-xl">{result.place?.emoji || "📍"}</Text>
-            <View className="min-w-0 flex-1">
-              <Text numberOfLines={1} className="font-bold text-ink">
-                {result.place?.name || result.name}
-              </Text>
-              {result.address !== "" && (
-                <Text numberOfLines={1} className="text-xs text-ink-soft">
-                  {result.address}
-                </Text>
-              )}
-            </View>
-            {result.distanceMeters !== undefined && (
-              <Text className="text-xs font-bold text-ink-soft">
-                {formatDistance(result.distanceMeters)}
-              </Text>
-            )}
-          </Pressable>
-        ))}
-      </ScrollView>
+      <PlaceFinder onPick={(place) => onPick(tripTo(place))} />
     </View>
   );
 }

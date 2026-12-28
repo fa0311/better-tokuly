@@ -96,7 +96,7 @@ export default {
     },
     privacy: {
       title: "プライバシーと安全",
-      hint: "公開範囲、フォロー、ブロック、ミュート、コメント",
+      hint: "見られる人、フォロー、ブロック、ミュート、コメント",
     },
     notifications: { title: "お知らせ", hint: "通知の種類、プッシュ、メール" },
     appearance: { title: "見た目", hint: "テーマ、色、リアクション" },

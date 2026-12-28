@@ -119,7 +119,6 @@ export {
   type StudioFilter,
   TITLE_MAX,
   titleFromFile,
-  VIDEO_VISIBILITIES,
 } from "./studio";
 export {
   initialSubtitleTrack,

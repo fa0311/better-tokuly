@@ -183,7 +183,7 @@ test("a creator posts a vertical video with a caption; a subscribed friend finds
   await expect(page).toHaveURL(/\/shorts\/studio$/, { timeout: 60_000 });
   const row = page.getByTestId("my-short").filter({ hasText: caption });
   await expect(row.getByTestId("my-short-status")).toHaveText("公開中", { timeout: 90_000 });
-  await expect(row).toContainText("ともだちだけ");
+  await expect(row).toContainText("公開中ともだち");
 
   // The friend subscribes to the channel: the short is in their following feed and plays.
   const friendPage = await secondBrowser(browser, page, baseURL, friend);
@@ -558,7 +558,7 @@ test("the creator edits, pins and deletes a short; it shows on the channel and t
   await question.getByRole("button", { name: "つづける" }).click();
   await expect(question).toBeHidden();
   await expect(page.getByLabel("キャプション")).toHaveValue(edited);
-  await page.getByRole("combobox", { name: "公開範囲" }).click();
+  await page.getByRole("combobox", { name: "見られる人" }).click();
   await page.getByRole("option", { name: /リンク限定/ }).click();
   await page.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByText("保存したよ！", { exact: true })).toBeVisible();

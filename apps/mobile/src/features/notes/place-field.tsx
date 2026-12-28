@@ -10,7 +10,7 @@ import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { placeClient } from "#/features/places/data";
-import { PickPlaceSheet } from "#/features/places/pick-place-sheet";
+import { PickPlaceSheet } from "#/features/places/place-finder";
 import { useTheme } from "#/lib/theme";
 import { positionSoon } from "#/platform/location";
 
@@ -118,10 +118,11 @@ export function PlaceForm({
         </Button>
       </View>
       <PickPlaceSheet
+        forOthers
         visible={picking}
         onClose={() => setPicking(false)}
         onPick={({ placeId, name: picked, location }) =>
-          location && onSave({ placeId, name: picked, lat: location.lat, lng: location.lng })
+          onSave({ placeId, name: picked, lat: location.lat, lng: location.lng })
         }
       />
     </View>

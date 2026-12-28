@@ -44,18 +44,6 @@ export const hasEngagement = (question: ask.Question): boolean =>
   question.answer?.audience === ask.AnswerAudience.PUBLIC ||
   question.answer?.audience === ask.AnswerAudience.FRIENDS;
 
-/** Who can read an answer (`answer.audiences.<key>` in the strings), widest first. */
-export const ANSWER_AUDIENCES = [
-  { key: "public", value: ask.AnswerAudience.PUBLIC },
-  { key: "friends", value: ask.AnswerAudience.FRIENDS },
-  { key: "private", value: ask.AnswerAudience.PRIVATE },
-] as const;
-export type AnswerAudienceKey = (typeof ANSWER_AUDIENCES)[number]["key"];
-
-/** The audience the form of an answer starts with: the answer's own, or everyone. */
-export const firstAnswerAudience = (current?: ask.AnswerAudience): AnswerAudienceKey =>
-  ANSWER_AUDIENCES.find(({ value }) => value === current)?.key ?? "public";
-
 /** The public page of a box on `origin`: what a share link and the image card point at. */
 export function boxShareUrl(handle: string, origin: string): string {
   return `${origin}/q/${handle}`;

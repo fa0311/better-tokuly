@@ -228,6 +228,7 @@ describe("a press on the map", () => {
     expect(mockEaseTo).not.toHaveBeenCalled();
     expect(screen.getByTestId("happened-here")).toHaveTextContent(/まだ何も起きてないよ/);
     expect(actions()).toEqual([
+      "checkIn",
       "drop",
       "note",
       "plan",
@@ -239,6 +240,10 @@ describe("a press on the map", () => {
     await fireEvent.press(screen.getByTestId("action-note"));
     expect(router.push).toHaveBeenLastCalledWith(
       `/notes/compose?placeName=${encodeURIComponent("神南")}&at=${encodeURIComponent("35.1,139.2")}`,
+    );
+    await fireEvent.press(screen.getByTestId("action-checkIn"));
+    expect(router.push).toHaveBeenLastCalledWith(
+      `/places/check-in?at=${encodeURIComponent("35.1,139.2")}&name=${encodeURIComponent("神南")}`,
     );
     await fireEvent.press(screen.getByTestId("map-sheet-close"));
     expect(screen.queryByTestId("linked-point")).toBeNull();

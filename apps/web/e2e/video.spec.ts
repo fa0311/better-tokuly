@@ -180,7 +180,7 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   // The file's name says nothing: the title is asked for, and publishing waits for it.
   await expect(page.getByLabel("タイトル")).toHaveValue("");
   await expect(page.getByTestId("title-suggestion")).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "公開範囲" })).toContainText("公開");
+  await expect(page.getByRole("combobox", { name: "見られる人" })).toContainText("みんな");
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByText("タイトルを入力してね")).toBeVisible();
   await expect(page.getByLabel("タイトル")).toBeFocused();

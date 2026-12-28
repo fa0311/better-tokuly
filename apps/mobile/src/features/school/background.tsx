@@ -4,6 +4,7 @@ import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import { useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import i18n from "#/lib/i18n";
@@ -31,6 +32,7 @@ const Leave = school.RoomLeaveReason;
  */
 export default function SchoolBackground() {
   const queryClient = useQueryClient();
+  const nameOf = useNameOf();
   const sessionId = useStudyTimer((state) => state.session?.id);
   const roomId = useStudyTimer((state) => state.session?.roomId);
   const heartbeatSeconds = useStudyTimer((state) => state.heartbeatSeconds);
@@ -62,6 +64,7 @@ export default function SchoolBackground() {
           void queryClient.invalidateQueries({ queryKey: schoolKeys.studying });
           return;
         case "cheer": {
+          toast(i18n.t("school:study.cheered", { name: nameOf({ user: event.value.from }) }));
           void queryClient.invalidateQueries({
             queryKey: schoolKeys.cheers(event.value.sessionId),
           });

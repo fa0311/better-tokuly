@@ -129,7 +129,7 @@ export function OpenSubject({
               flyTo(found.point.lng, found.point.lat, 16);
               break;
             case "at":
-              open({ kind: "point", point: found.point });
+              open({ kind: "point", point: found.point, name: found.name });
               flyTo(found.point.lng, found.point.lat, 16);
           }
         },

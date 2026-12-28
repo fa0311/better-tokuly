@@ -32,6 +32,7 @@ import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { Cheers } from "./cheers";
 import { asAccount, NS, studyClient, useAccountTimeZone } from "./data";
 import { Block, SubjectPill } from "./parts";
 import { SubjectChoice } from "./subject-choice";
@@ -292,7 +293,10 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
   const { submitting } = useSubmitting(form);
   const remove = useMutation({
     mutationFn: () => asAccount(() => studyClient().deleteStudySession({ sessionId: session.id })),
-    onSuccess: done,
+    onSuccess: (answer) => {
+      if (answer) toast.success(t("log.deleted"));
+      done(answer);
+    },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const confirmRemove = () =>
@@ -311,9 +315,6 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
         <Text className="text-sm text-ink-soft">
           {t(`log.source.${sourceKey(session.source)}`)} ·{" "}
           {studyTime(session.studiedSeconds, i18n.language)}
-          {session.cheerCount > 0
-            ? ` · ${t("study.cheersCount", { count: session.cheerCount })}`
-            : ""}
         </Text>
       </View>
       <form.AppField name="subjectId">
@@ -379,6 +380,14 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
         </form.AppField>
       </View>
       <Note>{timed ? t("log.timedNote") : t("log.manualNote")}</Note>
+      {session.cheerCount > 0 && (
+        <View className="gap-2">
+          <Text className="px-1 text-sm font-bold text-ink-soft">
+            📣 {t("study.cheersCount", { count: session.cheerCount })}
+          </Text>
+          <Cheers sessionId={session.id} />
+        </View>
+      )}
       <form.AppForm>
         <form.SubmitButton testID="session-save" block disabled={remove.isPending}>
           {t("common:actions.save")}

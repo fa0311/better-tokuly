@@ -5,7 +5,6 @@ export default {
   live: "LIVE",
   audioOff: "このサーバーでは今、音声ルームが使えないよ。予約だけならできるよ！",
   tabs: { discover: "みつける", hangouts: "たまり場", mine: "じぶんの" },
-  audience: { public: "だれでも", friends: "ともだち", invited: "招待した人だけ" },
   state: { ended: "おわった", cancelled: "中止" },
   language: { all: "すべて", none: "指定しない", ja: "日本語", en: "English" },
   when: { today: "今日 {{time}}", tomorrow: "あした {{time}}" },
@@ -38,6 +37,7 @@ export default {
     emptyBody: "予約しておくと、ともだちがリマインドできるよ！",
   },
   form: {
+    audienceNote: "見られる人はだれでも入れるよ。招待した人はいつでも入れるよ",
     createTitle: "ルームを開く",
     editTitle: "ルームの設定",
     title: "なにを話す？",
@@ -45,12 +45,6 @@ export default {
     tags: "タグ",
     tagsPlaceholder: "#雑談 #ゲーム",
     tagsHint: "スペースで区切ってね（{{count}}こまで）",
-    audience: "だれが入れる？",
-    audienceHint: {
-      public: "だれでも見つけて入れるよ",
-      friends: "ともだちと、招待した人が入れるよ",
-      invited: "招待した人しか入れないよ",
-    },
     language: "話すことば",
     now: "今すぐ",
     later: "予約する",

@@ -1196,6 +1196,35 @@ test("a place is picked on the map and shared", async ({ page, request, me }) =>
   await expect(page.getByRole("dialog").getByRole("heading", { name: "ハチ公前" })).toBeVisible();
 });
 
+test("a place that is looked for is shared with its name and where it is", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  await sendText(request, friend, conversationId, "どこで会う？");
+  await openConversation(page, conversationId);
+  await page.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("menuitem", { name: "位置情報" }).click();
+  await page.getByRole("button", { name: "場所をさがす" }).click();
+  const finder = page.getByTestId("place-finder");
+  await finder.getByRole("searchbox").fill("札幌");
+  await finder.getByRole("listitem").first().getByRole("button").first().click();
+  await expect(finder).toHaveCount(0);
+  await expect(page.getByLabel("場所のなまえ")).toHaveValue(/札幌/);
+  await page.getByRole("button", { name: "この場所を送る" }).click();
+  await expect(page.getByTestId("location-card")).toContainText("札幌");
+  const sent = await expectMessage(
+    request,
+    friend,
+    conversationId,
+    (message) => message.kind === "MESSAGE_KIND_LOCATION",
+  );
+  const { location } = sent as { location?: { position?: { lat: number }; address?: string } };
+  expect(location?.position?.lat).toBeCloseTo(43.06, 0);
+  expect(location?.address).toBeTruthy();
+});
+
 test("a map whose code cannot load says so in the dialog, and shows once the device is back online", async ({
   page,
   request,

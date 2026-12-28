@@ -8,8 +8,6 @@ import {
   type SoundChoice,
   shortFormChanges,
   soundInput,
-  VISIBILITIES,
-  visibilityKey,
 } from "./compose";
 
 describe("soundInput", () => {
@@ -37,11 +35,6 @@ describe("soundInput", () => {
 });
 
 describe("audiences", () => {
-  it("names every audience, and an unknown one as the narrowest", () => {
-    for (const [value, key] of VISIBILITIES) expect(visibilityKey(value)).toBe(key);
-    expect(visibilityKey(999 as common.Visibility)).toBe("private");
-  });
-
   it("sends a circle only for the circle audience", () => {
     const settings = { ...DEFAULT_SETTINGS, circleId: "c1" };
     expect(circleOf(settings)).toBe("");

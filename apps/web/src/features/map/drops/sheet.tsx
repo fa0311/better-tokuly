@@ -7,7 +7,7 @@ import {
   openDrop,
   seemsThere,
   takeBackDrop,
-  whomLabel,
+  whomKey,
 } from "@tokuly/core/drops";
 import { dropPath } from "@tokuly/core/map";
 import { MapPin, PackageOpen, Trash2 } from "lucide-react";
@@ -187,7 +187,7 @@ function Opened({ drop, content }: { drop: geo.Drop; content: geo.DropContent })
       <div className="mt-4 flex flex-col items-center gap-2">
         {drop.mine && (
           <p className="text-xs font-bold text-ink-soft">
-            {t("drops.for", { whom: t(whomLabel(drop)) })}
+            {t("drops.for", { whom: t(`audience:who.${whomKey(drop)}.label`) })}
           </p>
         )}
         <Until drop={drop} />

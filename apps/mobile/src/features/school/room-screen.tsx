@@ -343,7 +343,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
         style={sticker(colors)}
       >
         <View className="flex-row flex-wrap justify-center gap-1.5">
-          <Chip>{t(`rooms.audience.${audienceKey(room.audience)}`)}</Chip>
+          <Chip>{t(`audience:who.${audienceKey(room.audience)}.label`)}</Chip>
           <Chip>{t("rooms.memberCount", { count: room.memberCount, cap: room.memberCap })}</Chip>
           {!room.hostPresent && <Chip>{t("rooms.hostAway")}</Chip>}
         </View>

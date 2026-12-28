@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, plans } from "@tokuly/api";
+import { COUNTDOWN_FOR } from "@tokuly/core/audience/plans";
 import {
   addDays,
   COUNTDOWN_PRESETS,
@@ -18,6 +19,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { AudienceField } from "#/components/audience-field";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
@@ -29,12 +31,6 @@ import { asCountdownViewer } from "../actions";
 import { usePlanZone } from "../data";
 import { PLAN_EMOJI } from "../plan-form";
 import { DaySheet } from "../when-sheets";
-
-const SHARING = [
-  { value: plans.CountdownSharing.PRIVATE, key: "private" },
-  { value: plans.CountdownSharing.CHOSEN, key: "chosen" },
-  { value: plans.CountdownSharing.PROFILE, key: "profile" },
-] as const;
 
 /** Every emoji offered in one tap: the presets' first, then the plans'. */
 const EMOJI = [...new Set([...COUNTDOWN_PRESETS.map((preset) => preset.emoji), ...PLAN_EMOJI])];
@@ -228,59 +224,43 @@ export function CountdownSheet({
             )}
           </form.AppField>
         </Section>
-        <View className="gap-2">
-          <Text className="px-1 text-sm font-bold text-ink-soft">
-            {t("plans:countdown.form.sharing")}
-          </Text>
-          <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
-            {SHARING.map((choice) => {
-              const selected = sharing === choice.value;
-              return (
-                <Pressable
-                  key={choice.key}
-                  testID={`countdown-sharing-${choice.key}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    form.setFieldValue("sharing", choice.value);
-                    setAsked(sharedWith.length === 0);
-                  }}
-                  className={`rounded-full px-3 py-2 ${selected ? "bg-brand" : "bg-surface-2"}`}
-                >
-                  <Text className={`text-sm font-black ${selected ? "text-on-brand" : "text-ink"}`}>
-                    {t(`plans:countdown.sharing.${choice.key}`)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          {sharing === plans.CountdownSharing.PROFILE && (
-            <Text className="px-1 text-xs text-ink-soft">
-              {t("plans:countdown.form.profileHint")}
-            </Text>
-          )}
-          {sharing === plans.CountdownSharing.CHOSEN && (
-            <form.AppField
-              name="sharedWith"
-              validators={{
-                onChange: ({ value }) => (value.length ? undefined : "SHARED_WITH_REQUIRED"),
-              }}
-            >
-              {(field) => (
-                <>
-                  <PeopleField
-                    testID="countdown-friend"
-                    startOpen={asked}
-                    title={t("plans:countdown.form.chooseTitle")}
-                    picked={sharedWith}
-                    onChange={(users) => form.setFieldValue("sharedWith", users)}
-                  />
-                  <field.Errors namespace="plans" />
-                </>
-              )}
-            </form.AppField>
-          )}
-        </View>
+        <Section>
+          <AudienceField
+            testID="countdown-sharing"
+            offer={COUNTDOWN_FOR}
+            value={sharing}
+            onChange={(next) => {
+              form.setFieldValue("sharing", next);
+              setAsked(sharedWith.length === 0);
+            }}
+            note={
+              sharing === plans.CountdownSharing.PROFILE
+                ? t("plans:countdown.form.profileHint")
+                : undefined
+            }
+            people={
+              <form.AppField
+                name="sharedWith"
+                validators={{
+                  onChange: ({ value }) => (value.length ? undefined : "SHARED_WITH_REQUIRED"),
+                }}
+              >
+                {(field) => (
+                  <>
+                    <PeopleField
+                      testID="countdown-friend"
+                      startOpen={asked}
+                      title={t("plans:countdown.form.chooseTitle")}
+                      picked={sharedWith}
+                      onChange={(users) => form.setFieldValue("sharedWith", users)}
+                    />
+                    <field.Errors namespace="plans" />
+                  </>
+                )}
+              </form.AppField>
+            }
+          />
+        </Section>
         <form.AppForm>
           <form.SubmitButton testID="countdown-save" size="lg" block>
             {countdown ? t("plans:plan.save") : t("plans:countdown.create")}

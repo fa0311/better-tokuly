@@ -24,6 +24,16 @@ export function replayLoaded(state: ReplayState, replay: Replay, still: boolean)
   return first && !still ? replayToggled(next) : next;
 }
 
+/**
+ * The same for the day's own page, which shows all of it at first: it rests at its end, and plays
+ * when somebody asks it to. One that rests there still does when the day has got longer.
+ */
+export function replayRested(state: ReplayState, date: string, replay: Replay): ReplayState {
+  if (state.date !== date || !state.replay || (!state.playing && state.at >= state.replay.span.to))
+    return replayMoved({ ...state, date, replay, moment: null }, replay.span.to);
+  return replayLoaded(state, replay, true);
+}
+
 /** Play, or pause. A day with nothing in it does not play. */
 export function replayToggled(state: ReplayState): ReplayState {
   const { replay, playing, at } = state;

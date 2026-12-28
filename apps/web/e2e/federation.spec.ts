@@ -202,8 +202,8 @@ test("a poll of ours goes to other servers, whose votes count, and says when the
       [/^フォロワー/, 0],
       [/^みんな/, 1],
     ] as const) {
-      await composer.getByRole("button", { name: "公開範囲" }).click();
-      const audiences = page.getByRole("dialog", { name: "公開範囲" });
+      await composer.getByRole("button", { name: "見られる人" }).click();
+      const audiences = page.getByRole("dialog", { name: "見られる人" });
       await audiences.getByRole("radio", { name: audience }).click();
       await audiences.getByRole("button", { name: "これでOK" }).click();
       await expect(line).toHaveCount(lines);

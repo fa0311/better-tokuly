@@ -137,10 +137,10 @@ function MyStatus({
   const chosen = status.audience === plans.FreeAudience.CHOSEN;
   const audience =
     status.audience === plans.FreeAudience.BEST_FRIENDS
-      ? t("free.audience.best")
+      ? t("audience:who.bestFriends.label")
       : chosen
         ? t("free.audience.chosenCount", { count: status.chosen.length })
-        : t("free.audience.friends");
+        : t("audience:who.friends.label");
   return (
     <Card testID="my-free-status" tone="lime" className="gap-3 p-4">
       <View className="flex-row items-center gap-4">
