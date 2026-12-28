@@ -20,6 +20,7 @@ import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
@@ -184,9 +185,15 @@ function FollowList({
                       </span>
                     )
                   }
-                  className="rounded-2xl px-3 py-2.5"
+                  // Two buttons leave no room for the name on a phone: they go under it.
+                  className={cn("rounded-2xl px-3 py-2.5", canRemove && "max-sm:flex-wrap")}
                 >
-                  <span className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "flex items-center gap-1.5",
+                      canRemove && "max-sm:w-full max-sm:justify-end",
+                    )}
+                  >
                     <FollowButton user={entry.user} relation={entry.relation} />
                     {canRemove && (
                       <Button

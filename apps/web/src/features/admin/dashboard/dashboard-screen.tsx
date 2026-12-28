@@ -70,11 +70,11 @@ function Dashboard() {
           <AlertsBlock source={data.alertSource} alerts={data.alerts} />
           <UsersBlock users={data.users} />
           <SignupsBlock days={data.users?.signupsByDay ?? []} />
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <ModerationBlock moderation={data.moderation} />
             <DependenciesBlock dependencies={data.dependencies} />
           </div>
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <ContentBlock content={data.content} />
             <QueuesBlock queues={data.queues} />
           </div>
@@ -98,7 +98,7 @@ function DashboardSkeleton() {
           <Skeleton key={i} className="h-24" />
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Skeleton className="h-56" />
         <Skeleton className="h-56" />
       </div>
@@ -123,7 +123,7 @@ function UsersBlock({ users }: { users?: admin.UserStats }) {
   }));
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile
           hero

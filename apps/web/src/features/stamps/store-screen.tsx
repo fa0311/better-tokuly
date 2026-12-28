@@ -173,7 +173,7 @@ function Ranking({ packs }: { packs: stamp.PackSummary[] }) {
   return (
     <section aria-label={t("store.popular")}>
       <SectionHeading title={t("store.popular")} action={<MoreLink section="popular" />} />
-      <div className="sticker grid rounded-card bg-surface p-2 md:grid-cols-2 lg:grid-cols-3">
+      <div className="sticker grid grid-cols-1 rounded-card bg-surface p-2 md:grid-cols-2 lg:grid-cols-3">
         {packs.slice(0, 9).map((pack, index) => (
           <PackRow key={pack.id} pack={pack} rank={index + 1} />
         ))}

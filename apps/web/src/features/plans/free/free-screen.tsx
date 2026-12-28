@@ -42,7 +42,7 @@ export function FreeScreen() {
 
   return (
     <Page title={t("free.title")} back="/plans" wide>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="flex flex-col gap-6">
           {board.isPending ? (
             // The card of someone who has not said they are free, which is what most come to.
