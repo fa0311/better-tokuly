@@ -203,7 +203,7 @@ export function useOpenInRail(
   selector: string,
   open: string | undefined,
 ): void {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: again whenever another one opens.
+  // Again whenever another one opens.
   useLayoutEffect(() => {
     const item = rail.current?.querySelector(selector);
     if (!item) return;
