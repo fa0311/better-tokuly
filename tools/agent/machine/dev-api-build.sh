@@ -14,6 +14,10 @@
 # `dev.sh api` then starts the API again on it and waits until it answers. Its start applies the migrations;
 # the database is kept.
 set -euo pipefail
+case "${1:-}" in
+  '' | --force) ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; [ "$1" = --help ] || [ "$1" = -h ]; exit ;;
+esac
 here=$(dirname "$(readlink -f "$0")")
 repo=$(git -C "$here" rev-parse --show-toplevel)
 home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
