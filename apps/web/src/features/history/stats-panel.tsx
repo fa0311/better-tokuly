@@ -1,48 +1,34 @@
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
+import { flagEmoji } from "@tokuly/core/footprints";
 import { activityMeta, historyQueries } from "@tokuly/core/history";
 import { placeQueries } from "@tokuly/core/places";
-import { useState } from "react";
-import { ChoiceChips } from "#/components/ui/choice-chips";
+import type { ReactNode } from "react";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { PlaceRow, placeClient } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { shiftDate, useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
 import { compactDuration, kmh } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient } from "./api";
 
-type Period = "week" | "month" | "year" | "all";
-
-/** The flag of a country code as an emoji. */
-const flag = (code: string) =>
-  /^[A-Za-z]{2}$/.test(code)
-    ? String.fromCodePoint(
-        ...[...code.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65),
-      )
-    : "🌏";
-
-/** The numbers of a stretch of time: how far, how many places, how I got around, and where I keep going. */
-export function StatsPanel() {
+/**
+ * The numbers of a stretch of time: how far, how many places, how I got around, and where I keep
+ * going. `children` stand below them once they are all there, so that nothing pushes them down.
+ */
+export function StatsPanel({
+  from,
+  to,
+  children,
+}: {
+  from?: Date;
+  to?: Date;
+  children?: ReactNode;
+}) {
   const formatDistance = useFormatDistance();
   const { t } = useTranslation("history");
-  const [period, setPeriod] = useState<Period>("month");
-  // Days begin at the account's midnight.
-  const zone = useAccountTimeZone();
-  const today = useAccountToday();
-  const startOf = (day: string) => new Date(zonedMoment(day, 0, zone));
-  const from: Date | null =
-    period === "week"
-      ? startOf(shiftDate(today, -6))
-      : period === "month"
-        ? startOf(shiftDate(today, -29))
-        : period === "year"
-          ? startOf(`${today.slice(0, 4)}-01-01`)
-          : null;
-
-  const stats = useQuery(historyQueries.stats(historyClient, from));
+  const stats = useQuery(historyQueries.stats(historyClient, { from, to }));
   // Unread is quiet: the numbers stand without the list of favourite places.
   // "Where I keep going" comes from my places: each carries how often I have been.
   const places = useQuery(placeQueries.mine(placeClient));
@@ -63,26 +49,13 @@ export function StatsPanel() {
     data && data.distanceMeters < 1 && data.visitCount === 0 && Number(data.cellCount) === 0;
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <ChoiceChips<Period>
-        label={t("common:choose.period")}
-        rail
-        options={[
-          { value: "week", label: t("stats.week") },
-          { value: "month", label: t("stats.month") },
-          { value: "year", label: t("stats.year") },
-          { value: "all", label: t("stats.all") },
-        ]}
-        value={period}
-        onChange={setPeriod}
-      />
-
+    <>
       {notRead(stats) ? (
-        <NotRead query={stats} loading={<Skeleton className="mt-4 h-64" />} />
+        <NotRead query={stats} loading={<Skeleton className="h-64" />} />
       ) : !data || nothing ? (
         <Nothing of="historyStats" />
       ) : (
-        <div className="mt-4 flex flex-col gap-5">
+        <div className="flex flex-col gap-5">
           <section
             className="sticker rounded-card bg-brand p-5 text-on-brand"
             aria-label={t("stats.distance")}
@@ -118,7 +91,7 @@ export function StatsPanel() {
               <p className="mt-2 flex flex-wrap gap-2 text-3xl">
                 {data.countryCodes.map((code) => (
                   <span key={code} title={code} role="img" aria-label={code}>
-                    {flag(code)}
+                    {flagEmoji(code)}
                   </span>
                 ))}
               </p>
@@ -179,7 +152,8 @@ export function StatsPanel() {
           )}
         </div>
       )}
-    </div>
+      {!stats.isPending && !places.isPending && children}
+    </>
   );
 }
 

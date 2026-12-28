@@ -20,7 +20,7 @@ export {
   staySuggestions,
   suggestionsOfImport,
 } from "./imports";
-export { footprintKeys, regionName } from "./keys";
+export { flagEmoji, footprintKeys, regionName } from "./keys";
 export {
   type FogNote,
   fogLine,
@@ -43,3 +43,4 @@ export {
   type SeenLevels,
 } from "./levels";
 export { footprintQueries, TURF_FRESH_MS } from "./queries";
+export { footprintsFacts, footprintsSince } from "./recap";

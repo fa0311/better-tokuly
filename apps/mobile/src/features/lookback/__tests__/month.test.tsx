@@ -252,11 +252,14 @@ describe("the earlier addresses", () => {
       ["/history", "/lookback?kind=route"],
       ["/activity", "/lookback?kind=log"],
       ["/activity?tab=friends", "/activity?tab=friends"],
-      ["/history?tab=stats", "/history?tab=stats"],
+      ["/recap/2026-10", "/recap?p=2026-10"],
     ])
       expect(screenFor(from!)).toBe(to);
     expect(screenFor("/vlog?tab=mine")).toMatch(/^\/lookback\?kind=vlog/);
     expect(screenFor(`/vlog?tab=mine&day=${DAY}`)).toMatch(new RegExp(`^/lookback/${DAY}`));
+    expect(screenFor("/history?tab=stats")).toMatch(/^\/recap\?chapter=numbers/);
+    for (const year of ["/moments/year", "/moments/recap"])
+      expect(screenFor(year)).toMatch(/^\/recap\?p=\d{4}&chapter=moments$/);
     expect(screenFor("/history?tab=visits")).toMatch(/^\/lookback\?kind=visit/);
     expect(screenFor("/history?tab=nights")).toMatch(/^\/lookback\?kind=visit&nights=1/);
   });

@@ -128,20 +128,13 @@ export default {
   },
   recap: {
     title: "瞬間の一年",
-    previousYear: "前の年",
-    nextYear: "次の年",
     posted: "投稿数",
     onTime: "時間内",
     activeMonths: "投稿した月",
     loadingMonth: "{{month}}を読み込み中",
-    monthLoadError: "{{month}}を読み込めなかったよ",
     monthSummary: "{{month}}：{{posted}}件、時間内{{onTime}}件",
     upcomingMonth: "{{month}}：これから",
     soon: "—",
-    notReady: {
-      title: "合図がまだ届いていないよ",
-      body: "合図が届くと、年まとめを見られるようになるよ。",
-    },
     empty: {
       title: "この年の瞬間はまだないよ",
       body: "投稿した瞬間が、この年の思い出になっていくよ。",

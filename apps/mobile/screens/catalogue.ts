@@ -117,9 +117,6 @@ export const APP_SCREENS: Record<string, Entry> = {
           "footprints-all": "footprints=all",
         })[variant],
     }),
-    "(app)/(pages)/history/index.tsx": member("_app/history.index.tsx", {
-      search: () => "tab=stats",
-    }),
     "(app)/history/delete.tsx": owner(undefined, { search: (w) => `date=${w.historyDate}` }),
     "(app)/(pages)/places/index.tsx": member("_app/places.index.tsx"),
     "(app)/places/new.tsx": member("_app/places.new.tsx"),
@@ -130,7 +127,6 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/places/[id]/edit.tsx": owner("_app/places.$placeId.edit.tsx", {
       params: (w) => ({ id: w.place }),
     }),
-    "(app)/(pages)/recap/index.tsx": member("_app/recap.tsx"),
   }),
 
   ...area("lookback", {
@@ -145,6 +141,17 @@ export const APP_SCREENS: Record<string, Entry> = {
     }),
     "(app)/(pages)/lookback/[date].tsx": member("_app/lookback.$date.tsx", {
       params: (w) => ({ date: w.historyDate }),
+    }),
+    "(app)/(pages)/recap/index.tsx": member((variant) => `_app/recap.tsx#${variant}`, {
+      variants: ["highlights", "year", "numbers", "all-time", "moments", "moments-year"],
+      search: (_, variant) =>
+        ({
+          year: `p=${new Date().getFullYear()}`,
+          numbers: "chapter=numbers",
+          "all-time": "chapter=numbers&p=all",
+          moments: "chapter=moments",
+          "moments-year": `chapter=moments&p=${new Date().getFullYear()}`,
+        })[variant],
     }),
   }),
 
@@ -290,7 +297,6 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/moments/friends/[momentId].tsx": member("_app/moments.$momentId.tsx", {
       params: (w) => ({ momentId: w.moment }),
     }),
-    "(app)/(pages)/moments/recap.tsx": owner("_app/moments.year.tsx"),
     "(app)/(pages)/moments/library.tsx": owner(),
     "(app)/(pages)/moments/settings.tsx": owner(),
     "(app)/(pages)/vlog/index.tsx": member(),

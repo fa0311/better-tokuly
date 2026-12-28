@@ -329,6 +329,7 @@ test("the statistics add up the distance, the visits and the ways of getting aro
 }) => {
   await dayAtCafeAndPark(request, me);
   await page.goto("/history?tab=stats");
+  await expect(page).toHaveURL(/\/recap\?chapter=numbers$/);
 
   await expect(page.getByTestId("stats-distance")).toHaveText(/\d+(\.\d+)? (m|km)/);
   const walking = page.getByRole("region", { name: "移動のしかた" });

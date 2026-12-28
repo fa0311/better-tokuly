@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { feed } from "@tokuly/api";
 import { kindEmoji } from "@tokuly/core/feed";
+import { type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { lightFormat } from "date-fns";
 import type { TFunction } from "i18next";
@@ -10,10 +11,9 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { dopamineFactor } from "#/lib/appearance";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
@@ -22,38 +22,6 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useRecap } from "./api";
 import { renderRecapImage } from "./recap-image";
-import type { RecapSearch } from "./recap-search";
-
-interface Period {
-  period: feed.RecapPeriod;
-  year: number;
-  /** 1–12; 0 for a year. */
-  month: number;
-}
-
-function toPeriod(p: string | number | undefined, now = new Date()): Period {
-  if (!p)
-    return { period: feed.RecapPeriod.MONTH, year: now.getFullYear(), month: now.getMonth() + 1 };
-  const [year, month] = String(p).split("-").map(Number);
-  return month
-    ? { period: feed.RecapPeriod.MONTH, year: year!, month }
-    : { period: feed.RecapPeriod.YEAR, year: year!, month: 0 };
-}
-
-const toParam = (period: Period): string | number =>
-  period.month ? lightFormat(new Date(period.year, period.month - 1), "yyyy-MM") : period.year;
-
-function shift(period: Period, delta: number): Period {
-  if (!period.month) return { ...period, year: period.year + delta };
-  const index = period.year * 12 + (period.month - 1) + delta;
-  return { ...period, year: Math.floor(index / 12), month: (index % 12) + 1 };
-}
-
-function isCurrent(period: Period, now = new Date()): boolean {
-  return (
-    period.year === now.getFullYear() && (!period.month || period.month === now.getMonth() + 1)
-  );
-}
 
 /** Counts up to `value` once `active`, over a time that follows the ドパガキ度 (at once when motion is off). */
 function useCountUp(value: number, active: boolean): number {
@@ -83,91 +51,40 @@ function useCountUp(value: number, active: boolean): number {
  * "Your month / your year on Tokuly": the numbers of the viewer's own log as
  * a sequence of cards to swipe through, ending in a picture to share.
  */
-export function RecapScreen({
-  search,
-  onSearchChange,
-}: {
-  search: RecapSearch;
-  onSearchChange(next: RecapSearch): void;
-}) {
+export function RecapHighlights({ period }: { period: RecapPeriod }) {
   const { t } = useTranslation("notes");
-  const period = toPeriod(search.p);
-  const anchor = lightFormat(new Date(period.year, (period.month || 1) - 1, 1), "yyyy-MM-dd");
-  const recap = useRecap(period.period, anchor);
-  const go = (next: Period) =>
-    onSearchChange(isCurrent(next) && next.month ? {} : { p: toParam(next) });
-  const now = new Date();
-
-  return (
-    <Page title={t("recap.title")} section="lookback">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <ChoiceChips<"month" | "year">
-          label={t("common:choose.period")}
-          value={period.month ? "month" : "year"}
-          onChange={(value) =>
-            go(
-              value === "year"
-                ? { period: feed.RecapPeriod.YEAR, year: period.year, month: 0 }
-                : {
-                    period: feed.RecapPeriod.MONTH,
-                    year: period.year,
-                    month: period.year === now.getFullYear() ? now.getMonth() + 1 : 12,
-                  },
-            )
-          }
-          options={[
-            { value: "month", label: t("recap.month") },
-            { value: "year", label: t("recap.year") },
-          ]}
-        />
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("recap.previous")}
-          onClick={() => go(shift(period, -1))}
+  const recap = useRecap(
+    period.month ? feed.RecapPeriod.MONTH : feed.RecapPeriod.YEAR,
+    recapStart(period),
+  );
+  if (notRead(recap) || !recap.data)
+    return (
+      <NotRead
+        query={recap}
+        namespace="notes"
+        loading={
+          <Held>
+            <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem]" />
+          </Held>
+        }
+      />
+    );
+  return recap.data.activityCount === 0 ? (
+    <EmptyState
+      emoji="🌱"
+      title={t("recap.empty", { title: recap.data.title })}
+      body={t("recap.emptyBody")}
+      action={
+        <Link
+          to="/notes"
+          className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
         >
-          <ChevronLeft className="size-5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("recap.next")}
-          disabled={isCurrent(period)}
-          onClick={() => go(shift(period, 1))}
-        >
-          <ChevronRight className="size-5" />
-        </Button>
-      </div>
-
-      {notRead(recap) || !recap.data ? (
-        <NotRead
-          query={recap}
-          namespace="notes"
-          loading={
-            <Held>
-              <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem]" />
-            </Held>
-          }
-        />
-      ) : recap.data.activityCount === 0 ? (
-        <EmptyState
-          emoji="🌱"
-          title={t("recap.empty", { title: recap.data.title })}
-          body={t("recap.emptyBody")}
-          action={
-            <Link
-              to="/notes"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("recap.toNotes")}
-            </Link>
-          }
-        />
-      ) : (
-        <RecapCards key={`${recap.data.startDate}:${recap.data.period}`} recap={recap.data} />
-      )}
-    </Page>
+          {t("recap.toNotes")}
+        </Link>
+      }
+    />
+  ) : (
+    <RecapCards key={`${recap.data.startDate}:${recap.data.period}`} recap={recap.data} />
   );
 }
 
@@ -350,8 +267,12 @@ function BigNumber({
   const shown = useCountUp(value, active);
   return (
     <p className="my-2">
-      <span className="block text-7xl font-black leading-none tabular-nums">
-        {shown.toLocaleString()}
+      {/* The number it counts to holds the width, so that nothing around it moves meanwhile. */}
+      <span className="grid text-7xl font-black leading-none tabular-nums">
+        <span className="invisible [grid-area:1/1]" aria-hidden>
+          {value.toLocaleString()}
+        </span>
+        <span className="text-left [grid-area:1/1]">{shown.toLocaleString()}</span>
       </span>
       {caption && <span className="mt-1 block text-lg font-black">{caption}</span>}
     </p>
@@ -408,7 +329,12 @@ function Heat({ recap }: { recap: feed.Recap }) {
         ))}
       </div>
       {busiest && (
-        <p className="mt-3 text-sm font-black">
+        <Link
+          to="/lookback/$date"
+          params={{ date: busiest.date }}
+          className="mt-1 inline-flex min-h-11 items-center gap-0.5 text-sm font-black text-brand-strong"
+          data-testid="recap-busiest"
+        >
           {t("recap.busiest", {
             date: new Date(`${busiest.date}T00:00:00`).toLocaleDateString(i18n.language, {
               month: "long",
@@ -416,7 +342,8 @@ function Heat({ recap }: { recap: feed.Recap }) {
             }),
             count: busiest.count,
           })}
-        </p>
+          <ChevronRight className="size-4 shrink-0" aria-hidden />
+        </Link>
       )}
     </>
   );

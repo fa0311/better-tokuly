@@ -1,24 +1,22 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, create, feed } from "@tokuly/api";
+import { Code, ConnectError, create, feed, moments } from "@tokuly/api";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { Dimensions, Share } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
-import { screenFor } from "#/seams/links";
 import { testQueryClient } from "#/testing/query";
-import { isCurrent, parsePeriod, periodParam, shift, toKind } from "../recap/period";
-import { wrap } from "../recap/picture";
-import { RecapScreen } from "../recap/recap-screen";
+import { wrap } from "../../notes/recap/picture";
+import { RecapScreen } from "../recap-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn() },
   Stack: { Screen: () => null },
 }));
-jest.mock("../recap/picture", () => ({
-  ...jest.requireActual("../recap/picture"),
+jest.mock("../../notes/recap/picture", () => ({
+  ...jest.requireActual("../../notes/recap/picture"),
   RecapPicture: ({ ref }: { ref: { current: unknown } }) => {
     ref.current = { toDataURL: jest.fn() };
     return null;
@@ -83,7 +81,7 @@ function serviceOf({ recap = october, fail = false }: { recap?: feed.Recap; fail
   return asked;
 }
 
-async function show(p?: string) {
+async function show(p?: string, chapter?: string) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -94,7 +92,7 @@ async function show(p?: string) {
       <QueryClientProvider
         client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <RecapScreen p={p} />
+        <RecapScreen p={p} chapter={chapter} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -144,11 +142,11 @@ describe("the recap", () => {
     await show("2026-10");
     await screen.findByText("2026年10月のまとめ");
     await fireEvent.press(screen.getByTestId("recap-previous"));
-    expect(router.setParams).toHaveBeenLastCalledWith({ p: "2026-09" });
+    expect(router.setParams).toHaveBeenLastCalledWith({ p: "2026-09", chapter: undefined });
     await fireEvent.press(screen.getByTestId("recap-next"));
-    expect(router.setParams).toHaveBeenLastCalledWith({ p: "2026-11" });
+    expect(router.setParams).toHaveBeenLastCalledWith({ p: "2026-11", chapter: undefined });
     await fireEvent.press(screen.getByTestId("recap-kind-year"));
-    expect(router.setParams).toHaveBeenLastCalledWith({ p: "2026" });
+    expect(router.setParams).toHaveBeenLastCalledWith({ p: "2026", chapter: undefined });
   });
 
   it("has nothing after this month", async () => {
@@ -198,44 +196,42 @@ describe("the recap", () => {
   });
 });
 
-describe("a recap's period", () => {
-  const now = new Date(2026, 11, 10);
-
-  it("reads a month, a year, and falls back to this month", () => {
-    expect(parsePeriod("2026-10", now)).toMatchObject({ year: 2026, month: 10 });
-    expect(parsePeriod("2025", now)).toMatchObject({ year: 2025, month: 0 });
-    for (const p of [undefined, "", "2026-13", "abc", "1999", "2026-1"])
-      expect(parsePeriod(p, now)).toMatchObject({ year: 2026, month: 12 });
+describe("its chapters", () => {
+  it("keep the period, but for the last days, which only the numbers have", async () => {
+    serviceOf();
+    await show("2026-10");
+    await screen.findByText("2026年10月のまとめ");
+    expect(screen.getByTestId("recap-period")).toHaveTextContent("2026年10月");
+    expect(screen.queryByTestId("recap-kind-all")).toBeNull();
+    await fireEvent.press(screen.getByTestId("recap-chapter-numbers"));
+    expect(router.setParams).toHaveBeenLastCalledWith({ p: "2026-10", chapter: "numbers" });
+    await fireEvent.press(screen.getByTestId("recap-busiest", HIDDEN));
+    expect(router.push).toHaveBeenLastCalledWith("/lookback/2026-10-10");
   });
 
-  it("steps across a year's end and knows the current period", () => {
-    const december = parsePeriod("2026-12", now);
-    expect(shift(december, 1)).toMatchObject({ year: 2027, month: 1 });
-    expect(shift(parsePeriod("2026-01", now), -1)).toMatchObject({ year: 2025, month: 12 });
-    expect(shift(parsePeriod("2026", now), -1)).toMatchObject({ year: 2025, month: 0 });
-    expect(isCurrent(december, now)).toBe(true);
-    expect(isCurrent(parsePeriod("2026", now), now)).toBe(true);
-    expect(isCurrent(parsePeriod("2026-11", now), now)).toBe(false);
-  });
-
-  it("writes the period of the route; this month needs none", () => {
-    expect(periodParam(parsePeriod("2026-12", now), now)).toBeUndefined();
-    expect(periodParam(parsePeriod("2026-03", now), now)).toBe("2026-03");
-    expect(periodParam(parsePeriod("2026", now), now)).toBe("2026");
-    // A past year's months start at its December, this year's at this month.
-    expect(toKind(parsePeriod("2025", now), "month", now)).toMatchObject({ year: 2025, month: 12 });
-    expect(toKind(parsePeriod("2026", now), "month", now)).toMatchObject({ year: 2026, month: 12 });
-    expect(toKind(parsePeriod("2026-03", now), "year", now)).toMatchObject({
-      year: 2026,
-      month: 0,
-    });
-  });
-
-  it("opens from the server's paths, the notice's included", () => {
-    expect(screenFor("/recap")).toBe("/recap");
-    expect(screenFor("/recap?p=2026-10")).toBe("/recap?p=2026-10");
-    expect(screenFor("/recap/2026-10")).toBe("/recap?p=2026-10");
-    expect(screenFor("/recap/2026")).toBe("/recap?p=2026");
+  it("shows a month's moments by the day and a year's by the month", async () => {
+    const months: number[] = [];
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        getCalendar: async ({ month }: { month: number }) => {
+          months.push(month);
+          return create(moments.GetCalendarResponseSchema, {
+            postedCount: 1,
+            onTimeCount: 1,
+            days: [{ date: `2025-${String(month).padStart(2, "0")}-03` }],
+          });
+        },
+      }),
+    } as never);
+    await show("2025-10", "moments");
+    await fireEvent.press(await screen.findByTestId("recap-moment-day-2025-10-03"));
+    expect(router.push).toHaveBeenLastCalledWith("/lookback/2025-10-03");
+    expect(months).toEqual([10]);
+    screen.unmount();
+    await show("2025", "moments");
+    await waitFor(() => expect(screen.getByTestId("recap-posted")).toHaveTextContent("12"));
+    await fireEvent.press(screen.getByTestId("recap-moment-month-2025-4"));
+    expect(router.push).toHaveBeenLastCalledWith("/lookback?kind=moment&month=2025-04");
   });
 });
 
