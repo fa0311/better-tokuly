@@ -325,6 +325,32 @@ test("the map's menu leads to places, history and footprints", async ({ page, me
   }
 });
 
+test("a cell gained while the map shows あしあと is told there, and comes out of the fog", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.slow();
+  const from = somewhereInTokyo();
+  // Its regions are no news any more.
+  await report(request, me, walk(from, 600, 30));
+  await page.goto("/map?footprints=me");
+  const bar = page.getByTestId("footprints-bar");
+  await flyTo(page, east(from, 900));
+  await expect(bar).toHaveAttribute("data-state", "shown", { timeout: MAP_TIMEOUT });
+  const before = Number(await bar.getAttribute("data-cells"));
+  await report(request, me, walk(east(from, 600), 1200, 0));
+  const told = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: /新しく \d+ マス開拓したよ！/ });
+  await expect(told).toBeVisible();
+  // It leads to where the person is already.
+  await expect(told.getByRole("button", { name: "見る" })).toHaveCount(0);
+  await expect
+    .poll(async () => Number(await bar.getAttribute("data-cells")))
+    .toBeGreaterThan(before);
+});
+
 test("あしあと is one step over the map: switched on there, turned, and left by its bar and by back", async ({
   page,
   me: _me,
