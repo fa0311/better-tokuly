@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react-native";
-import { Platform, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, Text, View } from "react-native";
 import { Sheet } from "../sheet";
-import { Toaster, Urgent } from "../toast";
+import { staysFor, Toaster, Urgent } from "../toast";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -33,6 +33,24 @@ const app = (first: boolean, second: boolean) => (
   </>
 );
 const within_ = (id: string) => within(screen.getByTestId(id)).queryAllByTestId("toasts").length;
+
+/** The time the device is asked to leave a message up. */
+const asked = jest.spyOn(AccessibilityInfo, "getRecommendedTimeoutMillis");
+beforeEach(() => void asked.mockResolvedValue(0));
+
+describe("how long a toast stays", () => {
+  it("is no shorter than the device is asked for", async () => {
+    asked.mockResolvedValue(30_000);
+    const { unmount } = await render(<Toaster />);
+    await act(async () => {});
+    expect([staysFor(8000), staysFor(120_000)]).toEqual([30_000, 120_000]);
+    await unmount();
+    asked.mockResolvedValue(0);
+    await render(<Toaster />);
+    await act(async () => {});
+    expect(staysFor(8000)).toBe(8000);
+  });
+});
 
 describe("where toasts are drawn", () => {
   afterEach(() => jest.restoreAllMocks());

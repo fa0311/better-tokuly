@@ -1,6 +1,6 @@
 import { type Answers, type Values, type Words, wordsOf } from "@tokuly/core/answers";
 import { Text } from "react-native";
-import { toast } from "#/components/toast";
+import { staysFor, toast } from "#/components/toast";
 import i18n from "#/lib/i18n";
 
 const SHOW = { done: toast.success, told: toast, warned: toast.warning, failed: toast.error };
@@ -37,13 +37,13 @@ export function tell(
   { step, id, action, duration }: Omit<SayOptions, "detail"> = {},
 ): void {
   const button = action ?? (step && words.step ? { label: words.step, onClick: step } : undefined);
+  const stays = duration ?? words.staysMs;
   // Under an `id` the button of what it replaces would stay: it is named even when there is none.
   SHOW[words.tone](words.text, {
     ...(id !== undefined && { id }),
     ...(words.detail && { description: words.detail }),
     ...(words.icon && { icon: <Text className="text-xl">{words.icon}</Text> }),
-    ...(words.staysMs && { duration: words.staysMs }),
-    ...(duration && { duration }),
+    ...(stays && { duration: staysFor(stays) }),
     ...(button || id !== undefined ? { action: button } : {}),
   });
 }
