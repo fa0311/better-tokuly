@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
@@ -45,7 +46,7 @@ export function DailyBonusCard() {
 
   const daily = useQuery(walletQueries.dailyBonus(walletClient));
   // Servers without the bonus have no card here.
-  const { data: bonus, isPending } = daily;
+  const { data: bonus } = daily;
 
   const claim = useMutation({
     mutationFn: () => walletClient().claimDailyBonus({}),
@@ -63,15 +64,15 @@ export function DailyBonusCard() {
     },
   });
 
-  if (isPending || daily.isLoadingError) {
+  if (notRead(daily)) {
     // The card with a week's ladder and the claim, so what is under it stays where it is.
     return (
-      <Card className="p-4" aria-busy={isPending}>
+      <Card className="p-4" aria-busy={daily.isPending}>
         <div className="flex items-center gap-3">
           <Skeleton className="size-12 shrink-0" />
           <div className="min-w-0 flex-1">
             <h2 className="font-black">{t("bonus.title")}</h2>
-            {isPending ? (
+            {daily.isPending ? (
               <Skeleton className="text-sm leading-snug">{t("bonus.leadClaimable")}</Skeleton>
             ) : (
               <SteadyText className="text-sm leading-snug" others={[t("bonus.leadClaimable")]}>
@@ -80,34 +81,23 @@ export function DailyBonusCard() {
             )}
           </div>
         </div>
-        {isPending ? (
-          <div className="mt-4 grid grid-cols-7 gap-1.5">
-            {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-              <Skeleton key={day} className="h-[4.375rem]" />
-            ))}
-          </div>
-        ) : (
-          // Where the ladder would be: a message of any length has room there.
-          <p
-            className="mt-4 grid min-h-[4.375rem] place-items-center text-center text-sm font-bold text-ink-soft"
-            role="status"
-          >
-            {errorMessage(daily.error, { namespace: "wallet" })}
-          </p>
-        )}
-        {isPending ? (
-          <Skeleton className="mt-4 h-14 rounded-full" />
-        ) : (
-          <Button
-            variant="secondary"
-            size="lg"
-            block
-            className="mt-4"
-            onClick={() => void daily.refetch()}
-          >
-            {t("common:actions.retry")}
-          </Button>
-        )}
+        <div className="mt-4 min-h-[8.875rem]">
+          <NotRead
+            query={daily}
+            namespace="wallet"
+            compact
+            loading={
+              <>
+                <div className="grid grid-cols-7 gap-1.5">
+                  {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                    <Skeleton key={day} className="h-[4.375rem]" />
+                  ))}
+                </div>
+                <Skeleton className="mt-4 h-14 rounded-full" />
+              </>
+            }
+          />
+        </div>
       </Card>
     );
   }

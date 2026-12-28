@@ -14,7 +14,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
 import { FormError } from "#/components/text-field";
@@ -48,6 +48,7 @@ export function BuyScreen() {
   const { t } = useTranslation(["wallet", "common"]);
   const { colors } = useTheme();
   const packages = usePackages();
+  // Unread is quiet: the row over the packages says it, and the server decides at the purchase.
   const { data: limit } = useSpendingLimit();
   /** The provider the buyer picked; the server's first one until they choose. */
   const [chosen, setChosen] = useState<string | null>(null);
@@ -61,14 +62,8 @@ export function BuyScreen() {
 
   return (
     <Page testID="wallet-buy-screen" refresh={() => packages.refetch()}>
-      {packages.isPending ? (
-        <Spinner />
-      ) : packages.isLoadingError ? (
-        <LoadFailed
-          error={packages.error}
-          namespace="wallet"
-          retry={() => void packages.refetch()}
-        />
+      {notRead(packages) ? (
+        <NotRead query={packages} namespace="wallet" />
       ) : providers.length === 0 ? (
         <EmptyState emoji="🏪" title={t("shop.closed")} body={t("shop.closedBody")} />
       ) : (

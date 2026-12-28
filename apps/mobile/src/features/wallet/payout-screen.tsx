@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page } from "#/components/page";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePayout } from "./data";
 import { PayoutAmount, PayoutStatusChip, useCancelPayout } from "./earnings-parts";
@@ -18,22 +18,13 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
   const query = usePayout(payoutId);
   const payout = query.data;
   const cancel = useCancelPayout(payout);
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
+  if (notRead(query) || !payout)
     return (
-      <LoadFailed
+      <NotRead
         testID="payout-error"
-        error={query.error}
+        query={query}
         namespace="wallet"
-        retry={() => void query.refetch()}
-      />
-    );
-  if (!payout)
-    return (
-      <EmptyState
-        emoji="🏦"
-        title={t("payout.notFound")}
-        action={
+        gone={
           <Button variant="secondary" onPress={() => router.replace("/wallet/earnings")}>
             {t("payout.toEarnings")}
           </Button>

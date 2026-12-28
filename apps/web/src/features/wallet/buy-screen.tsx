@@ -20,7 +20,7 @@ import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
@@ -49,11 +49,12 @@ export function BuyScreen() {
     queryKey: walletKeys.packages,
     queryFn: () => walletClient().listCoinPackages({}),
   });
-  const { data, isPending, isLoadingError, error, refetch } = shop;
+  const { data } = shop;
   /** The provider picked by the buyer; the server's first one until they choose. */
   const [chosenProvider, setChosenProvider] = useState<string | null>(null);
   const [buying, setBuying] = useState<{ pkg: wallet.CoinPackage; attempt: number } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Unread is quiet: the banner over the packages says it, and the server decides at the purchase.
   const { data: limit } = useSpendingLimit();
 
   const providers = data?.providers ?? [];
@@ -66,16 +67,20 @@ export function BuyScreen() {
 
   return (
     <Page title={t("shop.title")} back="/wallet" actions={<BalancePill />} wide>
-      {isPending ? (
-        <Held>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {[0, 1, 2, 3, 4, 5].map((card) => (
-              <Skeleton key={card} className="h-52 rounded-card" />
-            ))}
-          </div>
-        </Held>
-      ) : isLoadingError ? (
-        <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
+      {notRead(shop) || !data ? (
+        <NotRead
+          query={shop}
+          namespace="wallet"
+          loading={
+            <Held>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {[0, 1, 2, 3, 4, 5].map((card) => (
+                  <Skeleton key={card} className="h-52 rounded-card" />
+                ))}
+              </div>
+            </Held>
+          }
+        />
       ) : providers.length === 0 ? (
         <EmptyState emoji="🏪" title={t("shop.closed")} body={t("shop.closedBody")} />
       ) : (
