@@ -49,16 +49,21 @@ env:
 
 # A note from here has the place on it already.
 - tapOn: { id: "action-note" }
+- extendedWaitUntil:
+    visible: { id: "here-text" }
+    timeout: 15000
+# What only a note has stands under what is given once: the rules first, for who has not agreed yet.
+- scrollUntilVisible:
+    element: { id: "note-rules-agree|note-place" }
 - runFlow:
     when:
       visible: { id: "note-rules-agree" }
     commands:
       - tapOn: { id: "note-rules-agree" }
-- extendedWaitUntil:
-    visible: { id: "note-place" }
-    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "note-place" }
+- waitForAnimationToEnd
 - takeScreenshot: place-sheet-03-note
-- runFlow: ../subflows/done-writing.yaml
 - runFlow: ../subflows/back.yaml
 
 # A point: the same sheet, and closing it leaves the map.
