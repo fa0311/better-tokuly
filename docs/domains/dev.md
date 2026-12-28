@@ -177,12 +177,16 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
   multicast or reserved ranges), without proxy.
 - **How much goes to one host** is counted per minute for its registered name (`Host::registrable`: every spelling,
   port and subdomain of `example.com` is one; each customer of a service on the Public Suffix List is their own, and so is an IP address), in
-  Valkey, in two budgets: one per person (`TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE`; their bots' webhooks and those of the
-  applications they use included), and one for everybody on the server together towards a host that is not proved
-  (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`). So nobody aims Tokuly at somebody else's server, neither with many
-  webhooks nor with many people. A request takes its place in both or in neither, and there is one function that sends
-  anything to the address of a webhook (`Dev::post`): first attempts, retries, replays and pings count here, challenges
-  in budgets of their own (below).
+  Valkey, per person (`TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE`; their bots' webhooks and those of the applications they use
+  included). There is one function that sends anything to the address of a webhook (`Dev::post`): first attempts,
+  retries, replays and pings count here, challenges in budgets of their own (below).
+- **An operator can add a budget per host** for everybody on the server together
+  (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`; 0, the default, is none), towards hosts that are not proved: then nobody
+  aims Tokuly at somebody else's server with many people either. It is off because most services that take webhooks (an
+  automation service, the incoming hook of a chat) cannot answer a challenge, and everybody who sends to one would wait
+  for everybody else. A request takes its place in both budgets or in neither. `Webhook.unproved_hosts_limited` and
+  `AppWebhookHost.unproved_hosts_limited` say whether there is one: without it a proof changes nothing, so the console
+  offers the check, calls no host unconfirmed and says that webhooks arrive without it.
 - What finds a budget used up is not sent and not lost: the attempt is in the log with its reason
   (`DeliveryAttempt.over_budget`), counts towards the attempts a delivery gets and is followed by the usual pause, but
   says nothing against the endpoint (no `consecutive_failures`, never disabled for it). A ping is one try, and fails.
@@ -191,20 +195,21 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
   of Standard Webhooks: a signed `POST` with a random `webhook-challenge`, answered 2xx with a
   `webhook-challenge-response` made with the signing secret of that webhook (either one during a rotation). The body is
-  that of a ping. The specification holds back every event until then; here they flow within the shared budget.
+  that of a ping. The specification holds back every event until then; here they flow, within the budget per host where
+  there is one. A proof given while there is none counts once there is.
 - **Only the owner asks for a proof**, with a session or a token they made (`Own` in `api_access.rs`, else
   `OWN_TOKEN_REQUIRED`): of their own webhooks with `ProveWebhookHost`, of their application's with
   `ProveAppWebhookHost`. Who allowed the application cannot, with its token. An application's host is challenged through
   a webhook the owner has there under the application, if there is one: anybody who allows it can make one whose secret
   its server does not know.
 - **Challenges are no deliveries**: they take nothing from the two budgets of those, and those nothing from them. The
-  proof is the way out of the shared budget, so other people's traffic must not close it. They have two limits per
+  proof is the way out of the budget per host, so other people's traffic must not close it. They have two limits per
   registered name and hour: 3 for each person who asks, whatever they own, and 60 for everybody on the server. A refusal
   names the limit (`attempt.over_budget`) and when to try again (`retry_at`). What remains: twenty accounts that work
   together can keep one name from being proved for as long as they are the first to ask when the hour is over.
 - The proof is kept per application, or per person for what is their own (their bots and tokens included), and exact host
   (`dev_webhook_destinations`): who runs `hooks.example.com` does not speak for `www.example.com`. From then on what goes
-  there counts only for each person, so the room grows with the people who allowed the application. A new URL on another
+  there counts only for each person, so (where there is a budget per host) the room grows with the people who allowed the application. A new URL on another
   host needs its own proof, another path or port of the same host does not (the specification asks for a check at every
   change of the URL): where the paths of a host belong to different people, one of them speaks for all, for that
   application or person only. Every webhook has a destination (`NOT NULL`). It goes, and its proof with it, in the hourly

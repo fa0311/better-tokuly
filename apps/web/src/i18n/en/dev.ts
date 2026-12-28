@@ -346,10 +346,13 @@ export default {
         "This server confirmed that it wants webhooks. What others send there takes nothing from yours.",
       appLead:
         "The servers this app's webhooks go to. One check confirms a server for everybody who uses the app. Until then it shares one small limit with everybody else who sends there, so deliveries can be late.",
+      unlimitedLead: "Webhooks arrive without this check.",
       howLink: "How to confirm",
       count: "Webhooks: {{count}}",
       none: "This app has no webhooks yet",
       passedTitle: "Confirmed!",
+      passedUnlimited:
+        "This server confirmed that it wants webhooks. They arrive as they did before.",
       failedTitle: "Not confirmed yet",
       done: "Close",
       again: "Check again",
@@ -481,7 +484,7 @@ export default {
       events: "Event types",
       hostTitle: "Confirming where it goes",
       hostBody:
-        "How much is sent to one server in a minute is limited, all names under `example.com` taken together. Beside the limit of each person, a server that has not confirmed that it wants webhooks has one small limit that everybody who sends there shares. Deliveries, retries, repeats and tests all count. What is beyond is not lost: the delivery log says why, and it is sent later like one that failed.\n\nAn app's owner confirms a host once, for everybody who uses the app; you confirm one for your own webhooks once. It covers the whole host: another path on it needs no new check. It is the endpoint verification of Standard Webhooks: press “Check” in the developer pages, or call `AppService.ProveAppWebhookHost` for an app or `WebhookService.ProveWebhookHost` for your own webhook with a token you made yourself, and Tokuly sends a `POST` with the header `webhook-challenge`. Answer with a 2xx and the header `webhook-challenge-response`, whose value is made with the signing secret of that webhook. The library (1.4.2 or later) does it in one line. An app's host is asked through your own webhook of the app, if you have one there.\n\nChecks take nothing from the limit of deliveries. You can check a server three times an hour; beyond that `retry_at` says when to try again.",
+        "How much one person's webhooks send to one server in a minute is limited, all names under `example.com` taken together. Deliveries, retries, repeats and tests all count. What is beyond is not lost: the delivery log says why, and it is sent later like one that failed.\n\nYou do not normally need to confirm where webhooks go. Only if whoever runs this Tokuly server limits what everybody together sends to servers that have not confirmed does it matter: a confirmed one is out of that limit. By default there is none; `Webhook.unproved_hosts_limited` says whether there is. Confirming early does no harm.\n\nAn app's owner confirms a host once, for everybody who uses the app; you confirm one for your own webhooks once. It covers the whole host: another path on it needs no new check. It is the endpoint verification of Standard Webhooks: press “Check” in the developer pages, or call `AppService.ProveAppWebhookHost` for an app or `WebhookService.ProveWebhookHost` for your own webhook with a token you made yourself, and Tokuly sends a `POST` with the header `webhook-challenge`. Answer with a 2xx and the header `webhook-challenge-response`, whose value is made with the signing secret of that webhook. The library (1.4.2 or later) does it in one line. An app's host is asked through your own webhook of the app, if you have one there.\n\nChecks take nothing from the limit of deliveries. You can check a server three times an hour; beyond that `retry_at` says when to try again.",
     },
     method: {
       scopes: "Scopes needed",

@@ -164,14 +164,15 @@ pub struct DevConfig {
 
     /// Deliveries per minute that all webhooks of this server together may send
     /// to one host that has not proved that it wants them, all names under a
-    /// registered one together. Bounds what webhooks can be made to throw at
-    /// somebody else's server. What is beyond is sent later. The requests by
-    /// which a host proves itself have limits of their own. 0 = unlimited.
+    /// registered one together. What is beyond is sent later. Bounds what many
+    /// people's webhooks can throw at one server, and makes everybody wait for
+    /// each other at a service that cannot prove itself (an automation
+    /// service, the incoming hook of a chat). 0 = unlimited.
     #[arg(
         id = "dev_webhook_host_rate_per_minute",
         long = "dev-webhook-host-rate-per-minute",
         env = "TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE",
-        default_value_t = 120
+        default_value_t = 0
     )]
     pub webhook_host_rate_per_minute: u32,
 
@@ -284,7 +285,7 @@ impl Default for DevConfig {
             webhook_disable_after_failures: 20,
             webhook_disable_after_hours: 48,
             webhook_rate_per_minute: 120,
-            webhook_host_rate_per_minute: 120,
+            webhook_host_rate_per_minute: 0,
             bot_record_days: 180,
             webhook_log_days: 30,
             app_payments: true,

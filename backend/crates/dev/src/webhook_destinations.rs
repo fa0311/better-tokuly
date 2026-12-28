@@ -8,10 +8,11 @@
 //! another spelling nor another subdomain is another host.
 //!
 //! What tells an endpoint something has two, per minute: one for the person
-//! whose events they are, and one that everybody's webhooks share. The second
-//! holds until the host has proved, once for the application or person, that it
-//! wants them; after that each person who allowed the application brings a
-//! budget of their own.
+//! whose events they are, and, where the operator has set one
+//! (`webhook_host_rate_per_minute`), one that everybody's webhooks share. The
+//! second holds until the host has proved, once for the application or person,
+//! that it wants them; after that each person who allowed the application brings
+//! a budget of their own.
 //!
 //! The proof is the endpoint verification of Standard Webhooks: a challenge in
 //! a header, and an answer that only who holds the signing secret of that
@@ -29,7 +30,7 @@ use tokuly_core::{host::Host, prelude::*};
 use tokuly_proto::dev::{AppWebhookHost, WebhookChallengeResult};
 
 use crate::{
-    Dev,
+    Dev, DevConfig,
     delivery::{Attempt, envelope},
     webhook_holders::Holder,
     webhooks::{PING, WebhookRow, select_webhooks, webhook_not_found},
@@ -120,11 +121,12 @@ pub(crate) struct AppHostRow {
 }
 
 impl AppHostRow {
-    pub(crate) fn to_proto(&self) -> AppWebhookHost {
+    pub(crate) fn to_proto(&self, cfg: &DevConfig) -> AppWebhookHost {
         AppWebhookHost {
             host: self.host.clone(),
             proved_at: opt_ts(self.proved_at),
             webhook_count: self.webhooks.min(i32::MAX as i64) as i32,
+            unproved_hosts_limited: cfg.webhook_host_rate_per_minute > 0,
             ..Default::default()
         }
     }

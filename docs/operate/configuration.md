@@ -113,6 +113,19 @@ docker compose exec api tokuly access-blocks list
 docker compose exec api tokuly access-blocks lift <id>
 ```
 
+## How much webhooks send to one server
+
+Each person's webhooks send at most `TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE` (120) requests a minute to one host. What
+everybody sends there together is not limited by default. To limit it, set `TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`, or
+`webhook_host_rate_per_minute` of `[dev]` in the console, to a number of deliveries a minute and restart `api` and
+`worker`; 0 switches it off again.
+
+With a number set, all webhooks of this server share it at each host that has not confirmed that it wants them. A
+developer confirms their host once, in the developer pages, and it is out of the shared limit. What is beyond is not lost:
+the delivery log says why, and it is tried again later. Services that cannot answer the check, as automation services and
+the incoming hooks of chats, stay in the shared limit, so deliveries to a popular one can be late for everybody
+([how it works](../domains/dev.md#webhooks)).
+
 ## Selling coins and paying out
 
 Selling coins for money and paying earnings out as money are regulated in many countries; in Japan, for example, by the
