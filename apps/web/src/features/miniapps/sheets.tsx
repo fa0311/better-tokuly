@@ -259,7 +259,7 @@ export function ShareSheet({
           </p>
         </div>
       )}
-      {unread}
+      {unread && <div className="mt-3">{unread}</div>}
     </Dialog>
   );
 }
