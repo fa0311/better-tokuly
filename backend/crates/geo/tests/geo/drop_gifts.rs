@@ -555,7 +555,7 @@ async fn a_token_with_the_wallet_scope_finds_the_coins_once() {
         // At once, again after it, and by the person themselves.
         let (a, b, c) = tokio::join!(three.open(&app, &id), three.open(&app, &id), three.open(ren, &id));
         for opened in [a.unwrap(), b.unwrap(), c.unwrap(), three.open(&app, &id).await.unwrap()] {
-            assert_eq!(opened["gift"], json!({ "state": "DROP_GIFT_STATE_FOUND", "foundCoins": "24" }));
+            assert_eq!((&opened["gift"]["foundCoins"], &opened["content"]["text"]), (&json!("24"), &json!("ここだよ")));
         }
         assert_eq!((three.has(ren).await, three.held().await), ((0, 24), 66), "34, less 10 of the fee");
         assert_eq!(three.entries(ren).await, ["geo.drop.gift"]);
