@@ -72,7 +72,7 @@ export function Pill({ active }: { active: ActiveVenue }) {
       <button
         type="button"
         onClick={() => void leaveVenue(queryClient)}
-        aria-label={t("mini.leave")}
+        aria-label={t(active.kind === "space" ? "common:people.leave" : "hangout.leave")}
         className={cn(round, "bg-danger text-white")}
       >
         <LogOut className="size-4" />

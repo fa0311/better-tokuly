@@ -22,7 +22,6 @@ import {
   Clock,
   Crown,
   MessageCircle,
-  MoreHorizontal,
   Search,
   Shield,
   TimerOff,
@@ -32,13 +31,12 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { openDirectChat } from "#/features/chat";
@@ -48,7 +46,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { communityClient, moderationClient, NS, useMembers } from "./api";
 import { ReasonDialog } from "./mod-dialogs";
-import { RoleChip, useWhen } from "./parts";
+import { useWhen } from "./parts";
 
 const R = community.MemberRole;
 
@@ -85,7 +83,10 @@ export function MembersTab({ community: c }: { community: community.Community })
           onChange={(next) => setRole(Number(next))}
           options={ROLE_FILTERS.map((value) => ({
             value: String(value),
-            label: value === R.UNSPECIFIED ? t("members.everyone") : t(`role.${ROLE_KEYS[value]}`),
+            label:
+              value === R.UNSPECIFIED
+                ? t("members.everyone")
+                : t(`common:people.role.${ROLE_KEYS[value]}`),
           }))}
         />
       </div>
@@ -145,7 +146,7 @@ function MemberRow({
       toast.success(
         t("members.roleDone", {
           name: nameOf({ user }),
-          role: t(`role.${ROLE_KEYS[next?.role ?? R.MEMBER]}`),
+          role: t(`common:people.role.${ROLE_KEYS[next?.role ?? R.MEMBER]}`),
         }),
       );
     },
@@ -156,7 +157,7 @@ function MemberRow({
       moderationClient().removeMember({ communityId: c.id, userId, reason }),
     onSuccess: () => {
       drop();
-      toast(t("members.removeDone", { name: nameOf({ user }) }));
+      toast(t("common:people.removed", { name: nameOf({ user }) }));
     },
   });
   const ban = useMutation({
@@ -222,13 +223,13 @@ function MemberRow({
     switch (action.kind) {
       case "role":
         return {
-          label: t("members.makeRole", { role: t(`role.${ROLE_KEYS[action.role]}`) }),
+          label: t("members.makeRole", { role: t(`common:people.role.${ROLE_KEYS[action.role]}`) }),
           icon: <Shield />,
           onSelect: () => setRole.mutate(action.role),
         };
       case "transfer":
         return {
-          label: t("members.transfer"),
+          label: t("common:people.giveOwner"),
           icon: <Crown />,
           onSelect: () => setDialog("transfer"),
         };
@@ -246,7 +247,7 @@ function MemberRow({
         };
       case "remove":
         return {
-          label: t("members.remove"),
+          label: t("common:people.remove"),
           icon: <UserMinus />,
           danger: true,
           onSelect: () => setDialog("remove"),
@@ -268,16 +269,15 @@ function MemberRow({
       <UserRow
         user={user}
         className="rounded-2xl px-3 py-2.5"
+        you={userId === me?.user?.id}
+        personRole={ROLE_KEYS[member.role]}
         badges={
-          <>
-            <RoleChip role={member.role} />
-            {timedOut && (
-              <Chip className="bg-sun text-[#17122b]">
-                <Clock className="size-3" />
-                {t("members.timedOut")}
-              </Chip>
-            )}
-          </>
+          timedOut && (
+            <Chip className="bg-sun text-[#17122b]">
+              <Clock className="size-3" />
+              {t("members.timedOut")}
+            </Chip>
+          )
         }
         hideHandle={timedOut}
         detail={
@@ -286,23 +286,14 @@ function MemberRow({
               (member.timeoutReason ? ` · ${member.timeoutReason}` : "")
             : undefined
         }
-      >
-        <Menu
-          title={name}
-          trigger={
-            <Button variant="ghost" size="icon-sm" aria-label={t("members.more", { name })}>
-              <MoreHorizontal className="size-5" />
-            </Button>
-          }
-          actions={actions}
-        />
-      </UserRow>
+        menu={actions}
+      />
       <ReasonDialog
         open={dialog === "remove"}
         onOpenChange={(open) => !open && setDialog(null)}
-        title={t("members.removeTitle", { name })}
+        title={t("common:people.removeTitle", { name })}
         description={t("members.removeBody")}
-        confirmLabel={t("members.remove")}
+        confirmLabel={t("common:people.remove")}
         onConfirm={(reason) => remove.mutateAsync(reason)}
       />
       <ReasonDialog
@@ -328,9 +319,9 @@ function MemberRow({
       <ConfirmDialog
         open={dialog === "transfer"}
         onOpenChange={(open) => !open && setDialog(null)}
-        title={t("members.transferTitle", { name })}
+        title={t("common:people.giveOwnerTitle", { name })}
         description={t("members.transferBody")}
-        confirmLabel={t("members.transfer")}
+        confirmLabel={t("common:people.giveOwner")}
         danger
         loading={transfer.isPending}
         onConfirm={() => transfer.mutate()}

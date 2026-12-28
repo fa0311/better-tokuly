@@ -1,4 +1,5 @@
 import { community } from "@tokuly/api";
+import type { PersonRole } from "../identity";
 import type { CategoryKey } from "./categories";
 
 /**
@@ -127,7 +128,7 @@ export const VISIBILITY_KEYS: Record<community.CommunityVisibility, string> = {
 
 const R = community.MemberRole;
 
-export const ROLE_KEYS: Record<community.MemberRole, string> = {
+export const ROLE_KEYS: Record<community.MemberRole, PersonRole> = {
   [R.UNSPECIFIED]: "member",
   [R.MEMBER]: "member",
   [R.MODERATOR]: "moderator",

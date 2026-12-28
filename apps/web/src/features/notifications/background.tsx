@@ -2,7 +2,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type AnyRouter, useRouter, useRouterState } from "@tanstack/react-router";
 import type { notify } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
-import { withRead, withReceived, withRemoved } from "@tokuly/core/notifications";
+import { entryReceived, withRead, withReceived, withRemoved } from "@tokuly/core/notifications";
 import { reread } from "@tokuly/core/query";
 import { X } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import { create } from "zustand";
 import { onDemand } from "#/components/on-demand";
 import { announcementId, dismissAnnounced, noteAnnounced } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
+import i18n from "#/lib/i18n";
 import { loadNow } from "#/lib/load-module";
 import { calmPage, takeNudgeMoment, useFloatingNudge, useNudgeResting } from "#/lib/nudge";
 import { realtime } from "#/lib/realtime";
@@ -97,7 +98,7 @@ export default function NotificationsBackground() {
       const event = frame.body.value.event;
       switch (event.case) {
         case "received": {
-          const entry = event.value.notification;
+          const entry = entryReceived(event.value, i18n.language);
           if (!entry) break;
           applyInboxChange(queryClient, (pages, filter) => withReceived(pages, entry, filter));
           if (entry.kind === "friend.added") pushMomentArrived("friend");

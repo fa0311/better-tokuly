@@ -18,6 +18,8 @@ const SIZES = {
 export type NameSize = keyof typeof SIZES;
 
 export interface UserNameProps extends IdentityProps {
+  /** What the viewer calls them, in place of their name. */
+  nickname?: string;
   size?: NameSize;
   /** The text's weight and colour; the name is black ink by default. */
   className?: string;
@@ -45,6 +47,7 @@ export interface UserNameProps extends IdentityProps {
  * A tap opens the profile or the channel; a deleted account is plain text in the deleted look.
  */
 export function UserName({
+  nickname,
   size = "md",
   className = "font-black text-ink",
   color,
@@ -76,7 +79,7 @@ export function UserName({
         className={`${text} shrink ${className}`}
         style={color ? { color } : undefined}
       >
-        {drawName ? drawName(identity.name, px) : emojiText(identity.name, px)}
+        {drawName ? drawName(identity.name, px) : emojiText(nickname || identity.name, px)}
       </Text>
       {identity.verified && <VerifiedMark size={px} />}
       {identity.bot && <BotMark size={px} />}

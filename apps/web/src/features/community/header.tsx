@@ -6,6 +6,7 @@ import {
   communityKeys,
   imageUrl,
   isStaff,
+  ROLE_KEYS,
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
@@ -13,6 +14,7 @@ import { Bell, CheckCheck, Clock, DoorOpen, Settings, ShieldAlert } from "lucide
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { ABOVE_FACE, OwnBackdrop, OwnFace } from "#/components/being-checked";
+import { RoleChip } from "#/components/identity";
 import { ProfileCount, ProfileCounts, ProfileLayout } from "#/components/profile";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
@@ -29,7 +31,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { boardClient, communityClient, NS } from "./api";
 import { CommunityActions } from "./community-actions";
 import { useJoin } from "./join";
-import { CommunityIcon, Notice, RoleChip, TagList, useWhen, VisibilityChip } from "./parts";
+import { CommunityIcon, Notice, TagList, useWhen, VisibilityChip } from "./parts";
 
 const S = community.MembershipStatus;
 const V = community.CommunityVisibility;
@@ -88,7 +90,7 @@ export function CommunityProfile({
             {t(`category.${category.key}`)}
           </Chip>
           <VisibilityChip visibility={c.visibility} />
-          {c.viewer && <RoleChip role={c.viewer.role} />}
+          {c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
           {c.schoolName && <Chip>🏫 {c.schoolName}</Chip>}
         </>
       }
@@ -184,7 +186,7 @@ export function useMembership(c: community.Community): {
     onSuccess: () => {
       setLeaving(false);
       refreshMembership(queryClient, c.id);
-      toast(t("leave.done"));
+      toast(t("common:people.left"));
       if (c.visibility === V.HIDDEN) void navigate({ to: "/communities" });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
@@ -204,7 +206,7 @@ export function useMembership(c: community.Community): {
   ];
   if (c.viewer?.role !== community.MemberRole.OWNER)
     own.push({
-      label: t("leave.action"),
+      label: t("common:people.leave"),
       icon: <DoorOpen />,
       danger: true,
       onSelect: () => setLeaving(true),
@@ -250,9 +252,9 @@ export function useMembership(c: community.Community): {
         <ConfirmDialog
           open={leaving}
           onOpenChange={setLeaving}
-          title={t("leave.title", { name: c.name })}
+          title={t("common:people.leaveTitle", { name: c.name })}
           description={c.visibility === V.PUBLIC ? t("leave.body") : t("leave.bodyClosed")}
-          confirmLabel={t("leave.action")}
+          confirmLabel={t("common:people.leave")}
           danger
           loading={leave.isPending}
           onConfirm={() => leave.mutate()}

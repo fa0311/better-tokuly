@@ -5,7 +5,8 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use tokuly_core::{prelude::*, presence, wheres::ReadNumber};
+use connectrpc::RequestContext;
+use tokuly_core::{language::is_japanese, prelude::*, presence, wheres::ReadNumber};
 use tokuly_proto::{
     feed::{FeedEvent, feed_event::Event as Push},
     geo::{FriendLocation, GeoEvent, GetMyLocationResponse, PostedPlace, VisitEvent, geo_event::Event},
@@ -328,7 +329,7 @@ impl Geo {
                 .fetch_all(&self.core.db)
                 .await?;
             for (user_id, locale) in rows {
-                let ja = locale.to_ascii_lowercase().starts_with("ja");
+                let ja = is_japanese(&locale);
                 self.locales.insert(user_id, ja);
                 out.insert(user_id, ja);
             }
@@ -336,6 +337,13 @@ impl Geo {
         Ok(out)
     }
 
+    /// Whether a reply names places in Japanese (`Core::reply_language`). Not for a friend's pin: the
+    /// list and the live updates of it are one picture, and an update has no request.
+    pub(crate) async fn replies_in_japanese(&self, ctx: &RequestContext) -> AppResult<bool> {
+        Ok(is_japanese(&self.core.reply_language(ctx).await?))
+    }
+
+    /// The account's language, for what is pushed to `user_id` or kept.
     pub(crate) async fn speaks_japanese(&self, user_id: Uuid) -> AppResult<bool> {
         // Japanese first: an account we know nothing about gets Japanese names.
         Ok(self.languages(&[user_id]).await?.get(&user_id).copied().unwrap_or(true))

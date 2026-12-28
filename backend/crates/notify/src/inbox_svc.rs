@@ -97,9 +97,9 @@ impl InboxService for Notify {
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |r| (r.occurred_at, r.id));
-            let locale = inbox::locale_of(&self.core, user_id).await?;
+            let language = self.core.reply_language(&ctx).await?;
             ok(ListNotificationsResponse {
-                notifications: inbox::to_protos(&self.core, user_id, &rows, &locale).await?,
+                notifications: inbox::to_protos(&self.core, user_id, &rows, &language).await?,
                 page: info.into(),
                 unread: inbox::unread_count(&self.core.db, user_id, &withheld).await?.into(),
                 ..Default::default()

@@ -14,7 +14,7 @@ import {
   UserX,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { UserLink, UserName, UserRow, useNameOf } from "#/components/identity";
+import { RoleChip, UserLink, UserName, UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -88,18 +88,7 @@ export function StageTile({
         <span className="w-full truncate text-sm font-bold">
           <UserName user={user} link={false} />
         </span>
-        <span
-          className={cn(
-            "rounded-full px-2 text-[11px] font-black",
-            participant.role === Role.HOST
-              ? "bg-sun text-[#17122b]"
-              : participant.role === Role.COHOST
-                ? "bg-sky text-[#17122b]"
-                : "bg-surface-2 text-ink-soft",
-          )}
-        >
-          {t(`role.${role}`)}
-        </span>
+        <RoleChip personRole={role} />
       </button>
     </li>
   );
@@ -201,9 +190,7 @@ export function PersonSheet({
       <Dialog
         open={participant !== null && confirming === null}
         onOpenChange={(open) => !open && onClose()}
-        title={
-          <UserRow user={user} link={false} outlined detail={t(`role.${roleKey(shown.role)}`)} />
-        }
+        title={<UserRow user={user} link={false} outlined personRole={roleKey(shown.role)} />}
       >
         <ul className="flex flex-col gap-1">
           <li>
@@ -263,7 +250,11 @@ export function PersonSheet({
             <>
               <Row
                 icon={shown.role === Role.COHOST ? <ShieldMinus /> : <ShieldCheck />}
-                label={t(shown.role === Role.COHOST ? "person.removeCohost" : "person.makeCohost")}
+                label={t(
+                  shown.role === Role.COHOST
+                    ? "common:people.removeCohost"
+                    : "common:people.makeCohost",
+                )}
                 onSelect={() =>
                   act({
                     call: () =>
@@ -278,7 +269,7 @@ export function PersonSheet({
               />
               <Row
                 icon={<Crown />}
-                label={t("person.transferHost")}
+                label={t("common:people.giveHost")}
                 onSelect={() => setConfirming("transfer")}
               />
             </>
@@ -287,7 +278,7 @@ export function PersonSheet({
             <>
               <Row
                 icon={<UserX />}
-                label={t("person.remove")}
+                label={t("common:people.remove")}
                 danger
                 onSelect={() => setConfirming("remove")}
               />
@@ -304,24 +295,24 @@ export function PersonSheet({
       <ConfirmDialog
         open={confirming === "remove" || confirming === "ban"}
         onOpenChange={(open) => !open && setConfirming(null)}
-        title={t(confirming === "ban" ? "confirm.banTitle" : "confirm.removeTitle", { name })}
+        title={t(confirming === "ban" ? "confirm.banTitle" : "common:people.removeTitle", { name })}
         description={t(confirming === "ban" ? "confirm.banBody" : "confirm.removeBody")}
-        confirmLabel={t(confirming === "ban" ? "person.ban" : "person.remove")}
+        confirmLabel={t(confirming === "ban" ? "person.ban" : "common:people.remove")}
         danger
         onConfirm={() =>
           act({
             call: () =>
               spaceClient().removeParticipant({ spaceId, userId, ban: confirming === "ban" }),
-            done: t(confirming === "ban" ? "toast.banned" : "toast.removed", { name }),
+            done: t(confirming === "ban" ? "toast.banned" : "common:people.removed", { name }),
           })
         }
       />
       <ConfirmDialog
         open={confirming === "transfer"}
         onOpenChange={(open) => !open && setConfirming(null)}
-        title={t("confirm.transferTitle", { name })}
+        title={t("common:people.giveHostTitle", { name })}
         description={t("confirm.transferBody")}
-        confirmLabel={t("person.transferHost")}
+        confirmLabel={t("common:people.giveHost")}
         onConfirm={() =>
           act({
             call: async () => {

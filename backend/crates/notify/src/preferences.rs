@@ -17,7 +17,6 @@ const FALLBACK_TIME_ZONE: chrono_tz::Tz = chrono_tz::Asia::Tokyo;
 /// consumer in a single query (see [`delivery_context`]).
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct DeliveryContext {
-    pub locale: String,
     pub time_zone: String,
     /// The category's inbox and push toggles.
     pub inbox: bool,
@@ -52,7 +51,7 @@ pub async fn delivery_context(
     actor_id: Option<Uuid>,
 ) -> AppResult<Option<DeliveryContext>> {
     Ok(sqlx::query_as(
-        "SELECT u.locale, u.time_zone,
+        "SELECT u.time_zone,
                 COALESCE(c.inbox, true) AS inbox,
                 COALESCE(c.push, true) AS push,
                 COALESCE(s.push_paused, false) AS push_paused,
@@ -115,7 +114,6 @@ pub async fn push_preview_of(core: &Core, user_id: Uuid) -> AppResult<PushPrevie
 
 #[derive(sqlx::FromRow)]
 struct SettingsRow {
-    locale: String,
     time_zone: String,
     push_paused: bool,
     push_paused_until: Option<Time>,
@@ -126,12 +124,12 @@ struct SettingsRow {
 }
 
 /// The caller's preferences as the API presents them: every category (with
-/// defaults filled in and names in the caller's language), quiet hours and
+/// defaults filled in and names in `language`), quiet hours and
 /// the pause state.
-pub async fn load(core: &Core, user_id: Uuid) -> AppResult<Preferences> {
+pub async fn load(core: &Core, user_id: Uuid, language: &str) -> AppResult<Preferences> {
     // The defaults mirror the column defaults of `notify_settings`.
     let settings: SettingsRow = sqlx::query_as(
-        "SELECT u.locale, u.time_zone,
+        "SELECT u.time_zone,
                 COALESCE(s.push_paused, false) AS push_paused,
                 s.push_paused_until,
                 COALESCE(s.quiet_enabled, false) AS quiet_enabled,
@@ -151,6 +149,7 @@ pub async fn load(core: &Core, user_id: Uuid) -> AppResult<Preferences> {
             .await?;
 
     let now = now();
+    let catalog = tokuly_core::server_locale::catalog(language);
     let categories = CATEGORIES
         .iter()
         .map(|category| {
@@ -161,8 +160,8 @@ pub async fn load(core: &Core, user_id: Uuid) -> AppResult<Preferences> {
                 .unwrap_or((true, true));
             CategoryPreference {
                 category: category.id.to_owned(),
-                label: category.label(tokuly_core::server_locale::catalog(&settings.locale)).to_owned(),
-                description: category.description(tokuly_core::server_locale::catalog(&settings.locale)).to_owned(),
+                label: category.label(catalog).to_owned(),
+                description: category.description(catalog).to_owned(),
                 inbox: inbox || category.inbox_locked,
                 push,
                 inbox_locked: category.inbox_locked,

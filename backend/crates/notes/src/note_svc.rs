@@ -72,7 +72,7 @@ impl NoteService for Notes {
             };
             ok(GetNoteRulesResponse {
                 version: RULES_VERSION,
-                rules: rules::rules(&ctx.client().language),
+                rules: rules::rules(&self.core.reply_language(&ctx).await?),
                 agreed: agreement.is_some_and(|(version, _)| version == RULES_VERSION),
                 agreed_version: agreement.map_or(0, |(version, _)| version),
                 agreed_at: opt_ts(agreement.map(|(_, at)| at)),

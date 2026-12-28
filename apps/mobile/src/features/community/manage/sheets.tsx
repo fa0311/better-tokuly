@@ -1,5 +1,5 @@
 import { community, toMillis } from "@tokuly/api";
-import { currentText, STAFF_REASON_LENGTH } from "@tokuly/core/community";
+import { currentText, ROLE_KEYS, STAFF_REASON_LENGTH } from "@tokuly/core/community";
 import { REASON_FIELD_OF_REASON, staffReasonRule } from "@tokuly/core/community/rules";
 import { Eye } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -8,14 +8,14 @@ import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { refuseFields, submitForm, useAppForm, useSubmitting } from "#/components/form";
-import { UserRow } from "#/components/identity";
+import { RoleChip, UserRow } from "#/components/identity";
 import { LoadFailed, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { NS, useContentHistory } from "../data";
-import { Notice, RoleChip, useWhen } from "../parts";
+import { Notice, useWhen } from "../parts";
 import { useStaffWrite } from "./write";
 
 /**
@@ -136,7 +136,7 @@ export function RevealSheet({
           <>
             <View testID="reveal-author" className="overflow-hidden rounded-card">
               <UserRow user={found.author} onOpen={onClose}>
-                <RoleChip role={found.role} />
+                <RoleChip personRole={ROLE_KEYS[found.role]} />
               </UserRow>
             </View>
             {!found.role && <Text className="text-sm text-ink-soft">{t("reveal.notMember")}</Text>}

@@ -51,11 +51,6 @@ pub trait CtxExt {
     /// somebody's data, and so leaves an entry, is said there.
     fn is_for_staff(&self) -> AppResult<()>;
     fn client(&self) -> ClientMeta;
-    /// The language of words the server writes for the caller
-    /// (`Accept-Language`; Japanese unless another is asked for).
-    fn reading_language(&self) -> String {
-        Some(self.client().language).filter(|language| !language.is_empty()).unwrap_or_else(|| "ja".to_owned())
-    }
 }
 
 impl CtxExt for RequestContext {

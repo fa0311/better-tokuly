@@ -949,7 +949,7 @@ impl TripService for Geo {
             let user_id = ctx.user_id()?;
             let req = request.to_owned_message();
             self.core.cache.rate_limit(limits::GEO_DIRECTIONS, user_id, 60, Duration::from_secs(60)).await?;
-            let ja = self.speaks_japanese(user_id).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             let destination = self.resolve_destination(user_id, req.destination.as_option(), ja).await?;
             let origin = match req.origin.as_option() {
                 Some(origin) => places::clean_point(Some(origin))?,

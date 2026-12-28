@@ -1,5 +1,6 @@
 import { live } from "@tokuly/api";
 import { authorName } from "@tokuly/core/live";
+import { entryReceived } from "@tokuly/core/notifications";
 import { formatCount } from "@tokuly/core/video";
 import type { ServerFrame } from "@tokuly/realtime";
 import { storedMark } from "#/lib/desktop";
@@ -52,7 +53,7 @@ export function noticeOf(frame: Pick<ServerFrame, "body">): Notice | undefined {
   if (frame.body.case === "notify") {
     const event = frame.body.value.event;
     if (event.case !== "received" || event.value.silent) return undefined;
-    const entry = event.value.notification;
+    const entry = entryReceived(event.value, i18n.language);
     if (!entry || entry.read || !KINDS.has(entry.kind)) return undefined;
     return { about: entry.id, title: entry.title, body: entry.body };
   }

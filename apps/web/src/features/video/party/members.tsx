@@ -1,15 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
-import { partyMemberPowers } from "@tokuly/core/video";
-import { Crown, MoreVertical, ShieldMinus, ShieldPlus, UserX } from "lucide-react";
+import { partyMemberPowers, partyPerson, partyRole } from "@tokuly/core/video";
+import { Crown, ShieldMinus, ShieldPlus, UserX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RoleChip, UserRow } from "#/components/identity";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient } from "../api";
-import { MemberAvatar } from "./chat";
 import type { PartyRoom } from "./use-party";
 
 const { PartyRole } = video;
@@ -44,7 +44,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       partyClient().removePartyMember({ partyId: party.id, memberId: member.id }),
     onSuccess: (_response, member) => {
       setConfirming(null);
-      toast.success(t("party.members.removed", { name: member.name }));
+      toast.success(t("common:people.removed", { name: member.name }));
       void room.reload();
     },
     onError,
@@ -57,25 +57,25 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       actions.push(
         member.role === PartyRole.COHOST
           ? {
-              label: t("party.members.removeCohost"),
+              label: t("common:people.removeCohost"),
               icon: <ShieldMinus />,
               onSelect: () => setRole.mutate({ member, role: PartyRole.MEMBER }),
             }
           : {
-              label: t("party.members.makeCohost"),
+              label: t("common:people.makeCohost"),
               icon: <ShieldPlus />,
               onSelect: () => setRole.mutate({ member, role: PartyRole.COHOST }),
             },
       );
     if (powers.handOver)
       actions.push({
-        label: t("party.members.handOver"),
+        label: t("common:people.giveHost"),
         icon: <Crown />,
         onSelect: () => setConfirming({ kind: "handOver", member }),
       });
     if (powers.remove)
       actions.push({
-        label: t("party.members.remove"),
+        label: t("common:people.remove"),
         icon: <UserX />,
         danger: true,
         onSelect: () => setConfirming({ kind: "remove", member }),
@@ -89,69 +89,28 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
         {t("party.members.count", { count: members.length, max: party.maxMembers })}
       </p>
       <ul>
-        {members.map((member) => {
-          const actions = actionsFor(member);
-          return (
-            <li
-              key={member.id}
-              data-testid="party-member"
-              className="flex items-center gap-3 rounded-2xl px-2 py-2"
-            >
-              <MemberAvatar member={member} size="md" />
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5">
-                  <span className="truncate font-bold">{member.name}</span>
-                  {member.id === self.id && (
-                    <span className="shrink-0 text-xs font-bold text-ink-faint">
-                      {t("party.members.you")}
-                    </span>
-                  )}
-                </p>
-                <p className="flex flex-wrap gap-1.5 text-xs font-black">
-                  {member.role === PartyRole.HOST && (
-                    <span className="inline-flex h-5 items-center gap-1 rounded-full bg-sun px-2 text-[#17122b]">
-                      <Crown className="size-3" />
-                      {t("party.role.host")}
-                    </span>
-                  )}
-                  {member.role === PartyRole.COHOST && (
-                    <span className="inline-flex h-5 items-center rounded-full bg-sky px-2 text-[#17122b]">
-                      {t("party.role.cohost")}
-                    </span>
-                  )}
-                  {member.isGuest && (
-                    <span className="inline-flex h-5 items-center rounded-full bg-surface-2 px-2 text-ink-soft">
-                      {t("party.role.guest")}
-                    </span>
-                  )}
-                </p>
-              </div>
-              {actions.length > 0 && (
-                <Menu
-                  title={member.name}
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={t("party.members.menu", { name: member.name })}
-                      className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-                    >
-                      <MoreVertical className="size-4" />
-                    </button>
-                  }
-                  actions={actions}
-                />
-              )}
-            </li>
-          );
-        })}
+        {members.map((member) => (
+          <li key={member.id} data-testid="party-member">
+            <UserRow
+              user={partyPerson(member)}
+              link={false}
+              you={member.id === self.id}
+              personRole={partyRole(member)}
+              badges={member.isGuest && <RoleChip personRole="guest" />}
+              hideHandle={member.isGuest}
+              menu={actionsFor(member)}
+              className="rounded-2xl px-2 py-2"
+            />
+          </li>
+        ))}
       </ul>
 
       <ConfirmDialog
         open={confirming?.kind === "remove"}
         onOpenChange={(open) => !open && setConfirming(null)}
-        title={t("party.members.confirmRemove", { name: confirming?.member.name ?? "" })}
+        title={t("common:people.removeTitle", { name: confirming?.member.name ?? "" })}
         description={t("party.members.confirmRemoveBody")}
-        confirmLabel={t("party.members.remove")}
+        confirmLabel={t("common:people.remove")}
         danger
         loading={remove.isPending}
         onConfirm={() => confirming && remove.mutate(confirming.member)}
@@ -159,9 +118,9 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       <ConfirmDialog
         open={confirming?.kind === "handOver"}
         onOpenChange={(open) => !open && setConfirming(null)}
-        title={t("party.members.confirmHandOver", { name: confirming?.member.name ?? "" })}
+        title={t("common:people.giveHostTitle", { name: confirming?.member.name ?? "" })}
         description={t("party.members.confirmHandOverBody")}
-        confirmLabel={t("party.members.handOver")}
+        confirmLabel={t("common:people.giveHost")}
         loading={setRole.isPending}
         onConfirm={() =>
           confirming && setRole.mutate({ member: confirming.member, role: PartyRole.HOST })

@@ -3,20 +3,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
 import { refreshSchool, roomFormOf, schoolKeys, updateRoomRequest } from "@tokuly/core/school";
 import { ROOM_FIELD_OF_REASON } from "@tokuly/core/school/rules";
-import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { PeoplePickerSheet } from "#/components/people-picker";
+import { useNameOf } from "#/components/identity";
+import { PeoplePickerSheet, PersonChip } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
 import { asAccount, NS, roomClient } from "./data";
 import { type RoomDraft, RoomFormFields } from "./room-form";
 
@@ -88,7 +86,6 @@ export function InviteSheet({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [picking, setPicking] = useState(false);
   const reread = () => void queryClient.invalidateQueries({ queryKey: schoolKeys.room(room.id) });
@@ -125,20 +122,13 @@ export function InviteSheet({
             <Field label={t("rooms.invitees")}>
               <View className="flex-row flex-wrap gap-1.5">
                 {room.invitees.map((user) => (
-                  <Pressable
+                  <PersonChip
                     key={user.id}
                     testID={`room-uninvite-${user.handle}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("rooms.uninvite", { name: nameOf({ user }) })}
-                    onPress={() => uninvite.mutate(user.id)}
-                    className="h-8 flex-row items-center gap-1.5 rounded-full bg-brand-soft pr-2 pl-1"
-                  >
-                    <UserFace link={false} user={user} size="xs" />
-                    <View className="max-w-28">
-                      <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
-                    </View>
-                    <X size={14} color={colors["ink-soft"]} />
-                  </Pressable>
+                    user={user}
+                    label={t("rooms.uninvite", { name: nameOf({ user }) })}
+                    onRemove={() => uninvite.mutate(user.id)}
+                  />
                 ))}
               </View>
             </Field>

@@ -12,7 +12,7 @@ import {
 import { Ghost, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
@@ -150,43 +150,47 @@ export function GhostPart() {
             ) : (
               <ul className="space-y-1">
                 {rows.map(({ friend, userId, name, mode: rule, exception, until }) => (
-                  <li
-                    key={userId}
-                    className="flex items-center gap-2 rounded-2xl px-2 py-1.5"
-                    data-testid="ghost-friend-row"
-                  >
-                    <Avatar user={friend.user} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold">{name}</span>
-                      {exception && (
-                        <span className="block truncate text-[11px] font-bold text-brand">
-                          {t("ghost.exception")}
-                          {until > now &&
-                            ` · ${t("ghost.timeLeft", { time: compactDuration(until - now) })}`}
-                        </span>
-                      )}
-                    </span>
-                    <ChoiceGroup
-                      label={t("ghost.forThisFriend", { name })}
-                      value={rule}
-                      onChange={(mode) => setFor.mutate({ userId, mode })}
-                      className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
+                  <li key={userId}>
+                    <UserRow
+                      data-testid="ghost-friend-row"
+                      user={friend.user}
+                      nickname={friend.nickname}
+                      size="sm"
+                      link={false}
+                      hideHandle
+                      note={
+                        exception && (
+                          <span className="block truncate text-[11px] font-bold text-brand">
+                            {t("ghost.exception")}
+                            {until > now &&
+                              ` · ${t("ghost.timeLeft", { time: compactDuration(until - now) })}`}
+                          </span>
+                        )
+                      }
+                      className="rounded-2xl px-2 py-1.5"
                     >
-                      {GHOST_MODES.map(({ mode, key, emoji }) => (
-                        <Choice
-                          key={key}
-                          value={mode}
-                          aria-label={t(`ghost.mode.${key}`)}
-                          title={t(`ghost.mode.${key}`)}
-                          className={cn(
-                            "grid size-8 place-items-center rounded-full text-base",
-                            rule === mode && "sticker-sm bg-brand",
-                          )}
-                        >
-                          <span aria-hidden>{emoji}</span>
-                        </Choice>
-                      ))}
-                    </ChoiceGroup>
+                      <ChoiceGroup
+                        label={t("ghost.forThisFriend", { name })}
+                        value={rule}
+                        onChange={(mode) => setFor.mutate({ userId, mode })}
+                        className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
+                      >
+                        {GHOST_MODES.map(({ mode, key, emoji }) => (
+                          <Choice
+                            key={key}
+                            value={mode}
+                            aria-label={t(`ghost.mode.${key}`)}
+                            title={t(`ghost.mode.${key}`)}
+                            className={cn(
+                              "grid size-8 place-items-center rounded-full text-base",
+                              rule === mode && "sticker-sm bg-brand",
+                            )}
+                          >
+                            <span aria-hidden>{emoji}</span>
+                          </Choice>
+                        ))}
+                      </ChoiceGroup>
+                    </UserRow>
                   </li>
                 ))}
               </ul>

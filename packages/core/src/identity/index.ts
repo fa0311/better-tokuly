@@ -1,5 +1,7 @@
 import type { common } from "@tokuly/api";
 
+export { type PersonRole, ROLE_TONE } from "./roles";
+
 /**
  * Who a name, a face or a row shows: a person, a channel, or an author (the channel it acted as,
  * else the person). Every app's identity components draw from `identityOf`, so the verified and

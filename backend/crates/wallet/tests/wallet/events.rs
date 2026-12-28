@@ -77,6 +77,9 @@ async fn a_received_gift_is_pushed_and_announced_once() {
         (gift.entry_id.to_string().as_str(), 210, "ライブギフトを受け取ったよ")
     );
     assert_eq!(entry.counterpart.as_option().unwrap().id, fan.id.to_string());
+    // A device in another language than the account shows it in its own.
+    let said = pushed.entry_description.as_option().unwrap();
+    assert_eq!((said.ja.as_str(), said.en.as_str()), ("ライブギフトを受け取ったよ", "Received a live gift"));
 
     // ...and a notification from the fan.
     let notices = notifications(&app, &streamer, "wallet.received").await;

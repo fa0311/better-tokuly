@@ -1,11 +1,5 @@
 import { type common, community, errorReason, toMillis } from "@tokuly/api";
-import {
-  categoryOf,
-  durationParts,
-  pseudonymName,
-  ROLE_KEYS,
-  safeColor,
-} from "@tokuly/core/community";
+import { categoryOf, durationParts, pseudonymName, safeColor } from "@tokuly/core/community";
 import { compactAge } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { router } from "expo-router";
@@ -98,19 +92,6 @@ export function CommunityRow({
         <View accessibilityLabel={t("unread")} className="size-2.5 rounded-full bg-pink" />
       )}
     </Pressable>
-  );
-}
-
-/** "オーナー" / "管理者" / "モデレーター"; nothing for a plain member. */
-export function RoleChip({ role }: { role: community.MemberRole }) {
-  const { t } = useTranslation(NS);
-  const key = ROLE_KEYS[role];
-  if (key === "member") return null;
-  const tone = key === "owner" ? "bg-sun" : key === "admin" ? "bg-sky" : "bg-mint";
-  return (
-    <View className={`rounded-full px-2 py-0.5 ${tone}`}>
-      <Text className="text-[11px] font-black text-[#17122b]">{t(`role.${key}`)}</Text>
-    </View>
   );
 }
 
