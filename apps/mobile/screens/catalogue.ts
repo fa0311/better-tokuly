@@ -145,12 +145,6 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/chat/[id]/info.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
     }),
-    "(app)/(pages)/chat/[id]/invites/index.tsx": member(undefined, {
-      params: (w) => ({ id: w.chat.group }),
-    }),
-    "(app)/(pages)/chat/[id]/invites/[invite].tsx": member(undefined, {
-      params: (w) => ({ id: w.chat.group, invite: w.chat.groupInvite.id }),
-    }),
     "(app)/(pages)/chat/[id]/requests.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
     }),

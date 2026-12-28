@@ -19,9 +19,9 @@ import { EmptyState, Page } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { NS } from "../api";
 import { useCurrentCommunity } from "../context";
+import { InvitesSection } from "../invites";
 import { BansSection } from "./bans";
 import { ChannelsSection } from "./channels";
-import { InvitesSection } from "./invites";
 import { LogSection } from "./log";
 import { QueueSection } from "./queue";
 import { RequestsSection } from "./requests";
@@ -69,7 +69,6 @@ const SECTIONS: Section[] = [
     permission: P.CREATE_INVITE,
     icon: UserPlus,
     Component: InvitesSection,
-    create: "invite.create",
   },
   {
     id: "channels",

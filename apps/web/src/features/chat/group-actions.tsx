@@ -4,11 +4,12 @@ import { isAnonymous, isGroup, isSecret, memberLimitOf } from "@tokuly/core/chat
 import { Phone, Video } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { ActionRuns } from "#/features/engagement";
+import { InviteSheet } from "#/features/invites";
 import { useTranslation } from "#/lib/use-translation";
-import { AddMembersDialog } from "./add-members";
 import { useFeature } from "./api";
 import { startCall } from "./calls/session";
 import { useConversationContext } from "./conversation-context";
+import { useGroupRoom } from "./invites";
 
 const NOTHING: Offers = { front: [], more: [], own: [] };
 
@@ -28,7 +29,7 @@ export function useGroupActions(): {
   const queryClient = useQueryClient();
   const { conversation, capabilities, writable, accepted } = useConversationContext();
   const { has: calls } = useFeature("callsEnabled");
-  const [adding, setAdding] = useState(false);
+  const [inviting, setInviting] = useState(false);
   // Nothing here is made with personas: a call shows who is in it, a plan whose it is.
   const group = isGroup(conversation) && !isAnonymous(conversation);
   const call = (video: boolean) => () => void startCall(queryClient, conversation.id, video);
@@ -55,8 +56,12 @@ export function useGroupActions(): {
         { label: t("call.startVoice"), icon: <Phone />, onSelect: call(false) },
         { label: t("call.startVideo"), icon: <Video />, onSelect: call(true) },
       ],
-      invite: () => setAdding(true),
+      invite: () => setInviting(true),
     },
-    dialogs: group && <AddMembersDialog open={adding} onOpenChange={setAdding} />,
+    dialogs: group && <InviteGroup open={inviting} onOpenChange={setInviting} />,
   };
+}
+
+export function InviteGroup(props: { open: boolean; onOpenChange(open: boolean): void }) {
+  return <InviteSheet room={useGroupRoom({ friends: props.open })} {...props} />;
 }

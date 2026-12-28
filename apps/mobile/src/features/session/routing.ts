@@ -6,6 +6,9 @@ import { SERVER_URL } from "#/lib/config";
 export const SIGNED_IN_HOME = "/map";
 export const SIGNED_OUT_HOME = SERVER_URL ? "/welcome" : "/server";
 
+/** Where an invite to a room is shown to somebody signed out (`app/(auth)/invitation`). */
+export const INVITATION = "/invitation";
+
 /** Which part of the app a route belongs to: `/` itself, the signed-in screens, or sign-in. */
 export type RouteArea = "root" | "app" | "auth";
 
@@ -14,7 +17,7 @@ export type RouteArea = "root" | "app" | "auth";
  * Nothing moves while the session is still being restored (the splash
  * screen is up). A link into the signed-in app opened while signed out
  * goes to sign-in and is remembered (`link`); once signed in, it is opened
- * instead of the map.
+ * instead of the map. An invite to a room says what it is an invite to before that.
  */
 export function routeFor(
   status: SessionState["status"],
@@ -27,10 +30,28 @@ export function routeFor(
     case "root":
       return signedIn ? (link ?? SIGNED_IN_HOME) : SIGNED_OUT_HOME;
     case "app":
-      return signedIn ? null : SIGNED_OUT_HOME;
+      if (signedIn) return null;
+      return SERVER_URL && link && inviteIn(link) ? INVITATION : SIGNED_OUT_HOME;
     case "auth":
       return signedIn ? (link ?? SIGNED_IN_HOME) : null;
   }
+}
+
+export type InvitedTo = "group" | "community" | "party";
+
+const INVITE_SCREENS: readonly [RegExp, InvitedTo][] = [
+  [/^\/chat\/join\/([^/?#]+)/, "group"],
+  [/^\/g\/join\/([^/?#]+)/, "community"],
+  [/^\/party\/([^/?#]+)/, "party"],
+];
+
+/** The invite to a room a screen's path is of. */
+export function inviteIn(path: string): { to: InvitedTo; code: string } | null {
+  for (const [screen, to] of INVITE_SCREENS) {
+    const code = screen.exec(path)?.[1];
+    if (code) return { to, code: decodeURIComponent(code) };
+  }
+  return null;
 }
 
 /** Whether a path is worth coming back to after sign-in (not the bare start of the app). */

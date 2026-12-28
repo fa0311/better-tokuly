@@ -6,7 +6,6 @@ export const VIDEO_ANSWERS = answers("video", {
   "history.cleared": "done",
   "history.pausedToast": "told",
   "history.resumedToast": "told",
-  "party.invite.sent": "done",
   "common:people.removed": "done",
   "party.guestsOn": "done",
   "party.guestsOff": "done",

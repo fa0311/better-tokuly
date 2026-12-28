@@ -32,7 +32,7 @@ export default function AppLayout() {
   const status = useSessionStore((s) => s.state.status);
   // The whole address, its query included: a way back from another site carries its answer there.
   const link = useUnstableGlobalHref();
-  const to = routeFor(status, "app");
+  const to = routeFor(status, "app", link);
   useEffect(() => {
     if (to) usePendingLink.getState().remember(link);
   }, [to, link]);
