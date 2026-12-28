@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { LoadFailed, Page, Spinner } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -47,6 +48,9 @@ export function PlacesScreen() {
   const [tab, setTab] = useTabParam(TABS, "mine");
   return (
     <Page testID="places">
+      <NewButton testID="places-add" onPress={() => newPlace()}>
+        {t("actions.add")}
+      </NewButton>
       <Tabs<Tab>
         testID="places-tab"
         items={TABS.map((value) => ({ value, label: t(`tabs.${value}`) }))}
@@ -106,17 +110,7 @@ function MyPlaces() {
         )}
       </View>
       <View className="gap-3">
-        <View className="flex-row items-center justify-between px-1">
-          <Text className="text-lg font-black text-ink">{t("mine.custom")}</Text>
-          <Button
-            testID="places-add"
-            size="sm"
-            icon={<Plus size={16} color={colors["on-brand"]} />}
-            onPress={() => newPlace()}
-          >
-            {t("actions.add")}
-          </Button>
-        </View>
+        <Text className="px-1 text-lg font-black text-ink">{t("mine.custom")}</Text>
         {custom.length === 0 ? (
           <Nothing of="myPlaces" />
         ) : (

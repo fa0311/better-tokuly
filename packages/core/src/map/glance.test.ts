@@ -71,14 +71,16 @@ describe("friendsAtAGlance", () => {
 });
 
 describe("where a pin says someone is", () => {
-  const words = (init: MessageInitShape<typeof geo.FriendLocationSchema>) =>
-    placeText(placeWords(pin("a", 0, init)), (key) => `<${key}>`);
-  const cafe = { placeName: "Blue Cafe", placeEmoji: "☕", locality: "Shibuya" };
+  const words = (init: MessageInitShape<typeof geo.FriendLocationSchema>, language = "en-US") =>
+    placeText(placeWords(pin("a", 0, init)), (key) => `<${key}>`, language);
+  const locality = { ja: "渋谷区", en: "Shibuya" };
+  const cafe = { placeName: "Blue Cafe", placeEmoji: "☕", locality };
 
   it("is their label, else the place's name, else the town", () => {
     expect(words({ ...cafe, placeLabel: geo.PlaceLabel.HOME })).toBe("<place.home>");
     expect(words({ ...cafe, placeLabel: geo.PlaceLabel.CUSTOM })).toBe("☕ Blue Cafe");
-    expect(words({ locality: "Shibuya" })).toBe("Shibuya");
+    expect(words({ locality })).toBe("Shibuya");
+    expect(words({ locality }, "ja")).toBe("渋谷区");
     expect(words({})).toBe("");
   });
 

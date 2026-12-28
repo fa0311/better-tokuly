@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DELETING, type DeletablePost } from "@tokuly/core/actions";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { dropSubject } from "@tokuly/core/happenings";
 import type { PostRef } from "@tokuly/core/map";
 import { removeMoment, vlogsChanged } from "@tokuly/core/moments";
@@ -14,6 +15,7 @@ import { shortClient } from "#/features/shorts/api";
 import { storyClient } from "#/features/stories/api";
 import { videoClient } from "#/features/video/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 
 /** Asks, then deletes one of the viewer's posts wherever it is shown. */
@@ -59,7 +61,7 @@ export function DeletePostDialog({
     },
     onSuccess: () => {
       onClose();
-      toast.success(t(words.done));
+      say(ENGAGEMENT_ANSWERS, words.done);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });

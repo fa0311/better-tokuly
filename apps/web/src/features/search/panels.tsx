@@ -1,15 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { isKind, kindSlug } from "@tokuly/core/search";
+import { SEARCH_ANSWERS } from "@tokuly/core/search/answers";
 import { Clock, Flame, MoreHorizontal, Pause, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { submitSearch, useHistoryActions, useRecentSearches, useTrending } from "./api";
 import { ageLabel } from "./format";
@@ -62,7 +63,7 @@ export function RecentPanel({ className }: { className?: string }) {
                   icon: <Play />,
                   onSelect: () =>
                     setPaused.mutate(false, {
-                      onSuccess: () => toast.success(t("recent.resumed")),
+                      onSuccess: () => say(SEARCH_ANSWERS, "recent.resumed"),
                     }),
                 }
               : {
@@ -70,7 +71,7 @@ export function RecentPanel({ className }: { className?: string }) {
                   icon: <Pause />,
                   onSelect: () =>
                     setPaused.mutate(true, {
-                      onSuccess: () => toast.success(t("recent.pausedToast")),
+                      onSuccess: () => say(SEARCH_ANSWERS, "recent.pausedToast"),
                     }),
                 },
             {
@@ -140,7 +141,7 @@ export function RecentPanel({ className }: { className?: string }) {
         loading={clear.isPending}
         onConfirm={() =>
           clear.mutate(undefined, {
-            onSuccess: () => toast.success(t("recent.cleared")),
+            onSuccess: () => say(SEARCH_ANSWERS, "recent.cleared"),
             onSettled: () => setConfirming(false),
           })
         }

@@ -509,7 +509,7 @@ describe("the happenings layer", () => {
     await fireEvent.press(screen.getByTestId("happening"));
     expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
     await act(() => {
-      applyFeedEvent(queryClient, {
+      applyFeedEvent(queryClient, "ja", {
         event: { case: "goneWhereId", value: "elsewhere" },
         goneReadNumber: 0n,
       });
@@ -517,7 +517,7 @@ describe("the happenings layer", () => {
     });
     expect(screen.getByTestId("reel-item")).toBeOnTheScreen();
     await act(() => {
-      applyFeedEvent(queryClient, {
+      applyFeedEvent(queryClient, "ja", {
         event: { case: "goneWhereId", value: "where-v1" },
         goneReadNumber: 0n,
       });

@@ -1,4 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
@@ -20,13 +22,23 @@ export function AdminScreen({ search }: { search: AdminSearch }) {
   const navigate = useNavigate();
   const access = useStaffAccess();
   const tab = search.tab ?? "queue";
+  const [adding, setAdding] = useState(false);
 
   return (
-    <Page title={t("admin.title")} width="full">
+    <Page
+      title={t("admin.title")}
+      width="full"
+      actions={
+        access.moderator &&
+        tab === "all" && <NewButton onClick={() => setAdding(true)}>{t("admin.add")}</NewButton>
+      }
+    >
       {access.moderator ? (
         <Moderation
           tab={tab}
           query={search.q ?? ""}
+          adding={adding}
+          onAdding={setAdding}
           onTab={(next) =>
             navigate({
               to: "/admin/emoji",
@@ -45,10 +57,14 @@ export function AdminScreen({ search }: { search: AdminSearch }) {
 function Moderation({
   tab,
   query,
+  adding,
+  onAdding,
   onTab,
 }: {
   tab: AdminTab;
   query: string;
+  adding: boolean;
+  onAdding(adding: boolean): void;
   onTab(tab: AdminTab): void;
 }) {
   const { t } = useTranslation("emoji");
@@ -69,7 +85,7 @@ function Moderation({
       </div>
       <div className="mt-4">
         {tab === "queue" && <ReviewQueue />}
-        {tab === "all" && <AllEmoji initialQuery={query} />}
+        {tab === "all" && <AllEmoji initialQuery={query} adding={adding} onAdding={onAdding} />}
         {tab === "categories" && <Categories />}
         {tab === "trusted" && <TrustedSubmitters />}
         {tab === "packs" && <Packs />}

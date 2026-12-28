@@ -102,7 +102,7 @@ function NewAlert({
   onChange?(): void;
   onDone(): void;
 }) {
-  const { t } = useTranslation(["map", "places"]);
+  const { t, i18n } = useTranslation(["map", "places"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const own = useLocations((state) => state.own);
@@ -123,6 +123,7 @@ function NewAlert({
         trigger,
         recurring,
         names: { thisSpot: t("safety.thisSpot"), mySpot: t("safety.mySpotName") },
+        language: i18n.language,
       }),
     onSuccess: ({ pending }) => {
       toast.success(t(pending ? "safety.createdPending" : "safety.created"));

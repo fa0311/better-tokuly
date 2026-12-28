@@ -17,6 +17,7 @@ import {
   TIMEOUT_DEFAULT,
   TIMEOUTS,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { Ban, Clock, Crown, MessageCircle, Shield, TimerOff, User, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ import { SelectField } from "#/components/ui/select";
 import { openDirectChat } from "#/features/chat";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { communityClient, moderationClient, NS, useMembers } from "./api";
@@ -131,12 +133,10 @@ function MemberRow({
       communityClient().setMemberRole({ communityId: c.id, userId, role }),
     onSuccess: ({ member: next }) => {
       store(next);
-      toast.success(
-        t("members.roleDone", {
-          name: nameOf({ user }),
-          role: t(`common:people.role.${ROLE_KEYS[next?.role ?? R.MEMBER]}`),
-        }),
-      );
+      say(COMMUNITY_ANSWERS, "members.roleDone", {
+        name: nameOf({ user }),
+        role: t(`common:people.role.${ROLE_KEYS[next?.role ?? R.MEMBER]}`),
+      });
     },
     onError,
   });
@@ -145,7 +145,7 @@ function MemberRow({
       moderationClient().removeMember({ communityId: c.id, userId, reason }),
     onSuccess: () => {
       drop();
-      toast(t("common:people.removed", { name: nameOf({ user }) }));
+      say(COMMUNITY_ANSWERS, "common:people.removed", { name: nameOf({ user }) });
     },
   });
   const ban = useMutation({
@@ -159,7 +159,7 @@ function MemberRow({
     onSuccess: () => {
       drop();
       void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
-      toast(t("members.banDone", { name: nameOf({ user }) }));
+      say(COMMUNITY_ANSWERS, "members.banDone", { name: nameOf({ user }) });
     },
   });
   const timeout = useMutation({
@@ -172,14 +172,14 @@ function MemberRow({
       }),
     onSuccess: ({ member: next }) => {
       store(next);
-      toast(t("members.timeoutDone", { name: nameOf({ user }) }));
+      say(COMMUNITY_ANSWERS, "members.timeoutDone", { name: nameOf({ user }) });
     },
   });
   const clearTimeout = useMutation({
     mutationFn: () => moderationClient().clearTimeout({ communityId: c.id, userId }),
     onSuccess: ({ member: next }) => {
       store(next);
-      toast(t("members.timeoutCleared", { name: nameOf({ user }) }));
+      say(COMMUNITY_ANSWERS, "members.timeoutCleared", { name: nameOf({ user }) });
     },
     onError,
   });
@@ -189,7 +189,7 @@ function MemberRow({
       if (next) storeCommunity(queryClient, next);
       setDialog(null);
       refreshMembership(queryClient, c.id);
-      toast.success(t("members.transferDone", { name: nameOf({ user }) }));
+      say(COMMUNITY_ANSWERS, "members.transferDone", { name: nameOf({ user }) });
     },
     onError,
   });

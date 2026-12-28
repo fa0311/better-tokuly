@@ -9,8 +9,6 @@ export default {
     action: "Open the map",
   },
   calendar: {
-    previous: "Previous month",
-    next: "Next month",
     days: "This month",
     activeDay: "{{date}}: {{distance}}, {{count}} places",
     legendNew: "Uncovered somewhere new",

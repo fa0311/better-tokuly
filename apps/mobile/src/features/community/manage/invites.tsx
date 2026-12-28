@@ -9,8 +9,9 @@ import {
   INVITE_USES,
   inviteHref,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { INVITE_FIELD_OF_REASON, inviteNoteRule } from "@tokuly/core/community/rules";
-import { Copy, Plus, QrCode, Share2, Trash2 } from "lucide-react-native";
+import { Copy, QrCode, Share2, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
@@ -21,12 +22,13 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf } from "#/components/identity";
+import { NewButton } from "#/components/new-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
-import { canCopy, copyText } from "#/lib/clipboard";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useInvites } from "../data";
 import { Notice, useDurationLabel, useWhen } from "../parts";
@@ -40,18 +42,6 @@ const share = (invite: community.Invite) =>
   void Share.share({ message: linkOf(invite) }).catch(() => {});
 
 /** Copies an invite's link and says so. */
-function useCopyLink() {
-  const { t } = useTranslation([NS, "common"]);
-  return async (invite: community.Invite) => {
-    try {
-      await copyText(linkOf(invite));
-      toast(t("share.copied"));
-    } catch {
-      toast.error(t("common:actions.copyFailed"));
-    }
-  };
-}
-
 /** Invites: one token usable as a code, a link and a QR code, with an optional expiry and use limit. */
 export function InvitesSection({ community: c }: { community: community.Community }) {
   const handleOf = useHandleOf();
@@ -60,7 +50,6 @@ export function InvitesSection({ community: c }: { community: community.Communit
   const when = useWhen();
   const queryClient = useQueryClient();
   const invites = useInvites(c.id);
-  const copy = useCopyLink();
   // The sheet: a new invite being made, or one to show.
   const [open, setOpen] = useState<community.Invite | "new">();
   const revoke = useStaffWrite(
@@ -73,22 +62,16 @@ export function InvitesSection({ community: c }: { community: community.Communit
         communityKeys.invites(c.id),
         (invite) => invite.id === inviteId,
       );
-      toast(t("invite.revoked"));
+      say(COMMUNITY_ANSWERS, "invite.revoked");
     },
     { once: true },
   );
   return (
     <>
       <Notice>{t("invite.hint")}</Notice>
-      <View className="self-start">
-        <Button
-          testID="invite-create"
-          icon={<Plus size={18} color={colors["on-brand"]} />}
-          onPress={() => setOpen("new")}
-        >
-          {t("invite.create")}
-        </Button>
-      </View>
+      <NewButton testID="invite-create" onPress={() => setOpen("new")}>
+        {t("invite.create")}
+      </NewButton>
       <StaffList
         testID="invites"
         query={invites}
@@ -113,7 +96,7 @@ export function InvitesSection({ community: c }: { community: community.Communit
                   testID="invite-copy"
                   label={t("invite.copy", { code: invite.code })}
                   icon={<Copy size={18} color={colors.ink} />}
-                  onPress={() => void copy(invite)}
+                  onPress={() => void copyAndSay(linkOf(invite))}
                 />
               )}
               <IconButton
@@ -291,7 +274,6 @@ function NewInvite({
 function InviteCard({ invite }: { invite: community.Invite }) {
   const { t } = useTranslation([NS, "common"]);
   const { colors } = useTheme();
-  const copy = useCopyLink();
   return (
     <View className="items-center gap-3">
       <Text className="text-center text-sm text-ink-soft">{t("invite.qrBody")}</Text>
@@ -324,7 +306,7 @@ function InviteCard({ invite }: { invite: community.Invite }) {
             testID="invite-card-copy"
             variant="secondary"
             icon={<Copy size={16} color={colors.ink} />}
-            onPress={() => void copy(invite)}
+            onPress={() => void copyAndSay(linkOf(invite))}
           >
             {t("invite.copyLink")}
           </Button>

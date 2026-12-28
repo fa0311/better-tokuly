@@ -675,7 +675,10 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   const friend = await friendOf(request, me, "rio");
 
   await page.goto("/spaces?tab=hangouts");
-  await page.getByRole("button", { name: "たまり場をつくる" }).click();
+  await page
+    .getByTestId("nothing-hangouts")
+    .getByRole("button", { name: "たまり場をつくる" })
+    .click();
   await page.getByLabel("なまえ").fill("いつメン");
   await page.getByRole("button", { name: "ともだちをさそう" }).click();
   await page.getByRole("button", { name: /rio/ }).click();
@@ -838,6 +841,8 @@ test("a hangout the person is taken out of while the list loads stays off it", a
   await expect.poll(aboutTheHangout).toBeGreaterThan(0);
 
   await read.release();
-  await expect(page.getByRole("button", { name: "たまり場をつくる" })).toBeVisible();
+  await expect(
+    page.getByTestId("nothing-hangouts").getByRole("button", { name: "たまり場をつくる" }),
+  ).toBeVisible();
   await expect(page.getByText("放課後の屋上")).toHaveCount(0);
 });

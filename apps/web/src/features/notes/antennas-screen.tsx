@@ -2,17 +2,20 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
 import { ANTENNAS_MAX, antennaSourceKey, antennaWords, dropAntenna } from "@tokuly/core/notes";
-import { MoreHorizontal, Pencil, Plus, Radio, Trash2 } from "lucide-react";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
+import { MoreHorizontal, Pencil, Radio, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AntennaEditor } from "./antennas-editor";
 import { antennaClient, useAntenna, useAntennas } from "./lists-api";
@@ -47,14 +50,9 @@ export function AntennasScreen() {
       title={t("common:nav.notes")}
       section="notes"
       actions={
-        <Button
-          size="sm"
-          icon={<Plus className="size-4" />}
-          disabled={full}
-          onClick={() => setCreating(true)}
-        >
+        <NewButton disabled={full} onClick={() => setCreating(true)}>
           {t("antennas.new")}
-        </Button>
+        </NewButton>
       }
     >
       <p className="mb-3 px-1 text-sm text-ink-soft">
@@ -162,7 +160,7 @@ function AntennaMenu({ antenna }: { antenna: notes.Antenna }) {
     mutationFn: () => antennaClient().deleteAntenna({ antennaId: antenna.id }),
     onSuccess: async () => {
       setDeleting(false);
-      toast.success(t("toast.antennaDeleted"));
+      say(NOTES_ANSWERS, "notelists:toast.antennaDeleted");
       await dropAntenna(queryClient, antenna.id);
       void navigate({ to: "/notes/antennas" });
     },

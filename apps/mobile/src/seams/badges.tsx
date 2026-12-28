@@ -3,7 +3,6 @@ import { create } from "zustand";
 import { FailsAlone } from "#/components/fails-alone";
 import badges from "#/generated/seams/badges";
 import { useAfterFirstScreen } from "./background";
-import { HUB_BADGE, waitingInHub } from "./hub";
 
 /**
  * Badges: unread counts by key, shown on the tabs that name the key.
@@ -24,14 +23,8 @@ const SOURCES = badges.flatMap((sources: BadgeSources) => Object.entries(sources
 
 const useCounts = create<Record<string, number>>(() => ({}));
 
-/**
- * Every count by key; a key nobody set is not there (nothing unread). The
- * hub's own key is the sum of what its entries name.
- */
-export function useBadges(): Record<string, number> {
-  const counts = useCounts();
-  return { ...counts, [HUB_BADGE]: waitingInHub(counts) };
-}
+/** Every count by key; a key nobody set is not there (nothing unread). */
+export const useBadges = (): Record<string, number> => useCounts();
 
 function Source({ badge, useCount }: { badge: string; useCount: () => number }) {
   const count = useCount();

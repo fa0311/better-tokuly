@@ -13,6 +13,7 @@ import {
   schoolQueries,
   studyTime,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   DoorOpen,
   Flag,
@@ -29,7 +30,6 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { PeoplePicker, PersonChip } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
@@ -43,6 +43,7 @@ import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { readFailed } from "#/lib/read-failed";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { roomClient, toastError } from "./api";
@@ -161,11 +162,9 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     mutationFn: () => roomClient().leaveStudyRoom({}),
     onSuccess: (response) => {
       setActiveSession(undefined);
-      toast.success(
-        t("rooms.leftToast", {
-          time: studyTime(response.session?.studiedSeconds ?? 0, i18n.language),
-        }),
-      );
+      say(SCHOOL_ANSWERS, "rooms.leftToast", {
+        time: studyTime(response.session?.studiedSeconds ?? 0, i18n.language),
+      });
       leaveToList();
     },
     onError: toastError,
@@ -174,7 +173,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     mutationFn: () => roomClient().closeStudyRoom({ roomId }),
     onSuccess: () => {
       setActiveSession(undefined);
-      toast.success(t("rooms.closedToast"));
+      say(SCHOOL_ANSWERS, "rooms.closedToast");
       leaveToList();
     },
     onError: toastError,
@@ -539,7 +538,7 @@ function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): vo
         userIds: chosen.map((user) => user.id),
       }),
     onSuccess: () => {
-      toast.success(t("rooms.invitedToast", { count: chosen.length }));
+      say(SCHOOL_ANSWERS, "rooms.invitedToast", { count: chosen.length });
       setChosen([]);
       done();
     },

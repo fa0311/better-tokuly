@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { inDaysText } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { STARTED_DAY_FIELD_OF_REASON, startedDayRule } from "@tokuly/core/plans/rules";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { ChevronRight, Plus } from "lucide-react";
@@ -19,6 +20,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { anniversaryClient, keys, useAnniversaries, useBirthdays, useCountdowns } from "../api";
 import { todayYmd } from "../dates";
@@ -27,25 +29,23 @@ import { AnniversaryCard, CountdownCard } from "./countdown-card";
 import { CountdownDialog } from "./countdown-dialog";
 
 /** The "カウントダウン" tab: countdowns, "days since" counters and friends' birthdays. */
-export function Moments() {
+export function Moments({
+  creating,
+  onCreating: setCreating,
+}: {
+  /** The form of a new countdown is open: its button is in the page's header. */
+  creating: boolean;
+  onCreating(creating: boolean): void;
+}) {
   const { t } = useTranslation("plans");
   const countdowns = useCountdowns();
   const anniversaries = useAnniversaries();
-  const [creating, setCreating] = useState(false);
   const [starting, setStarting] = useState(false);
 
   return (
     <div className="flex flex-col gap-8">
       <section>
-        <SectionTitle
-          action={
-            <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-              {t("countdown.add")}
-            </Button>
-          }
-        >
-          {t("countdown.listTitle")}
-        </SectionTitle>
+        <SectionTitle>{t("countdown.listTitle")}</SectionTitle>
         {notRead(countdowns) ? (
           <NotRead
             query={countdowns}
@@ -224,11 +224,9 @@ function StartCounterDialog({
         void queryClient.invalidateQueries({ queryKey: keys.anniversaries });
         void queryClient.invalidateQueries({ queryKey: keys.calendars });
         onOpenChange(false);
-        toast.success(
-          value.kind === "couple"
-            ? t("anniv.invited", { name: nameOf({ user: value.friend }) })
-            : t("anniv.started"),
-        );
+        say(PLANS_ANSWERS, value.kind === "couple" ? "anniv.invited" : "anniv.started", {
+          name: nameOf({ user: value.friend }),
+        });
       } catch (error) {
         showRefusal(formApi, error, STARTED_DAY_FIELD_OF_REASON, "plans");
       }

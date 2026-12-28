@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notify } from "@tokuly/api";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
 import { watchPermissionState } from "#/lib/permissions";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStore } from "#/stores/session";
 import { notifyKeys, pushClient } from "./api";
@@ -110,20 +112,20 @@ export function usePush() {
       if (!owner) throw new PushError("unsupported");
       return enablePush(owner);
     },
-    onSuccess: () => toast.success(t("push.toast.enabled")),
+    onSuccess: () => say(NOTIFICATIONS_ANSWERS, "push.toast.enabled"),
     onError: (error) => {
       // Closing or refusing the browser's prompt is an answer, not a problem: the card shows the state.
       if (error instanceof PushError && error.failure === "dismissed") return;
-      toast.error(
-        error instanceof PushError ? t(`push.failure.${error.failure}`) : errorMessage(error),
-      );
+      const why =
+        error instanceof PushError ? t(`push.failure.${error.failure}`) : errorMessage(error);
+      toast.error(why);
     },
     onSettled: refresh,
   });
 
   const disable = useMutation({
     mutationFn: disablePush,
-    onSuccess: () => toast.success(t("push.toast.disabled")),
+    onSuccess: () => say(NOTIFICATIONS_ANSWERS, "push.toast.disabled"),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: refresh,
   });
@@ -131,7 +133,7 @@ export function usePush() {
   /** Removes another device's registration (this browser's goes through `disable`). */
   const removeDevice = useMutation({
     mutationFn: (deviceId: string) => pushClient().unregisterDevice({ deviceId }),
-    onSuccess: () => toast.success(t("push.toast.deviceRemoved")),
+    onSuccess: () => say(NOTIFICATIONS_ANSWERS, "push.toast.deviceRemoved"),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: refresh,
   });
@@ -139,7 +141,7 @@ export function usePush() {
   const sendTest = useMutation({
     mutationFn: () => pushClient().sendTestPush({}),
     onSuccess: (response) =>
-      toast.success(t("push.toast.testSent", { count: response.deviceCount })),
+      say(NOTIFICATIONS_ANSWERS, "push.toast.testSent", { count: response.deviceCount }),
     onError: (error) => toast.error(errorMessage(error)),
     // A device whose subscription turned out to be dead is dropped by the server right after.
     onSettled: () => setTimeout(refresh, 3000),

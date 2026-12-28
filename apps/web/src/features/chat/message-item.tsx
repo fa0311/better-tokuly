@@ -147,7 +147,7 @@ function useMessageMenu(
       label: t("message.copy"),
       icon: <Copy />,
       onSelect: guarded(async () => {
-        await copyAndSay(message.text, t("toast.copied"));
+        await copyAndSay(message.text);
       }),
     });
   if (can.edit)

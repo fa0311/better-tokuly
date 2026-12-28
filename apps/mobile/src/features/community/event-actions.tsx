@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, community } from "@tokuly/api";
 import { type Offers, offers, type Subjects, type Surface } from "@tokuly/core/actions";
-import { communityKeys, placesLeft } from "@tokuly/core/community";
+import { attendanceAnswer, communityKeys, placesLeft } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useWayThere } from "#/features/map/way-there";
 import { errorMessage } from "#/lib/errors";
 import { openInMaps } from "#/lib/maps";
+import { say } from "#/lib/say";
 import { asAccount, eventClient, NS } from "./data";
 import { useJoin } from "./membership";
 
@@ -63,8 +65,9 @@ export function useRsvp(event: community.CalendarEvent) {
         queryKey: communityKeys.eventLists(event.communityId),
       });
       void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
-      if (next.viewer?.status === A.WAITLISTED)
-        toast(t("event.toast.waitlisted", { position: next.viewer.waitlistPosition }));
+      say(COMMUNITY_ANSWERS, attendanceAnswer(next.viewer?.status), {
+        position: next.viewer?.waitlistPosition,
+      });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

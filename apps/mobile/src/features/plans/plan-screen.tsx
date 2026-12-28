@@ -14,6 +14,7 @@ import {
   untilText,
   ymd,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { router, Stack } from "expo-router";
 import {
   Backpack,
@@ -43,6 +44,7 @@ import { ReportSheet } from "#/features/engagement/report-sheet";
 import { PlaceMap } from "#/features/map/place-map";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { sharePlanCalendar } from "./calendar-file";
@@ -88,19 +90,27 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
 
   const { runs, sheets } = usePlanRuns(plan);
   const next = useNextStep(AFTER.planMade, runs);
-  useJustMade(plan.id, t("plans:plan.created"), () => next({ plan: planSubject(plan) }));
+  useJustMade(
+    plan.id,
+    (step) => say(PLANS_ANSWERS, "plan.created", {}, step),
+    () => next({ plan: planSubject(plan) }),
+  );
 
   const cancel = useMutation({
     mutationFn: () =>
       asViewer((service) =>
         answerPlan(queryClient, plan.id, service.cancelPlan({ planId: plan.id, reason: "" })),
       ),
+    onSuccess: (response) => {
+      if (response) say(PLANS_ANSWERS, "plan.cancelledToast");
+    },
     onError: showPlanError,
   });
   const leave = useMutation({
     mutationFn: () => asViewer((service) => service.leavePlan({ planId: plan.id })),
     onSuccess: (response) => {
       if (!response) return;
+      say(PLANS_ANSWERS, "plan.left");
       forgetPlan(queryClient, plan.id);
       if (router.canGoBack()) router.back();
       else router.replace("/plans");

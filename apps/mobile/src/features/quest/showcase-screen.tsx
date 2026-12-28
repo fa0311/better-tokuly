@@ -7,7 +7,6 @@ import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -51,11 +50,7 @@ export function ShowcaseScreen() {
   const titled = mine.data.badges.filter((badge) => text(badge.title));
   const wearing = title.isPending ? title.variables : (mine.data.title?.badgeKey ?? "");
   const wear = (key: string) => {
-    if (key === wearing) return;
-    title.mutate(key, {
-      onSuccess: (answer) =>
-        answer && toast.success(t(key ? "showcase.titleSaved" : "showcase.titleRemoved")),
-    });
+    if (key !== wearing) title.mutate(key);
   };
 
   return (

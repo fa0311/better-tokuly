@@ -27,6 +27,7 @@ jest.mock("#/features/session/store", () => ({
 }));
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => mockParams,
 }));

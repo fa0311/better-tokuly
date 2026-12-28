@@ -21,8 +21,8 @@ jest.mock("#/features/session/store", () => ({
 }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), dismissTo: jest.fn() },
-  Stack: { Screen: () => null },
   usePreventRemove: jest.fn(),
 }));
 

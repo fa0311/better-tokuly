@@ -3,6 +3,8 @@ import {
   HEADER_MENUS,
   HUB_ENTRIES,
   NOTIFICATIONS,
+  parentLabel,
+  type SectionParent,
   SUB_PAGES,
 } from "@tokuly/core/navigation";
 import { isWebScreen, webScreenHref } from "#/features/web/web-href";
@@ -31,7 +33,7 @@ export const isTabRoute = (path: string) => TAB_ROUTES.has(path);
 
 /** The tab a path stands for, if it is one. */
 export function tabOf(path: string): string | undefined {
-  const href = hrefOf(path);
+  const href = hrefOf(path).replace(/[?#].*$/, "");
   return TAB_ROUTES.has(href) ? href : undefined;
 }
 
@@ -44,12 +46,26 @@ const NAMED: readonly Destination[] = [
 ];
 
 /**
- * The name the navigation gives the page a route shows (an i18next key), so the hub's entry, the
- * section's switcher and the page's title are one word, the web's. `route` is the route's name
+ * The name the navigation gives the page a route shows (an i18next key), the web's: a page with a
+ * switcher is titled with its section, which stands still while the switcher says which of its
+ * pages is open; any other with its own name, the word its hub entry shows. `route` is the route's name
  * (`plans/index`), which is the web's path for every such page; `undefined` for a page that is no
  * destination of the navigation.
  */
 export function navLabelOf(route: string): string | undefined {
-  const href = `/${route.replace(/(^|\/)index$/, "")}`.replace(/\/$/, "");
-  return NAMED.find((place) => place.path === href)?.label;
+  const path = pageOf(route);
+  const section = sectionOfPage(path);
+  if (section) return parentLabel(section);
+  return NAMED.find((place) => place.path === path)?.label;
+}
+
+/** The web's path of the page a route shows, for every destination of the navigation. */
+export const pageOf = (route: string) =>
+  `/${route.replace(/(^|\/)index$/, "")}`.replace(/\/$/, "") || "/";
+
+/** The section whose sub-page is exactly `path`. */
+export function sectionOfPage(path: string): SectionParent | undefined {
+  return (Object.keys(SUB_PAGES) as SectionParent[]).find((parent) =>
+    (SUB_PAGES[parent] ?? []).some((page) => page.path === path),
+  );
 }

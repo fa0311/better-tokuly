@@ -114,7 +114,7 @@ impl ReactionService for Engagement {
                 })
                 .collect();
             let previews = subjects.iter_mut().filter_map(|reacted| reacted.subject.as_option_mut());
-            self.name_links_in(Some(user_id), &self.core.reply_language(&ctx).await?, previews).await;
+            self.finish_previews(Some(user_id), &self.core.reply_language(&ctx).await?, previews).await;
             ok(ListMyReactionsResponse { subjects, page: info.into(), ..Default::default() })
         })
         .await

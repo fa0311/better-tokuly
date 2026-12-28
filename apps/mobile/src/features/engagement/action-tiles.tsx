@@ -5,10 +5,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
 import { openHref } from "#/features/navigation/tabs-under";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { explain } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { ACTION_ICONS } from "./action-icons";
 
@@ -35,7 +35,7 @@ function usePress(runs: ActionRuns, about?: string) {
   const press = (slot: Slot) => {
     const reason = reasonOf(slot);
     const run = runs[slot.id];
-    if (reason) toast(reason);
+    if (reason) explain(reason);
     else if (slot.path) openHref(hrefOf(slot.path));
     else if (Array.isArray(run)) {
       setChoosing(slot);
@@ -77,7 +77,7 @@ export function useSlotActions(slots: readonly Slot[], runs: ActionRuns): SheetA
         destructive,
         refused,
         onPress: () => {
-          if (refused) toast(refused);
+          if (refused) explain(refused);
           else if (slot.path) openHref(hrefOf(slot.path));
           else if (typeof run === "function") run();
         },

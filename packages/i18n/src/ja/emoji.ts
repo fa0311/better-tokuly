@@ -61,7 +61,6 @@ export default {
     toCatalog: "絵文字をさがす",
     copy: "{{code}} をコピー",
     copied: "{{code}} をコピーしたよ！",
-    copyFailed: "コピーできなかったよ",
     manage: "管理画面でひらく",
     none: "なし",
     author: "つくった人",

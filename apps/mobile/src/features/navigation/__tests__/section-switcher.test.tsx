@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
-import { SectionFrame, SectionSwitcher, sectionOfPage } from "../section-switcher";
+import { sectionOfPage } from "../destinations";
+import { SectionFrame, SectionSwitcher } from "../section-switcher";
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn() },

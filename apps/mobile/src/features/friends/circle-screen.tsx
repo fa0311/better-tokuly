@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { type common, maxItems, social } from "@tokuly/api";
 import { circleCandidatesToPick, circleKeys, inParts } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { Stack } from "expo-router";
 import { BellOff, Pencil, Plus, UserPlus, X } from "lucide-react-native";
 import { useState } from "react";
@@ -22,6 +23,7 @@ import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, circleClient, useCircleName } from "./circles";
@@ -65,7 +67,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
       ),
     onSuccess: (response, users) => {
       if (response === undefined) return;
-      toast.success(t("toast.added", { count: users.length }));
+      say(FRIENDS_ANSWERS, "circles:toast.added", { count: users.length });
       setAdding(false);
     },
     onError: (error) => toast.error(errorMessage(error, NS)),
@@ -93,7 +95,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
           },
       );
       if (response.circle) queryClient.setQueryData(circleKeys.circle(circleId), response.circle);
-      toast.success(t("toast.removedMember"));
+      say(FRIENDS_ANSWERS, "circles:toast.removedMember");
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: circleKeys.list }),
         queryClient.invalidateQueries({ queryKey: ["social", "circles", "candidates", circleId] }),

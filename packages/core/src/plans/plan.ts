@@ -414,3 +414,10 @@ export function rsvpKey(
       return "invited";
   }
 }
+
+/** What is said once someone has answered a plan: a full one puts "going" on its waitlist. */
+export function rsvpAnswer(asked: plans.Rsvp, made: plans.Rsvp) {
+  if (asked === plans.Rsvp.MAYBE) return "rsvp.toast.maybe";
+  if (asked !== plans.Rsvp.GOING) return "rsvp.toast.declined";
+  return made === plans.Rsvp.WAITLISTED ? "rsvp.waitlistedToast" : "rsvp.toast.going";
+}

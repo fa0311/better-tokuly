@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
-import type { Month } from "@tokuly/core/history";
+import { yearAndMonth } from "@tokuly/core/format";
 import { momentQueries, vlogQueries } from "@tokuly/core/moments";
 import { api } from "#/lib/api";
 
@@ -50,11 +50,13 @@ export function useVlogDayVideo(date: string, enabled: boolean) {
   return useQuery({ ...vlogQueries.dayVideo(vlogClient, date), enabled });
 }
 
-export function useVlogCalendar({ year, month }: Month, enabled = true) {
-  return useQuery({ ...vlogQueries.calendar(vlogClient, year, month), enabled });
+export function useVlogCalendar(of: string) {
+  const { year, month } = yearAndMonth(of);
+  return useQuery(vlogQueries.calendar(vlogClient, year, month));
 }
 
-export function useMomentCalendar(year: number, month: number) {
+export function useMomentCalendar(of: string) {
+  const { year, month } = yearAndMonth(of);
   return useQuery(momentQueries.calendar(momentClient, year, month));
 }
 

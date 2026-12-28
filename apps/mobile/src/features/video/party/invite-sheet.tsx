@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { PeoplePicker } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
-import { canCopy, copyText } from "#/lib/clipboard";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { sticker, useTheme } from "#/lib/theme";
 import { alertError } from "../data";
 import { type PartyRoom, partyLink } from "./data";
@@ -41,14 +41,7 @@ export function InviteSheet({
   const [picked, setPicked] = useState<common.UserSummary[]>([]);
   const [sending, setSending] = useState(false);
 
-  const copy = async () => {
-    try {
-      await copyText(link);
-      toast(tc("actions.copied"));
-    } catch {
-      toast.error(t("party.invite.copyFailed"));
-    }
-  };
+  const copy = () => copyAndSay(link);
   const invite = async () => {
     setSending(true);
     try {

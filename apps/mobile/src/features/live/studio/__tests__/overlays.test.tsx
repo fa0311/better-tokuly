@@ -12,7 +12,11 @@ import { OverlaysScreen } from "../overlays-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, usePreventRemove: jest.fn() }));
+jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
+  router: { push: jest.fn() },
+  usePreventRemove: jest.fn(),
+}));
 const mockInject = jest.fn();
 jest.mock("react-native-webview", () => {
   const { useImperativeHandle } = jest.requireActual("react");

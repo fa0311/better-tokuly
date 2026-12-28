@@ -43,7 +43,7 @@ export function SubjectCard({ preview }: { preview: engagement.SubjectPreview })
         />
       ) : (
         <View className="size-16 items-center justify-center rounded-2xl bg-surface-2">
-          <Text className="text-3xl">{SUBJECT_TYPE_EMOJI[key]}</Text>
+          <Text className="text-3xl">{preview.emoji || SUBJECT_TYPE_EMOJI[key]}</Text>
         </View>
       )}
       <View className="min-w-0 flex-1">

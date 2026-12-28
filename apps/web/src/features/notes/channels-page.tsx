@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Archive, Pin, PinOff, Settings, Trash2, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +16,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useCreateSubject } from "#/features/create/store";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -61,7 +63,7 @@ export function ChannelPage({ channelId }: { channelId: string }) {
     },
     onSuccess: (updated, following) => {
       storeChannel(queryClient, updated);
-      toast.success(t(following ? "followed" : "unfollowed"));
+      say(NOTES_ANSWERS, following ? "channels:followed" : "channels:unfollowed");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "channels" })),
   });
@@ -243,7 +245,7 @@ function ChannelNote({
       else await channelClient().unpinChannelNote({ channelId, noteId: note.id });
     },
     onSuccess: (_, pin) => {
-      toast.success(t(pin ? "mod.pinnedDone" : "mod.unpinnedDone"));
+      say(NOTES_ANSWERS, pin ? "channels:mod.pinnedDone" : "channels:mod.unpinnedDone");
       void refresh();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "channels" })),
@@ -252,7 +254,7 @@ function ChannelNote({
     mutationFn: () => channelClient().removeChannelNote({ channelId, noteId: note.id }),
     onSuccess: () => {
       setRemoving(false);
-      toast.success(t("mod.removedDone"));
+      say(NOTES_ANSWERS, "channels:mod.removedDone");
       void refresh();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "channels" })),

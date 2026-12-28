@@ -11,6 +11,7 @@ import {
   toLocalInput,
   urgencyKey,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   ASSIGNMENT_FIELD_OF_REASON,
   ASSIGNMENT_TITLE_MAX,
@@ -20,7 +21,6 @@ import {
 } from "@tokuly/core/school/rules";
 import { BellOff, Check, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -31,6 +31,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { assignmentClient, toastError, useAssignments, useExams } from "./api";
 
@@ -65,7 +66,7 @@ export function AssignmentRow({
     mutationFn: (done: boolean) =>
       assignmentClient().updateAssignment({ assignmentId: assignment.id, done }),
     onSuccess: (_response, done) => {
-      if (done) toast.success(t("assignments.doneToast"));
+      if (done) say(SCHOOL_ANSWERS, "assignments.doneToast");
       refreshSchool(queryClient, "assignments");
     },
     onError: toastError,
@@ -256,7 +257,7 @@ export function AssignmentDialog({
           await assignmentClient().updateAssignment({ assignmentId: assignment.id, ...input });
         else {
           await assignmentClient().createAssignment(input);
-          toast.success(remind ? t("assignments.addedWithReminder") : t("assignments.added"));
+          say(SCHOOL_ANSWERS, remind ? "assignments.addedWithReminder" : "assignments.added");
         }
         done();
       } catch (error) {

@@ -11,6 +11,7 @@ import {
   imageUrl,
   isMember,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/community/rules";
 import {
   Ban,
@@ -60,6 +61,7 @@ import {
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useAttendees, useEvent } from "./api";
 import { useCurrentCommunity } from "./context";
@@ -113,7 +115,11 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
   const { runs, sheets } = useEventRuns(event, c, { comments: showComments });
   useCommentsInAddress();
   const next = useNextStep(AFTER.eventMade, runs);
-  useJustMade(event.id, t("event.created"), () => next({ event: eventSubject(event, c) }));
+  useJustMade(
+    event.id,
+    (step) => say(COMMUNITY_ANSWERS, "event.created", {}, step),
+    () => next({ event: eventSubject(event, c) }),
+  );
 
   return (
     <>
@@ -356,7 +362,7 @@ function CheckIn({ event }: { event: community.CalendarEvent }) {
         });
         if (next) queryClient.setQueryData(communityKeys.event(event.id), next);
         formApi.reset();
-        toast.success(t("checkIn.welcome"), { icon: "🎉" });
+        say(COMMUNITY_ANSWERS, "checkIn.welcome");
       } catch (error) {
         showRefusal(formApi, error, { CODE_INVALID: "code" }, NS);
       }
@@ -467,7 +473,7 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: communityKeys.attendeeLists(event.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.event(event.id) });
-      toast.success(t("checkIn.byHandDone"));
+      say(COMMUNITY_ANSWERS, "checkIn.byHandDone");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
@@ -558,7 +564,7 @@ function EventActions({ event }: { event: community.CalendarEvent }) {
       setCancelling(false);
       if (next) queryClient.setQueryData(communityKeys.event(event.id), next);
       refresh();
-      toast(t("event.cancelDone"));
+      say(COMMUNITY_ANSWERS, "event.cancelDone");
     },
   });
   const remove = useMutation({
@@ -566,7 +572,7 @@ function EventActions({ event }: { event: community.CalendarEvent }) {
     onSuccess: () => {
       setDeleting(false);
       refresh();
-      toast(t("event.deleted"));
+      say(COMMUNITY_ANSWERS, "event.deleted");
       void navigate({ to: "/g/$handle", params: { handle: c.handle }, search: { tab: "events" } });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),

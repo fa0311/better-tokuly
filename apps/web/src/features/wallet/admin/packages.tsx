@@ -11,13 +11,14 @@ import {
   packageUntilRule,
 } from "@tokuly/core/wallet/rules";
 import { lightFormat } from "date-fns";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -95,11 +96,7 @@ export function PackageManager() {
   return (
     <Pane
       title={t("staff.packages.title")}
-      aside={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => open(null)}>
-          {t("staff.packages.create")}
-        </Button>
-      }
+      aside={<NewButton onClick={() => open(null)}>{t("staff.packages.create")}</NewButton>}
     >
       {notRead(catalog) ? (
         <NotRead

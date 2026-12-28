@@ -9,6 +9,7 @@ import {
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -21,6 +22,7 @@ import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { OpenInApp } from "#/features/pwa";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { communityClient, NS } from "./api";
@@ -48,7 +50,7 @@ export function InviteScreen({ code }: { code: string }) {
     onSuccess: ({ community: joined }) => {
       if (joined) storeCommunity(queryClient, joined);
       refreshMembership(queryClient, joined?.id);
-      toast.success(t("join.welcome"), { icon: "🎉" });
+      say(COMMUNITY_ANSWERS, "join.welcome");
       if (joined) void navigate({ to: "/g/$handle", params: { handle: joined.handle } });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),

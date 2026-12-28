@@ -581,7 +581,6 @@ export default {
     endsIn: "あと{{time}}",
     views: "{{count}}人が見た",
     copy: "コピー",
-    copied: "コピーしたよ！",
     sendInChat: "チャットで送る",
     chatTitle: "いまの場所のリンク",
     revoke: "共有をやめる",

@@ -590,7 +590,6 @@ export default {
     endsIn: "{{time}} left",
     views: "{{count}} viewed",
     copy: "Copy",
-    copied: "Copied!",
     sendInChat: "Send in chat",
     chatTitle: "Link to my live location",
     revoke: "Stop sharing",

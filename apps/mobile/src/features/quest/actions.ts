@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { quest } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { badgesChanged, questKeys, showClaim, showcaseAfter, showReroll } from "@tokuly/core/quest";
+import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { walletKeys } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useRef } from "react";
@@ -10,6 +11,8 @@ import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
 import { conversationClient } from "#/features/chat/data";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
+import { reveal, useLoudness } from "./celebrate";
 import { asAccount } from "./data";
 
 const NS = { namespace: "quest" } as const;
@@ -22,7 +25,7 @@ const NS = { namespace: "quest" } as const;
  * failed, since a lost answer does not mean a refused claim.
  */
 export function useClaim() {
-  const { t } = useTranslation("quest");
+  const loud = useLoudness();
   const queryClient = useQueryClient();
   const sending = useSending();
   const claim = useMutation({
@@ -35,16 +38,12 @@ export function useClaim() {
       showClaim(queryClient, response, mission);
       void queryClient.invalidateQueries({ queryKey: walletKeys.balance });
       if (!response.granted) return;
-      const coins = (response.reward?.coins ?? 0) + (response.bonus?.coins ?? 0);
-      const xp = (response.reward?.xp ?? 0) + (response.bonus?.xp ?? 0);
-      toast.success(t("celebrate.claim.eyebrow"), {
-        description: [
-          t("missions.claimed", { coins, xp }),
-          response.bonus ? t("celebrate.claim.bonus") : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      });
+      const { reward, bonus } = response;
+      const got = { kind: "claim", mission: response.mission ?? mission, reward, bonus } as const;
+      if (reveal(got, loud) !== "toast") return;
+      const coins = (reward?.coins ?? 0) + (bonus?.coins ?? 0);
+      const xp = (reward?.xp ?? 0) + (bonus?.xp ?? 0);
+      say(QUEST_ANSWERS, "missions.claimed", { coins, xp }, { detail: Boolean(bonus) });
     },
     onError: (error) => {
       toast.error(errorMessage(error, NS));
@@ -80,7 +79,11 @@ export function useReroll() {
       asAccount((account) =>
         account.api.service(quest.MissionService).rerollMission({ missionId: mission.id }),
       ),
-    onSuccess: (response) => response && showReroll(queryClient, response),
+    onSuccess: (response) => {
+      if (!response) return;
+      showReroll(queryClient, response);
+      say(QUEST_ANSWERS, "missions.rerolled");
+    },
     onError: (error) => {
       toast.error(errorMessage(error, NS));
       void queryClient.invalidateQueries({ queryKey: questKeys.missions });
@@ -113,8 +116,11 @@ export async function chatWith(userId: string) {
 
 const SHOWCASE = ["quest", "showcase"];
 
-/** Putting a badge on the profile (or taking it off) and wearing its title. */
-export function useBadgeChoices() {
+/**
+ * Putting a badge on the profile (or taking it off) and wearing its title. `onShowcase` hears what
+ * was saved to be shown, where the page does not show it itself.
+ */
+export function useBadgeChoices(onShowcase?: (keys: string[]) => void) {
   const queryClient = useQueryClient();
   const changed = () => {
     badgesChanged(queryClient);
@@ -142,6 +148,9 @@ export function useBadgeChoices() {
         return showcase.length === keys.length ? { ...data, showcase } : data;
       });
     },
+    onSuccess: (answer, keys) => {
+      if (answer) onShowcase?.(keys);
+    },
     onError,
     // Read again after the last of them: an answer in between would undo the choices that follow it.
     onSettled: () => {
@@ -151,7 +160,10 @@ export function useBadgeChoices() {
   const title = useMutation({
     mutationFn: (key: string) =>
       asAccount((account) => account.api.service(quest.BadgeService).setTitle({ badgeKey: key })),
-    onSuccess: changed,
+    onSuccess: (answer, key) => {
+      changed();
+      if (answer) say(QUEST_ANSWERS, key ? "badge.titleOn" : "badge.titleOff");
+    },
     onError,
   });
   /** A tap on a badge that is `shown` on the profile, or is not. */

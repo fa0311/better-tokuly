@@ -12,6 +12,7 @@ import {
   SHOWCASE_SIZE,
   tierKey,
 } from "@tokuly/core/quest";
+import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { badgeClient, useLocalized, useUserBadges } from "./api";
 import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
@@ -56,7 +58,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
     mutationFn: (keys: string[]) => badgeClient().setShowcase({ badgeKeys: keys }),
     onSuccess: (_, keys) => {
       refresh();
-      toast.success(t(keys.includes(badgeKey) ? "badge.shown" : "badge.hidden"));
+      say(QUEST_ANSWERS, keys.includes(badgeKey) ? "badge.shown" : "badge.hidden");
     },
     onError,
   });
@@ -65,7 +67,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
     mutationFn: (key: string) => badgeClient().setTitle({ badgeKey: key }),
     onSuccess: (_, key) => {
       refresh();
-      toast.success(t(key ? "badge.titleOn" : "badge.titleOff"));
+      say(QUEST_ANSWERS, key ? "badge.titleOn" : "badge.titleOff");
     },
     onError,
   });

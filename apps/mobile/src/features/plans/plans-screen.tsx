@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -32,6 +33,7 @@ export function PlansScreen() {
   const { t } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>("plans");
+  const [counting, setCounting] = useState(false);
   const { polls } = usePolls();
   const waiting = polls?.filter(
     (poll) => poll.status === plans.PollStatus.OPEN && !poll.answeredByMe,
@@ -39,6 +41,20 @@ export function PlansScreen() {
 
   return (
     <Page testID="plans-screen">
+      {/* A plan is made from the create sheet. */}
+      {tab !== "moments" ? (
+        <NewButton
+          testID="polls-new"
+          shown={tab === "polls"}
+          onPress={() => router.push("/plans/polls/new")}
+        >
+          {t("plans:poll.new")}
+        </NewButton>
+      ) : (
+        <NewButton testID="countdowns-new" onPress={() => setCounting(true)}>
+          {t("plans:countdown.add")}
+        </NewButton>
+      )}
       <FreeStrip />
       <Tabs<Tab>
         testID="plans-tab"
@@ -51,7 +67,13 @@ export function PlansScreen() {
         ]}
       />
       <TabSwipe values={["plans", "polls", "moments"] as const} value={tab} onChange={setTab}>
-        {tab === "plans" ? <PlanList /> : tab === "polls" ? <PollList /> : <CountdownList />}
+        {tab === "plans" ? (
+          <PlanList />
+        ) : tab === "polls" ? (
+          <PollList />
+        ) : (
+          <CountdownList making={counting} onMaking={setCounting} />
+        )}
       </TabSwipe>
       <Section>
         <Row

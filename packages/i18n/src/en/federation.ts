@@ -155,7 +155,6 @@ export default {
   },
   report: {
     title: "Why are you reporting this?",
-    sent: "Reported. Thanks for letting us know!",
     forwardTitle: "Tell their server too?",
     forwardBody: "Your name is not passed on",
     forward: "Tell them",

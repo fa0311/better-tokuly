@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
-import type { Month } from "@tokuly/core/history";
+import { yearAndMonth } from "@tokuly/core/format";
 import { momentKeys, momentQueries } from "@tokuly/core/moments";
 import { api } from "#/lib/api";
 
@@ -37,9 +37,10 @@ export function useMomentReactions(momentId: string, enabled = true) {
   });
 }
 
-export function useMomentCalendar(month: Month, enabled = true) {
+export function useMomentCalendar(of: string, enabled = true) {
+  const { year, month } = yearAndMonth(of);
   return useQuery({
-    ...momentQueries.calendar(momentClient, month.year, month.month),
+    ...momentQueries.calendar(momentClient, year, month),
     enabled,
   });
 }

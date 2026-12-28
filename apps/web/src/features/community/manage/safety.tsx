@@ -8,6 +8,7 @@ import {
   offeredWith,
   SLOW_MODES,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { communityMutedWordRule, MUTED_WORD_FIELD_OF_REASON } from "@tokuly/core/community/rules";
 import { X } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useChannels, useSafetySettings } from "../api";
 import { Notice, SectionTitle, useDurationLabel } from "../parts";
@@ -33,7 +35,7 @@ export function SafetySection({ community: c }: { community: community.Community
 
   const stored = ({ settings }: { settings?: community.SafetySettings }) => {
     queryClient.setQueryData(communityKeys.safety(c.id), settings);
-    toast.success(t("saved"));
+    say(COMMUNITY_ANSWERS, "saved");
   };
   const update = useMutation({
     mutationFn: (
@@ -52,7 +54,7 @@ export function SafetySection({ community: c }: { community: community.Community
       moderationClient().setSlowMode(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
-      toast.success(t("saved"));
+      say(COMMUNITY_ANSWERS, "saved");
     },
     onError,
   });

@@ -174,7 +174,7 @@ describe("a day played on the map", () => {
     await replayed();
     await waitFor(() => expect(shown()).toHaveLength(1));
     await act(() =>
-      applyFeedEvent(queryClient, {
+      applyFeedEvent(queryClient, "ja", {
         event: { case: "goneWhereId", value: "w1" },
         goneReadNumber: 0n,
       } as never),

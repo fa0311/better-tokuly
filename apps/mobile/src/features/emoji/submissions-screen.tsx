@@ -2,15 +2,15 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { emoji, toDate } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
 import { nextCursor } from "@tokuly/core/query";
-import { router, Stack } from "expo-router";
-import { BadgeCheck, Plus } from "lucide-react-native";
+import { router } from "expo-router";
+import { BadgeCheck } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChoiceChips } from "#/components/choice-chips";
-import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
@@ -32,7 +32,6 @@ const FILTER_STATES: Record<Filter, emoji.EmojiState> = {
 /** `/emoji/submissions`: every emoji the person sent in, where each stands and what the moderators said. */
 export function SubmissionsScreen() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const [filter, setFilter] = useState<Filter>("all");
   const state = FILTER_STATES[filter];
   const list = useInfiniteQuery({
@@ -45,19 +44,9 @@ export function SubmissionsScreen() {
   const make = () => router.push("/emoji/new-emoji");
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <IconButton
-              testID="emoji-make"
-              look="bar"
-              label={t("submit.action")}
-              icon={<Plus size={24} color={colors.ink} />}
-              onPress={make}
-            />
-          ),
-        }}
-      />
+      <NewButton testID="emoji-make" onPress={make}>
+        {t("submit.action")}
+      </NewButton>
       <FlatList
         testID="emoji-submissions"
         data={list.data?.pages.flatMap((page) => page.emojis)}

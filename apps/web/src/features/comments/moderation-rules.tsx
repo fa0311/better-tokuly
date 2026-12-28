@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { create, engagement, toDate } from "@tokuly/api";
+import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
   BLOCKED_WORDS_FIELD_OF_REASON,
   blockedWordsRule,
@@ -23,6 +24,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { commentKeys, moderationClient } from "./api";
 
@@ -214,7 +216,7 @@ export function BlockedCommenters() {
               }
             : data,
       );
-      toast.success(t("toast.unblocked", { name: nameOf({ author: blocked.commenter }) }));
+      say(COMMENTS_ANSWERS, "toast.unblocked", { name: nameOf({ author: blocked.commenter }) });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "comments" })),
   });

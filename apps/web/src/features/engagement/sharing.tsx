@@ -9,6 +9,7 @@ import {
   shareSurfaces,
   subjectTypeKey,
 } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import type { TFunction } from "i18next";
 import {
   CodeXml,
@@ -27,6 +28,7 @@ import type { MenuAction } from "#/components/ui/menu";
 import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { recordShare } from "./api";
 
@@ -94,11 +96,11 @@ function shareOf(subject: Subject | undefined, path: string | undefined) {
 
 /**
  * Copies the link `link` answers with (it records the share first) and says so; a share that
- * could not be recorded, or a clipboard that refuses, is a toast too. `t` is engagement's.
+ * could not be recorded, or a clipboard that refuses, is a toast too.
  */
-export async function copyLink(link: () => Promise<string>, t: TFunction<"engagement">) {
+export async function copyLink(link: () => Promise<string>) {
   try {
-    await copyAndSay(await link(), t("share.copied"));
+    await copyAndSay(await link(), "engagement:share.copied");
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "engagement" }));
   }
@@ -109,13 +111,12 @@ export async function copyLink(link: () => Promise<string>, t: TFunction<"engage
  * For menus that offer "copy link" themselves.
  */
 export function useCopySubjectLink(subject: Subject, path?: string): () => Promise<void> {
-  const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   return () =>
     copyLink(async () => {
       const url = await recordShare(queryClient, subject, engagement.ShareTarget.LINK_COPY);
       return path ? appLink(path) : url;
-    }, t);
+    });
 }
 
 /** Not every browser has a share sheet of its own. */
@@ -149,7 +150,7 @@ export function useShareLink(
   const toChat = useShareToChat(undefined, title, path);
   const go = {
     chat: toChat.open,
-    copy: () => void copyLink(async () => appLink(path), t),
+    copy: () => void copyLink(async () => appLink(path)),
     system: () => void shareOut({ url: appLink(path), title }),
   };
   return { actions: entries(LINK_SURFACES.filter(canGo), go, t), sheets: toChat.sheet };
@@ -232,13 +233,13 @@ export function useShareEntries(
       void link("thread")
         .then((url) => setThread({ open: true, url }))
         .catch(complain),
-    copy: () => void copyLink(() => link("copy"), t),
+    copy: () => void copyLink(() => link("copy")),
     embed: () =>
       void embedCode(window.location.origin, subject)
         .then(async (code) => {
-          if (!code) return void toast.error(t("share.notEmbeddable"));
+          if (!code) return void say(ENGAGEMENT_ANSWERS, "share.notEmbeddable");
           await link("embed");
-          await copyAndSay(code, t("share.embedCopied"));
+          await copyAndSay(code, "engagement:share.embedCopied");
         })
         .catch(complain),
     system: () =>

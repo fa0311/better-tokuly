@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type plans, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { canEditExpense, canWork, formatMoney, myNet, planKeys } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { ArrowRight, ChevronDown, ChevronUp, HandCoins, Plus, Undo2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
 import { NotRead, notRead, Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { useExpenses, usePlan, useSplit } from "./data";
@@ -72,7 +74,9 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
         }),
       ),
     onSuccess: (response) => {
-      if (response) refresh();
+      if (!response) return;
+      refresh();
+      say(PLANS_ANSWERS, "split.settled");
     },
     onError,
   });
@@ -80,7 +84,9 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
     mutationFn: (settlement: plans.Settlement) =>
       asViewer((service) => service.removeSettlement({ settlementId: settlement.id })),
     onSuccess: (response) => {
-      if (response) refresh();
+      if (!response) return;
+      refresh();
+      say(PLANS_ANSWERS, "split.undone");
     },
     onError,
   });

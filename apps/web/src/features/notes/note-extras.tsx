@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
 import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   NOTE_EDIT_FIELD_OF_REASON,
   noteTextRule,
@@ -17,6 +18,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { BotMentionHint } from "#/features/chat/bot";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { markNoteDeleted, muteClient, noteClient } from "./api";
 import { NoteRichText } from "./rich-text";
@@ -42,7 +44,7 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
             countersApart: current.countersApart,
           }));
         void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
-        toast.success(t("edit.saved"));
+        say(NOTES_ANSWERS, "edit.saved");
         onClose();
       } catch (error) {
         showRefusal(formApi, error, NOTE_EDIT_FIELD_OF_REASON, "notes");
@@ -131,18 +133,17 @@ export function HistoryDialog({ note, onClose }: { note: notes.Note; onClose(): 
 export function useRedraft(): (note: notes.Note) => Promise<void> {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { t } = useTranslation("notes");
   return async (note) => {
     try {
       await noteClient().redraftNote({ noteId: note.id });
       markNoteDeleted(note.id);
       void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
-      toast.success(t("edit.redrafted"), {
-        action: {
-          label: t("toast.toDrafts"),
-          onClick: () => void navigate({ to: "/notes/drafts" }),
-        },
-      });
+      say(
+        NOTES_ANSWERS,
+        "edit.redrafted",
+        {},
+        { step: () => void navigate({ to: "/notes/drafts" }) },
+      );
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     }
@@ -152,7 +153,6 @@ export function useRedraft(): (note: notes.Note) => Promise<void> {
 /** Mutes or unmutes the conversation a note is in: no notifications from it. */
 export function useMuteThread(): (note: notes.Note, muted: boolean) => Promise<void> {
   const queryClient = useQueryClient();
-  const { t } = useTranslation("notes");
   return async (note, muted) => {
     try {
       if (muted) await muteClient().muteThread({ noteId: note.id });
@@ -163,7 +163,7 @@ export function useMuteThread(): (note: notes.Note, muted: boolean) => Promise<v
           : current,
       );
       void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
-      toast.success(t(muted ? "mutes.threadMuted" : "mutes.threadUnmuted"));
+      say(NOTES_ANSWERS, muted ? "mutes.threadMuted" : "mutes.threadUnmuted");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     }
@@ -221,13 +221,12 @@ export function NoteAnalyticsPanel({ noteId }: { noteId: string }) {
 /** Hides the renotes of one person from the viewer's timelines. */
 export function useHideRenotes(): (userId: string) => Promise<void> {
   const queryClient = useQueryClient();
-  const { t } = useTranslation("notes");
   return async (userId) => {
     try {
       await muteClient().hideRenotesFrom({ userId });
       void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
       void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
-      toast.success(t("mutes.renotesHidden"));
+      say(NOTES_ANSWERS, "mutes.renotesHidden");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     }

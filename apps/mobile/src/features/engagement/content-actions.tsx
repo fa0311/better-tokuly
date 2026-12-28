@@ -1,5 +1,6 @@
 import { engagement } from "@tokuly/api";
 import { compactCount, type Subject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import {
   Bookmark,
   Heart,
@@ -13,8 +14,8 @@ import { createContext, type ReactNode, use, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { toast } from "#/components/toast";
 import { CommentsSheet } from "#/features/comments";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useBookmark } from "./bookmarks";
 import { CollectionChooser } from "./collection-chooser";
@@ -309,9 +310,7 @@ export function SaveAction({
   const toggle = async () => {
     if (saved) return setChoosing(true);
     if (await bookmark.save())
-      toast.success(t("bookmarks.saved"), {
-        action: { label: t("bookmarks.choose"), onClick: () => setChoosing(true) },
-      });
+      say(ENGAGEMENT_ANSWERS, "bookmarks.saved", {}, { step: () => setChoosing(true) });
   };
   return (
     <>

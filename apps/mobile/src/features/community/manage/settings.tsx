@@ -12,6 +12,7 @@ import {
   keepTyped,
   storeCommunity,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,8 +22,8 @@ import { ConfirmDialog, confirm } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm } from "#/components/form";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { FormError, TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { CommunityFields, useCommunityArt } from "../community-fields";
 import { NS } from "../data";
 import { Notice } from "../parts";
@@ -55,7 +56,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
         if (typed[field] !== saved[field]) form.setFieldValue(field, typed[field]);
       storeCommunity(queryClient, next);
       void queryClient.invalidateQueries({ queryKey: communityKeys.my });
-      toast.success(t("saved"));
+      say(COMMUNITY_ANSWERS, "saved");
       // A new handle is a new address.
       if (next.handle !== before.handle) setLeaving(`/g/${next.handle}`);
     },
@@ -140,7 +141,7 @@ function CloseCommunity({
     () => {
       setOpen(false);
       dropClosedCommunity(queryClient, c.id);
-      toast(t("manage.settings.closed"));
+      say(COMMUNITY_ANSWERS, "manage.settings.closed");
       onClosed();
     },
     { once: true, failed: () => {} },

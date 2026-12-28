@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
 import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   NOTE_EDIT_FIELD_OF_REASON,
   noteTextRule,
@@ -16,8 +17,8 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
 import { BotMentionHint } from "#/features/chat/bot";
+import { say } from "#/lib/say";
 import { asAccount, noteClient } from "./data";
 import { NoteRichText } from "./rich-text";
 
@@ -48,7 +49,7 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
             countersApart: current.countersApart,
           }));
         void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
-        toast.success(t("edit.saved"));
+        say(NOTES_ANSWERS, "edit.saved");
         onClose();
       } catch (error) {
         showRefusal(formApi, error, NOTE_EDIT_FIELD_OF_REASON, "notes");

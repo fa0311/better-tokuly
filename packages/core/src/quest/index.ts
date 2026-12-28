@@ -39,7 +39,14 @@ export {
   tierKey,
   xpToNextLevel,
 } from "./model";
-export { enqueue, type Loudness, loudness } from "./moments";
+export {
+  enqueue,
+  type Loudness,
+  loudness,
+  REVEAL_GLYPHS,
+  REVEAL_MS,
+  REVEALS_WAITING,
+} from "./moments";
 export { type ProfileQuest, profileQuest } from "./profile";
 export { questQueries, STREAK_PAGE_SIZE } from "./queries";
 export {

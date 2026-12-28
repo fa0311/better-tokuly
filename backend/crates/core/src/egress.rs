@@ -256,7 +256,16 @@ async fn resolve_permitted(
     name: Name,
     permits: impl Fn(IpAddr) -> bool,
 ) -> Result<Addrs, Box<dyn std::error::Error + Send + Sync>> {
-    let resolved: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+    let resolved = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+    keep_permitted(&name, resolved, permits)
+}
+
+/// Of what `name` resolved to, the addresses `permits` accepts.
+fn keep_permitted(
+    name: &Name,
+    resolved: Vec<SocketAddr>,
+    permits: impl Fn(IpAddr) -> bool,
+) -> Result<Addrs, Box<dyn std::error::Error + Send + Sync>> {
     let permitted: Vec<SocketAddr> = resolved.iter().copied().filter(|address| permits(address.ip())).collect();
     match (permitted.is_empty(), resolved.first()) {
         (false, _) => Ok(Box::new(permitted.into_iter()) as Addrs),
@@ -731,17 +740,21 @@ mod tests {
 
     /// The guard has no list of refused names: it judges what a name leads to,
     /// and an address is an address with a dot after it too.
-    #[tokio::test]
-    async fn a_trailing_dot_leads_no_further_inward() {
+    #[test]
+    fn a_trailing_dot_leads_no_further_inward() {
         let refused = |url: &str| check_url(&Url::parse(url).unwrap(), Policy::default());
         for url in ["http://127.0.0.1./", "http://169.254.169.254./latest", "http://0x7f.1./"] {
             assert!(matches!(refused(url), Err(Refusal::Address(_))), "{url}");
         }
-        let port = local_server("hello").await;
-        let client = client_builder(Some(Policy::default()), Duration::from_secs(5)).build().unwrap();
+        // What each spelling resolves to is given, not asked of the machine: not every resolver knows them all.
+        let resolved: Vec<SocketAddr> = vec!["127.0.0.1:0".parse().unwrap(), "[::1]:0".parse().unwrap()];
         for host in ["localhost", "LOCALHOST", "localhost."] {
-            let error = client.get(format!("http://{host}:{port}/")).send().await.unwrap_err();
-            assert!(matches!(refusal_of(&error), Some(Refusal::Address(ip)) if ip.is_loopback()), "{host}: {error}");
+            let refused = keep_permitted(&host.parse().unwrap(), resolved.clone(), |ip| Policy::default().permits(ip));
+            let refused = refused.err().expect("refused");
+            assert!(
+                matches!(refused.downcast_ref(), Some(Refusal::Address(ip)) if ip.is_loopback()),
+                "{host}: {refused}"
+            );
         }
     }
 

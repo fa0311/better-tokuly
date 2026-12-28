@@ -2,7 +2,6 @@ import {
   currentSubPage,
   parentLabel,
   type SectionParent,
-  SUB_PAGES,
   subPagesOf,
 } from "@tokuly/core/navigation";
 import { router } from "expo-router";
@@ -10,7 +9,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { sticker, useTheme } from "#/lib/theme";
-import { hrefOf, isNative, tabOf } from "./destinations";
+import { hrefOf, isNative, pageOf, sectionOfPage, tabOf } from "./destinations";
 import { openTab } from "./tabs-under";
 import { useViewer } from "./viewer";
 
@@ -142,7 +141,7 @@ export function SectionRail({
  * section's switcher above it. `route` is the route's name (`notes/lists/index`).
  */
 export function SectionFrame({ route, children }: { route: string; children: ReactNode }) {
-  const path = `/${route.replace(/(^|\/)index$/, "")}`.replace(/\/$/, "") || "/";
+  const path = pageOf(route);
   const parent = sectionOfPage(path);
   if (!parent) return children;
   return (
@@ -150,12 +149,5 @@ export function SectionFrame({ route, children }: { route: string; children: Rea
       <SectionSwitcher parent={parent} path={path} />
       <View className="flex-1">{children}</View>
     </View>
-  );
-}
-
-/** The section whose sub-page is exactly `path`. */
-export function sectionOfPage(path: string): SectionParent | undefined {
-  return (Object.keys(SUB_PAGES) as SectionParent[]).find((parent) =>
-    (SUB_PAGES[parent] ?? []).some((page) => page.path === path),
   );
 }

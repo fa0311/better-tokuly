@@ -1,16 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { social } from "@tokuly/api";
-import { ArrowDown, ArrowUp, ChevronRight, Plus, Star, Trash2 } from "lucide-react";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
+import { ArrowDown, ArrowUp, ChevronRight, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { circleBg, circleClient, circleKeys, isCloseFriends } from "./follow-data";
@@ -100,7 +103,7 @@ export function CirclesScreen() {
     mutationFn: (circle: social.Circle) => circleClient().deleteCircle({ circleId: circle.id }),
     onSuccess: (_, circle) => {
       setConfirmOpen(false);
-      toast.success(t("toast.deleted", { name: circle.name }));
+      say(FRIENDS_ANSWERS, "circles:toast.deleted", { name: circle.name });
       return queryClient.invalidateQueries({ queryKey: circleKeys.all });
     },
     onError: (error) => {
@@ -113,11 +116,7 @@ export function CirclesScreen() {
     <Page
       title={t("common:nav.friends")}
       section="friends"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("create")}
-        </Button>
-      }
+      actions={<NewButton onClick={() => setCreating(true)}>{t("create")}</NewButton>}
     >
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {notRead(circles) ? (

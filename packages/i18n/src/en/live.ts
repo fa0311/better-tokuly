@@ -622,7 +622,7 @@ export default {
   overlays: {
     title: "OBS overlays",
     lead: "Widgets that put the chat and alerts on top of your broadcast. Paste the URL into a Browser source in OBS — that's it!",
-    add: "Add a widget",
+    add: "Add",
     addTitle: "Add a widget",
     create: "Add",
     created: "Widget added!",

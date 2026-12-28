@@ -1,5 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { type notes, toMillis } from "@tokuly/api";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { router } from "expo-router";
 import { Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -9,11 +10,11 @@ import { ActionSheet } from "#/components/action-sheet";
 import { loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { reasonText } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { useDeleteDraft, usePublishDraft } from "./actions";
 import { composeHref } from "./compose-href";
 import { useDrafts } from "./data";
@@ -40,7 +41,7 @@ export function DraftsScreen() {
   const [menuFor, setMenuFor] = useState<notes.Draft | null>(null);
   const deleteDraft = (draft: notes.Draft) =>
     void remove(draft).then((gone) => {
-      if (gone) toast.success(t("drafts.deleted"));
+      if (gone) say(NOTES_ANSWERS, "drafts.deleted");
     });
   const list = drafts.data?.pages.flatMap((page) => page.drafts) ?? [];
 

@@ -1,23 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { geo } from "@tokuly/api";
-import {
-  historyQueries,
-  type Month,
-  monthGrid,
-  monthOfDay,
-  parseDay,
-  shiftMonth,
-} from "@tokuly/core/history";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { monthOf } from "@tokuly/core/format";
+import { historyQueries, parseDay } from "@tokuly/core/history";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { MonthGrid } from "#/components/ui/month-grid";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
-import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient } from "./api";
@@ -29,136 +23,50 @@ export function HistoryCalendar() {
   // The account's calendar: its "today" and its months, wherever the device is.
   const timeZone = useAccountTimeZone();
   const today = useAccountToday();
-  const thisMonth = monthOfDay(today);
-  const [month, setMonth] = useState<Month>(thisMonth);
-  const isCurrent = month.year === thisMonth.year && month.month === thisMonth.month;
+  const [month, setMonth] = useState(() => monthOf(today));
+  const isCurrent = month === monthOf(today);
 
   const read = useQuery(historyQueries.month(historyClient, month, timeZone));
   const days = new Map((read.data?.days ?? []).map((day) => [day.date, day]));
   const active = [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
-  const title = new Date(month.year, month.month - 1, 1).toLocaleDateString(i18n.language, {
-    year: "numeric",
-    month: "long",
-  });
-  // 2023-01-01 was a Sunday: the weekday names in the person's language.
-  const weekdays = Array.from({ length: 7 }, (_, index) =>
-    new Date(2023, 0, 1 + index).toLocaleDateString(i18n.language, { weekday: "narrow" }),
-  );
-
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start">
-      <section className="sticker rounded-card bg-surface p-4" aria-label={title}>
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            aria-label={t("calendar.previous")}
-            onClick={() => setMonth(shiftMonth(month, -1))}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <ChevronLeft className="size-5" />
-          </button>
-          <h2 className="text-lg font-black" aria-live="polite">
-            {title}
-          </h2>
-          <button
-            type="button"
-            aria-label={t("calendar.next")}
-            disabled={isCurrent}
-            onClick={() => setMonth(shiftMonth(month, 1))}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30"
-          >
-            <ChevronRight className="size-5" />
-          </button>
-        </div>
-        <div
-          className="mt-2 grid grid-cols-7 text-center text-xs font-black text-ink-faint"
-          aria-hidden
-        >
-          {weekdays.map((weekday, index) => (
-            <span
-              key={index}
-              className={cn("py-1", index === 0 && "text-pink", index === 6 && "text-sky")}
-            >
-              {weekday}
-            </span>
-          ))}
-        </div>
-        <div
-          className="mt-1 grid grid-cols-7 gap-1.5"
-          data-testid="history-calendar"
-          aria-busy={read.isPending}
-        >
-          {monthGrid(month)
-            .flat()
-            .map((date, index) => {
-              if (!date) return <span key={index} />;
-              const day = days.get(date);
-              const number = Number(date.slice(8));
-              const future = date > today;
-              const label = parseDay(date)!.toLocaleDateString(i18n.language, {
-                month: "long",
-                day: "numeric",
-              });
-              if (!day) {
-                return future ? (
-                  <span
-                    key={date}
-                    className="grid aspect-square place-items-center rounded-xl text-sm font-bold text-ink-faint opacity-40"
-                  >
-                    {number}
-                  </span>
-                ) : (
-                  <Link
-                    key={date}
-                    to="/history/$date"
-                    params={{ date }}
-                    aria-label={label}
-                    className={cn(
-                      "grid aspect-square place-items-center rounded-xl text-sm font-bold text-ink-soft hover:bg-surface-2",
-                      date === today && "border-2 border-dashed border-ink-faint",
-                    )}
-                  >
-                    {number}
-                  </Link>
-                );
-              }
-              return (
-                <Link
-                  key={date}
-                  to="/history/$date"
-                  params={{ date }}
-                  aria-label={t("calendar.activeDay", {
-                    date: label,
+      <section className="sticker rounded-card bg-surface p-4">
+        <MonthGrid
+          month={month}
+          onMonthChange={setMonth}
+          today={today}
+          lastMonth={monthOf(today)}
+          busy={read.isPending}
+          testId="history-calendar"
+          day={(date, inMonth) => {
+            // The neighbouring months are not read here: their days say nothing.
+            if (!inMonth || date > today) return undefined;
+            const day = days.get(date);
+            const name = parseDay(date)!.toLocaleDateString(i18n.language, {
+              month: "long",
+              day: "numeric",
+            });
+            return {
+              link: { to: "/history/$date", params: { date } },
+              label: day
+                ? t("calendar.activeDay", {
+                    date: name,
                     distance: formatDistance(day.distanceMeters),
                     count: day.visitCount,
-                  })}
-                  data-active="true"
-                  className={cn(
-                    "pressable sticker-sm relative grid aspect-square place-items-center overflow-hidden rounded-xl text-sm font-black",
-                    day.thumbnail?.url
-                      ? "bg-cover bg-center text-white"
-                      : day.newCellCount > 0
-                        ? "bg-lime text-[#17122b]"
-                        : "bg-brand-soft text-brand-strong",
-                  )}
-                  style={
-                    day.thumbnail?.url
-                      ? {
-                          backgroundImage: `linear-gradient(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.25)), url(${pictureUrl(day.thumbnail, 64)})`,
-                        }
-                      : undefined
-                  }
-                >
-                  {number}
-                  {day.hasMemo && (
-                    <span className="absolute right-0.5 bottom-0 text-[9px]" aria-hidden>
-                      📝
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-        </div>
+                  })
+                : name,
+              active: Boolean(day),
+              picture: pictureUrl(day?.thumbnail, 64),
+              className:
+                day &&
+                (day.newCellCount > 0
+                  ? "bg-lime text-[#17122b]"
+                  : "bg-brand-soft text-brand-strong"),
+              corner: day?.hasMemo && <span className="text-[9px]">📝</span>,
+            };
+          }}
+        />
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-ink-soft">
           <li className="flex items-center gap-1.5">
             <span className="size-3 rounded border-2 border-ink bg-lime" aria-hidden />

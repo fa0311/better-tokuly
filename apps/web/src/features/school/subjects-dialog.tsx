@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
 import { nextSubjectColor, refreshSchool, SUBJECT_COLORS } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   SCHOOL_NAME_MAX,
   SUBJECT_FIELD_OF_REASON,
@@ -12,7 +13,6 @@ import {
 } from "@tokuly/core/school/rules";
 import { ArchiveRestore, Check, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -22,6 +22,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError, useSubjects } from "./api";
 import { RowsSkeleton, SubjectPill } from "./parts";
@@ -100,7 +101,7 @@ export function SubjectsDialog({
     mutationFn: (subject: school.Subject) =>
       timetableClient().deleteSubject({ subjectId: subject.id }),
     onSuccess: (response) => {
-      toast.success(response.archived ? t("subjects.archivedToast") : t("subjects.deletedToast"));
+      say(SCHOOL_ANSWERS, response.archived ? "subjects.archivedToast" : "subjects.deletedToast");
       changed();
       setRemoving(undefined);
       setDraft(undefined);

@@ -7,7 +7,7 @@ import { Share } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay } from "#/lib/clipboard";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import {
@@ -19,7 +19,7 @@ import {
 } from "../content-actions";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
+jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyAndSay: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
 const SUBJECT = { type: common.SubjectType.NEWS_ARTICLE, id: "n1" };
@@ -181,9 +181,11 @@ describe("ContentActions", () => {
     );
     expect(oembed).toHaveBeenCalledWith(expect.stringMatching(/\/oembed\?path=%2Fwatch%2Fv1$/));
     expect(sent).toEqual([]);
-    expect(copyText).not.toHaveBeenCalled();
+    expect(copyAndSay).not.toHaveBeenCalled();
     await press();
-    await waitFor(() => expect(copyText).toHaveBeenCalledWith("<iframe></iframe>"));
+    await waitFor(() =>
+      expect(copyAndSay).toHaveBeenCalledWith("<iframe></iframe>", "engagement:share.embedCopied"),
+    );
     expect(sent).toEqual([
       expect.objectContaining({
         method: "recordShare",

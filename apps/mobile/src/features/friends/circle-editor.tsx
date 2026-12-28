@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import {
   CIRCLE_FIELD_OF_REASON,
   CIRCLE_NAME_MAX,
@@ -16,9 +17,9 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { CIRCLE_COLORS, circleBg } from "./circles";
 
@@ -77,7 +78,7 @@ function EditorForm({
           );
         });
         if (!answer) return;
-        toast.success(circle ? t("toast.saved") : t("toast.created"));
+        say(FRIENDS_ANSWERS, circle ? "circles:toast.saved" : "circles:toast.created");
         onDone();
         if (answer.circle) onSaved?.(answer.circle);
         void queryClient.invalidateQueries({ queryKey: circleKeys.all });

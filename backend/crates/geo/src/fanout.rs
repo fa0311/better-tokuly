@@ -20,7 +20,7 @@ use crate::{
     math::Point,
     sight,
     state::{Area, Pin, StayPlace},
-    visibility::{self, SeenPin, Sight, Subject, ViewEnv, Viewer, Weather},
+    visibility::{self, SeenPin, Sight, Subject, ViewEnv, Weather},
     wheres::postable,
 };
 
@@ -219,7 +219,7 @@ impl Geo {
     ) -> Vec<Uuid> {
         let subject = Subject { id: owner, pin, ctx, online: false, weather: None };
         let env = self.view_env(at);
-        let shown = |viewer: &Uuid| visibility::friend_view(&env, &subject, Viewer { id: *viewer, ja: true }).is_some();
+        let shown = |viewer: &Uuid| visibility::friend_view(&env, &subject, *viewer).is_some();
         viewers.iter().copied().filter(shown).collect()
     }
 
@@ -311,47 +311,14 @@ impl Geo {
         self.core.cache.del(&changes_key(user_id)).await
     }
 
-    /// Whether each user's account language is Japanese (cached for a few minutes).
-    pub(crate) async fn languages(&self, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, bool>> {
-        let mut out = HashMap::with_capacity(user_ids.len());
-        let mut unknown = Vec::new();
-        for user_id in user_ids {
-            match self.locales.get(user_id) {
-                Some(ja) => {
-                    out.insert(*user_id, ja);
-                }
-                None => unknown.push(*user_id),
-            }
-        }
-        if !unknown.is_empty() {
-            let rows: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, locale FROM users WHERE id = ANY($1)")
-                .bind(&unknown)
-                .fetch_all(&self.core.db)
-                .await?;
-            for (user_id, locale) in rows {
-                let ja = is_japanese(&locale);
-                self.locales.insert(user_id, ja);
-                out.insert(user_id, ja);
-            }
-        }
-        Ok(out)
-    }
-
-    /// Whether a reply names places in Japanese (`Core::reply_language`). Not for a friend's pin: the
-    /// list and the live updates of it are one picture, and an update has no request.
+    /// Whether a reply names places in Japanese (`Core::reply_language`).
     pub(crate) async fn replies_in_japanese(&self, ctx: &RequestContext) -> AppResult<bool> {
         Ok(is_japanese(&self.core.reply_language(ctx).await?))
     }
 
-    /// The account's language, for what is pushed to `user_id` or kept.
+    /// The account's language, for what is kept or asked for by nobody's app.
     pub(crate) async fn speaks_japanese(&self, user_id: Uuid) -> AppResult<bool> {
-        // Japanese first: an account we know nothing about gets Japanese names.
-        Ok(self.languages(&[user_id]).await?.get(&user_id).copied().unwrap_or(true))
-    }
-
-    /// Forgets a cached account language (the account changed or was deleted).
-    pub(crate) fn forget_language(&self, user_id: Uuid) {
-        self.locales.invalidate(&user_id);
+        Ok(is_japanese(&self.core.account_language(user_id).await?))
     }
 
     /// Pushes the owner's pin to friends, each seeing it through their own
@@ -371,7 +338,6 @@ impl Geo {
             return Ok(());
         }
         let watching = self.watching(&friends).await?;
-        let languages = self.languages(&friends).await?;
         let online = presence::is_online(&self.core.cache, owner).await.unwrap_or(false);
         let counted: Vec<Uuid> = if refresh {
             // Only what is pushed is numbered: who has something to see now?
@@ -413,10 +379,9 @@ impl Geo {
             if count.is_none() && !matches!(sight, Sight::Blurred) {
                 continue;
             }
-            let viewer = Viewer { id: viewer, ja: languages.get(&viewer).copied().unwrap_or(true) };
             let Some(view) = visibility::friend_view(&env, &subject, viewer) else { continue };
             if matches!(sight, Sight::Blurred) {
-                let field = viewer.id.simple().to_string();
+                let field = viewer.simple().to_string();
                 let now_shown = serde_json::to_string(&view).unwrap_or_default();
                 if shown.get(&field) == Some(&now_shown) && !refresh {
                     continue;
@@ -427,7 +392,7 @@ impl Geo {
                 changed.push((field, now_shown));
             }
             if let Some(count) = count {
-                outgoing.push((viewer.id, view, count));
+                outgoing.push((viewer, view, count));
             }
         }
         if refresh {
@@ -507,7 +472,7 @@ impl Geo {
         let Some(ctx) = onlookers.ctx(owner) else { return Ok(()) };
         let now = onlookers.now();
         let subject = Subject { id: owner, pin: Some(pin), ctx, online: false, weather: None };
-        let Some(view) = visibility::share_view(&self.view_env(now), &subject, ctx.ja) else { return Ok(()) };
+        let Some(view) = visibility::share_view(&self.view_env(now), &subject) else { return Ok(()) };
         for share in ctx.shares.iter().filter(|share| share.expires_ms > now.timestamp_millis()) {
             self.core
                 .rt
@@ -581,7 +546,6 @@ impl Geo {
         let weather = self.weather_at(&positions).await;
         let now = Utc::now();
         let env = self.view_env(now);
-        let viewer = Viewer { id: viewer, ja: self.speaks_japanese(viewer).await? };
         let mut out = Vec::new();
         for ((friend, state), weather) in friends.iter().zip(&states).zip(&weather) {
             let Some(ctx) = contexts.get(friend) else { continue };
@@ -589,7 +553,7 @@ impl Geo {
             let subject = Subject { id: *friend, pin, ctx, online: online.contains(friend), weather: weather.as_ref() };
             if let Some(view) = visibility::friend_view(&env, &subject, viewer) {
                 let named_by =
-                    visibility::place_named_by(&subject, viewer.id, now).filter(|_| !view.place_name.is_empty());
+                    visibility::place_named_by(&subject, viewer, now).filter(|_| !view.place_name.is_empty());
                 out.push((view, named_by));
             }
         }
@@ -605,7 +569,6 @@ impl Geo {
         let weather = self.weather_at(&[pin.map(Pin::position)]).await.pop().flatten();
         let now = Utc::now();
         let subject = Subject { id: owner, pin, ctx: &ctx, online, weather: weather.as_ref() };
-        let viewer = Viewer { id: viewer, ja: self.speaks_japanese(viewer).await? };
         Ok(visibility::friend_view(&self.view_env(now), &subject, viewer))
     }
 

@@ -159,7 +159,7 @@ Which of the two is decided in one place (`tokuly_core::language`), never in a h
 |---|---|
 | whoever sent the request | `Core::reply_language(&ctx)`: the one the app is in (`Accept-Language`, which both apps send), so that it fits the sentences around it; the account's when the request names none; Japanese for nobody |
 | who asked nothing: a push, a mail, words that are stored | `Core::account_language(user_id)` |
-| connected apps, told in realtime of an entry for a list they hold | both, as a `LocalizedText` beside the entry (`NotificationReceived`, wallet `BalanceChanged`): each app shows its own |
+| connected apps, told in realtime | both, and each app shows its own: one event goes to all of a person's apps, which may be in different languages, and none of them asked. A `LocalizedText` beside the entry or in it (`NotificationReceived`, wallet `BalanceChanged`, the area on a friend's pin, a region's name), or the whole entry twice where many of its words differ (feed `Happened`). A list that such events keep up to date carries the same field |
 
 A request with a field for the language (`ReverseGeocode`, `TranslateMessage`) says there what an empty one means.
 

@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
-import { dayRange, historyQueries, type Month } from "@tokuly/core/history";
+import { dayRange, historyQueries } from "@tokuly/core/history";
 import { placeQueries } from "@tokuly/core/places";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -36,7 +36,7 @@ export function useAccountToday(): string {
   return zonedDate(ms, zone);
 }
 
-export function useMonth(month: Month) {
+export function useMonth(month: string) {
   return useQuery(historyQueries.month(historyClient, month, useAccountTimeZone()));
 }
 

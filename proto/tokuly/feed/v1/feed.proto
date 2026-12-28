@@ -372,7 +372,7 @@ message FeedEvent {
   oneof event {
     // Something happened that ListHappenings would now return to the
     // receiver. Whoever may not have the `where` gets no event.
-    Happening happened = 1;
+    Happened happened = 1;
     // The happening with this `where` (also one `along` a trip's recap) is not
     // the receiver's to see (any more). The reason is not said. An ID the client does not know is
     // to be ignored.
@@ -390,6 +390,13 @@ message FeedEvent {
   // whose `where` has this number or a lower one is not taken in after it. 0:
   // whatever it names goes.
   int64 gone_read_number = 5;
+}
+
+// One happening, worded in each language: the apps it is pushed to may each be
+// in another, and none of them asked. Only the words differ.
+message Happened {
+  Happening ja = 1;
+  Happening en = 2;
 }
 
 message OpenedOnMap {

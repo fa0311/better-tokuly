@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { search } from "@tokuly/api";
 import { searchKeys } from "@tokuly/core/search";
 import { parseSynonyms, synonymsRule } from "@tokuly/core/search/rules";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
@@ -40,11 +41,7 @@ export function Synonyms() {
   return (
     <Pane
       title={t("staff.synonyms.title")}
-      aside={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing({})}>
-          {t("staff.synonyms.add")}
-        </Button>
-      }
+      aside={<NewButton onClick={() => setEditing({})}>{t("staff.synonyms.add")}</NewButton>}
     >
       <p className="border-b-2 border-line px-4 py-3 text-sm leading-relaxed text-ink-soft">
         {t("staff.synonyms.lead")}

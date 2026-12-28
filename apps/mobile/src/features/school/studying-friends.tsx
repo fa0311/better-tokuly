@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { lastCheerStillCounts, studyTime } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router } from "expo-router";
 import { DoorOpen } from "lucide-react-native";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { UserFace, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asAccount, NS, studyClient, useAccountNow, useStudyingFriends } from "./data";
 import { SubjectPill } from "./parts";
@@ -106,12 +108,12 @@ export function CheerButton({ userId, name }: { userId: string; name: string }) 
     onSuccess: (answer) => {
       if (!answer) return;
       setSent(true);
-      toast.success(t("study.cheerSent", { name }));
+      say(SCHOOL_ANSWERS, "study.cheerSent", { name });
     },
     onError: (error) => {
       if (lastCheerStillCounts(error)) {
         setSent(true);
-        toast(t("study.cheerTooSoon"));
+        say(SCHOOL_ANSWERS, "study.cheerTooSoon");
       } else toast.error(errorMessage(error, { namespace: NS }));
     },
   });

@@ -27,7 +27,7 @@ export function RegionList({
   ): void /** Say how far the next level is (only for one's own numbers). */;
   coach?: boolean;
 }) {
-  const { t } = useTranslation("footprints");
+  const { t, i18n } = useTranslation("footprints");
   const [kind, setKind] = useState<Kind>("admin1");
   const admin1 = stats.filter((stat) => stat.region?.kind === geo.RegionKind.ADMIN1);
   const countries = stats.filter((stat) => stat.region?.kind === geo.RegionKind.COUNTRY);
@@ -61,7 +61,7 @@ export function RegionList({
                   {flagEmoji(region.countryCode)}
                 </span>
                 <div className="min-w-0 flex-1 text-left">
-                  <p className="truncate font-black">{regionName(region)}</p>
+                  <p className="truncate font-black">{regionName(region, i18n.language)}</p>
                   <p className="text-xs font-bold text-ink-faint">
                     {t("regions.cells", {
                       count: Number(stat.cellCount),
@@ -77,7 +77,7 @@ export function RegionList({
               <Meter
                 className="mt-3"
                 value={level.progress}
-                label={t("regions.progressLabel", { region: regionName(region) })}
+                label={t("regions.progressLabel", { region: regionName(region, i18n.language) })}
               />
               <div className="mt-1.5 flex items-center justify-between gap-2 text-xs font-bold text-ink-soft">
                 <span>

@@ -9,6 +9,7 @@ import {
   summaryFromProfile,
   takesNoFollow,
 } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -21,6 +22,7 @@ import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { forgetUser } from "#/seams/forget-user";
 import { relationChanged } from "#/seams/relation-changed";
 import { followClient, friendClient } from "./data";
@@ -107,8 +109,8 @@ export function FriendButton({
     setBusy(false);
     if (!answer) return;
     if (answer.relationship === identity.Relationship.FRIENDS)
-      toast.success(t("toast.accepted"), next(user, reach));
-    else toast(t("toast.sent"));
+      say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(user, reach) });
+    else say(FRIENDS_ANSWERS, "friends:toast.sent");
     await settle(answer.relationship);
   };
 
@@ -137,7 +139,7 @@ export function FriendButton({
         // Nothing was withdrawn: the refusal was said, and the profile is read again for what
         // the two are to each other now.
         if (!done) return void reread();
-        toast(t("toast.cancelled"));
+        say(FRIENDS_ANSWERS, "friends:toast.cancelled");
         await settle(identity.Relationship.NONE);
       },
     });
@@ -193,7 +195,7 @@ export function useFriendMenu(
         if (!(await write(() => friendClient().removeFriend({ userId: user.id })))) return;
         // What every feature loaded of theirs leaves the screen.
         forgetUser(queryClient, user.id);
-        toast(t("toast.removed"));
+        say(FRIENDS_ANSWERS, "friends:toast.removed");
         onChange?.(identity.Relationship.NONE);
         await queryClient.invalidateQueries({ queryKey: friendKeys.all });
       },
@@ -208,7 +210,7 @@ export function useFriendMenu(
       onConfirm: async () => {
         if (!(await write(() => friendClient().blockUser({ userId: user.id })))) return;
         forgetUser(queryClient, user.id);
-        toast(t("toast.blocked"));
+        say(FRIENDS_ANSWERS, "friends:toast.blocked");
         onChange?.(identity.Relationship.BLOCKED);
         void queryClient.invalidateQueries({ queryKey: friendKeys.all });
         void queryClient.invalidateQueries({ queryKey: followKeys.all });
@@ -276,10 +278,10 @@ export function FollowButton({
     if (!answer) return;
     setOverride({ from: shown, to: answer.state });
     if (answer.state === social.FollowState.FOLLOWING) relationChanged(queryClient);
-    toast(
-      answer.state === social.FollowState.REQUESTED
-        ? t("toast.requested", { name })
-        : t("toast.followed", { name }),
+    say(
+      FRIENDS_ANSWERS,
+      answer.state === social.FollowState.REQUESTED ? "toast.requested" : "toast.followed",
+      { name },
     );
     await refreshFollows(queryClient);
   };
@@ -290,7 +292,7 @@ export function FollowButton({
     if (!done) return;
     setOverride({ from: shown, to: social.FollowState.NONE });
     relationChanged(queryClient);
-    toast(withdrawn ? t("toast.withdrawn") : t("toast.unfollowed"));
+    say(FRIENDS_ANSWERS, withdrawn ? "toast.withdrawn" : "toast.unfollowed");
     await refreshFollows(queryClient);
   };
 

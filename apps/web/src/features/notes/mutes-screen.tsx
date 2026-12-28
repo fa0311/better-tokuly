@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
 import { notesKeys } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   MUTED_WORD_FIELD_OF_REASON,
   MUTED_WORD_MAX,
@@ -17,6 +18,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { muteClient } from "./api";
 
@@ -39,14 +41,14 @@ export function MutesScreen() {
       muteClient().updateMutedWords({ words: next }),
     onSuccess: () => {
       refresh();
-      toast.success(t("mutes.saved"));
+      say(NOTES_ANSWERS, "mutes.saved");
     },
   });
-  const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "notes" }));
+  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: "notes" }));
   const show = useMutation({
     mutationFn: (userId: string) => muteClient().showRenotesFrom({ userId }),
     onSuccess: refresh,
-    onError: say,
+    onError: failed,
   });
   const plain = words.map(({ text, regex }) => ({ text, regex }));
   const form = useAppForm({
@@ -117,7 +119,7 @@ export function MutesScreen() {
                 onClick={() =>
                   saveWords.mutate(
                     plain.filter((_, i) => i !== index),
-                    { onError: say },
+                    { onError: failed },
                   )
                 }
                 // A 44 px target around the small mark.

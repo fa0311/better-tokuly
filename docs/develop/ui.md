@@ -136,6 +136,11 @@ channel and a community.
   みんな when it is public), and the list goes there to show it.
 - **An area that belongs to a primary item is a sub-page of it**, reached through that item's section switcher
   (as みる switches between 動画, ショート and ライブ) or its header, and is not an entry of the hub.
+- **The bar says the same in both apps.** The lit item is the one the page belongs to, however it was opened
+  (`primaryOf` of `@tokuly/core/navigation`; what no item has is じぶん's). A page with a section switcher is titled
+  with its section, so the title stands still while the switcher says which page is open; any other page has its
+  own name. みる opens on the first of its pages, 動画. じぶん counts the notifications, which have no item of their
+  own on a phone, and not the counters behind the hub's entries: what waits there is a notification too.
 - **The hub holds at most twelve entries**, grouped in titled sections. A new area joins an existing entry as a
   sub-page unless it replaces one. The same hub (sections, order, names, icons, badges) is shown by both apps,
   as tiles two abreast on a phone.
@@ -171,9 +176,12 @@ channel and a community.
   row and no SOS, and where the primary items make room for a screen, it does too. It opens one sheet with
   everything one can make (the subject `me` of `@tokuly/core/actions`), started with what the page is about: the
   spot the map looks at, the friend, the group, the community, the hashtag or the channel. A page says so with
-  `useCreateSubject` (`features/create`) and draws no button of its own for a thing that is in the sheet, a plan
-  on the plans page included; only an empty list still invites to make its
-  first thing (`Nothing`, below).
+  `useCreateSubject` (`features/create`). The notes and the plans draw no button of their own beside it; an empty
+  list still invites to make its first thing (`Nothing`, below).
+- **A page's own "new" button is in its header**: `NewButton` (on the web a `NewLink` when the form is a page),
+  one look and one place in both apps, on every page that has one. A page whose tabs list different things shows
+  the open tab's. It is nowhere else on the page, but a section about a second thing (the assignments beside the
+  exams) keeps a quiet button in its heading, and an empty list its invitation.
 - **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go
   to another page:
   - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open
@@ -184,10 +192,15 @@ channel and a community.
 
   They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
   chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
-  narrowed or over another time is a chip.
+  narrowed or over another time is a chip. Two choices for one list are a field over the chips (`SelectField`), not two
+  rows of chips: the saved things' collection over their kind.
 - **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
   (`SearchFrame` on the web). It is above the chips and the list it searches.
+- **One month grid** (`MonthGrid` in both apps): the month's name between its two arrows, the weekdays from Sunday, and
+  always six weeks, so that nothing under it moves from month to month. A screen says what a day holds (a picture, a
+  count, a dot) and what pressing it does; the grid draws the rest: today outlined in the brand's colour, a chosen day in
+  ink, the neighbouring months' days fainter.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -511,6 +524,18 @@ an icon, a description or a third choice.
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
   (what went wrong, in the server's words), on top of the screen, gone by itself, by a swipe
   or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`.
+- **The same action has the same answer in both apps.** What is said after an action (saved, sent, joined, copied),
+  or when something happened by itself (a level reached, a new cell), is a line of the area's table,
+  `packages/core/src/<area>/answers.ts`: the key of its words, how it is meant (done, told, warned, failed) and the
+  step on its button. A screen says it with `say(TABLE, key, values)` of `#/lib/say` and calls no `toast` of its own
+  but `toast.error` with the words of what went wrong (`errorMessage(error)`). What is copied goes through `copyAndSay`
+  (`#/lib/clipboard`), and why a button cannot be pressed now, in core's words, through `explain`. `answers/answers.test.ts` there fails when a line is missing in a language,
+  when only one app says it (a line only one of them can say names the reason, `only`), and when a screen of an area
+  that has a table says something past it. When a pushed event is worth telling is a rule in `packages/core` as well
+  (`quest/live.ts`, `footprints/live.ts`); an app only draws it.
+- **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
+  the page but on its own buttons, waits while the person types or has a sheet open, and with reduced motion is a
+  toast.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).

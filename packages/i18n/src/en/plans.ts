@@ -24,6 +24,7 @@ export default {
     sent: 'Sent "Let\'s hang!" to {{name}}',
     answerToast: '{{name}}: "Let\'s hang!"',
     answerToastOpen: "Open",
+    answerToastMessage: "“{{message}}”",
     profile: "{{name}} is free right now!",
     friendsTitle: "Friends who are free",
     emptyBody: "When someone is free, they show up here.",
@@ -570,8 +571,6 @@ export default {
   calendar: {
     title: "Calendar",
     today: "Today",
-    prev: "Previous month",
-    next: "Next month",
     export: "Export this month as .ics",
     exported: "Exported {{count}} entries to a calendar file",
     exportEmpty: "Nothing to export this month",

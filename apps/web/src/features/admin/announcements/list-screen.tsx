@@ -1,9 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { admin } from "@tokuly/api";
-import { Bell, Pin, Plus } from "lucide-react";
+import { Bell, Pin } from "lucide-react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewLink } from "#/components/ui/new-button";
 import { EmptyState } from "#/components/ui/page";
 import { CategoryBadge } from "#/features/announcements";
 import { readFailed } from "#/lib/read-failed";
@@ -127,15 +128,7 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
   return (
     <ConsolePage
       title={t("announcements.title")}
-      actions={
-        <Link
-          to="/admin/announcements/new"
-          className="pressable sticker inline-flex h-9 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
-        >
-          <Plus className="size-4" />
-          {t("announcements.create")}
-        </Link>
-      }
+      actions={<NewLink to="/admin/announcements/new">{t("announcements.create")}</NewLink>}
     >
       <ChoiceChips<StatusFilter | "all">
         label={t("common:choose.show")}

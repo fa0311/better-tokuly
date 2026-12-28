@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
 import { isStaff, refreshMembership, storeCommunity } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
 import { router } from "expo-router";
 import { Bell } from "lucide-react-native";
@@ -14,6 +15,7 @@ import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, communityClient, NS } from "./data";
 
@@ -67,7 +69,7 @@ export function useJoin(c: community.Community): {
       ({ status: now, community: joined }) => {
         if (joined) storeCommunity(queryClient, joined);
         setAsking(false);
-        toast(now === S.MEMBER ? t("join.welcome") : t("join.requested"));
+        say(COMMUNITY_ANSWERS, now === S.MEMBER ? "join.welcome" : "join.requested");
       },
     );
   const takeBack = () =>
@@ -79,7 +81,7 @@ export function useJoin(c: community.Community): {
       onConfirm: () =>
         void run(
           () => communityClient().cancelJoinRequest({ communityId: c.id }),
-          () => toast(t("join.cancelled")),
+          () => say(COMMUNITY_ANSWERS, "join.cancelled"),
         ),
     });
   return {
@@ -132,7 +134,11 @@ export function MembershipButton({
       confirmLabel: t("common:people.leave"),
       cancelLabel: t("cancel"),
       danger: true,
-      onConfirm: () => void run(() => communityClient().leaveCommunity({ communityId: c.id })),
+      onConfirm: () =>
+        void run(
+          () => communityClient().leaveCommunity({ communityId: c.id }),
+          () => say(COMMUNITY_ANSWERS, "common:people.left"),
+        ),
     });
 
   if (status === S.BANNED) {

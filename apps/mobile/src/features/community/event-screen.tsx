@@ -1,6 +1,7 @@
 import { common, community } from "@tokuly/api";
 import { AFTER, type Slot } from "@tokuly/core/actions";
 import { eventPhase, isMember, placesLeft } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { CalendarClock, MapPin, Video } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,6 +20,7 @@ import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { PlaceMap } from "#/features/map/place-map";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
 import { eventOffers, eventSubject, useEventRuns, useRsvp } from "./event-actions";
@@ -184,10 +186,13 @@ function Actions({
   c: community.Community;
   comments(): void;
 }) {
-  const { t } = useTranslation(NS);
   const { runs, sheets } = useEventRuns(event, c, { comments });
   const next = useNextStep(AFTER.eventMade, runs);
-  useJustMade(event.id, t("event.created"), () => next({ event: eventSubject(event, c) }));
+  useJustMade(
+    event.id,
+    (step) => say(COMMUNITY_ANSWERS, "event.created", {}, step),
+    () => next({ event: eventSubject(event, c) }),
+  );
   return (
     <>
       <ActionTiles offers={eventOffers(event, c, "page")} about={event.title} runs={runs} />
