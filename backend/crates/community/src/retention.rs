@@ -4,7 +4,7 @@
 //! the whole community must not be a way to make harassment disappear
 //! before anyone can act on it. So:
 //!
-//! - a removed thread, reply or event **keeps its content and uploads** for
+//! - a removed thread, reply or plan **keeps its content and uploads** for
 //!   the retention period (`TOKULY_COMMUNITY_REMOVED_RETENTION_DAYS`),
 //!   counted from the moment it was removed — never from when it was
 //!   written, which would purge an old post the moment it is deleted;
@@ -23,16 +23,15 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{jobs::Turns, outbound, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::{Image, SubjectType},
+    common::SubjectType,
     community::{self as pb, content_ref::Content as ContentTarget, post_ref::Post as PostTarget},
 };
 
 use crate::{
     Community,
     access::{Access, Caller, permission_denied},
-    calendar::{cover_holder, event_not_found},
     communities::{banner_holder, icon_holder},
-    model::{EventRow, event_columns, revised},
+    model::revised,
     moderated,
     moderation::Post,
     posting::{reply_holder, thread_holder},
@@ -61,7 +60,7 @@ impl Community {
     /// belongs to, when they may act on it as staff there: a member of the
     /// staff of a live community, or site moderation — which is the only
     /// way into a closed one.
-    async fn staff_access(&self, caller: &Caller, community_id: Uuid) -> AppResult<Option<Access>> {
+    pub(crate) async fn staff_access(&self, caller: &Caller, community_id: Uuid) -> AppResult<Option<Access>> {
         let Some(community) = self.community_retained(community_id).await? else { return Ok(None) };
         let closed = community.deleted_at.is_some();
         let access = self.stance(caller, community).await?;
@@ -111,19 +110,7 @@ impl Community {
         }
     }
 
-    /// An event by ID, a removed one included for as long as it is retained.
-    pub(crate) async fn event_retained(&self, event_id: Uuid) -> AppResult<Option<EventRow>> {
-        Ok(sqlx::query_as(concat!(
-            "SELECT ",
-            event_columns!(),
-            " FROM community_events e WHERE e.id = $1 AND e.purged_at IS NULL"
-        ))
-        .bind(event_id)
-        .fetch_optional(&self.core.db)
-        .await?)
-    }
-
-    async fn revisions(&self, kind: i32, content_id: Uuid) -> AppResult<Vec<pb::ContentRevision>> {
+    pub(crate) async fn revisions(&self, kind: i32, content_id: Uuid) -> AppResult<Vec<pb::ContentRevision>> {
         let rows: Vec<(String, String, Time)> = sqlx::query_as(
             "SELECT title, body, replaced_at FROM community_revisions WHERE kind = $1 AND content_id = $2 ORDER BY id",
         )
@@ -142,7 +129,7 @@ impl Community {
             .collect())
     }
 
-    /// A thread, a reply or an event as the staff may read it: what it says
+    /// A thread, a reply or a plan as the staff may read it: what it says
     /// now (also after its removal, while it is retained) and what it said
     /// before each edit. Authors of anonymous posts stay pseudonyms.
     pub(crate) async fn content_history(
@@ -180,7 +167,7 @@ impl Community {
                     match &mut current {
                         Current::Thread(thread) => thread.images.clear(),
                         Current::Reply(reply) => reply.images.clear(),
-                        Current::Event(_) => {}
+                        Current::Plan(_) => {}
                     }
                 }
                 Ok(pb::GetContentHistoryResponse {
@@ -190,38 +177,8 @@ impl Community {
                     ..Default::default()
                 })
             }
-            Some(ContentTarget::EventId(event_id)) => {
-                let (event, access) = match self.open_event(caller, event_id).await {
-                    Ok(found) => found,
-                    Err(error) if error.is_not_found() => {
-                        let retained = match Uuid::parse_str(event_id.trim()) {
-                            Ok(id) => self.event_retained(id).await?,
-                            Err(_) => None,
-                        };
-                        let Some(event) = retained else { return Err(event_not_found()) };
-                        match self.staff_access(caller, event.community_id).await? {
-                            Some(access) => (event, access),
-                            None => return Err(event_not_found()),
-                        }
-                    }
-                    Err(error) => return Err(error),
-                };
-                if !access.sees_hidden_posts().await? {
-                    return Err(permission_denied());
-                }
-                let removed_at = event.deleted_at.or(access.community.deleted_at);
-                let mut current = self.render_event(&access, &event).await?;
-                if removed_at.is_some() {
-                    current.cover = None::<Image>.into();
-                }
-                Ok(pb::GetContentHistoryResponse {
-                    current: Some(Current::Event(Box::new(current))),
-                    removed_at: opt_ts(removed_at),
-                    revisions: self.revisions(revised::EVENT, event.id).await?,
-                    ..Default::default()
-                })
-            }
-            None => Err(AppError::invalid("CONTENT_REQUIRED", "name a thread, a reply or an event")),
+            Some(ContentTarget::PlanId(plan_id)) => self.plan_history(caller, plan_id).await,
+            None => Err(AppError::invalid("CONTENT_REQUIRED", "name a thread, a reply or a plan")),
         }
     }
 
@@ -229,7 +186,7 @@ impl Community {
     /// content is blanked, uploads are released, edit history, reports and
     /// polls go; a closed community goes entirely once its content has.
     /// The clock starts at the removal — of the post, or of the community
-    /// it was in. Returns how many threads, replies and events were
+    /// it was in. Returns how many threads, replies and plans were
     /// purged. What a moderator took down waits until the takedown can no
     /// longer be reversed (`tokuly_core::takedown`). What fails keeps nothing
     /// else from being purged. Safe to run on several workers.
@@ -285,42 +242,36 @@ impl Community {
             purged += u64::from(turns.took(format_args!("reply {reply_id}"), went).is_some());
         }
 
-        let events: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM community_events
-             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL ORDER BY deleted_at",
-        )
-        .bind(days)
-        .fetch_all(db)
-        .await?;
-        for event_id in events {
-            let went = self.purge_event(event_id).await;
-            purged += u64::from(turns.took(format_args!("event {event_id}"), went).is_some());
-        }
+        let plans = self.plans.purge_removed(days).await;
+        purged += turns.took("the plans", plans).unwrap_or(0);
 
         // A closed community whose content has all been purged goes
         // entirely, and with it everything that still said who had been
         // part of it: memberships, bans, invites, requests, the log.
-        let mut tx = db.begin().await?;
-        let gone: Vec<Uuid> = sqlx::query_scalar(
-            "DELETE FROM communities WHERE id IN (
-                 SELECT c.id FROM communities c
-                 WHERE c.purged_at IS NOT NULL
-                   AND NOT EXISTS (SELECT 1 FROM community_threads t WHERE t.community_id = c.id AND t.purged_at IS NULL)
-                   AND NOT EXISTS (SELECT 1 FROM community_replies r WHERE r.community_id = c.id AND r.purged_at IS NULL)
-                   AND NOT EXISTS (SELECT 1 FROM community_events e WHERE e.community_id = c.id AND e.purged_at IS NULL)
-                 ORDER BY c.purged_at LIMIT 20)
-             RETURNING id",
+        let emptied: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT c.id FROM communities c
+             WHERE c.purged_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM community_threads t WHERE t.community_id = c.id AND t.purged_at IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM community_replies r WHERE r.community_id = c.id AND r.purged_at IS NULL)
+             ORDER BY c.purged_at",
         )
-        .fetch_all(&mut *tx)
+        .fetch_all(db)
         .await?;
-        tokuly_invites::links::forget_rooms(&mut *tx, tokuly_invites::RoomKind::Community, &gone).await?;
-        tx.commit().await?;
+        let kept = self.plans.with_kept_plans(&emptied).await?;
+        for community_id in emptied.into_iter().filter(|id| !kept.contains(id)).take(20) {
+            let went = self.forget_community(community_id).await;
+            turns.took(format_args!("what is left of community {community_id}"), went);
+        }
         turns.end().map(|()| purged)
     }
 
     /// Marks the content of a closed community removed, as of the closing.
     async fn purge_community(&self, community_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
+        let closed_at: Option<Time> = sqlx::query_scalar("SELECT deleted_at FROM communities WHERE id = $1 FOR UPDATE")
+            .bind(community_id)
+            .fetch_one(&mut *tx)
+            .await?;
         assets::detach_holder(&mut tx, &icon_holder(community_id)).await?;
         assets::detach_holder(&mut tx, &banner_holder(community_id)).await?;
         for statement in [
@@ -328,15 +279,25 @@ impl Community {
              WHERE c.id = $1 AND t.community_id = c.id AND t.deleted_at IS NULL",
             "UPDATE community_replies r SET deleted_at = c.deleted_at FROM communities c
              WHERE c.id = $1 AND r.community_id = c.id AND r.deleted_at IS NULL",
-            "UPDATE community_events e SET deleted_at = c.deleted_at FROM communities c
-             WHERE c.id = $1 AND e.community_id = c.id AND e.deleted_at IS NULL",
             "UPDATE communities SET icon = NULL, icon_asset_id = NULL, banner = NULL, banner_asset_id = NULL,
                     description = '', link_url = NULL, link_preview = NULL, rules = '[]', purged_at = now()
              WHERE id = $1",
         ] {
             sqlx::query(statement).bind(community_id).execute(&mut *tx).await?;
         }
+        if let Some(closed_at) = closed_at {
+            self.plans.remove_plans_of(&mut tx, community_id, closed_at).await?;
+        }
         outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_COMMUNITY, community_id).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn forget_community(&self, community_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        self.plans.forget_community(&mut tx, community_id).await?;
+        sqlx::query("DELETE FROM communities WHERE id = $1").bind(community_id).execute(&mut *tx).await?;
+        tokuly_invites::links::forget_rooms(&mut *tx, tokuly_invites::RoomKind::Community, &[community_id]).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -373,28 +334,6 @@ impl Community {
         let mut tx = self.core.db.begin().await?;
         moderated::keep_parties(&mut tx, thread_id).await?;
         purge_reply(&mut tx, reply_id).await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    async fn purge_event(&self, event_id: Uuid) -> AppResult<()> {
-        let mut tx = self.core.db.begin().await?;
-        assets::detach_holder(&mut tx, &cover_holder(event_id)).await?;
-        sqlx::query("DELETE FROM community_revisions WHERE kind = $2 AND content_id = $1")
-            .bind(event_id)
-            .bind(revised::EVENT)
-            .execute(&mut *tx)
-            .await?;
-        for statement in [
-            "DELETE FROM community_event_attendees WHERE event_id = $1",
-            "UPDATE community_events SET title = '', description = '', link_url = NULL, link_preview = NULL, place_name = '', place_address = '',
-                    place_lat = NULL, place_lng = NULL, place_id = '', online_url = '', cover = NULL, cover_asset_id = NULL,
-                    cancel_reason = '', purged_at = now()
-             WHERE id = $1",
-        ] {
-            sqlx::query(statement).bind(event_id).execute(&mut *tx).await?;
-        }
-        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, event_id).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -463,23 +402,7 @@ pub(crate) async fn show_uploads_of_thread(conn: &mut PgConnection, thread_id: U
     assets::show_again(conn, &holders).await
 }
 
-/// [`withdraw_uploads_of_threads`] for the covers of a closed community's events.
-pub(crate) async fn withdraw_covers_of(core: &Core, community_id: Uuid) -> AppResult<()> {
-    let mut tx = core.db.begin().await?;
-    let events: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM community_events
-         WHERE community_id = $1 AND cover_asset_id IS NOT NULL AND purged_at IS NULL",
-    )
-    .bind(community_id)
-    .fetch_all(&mut *tx)
-    .await?;
-    assets::withdraw(&mut tx, &events.into_iter().map(cover_holder).collect::<Vec<_>>()).await?;
-    tx.commit().await?;
-    Ok(())
-}
-
 /// Names used for a removed subject where its own title would show what
 /// its author took back.
 pub(crate) const REMOVED_POST_TITLE: &str = "削除された投稿 (deleted post)";
-pub(crate) const REMOVED_EVENT_TITLE: &str = "削除されたイベント (deleted event)";
 pub(crate) const CLOSED_COMMUNITY_TITLE: &str = "閉鎖されたコミュニティ (closed community)";

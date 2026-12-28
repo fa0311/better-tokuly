@@ -80,7 +80,7 @@ pub struct CommunityConfig {
     )]
     pub anonymous_min_members: u32,
 
-    /// Days a removed thread, reply or event keeps its content and uploads,
+    /// Days a removed thread, reply or plan keeps its content and uploads,
     /// counted from its removal, so that it can still be reported and
     /// acted on. After that it is purged.
     #[arg(
@@ -110,15 +110,6 @@ pub struct CommunityConfig {
         default_value_t = 900
     )]
     pub trend_interval_seconds: u64,
-
-    /// Seconds an event check-in code is shown before it changes.
-    #[arg(
-        id = "community_check_in_code_seconds",
-        long = "community-check-in-code-seconds",
-        env = "TOKULY_COMMUNITY_CHECK_IN_CODE_SECONDS",
-        default_value_t = 60
-    )]
-    pub check_in_code_seconds: u64,
 }
 
 impl Default for CommunityConfig {
@@ -135,7 +126,6 @@ impl Default for CommunityConfig {
             removed_retention_days: 30,
             hot_interval_seconds: 300,
             trend_interval_seconds: 900,
-            check_in_code_seconds: 60,
         }
     }
 }
@@ -166,11 +156,6 @@ impl CommunityConfig {
             "TOKULY_COMMUNITY_ANONYMOUS_MIN_MEMBERS must be at least 2, got {}",
             self.anonymous_min_members
         );
-        anyhow::ensure!(
-            (15..=600).contains(&self.check_in_code_seconds),
-            "TOKULY_COMMUNITY_CHECK_IN_CODE_SECONDS must be between 15 and 600, got {}",
-            self.check_in_code_seconds
-        );
         Ok(())
     }
 }
@@ -192,7 +177,6 @@ impl CommunityConfig {
         "removed_retention_days",
         "hot_interval_seconds",
         "trend_interval_seconds",
-        "check_in_code_seconds",
     ];
 }
 
@@ -205,7 +189,6 @@ mod tests {
         assert!(CommunityConfig::default().validate().is_ok());
         assert!(CommunityConfig { max_members: 0, ..Default::default() }.validate().is_err());
         assert!(CommunityConfig { auto_hide_reports: 1, ..Default::default() }.validate().is_err());
-        assert!(CommunityConfig { check_in_code_seconds: 5, ..Default::default() }.validate().is_err());
         assert!(CommunityConfig { anonymous_min_members: 1, ..Default::default() }.validate().is_err());
         assert!(CommunityConfig { removed_retention_days: 0, ..Default::default() }.validate().is_err());
     }

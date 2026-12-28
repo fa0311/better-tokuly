@@ -57,13 +57,13 @@ async fn nobody_is_notified_over_and_over() {
     let users = ctx.group(&["Mika", "Yui", "Sota"]).await;
     let (mika, yui, sota) = (&users[0], &users[1], &users[2]);
 
-    // An answer reaches the host every time it changes: a dozen a minute is plenty.
+    // An answer reaches the host every time it changes: thirty a minute is plenty.
     let plan = ctx.create_plan(mika, plan_at("お祭り", in_days(3), &[yui])).await;
-    for round in 0..12 {
+    for round in 0..30 {
         ctx.rsvp(yui, &plan.id, if round % 2 == 0 { Rsvp::RSVP_GOING } else { Rsvp::RSVP_MAYBE }).await;
     }
     assert_eq!(ctx.refusal(PLANS, "RespondToPlan", yui, &answer(&plan, Rsvp::RSVP_GOING)).await, "RATE_LIMITED");
-    assert_eq!(ctx.notifications_for(mika.id, "plans.rsvp").await.len(), 12);
+    assert_eq!(ctx.notifications_for(mika.id, "plans.rsvp").await.len(), 30);
 
     // Inviting, removing and inviting again: the same friend hears from the
     // same person ten times a day, plans and polls together.
@@ -515,13 +515,13 @@ async fn changing_a_plan_does_not_send_what_was_sent_again() {
     assert_eq!(ctx.notifications_for(yui.id, "plans.reminder").await.len(), 3);
     assert_eq!(ctx.notifications_for(sota.id, "plans.reminder").await.len(), 2);
 
-    // A plan is not moved around all day: six changes of time or place an
-    // hour, each of which tells everyone. Other edits are not held up.
-    for day in 6..11 {
+    // A plan is not moved around all day: thirty changes of time or place
+    // an hour, each of which tells everyone. Other edits are not held up.
+    for day in 6..35 {
         let _: UpdatePlanResponse = ctx.call(PLANS, "UpdatePlan", mika, &at(in_days(day))).await.unwrap();
     }
-    assert_eq!(ctx.refusal(PLANS, "UpdatePlan", mika, &at(in_days(20))).await, "RATE_LIMITED");
-    assert_eq!(ctx.notifications_for(yui.id, "plans.updated").await.len(), 6);
+    assert_eq!(ctx.refusal(PLANS, "UpdatePlan", mika, &at(in_days(40))).await, "RATE_LIMITED");
+    assert_eq!(ctx.notifications_for(yui.id, "plans.updated").await.len(), 30);
     let renamed =
         UpdatePlanRequest { plan_id: plan.id.clone(), title: Some("花火大会".into()), ..Default::default() };
     let _: UpdatePlanResponse = ctx.call(PLANS, "UpdatePlan", mika, &renamed).await.unwrap();

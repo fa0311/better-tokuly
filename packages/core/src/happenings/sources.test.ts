@@ -2,7 +2,6 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
   chat,
   common,
-  community,
   create,
   feed,
   live,
@@ -18,7 +17,6 @@ import { friendsInRooms } from "../spaces/together";
 import {
   bumpFlight,
   callHappenings,
-  eventHappenings,
   giftFlight,
   listedHappenings,
   merged,
@@ -278,7 +276,7 @@ describe("together", () => {
   });
 });
 
-describe("plans and events", () => {
+describe("plans", () => {
   const place = { name: "駅前", location: { lat: 35, lng: 139 } };
   const plan = (more: object) =>
     create(plans.PlanSchema, { id: "p", title: "花火", place, ...more } as object);
@@ -303,6 +301,11 @@ describe("plans and events", () => {
       },
     ]);
     expect(planHappenings([timed], "UTC")[0]?.user).toBeUndefined();
+    const ofCommunity = { ...timed, community: create(plans.PlanCommunitySchema, { id: "c" }) };
+    expect(planHappenings([timed, ofCommunity], "UTC").map((flag) => flag.emoji)).toEqual([
+      "📅",
+      "🎪",
+    ]);
   });
 
   it("are left out without a point, without a time, when over or called off", () => {
@@ -318,19 +321,6 @@ describe("plans and events", () => {
         "UTC",
       ),
     ).toEqual([]);
-    const event = (more: object) =>
-      create(community.CalendarEventSchema, {
-        id: "e",
-        startsAt: at,
-        path: "/e",
-        place,
-        ...more,
-      } as object);
-    expect(
-      eventHappenings([event({}), event({ cancelled: true }), event({ place: undefined })]),
-    ).toMatchObject([
-      { id: "event:e", kind: "plan", path: "/e", flag: { kind: "event", id: "e" } },
-    ]);
   });
 });
 

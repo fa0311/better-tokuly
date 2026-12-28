@@ -260,7 +260,6 @@ export default {
     requestsEmpty: "No payout requests yet",
     requestsEmptyBody: "Once your earnings add up, you can ask for a payout here!",
     period: "By period",
-    ranges: { "7d": "7 days", "30d": "30 days", "12m": "12 months" },
     totals: {
       net: "You received",
       gross: "Gross",

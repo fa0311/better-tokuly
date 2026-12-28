@@ -2,8 +2,7 @@
  * Spaces logic every app shares: query keys and options of rooms and
  * hangouts, the rules of the stage (who may talk, who moderates, its order),
  * what a pushed `SpacesEvent` changes in the cache, why the person is
- * outside, who can be heard, and tag input. The audio connection (LiveKit),
- * the realtime subscription and emoji bursts stay in each app.
+ * outside, and tag input. The voice session is `../voice`; the realtime subscription and emoji bursts stay in each app.
  */
 export {
   answerHangout,
@@ -18,18 +17,11 @@ export {
 export {
   ELSEWHERE_WINDOW_MS,
   EXIT_SAID,
-  type Exit,
-  type ExitReason,
   exitReasonOf,
   goneReason,
   markLeftHangout,
   markLeftSpace,
-  SILENCE,
-  SPEAKING_LINGER_MS,
   STAGE_TOAST,
-  type VoiceParticipant,
-  type Voices,
-  voicesOf,
   whyOutsideHangout,
   whyOutsideSpace,
 } from "./exit";

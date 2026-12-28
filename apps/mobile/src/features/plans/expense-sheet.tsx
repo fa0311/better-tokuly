@@ -1,5 +1,5 @@
 import { useStore } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, plans } from "@tokuly/api";
 import {
   type ExpenseDraft,
@@ -10,11 +10,13 @@ import {
   hasRemainder,
   parseMoney,
   planKeys,
+  planQueries,
   readExpense,
   type SplitMethodKey,
   sharePreview,
   splitProblem,
   toExpenseInput,
+  withEveryoneGoing,
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
@@ -28,6 +30,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { NotRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
@@ -37,6 +40,7 @@ import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
+import { planClient } from "./data";
 
 /**
  * Records who paid what and how it is divided, as the web's expense dialog:
@@ -55,10 +59,21 @@ export function ExpenseSheet({
   visible: boolean;
   onClose(): void;
 }) {
+  // A community's plan carries the first few going; the expense is split among everyone who is.
+  const going = useQuery({
+    ...planQueries.going(planClient, plan.id),
+    enabled: visible && Boolean(plan.community),
+  });
+  const everyone = plan.community ? going.data && withEveryoneGoing(plan, going.data) : plan;
   return (
     <Sheet visible={visible} onClose={onClose} testID="expense-sheet">
       {/* A fresh form each time it opens, from the expense as it is now. */}
-      {visible && <ExpenseForm plan={plan} expense={expense} onDone={onClose} />}
+      {visible &&
+        (everyone ? (
+          <ExpenseForm plan={everyone} expense={expense} onDone={onClose} />
+        ) : (
+          <NotRead query={going} namespace="plans" compact />
+        ))}
     </Sheet>
   );
 }

@@ -611,7 +611,9 @@ test("analytics show a view after someone watched, and no watch numbers before t
 
   // Counts are live (the server writes them out every few seconds).
   await expect(async () => {
+    // The old address leads to the page of all the numbers, the shorts' tab and the span chosen.
     await page.goto(`/shorts/studio/analytics?short=${short.shortId}&days=7`);
+    await expect(page).toHaveURL(/\/studio\/analytics\?kind=shorts&short=[^&]+&span=7d/);
     await expect(page.getByTestId("analytics-views")).toHaveText("1", { timeout: 4_000 });
   }).toPass({ timeout: 60_000 });
   // Closed only now: the browser drops a report still on its way with its context.
@@ -621,7 +623,7 @@ test("analytics show a view after someone watched, and no watch numbers before t
   await expect(page.getByTestId("analytics-not-enough")).toHaveText("データがまだ足りないよ");
 
   // The channel's numbers include it and list it among the most viewed.
-  await page.getByRole("button", { name: "チャンネル全体" }).click();
+  await page.getByRole("link", { name: "チャンネル全体" }).click();
   await expect(page.getByTestId("analytics-views")).toHaveText("1");
   await expect(page.getByRole("heading", { name: "よく見られたショート" })).toBeVisible();
 

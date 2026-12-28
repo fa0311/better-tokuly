@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import type { Voices } from "@tokuly/core/spaces";
 import { answerSpace, isModerator, onStage, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
+import type { Voices } from "@tokuly/core/voice";
 import { router } from "expo-router";
 import { MicOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";

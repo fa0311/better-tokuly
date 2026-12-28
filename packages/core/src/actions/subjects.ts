@@ -37,7 +37,7 @@ export interface MeNow {
   community?: string;
 }
 
-/** Where a plan or an event is: a point, or only what somebody called it. */
+/** Where a plan is: a point, or only what somebody called it. */
 interface Whereabouts {
   at?: Point;
   called?: string;
@@ -65,7 +65,6 @@ export interface Subjects {
     author?: { handle: string; channel?: boolean };
   };
   plan: { id: string } & Whereabouts;
-  event: { id: string; community: string } & Whereabouts;
   /** By its handle. */
   community: { handle: string };
   /** A conversation as itself: a group chat, or the one a call was in. */
@@ -159,12 +158,13 @@ export interface Said {
     reach?: Said["friend"]["reach"];
   };
   /** `PlanService/GetPlan`. */
-  plan: Pick<plans.Plan, "myRole" | "status" | "over">;
-  /** `CommunityEventService/GetEvent`, and the community's `viewer`. */
-  event: Pick<community.CalendarEvent, "cancelled" | "endsAt"> & {
-    viewer: CommunityViewer | undefined;
-    visibility: community.CommunityVisibility;
-    now: number;
+  plan: Pick<plans.Plan, "myRole" | "status" | "over"> & {
+    /** The community whose plan it is (`CommunityService/GetCommunity`); not there among friends. */
+    community?: {
+      viewer: CommunityViewer | undefined;
+      visibility: community.CommunityVisibility;
+      now: number;
+    };
   };
   /** `CommunityService/GetCommunity`. */
   community: {
@@ -583,34 +583,15 @@ const SHARED_AS = {
   vlog: "vlog",
 } as const satisfies Record<PostKind, Parameters<typeof shareSurfaces>[0]>;
 
-// ── A plan, an event ─────────────────────────────────────────────────────────────────────────
+// ── A plan ──────────────────────────────────────────────────────────────────────────────────
 
 /**
  * A place with a point is gone to from here, and its sheet on the map has 経路; one that is only
  * words has no point to go to, and a map app looks the words up.
  */
-const GO_THERE: readonly Action<"plan" | "event">[] = [
+const GO_THERE: readonly Action<"plan">[] = [
   { id: "wayThere", fits: ({ at }) => Boolean(at) },
   { id: "directions", fits: ({ at, called }) => !at && Boolean(called) },
-];
-
-const PLAN: readonly Action<"plan">[] = [
-  {
-    // `PlanService/RespondToPlan`; the host is coming anyway.
-    id: "join",
-    allowed: (said) =>
-      said.myRole === plans.PlanRole.HOST
-        ? "never"
-        : said.status === plans.PlanStatus.CANCELLED
-          ? { key: "errors:PLAN_CANCELLED" }
-          : said.over
-            ? { key: "errors:PLAN_OVER" }
-            : true,
-  },
-  ...GO_THERE,
-  { id: "comments" },
-  { id: "share" },
-  { id: "showOnMap", path: ({ at }) => at && address("/map", { at: latLng(at) }) },
 ];
 
 const isMember = (viewer: CommunityViewer | undefined) =>
@@ -634,22 +615,23 @@ function asMember(
 const mayShare = ({ visibility }: { visibility: community.CommunityVisibility }) =>
   when(visibility !== community.CommunityVisibility.HIDDEN);
 
-const EVENT: readonly Action<"event">[] = [
+/** Whose plan it is decides who answers: the people in one among friends, a community's members. */
+const PLAN: readonly Action<"plan">[] = [
   // One slot: who is not a member joins the community where a member answers.
-  { id: "joinCommunity", allowed: ({ viewer }) => mayJoin(viewer) },
+  { id: "joinCommunity", allowed: ({ community: c }) => (c ? mayJoin(c.viewer) : "never") },
   {
-    // `CommunityEventService/Rsvp`
+    // `PlanService/RespondToPlan`; the host of a plan among friends is coming anyway.
     id: "join",
-    allowed: (said) => {
-      const member = asMember(said);
-      if (member === "never") return member;
-      if (said.cancelled) return { key: "errors:EVENT_CANCELLED" };
-      return toMillis(said.endsAt) <= said.now ? { key: "errors:EVENT_ENDED" } : member;
+    allowed: ({ community: c, ...said }) => {
+      const taker = c ? asMember(c) : when(said.myRole !== plans.PlanRole.HOST);
+      if (taker === "never") return taker;
+      if (said.status === plans.PlanStatus.CANCELLED) return { key: "errors:PLAN_CANCELLED" };
+      return said.over ? { key: "errors:PLAN_OVER" } : taker;
     },
   },
   ...GO_THERE,
   { id: "comments" },
-  { id: "share", allowed: mayShare },
+  { id: "share", allowed: ({ community: c }) => (c ? mayShare(c) : true) },
   { id: "showOnMap", path: ({ at }) => at && address("/map", { at: latLng(at) }) },
 ];
 
@@ -667,8 +649,12 @@ const COMMUNITY: readonly Action<"community">[] = [
         : member;
     },
   },
-  // `CommunityEventService/CreateEvent`
-  { id: "event", allowed: (said) => asMember(said, community.Permission.CREATE_EVENT) },
+  {
+    // `PlanService/CreatePlan` with the community as its circle
+    id: "communityPlan",
+    path: ({ handle }) => address("/plans/new", { community: handle, circle: "community" }),
+    allowed: (said) => asMember(said, community.Permission.CREATE_EVENT),
+  },
   {
     // With the friends among its members: `CreatePlan` takes no others.
     id: "plan",
@@ -754,7 +740,6 @@ export const SUBJECT_ACTIONS: { readonly [K in SubjectKind]: readonly Action<K>[
   start: START,
   post: POST,
   plan: PLAN,
-  event: EVENT,
   community: COMMUNITY,
   group: GROUP,
   gathering: GATHERING,

@@ -27,9 +27,11 @@ export function planIcsEvent(plan: plans.Plan, url: string): IcsEvent {
     start: time?.start.case === "startAt" ? toDate(time.start.value) : undefined,
     end: time?.end.case === "endAt" ? toDate(time.end.value) : undefined,
     description: plan.description || undefined,
-    location: plan.place
-      ? [plan.place.name, plan.place.address].filter(Boolean).join(" ")
-      : undefined,
+    location: plan.online
+      ? plan.onlineUrl || undefined
+      : plan.place
+        ? [plan.place.name, plan.place.address].filter(Boolean).join(" ")
+        : undefined,
     url,
   };
 }

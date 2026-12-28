@@ -1,8 +1,9 @@
-import { create, type geo, plans } from "@tokuly/api";
+import { create, fromDate, type geo, plans } from "@tokuly/api";
 import { pointOf } from "../map/address";
 import { mayNamePlace } from "../places";
+import { addDays, combine, todayYmd } from "./dates";
 import type { StartPeople } from "./people";
-import type { PlanDraft } from "./plan";
+import type { PlanCircle, PlanDraft } from "./plan";
 
 /**
  * What `/plans/new` starts from, read out of its address: whoever and wherever the plan was started
@@ -15,6 +16,8 @@ export interface PlanStart {
   /** `group`: a group chat by its ID, and `community` by its handle: their members who are friends. */
   group?: string;
   community?: string;
+  /** `circle=community`: a plan of that community, for all its members to answer. */
+  ofCommunity: boolean;
   /** `place`: a place by its ID. */
   placeId?: string;
   /** `at=<lat>,<lng>`, and `name` when it has one: a spot on the map. */
@@ -38,6 +41,7 @@ export function planStart(query: Readonly<Record<string, unknown>>): PlanStart {
     inviteeIds: [...new Set((word("invite") ?? "").split(",").filter(Boolean))],
     group: word("group"),
     community: word("community"),
+    ofCommunity: word("circle") === "community",
     placeId: word("place"),
     spot: point ? { ...point, name: word("name") } : undefined,
     day: day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined,
@@ -55,16 +59,21 @@ export function draftFromStart(
     draft,
     people,
     place,
+    circle,
     viewerId,
     unnamed,
     zone,
+    now = new Date(),
   }: {
     draft: PlanDraft | null;
     people?: StartPeople;
     place: geo.Place | undefined;
+    /** The community behind `community`, once it is read. */
+    circle?: PlanCircle;
     viewerId: string | undefined;
     unnamed: string;
     zone: string;
+    now?: Date;
   },
 ): PlanDraft {
   const { spot, day } = start;
@@ -72,6 +81,7 @@ export function draftFromStart(
   const named = place && mayNamePlace(place, viewerId) ? place : undefined;
   return {
     ...draft,
+    circle: start.ofCommunity ? circle : undefined,
     inviteeIds: inviteeIds.length > 0 ? inviteeIds : draft?.inviteeIds,
     place: named
       ? create(plans.PlanPlaceSchema, {
@@ -91,6 +101,17 @@ export function draftFromStart(
           start: { case: "startDate", value: day },
           timeZone: zone,
         })
-      : draft?.time,
+      : (draft?.time ?? (start.ofCommunity ? tomorrowEvening(now, zone) : undefined)),
   };
+}
+
+/** What a community meets at while nobody said when: tomorrow at 18:00 on the account's clock. */
+function tomorrowEvening(now: Date, zone: string): plans.PlanTime | undefined {
+  const start = combine(addDays(todayYmd(zone, now), 1), "18:00", zone);
+  return start
+    ? create(plans.PlanTimeSchema, {
+        start: { case: "startAt", value: fromDate(start) },
+        timeZone: zone,
+      })
+    : undefined;
 }

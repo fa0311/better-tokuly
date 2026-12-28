@@ -3,7 +3,7 @@ import type { StoreApi } from "zustand";
 import { loadNow } from "./load-module";
 
 /**
- * What chat calls and audio rooms (spaces) share about holding one LiveKit
+ * What a chat call and the voice session share about holding one LiveKit
  * room for the whole app: the client loaded on first use, the store of the
  * session in progress, the hidden element voices play through, and the tap
  * that lets the browser play sound.

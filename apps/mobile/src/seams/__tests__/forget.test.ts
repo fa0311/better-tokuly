@@ -2,7 +2,7 @@ import { create, geo } from "@tokuly/api";
 import { useLive } from "#/features/chat/live";
 import { useOutbox } from "#/features/chat/outbox";
 import { useLocations } from "#/features/map/locations-store";
-import { useAudioSession } from "#/features/spaces/session";
+import { useVoice } from "#/features/voice/session";
 import { runForget } from "../lifecycle";
 
 /** What the account that leaves had in memory, outside the signed-in tree. */
@@ -24,7 +24,7 @@ function asTheLeavingAccount(): void {
       ],
     },
   });
-  useAudioSession.setState({
+  useVoice.setState({
     active: { kind: "space", id: "room-of-a" } as never,
     exit: { kind: "space", id: "room-of-a", reason: "removed" } as never,
   });
@@ -43,6 +43,6 @@ describe("an account that left", () => {
     });
     expect(useLive.getState().typing).toEqual({});
     expect(useOutbox.getState().items).toEqual({});
-    expect(useAudioSession.getState()).toMatchObject({ active: null, exit: null });
+    expect(useVoice.getState()).toMatchObject({ active: null, exit: null });
   });
 });

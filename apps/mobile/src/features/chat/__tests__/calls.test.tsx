@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { answerConfirm, pendingConfirms } from "#/components/confirm";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
+import lifecycle from "#/features/voice/lifecycle";
 import { api } from "#/lib/api";
 import { type PermissionKind, requestPermission } from "#/platform/permissions";
 import { said } from "#/testing/overlays";
@@ -14,14 +15,7 @@ import { buttonsIn } from "#/testing/places";
 import { testQueryClient } from "#/testing/query";
 import { CallHistoryScreen } from "../calls/call-history-screen";
 import { CallHost } from "../calls/call-host";
-import {
-  callEnded,
-  flipCamera,
-  hangUpAs,
-  startCall,
-  toggleCamera,
-  useCallSession,
-} from "../calls/session";
+import { callEnded, flipCamera, startCall, toggleCamera, useCallSession } from "../calls/session";
 import { useLive } from "../live";
 import { MessageBubble } from "../message-bubble";
 
@@ -517,7 +511,7 @@ describe("calls", () => {
     // Another account takes over before the hook runs: the call still leaves as `me`.
     signIn(account());
     if (!leaving) throw new Error("not signed in");
-    await act(() => hangUpAs(leaving));
+    await act(async () => lifecycle.beforeLeave());
     expect(me.calls).toContain("leaveCall:call-1");
     expect(useCallSession.getState().active).toBeNull();
   });

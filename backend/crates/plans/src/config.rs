@@ -53,6 +53,16 @@ pub struct PlansConfig {
         default_value_t = 8
     )]
     pub morning_hour: u32,
+
+    /// Seconds a check-in code is shown before it changes. A code is accepted
+    /// for one more period.
+    #[arg(
+        id = "plans_check_in_code_seconds",
+        long = "plans-check-in-code-seconds",
+        env = "TOKULY_PLANS_CHECK_IN_CODE_SECONDS",
+        default_value_t = 60
+    )]
+    pub check_in_code_seconds: u64,
 }
 
 impl Default for PlansConfig {
@@ -63,6 +73,7 @@ impl Default for PlansConfig {
             worker_interval_seconds: 30,
             day_before_hour: 18,
             morning_hour: 8,
+            check_in_code_seconds: 60,
         }
     }
 }
@@ -81,6 +92,10 @@ impl PlansConfig {
         anyhow::ensure!(self.worker_interval_seconds > 0, "TOKULY_PLANS_WORKER_INTERVAL_SECONDS must be positive");
         anyhow::ensure!(self.day_before_hour < 24, "TOKULY_PLANS_DAY_BEFORE_HOUR must be an hour of the day (0-23)");
         anyhow::ensure!(self.morning_hour < 24, "TOKULY_PLANS_MORNING_HOUR must be an hour of the day (0-23)");
+        anyhow::ensure!(
+            (15..=600).contains(&self.check_in_code_seconds),
+            "TOKULY_PLANS_CHECK_IN_CODE_SECONDS must be between 15 and 600"
+        );
         Ok(())
     }
 }
@@ -91,8 +106,14 @@ impl PlansConfig {
     /// environment only: addresses, credentials, egress guards, paths,
     /// money and privacy floors never belong here (backend/README.md,
     /// "Declaring a setting").
-    pub const CONSOLE_EDITABLE: &'static [&'static str] =
-        &["max_participants", "free_now_hours", "worker_interval_seconds", "day_before_hour", "morning_hour"];
+    pub const CONSOLE_EDITABLE: &'static [&'static str] = &[
+        "max_participants",
+        "free_now_hours",
+        "worker_interval_seconds",
+        "day_before_hour",
+        "morning_hour",
+        "check_in_code_seconds",
+    ];
 }
 
 #[cfg(test)]
@@ -117,14 +138,16 @@ mod tests {
                 parsed.free_now_hours,
                 parsed.worker_interval_seconds,
                 parsed.day_before_hour,
-                parsed.morning_hour
+                parsed.morning_hour,
+                parsed.check_in_code_seconds
             ),
             (
                 default.max_participants,
                 default.free_now_hours,
                 default.worker_interval_seconds,
                 default.day_before_hour,
-                default.morning_hour
+                default.morning_hour,
+                default.check_in_code_seconds
             )
         );
         assert!(default.validate().is_ok());
@@ -140,6 +163,7 @@ mod tests {
             PlansConfig { worker_interval_seconds: 0, ..PlansConfig::default() },
             PlansConfig { day_before_hour: 24, ..PlansConfig::default() },
             PlansConfig { morning_hour: 99, ..PlansConfig::default() },
+            PlansConfig { check_in_code_seconds: 5, ..PlansConfig::default() },
         ];
         for cfg in broken {
             assert!(cfg.validate().is_err(), "{cfg:?}");

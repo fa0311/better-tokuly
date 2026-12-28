@@ -76,7 +76,6 @@ export const AFTER = {
     { subject: "plan", action: "wayThere" },
     { subject: "plan", action: "share" },
   ],
-  eventMade: [{ subject: "event", action: "share" }],
   hangoutMade: [{ subject: "hangout", action: "invite" }],
   /** The stream as a post: whoever hears of it comes. */
   wentLive: [{ subject: "post", action: "share" }],

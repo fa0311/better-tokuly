@@ -95,6 +95,12 @@ function fileOf(route: string): string {
   return join(SRC, "routes", file.replace(/^_app\./, "_app/"));
 }
 
+/** The page somebody is on in the end: that of `route`, or the one an address that moved leads to. */
+function landsAt(route: string): string {
+  const moved = /throw redirect\(\{\s*to: "([^"]+)"/.exec(readFileSync(fileOf(route), "utf8"));
+  return moved?.[1] ?? route;
+}
+
 describe("every address the server publishes", () => {
   const known = (template: string) => template in KNOWN_GAPS;
 
@@ -124,7 +130,10 @@ describe("every address the server publishes", () => {
       expect(pageAt(atComment ?? "")).toEqual(page);
       expect(isUuid(new URLSearchParams(atComment?.split("?")[1]).get("comment") ?? "")).toBe(true);
       // Every page reads `?comment=` in one place (`useCommentInAddress`): it has to show comments.
-      expect(showsComments(fileOf(page?.route ?? "")), `${example} shows no comments`).toBe(true);
+      expect(
+        showsComments(fileOf(landsAt(page?.route ?? ""))),
+        `${example} shows no comments`,
+      ).toBe(true);
     },
   );
 

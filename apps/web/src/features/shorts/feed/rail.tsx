@@ -65,7 +65,10 @@ export function ActionRail({
             label: t("menu.analytics"),
             icon: <BarChart3 />,
             onSelect: () =>
-              void navigate({ to: "/shorts/studio/analytics", search: { short: short.shortId } }),
+              void navigate({
+                to: "/studio/analytics",
+                search: { kind: "shorts", short: short.shortId },
+              }),
           },
         ]
       : [

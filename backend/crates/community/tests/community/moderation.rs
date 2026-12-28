@@ -217,7 +217,7 @@ async fn a_timeout_silences_without_removing() {
         ..Default::default()
     };
     let thread = ctx.try_thread(&owner, &request).await.unwrap();
-    let event = ctx.event(&owner, &community).await;
+    let plan = ctx.plan(&owner, &community).await;
 
     assert_eq!(
         ctx.reason(SVC, "TimeoutMember", Some(&member), &timeout(&community, &bystander, 600)).await,
@@ -271,7 +271,7 @@ async fn a_timeout_silences_without_removing() {
         ..Default::default()
     };
     assert_eq!(ctx.reason(BOARD, "VotePoll", Some(&member), &vote).await, "TIMED_OUT");
-    assert_eq!(ctx.try_rsvp(&member, &event.id, RsvpAnswer::RSVP_ANSWER_GOING).await.unwrap_err().reason, "TIMED_OUT");
+    assert_eq!(ctx.try_answer(&member, &plan.id, Rsvp::RSVP_GOING).await.unwrap_err().reason, "TIMED_OUT");
 
     // The directory shows a timeout to the staff and to the member, not to everyone.
     let one = |viewer: &TestUser| {

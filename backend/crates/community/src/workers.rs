@@ -8,7 +8,6 @@
 //! | job | `community.sweep` | after a community or channel was deleted or changed visibility: the search documents of its threads, and what was deleted leaves its public addresses |
 //! | by the clock | `community.hot` | recomputes the "hot" order of threads |
 //! | by the clock | `community.trends` | recomputes which communities are trending |
-//! | by the clock | `community.reminders` | sends event reminders that are due (every minute) |
 //! | by the clock | `community.maintenance` | prunes expired bans and old declined requests, purges removed content whose retention is over (every ten minutes) |
 use std::time::Duration;
 
@@ -27,7 +26,7 @@ use crate::{
     cleanup::CONSUMED_TOPICS,
     model::{CommunityRow, ThreadRow, community_columns, level, thread_columns},
     notices,
-    retention::{withdraw_covers_of, withdraw_uploads_of_threads},
+    retention::withdraw_uploads_of_threads,
     threads,
 };
 
@@ -60,14 +59,6 @@ impl Kind for Announce {
     fn key(job: &AnnounceJob) -> Option<String> {
         Some(job.thread_id.to_string())
     }
-}
-
-/// Sends the event reminders that are due, every minute.
-struct Reminders;
-
-impl Kind for Reminders {
-    type Payload = Tick;
-    const KIND: JobKind = JobKind::worker("community.reminders");
 }
 
 /// Every ten minutes ([`Community::run_maintenance`]).
@@ -132,12 +123,6 @@ impl Community {
             async move { community.run_announcement(job.thread_id).await }
         });
 
-        let community = self.clone();
-        // Run again: a reminder that went out is marked in its transaction.
-        self.core.jobs.every(Reminders, Schedule::EveryMinutes(1, 0), move || {
-            let community = community.clone();
-            async move { community.send_due_reminders().await.map(drop) }
-        });
         let community = self.clone();
         // Run again: what was past its time is gone.
         self.core.jobs.every(Maintenance, Schedule::EveryMinutes(10, 9), move || {
@@ -294,7 +279,7 @@ impl Community {
     /// deleted, or of a closed community — leave the index; the others are
     /// indexed again, which adds or removes them as the community's
     /// visibility says. The uploads of what is gone leave their public
-    /// addresses, the covers of a closed community's events too; they stay on
+    /// addresses, the covers of a closed community's plans too; they stay on
     /// file until the retention is over (see `retention`).
     pub async fn run_sweep(&self, job: SweepJob) -> AppResult<()> {
         let db = &self.core.db;
@@ -307,7 +292,7 @@ impl Community {
         let Some(community) = community else { return Ok(()) };
         let closed = community.deleted_at.is_some();
         if closed {
-            withdraw_covers_of(&self.core, community.id).await?;
+            self.plans.withdraw_covers_of(community.id).await?;
         }
         let mut after: Option<Uuid> = None;
         loop {

@@ -10,7 +10,6 @@ import {
   test,
 } from "./support";
 
-const EVENTS = "tokuly.community.v1.CommunityEventService";
 const CENTER = { lat: 35.6595, lng: 139.7005 };
 
 test("a plan opens with the friend and with the place it was started from, and offers what comes next", async ({
@@ -62,7 +61,7 @@ test("a plan opens with the friend and with the place it was started from, and o
   await page.screenshot({ path: testInfo.outputPath("plans.png") });
 });
 
-test("a plan's and an event's card in a chat carry their actions", async ({
+test("a friends' and a community's plan carry their actions on their cards in a chat", async ({
   page,
   me,
   request,
@@ -81,14 +80,15 @@ test("a plan's and an event's card in a chat carry their actions", async ({
     friend,
   );
   const community = await createCommunity(request, friend);
-  const event = await createEvent(request, friend, community.id);
+  const theirs = await createCommunityPlan(request, friend, community.id);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
     request,
     "tokuly.chat.v1.ConversationService/OpenDirect",
     { userId: me.userId },
     friend,
   );
-  for (const path of [`/g/${community.handle}/events/${event.id}`, `/plans/${plan.id}`])
+  // The first by the address it had as an event: links to it are out there.
+  for (const path of [`/g/${community.handle}/events/${theirs.id}`, `/plans/${plan.id}`])
     await rpc(
       request,
       "tokuly.chat.v1.MessageService/SendMessage",
@@ -167,39 +167,40 @@ test("a place that is only words, and one sent into a talk, have 経路 to a map
   await page.screenshot({ path: testInfo.outputPath("talk-place.png") });
 });
 
-test("who is no member of the community joins from the event, and can answer then", async ({
+test("who is no member of the community joins from its plan, and can answer then", async ({
   page,
   me,
   request,
 }, testInfo) => {
   const owner = await createAccount(request, "owner");
   const community = await createCommunity(request, owner);
-  const event = await createEvent(request, owner, community.id);
+  const theirs = await createCommunityPlan(request, owner, community.id);
   await signInAs(page, me);
-  await page.goto(`/g/${community.handle}/events/${event.id}`);
+  await page.goto(`/g/${community.handle}/events/${theirs.id}`);
+  await expect(page).toHaveURL(new RegExp(`/plans/${theirs.id}$`));
   const joining = page.getByRole("main").getByRole("button", { name: "コミュニティに参加する" });
   await expect(joining).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("event-before.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("community-plan-before.png"), fullPage: true });
   await joining.click();
-  await expect(page.getByRole("button", { name: "行く！" })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("event-after.png"), fullPage: true });
+  await expect(page.getByRole("radio", { name: "行く！" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("community-plan-after.png"), fullPage: true });
 });
 
-async function createEvent(
+async function createCommunityPlan(
   request: Parameters<typeof rpc>[0],
   as: Account,
   communityId: string,
 ): Promise<{ id: string }> {
-  const { event } = await rpc<{ event: { id: string } }>(
+  const { plan } = await rpc<{ plan: { id: string } }>(
     request,
-    `${EVENTS}/CreateEvent`,
+    "tokuly.plans.v1.PlanService/CreatePlan",
     {
       communityId,
       title: "テスト前の勉強会",
-      startsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      time: { startAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
       place: { name: "図書室", location: CENTER },
     },
     as,
   );
-  return event;
+  return plan;
 }

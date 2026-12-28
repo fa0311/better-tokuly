@@ -16,11 +16,6 @@ export const formatAge = (fromMs: number, nowMs = Date.now()): string =>
 /** Watch time for analytics: `42秒`, `12分`, `3.4時間`. */
 export const formatWatchTime = (seconds: number): string => core.formatWatchTime(i18n, seconds);
 
-/** `YYYY-MM-DD` of a local calendar day, as the analytics API takes dates. */
-export function isoDay(date: Date): string {
-  return lightFormat(date, "yyyy-MM-dd");
-}
-
 /** The value a `<input type="datetime-local">` shows for a moment in local time. */
 export function toLocalInput(date: Date): string {
   return lightFormat(date, "yyyy-MM-dd'T'HH:mm");

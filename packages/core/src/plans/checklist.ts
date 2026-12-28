@@ -1,5 +1,5 @@
 import { plans } from "@tokuly/api";
-import { canWork, isHostLike } from "./plan";
+import { canWork, runsPlan } from "./plan";
 
 /** The two lists of a plan's checklist: 持ち物 and やること. */
 export type ChecklistKindKey = "bring" | "todo";
@@ -34,7 +34,7 @@ export function checklistActions(
   myId: string,
 ): ChecklistAction[] {
   if (!canWork(plan)) return [];
-  const host = isHostLike(plan);
+  const host = runsPlan(plan);
   const actions: ChecklistAction[] = [];
   if (item.claimedByUserId && (item.claimedByUserId === myId || host)) actions.push("release");
   if (item.createdByUserId === myId || host) actions.push("edit", "move", "delete");

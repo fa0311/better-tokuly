@@ -48,6 +48,7 @@ export {
   LINK_SURFACES,
   SHARE_SURFACES,
   SHARE_TARGET,
+  type SharedKind,
   type ShareSurface,
   shareSurfaces,
   withSharedLink,

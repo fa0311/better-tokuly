@@ -639,7 +639,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   // ── Communities ────────────────────────────────────────────────────────
   const community = await step(
     "community",
-    { handle: "", inviteCode: "", thread: "", event: "", linkThread: "", linkEvent: "" },
+    { handle: "", inviteCode: "", thread: "", plan: "", linkThread: "", linkPlan: "" },
     async () => {
       const created = await createCommunity(request, me);
       await rpc(
@@ -682,15 +682,14 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         );
       for (const title of ["カメラのおすすめ教えて", "文化祭の展示について", "部費のお知らせ"])
         await createThread(request, channelId, kai, title, "よろしくお願いします");
-      const { event } = await rpc<{ event: { id: string } }>(
+      const { plan } = await rpc<{ plan: { id: string } }>(
         request,
-        "tokuly.community.v1.CommunityEventService/CreateEvent",
+        "tokuly.plans.v1.PlanService/CreatePlan",
         {
           communityId: created.id,
           title: "代々木公園 撮影会",
           description: "カメラがなくてもスマホでOK！",
-          startsAt: iso(Date.now() + 3 * DAY),
-          endsAt: iso(Date.now() + 3 * DAY + 3 * HOUR),
+          time: { startAt: iso(Date.now() + 3 * DAY), endAt: iso(Date.now() + 3 * DAY + 3 * HOUR) },
           place: { name: "代々木公園", location: offset(HOME, -600, 1500) },
         },
         me,
@@ -712,25 +711,25 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
           { threadId: linkThread.id, body },
           ren,
         );
-      const { event: linkEvent } = await rpc<{ event: { id: string } }>(
+      const { plan: linkPlan } = await rpc<{ plan: { id: string } }>(
         request,
-        "tokuly.community.v1.CommunityEventService/CreateEvent",
+        "tokuly.plans.v1.PlanService/CreatePlan",
         {
           communityId: created.id,
           title: "カフェめぐり",
           description: `このお店に行きます ${await known()}`,
-          startsAt: iso(Date.now() + 5 * DAY),
+          time: { startAt: iso(Date.now() + 5 * DAY) },
           place: { name: "駅前のカフェ", location: offset(HOME, 400, 200) },
         },
         me,
       );
       return {
         linkThread: linkThread.shortId || linkThread.id,
-        linkEvent: linkEvent.id,
+        linkPlan: linkPlan.id,
         handle: created.handle,
         inviteCode: await inviteCode(request, created, me),
         thread: thread.shortId || thread.id,
-        event: event.id,
+        plan: plan.id,
       };
     },
   );
