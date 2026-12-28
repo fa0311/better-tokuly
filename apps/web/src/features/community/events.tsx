@@ -43,6 +43,7 @@ import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { noteMade } from "#/features/engagement/next-step";
 import { type MediaRules, useAddMedia } from "#/features/media";
+import { PickPlaceDialog } from "#/features/places/find-place";
 import { useAccountTimeZone, zonedTime } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -58,10 +59,6 @@ const COVER: MediaRules = { kinds: ["image"], max: 1, aspect: 3 };
 const PlacePicker = onDemand(
   () => import("./place-picker").then((module) => module.default),
   "notice",
-);
-const PickPlaceDialog = onDemand(
-  () => import("#/features/places").then((module) => module.PickPlaceDialog),
-  "toast",
 );
 const A = community.AttendanceStatus;
 
@@ -537,13 +534,14 @@ export function EventFormDialog({
       {picking && (
         <Suspense fallback={null}>
           <PickPlaceDialog
+            forOthers
             onClose={() => setPicking(false)}
             onPick={(place) => {
               form.setFieldValue("placeName", place.name);
               form.setFieldValue("address", place.address);
               form.setFieldValue("picked", place);
               form.setFieldValue("pin", place.location);
-              form.setFieldValue("pinning", Boolean(place.location));
+              form.setFieldValue("pinning", true);
             }}
           />
         </Suspense>

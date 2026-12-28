@@ -1,12 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  type AlertSpot,
-  alertPlacesQuery,
-  alertSpots,
-  createAlert,
-  isLabelled,
-} from "@tokuly/core/map";
-import { BellPlus } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type AlertSpot, alertSpots, createAlert, isLabelled } from "@tokuly/core/map";
+import type { FoundPlace } from "@tokuly/core/places";
+import { BellPlus, MapPinned } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PeopleField } from "#/components/people-picker";
@@ -15,10 +10,11 @@ import { Dialog } from "#/components/ui/dialog";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import { PickPlaceDialog } from "#/features/places/find-place";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
-import { placeClient, safetyClient, useFriendsById } from "./data";
+import { safetyClient, useFriendsById } from "./data";
 
 /**
  * "Tell me when A arrives at / leaves B". With `subjectId` the friend is
@@ -33,7 +29,7 @@ export function CreateAlertDialog({
   onOpenChange(open: boolean): void;
   subjectId?: string;
 }) {
-  const { t } = useTranslation("map");
+  const { t } = useTranslation(["map", "places"]);
   const queryClient = useQueryClient();
   const friends = useFriendsById();
   const own = useLocations((state) => state.own);
@@ -44,7 +40,8 @@ export function CreateAlertDialog({
   const [recurring, setRecurring] = useState(false);
   const subject = subjectId ?? chosen;
   const around = { theirs: locations[subject], own };
-  const places = useQuery({ ...alertPlacesQuery(placeClient), enabled: open });
+  const [found, setFound] = useState<FoundPlace>();
+  const [finding, setFinding] = useState(false);
 
   const create = useMutation({
     mutationFn: () =>
@@ -52,6 +49,7 @@ export function CreateAlertDialog({
         ...around,
         subjectId: subject,
         spot,
+        found,
         trigger,
         recurring,
         names: { thisSpot: t("safety.thisSpot"), mySpot: t("safety.mySpotName") },
@@ -63,7 +61,7 @@ export function CreateAlertDialog({
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
 
-  const spots = alertSpots(around, places.data, Date.now()).map(({ value, key, name }) => ({
+  const spots = alertSpots(around, found, Date.now()).map(({ value, key, name }) => ({
     value,
     label: key ? t(key) : (name ?? ""),
   }));
@@ -95,13 +93,34 @@ export function CreateAlertDialog({
             onChange={([user]) => setChosen(user?.id ?? "")}
           />
         )}
-        <SelectField<AlertSpot>
-          label={t("safety.whereLabel")}
-          value={spot}
-          onChange={setSpot}
-          options={spots}
-          hint={isLabelled(spot) ? t("safety.labelHint") : undefined}
-        />
+        <div>
+          <SelectField<AlertSpot>
+            label={t("safety.whereLabel")}
+            value={spot}
+            onChange={setSpot}
+            options={spots}
+            hint={isLabelled(spot) ? t("safety.labelHint") : undefined}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-2"
+            icon={<MapPinned className="size-4" />}
+            onClick={() => setFinding(true)}
+          >
+            {t("places:pick.other")}
+          </Button>
+          {finding && (
+            <PickPlaceDialog
+              forOthers
+              onClose={() => setFinding(false)}
+              onPick={(place) => {
+                setFound(place);
+                setSpot("found");
+              }}
+            />
+          )}
+        </div>
         <div>
           <p className="mb-1.5 px-1 text-sm font-bold">{t("safety.when")}</p>
           <Tabs<"arrive" | "leave">

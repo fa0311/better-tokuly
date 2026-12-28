@@ -1,17 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import {
   type AlertSpot,
   alertPlaceName,
-  alertPlacesQuery,
   alertRow,
   alertSpots,
   alertsChanged,
   createAlert,
   isLabelled,
 } from "@tokuly/core/map";
-import { BellPlus, Trash2 } from "lucide-react-native";
+import type { FoundPlace } from "@tokuly/core/places";
+import { BellPlus, MapPinned, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -25,9 +25,10 @@ import { PeoplePicker } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { PlaceFinder } from "#/features/places/place-finder";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import { placeClient, safetyClient, useFriendsById, usePlaceAlerts, words } from "./data";
+import { safetyClient, useFriendsById, usePlaceAlerts, words } from "./data";
 import { useLocations } from "./locations-store";
 import { PanelEmpty, PanelLoading, PanelSection } from "./panel-parts";
 import { SosPanel } from "./sos";
@@ -101,14 +102,16 @@ function NewAlert({
   onChange?(): void;
   onDone(): void;
 }) {
-  const { t } = useTranslation("map");
+  const { t } = useTranslation(["map", "places"]);
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const own = useLocations((state) => state.own);
   const theirs = useLocations((state) => state.friends[subject.id]);
   const [spot, setSpot] = useState<AlertSpot>("home");
   const [trigger, setTrigger] = useState<"arrive" | "leave">("arrive");
   const [recurring, setRecurring] = useState(false);
-  const places = useQuery(alertPlacesQuery(placeClient));
+  const [found, setFound] = useState<FoundPlace>();
+  const [finding, setFinding] = useState(false);
   const create = useMutation({
     mutationFn: () =>
       createAlert(queryClient, safetyClient, {
@@ -116,6 +119,7 @@ function NewAlert({
         own,
         subjectId: subject.id,
         spot,
+        found,
         trigger,
         recurring,
         names: { thisSpot: t("safety.thisSpot"), mySpot: t("safety.mySpotName") },
@@ -126,6 +130,25 @@ function NewAlert({
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
+  if (finding)
+    return (
+      <View className="gap-3 px-3 pt-1 pb-2">
+        <Text accessibilityRole="header" className="text-xl font-black text-ink">
+          {t("places:pick.title")}
+        </Text>
+        <PlaceFinder
+          forOthers
+          onPick={(place) => {
+            setFound(place);
+            setSpot("found");
+            setFinding(false);
+          }}
+        />
+        <Button testID="alert-find-back" variant="ghost" block onPress={() => setFinding(false)}>
+          {t("common:actions.back")}
+        </Button>
+      </View>
+    );
   return (
     <ScrollView className="shrink" contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       <View className="gap-1">
@@ -142,10 +165,22 @@ function NewAlert({
           label={t("safety.whereLabel")}
           value={spot}
           onChange={setSpot}
-          options={alertSpots({ theirs, own }, places.data, Date.now()).map(
-            ({ value, key, name }) => ({ value, label: key ? words.t(key) : (name ?? "") }),
-          )}
+          options={alertSpots({ theirs, own }, found, Date.now()).map(({ value, key, name }) => ({
+            value,
+            label: key ? words.t(key) : (name ?? ""),
+          }))}
         />
+        <View className="items-start">
+          <Button
+            testID="alert-find"
+            size="sm"
+            variant="secondary"
+            icon={<MapPinned size={16} color={colors.ink} />}
+            onPress={() => setFinding(true)}
+          >
+            {t("places:pick.other")}
+          </Button>
+        </View>
       </Field>
       <Field label={t("safety.when")}>
         <ChoiceChips<"arrive" | "leave">

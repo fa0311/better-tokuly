@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import {
   decodePolyline,
@@ -7,11 +7,10 @@ import {
   TRAVEL_MODES,
   type TripDestination,
   tripDestinationName,
-  tripPlacesQuery,
   tripsOf,
   tripTo,
 } from "@tokuly/core/map";
-import { Bike, Car, Footprints, Navigation, Plus, Search, TrainFront } from "lucide-react";
+import { Bike, Car, Footprints, Navigation, Plus, TrainFront } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -20,16 +19,16 @@ import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { PlaceFinder } from "#/features/places/find-place";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { placeClient, tripClient, useActiveTrips, useNow, words } from "./data";
+import { tripClient, useActiveTrips, useNow, words } from "./data";
 import { fitMapToPoints, RouteLine, useMap } from "./map-view";
 import { DestinationMarker } from "./pins";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
@@ -59,19 +58,13 @@ export function StartTripDialog({
   /** What follows a start: on the map, the list of trips. */
   onStarted?(): void;
 }) {
-  const formatDistance = useFormatDistance();
+  const _formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
-  const own = useLocations((state) => state.own);
   const [picked, setPicked] = useState<TripDestination | null>(null);
   const [mode, setMode] = useState(initialMode);
   const [notify, setNotify] = useState(true);
-  const [query, setQuery] = useState("");
-  const [submitted, setSubmitted] = useState("");
   const destination = fixed ?? picked;
-
-  const found = tripPlacesQuery(placeClient, submitted, own);
-  const search = useQuery({ ...found, enabled: open && !fixed && found.enabled });
 
   const start = useMutation({
     mutationFn: (to: TripDestination) => startTrip(queryClient, tripClient, { to, mode, notify }),
@@ -105,60 +98,10 @@ export function StartTripDialog({
       }
     >
       {!destination ? (
-        <form
-          method="post"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setSubmitted(query.trim());
-          }}
-        >
-          <TextField
-            label={t("trips.searchLabel")}
-            placeholder={t("trips.searchPlaceholder")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            maxLength={80}
-            trailing={
-              <button
-                type="submit"
-                aria-label={t("trips.search")}
-                className="grid size-9 place-items-center rounded-full hover:bg-surface-2"
-              >
-                <Search className="size-4" />
-              </button>
-            }
-          />
-          <ul className="mt-3 space-y-1">
-            {search.isFetching && <Skeleton className="h-12" />}
-            {search.data?.length === 0 && (
-              <li className="py-4 text-center text-sm text-ink-soft">{t("trips.searchEmpty")}</li>
-            )}
-            {search.data?.map((result) => (
-              <li key={`${result.place?.id}${result.name}${result.position?.lat}`}>
-                <button
-                  type="button"
-                  onClick={() => setPicked(tripTo(result))}
-                  className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-surface-2"
-                >
-                  <span className="text-xl" aria-hidden>
-                    {result.place?.emoji || "📍"}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold">
-                      {result.place?.name || result.name}
-                    </span>
-                    <span className="block truncate text-xs text-ink-soft">{result.address}</span>
-                  </span>
-                  {result.distanceMeters !== undefined && (
-                    <span className="shrink-0 text-xs font-bold text-ink-soft">
-                      {formatDistance(result.distanceMeters)}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </form>
+        // Its room is there before its code is.
+        <div className="min-h-[25.25rem]">
+          <PlaceFinder onPick={(place) => setPicked(tripTo(place))} />
+        </div>
       ) : (
         <div className="space-y-4">
           {!fixed && (

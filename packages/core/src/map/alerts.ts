@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { geo } from "@tokuly/api";
+import type { FoundPlace } from "../places/finder";
 import type { ClientSource } from "../query";
 import { mapKeys } from "./keys";
 import { pinState } from "./model";
@@ -14,15 +15,8 @@ export const placeAlertsQuery = (client: Safety) => ({
   staleTime: 60_000,
 });
 
-/** The caller's own places, to watch one of them. */
-export const alertPlacesQuery = (client: ClientSource<typeof geo.PlaceService>) => ({
-  queryKey: ["geo", "myPlaces"],
-  queryFn: async () => (await client().listMyPlaces({})).places,
-  staleTime: 60_000,
-});
-
-/** Their home, school or work (known to nobody by its address), where one of the two is now, or a place of one's own. */
-export type AlertSpot = "home" | "school" | "work" | "theirSpot" | "mySpot" | `place:${string}`;
+/** Their home, school or work (known to nobody by its address), where one of the two is now, or a place that was looked for. */
+export type AlertSpot = "home" | "school" | "work" | "theirSpot" | "mySpot" | "found";
 
 const LABELS = {
   home: geo.PlaceLabel.HOME,
@@ -37,6 +31,9 @@ export const PLACE_LABEL_KEYS: Record<number, keyof typeof LABELS> = {
   [geo.PlaceLabel.SCHOOL]: "school",
 };
 
+/** As long as the server lets the name of the spot be. */
+const NAME_MAX = 60;
+
 /** Whether the alert goes by the friend's own label, whose address stays theirs. */
 export const isLabelled = (spot: AlertSpot): spot is keyof typeof LABELS => spot in LABELS;
 
@@ -46,10 +43,10 @@ interface Around {
   own: { lat: number; lng: number } | null;
 }
 
-/** The spots to choose from, named by a key of `map:` or, one's own places, by their name. */
+/** The spots to choose from, named by a key of `map:` or, the place that was `found`, by its name. */
 export function alertSpots(
   { theirs, own }: Around,
-  places: readonly geo.Place[] | undefined,
+  found: Pick<FoundPlace, "emoji" | "name"> | undefined,
   now: number,
 ): { value: AlertSpot; key?: string; name?: string }[] {
   const seen = theirs?.position && pinState(theirs, now) === "live";
@@ -60,16 +57,15 @@ export function alertSpots(
     words("work"),
     ...(seen ? [words("theirSpot")] : []),
     ...(own ? [words("mySpot")] : []),
-    ...(places ?? []).map(({ id, emoji, name }) => ({
-      value: `place:${id}` as const,
-      name: `${emoji} ${name}`.trim(),
-    })),
+    ...(found ? [{ value: "found" as const, name: `${found.emoji} ${found.name}` }] : []),
   ];
 }
 
 export interface NewAlert extends Around {
   subjectId: string;
   spot: AlertSpot;
+  /** The place that was looked for, for the spot `found`. */
+  found?: Pick<FoundPlace, "mine" | "placeId" | "name" | "location">;
   trigger: "arrive" | "leave";
   recurring: boolean;
   /** What a point is called in the alert: where they are when it has no name, and where I am. */
@@ -80,7 +76,7 @@ export interface NewAlert extends Around {
 export async function createAlert(
   queryClient: QueryClient,
   client: Safety,
-  { subjectId, spot, trigger, recurring, theirs, own, names }: NewAlert,
+  { subjectId, spot, found, trigger, recurring, theirs, own, names }: NewAlert,
 ): Promise<{ pending: boolean }> {
   const where = () => {
     if (isLabelled(spot))
@@ -95,7 +91,13 @@ export async function createAlert(
         where: { case: "center" as const, value: { lat: own.lat, lng: own.lng } },
         placeName: names.mySpot,
       };
-    return { where: { case: "placeId" as const, value: spot.replace(/^place:/, "") } };
+    if (!found) return {};
+    // The friend reads where it is: by its ID only one's own, any other place as a point with a name.
+    if (found.mine) return { where: { case: "placeId" as const, value: found.placeId } };
+    return {
+      where: { case: "center" as const, value: found.location },
+      placeName: found.name.slice(0, NAME_MAX),
+    };
   };
   const { alert } = await client().createPlaceAlert({
     subjectUserId: subjectId,

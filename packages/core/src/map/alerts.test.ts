@@ -20,7 +20,7 @@ const seen = (ageMs = 0) =>
     locality: "丸の内",
   });
 const own = { lat: 35, lng: 139 };
-const place = create(geo.PlaceSchema, { id: "p", emoji: "☕", name: "カフェ" });
+const place = { mine: true, placeId: "p", emoji: "☕", name: "カフェ", location: own };
 const alert = (over: Partial<geo.PlaceAlert>): geo.PlaceAlert => ({
   ...create(geo.PlaceAlertSchema, { owner: { id: "me" }, subject: { id: "aoi" } }),
   ...over,
@@ -36,13 +36,13 @@ describe("where an alert may watch", () => {
       "school",
       "work",
     ]);
-    expect(values({ theirs: seen(), own }, [place], NOW)).toEqual([
+    expect(values({ theirs: seen(), own }, place, NOW)).toEqual([
       "home",
       "school",
       "work",
       "theirSpot",
       "mySpot",
-      "place:p",
+      "found",
     ]);
     expect(values({ theirs: seen(24 * 3_600_000), own: null }, undefined, NOW)).not.toContain(
       "theirSpot",
@@ -51,7 +51,7 @@ describe("where an alert may watch", () => {
 });
 
 describe("setting an alert", () => {
-  const set = async (spot: AlertSpot, status = geo.AlertStatus.ACTIVE) => {
+  const set = async (spot: AlertSpot, status = geo.AlertStatus.ACTIVE, found = place) => {
     const create_ = vi.fn(async (_request: unknown) =>
       create(geo.CreatePlaceAlertResponseSchema, { alert: { status } }),
     );
@@ -61,6 +61,7 @@ describe("setting an alert", () => {
       {
         subjectId: "aoi",
         spot,
+        found,
         trigger: "arrive",
         recurring: false,
         theirs: seen(),
@@ -89,8 +90,12 @@ describe("setting an alert", () => {
       where: { case: "center", value: own },
       placeName: "待ち合わせ場所",
     });
-    expect((await set("place:p")).request).toMatchObject({
+    expect((await set("found")).request).toMatchObject({
       where: { case: "placeId", value: "p" },
+    });
+    expect((await set("found", undefined, { ...place, mine: false })).request).toMatchObject({
+      where: { case: "center", value: own },
+      placeName: "カフェ",
     });
   });
 

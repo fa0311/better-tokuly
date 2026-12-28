@@ -21,6 +21,13 @@ export {
   withLabel,
   zoomForRadius,
 } from "./editor";
+export {
+  askedAt,
+  type FoundPlace,
+  foundPlaces,
+  placeFinderQuery,
+  placesAtRest,
+} from "./finder";
 export { friendsAt } from "./here";
 export { placeKeys } from "./keys";
 export {
@@ -37,6 +44,6 @@ export {
   VISIBILITIES,
   visibilityKey,
 } from "./model";
-export { mayNamePlace, type PickedPlace, placeChoices } from "./naming";
+export { mayNamePlace, type PickedPlace } from "./naming";
 export { placeQueries } from "./queries";
 export { opaqueHash, shownSuggestions, suggestionMark, withDismissed } from "./suggestions";

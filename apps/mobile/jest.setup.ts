@@ -72,6 +72,14 @@ jest.mock("@livekit/react-native-webrtc", () => ({
   mediaDevices: { getUserMedia: jest.fn() },
 }));
 
+// The map is the device's (MapLibre): the place finder, which many forms have, draws one.
+jest.mock("@maplibre/maplibre-react-native", () => {
+  const { View } = require("react-native");
+  const Stub = ({ children }: { children?: unknown }) =>
+    require("react").createElement(View, null, children);
+  return { Map: Stub, Camera: () => null, Marker: Stub };
+});
+
 // The microphone (`expo-audio`) of voice messages: a recorder a test can look into.
 jest.mock("expo-audio", () => ({
   AudioQuality: { HIGH: 96 },

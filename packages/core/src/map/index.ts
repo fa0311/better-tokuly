@@ -8,6 +8,7 @@
 
 export {
   dropPath,
+  foundPath,
   type MapPoint,
   type MapSubject,
   mapSubject,
@@ -28,7 +29,6 @@ export {
 } from "./address";
 export {
   type AlertSpot,
-  alertPlacesQuery,
   alertRow,
   alertSpots,
   alertsAskingMe,
@@ -187,7 +187,6 @@ export {
   type TripTarget,
   tripArrival,
   tripGone,
-  tripPlacesQuery,
   tripPushed,
   tripsOf,
   tripTo,

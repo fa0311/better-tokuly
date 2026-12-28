@@ -3,7 +3,7 @@
  * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?meet=<user id>` (picked, to meet
  * halfway: `../meet`), `?reel=<user id>` (what they did lately, played), `?group=<conversation id>` (the friends in a group chat),
  * `?post=<kind>:<id>` (something posted, where it happened), `?drop=<id>` (a drop), or
- * `?at=<lat>,<lng>` (a point). Both apps read the address here, so a link means the same in each.
+ * `?at=<lat>,<lng>` (a point; `&name=` is what a search called it). Both apps read the address here, so a link means the same in each.
  * The plain `/map` is about nothing.
  *
  * Apart from `./subject`, which asks the server for it: reading an address is part
@@ -13,6 +13,8 @@ export interface MapSubject {
   kind: (typeof KINDS)[number];
   /** The ID, or the post or the point as the address writes it. */
   id: string;
+  /** What the point is called, where the address says so. */
+  name?: string;
 }
 
 /** The kinds in the order they are looked for: an emergency before everything else. */
@@ -30,7 +32,7 @@ const KINDS = [
 ] as const;
 
 /** What the query of an address no longer says once its subject was taken from it. */
-export const NO_SUBJECT: Readonly<Record<MapSubject["kind"], undefined>> = {
+export const NO_SUBJECT: Readonly<Record<MapSubject["kind"] | "name", undefined>> = {
   sos: undefined,
   gathering: undefined,
   place: undefined,
@@ -41,6 +43,7 @@ export const NO_SUBJECT: Readonly<Record<MapSubject["kind"], undefined>> = {
   post: undefined,
   drop: undefined,
   at: undefined,
+  name: undefined,
 };
 
 /** The map at a drop. */
@@ -49,12 +52,20 @@ export const dropPath = (dropId: string): string => `/map?drop=${encodeURICompon
 /** The map playing what this person did lately. */
 export const reelPath = (userId: string): string => `/map?reel=${encodeURIComponent(userId)}`;
 
+/** As long as the name of a place in a note or a chat may be. */
+const POINT_NAME_MAX = 100;
+
 /** The subject in the query of a map address, or `null` for the plain map. */
 export function mapSubject(query: Readonly<Record<string, unknown>>): MapSubject | null {
   for (const kind of KINDS) {
     const id = query[kind];
     if (typeof id !== "string" || !id) continue;
-    if (kind === "at" ? pointOf(id) : kind !== "post" || postOf(id)) return { kind, id };
+    if (kind === "at") {
+      if (!pointOf(id)) continue;
+      const name = typeof query.name === "string" ? query.name.trim().slice(0, POINT_NAME_MAX) : "";
+      return { kind, id, ...(name && { name }) };
+    }
+    if (kind !== "post" || postOf(id)) return { kind, id };
   }
   return null;
 }
@@ -113,6 +124,12 @@ export const wherePoint = ({ lat, lng }: MapPoint): string => `${lat},${lng}`;
 export interface Whereabouts {
   placeId?: string;
   location?: MapPoint;
+}
+
+/** The map at what a search found, under the name it was found by. */
+export function foundPath({ placeId, location, name }: Whereabouts & { name: string }): string {
+  const path = wherePath({ placeId, location }) ?? "/map";
+  return placeId || !location ? path : `${path}&name=${encodeURIComponent(name)}`;
 }
 
 /**
