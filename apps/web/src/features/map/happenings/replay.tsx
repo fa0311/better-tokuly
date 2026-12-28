@@ -260,9 +260,9 @@ function ReplayBar({
               data-testid="replay-date"
               aria-label={t("replay.page", { day })}
               title={t("replay.page", { day })}
-              className="pressable flex h-10 w-32 min-w-0 items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 text-sm font-black"
+              className="pressable flex h-10 w-36 min-w-0 items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 text-sm font-black"
             >
-              <BookOpen className="size-4 shrink-0" aria-hidden />
+              <BookOpen className="size-4 shrink-0 max-[359px]:hidden" aria-hidden />
               <span className="truncate">{day}</span>
             </Link>
             <PlayerButton

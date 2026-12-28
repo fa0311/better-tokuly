@@ -224,7 +224,7 @@ function ReplayBar({
                 accessibilityRole="link"
                 accessibilityLabel={t("replay.page", { day })}
                 onPress={() => openHref(`/history/${date}`)}
-                className="h-11 w-32 shrink flex-row items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 active:opacity-70"
+                className="h-11 w-36 shrink flex-row items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 active:opacity-70"
               >
                 <BookOpen size={16} color={colors.ink} />
                 <Text
