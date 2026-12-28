@@ -2,7 +2,7 @@ import type { common } from "@tokuly/api";
 import { START_IDS, type StartKind, TOGETHER_KINDS } from "@tokuly/core/spaces";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Sheet } from "#/components/sheet";
 import { NewRoomFields } from "#/features/school/new-room";
 import { NewHangoutFields } from "#/features/spaces/hangout-form";
@@ -47,6 +47,7 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
   const [kind, setKind] = useState(starting.kind);
   const [seen, setSeen] = useState([starting.kind]);
   const { invited, later, party } = starting;
+  const { height } = useWindowDimensions();
   const forms = {
     room: () => <SpaceFields schedule={later} invited={invited} onDone={onDone} />,
     hangout: () => <NewHangoutFields invited={invited} onDone={onDone} />,
@@ -54,7 +55,8 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
     party: () => <NewPartyFields of={party} onDone={onDone} />,
   } satisfies Record<StartKind, () => ReactNode>;
   return (
-    <View className="shrink gap-4">
+    // As tall as a sheet gets for every kind: the kinds stay where they are when another is chosen.
+    <View className="shrink gap-4" style={{ height }}>
       <View className="gap-3 px-3 pt-1">
         <Text className="text-xl font-black text-ink">{t("start.title")}</Text>
         <View

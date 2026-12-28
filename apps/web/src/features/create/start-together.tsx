@@ -29,7 +29,8 @@ export function StartTogether({
       open={starting !== undefined}
       onOpenChange={onOpenChange}
       title={t("start.title")}
-      className="sm:w-[min(34rem,calc(100vw-2rem))]"
+      // One height for every kind: the kinds stay where they are when another is chosen.
+      className="h-[92dvh] sm:h-[min(46rem,92dvh)] sm:w-[min(34rem,calc(100vw-2rem))]"
     >
       {starting && <Kinds starting={starting} onDone={() => onOpenChange(false)} />}
     </Dialog>
