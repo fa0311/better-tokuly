@@ -7,7 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { Gone, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
@@ -27,20 +27,13 @@ export function PackScreen({ packId }: { packId: string }) {
   const { t } = useTranslation(NS);
   const pack = usePack(packId);
   const [opened, setOpened] = useState<stamp.Stamp>();
-  if (notRead(pack)) return <NotRead query={pack} />;
-  if (!pack.data)
-    return (
-      <EmptyState
-        emoji="🫥"
-        title={t("pack.notFound")}
-        body={t("pack.notFoundBody")}
-        action={
-          <Button size="sm" onPress={() => router.replace("/stamps")}>
-            {t("pack.toStore")}
-          </Button>
-        }
-      />
-    );
+  const toStore = (
+    <Button size="sm" onPress={() => router.replace("/stamps")}>
+      {t("pack.toStore")}
+    </Button>
+  );
+  if (notRead(pack)) return <NotRead query={pack} gone={toStore} />;
+  if (!pack.data) return <Gone action={toStore} />;
   const { summary, description, stamps } = pack.data;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="stamp-pack">

@@ -13,6 +13,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -73,12 +74,17 @@ export function BlockedUsersScreen() {
   return (
     <SettingsPage title={t("privacy.blocked.title")} back="/settings/privacy">
       <p className="px-1 pb-3 text-sm leading-relaxed text-ink-soft">{t("privacy.blocked.lead")}</p>
-      {query.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-16" />
-          ))}
-        </div>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          loading={
+            <div className="flex flex-col gap-2">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-16" />
+              ))}
+            </div>
+          }
+        />
       ) : users.length === 0 ? (
         <EmptyState
           emoji="🕊️"

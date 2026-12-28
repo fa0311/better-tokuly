@@ -296,14 +296,14 @@ describe("a conversation that is gone", () => {
   it("says so instead of the info", async () => {
     server(new ConnectError("not found", Code.NotFound));
     await show("g1");
-    expect(await screen.findByText("このトークはひらけないよ")).toBeTruthy();
+    expect(await screen.findByText("もう見られないみたい")).toBeTruthy();
   });
 
   it("is not said of one that only could not be read", async () => {
     server(new TypeError("Network request failed"));
     await show("g1");
     expect(await screen.findByText("もう一度")).toBeTruthy();
-    expect(screen.queryByText("このトークはひらけないよ")).toBeNull();
+    expect(screen.queryByText("もう見られないみたい")).toBeNull();
   });
 });
 

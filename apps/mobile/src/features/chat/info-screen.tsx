@@ -66,7 +66,7 @@ import {
   useNameOf,
 } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -78,7 +78,7 @@ import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { useAddMembers } from "./add-members";
@@ -101,13 +101,11 @@ import { useTitleOf } from "./text";
  * members with their roles; then hiding and leaving.
  */
 export function ConversationInfoScreen({ conversationId }: { conversationId: string }) {
-  const { t } = useTranslation("chat");
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
   if (!me) return null;
   if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
-  if (notThere(conversation.error) || !conversation.data)
-    return <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />;
+  if (!conversation.data) return <Gone />;
   return <Info conversation={conversation.data} account={me} />;
 }
 

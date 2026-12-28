@@ -37,11 +37,12 @@ export interface Move {
 /**
  * How the API answers (`--answers`): `slow` (0.3 to 1.5 s, always the same for one method, so answers
  * come one after the other in the same order each run), `reversed` (the slowest of those first),
- * `fast` (at once), or `failed` (as `slow`, but half of the reads fail; the session's never do).
+ * `fast` (at once), `failed` (as `slow`, but half of the reads fail; the session's never do), or `none`
+ * (everything but the session fails: what each screen says of what it could not read).
  */
 const ANSWERS = process.env.TOKULY_SCREENS_ANSWERS || "slow";
-if (!["slow", "reversed", "fast", "failed"].includes(ANSWERS))
-  throw new Error(`--answers ${ANSWERS}: slow, reversed, fast or failed`);
+if (!["slow", "reversed", "fast", "failed", "none"].includes(ANSWERS))
+  throw new Error(`--answers ${ANSWERS}: slow, reversed, fast, failed or none`);
 
 function answerOf(url: string): { delay: number; fails: boolean } {
   const method = new URL(url).pathname;
@@ -50,7 +51,10 @@ function answerOf(url: string): { delay: number; fails: boolean } {
   const step = ANSWERS === "reversed" ? 12 - (hash % 13) : hash % 13;
   return {
     delay: ANSWERS === "fast" ? 0 : 300 + step * 100,
-    fails: ANSWERS === "failed" && hash % 2 === 0 && !method.includes("tokuly.identity."),
+    fails:
+      ANSWERS === "none"
+        ? !/AuthService|\/GetMe$/.test(method)
+        : ANSWERS === "failed" && hash % 2 === 0 && !method.includes("tokuly.identity."),
   };
 }
 

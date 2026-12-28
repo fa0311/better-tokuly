@@ -11,8 +11,8 @@ import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { RemoteFollowRequests, useRemoteFollowRequests } from "#/features/federation";
 import { requestAnswered } from "#/lib/announced";
@@ -100,10 +100,13 @@ export function FollowRequests() {
     <div className="flex flex-col gap-6" data-testid="follow-requests">
       <section>
         <SectionTitle>{t("requests.incoming")}</SectionTitle>
+        {/* The two are one list to the person: neither is shown before both have answered. */}
         {incoming.isPending || elsewhere.isPending ? (
           <Held>
             <RowsSkeleton />
           </Held>
+        ) : notRead(incoming) ? (
+          <NotRead compact namespace={NS.namespace} query={[incoming, elsewhere]} />
         ) : incomingRows.length ? (
           <>
             {incomingRows.map(
@@ -151,22 +154,25 @@ export function FollowRequests() {
             <p className="px-3 py-4 text-sm text-ink-faint">{t("requests.emptyIncoming")}</p>
           )
         )}
-        {elsewhere.isLoadingError ? (
-          <LoadFailed
-            error={elsewhere.error}
-            namespace={NS.namespace}
-            retry={() => void elsewhere.refetch()}
-          />
+        {incoming.isPending || elsewhere.isPending ? null : elsewhere.isLoadingError ? (
+          !notRead(incoming) && <NotRead compact namespace={NS.namespace} query={elsewhere} />
         ) : (
-          !incoming.isPending && <RemoteFollowRequests query={elsewhere} />
+          <RemoteFollowRequests query={elsewhere} />
         )}
       </section>
       <section>
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>
-        {outgoing.isPending ? (
-          <Held>
-            <RowsSkeleton />
-          </Held>
+        {notRead(outgoing) ? (
+          <NotRead
+            compact
+            namespace={NS.namespace}
+            query={outgoing}
+            loading={
+              <Held>
+                <RowsSkeleton />
+              </Held>
+            }
+          />
         ) : outgoingRows.length ? (
           <>
             {outgoingRows.map(

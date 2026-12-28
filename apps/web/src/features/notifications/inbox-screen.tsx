@@ -16,9 +16,9 @@ import { type ReactNode, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -60,6 +60,7 @@ export function InboxScreen({
   const filter = filterOf(tab);
   const inbox = useInbox(filter);
   const unread = useUnread();
+  // Unread is quiet: the inbox has its other tabs, and says for itself what it could not read.
   const preferences = usePreferences();
   const actions = useInboxActions();
   const [clearing, setClearing] = useState<"read" | "all" | null>(null);
@@ -232,16 +233,19 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
     else sections.push({ bucket, entries: [entry] });
   }
 
-  if (inbox.isPending)
+  if (notRead(inbox))
     return (
-      <>
-        {/* It asks what it needs together with the entries, and stands above them from the start. */}
-        <PushPrompt placeholder={<EntriesSkeleton />} />
-        <EntriesSkeleton />
-      </>
+      <NotRead
+        query={inbox}
+        loading={
+          <>
+            {/* It asks what it needs together with the entries, and stands above them from the start. */}
+            <PushPrompt placeholder={<EntriesSkeleton />} />
+            <EntriesSkeleton />
+          </>
+        }
+      />
     );
-  if (inbox.isLoadingError)
-    return <LoadFailed error={inbox.error} retry={() => void inbox.refetch()} />;
   if (entries.length === 0) return <Empty tab={tab} categoryLabel={categoryLabel} />;
   return (
     <>

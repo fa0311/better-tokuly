@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Spinner } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -97,14 +97,8 @@ export function CirclesScreen() {
         }}
       />
       <Text className="px-1 text-sm leading-5 text-ink-soft">{t("lead")}</Text>
-      {circles.isPending ? (
-        <Spinner />
-      ) : circles.isLoadingError ? (
-        <LoadFailed
-          error={circles.error}
-          namespace={NS.namespace}
-          retry={() => void circles.refetch()}
-        />
+      {notRead(circles) ? (
+        <NotRead query={circles} loading={<Spinner />} namespace={NS.namespace} />
       ) : (
         <>
           {closeFriends && (

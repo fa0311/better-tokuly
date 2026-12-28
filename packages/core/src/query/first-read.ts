@@ -1,0 +1,35 @@
+import { notThere } from "@tokuly/api";
+
+/** The part of a TanStack query that tells whether it has something to show. */
+export interface FirstRead {
+  isPending: boolean;
+  isLoadingError: boolean;
+  error: unknown;
+  refetch(): unknown;
+}
+
+/**
+ * Why a read has nothing to show, if it has not: it is on its way, what it asks for is not there for
+ * this person (any more), or it failed. `undefined` when there is something to show, which a later
+ * read that failed leaves on screen. Of several reads that are shown together, what is gone comes
+ * before what failed, and that before what is on its way.
+ */
+export function unreadBecause(
+  ...reads: readonly FirstRead[]
+): "loading" | "gone" | "failed" | undefined {
+  if (reads.some((read) => notThere(read.error))) return "gone";
+  if (reads.some((read) => read.isLoadingError)) return "failed";
+  if (reads.some((read) => read.isPending)) return "loading";
+  return undefined;
+}
+
+/** What a query is while it has nothing to show, as TanStack Query's types tell it. */
+type Unread = { isPending: true } | { isLoadingError: true };
+
+/**
+ * Whether a query has nothing to show, for whatever reason: the app's `NotRead` stands in the place of
+ * the content then. After it the types know that there is `data`.
+ */
+export function notRead<Query extends FirstRead>(query: Query): query is Query & Unread {
+  return unreadBecause(query) !== undefined;
+}

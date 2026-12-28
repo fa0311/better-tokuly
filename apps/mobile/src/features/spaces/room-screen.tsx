@@ -24,7 +24,7 @@ import { confirm } from "#/components/confirm";
 import { HeadsetButton } from "#/components/headset-button";
 import { UserName, useNameOf } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { Gone, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { BurstLayer, EmojiRow, ROOM_EMOJI, sendBurst } from "./bursts";
@@ -50,7 +50,6 @@ const Filter = spaces.ParticipantFilter;
 
 /** `/spaces/<id>`: a room, whatever its state, followed live while it is open. */
 export function SpaceScreen({ spaceId }: { spaceId: string }) {
-  const { t } = useTranslation("spaces");
   const query = useSpace(spaceId);
   useSpaceTopic(spaceId);
   const exit = useAudioSession((state) =>
@@ -65,7 +64,7 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
       ) : notRead(query) ? (
         <NotRead query={query} />
       ) : !space ? (
-        <EmptyState emoji="🔍" title={t("room.notFound")} body={t("room.notFoundBody")} />
+        <Gone />
       ) : space.state === spaces.SpaceState.LIVE ? (
         <LiveRoom space={space} />
       ) : space.state === spaces.SpaceState.SCHEDULED ? (

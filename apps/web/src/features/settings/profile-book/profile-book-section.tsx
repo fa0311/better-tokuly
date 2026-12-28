@@ -52,14 +52,13 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { FieldRow, TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient, api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 
@@ -195,10 +194,11 @@ export function ProfileBookGroups() {
         {t("title")}
       </h2>
       <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
-      {fresh.isPending ? (
-        [0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48" />)
-      ) : readFailed(fresh) ? (
-        <LoadFailed error={fresh.error} retry={() => void fresh.refetch()} />
+      {notRead(fresh) ? (
+        <NotRead
+          query={fresh}
+          loading={[0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48" />)}
+        />
       ) : (
         <>
           <AboutGroup extras={extras} />
@@ -794,6 +794,7 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
     state.values.name,
   ]);
   const categoryValue = identity.ProfileTagCategory[category];
+  // Unread is quiet: a tag is typed as well without suggestions.
   const { data: suggestions } = useQuery({
     queryKey: ["identity", "tag-suggestions", category, name.trim()],
     queryFn: () =>

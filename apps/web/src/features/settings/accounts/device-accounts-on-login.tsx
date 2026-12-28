@@ -16,6 +16,7 @@ import { SwitchCodeForm } from "./switch-code-form";
  */
 export function DeviceAccountsOnLogin({ to }: { to?: string }) {
   const { t } = useTranslation("accounts");
+  // Unread is quiet: it is a shortcut under the sign-in form, which works without it.
   const onDevice = useQuery({ ...deviceAccountsQuery(authClient), retry: false });
   const [asking, setAsking] = useState<string | null>(null);
   const switchTo = useMutation({

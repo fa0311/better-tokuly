@@ -1,6 +1,6 @@
 import { create, notify } from "@tokuly/api";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { usePreferences } from "./api";
@@ -54,12 +54,15 @@ export function NotificationSettingsScreen() {
         <div className="beside-lg flex min-w-0 flex-col gap-5">
           {preferences.data ? (
             <CategoriesCard preferences={preferences.data} />
-          ) : preferences.isPending ? (
-            <Held>
-              <Skeleton className="h-[40rem] rounded-card" />
-            </Held>
           ) : (
-            <LoadFailed error={preferences.error} retry={() => void preferences.refetch()} />
+            <NotRead
+              query={preferences}
+              loading={
+                <Held>
+                  <Skeleton className="h-[40rem] rounded-card" />
+                </Held>
+              }
+            />
           )}
           <MutedUsersCard />
         </div>

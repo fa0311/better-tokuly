@@ -21,7 +21,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -46,10 +46,7 @@ export function AnniversaryScreen({ anniversaryId }: { anniversaryId: string }) 
   if (!anniversary) {
     return (
       <Page testID="anniversary-missing">
-        <EmptyState
-          emoji="🍂"
-          title={t("anniv.notFound")}
-          body={t("anniv.notFoundBody")}
+        <Gone
           action={<Button onPress={() => router.replace("/plans")}>{t("plan.backToPlans")}</Button>}
         />
       </Page>
