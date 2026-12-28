@@ -10,7 +10,10 @@ import { useAccountTimeZone } from "#/lib/account-time";
 import { useStreakEnds } from "#/lib/remaining";
 import { useTranslation } from "#/lib/use-translation";
 
-/** A running streak with a friend: whose turn it is, until when, the way to the next milestone, and the chat. */
+/**
+ * A running streak with a friend: whose turn it is, until when, the way to the next milestone, and the chat.
+ * Own layout, not UserRow or UserByline: the face and the name are parts of the streak's card.
+ */
 export function FriendStreak({
   as,
   streak,
