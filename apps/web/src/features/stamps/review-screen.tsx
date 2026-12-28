@@ -26,6 +26,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -33,7 +34,7 @@ import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { reviewClient, storeClient } from "./api";
-import { PackCover, PackRow, SearchField, StampTile } from "./parts";
+import { PackCover, PackRow, StampTile } from "./parts";
 import { StampImage } from "./stamp-image";
 
 type Tab = "queue" | "store";

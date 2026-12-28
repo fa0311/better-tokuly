@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
-import { Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -110,16 +110,12 @@ export function ChangeVideoDialog({
         ]}
       />
       {source === "link" && (
-        <label className="mt-3 flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand">
-          <Search className="size-5 shrink-0 text-ink-faint" />
-          <input
-            value={link}
-            onChange={(event) => setLink(event.target.value)}
-            placeholder={t("party.change.linkPlaceholder")}
-            aria-label={t("party.change.linkPlaceholder")}
-            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
-          />
-        </label>
+        <SearchField
+          className="mt-3"
+          value={link}
+          onChange={setLink}
+          placeholder={t("party.change.linkPlaceholder")}
+        />
       )}
       <div className="mt-3 flex min-h-40 flex-col gap-1">
         {waiting ? (

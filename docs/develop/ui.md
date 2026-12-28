@@ -185,6 +185,9 @@ channel and a community.
   They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
   chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
   narrowed or over another time is a chip.
+- **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
+  clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
+  (`SearchFrame` on the web). It is above the chips and the list it searches.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns

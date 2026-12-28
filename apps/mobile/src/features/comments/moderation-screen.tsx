@@ -7,14 +7,13 @@ import {
   EyeOff,
   Flag,
   MoreHorizontal,
-  Search,
   Trash2,
   UserSearch,
   X,
 } from "lucide-react-native";
 import { type ReactElement, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -23,6 +22,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -156,20 +156,13 @@ function Received({ queue = false }: { queue?: boolean }) {
             </Text>
             {!queue && (
               <>
-                <View className="h-11 flex-row items-center gap-2 rounded-full bg-surface px-4">
-                  <Search size={18} color={colors["ink-faint"]} />
-                  <TextInput
-                    testID="comments-search"
-                    accessibilityLabel={t("moderation.searchPlaceholder")}
-                    placeholder={t("moderation.searchPlaceholder")}
-                    placeholderTextColor={colors["ink-faint"]}
-                    value={search}
-                    onChangeText={setSearch}
-                    maxLength={100}
-                    returnKeyType="search"
-                    className="flex-1 text-base text-ink"
-                  />
-                </View>
+                <SearchField
+                  testID="comments-search"
+                  value={search}
+                  onChange={setSearch}
+                  placeholder={t("moderation.searchPlaceholder")}
+                  maxLength={100}
+                />
                 <ChoiceChips
                   testID="comments-status"
                   label={t("moderation.filter.label")}

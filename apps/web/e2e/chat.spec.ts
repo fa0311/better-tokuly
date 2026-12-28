@@ -694,7 +694,7 @@ test("a pinned message is kept at the top and found again; search finds old mess
   // Search finds the old message and jumps to it.
   await page.getByRole("button", { name: "トークのメニュー" }).click();
   await page.getByRole("menuitem", { name: "さがす" }).click();
-  await page.getByRole("textbox", { name: "メッセージをさがす", exact: true }).fill("東口");
+  await page.getByRole("searchbox", { name: "メッセージをさがす", exact: true }).fill("東口");
   await page.getByTestId("message-result").filter({ hasText: "集合は駅の東口ね" }).click();
   await expect(bubble(page, "集合は駅の東口ね")).toBeVisible();
 
@@ -733,7 +733,7 @@ test("the chat list's search finds messages everywhere, opens each at its place 
   await expect(bubble(page, "つぶやき 60")).toBeInViewport();
   await page.goto("/chat");
 
-  const field = page.getByRole("textbox", { name: "トークやメッセージをさがす" });
+  const field = page.getByRole("searchbox", { name: "トークやメッセージをさがす" });
   await field.fill("夏");
   await field.fill("夏祭り");
   const found = page.getByTestId("conversation-hits");
@@ -777,9 +777,9 @@ test("the chat list's search finds messages everywhere, opens each at its place 
   if (!(await field.isVisible())) await page.goto("/chat");
   await field.fill("夏祭り");
   await page.getByRole("link", { name: "このトークの結果をぜんぶ見る" }).click();
-  await expect(page.getByRole("textbox", { name: "メッセージをさがす", exact: true })).toHaveValue(
-    "夏祭り",
-  );
+  await expect(
+    page.getByRole("searchbox", { name: "メッセージをさがす", exact: true }),
+  ).toHaveValue("夏祭り");
   await expect(page.getByText("夏祭りの計画 1")).toHaveCount(2);
 
   // One kana is in nearly every message: the search says what it needs.

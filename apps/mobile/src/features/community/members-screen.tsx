@@ -1,17 +1,16 @@
 import { FlashList } from "@shopify/flash-list";
 import { community } from "@tokuly/api";
 import { isMember, isSiteModerator, memberTimeoutMs, ROLE_KEYS } from "@tokuly/core/community";
-import { Search } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { useMe } from "#/features/session/store";
-import { useTheme } from "#/lib/theme";
 import { itemsOf, NS, useCommunity, useMembers } from "./data";
 import { MemberMenu } from "./member-menu";
 import { CommunityMissing, useWhen } from "./parts";
@@ -29,7 +28,6 @@ const FILTERS = [R.UNSPECIFIED, R.OWNER, R.ADMIN, R.MODERATOR, R.MEMBER] as cons
  */
 export function MembersScreen({ handle }: { handle: string }) {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const query = useCommunity(handle);
   const c = query.data;
   useCommunitySubject(c);
@@ -66,19 +64,12 @@ export function MembersScreen({ handle }: { handle: string }) {
         onEndReached={() => loadMore(list)}
         ListHeaderComponent={
           <View className="gap-3 px-4 pt-3 pb-3">
-            <View className="h-11 flex-row items-center gap-2 rounded-control border-2 border-line bg-surface px-3">
-              <Search size={18} color={colors["ink-soft"]} />
-              <TextInput
-                testID="member-search"
-                accessibilityLabel={t("members.search")}
-                placeholder={t("members.search")}
-                placeholderTextColor={colors["ink-faint"]}
-                autoCapitalize="none"
-                value={typed}
-                onChangeText={setTyped}
-                className="flex-1 text-base text-ink"
-              />
-            </View>
+            <SearchField
+              testID="member-search"
+              value={typed}
+              onChange={setTyped}
+              placeholder={t("members.search")}
+            />
             <ChoiceChips
               testID="member-filter"
               label={t("about.members")}

@@ -1,10 +1,10 @@
 import { FlashList } from "@shopify/flash-list";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { SearchField } from "#/components/search-field";
 import notices from "#/generated/licenses.json";
-import { useTheme } from "#/lib/theme";
 
 /** One bundled dependency, as `scripts/licenses.js` wrote it at build time. */
 interface Notice {
@@ -66,7 +66,6 @@ function Row({ notice }: { notice: Notice }) {
  */
 export function LicensesScreen() {
   const { t } = useTranslation("mobile");
-  const { colors } = useTheme();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const shown = needle ? PACKAGES.filter((notice) => notice.name.includes(needle)) : PACKAGES;
@@ -76,14 +75,11 @@ export function LicensesScreen() {
         <Text className="text-sm text-ink-soft">
           {t("licenses.lead", { count: PACKAGES.length })}
         </Text>
-        <TextInput
+        <SearchField
           testID="licenses-search"
           value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
+          onChange={setQuery}
           placeholder={t("licenses.search")}
-          placeholderTextColor={colors["ink-faint"]}
-          className="rounded-control bg-surface px-4 py-2.5 text-base text-ink"
         />
       </View>
       <FlashList

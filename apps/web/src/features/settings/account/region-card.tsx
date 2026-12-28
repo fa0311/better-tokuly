@@ -2,11 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
 import { LOCALE_METADATA, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
-import { Check, Search } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -133,19 +134,12 @@ function TimeZoneDialog({
       onOpenChange={(open) => !open && onClose()}
       title={t("account.region.pickTimeZone")}
     >
-      <label className="flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand">
-        <Search className="size-5 text-ink-faint" />
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("account.region.searchTimeZone")}
-          aria-label={t("account.region.searchTimeZone")}
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
-          autoCapitalize="none"
-          spellCheck={false}
-          autoFocus
-        />
-      </label>
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder={t("account.region.searchTimeZone")}
+        autoFocus
+      />
       <ul className="mt-3 flex min-h-64 flex-col gap-0.5">
         {shown.map((zone) => (
           <li key={zone}>

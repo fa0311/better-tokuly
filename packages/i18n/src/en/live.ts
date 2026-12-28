@@ -55,7 +55,6 @@ export default {
     allCategories: "All",
     gameLabel: "Find by game",
     gamePlaceholder: "Search by game title",
-    gameClear: "Clear the game filter",
     goLive: "Go live",
     watch: "Watch live streams",
     emptyNowTitle: "Nobody is live right now",

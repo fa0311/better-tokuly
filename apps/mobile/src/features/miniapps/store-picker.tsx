@@ -1,15 +1,14 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { miniAppQueries } from "@tokuly/core/miniapps";
-import { Search } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { useTheme } from "#/lib/theme";
 import { type dev, miniAppClient } from "./api";
 import { RowContent } from "./parts";
 
@@ -28,7 +27,6 @@ export function MiniAppPicker({
   onClose(): void;
 }) {
   const { t } = useTranslation("mobile");
-  const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const [text, setText] = useState("");
   const [query] = useDebounce(text.trim(), 300);
@@ -54,20 +52,13 @@ export function MiniAppPicker({
       <View className="flex-shrink gap-3 px-2 pt-1" style={{ height: Math.round(height * 0.6) }}>
         <Text className="text-lg font-black text-ink">{t("miniApps.store.title")}</Text>
         <Text className="text-sm text-ink-soft">{t("miniApps.store.lead")}</Text>
-        <View className="h-11 flex-row items-center gap-2 rounded-full bg-surface-2 px-4">
-          <Search size={16} color={colors["ink-faint"]} />
-          <TextInput
-            testID="mini-app-search"
-            accessibilityLabel={t("miniApps.store.search")}
-            placeholder={t("miniApps.store.search")}
-            placeholderTextColor={colors["ink-faint"]}
-            value={text}
-            onChangeText={setText}
-            maxLength={50}
-            autoCorrect={false}
-            className="flex-1 text-base text-ink"
-          />
-        </View>
+        <SearchField
+          testID="mini-app-search"
+          value={text}
+          onChange={setText}
+          placeholder={t("miniApps.store.search")}
+          maxLength={50}
+        />
         {results.isPending ? (
           <Spinner />
         ) : results.isLoadingError ? (

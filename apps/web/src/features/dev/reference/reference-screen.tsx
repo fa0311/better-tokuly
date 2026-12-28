@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet } from "@tanstack/react-router";
-import { ChevronLeft, Search, X } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Chip } from "#/components/ui/card";
 import { Held } from "#/components/ui/held";
 import { LogoMark } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { API_PATH } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -89,29 +90,7 @@ function ServiceBrowser({ className }: { className?: string }) {
 
   return (
     <nav aria-label={t("reference.services")} className={className}>
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-faint" />
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("reference.search")}
-          aria-label={t("reference.search")}
-          autoCapitalize="none"
-          spellCheck={false}
-          className="h-11 w-full rounded-full border-2 border-line bg-surface pr-10 pl-10 text-sm font-bold placeholder:font-normal placeholder:text-ink-faint focus:border-brand focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label={t("reference.clearSearch")}
-            onClick={() => setQuery("")}
-            className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <X className="size-4" />
-          </button>
-        )}
-      </div>
+      <SearchField value={query} onChange={setQuery} placeholder={t("reference.search")} />
       <div className="mt-3">
         {services.isPending ? (
           <Held>
