@@ -22,7 +22,6 @@ export function WatchPage({
   const { t } = useTranslation("common");
   return (
     <Page
-      wide
       section="watch"
       title={t("nav.watch")}
       actions={

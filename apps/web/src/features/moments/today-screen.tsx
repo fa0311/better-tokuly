@@ -33,6 +33,7 @@ export function MomentsTodayScreen() {
     <Page
       title={t("common:nav.plans")}
       section="plans"
+      oneColumn
       actions={
         <div className="flex items-center gap-1">
           <Link

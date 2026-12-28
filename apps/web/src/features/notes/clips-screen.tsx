@@ -46,6 +46,7 @@ export function ClipsScreen({ handle }: { handle?: string }) {
     <Page
       title={own ? t("common:nav.notes") : title}
       section={own ? "notes" : undefined}
+      oneColumn={own}
       back={own ? undefined : "/notes/clips"}
       actions={
         own && (
