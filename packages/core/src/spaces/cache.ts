@@ -253,7 +253,7 @@ export function applySpacesEvent(
       patchSpace(queryClient, pushed.id, (space) => mergeSpace(space, pushed, myId));
       if (changedState) {
         // It moved between "upcoming", "live" and "over": the lists it is on changed.
-        void reread(queryClient, [spacesKeys.lists, spacesKeys.friendsInRooms]);
+        void reread(queryClient, [spacesKeys.lists, spacesKeys.together]);
         refreshPeople(queryClient, pushed.id);
       }
       return;
@@ -323,7 +323,7 @@ export function applySpacesEvent(
     }
     case "hangoutRemoved":
       forgetHangout(queryClient, event.value.hangoutId);
-      void reread(queryClient, [spacesKeys.friendsInRooms]);
+      void reread(queryClient, [spacesKeys.together]);
       return;
     case "hangoutPresence": {
       const presence = event.value;
@@ -332,7 +332,7 @@ export function applySpacesEvent(
       patchHangout(queryClient, presence.hangoutId, (hangout) =>
         withPresence(hangout, presence, myId, now),
       );
-      void reread(queryClient, [spacesKeys.friendsInRooms]);
+      void reread(queryClient, [spacesKeys.together]);
       return;
     }
     case "hangoutInvitation":

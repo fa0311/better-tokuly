@@ -78,6 +78,7 @@ pub mod text;
 pub mod text_tables;
 pub mod time;
 mod to_end;
+pub mod together;
 pub mod validation;
 pub mod view_events;
 pub mod wheres;

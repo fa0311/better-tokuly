@@ -237,10 +237,14 @@ service SpaceService {
   // Tags of the public rooms that are live right now, most listeners first.
   // Callable without signing in.
   rpc ListPopularTags(ListPopularTagsRequest) returns (ListPopularTagsResponse);
-  // Friends who are inside a room or hangout the caller could enter right
-  // now, for friend lists and the map. Friends who hide their online
-  // status are left out.
-  rpc ListFriendsInRooms(ListFriendsInRoomsRequest) returns (ListFriendsInRoomsResponse);
+  // Every place somebody the caller knows is in right now and the caller may
+  // enter: rooms, hangouts, study rooms, watch parties and group calls. Each
+  // domain says by its own rule which those are and who is named in them: a
+  // room by what a friend shares, a hangout and a group call to their members,
+  // a study room to those it lets in, a watch party to those in it or invited.
+  // The most friends first. A token is told of rooms and hangouts, and of the
+  // others with `school:read`, `video:read` and `chat:read`.
+  rpc ListTogether(ListTogetherRequest) returns (ListTogetherResponse);
 }
 
 // Always-on voice rooms of friend groups (たまり場).
@@ -905,25 +909,55 @@ message ListPopularTagsResponse {
   repeated PopularTag tags = 1;
 }
 
-message ListFriendsInRoomsRequest {}
+message ListTogetherRequest {}
 
-// A friend who is inside a room or hangout the caller could enter.
-message FriendInRoom {
-  tokuly.common.v1.UserSummary user = 1;
-  // Exactly one of the two is set.
-  string space_id = 2;
-  string hangout_id = 3;
-  // The room's title or the hangout's name.
-  string title = 4;
-  // The hangout's emoji; empty for rooms.
-  string emoji = 5;
-  // Rooms only.
-  SpaceRole role = 6;
-  google.protobuf.Timestamp since = 7;
+// What people do together in a place.
+enum TogetherKind {
+  TOGETHER_KIND_UNSPECIFIED = 0;
+  // An audio room.
+  TOGETHER_KIND_ROOM = 1;
+  TOGETHER_KIND_HANGOUT = 2;
+  // A study room.
+  TOGETHER_KIND_STUDY = 3;
+  // A watch party.
+  TOGETHER_KIND_PARTY = 4;
+  // The call of a group.
+  TOGETHER_KIND_CALL = 5;
 }
 
-message ListFriendsInRoomsResponse {
-  repeated FriendInRoom friends = 1;
+// Somebody inside a place.
+message TogetherPerson {
+  tokuly.common.v1.UserSummary user = 1;
+  // A friend of the caller; in a hangout, a study room, a party or a group's
+  // call there may be others.
+  bool friend = 2;
+  // Since when, as far as the caller is told.
+  google.protobuf.Timestamp since = 3;
+}
+
+// A place somebody is in right now.
+message TogetherPlace {
+  TogetherKind kind = 1;
+  // The ID of the room, hangout, study room, party or call.
+  string id = 2;
+  // The room's title, the hangout's or the group's name, the video of the
+  // party. Empty when it has none the caller may see.
+  string title = 3;
+  // The hangout's emoji; empty for the others.
+  string emoji = 4;
+  // Where it opens in the web app, e.g. `/spaces/<id>`.
+  string path = 5;
+  // Who is inside, without the caller, friends first: those the caller is told
+  // of there.
+  repeated TogetherPerson people = 6;
+  // How many are inside, the caller and those not named included.
+  int32 count = 7;
+  // The caller is inside.
+  bool joined = 8;
+}
+
+message ListTogetherResponse {
+  repeated TogetherPlace places = 1;
 }
 
 // ───────────────────────────── hangouts ─────────────────────────────

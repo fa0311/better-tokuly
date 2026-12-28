@@ -106,10 +106,10 @@ export const spacesQueries = {
     staleTime: 30_000,
   }),
 
-  /** Friends who are inside a room or hangout the caller could enter right now. */
-  friendsInRooms: (client: Spaces) => ({
-    queryKey: spacesKeys.friendsInRooms,
-    queryFn: async () => (await client().listFriendsInRooms({})).friends,
+  /** Every place somebody the caller knows is in right now and the caller may enter, of every kind. */
+  together: (client: Spaces) => ({
+    queryKey: spacesKeys.together,
+    queryFn: async () => (await client().listTogether({})).places,
     staleTime: 30_000,
   }),
 

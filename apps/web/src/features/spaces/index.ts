@@ -4,7 +4,7 @@
  *
  *   <HangoutPresence userId={friend.user.id} />   // in a friend row or a map marker: "🛋️ いつメン" / "🎙 title" while that friend is in a hangout or room, a link to it; nothing otherwise
  *   <FriendsInRoomsStrip />                        // every friend who is in a room or hangout right now, as a row of faces to drop in on; nothing while nobody is
- *   const friends = useFriendsInRooms().data;      // the same, as data (`spaces.FriendInRoom[]`)
+ *   const friends = useFriendsInRooms().data;      // the same, as data (`FriendInRoom[]`)
  *
  * All three read one cached query that the area's background listener keeps
  * current; they need nothing mounted around them.
