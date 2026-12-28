@@ -5,10 +5,7 @@ import { type ClientSource, nextCursor } from "../query";
 import { listKey } from "../shorts/lists";
 import { engagementKeys } from "./keys";
 import type { Subject } from "./model";
-
-/** The kinds of what is saved that are offered to filter by; the rest is under "everything". */
-export const SAVED_KINDS = ["note", "short", "video", "live", "place"] as const;
-export type SavedKind = (typeof SAVED_KINDS)[number];
+import type { SavedKind } from "./saved-kinds";
 
 const TYPE_OF: Record<SavedKind, common.SubjectType> = {
   note: common.SubjectType.NOTE,
@@ -17,10 +14,6 @@ const TYPE_OF: Record<SavedKind, common.SubjectType> = {
   live: common.SubjectType.LIVE_STREAM,
   place: common.SubjectType.PLACE,
 };
-
-/** The kind a link names (`?kind=`), if it is one of them. */
-export const readSavedKind = (value: unknown): SavedKind | undefined =>
-  SAVED_KINDS.find((kind) => kind === value);
 
 type OfKind = Pick<engagement.Collection, "kind">;
 

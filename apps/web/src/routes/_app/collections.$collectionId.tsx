@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { readSavedKind, type SavedKind } from "@tokuly/core/engagement";
+import { readSavedKind, type SavedKind } from "@tokuly/core/engagement/saved-kinds";
 import { CollectionScreen } from "#/features/engagement/collection-screen";
 
 // `/collections/<id>`: the address the server uses for a collection.

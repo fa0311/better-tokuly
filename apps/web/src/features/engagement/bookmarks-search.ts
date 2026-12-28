@@ -1,4 +1,4 @@
-import { readSavedKind, type SavedKind } from "@tokuly/core/engagement";
+import { readSavedKind, type SavedKind } from "@tokuly/core/engagement/saved-kinds";
 
 export type BookmarksTab = "saved" | "reactions";
 

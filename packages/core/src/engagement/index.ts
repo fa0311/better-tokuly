@@ -39,12 +39,10 @@ export {
   favorPlace,
   holdsEverything,
   isFavorites,
-  readSavedKind,
   refreshSaved,
-  SAVED_KINDS,
-  type SavedKind,
   savedQueries,
 } from "./saved";
+export { readSavedKind, SAVED_KINDS, type SavedKind } from "./saved-kinds";
 export {
   embedCode,
   LINK_SURFACES,
