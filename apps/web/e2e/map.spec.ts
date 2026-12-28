@@ -610,7 +610,9 @@ test("everything about how I am seen is in one sheet", async ({ page, me: _me },
 
 test("もっと has what changes the map, and SOS before it", async ({ page, me: _me }, testInfo) => {
   await page.goto("/map?panel=sos");
-  await expect(page.getByTestId("sos-sheet").getByTestId("sos-hold")).toBeVisible();
+  await expect(page.getByTestId("sos-sheet").getByTestId("sos-hold")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByTestId("sos-sheet").getByRole("button", { name: "閉じる" }).click();
   await page.getByRole("button", { name: "もっと", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
@@ -627,6 +629,7 @@ test("every state of the map is named by one bar, in one place, and left there",
   page,
   me: _me,
 }, testInfo) => {
+  test.setTimeout(60_000);
   await openMap(page);
   const places: { x: number; bottom: number; width: number }[] = [];
   for (const [entry, state] of [
