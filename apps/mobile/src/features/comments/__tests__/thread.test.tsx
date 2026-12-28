@@ -227,7 +227,7 @@ describe("CommentThread", () => {
     expect(screen.getByTestId("composer-send")).toBeEnabled();
     await act(() => fireEvent.changeText(screen.getByTestId("composer-input"), "😀".repeat(1001)));
     expect(screen.getByTestId("composer-send")).toBeDisabled();
-    expect(screen.getByText("コメントは1000文字までだよ")).toBeOnTheScreen();
+    expect(screen.getByTestId("composer-left")).toHaveTextContent("-1");
     expect(sent).toEqual([]);
   });
 

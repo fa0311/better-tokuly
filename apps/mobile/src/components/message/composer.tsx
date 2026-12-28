@@ -68,8 +68,6 @@ export interface MessageComposerProps {
   above?: ReactNode;
   /** What is attached so far. */
   attached?: ReactNode;
-  /** What is wrong with what is written. */
-  problem?: string;
   /** In place of the send button while the next message has to wait. */
   wait?: ReactNode;
 
@@ -146,7 +144,6 @@ export function MessageComposer({
   about,
   above,
   attached,
-  problem,
   wait,
   look = "line",
   singleLine = false,
@@ -348,11 +345,6 @@ export function MessageComposer({
           </View>
         </>
       )}
-      {problem ? (
-        <Text accessibilityLiveRegion="polite" className="px-2 text-xs font-bold text-danger">
-          {problem}
-        </Text>
-      ) : null}
 
       <EmojiPicker visible={open === "emoji"} onPick={field.insert} onClose={close} />
       {stamp && (

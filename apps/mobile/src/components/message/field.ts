@@ -1,6 +1,6 @@
 import { type Completes, completed, inserted, type Typing, typingAt } from "@tokuly/core/message";
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from "react";
-import type { TextInput } from "react-native";
+import { Keyboard, type TextInput } from "react-native";
 
 /** The text being written in one place, and where its caret is. */
 export interface ComposerField {
@@ -76,6 +76,10 @@ export function useComposerField({
     complete: (picked) => {
       if (typing) replace(completed(text, typing.start, at, picked));
     },
-    focus: () => input.current?.focus(),
+    focus: () => {
+      // Android puts the keyboard away without taking the focus: asked again, a field that has it does nothing.
+      if (!Keyboard.isVisible()) input.current?.blur();
+      input.current?.focus();
+    },
   };
 }

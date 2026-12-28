@@ -204,7 +204,6 @@ export function CommentComposer({
             </View>
           )
         }
-        problem={refusal === "COMMENT_TOO_LONG" ? t("errors.COMMENT_TOO_LONG") : undefined}
         canSend={refusal === undefined && !photos.busy && !photos.failed}
         sending={sending}
         onSend={() => void send()}
