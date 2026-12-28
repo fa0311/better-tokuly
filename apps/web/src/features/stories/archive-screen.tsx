@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { MonthGrid } from "#/components/ui/month-grid";
+import { NewButton } from "#/components/ui/new-button";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
@@ -43,7 +44,11 @@ export function StoryArchiveScreen() {
     openStoryViewer([{ user: me.user, posts: storyPosts(stories) }], { postId: story.id });
 
   return (
-    <Page title={t("archive.title")} back="/me">
+    <Page
+      title={t("archive.title")}
+      back="/me"
+      actions={<NewButton onClick={() => setCreating(true)}>{t("archive.add")}</NewButton>}
+    >
       <section className="sticker rounded-card bg-surface p-4" aria-label={t("archive.calendar")}>
         <MonthGrid
           month={month}
