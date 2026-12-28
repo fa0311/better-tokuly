@@ -111,6 +111,10 @@ function Toasts({ inSheet = false }: { inSheet?: boolean }) {
         ToasterOverlayWrapper={Platform.OS === "ios" ? Above : undefined}
         swipeToDismissDirection="up"
         visibleToasts={3}
+        // Side by side three of them reach down onto a tall sheet: there they lie behind each other,
+        // as on the web, and spread when tapped.
+        enableStacking={inSheet}
+        gap={inSheet ? 8 : undefined}
         duration={4000}
         offset={!inSheet && urgent > 0 ? urgent + URGENT_GAP : undefined}
         // The toasts are laid out over this box, which has no height of its own: Android leaves
