@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import type { chat } from "@tokuly/api";
+import { ACTIONS } from "@tokuly/core/actions";
 import { LOCATION_NAME_MAX, locationNameRule } from "@tokuly/core/chat/rules";
 import { distanceMeters } from "@tokuly/core/format";
 import type { FoundPlace, LatLng } from "@tokuly/core/places";
-import { ExternalLink, LocateFixed, MapPinned, Send } from "lucide-react";
+import { LocateFixed, MapPinned, Send } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Button } from "#/components/ui/button";
@@ -11,8 +12,10 @@ import { Dialog } from "#/components/ui/dialog";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { ActionIcon } from "#/features/engagement";
 import { PickPlaceDialog } from "#/features/places/find-place";
 import { useKnownPosition } from "#/features/places/known-position";
+import { openInMaps } from "#/lib/maps";
 import { useTranslation } from "#/lib/use-translation";
 
 const LocationMap = onDemand(
@@ -137,7 +140,7 @@ export function LocationShareDialog({
   );
 }
 
-/** A shared place on the map, with a way out to a maps app for directions. */
+/** A shared place on the map, with 経路 as every place has it. */
 export function LocationViewDialog({
   location,
   onClose,
@@ -145,7 +148,7 @@ export function LocationViewDialog({
   location: chat.LocationShare | null;
   onClose(): void;
 }) {
-  const { t } = useTranslation(["chat", "map"]);
+  const { t } = useTranslation(["chat", "map", "places"]);
   // The last place stays while the dialog animates out.
   const [shown, setShown] = useState(location);
   if (location && location !== shown) setShown(location);
@@ -168,15 +171,13 @@ export function LocationViewDialog({
             <MapPinned className="size-4" />
             {t("map:actions.showOnMap")}
           </Link>
-          <a
-            href={`https://www.google.com/maps/search/?api=1&query=${position.lat},${position.lng}`}
-            target="_blank"
-            rel="noreferrer"
-            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+          <Button
+            variant="secondary"
+            icon={<ActionIcon name={ACTIONS.directions.icon} className="size-4" />}
+            onClick={() => openInMaps({ location: position })}
           >
-            <ExternalLink className="size-4" />
-            {t("location.directions")}
-          </a>
+            {t(ACTIONS.directions.label)}
+          </Button>
         </>
       }
     >

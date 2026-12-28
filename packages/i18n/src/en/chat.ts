@@ -515,7 +515,6 @@ export default {
     send: "Send this place",
     shared: "Location",
     open: "Tap to open the map",
-    directions: "Open in a maps app",
   },
   panel: {
     info: "Chat info",

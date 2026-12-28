@@ -8,12 +8,14 @@ import { Text } from "react-native";
 import { ActionRow, type ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useWayThere } from "#/features/map/way-there";
+import { openInMaps } from "#/lib/maps";
 import { RSVP_CHOICES, useRespond } from "./respond";
 
 /** A plan as the subject of `@tokuly/core/actions`. */
 export const planSubject = (plan: plans.Plan): Subjects["plan"] => ({
   id: plan.id,
   at: plan.place?.location,
+  called: plan.place?.name,
 });
 
 export const planOffers = (plan: plans.Plan, surface: Surface): Offers =>
@@ -37,6 +39,7 @@ export function usePlanRuns(plan: plans.Plan): { runs: ActionRuns; sheets: React
         onPress: () => respond.mutate({ rsvp }),
       })),
       wayThere: wayThere.open,
+      directions: () => plan.place && openInMaps(plan.place),
       comments: () => router.push(`/plans/${plan.id}/comments`),
       share: share.open,
     },
