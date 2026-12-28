@@ -66,7 +66,7 @@ function PlaceSpot({
       title={place.name}
       leading={<PlaceBubble place={place} />}
       address={wherePath({ placeId: place.id }) ?? undefined}
-      actions={usePlaceActions(place, center)}
+      actions={usePlaceActions(place, center, "mapCard")}
       about={page}
     >
       <HappenedHere spot={{ ...center, placeId: place.id, radiusMeters: place.radiusMeters }} />

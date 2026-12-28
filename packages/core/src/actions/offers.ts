@@ -20,6 +20,8 @@ export type Surface =
   | "chatHeader"
   /** The thing's own page. */
   | "page"
+  /** A place's own page: the tiles of its sheet on the map, under a map that leads there. */
+  | "placePage"
   /** The row under or beside a post, in a feed, a viewer and the map's panel. */
   | "postRow"
   /** One line of a list. */
@@ -62,6 +64,7 @@ export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
   chatHeader: { front: 2, here: ["message"], menu: IN_MENU },
   // One row of tiles; joining, answering and reacting are the page's own controls (`RelationButton`, the RSVP).
   page: { front: 3, own: ["join", "joinCommunity", "react"], here: ["open", "message"] },
+  placePage: { front: 7, own: ["happened", "showOnMap"] },
   postRow: { front: 4 },
   row: { front: 1, menu: IN_MENU },
   aside: { front: 1, only: ["message"] },

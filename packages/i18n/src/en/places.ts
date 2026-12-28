@@ -85,8 +85,6 @@ export default {
     deleteTitle: "Delete “{{name}}”?",
     deleteBody: "Only the place goes away. Your past visits stay in your history",
     deleted: "Deleted",
-    save: "Add to favourites",
-    saved: "In favourites",
     savedToast: "Added to favourites!",
     unsavedToast: "Removed from favourites",
     directions: "Directions",

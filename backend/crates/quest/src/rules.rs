@@ -18,6 +18,8 @@
 //! One action must be counted by exactly one rule. Several domains announce
 //! the same thing in several ways (an event, an analytics event, an activity
 //! entry); pick one.
+use tokuly_core::outbound::ActivityKind;
+
 use crate::{
     metrics::Metric,
     payloads::{self, Reader},
@@ -226,6 +228,11 @@ impl Rule {
         Rule::on(Feed::Events, key, topic, read)
     }
 
+    /// A rule fed by what a domain records in the activity log.
+    const fn activity(key: &'static str, kind: ActivityKind, read: Reader) -> Rule {
+        Rule::event(key, "activity.recorded", read).kind(kind.as_str())
+    }
+
     /// A rule fed by an analytics event.
     const fn tracked(key: &'static str, name: &'static str, read: Reader) -> Rule {
         Rule::on(Feed::Analytics, key, name, read)
@@ -354,8 +361,7 @@ pub const RULES: &[Rule] = &[
         .earns(S::Notes, 8)
         .counts(&[One(M::NotesPosted)])
         .text("ノートを投稿する", "Post a note"),
-    Rule::event("notes.replied", "activity.recorded", payloads::activity)
-        .kind("note.replied")
+    Rule::activity("notes.replied", ActivityKind::NoteReplied, payloads::activity)
         .earns(S::Notes, 3)
         .towards_friend()
         .text("ノートに返信する", "Reply to a note"),
@@ -396,22 +402,19 @@ pub const RULES: &[Rule] = &[
         .counts(&[One(M::Shares)])
         .text("シェアする", "Share something"),
     // ── map ──
-    Rule::event("map.checkin", "activity.recorded", payloads::check_in)
-        .kind("geo.visit")
+    Rule::activity("map.checkin", ActivityKind::CheckedIn, payloads::check_in)
         .earns(S::Map, 10)
         .counts(&[One(M::CheckIns)])
         .towards_friend()
         .text("チェックインする", "Check in somewhere"),
-    Rule::event("map.new_region", "activity.recorded", payloads::new_region)
-        .kind("geo.new_region")
+    Rule::activity("map.new_region", ActivityKind::NewRegion, payloads::new_region)
         .earns(S::Map, 30)
         .counts(&[One(M::RegionsExplored)])
         .text("新しい地域に行く", "Reach a new region"),
     // ── study ──
     // The entry exists only for sessions the server timed, of players who
     // show their studying (see `payloads::studied`).
-    Rule::event("study.session", "activity.recorded", payloads::studied)
-        .kind("school.studied")
+    Rule::activity("study.session", ActivityKind::Studied, payloads::studied)
         .earns_per(S::Study, 1, t("1分", "minute"))
         .counts(&[Amount(M::StudyMinutes), One(M::StudySessions)])
         .text("タイマーで勉強する", "Study with the timer"),
@@ -583,6 +586,18 @@ mod tests {
         }
     }
 
+    /// Asserts that the domain an activity kind is named after records it.
+    fn assert_recorded(kind: &str) {
+        let declared = ActivityKind::ALL.iter().find(|declared| declared.as_str() == kind);
+        let declared = declared.unwrap_or_else(|| panic!("{kind}: core declares no such activity kind"));
+        let source = sources_of(crate_of(kind)).unwrap_or_else(|| panic!("{kind}: there is no crate of its domain"));
+        let name = format!("ActivityKind::{declared:?}");
+        let recorded = source
+            .match_indices(&name)
+            .any(|(at, _)| !source[at + name.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'));
+        assert!(recorded, "{kind}: `{}` does not record {name}", crate_of(kind));
+    }
+
     /// Asserts that the domain `name` is named after emits it.
     fn assert_emitted(name: &str, is_topic: bool) {
         // The generic requests are declared once, in core.
@@ -613,7 +628,7 @@ mod tests {
                     "notes no longer tracks note.like"
                 );
             }
-            // Analytics names and activity / notification kinds are written where they are sent.
+            // Analytics names and notification kinds are written where they are sent.
             (_, false) => {
                 assert!(has_literal(&source, name), "{name}: `{domain}` does not send it — renamed or removed?");
             }
@@ -622,8 +637,9 @@ mod tests {
 
     /// A rule on a topic nobody emits never fires, and nothing says so. So
     /// every domain event topic the quest consumer reads must be a `pub
-    /// const` of the crate it is named after, and every analytics name and
-    /// activity / notification kind must be written out in that crate. A
+    /// const` of the crate it is named after, every analytics name and
+    /// notification kind must be written out in that crate, and every
+    /// activity kind must be one that crate records. A
     /// domain renaming an event breaks this test instead of a feature, and
     /// a rule for a crate that is not there cannot be added.
     #[test]
@@ -635,7 +651,11 @@ mod tests {
             assert_emitted(name, false);
         }
         for rule in RULES.iter().filter(|rule| !rule.kind.is_empty()) {
-            assert_emitted(rule.kind, false);
+            if rule.topic == "activity.recorded" {
+                assert_recorded(rule.kind);
+            } else {
+                assert_emitted(rule.kind, false);
+            }
         }
     }
 

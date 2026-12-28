@@ -355,7 +355,7 @@ const FRIEND: readonly Action<"friend">[] = [
 
 // ── A place, a point, me ─────────────────────────────────────────────────────────────────────
 
-/** Being somewhere, and the way from where one is, need that to be known. */
+/** A trip starts from where one is, so that has to be known. */
 const located = ({ own }: { own?: OwnPosition }): Answer =>
   own === null ? { key: "map:rules.needLocation" } : true;
 
@@ -364,8 +364,8 @@ const mayName = ({ named }: Said["place"]) => when(named !== false);
 const PLACE: readonly Action<"place">[] = [
   // What the server's list of the place gives this viewer (`../happenings`, `happenedAt`).
   { id: "happened", path: ({ id }) => address("/map", { place: id }) },
-  // `PlaceService/CheckIn`
-  { id: "checkIn", allowed: located },
+  // `PlaceService/CheckIn`: at a place that is named, it asks for no position.
+  { id: "checkIn" },
   // `DropService/CreateDrop`
   { id: "drop", allowed: mayName },
   // `NoteService/CreateNote`; the composer says where a public note takes no place.
@@ -373,6 +373,8 @@ const PLACE: readonly Action<"place">[] = [
   { id: "plan", path: ({ id }) => address("/plans/new", { place: id }), allowed: mayName },
   // `TripService/StartTrip`
   { id: "wayThere", allowed: located },
+  // The way there in a map app, which friends are not told of.
+  { id: "directions" },
   // `PlaceService/SavePlace`
   { id: "save", allowed: ({ mine }) => when(!mine), on: ({ saved }) => saved === true },
   { id: "share", allowed: ({ shared }) => when(shared !== false) },
@@ -387,6 +389,7 @@ const POINT: readonly Action<"point">[] = [
     path: (point) => address("/plans/new", { at: latLng(point), name: point.name }),
   },
   { id: "wayThere", allowed: located },
+  { id: "directions" },
   // Its address on the map: a point is nothing the server counts shares of.
   { id: "share" },
   {

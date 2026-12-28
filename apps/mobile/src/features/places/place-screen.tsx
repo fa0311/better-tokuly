@@ -1,7 +1,6 @@
 import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, geo, toDate, toMillis } from "@tokuly/api";
-import { offers } from "@tokuly/core/actions";
 import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
 import { wherePath } from "@tokuly/core/map";
@@ -9,52 +8,40 @@ import {
   friendsAt,
   type LatLng,
   labelMeta,
-  mayNamePlace,
   placeKeys,
   toLatLng,
   visibilityKey,
 } from "@tokuly/core/places";
 import { type Href, router, Stack, useNavigation } from "expo-router";
-import {
-  Bookmark,
-  BookmarkCheck,
-  MapPinCheck,
-  MapPinned,
-  Navigation,
-  Pencil,
-  Trash2,
-} from "lucide-react-native";
+import { MapPinned, Pencil, Trash2 } from "lucide-react-native";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
-import { ACTION_ICONS } from "#/features/engagement/action-icons";
+import { ActionTiles } from "#/features/engagement/action-tiles";
 import {
   ContentActions,
   LikeAction,
   MoreAction,
   SaveAction,
-  ShareAction,
 } from "#/features/engagement/content-actions";
 import { useEngagement } from "#/features/engagement/data";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit } from "#/features/history/parts";
 import { useFriendsById } from "#/features/map/data";
 import { useLocations } from "#/features/map/locations-store";
-import { hrefOf } from "#/features/navigation/destinations";
+import { usePlaceActions } from "#/features/map/spot/actions";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { errorMessage, notThere } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
-import { openInMaps } from "#/lib/maps";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { asAccount, NS, placeClient, usePlace, usePlaceVisits, useSavePlace } from "./data";
+import { asAccount, NS, placeClient, usePlace, usePlaceVisits } from "./data";
 import { PlaceBubble } from "./parts";
 
 const KNOWN_BADGES = ["GOOD_FOR_GROUPS", "BEST_FRIENDS_HANG_HERE", "LOYAL_REGULARS"];
@@ -73,7 +60,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const mine = Boolean(place && place.ownerId === me?.user?.id);
   const visits = usePlaceVisits(placeId, Boolean(place));
 
-  const setSaved = useSavePlace(placeId);
   // A deletion is sent once: the row and its question can be tapped again while it is on its way.
   const deleting = useRef(false);
   const remove = useMutation({
@@ -139,15 +125,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const shared = visibilityKey(place.visibility) !== "private";
   const regulars = query.data?.regulars ?? [];
   const friendsVisited = query.data?.friendsVisited ?? [];
-  // The page has buttons of its own for the rest.
-  const { front, more } = offers(
-    "place",
-    { id: place.id },
-    { named: mayNamePlace(place, me?.user?.id) },
-    { surface: "page", client: "app" },
-  );
-  const plan = [...front, ...more].find(({ id }) => id === "plan");
-  const PlanIcon = ACTION_ICONS.CalendarPlus;
 
   return (
     <Page testID="place">
@@ -178,51 +155,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
             <GazetteerCredit />
           </View>
         )}
-        <View className="flex-row flex-wrap gap-2">
-          <Button
-            testID="place-check-in"
-            variant="lime"
-            icon={<MapPinCheck size={16} color={INK_ON_BRIGHT} />}
-            onPress={() => router.push(`/places/${placeId}/check-in`)}
-          >
-            {t("actions.checkIn")}
-          </Button>
-          {!mine && (
-            <Button
-              testID="place-save"
-              variant="secondary"
-              loading={setSaved.isPending}
-              icon={
-                place.saved ? (
-                  <BookmarkCheck size={16} color={colors.ink} />
-                ) : (
-                  <Bookmark size={16} color={colors.ink} />
-                )
-              }
-              onPress={() => setSaved.mutate(!place.saved)}
-            >
-              {place.saved ? t("place.saved") : t("place.save")}
-            </Button>
-          )}
-          <Button
-            testID="place-directions"
-            variant="secondary"
-            icon={<Navigation size={16} color={colors.ink} />}
-            onPress={() => openInMaps({ name: place.name, location: center })}
-          >
-            {t("place.directions")}
-          </Button>
-          {plan?.path && (
-            <Button
-              testID="place-plan"
-              variant="secondary"
-              icon={<PlanIcon size={16} color={colors.ink} />}
-              onPress={() => router.push(hrefOf(plan.path ?? "") as Href)}
-            >
-              {t(plan.label)}
-            </Button>
-          )}
-        </View>
         {badges.length > 0 && (
           <View className="flex-row flex-wrap gap-2">
             {badges.map((badge) => (
@@ -237,6 +169,8 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
           </View>
         )}
       </Card>
+
+      <PlaceActions place={place} center={center} />
 
       <FriendsHere place={place} />
 
@@ -340,8 +274,19 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   );
 }
 
+/** What can be done here, as on the place's sheet on the map. */
+function PlaceActions({ place, center }: { place: geo.Place; center: LatLng }) {
+  const { offers, runs, sheets } = usePlaceActions(place, center, "placePage");
+  return (
+    <>
+      <ActionTiles offers={offers} about={place.name} runs={runs} />
+      {sheets}
+    </>
+  );
+}
+
 /**
- * Reactions, saving to collections, sharing, reporting and the comments of a
+ * Reactions, saving to collections, reporting and the comments of a
  * place others can see, as the web's `PlaceEngagement`; nothing when the
  * engagement service does not show the place to the viewer.
  */
@@ -361,7 +306,6 @@ function PlaceEngagement({
     <View testID="place-engagement" className="gap-4">
       <ContentActions>
         <LikeAction subject={subject} testID="place-like" />
-        <ShareAction subject={subject} title={name} testID="place-share" />
         <SaveAction subject={subject} testID="place-bookmark" />
         <MoreAction subject={subject} label={name} report={!mine} testID="place-more" />
       </ContentActions>
