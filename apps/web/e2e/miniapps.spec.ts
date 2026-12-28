@@ -744,7 +744,7 @@ test.describe("mini apps", () => {
     await card.getByRole("button", { name: "承認する" }).click();
     await expect(card).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "公開中" }).click();
+    await page.getByRole("radio", { name: "公開中" }).click();
     await expect(page).toHaveURL(/list=published/);
     await expect(card).toHaveCount(1);
     await expect(card.getByTestId("review-decisions")).toContainText("承認");
@@ -756,7 +756,7 @@ test.describe("mini apps", () => {
     await page.screenshot({ path: testInfo.outputPath("dialog.png") });
     await dialog.getByRole("button", { name: "公開を止める" }).click();
     await expect(card).toHaveCount(0);
-    await page.getByRole("tab", { name: "停止ずみ" }).click();
+    await page.getByRole("radio", { name: "停止ずみ" }).click();
     await expect(card.getByTestId("review-decisions")).toContainText("にせのログイン画面が出るよ");
     await page.screenshot({ path: testInfo.outputPath("taken-down.png") });
 

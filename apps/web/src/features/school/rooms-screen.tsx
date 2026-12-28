@@ -30,10 +30,10 @@ import { UserName } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -80,10 +80,11 @@ export function RoomsScreen() {
       <Block
         title={t("rooms.open_")}
         action={
-          <Tabs
+          <ChoiceChips
+            label={t("common:choose.show")}
             value={tab}
             onChange={(next: RoomTab) => setTab(next)}
-            items={[
+            options={[
               { value: "friends", label: t("rooms.tabs.friends") },
               { value: "public", label: t("rooms.tabs.public") },
             ]}

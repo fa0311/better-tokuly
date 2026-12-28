@@ -829,7 +829,7 @@ test.describe("review", () => {
       // The moderator can put it on the featured shelf.
       await open(page, "/admin/stamps");
       await page.getByRole("tab", { name: "ストア管理" }).click();
-      await page.getByRole("tab", { name: "新着" }).click();
+      await page.getByRole("radio", { name: "新着" }).click();
       const shelf = page.getByTestId("shelf-pack").filter({ hasText: pack.name });
       await expect(shelf).toBeVisible();
       await shelf.getByRole("switch").click();

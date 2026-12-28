@@ -2,10 +2,10 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
 import { uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
@@ -31,10 +31,11 @@ export function HistoryScreen() {
 
   return (
     <Page title={t("history.title")} back="/wallet" actions={<BalancePill />}>
-      <Tabs<Filter>
+      <ChoiceChips<Filter>
+        label={t("common:choose.show")}
         value={filter}
         onChange={setFilter}
-        items={[
+        options={[
           { value: "all", label: t("history.filters.all") },
           { value: "coins", label: t("history.filters.coins") },
           { value: "earnings", label: t("history.filters.earnings") },

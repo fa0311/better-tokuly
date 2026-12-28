@@ -12,9 +12,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadFailed, Page, Skeleton } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -55,11 +55,12 @@ export function RoomsScreen() {
         </Block>
       )}
       <Block title={t("rooms.open_")}>
-        <Tabs
+        <ChoiceChips
+          label={t("common:choose.show")}
           testID="rooms-tab"
           value={tab}
           onChange={setTab}
-          items={[
+          options={[
             { value: "friends", label: t("rooms.tabs.friends") },
             { value: "public", label: t("rooms.tabs.public") },
           ]}

@@ -4,13 +4,14 @@ import { router } from "expo-router";
 import { CalendarPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { useMakeHere } from "./community-actions";
 import { itemsOf, NS, useCommunity, useEvents } from "./data";
 import { EventCard } from "./event-card";
@@ -39,18 +40,6 @@ export function EventsScreen({ handle }: { handle: string }) {
   const list = itemsOf(events.data);
   if (notRead(query)) return <NotRead query={query} />;
   if (!c) return <Gone />;
-  const tab = (value: boolean, label: string, testID: string) => (
-    <Pressable
-      testID={testID}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: past === value }}
-      onPress={() => setPast(value)}
-      className={`h-9 justify-center rounded-full px-4 ${past === value ? "bg-ink" : "bg-surface"}`}
-      style={past === value ? sticker(colors, "sm") : undefined}
-    >
-      <Text className={`font-bold ${past === value ? "text-surface" : "text-ink"}`}>{label}</Text>
-    </Pressable>
-  );
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView
@@ -64,8 +53,16 @@ export function EventsScreen({ handle }: { handle: string }) {
         }
       >
         <View className="flex-row flex-wrap items-center gap-2">
-          {tab(false, t("event.upcoming"), "events-upcoming")}
-          {tab(true, t("event.past"), "events-past")}
+          <ChoiceChips
+            testID="events"
+            label={t("common:choose.show")}
+            value={past ? "past" : "upcoming"}
+            onChange={(next) => setPast(next === "past")}
+            options={[
+              { value: "upcoming", label: t("event.upcoming") },
+              { value: "past", label: t("event.past") },
+            ]}
+          />
           <View className="flex-1" />
           {can(c, community.Permission.CREATE_EVENT) && (
             <Button

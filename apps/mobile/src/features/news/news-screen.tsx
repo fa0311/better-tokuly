@@ -15,9 +15,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
+import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -157,10 +157,6 @@ function WaysOut() {
   );
 }
 
-const chip = "h-9 shrink-0 flex-row items-center gap-1.5 rounded-full border-2 px-3.5";
-const chipOff = "border-line bg-surface";
-const chipOn = "border-ink bg-ink";
-
 /** The order, the active source and language, and the tag chips. */
 function Filters({
   params,
@@ -180,14 +176,14 @@ function Filters({
     : undefined;
   const chips = tagChips(params.tag, tags.data);
   const languages = sourceLanguages(sources.data?.sources);
-  const label = (on: boolean) => `text-sm font-bold ${on ? "text-surface" : "text-ink-soft"}`;
 
   return (
     <View className={`gap-3 px-4 pt-3 pb-4 ${EDGE}`}>
       <View className="flex-row flex-wrap items-center gap-2">
-        <Tabs
+        <ChoiceChips
+          label={t("common:choose.order")}
           testID="news-order"
-          items={[
+          options={[
             { value: "recommended", label: t("order.recommended") },
             { value: "latest", label: t("order.latest") },
           ]}
@@ -202,9 +198,12 @@ function Filters({
           }
         />
         {source && (
-          <View testID="news-source-filter" className={`${chip} ${chipOn} pr-1`}>
+          <View
+            testID="news-source-filter"
+            className="h-11 flex-row items-center gap-1.5 rounded-full border-2 border-ink bg-brand pr-1 pl-4"
+          >
             <SourceIcon source={source} />
-            <Text numberOfLines={1} className={`max-w-40 ${label(true)}`}>
+            <Text numberOfLines={1} className="max-w-40 text-sm font-bold text-on-brand">
               {source.name}
             </Text>
             <Pressable
@@ -215,25 +214,22 @@ function Filters({
               onPress={() => setFilters({ source: undefined })}
               className="size-6 items-center justify-center rounded-full"
             >
-              <X size={14} color={colors.surface} />
+              <X size={14} color={colors["on-brand"]} />
             </Pressable>
           </View>
         )}
         {languages.length > 1 && (
-          <View accessibilityLabel={t("filters.language")} className="flex-row gap-1">
+          <View accessibilityLabel={t("filters.language")} className="flex-row gap-2">
             {languages.map((language) => {
               const active = params.lang === language;
               return (
-                <Pressable
+                <FilterChip
                   key={language}
                   testID={`news-lang-${language}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
+                  active={active}
+                  label={language.toUpperCase()}
                   onPress={() => setFilters({ lang: active ? undefined : language })}
-                  className={`${chip} h-8 px-2.5 ${active ? chipOn : chipOff}`}
-                >
-                  <Text className={`uppercase ${label(active)}`}>{language}</Text>
-                </Pressable>
+                />
               );
             })}
           </View>
@@ -251,36 +247,32 @@ function Filters({
           contentContainerClassName="gap-2 px-4"
         >
           {/* Tapping the applied tag lifts it. */}
-          <Pressable
+          <FilterChip
             testID="news-tag-all"
-            accessibilityRole="button"
-            accessibilityState={{ selected: !params.tag }}
+            active={!params.tag}
+            label={t("filters.allTags")}
             onPress={() => setFilters({ tag: undefined })}
-            className={`${chip} ${params.tag ? chipOff : chipOn}`}
-          >
-            <Text className={label(!params.tag)}>{t("filters.allTags")}</Text>
-          </Pressable>
+          />
           {chips.map(({ tag, interest }) => {
             const active = params.tag === tag;
             return (
-              <Pressable
+              <FilterChip
                 key={tag}
                 testID={`news-chip-${tag}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
+                active={active}
+                label={`#${tag}`}
                 accessibilityLabel={interest ? `#${tag} ${t("filters.interest")}` : undefined}
+                leading={
+                  interest && (
+                    <Heart
+                      size={14}
+                      color={active ? colors["on-brand"] : colors.pink}
+                      fill={active ? colors["on-brand"] : colors.pink}
+                    />
+                  )
+                }
                 onPress={() => setFilters({ tag: active ? undefined : tag })}
-                className={`${chip} ${active ? chipOn : chipOff}`}
-              >
-                {interest && (
-                  <Heart
-                    size={14}
-                    color={active ? colors.surface : colors.pink}
-                    fill={active ? colors.surface : colors.pink}
-                  />
-                )}
-                <Text className={label(active)}>#{tag}</Text>
-              </Pressable>
+              />
             );
           })}
         </ScrollView>

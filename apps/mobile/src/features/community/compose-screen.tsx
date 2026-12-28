@@ -23,6 +23,7 @@ import { BarChart3, ImagePlus, Sticker, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { Field } from "#/components/text-field";
@@ -118,25 +119,16 @@ export function ComposeThreadScreen({
   return (
     <Page testID="thread-compose">
       <Field label={t("compose.channel")}>
-        <View className="flex-row flex-wrap gap-2">
-          {open.map((each) => {
-            const picked = each.id === chosen?.id;
-            return (
-              <Pressable
-                key={each.id}
-                testID={`compose-channel-${each.id}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: picked }}
-                onPress={() => form.setFieldValue("channelId", each.id)}
-                className={`rounded-full px-3 py-1.5 ${picked ? "bg-brand" : "bg-surface"}`}
-              >
-                <Text className={`text-sm font-bold ${picked ? "text-on-brand" : "text-ink"}`}>
-                  {`${each.emoji ? `${each.emoji} ` : ""}${each.name}`}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <ChoiceChips
+          testID="compose-channel"
+          label={t("compose.channel")}
+          options={open.map((each) => ({
+            value: each.id,
+            label: `${each.emoji ? `${each.emoji} ` : ""}${each.name}`,
+          }))}
+          value={chosen?.id}
+          onChange={(id) => form.setFieldValue("channelId", id)}
+        />
         {chosen?.anonymous && (
           <Text className="rounded-control bg-surface-2 px-3 py-2 text-xs leading-5 text-ink-soft">
             {`🎭 ${t("anonymous.body")}`}

@@ -13,6 +13,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ChoiceChips } from "#/components/choice-chips";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -52,8 +53,6 @@ export function NewPromptScreen() {
   });
   const { submitting } = useSubmitting(form);
   const { text, emoji } = useStore(form.store, (state) => state.values);
-  const chip = (on: boolean) =>
-    `h-10 justify-center rounded-full px-4 ${on ? "bg-ink" : "bg-surface"}`;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <KeyboardAwareScrollView
@@ -104,25 +103,16 @@ export function NewPromptScreen() {
             {(field) => (
               <field.Field label={t("prompts.form.duration")}>
                 {(duration: PromptDuration, change) => (
-                  <View className="flex-row flex-wrap gap-2">
-                    {(Object.keys(PROMPT_DURATIONS) as PromptDuration[]).map((key) => (
-                      <Pressable
-                        key={key}
-                        testID={`prompt-duration-${key}`}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: key === duration }}
-                        onPress={() => change(key)}
-                        className={chip(key === duration)}
-                        style={key === duration ? sticker(colors, "sm") : undefined}
-                      >
-                        <Text
-                          className={`font-black ${key === duration ? "text-surface" : "text-ink"}`}
-                        >
-                          {t(`prompts.form.durations.${key}`)}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
+                  <ChoiceChips
+                    testID="prompt-duration"
+                    label={t("prompts.form.duration")}
+                    options={(Object.keys(PROMPT_DURATIONS) as PromptDuration[]).map((key) => ({
+                      value: key,
+                      label: t(`prompts.form.durations.${key}`),
+                    }))}
+                    value={duration}
+                    onChange={change}
+                  />
                 )}
               </field.Field>
             )}

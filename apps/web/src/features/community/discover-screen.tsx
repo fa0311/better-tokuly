@@ -16,6 +16,7 @@ import { RoleChip } from "#/components/identity";
 import { PersonFilter } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -25,7 +26,6 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import {
@@ -343,10 +343,9 @@ function Directory({
         {CATEGORIES.map((each) => {
           const active = search.category === each.key;
           return (
-            <button
+            <FilterChip
               key={each.key}
-              type="button"
-              aria-pressed={active}
+              active={active}
               onClick={() =>
                 onSearchChange({
                   ...search,
@@ -354,36 +353,25 @@ function Directory({
                   tag: undefined,
                 })
               }
-              className={cn(
-                "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-bold",
-                active ? "border-ink bg-brand text-on-brand" : "border-line bg-surface",
-              )}
             >
               <span aria-hidden>{each.emoji}</span>
               {t(`category.${each.key}`)}
-            </button>
+            </FilterChip>
           );
         })}
       </div>
       {(tags.data?.length ?? 0) > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="scrollbar-none -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
           {tags.data?.map(({ tag }) => {
             const active = search.tag === tag;
             return (
-              <button
+              <FilterChip
                 key={tag}
-                type="button"
-                aria-pressed={active}
+                active={active}
                 onClick={() => onSearchChange({ ...search, tag: active ? undefined : tag })}
-                className={cn(
-                  "inline-flex h-7 items-center rounded-full px-2.5 text-xs font-bold",
-                  active
-                    ? "bg-brand text-on-brand"
-                    : "bg-surface-2 text-ink-soft hover:bg-surface-3",
-                )}
               >
                 #{tag}
-              </button>
+              </FilterChip>
             );
           })}
         </div>

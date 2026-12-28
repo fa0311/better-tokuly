@@ -6,9 +6,9 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -158,7 +158,8 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
       <div className="flex min-w-0 flex-col items-stretch gap-3">
         <p className="text-sm text-ink-soft">{t("accessBlocks.intro")}</p>
         <div>
-          <Tabs<"active" | "ended">
+          <ChoiceChips<"active" | "ended">
+            label={t("common:choose.show")}
             value={ended ? "ended" : "active"}
             onChange={(value) =>
               navigate({
@@ -167,7 +168,7 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
                 replace: true,
               })
             }
-            items={[
+            options={[
               { value: "active", label: t("accessBlocks.tabs.active") },
               { value: "ended", label: t("accessBlocks.tabs.ended") },
             ]}

@@ -1,9 +1,63 @@
-import { Pressable, Text, View } from "react-native";
+import { type ReactNode, useEffect, useRef } from "react";
+import {
+  Pressable,
+  type PressableProps,
+  ScrollView,
+  type ScrollViewInstance,
+  Text,
+  View,
+} from "react-native";
 
 /**
- * One choice among a few, as chips that wrap; the chosen one is inked (the web's `ChoiceChips`).
- * For a sort, a filter of one list or a value in a form; a switch between views is `Tabs`. A
- * chip's test ID is `<testID>-<value>`; a count that waits behind a choice is its `badge`.
+ * One chip: outlined, in the brand's colour while it is on. By itself it is a filter pressed on
+ * and off beside others that may be on together; one choice among a few is `ChoiceChips`.
+ */
+export function FilterChip({
+  active,
+  label,
+  leading,
+  badge = 0,
+  dot = false,
+  ...props
+}: Omit<PressableProps, "children" | "className" | "style"> & {
+  active: boolean;
+  label: string;
+  /** A face or an icon before the words. */
+  leading?: ReactNode;
+  /** A count of what waits behind the choice. */
+  badge?: number;
+  /** Something new is behind the choice. */
+  dot?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={badge ? `${label} ${badge}` : label}
+      {...props}
+      className={`h-11 shrink-0 flex-row items-center gap-1.5 rounded-full border-2 px-4 ${
+        active ? "border-ink bg-brand" : "border-line bg-surface active:bg-surface-2"
+      }`}
+    >
+      {leading}
+      <Text className={`text-sm font-bold ${active ? "text-on-brand" : "text-ink-soft"}`}>
+        {label}
+      </Text>
+      {badge > 0 && (
+        <View className="rounded-full bg-pink px-1.5">
+          <Text className="text-[11px] font-black text-white">{badge}</Text>
+        </View>
+      )}
+      {dot && <View className="size-2 rounded-full bg-pink" />}
+    </Pressable>
+  );
+}
+
+/**
+ * One choice among a few, as chips; the chosen one has the brand's colour (the web's `ChoiceChips`).
+ * For a sort, a filter of one list or a value in a form; a switch between views is `Tabs`. The
+ * chips wrap, or with `rail` stay in one row that scrolls sideways, out to the edges of a page
+ * whose padding is 16, the chosen one in view. A chip's test ID is `<testID>-<value>`.
  */
 export function ChoiceChips<T extends string | number>({
   options,
@@ -11,14 +65,63 @@ export function ChoiceChips<T extends string | number>({
   onChange,
   label,
   testID,
+  rail = false,
 }: {
   options: readonly { value: T; label: string; badge?: number }[];
-  value: T;
+  value: T | undefined;
   onChange(value: NoInfer<T>): void;
   /** What is being chosen, for assistive technology. */
   label: string;
   testID?: string;
+  /** One row that scrolls sideways instead of wrapping. */
+  rail?: boolean;
 }) {
+  const row = useRef<ScrollViewInstance>(null);
+  const places = useRef(new Map<T, number>());
+  useEffect(() => {
+    const at = value === undefined ? undefined : places.current.get(value);
+    if (at !== undefined) row.current?.scrollTo({ x: Math.max(0, at - 48) });
+  }, [value]);
+  const chips = options.map((option) => (
+    <View
+      key={String(option.value)}
+      onLayout={({ nativeEvent }) => {
+        const first = !places.current.has(option.value);
+        places.current.set(option.value, nativeEvent.layout.x);
+        if (rail && first && option.value === value) {
+          row.current?.scrollTo({ x: Math.max(0, nativeEvent.layout.x - 48), animated: false });
+        }
+      }}
+    >
+      <FilterChip
+        testID={testID && `${testID}-${option.value}`}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: option.value === value }}
+        active={option.value === value}
+        label={option.label}
+        badge={option.badge}
+        onPress={() => {
+          if (option.value !== value) onChange(option.value);
+        }}
+      />
+    </View>
+  ));
+  if (rail) {
+    return (
+      <ScrollView
+        ref={row}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        testID={testID}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+        className="-mx-4 grow-0"
+        contentContainerClassName="gap-2 px-4"
+      >
+        {chips}
+      </ScrollView>
+    );
+  }
   return (
     <View
       testID={testID}
@@ -26,34 +129,7 @@ export function ChoiceChips<T extends string | number>({
       accessibilityLabel={label}
       className="flex-row flex-wrap gap-2"
     >
-      {options.map((option) => {
-        const active = option.value === value;
-        const badge = option.badge ? option.badge : 0;
-        return (
-          <Pressable
-            key={String(option.value)}
-            testID={testID && `${testID}-${option.value}`}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: active }}
-            accessibilityLabel={badge ? `${option.label} ${badge}` : option.label}
-            onPress={() => {
-              if (!active) onChange(option.value);
-            }}
-            className={`h-11 flex-row items-center gap-1.5 rounded-full border-2 px-4 ${
-              active ? "border-ink bg-brand" : "border-line bg-surface active:bg-surface-2"
-            }`}
-          >
-            <Text className={`text-sm font-bold ${active ? "text-on-brand" : "text-ink-soft"}`}>
-              {option.label}
-            </Text>
-            {badge > 0 && (
-              <View className="rounded-full bg-pink px-1.5">
-                <Text className="text-[11px] font-black text-white">{badge}</Text>
-              </View>
-            )}
-          </Pressable>
-        );
-      })}
+      {chips}
     </View>
   );
 }

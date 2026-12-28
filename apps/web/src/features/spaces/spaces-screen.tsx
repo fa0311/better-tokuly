@@ -5,13 +5,12 @@ import type { SpacePage } from "@tokuly/core/spaces";
 import { CalendarPlus, Mic } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
-import { chipClass } from "#/components/ui/choice-chips";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useBadge } from "#/stores/badges";
 import { useLiveSpaces, useMySpaces, usePopularTags, useUpcomingSpaces } from "./api";
@@ -107,7 +106,6 @@ function Discover({
     ...(tag && !tags.data?.some((entry) => entry.tag === tag) ? [tag] : []),
     ...(tags.data?.map((entry) => entry.tag) ?? []),
   ];
-  const chip = chipClass;
 
   return (
     <div className="flex flex-col gap-8">
@@ -131,29 +129,25 @@ function Discover({
           <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
             <legend className="sr-only">{t("discover.filters")}</legend>
             {(["", "ja", "en"] as const).map((option) => (
-              <button
+              <FilterChip
                 key={option || "all"}
-                type="button"
-                aria-pressed={language === option}
+                active={language === option}
                 onClick={() => setLanguage(option)}
-                className={chip(language === option)}
               >
                 {t(`language.${option || "all"}`)}
-              </button>
+              </FilterChip>
             ))}
             {offered.length > 0 && (
               <span className="mx-1 w-0.5 shrink-0 self-stretch rounded-full bg-line" />
             )}
             {offered.map((entry) => (
-              <button
+              <FilterChip
                 key={entry}
-                type="button"
-                aria-pressed={tag === entry}
+                active={tag === entry}
                 onClick={() => onTag(tag === entry ? "" : entry)}
-                className={chip(tag === entry)}
               >
                 #{entry}
-              </button>
+              </FilterChip>
             ))}
           </fieldset>
         }
@@ -177,14 +171,13 @@ function Discover({
       <Section
         title={t("discover.upcoming")}
         filters={
-          <button
-            type="button"
-            aria-pressed={remindersOnly}
+          <FilterChip
+            active={remindersOnly}
             onClick={() => setRemindersOnly(!remindersOnly)}
-            className={cn(chip(remindersOnly), "self-start")}
+            className="self-start"
           >
             {t("discover.remindersOnly")}
-          </button>
+          </FilterChip>
         }
       >
         <SpaceList

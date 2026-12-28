@@ -11,6 +11,7 @@ import {
   seasonStanding,
 } from "@tokuly/core/quest";
 import { UserRow, useNameOf } from "#/components/identity";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -82,8 +83,9 @@ export function RankingScreen({
                   onChange={(key) => onSearch({ board: key })}
                 />
                 {board.periods.length > 1 && (
-                  <Tabs
-                    items={board.periods.map((item) => ({
+                  <ChoiceChips
+                    label={t("common:choose.period")}
+                    options={board.periods.map((item) => ({
                       value: PERIOD_KEY[item],
                       label: t(`ranking.periods.${PERIOD_KEY[item]}`),
                     }))}

@@ -14,6 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
@@ -21,7 +22,6 @@ import { Page, Section } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, assignmentClient, NS, useAccountNow } from "./data";
 import { DayInput } from "./day-input";
 import { SubjectChoice } from "./subject-choice";
@@ -43,7 +43,6 @@ const END_OF_DAY = "23:59";
 export function AssignmentForm({ assignment }: { assignment?: school.Assignment }) {
   const testID = assignment ? "edit-assignment" : "new-assignment";
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { date: today, zone } = useAccountNow(60_000);
   const [opened] = useState(() => {
@@ -133,26 +132,19 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
             {({ day, time }: typeof opened, change, wrong) => (
               <>
                 {!assignment && (
-                  <View className="flex-row flex-wrap gap-2 pb-1">
-                    {(Object.keys(DUE_DAYS) as DueDay[]).map((key) => {
-                      const that = addDays(today, DUE_DAYS[key]);
-                      const chosen = that === day;
-                      return (
-                        <Pressable
-                          key={key}
-                          testID={`assignment-due-${key}`}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: chosen }}
-                          onPress={() => change({ day: that, time })}
-                          className={`h-10 justify-center rounded-full px-4 ${chosen ? "bg-ink" : "bg-surface"}`}
-                          style={chosen ? sticker(colors, "sm") : undefined}
-                        >
-                          <Text className={`font-black ${chosen ? "text-surface" : "text-ink"}`}>
-                            {t(`mobile:school.dueDays.${key}`)}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                  <View className="pb-1">
+                    <ChoiceChips
+                      testID="assignment-due"
+                      label={t("assignments.due")}
+                      options={(Object.keys(DUE_DAYS) as DueDay[]).map((key) => ({
+                        value: key,
+                        label: t(`mobile:school.dueDays.${key}`),
+                      }))}
+                      value={(Object.keys(DUE_DAYS) as DueDay[]).find(
+                        (key) => addDays(today, DUE_DAYS[key]) === day,
+                      )}
+                      onChange={(key) => change({ day: addDays(today, DUE_DAYS[key]), time })}
+                    />
                   </View>
                 )}
                 <View className="flex-row gap-2">

@@ -30,6 +30,7 @@ import { UserFace, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { notThere } from "#/lib/errors";
@@ -168,33 +169,18 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
             <MoreHorizontal size={20} color={colors["ink-soft"]} />
           </Pressable>
         </View>
-        <View className="flex-row gap-2">
-          {responseTabs(prompt, tab).map((value) => {
-            const on = value === tab;
-            const badge =
-              value === "received" ? prompt.unseenCount : value === "held" ? prompt.heldCount : 0;
-            return (
-              <Pressable
-                key={value}
-                testID={`prompt-tab-${value}`}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                onPress={() => setTab(value)}
-                className={`h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-full ${on ? "bg-ink" : "bg-surface"}`}
-                style={on ? sticker(colors, "sm") : undefined}
-              >
-                <Text className={`font-black ${on ? "text-surface" : "text-ink"}`}>
-                  {t(`prompts.page.tabs.${value}`)}
-                </Text>
-                {badge > 0 && (
-                  <Text className="overflow-hidden rounded-full bg-pink px-1.5 text-[11px] font-black text-white">
-                    {String(badge)}
-                  </Text>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
+        <Tabs
+          testID="prompt-tab"
+          items={responseTabs(prompt, tab).map((value) => ({
+            value,
+            label: t(`prompts.page.tabs.${value}`),
+            ...(value === "published"
+              ? {}
+              : { badge: value === "received" ? prompt.unseenCount : prompt.heldCount }),
+          }))}
+          value={tab}
+          onChange={setTab}
+        />
         <View className="gap-3" testID="responses">
           {query.isPending ? (
             <Spinner />

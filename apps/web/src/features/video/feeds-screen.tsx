@@ -12,11 +12,11 @@ import {
   hasUploadsQuery,
 } from "@tokuly/core/video";
 import { Ban, Clapperboard, ThumbsDown, Undo2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Button, buttonLook } from "#/components/ui/button";
-import { chipClass } from "#/components/ui/choice-chips";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
@@ -120,20 +120,20 @@ export function FeedsScreen({
       />
       <fieldset className="scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
         <legend className="sr-only">{t("feeds.categories")}</legend>
-        <CategoryChip
+        <FilterChip
           active={category === VideoCategory.UNSPECIFIED}
           onClick={() => setCategory(VideoCategory.UNSPECIFIED)}
         >
           {t("feeds.allCategories")}
-        </CategoryChip>
+        </FilterChip>
         {CATEGORIES.map((entry) => (
-          <CategoryChip
+          <FilterChip
             key={entry.value}
             active={category === entry.value}
             onClick={() => setCategory(entry.value)}
           >
             <span aria-hidden>{entry.emoji}</span> {t(`category.${entry.key}`)}
-          </CategoryChip>
+          </FilterChip>
         ))}
       </fieldset>
 
@@ -198,22 +198,6 @@ export function FeedsScreen({
         )}
       </div>
     </WatchPage>
-  );
-}
-
-function CategoryChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick(): void;
-  children: ReactNode;
-}) {
-  return (
-    <button type="button" aria-pressed={active} onClick={onClick} className={chipClass(active)}>
-      {children}
-    </button>
   );
 }
 

@@ -16,9 +16,10 @@ import { router, Stack } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { UserName, useHandleOf, useHeldChannel, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -340,21 +341,15 @@ function SortChips<T extends number>({
   onChange(value: T): void;
   end?: ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <View className="flex-row items-center gap-2 px-4">
-      {items.map((item) => (
-        <Pressable
-          key={item.value}
-          accessibilityRole="button"
-          accessibilityState={{ selected: value === item.value }}
-          onPress={() => onChange(item.value)}
-          className={`h-8 justify-center rounded-full px-3 ${value === item.value ? "bg-ink" : "bg-surface-2"}`}
-        >
-          <Text className={`text-sm font-bold ${value === item.value ? "text-bg" : "text-ink"}`}>
-            {item.label}
-          </Text>
-        </Pressable>
-      ))}
+      <ChoiceChips
+        label={t("common:choose.order")}
+        options={items}
+        value={value}
+        onChange={onChange}
+      />
       {end ? <View className="ml-auto">{end}</View> : null}
     </View>
   );

@@ -9,6 +9,7 @@ import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -144,36 +145,24 @@ function FreePeriods() {
         {t("free.explain")}
       </p>
       {people.length > 0 && (
-        <div className="scrollbar-none -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4">
-          <button
-            type="button"
-            aria-pressed={only.length === 0}
-            onClick={() => setOnly([])}
-            className={cn(
-              "h-9 shrink-0 rounded-full px-4 text-sm font-bold",
-              only.length === 0 ? "sticker-sm bg-ink text-surface" : "bg-surface-2 text-ink-soft",
-            )}
-          >
+        <div className="scrollbar-none -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
+          <FilterChip active={only.length === 0} onClick={() => setOnly([])}>
             {t("free.everyone")}
-          </button>
+          </FilterChip>
           {people.map((user) => {
             const on = only.includes(user.id);
             return (
-              <button
+              <FilterChip
                 key={user.id}
-                type="button"
-                aria-pressed={on}
+                active={on}
                 onClick={() =>
                   setOnly(on ? only.filter((id) => id !== user.id) : [...only, user.id])
                 }
-                className={cn(
-                  "flex h-9 shrink-0 items-center gap-1.5 rounded-full pr-3 pl-1 text-sm font-bold",
-                  on ? "sticker-sm bg-lime text-[#17122b]" : "bg-surface-2 text-ink-soft",
-                )}
+                className="pl-1.5"
               >
                 <Avatar user={user} size="xs" />
                 <UserName user={user} link={false} />
-              </button>
+              </FilterChip>
             );
           })}
         </div>

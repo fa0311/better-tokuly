@@ -4,10 +4,10 @@ import { type common, engagement } from "@tokuly/api";
 import { journal } from "@tokuly/core/query";
 import { MessageSquareOff, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
@@ -185,10 +185,11 @@ export function CommentThread({
           {/* On a phone the order has a row of its own where the owner's way in stands beside the title. */}
           {canModerate && variant === "page" && <span className="basis-full sm:hidden" />}
           {!reading && (
-            <Tabs<SortTab>
+            <ChoiceChips<SortTab>
+              label={t("common:choose.order")}
               value={sort}
               onChange={setSort}
-              items={[
+              options={[
                 { value: "top", label: t("sort.top") },
                 { value: "new", label: t("sort.new") },
               ]}

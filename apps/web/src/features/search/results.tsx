@@ -21,6 +21,7 @@ import { type ReactNode, useState } from "react";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { chipClass } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { profileClient } from "#/lib/api";
@@ -231,11 +232,6 @@ function KindTabs({
 
 // ───────────────────────────── Sort and filters ─────────────────────────────
 
-const chip =
-  "inline-flex h-8 shrink-0 items-center gap-1 rounded-full border-2 px-3 text-xs font-black whitespace-nowrap transition-colors";
-const chipOff = "border-line bg-surface text-ink-soft hover:border-ink-faint hover:text-ink";
-const chipOn = "border-ink bg-ink text-surface";
-
 /** Sort order, "tags only" and the owner filter, with the number of matches. */
 function Filters({
   params,
@@ -260,7 +256,7 @@ function Filters({
           <button
             type="button"
             aria-label={t("sort.label", { order: sortLabel(params.sort) })}
-            className={cn(chip, params.sort ? chipOn : chipOff)}
+            className={chipClass(params.sort !== undefined)}
           >
             <ArrowUpDown className="size-3.5" />
             {sortLabel(params.sort)}
@@ -278,7 +274,7 @@ function Filters({
         onClick={() =>
           onChange({ ...params, q: tagsOnly ? fromTagQuery(params.q) : toTagQuery(params.q) })
         }
-        className={cn(chip, tagsOnly ? chipOn : chipOff)}
+        className={chipClass(tagsOnly)}
       >
         <Hash className="size-3.5" />
         {t("filters.tagsOnly")}
@@ -308,7 +304,7 @@ function OwnerChip({ params, hint }: { params: ResultParams; hint: search.Search
   const user = hint ?? owner.data ?? undefined;
   const name = user ? nameOf({ user }) || handleOf({ user }) : t("filters.someone");
   return (
-    <span className={cn(chip, chipOn, "pr-1")}>
+    <span className={cn(chipClass(true), "pr-1")}>
       {user && <Avatar user={user} size="xs" className="-ml-1.5" />}
       <span className="max-w-40 truncate">{t("filters.owner", { name })}</span>
       <Link

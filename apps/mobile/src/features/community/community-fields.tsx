@@ -25,8 +25,9 @@ import { type HandleCheck, SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/
 import { Plus, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { withForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
@@ -36,7 +37,7 @@ import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { HandleField, useHandleValidators } from "#/features/session/handle-field";
 import { AVATAR_FRAME, BANNER_FRAME } from "#/features/settings/profile-image";
 import { pictureUrl } from "#/lib/picture";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { communityClient, NS } from "./data";
 
 /** Whether a community may take the handle: the reason it may not. */
@@ -141,26 +142,19 @@ export const CommunityFields = withForm({
           )}
         </form.AppField>
         <Field label={t("form.category")}>
-          <View className="flex-row flex-wrap gap-2">
-            {CATEGORIES.map((option) => {
-              const on = option.value === category;
-              return (
-                <Pressable
-                  key={option.key}
-                  testID={`community-category-${option.key}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                  onPress={() => form.setFieldValue("category", option.value)}
-                  className={`h-10 justify-center rounded-full px-3.5 ${on ? "bg-ink" : "bg-surface"}`}
-                  style={on ? sticker(colors, "sm") : undefined}
-                >
-                  <Text className={`font-bold ${on ? "text-surface" : "text-ink"}`}>
-                    {`${option.emoji} ${t(`category.${option.key}`)}`}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <ChoiceChips
+            testID="community-category"
+            label={t("form.category")}
+            options={CATEGORIES.map((option) => ({
+              value: option.key,
+              label: `${option.emoji} ${t(`category.${option.key}`)}`,
+            }))}
+            value={CATEGORIES.find((option) => option.value === category)?.key}
+            onChange={(key) => {
+              const chosen = CATEGORIES.find((option) => option.key === key);
+              if (chosen) form.setFieldValue("category", chosen.value);
+            }}
+          />
         </Field>
         {usesSchool(category) && (
           <form.AppField name="schoolName" validators={{ onChange: schoolNameRule }}>

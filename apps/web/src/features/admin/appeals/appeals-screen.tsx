@@ -3,9 +3,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type admin, toMillis } from "@tokuly/api";
 import { RefreshCw } from "lucide-react";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { appealClient } from "../api";
@@ -96,7 +96,8 @@ export function AppealsScreen({ answered }: { answered: boolean }) {
         />
       }
     >
-      <Tabs<"open" | "answered">
+      <ChoiceChips<"open" | "answered">
+        label={t("common:choose.show")}
         className="mb-3"
         value={answered ? "answered" : "open"}
         onChange={(status) =>
@@ -106,7 +107,7 @@ export function AppealsScreen({ answered }: { answered: boolean }) {
             replace: true,
           })
         }
-        items={[
+        options={[
           { value: "open", label: t("appeals.open") },
           { value: "answered", label: t("appeals.answered") },
         ]}
