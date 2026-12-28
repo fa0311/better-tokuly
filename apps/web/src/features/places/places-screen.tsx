@@ -9,27 +9,21 @@ import {
   shownSuggestions,
   suggestionMark,
 } from "@tokuly/core/places";
-import { FileUp, Plus, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { FileUp, Plus } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { currentPosition, type LatLng, placeClient, placeKeys, toLatLng } from "./api";
-import { CheckInDialog, type CheckInTarget } from "./check-in-dialog";
-import { GazetteerCredit } from "./credit";
+import { placeClient, placeKeys } from "./api";
 import { dismissSuggestion, readDismissed } from "./dismissed";
+import { PlaceFinder } from "./place-finder";
 import { PlaceRow } from "./place-row";
 
 export type PlacesTab = "mine" | "saved" | "search";
@@ -38,9 +32,6 @@ export type PlacesTab = "mine" | "saved" | "search";
 export function PlacesScreen({ tab, query }: { tab: PlacesTab; query: string }) {
   const { t } = useTranslation("places");
   const navigate = useNavigate();
-  const [checkIn, setCheckIn] = useState<{ open: boolean; target?: CheckInTarget }>({
-    open: false,
-  });
   const go = (next: PlacesTab) =>
     void navigate({ to: "/places", search: next === "mine" ? {} : { tab: next }, replace: true });
 
@@ -70,19 +61,8 @@ export function PlacesScreen({ tab, query }: { tab: PlacesTab; query: string }) 
       <div className="mt-4">
         {tab === "mine" && <MyPlaces />}
         {tab === "saved" && <SavedPlaces />}
-        {tab === "search" && (
-          <PlaceSearch
-            initialQuery={query}
-            onCheckIn={(target) => setCheckIn({ open: true, target })}
-          />
-        )}
+        {tab === "search" && <PlaceFinder initialWords={query} />}
       </div>
-
-      <CheckInDialog
-        open={checkIn.open}
-        target={checkIn.target}
-        onOpenChange={(open) => setCheckIn((current) => ({ ...current, open }))}
-      />
     </Page>
   );
 }
@@ -276,173 +256,5 @@ function SavedPlaces() {
       </ul>
       <LoadMore query={query} />
     </>
-  );
-}
-
-/**
- * Where the last search is remembered, so that coming back from a place
- * page finds the results still there. It lives in the query cache, which is
- * emptied when the account signs out. (The address only carries a search
- * someone linked to: rewriting it on every keystroke would race with the
- * tap on a result.)
- */
-const LAST_SEARCH_KEY = [...placeKeys.all, "last-search"] as const;
-
-function PlaceSearch({
-  initialQuery,
-  onCheckIn,
-}: {
-  /** A search to start with (`/places?tab=search&q=…`). */ initialQuery: string;
-  onCheckIn(target: CheckInTarget): void;
-}) {
-  const { t } = useTranslation("places");
-  const queryClient = useQueryClient();
-  const [text, setText] = useState(
-    () => initialQuery || (queryClient.getQueryData<string>(LAST_SEARCH_KEY) ?? ""),
-  );
-  const [query, setQuery] = useState(text.trim());
-  // The search follows the typing with a short delay.
-  useEffect(() => {
-    const next = text.trim();
-    queryClient.setQueryData(LAST_SEARCH_KEY, next);
-    if (next === query) return;
-    const timer = setTimeout(() => setQuery(next), 350);
-    return () => clearTimeout(timer);
-  }, [text, query, queryClient]);
-
-  // Results near the person come first, when the device says where that is.
-  const here = useQuery({
-    queryKey: ["geo", "device-position"],
-    queryFn: currentPosition,
-    staleTime: 30_000,
-    retry: false,
-  });
-  const near: LatLng | null = here.data ?? null;
-  const settled = !here.isPending;
-  const search = useQuery({
-    queryKey: placeKeys.search(query, near),
-    queryFn: () => placeClient().searchPlaces({ query, near: near ?? undefined, limit: 20 }),
-    enabled: settled && (query.length > 0 || near !== null),
-    staleTime: 60_000,
-  });
-  const results = search.data?.results ?? [];
-  const hasGeocoderHits = results.some((result) => !result.place);
-
-  return (
-    <div>
-      <TextField
-        type="search"
-        aria-label={t("search.label")}
-        placeholder={t("search.placeholder")}
-        value={text}
-        maxLength={100}
-        onChange={(event) => setText(event.target.value)}
-        trailing={<Search className="mr-2 size-5 text-ink-faint" />}
-      />
-      <div className="mt-4">
-        {search.isFetching && results.length === 0 ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-16" />
-            <Skeleton className="h-16" />
-          </div>
-        ) : readFailed(search) ? (
-          <LoadFailed error={search.error} retry={() => void search.refetch()} namespace="places" />
-        ) : results.length === 0 ? (
-          query ? (
-            <EmptyState emoji="🔍" title={t("search.emptyTitle")} body={t("search.emptyBody")} />
-          ) : (
-            <Nothing of="placesNearby" />
-          )
-        ) : (
-          <>
-            {!query && <h2 className="mb-3 text-lg font-black">{t("search.nearby")}</h2>}
-            <ul className="flex flex-col gap-3">
-              {results.map((result, index) => (
-                <li key={result.place?.id ?? `${result.name}:${index}`}>
-                  <SearchResult result={result} onCheckIn={onCheckIn} />
-                </li>
-              ))}
-            </ul>
-            {hasGeocoderHits && <GazetteerCredit className="mt-4 text-center" />}
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SearchResult({
-  result,
-  onCheckIn,
-}: {
-  result: geo.PlaceSearchResult;
-  onCheckIn(target: CheckInTarget): void;
-}) {
-  const formatDistance = useFormatDistance();
-  const { t } = useTranslation("places");
-  const distance = result.distanceMeters !== undefined ? formatDistance(result.distanceMeters) : "";
-  if (result.place) {
-    return (
-      <PlaceRow
-        onMap
-        place={result.place}
-        subtitle={
-          [result.address || result.place.address, distance].filter(Boolean).join(" · ") ||
-          undefined
-        }
-        trailing={
-          result.friendsVisited.length > 0 ? (
-            <span
-              className="flex shrink-0 -space-x-2"
-              title={t("search.friendsVisited", { count: result.friendsVisited.length })}
-            >
-              {result.friendsVisited.slice(0, 3).map((friend) => (
-                <Avatar key={friend.id} user={friend} size="xs" />
-              ))}
-            </span>
-          ) : undefined
-        }
-      />
-    );
-  }
-  // A plain spot on the map from the place-name data: not a Tokuly place (yet).
-  const position = toLatLng(result.position);
-  return (
-    <div className="rounded-card border-2 border-line bg-surface p-3">
-      <div className="flex items-center gap-3">
-        <span
-          className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface-2 text-2xl"
-          aria-hidden
-        >
-          🗾
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-black" data-testid="hit-name">
-            {result.name}
-          </p>
-          <p className="truncate text-sm text-ink-soft">
-            {[result.address, distance].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-      </div>
-      {position && (
-        <div className="mt-2 flex justify-end gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onCheckIn({ position, name: result.name })}
-          >
-            {t("actions.checkIn")}
-          </Button>
-          <Link
-            to="/places/new"
-            search={{ lat: position.lat, lng: position.lng, name: result.name }}
-            className="pressable sticker-sm inline-flex h-9 items-center rounded-full bg-surface px-4 text-sm font-bold"
-          >
-            {t("search.register")}
-          </Link>
-        </div>
-      )}
-    </div>
   );
 }

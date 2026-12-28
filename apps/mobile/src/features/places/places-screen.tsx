@@ -11,21 +11,15 @@ import {
 } from "@tokuly/core/places";
 import { router } from "expo-router";
 import { FileUp, Plus } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Spinner } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
-import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
-import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { useTabParam } from "#/lib/tab-param";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -35,11 +29,11 @@ import {
   placeClient,
   useDismissed,
   useMyPlaces,
-  usePlaceSearch,
   useSavedPlaces,
   useSuggestions,
 } from "./data";
 import { PlaceRow } from "./parts";
+import { PlaceFinder } from "./place-finder";
 
 const TABS = ["mine", "saved", "search"] as const;
 type Tab = (typeof TABS)[number];
@@ -62,7 +56,7 @@ export function PlacesScreen() {
       <TabSwipe values={TABS} value={tab} onChange={setTab}>
         {tab === "mine" && <MyPlaces />}
         {tab === "saved" && <SavedPlaces />}
-        {tab === "search" && <PlaceSearch />}
+        {tab === "search" && <PlaceFinder />}
       </TabSwipe>
     </Page>
   );
@@ -252,115 +246,6 @@ function SavedPlaces() {
         <PlaceRow key={place.id} place={place} subtitle={place.address} />
       ))}
       <LoadMore button query={query} />
-    </View>
-  );
-}
-
-/**
- * Finding places by name: the caller's, friends' and public places, and
- * spots from the place-name data. The phone's position is not sent.
- */
-function PlaceSearch() {
-  const { t } = useTranslation(NS);
-  const formatDistance = useFormatDistance();
-  const { colors } = useTheme();
-  const [text, setText] = useState("");
-  // The request follows the typing a moment later.
-  const [query] = useDebounce(text.trim(), 350);
-  const search = usePlaceSearch(query);
-  const results = search.data?.results ?? [];
-  return (
-    <View className="gap-3">
-      <TextField
-        testID="places-search"
-        label={t("search.label")}
-        placeholder={t("search.placeholder")}
-        value={text}
-        maxLength={100}
-        onChangeText={setText}
-        returnKeyType="search"
-      />
-      {query === "" ? (
-        <Nothing of="placesNearby" />
-      ) : search.isPending ? (
-        <Spinner />
-      ) : search.isLoadingError ? (
-        <LoadFailed error={search.error} namespace={NS} retry={() => void search.refetch()} />
-      ) : results.length === 0 ? (
-        <EmptyState emoji="🔍" title={t("search.emptyTitle")} body={t("search.emptyBody")} />
-      ) : (
-        <>
-          {results.map((result, index) => {
-            const distance =
-              result.distanceMeters !== undefined ? formatDistance(result.distanceMeters) : "";
-            if (result.place)
-              return (
-                <PlaceRow
-                  onMap
-                  key={result.place.id}
-                  place={result.place}
-                  subtitle={[result.address || result.place.address, distance]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  trailing={
-                    result.friendsVisited.length > 0 ? (
-                      <View
-                        className="flex-row"
-                        accessibilityLabel={t("search.friendsVisited", {
-                          count: result.friendsVisited.length,
-                        })}
-                      >
-                        {result.friendsVisited.slice(0, 3).map((friend) => (
-                          <UserFace link={false} key={friend.id} user={friend} size="xs" />
-                        ))}
-                      </View>
-                    ) : undefined
-                  }
-                />
-              );
-            // A spot from the place-name data: not a Tokuly place (yet); it is made on the web.
-            const position = result.position;
-            return (
-              <View
-                key={`${result.name}:${index}`}
-                testID="places-hit"
-                className="gap-2 rounded-card border-2 border-line bg-surface p-3"
-              >
-                <View className="flex-row items-center gap-3">
-                  <View className="size-12 items-center justify-center rounded-2xl bg-surface-2">
-                    <Text className="text-2xl">🗾</Text>
-                  </View>
-                  <View className="min-w-0 flex-1">
-                    <Text numberOfLines={1} className="font-black text-ink">
-                      {result.name}
-                    </Text>
-                    <Text numberOfLines={1} className="text-sm text-ink-soft">
-                      {[result.address, distance].filter(Boolean).join(" · ")}
-                    </Text>
-                  </View>
-                </View>
-                {position && (
-                  <View className="flex-row justify-end">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={<Plus size={14} color={colors.ink} />}
-                      onPress={() =>
-                        newPlace(
-                          `?lat=${position.lat}&lng=${position.lng}&name=${encodeURIComponent(result.name)}`,
-                        )
-                      }
-                    >
-                      {t("search.register")}
-                    </Button>
-                  </View>
-                )}
-              </View>
-            );
-          })}
-          <GazetteerCredit />
-        </>
-      )}
     </View>
   );
 }

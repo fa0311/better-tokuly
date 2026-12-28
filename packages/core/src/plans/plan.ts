@@ -39,7 +39,7 @@ export interface PlanFormValue {
   placeName: string;
   address: string;
   /** Kept from a place chosen elsewhere (the map, a friend's rough area) while its name stays. */
-  placeExtra?: { name: string; location?: common.LatLng; placeId: string };
+  placeExtra?: { name: string; location?: { lat: number; lng: number }; placeId: string };
   invitees: common.UserSummary[];
   guestsCanInvite: boolean;
   /** Empty = no limit. */

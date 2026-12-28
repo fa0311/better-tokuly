@@ -85,6 +85,17 @@ pub struct IdentityConfig {
     #[arg(long, env = "TOKULY_TERMS_VERSION", default_value_t = 0)]
     pub terms_version: u32,
 
+    /// SHA-256 fingerprints (`AB:CD:…`, comma-separated) of the keys that
+    /// sign this server's Android app, as the web's `assetlinks.json` names
+    /// them: passkeys made or used in that app are accepted.
+    #[arg(long, env = "TOKULY_ANDROID_CERT_SHA256", default_value = "")]
+    pub android_cert_sha256: String,
+    /// The Apple app IDs (`<team>.<bundle>`, comma-separated) of this
+    /// server's iOS app, as the web's `apple-app-site-association` names
+    /// them: the app is told that it can make and use passkeys.
+    #[arg(long, env = "TOKULY_IOS_APP_ID", default_value = "")]
+    pub ios_app_id: String,
+
     /// Let the profile link check reach loopback addresses and other ports
     /// (development and tests only; refused in production).
     #[arg(long, env = "TOKULY_PROFILE_LINKS_ALLOW_LOOPBACK", default_value_t = false, action = clap::ArgAction::Set)]
@@ -136,6 +147,8 @@ impl Default for IdentityConfig {
             device_account_limit: 5,
             switch_mfa_hours: 12,
             terms_version: 0,
+            android_cert_sha256: String::new(),
+            ios_app_id: String::new(),
             profile_links_allow_loopback: false,
         }
     }

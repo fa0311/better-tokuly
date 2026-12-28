@@ -50,7 +50,6 @@ import { useDebounce } from "use-debounce";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { UserHandle, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
-import { onDemand } from "#/components/on-demand";
 import { askPermission } from "#/components/permission";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -60,6 +59,7 @@ import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { placeClient, placeKeys } from "#/features/places/api";
+import { PickPlaceDialog } from "#/features/places/find-place";
 import { useSettings } from "#/features/settings";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
@@ -81,13 +81,6 @@ import { NoteBody } from "./note-card";
 import { RulesAgreement, useNoteRules } from "./rules";
 import { UploadTile, useUploads } from "./uploads";
 import { VisibilityChoices } from "./visibility-choices";
-
-// The places somebody can choose from: with the first look at them.
-const PickPlaceDialog = onDemand(
-  () => import("#/features/places").then((module) => module.PickPlaceDialog),
-  "toast",
-  "nothing",
-);
 
 const friendClient = () => api().service(social.FriendService);
 
@@ -953,9 +946,10 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: NotePlace): void; onCan
       </div>
       {picking && (
         <PickPlaceDialog
+          forOthers
           onClose={() => setPicking(false)}
           onPick={({ placeId, name: picked, location }) =>
-            location && onSave({ placeId, name: picked, lat: location.lat, lng: location.lng })
+            onSave({ placeId, name: picked, lat: location.lat, lng: location.lng })
           }
         />
       )}

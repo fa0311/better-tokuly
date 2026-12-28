@@ -136,7 +136,7 @@ describe("the actions of each subject", () => {
       friend:
         "message call wayThere react bump buzz knock plan meet hangout reel showOnMap alert profile share ghost report",
       place: "happened checkIn drop note plan wayThere directions save share showOnMap",
-      point: "drop note plan wayThere directions share addPlace showOnMap",
+      point: "checkIn drop note plan wayThere directions share addPlace showOnMap",
       me: "note story short live moment vlog checkIn drop plan hangout video",
       post: "react answer comments share save showOnMap place author open takeOff delete report",
       start:
@@ -605,6 +605,7 @@ describe("offers", () => {
         expect(more).toEqual([]);
         expect(ids(own)).toEqual(["happened"]);
         expect(ids(all("point", "mapCard", client).slots)).toEqual([
+          "checkIn",
           "drop",
           "note",
           "plan",

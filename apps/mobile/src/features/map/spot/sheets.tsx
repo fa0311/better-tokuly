@@ -72,8 +72,12 @@ function PlaceHere({
   );
 }
 
-/** A point of the map somebody pressed, or a link led to. */
-export function PointSpot({ point, ...opens }: { point: MapPoint } & OpensOnMap) {
+/** A point of the map somebody pressed, or a link led to; `called` is the name a search found it by. */
+export function PointSpot({
+  point,
+  called,
+  ...opens
+}: { point: MapPoint; called?: string } & OpensOnMap) {
   const { t, i18n } = useTranslation("map");
   const { data } = useQuery({
     queryKey: placeKeys.reverse(point, i18n.language),
@@ -82,7 +86,7 @@ export function PointSpot({ point, ...opens }: { point: MapPoint } & OpensOnMap)
     retry: false,
   });
   const area = data?.result;
-  const name = area?.name || undefined;
+  const name = called ?? (area?.name || undefined);
   const title = name ?? t("spot.title");
   return (
     <SpotBody
@@ -98,7 +102,7 @@ export function PointSpot({ point, ...opens }: { point: MapPoint } & OpensOnMap)
           numberOfLines={1}
           className="min-w-0 flex-1 text-sm font-bold text-ink-soft"
         >
-          {[name, area?.region]
+          {[area?.name, area?.region]
             .filter((part, at, all) => part && all.indexOf(part) === at)
             .join("・")}
         </Text>

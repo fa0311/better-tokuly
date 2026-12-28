@@ -3,7 +3,7 @@ import { common, errorReason, identity, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { TOTP_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { router } from "expo-router";
-import { Fingerprint, Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
+import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -16,36 +16,29 @@ import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { adoptTotp } from "./data";
+import { PasskeysSection } from "./passkeys-section";
 import { securityKeys } from "./security-keys";
 import { RecentSecurityEvents } from "./security-log";
 
 /**
- * How the account is protected: two-step verification and the devices
+ * How the account is protected: passkeys, two-step verification and the devices
  * signed in to it, approving another device's sign-in, and what happened
- * to its sign-in lately, as on the web. Passkeys open on the web.
+ * to its sign-in lately, as on the web.
  */
 export function SecurityScreen() {
   const { t } = useTranslation("settings");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   return (
     <Page testID="security-screen">
+      <PasskeysSection />
       <TotpSection />
       <SessionsSection />
       <Section>
-        <Row
-          testID="security-passkeys"
-          icon={<Fingerprint size={20} color={colors.ink} />}
-          label={t("security.passkeys.title")}
-          hint={tm("security.onWeb")}
-          onPress={() => router.push(webScreenHref("/settings/security") as never)}
-        />
         <Row
           testID="security-device"
           icon={<MonitorSmartphone size={20} color={colors.ink} />}

@@ -49,6 +49,7 @@ function account(answers: Service = {}) {
       ],
     }),
     listSecurityEvents: async () => ({ events: [] }),
+    listPasskeys: async () => ({ passkeys: [] }),
     revokeSession: record("revokeSession"),
     beginTotpSetup: async () => ({ secret: "JBSWY3DP", otpauthUrl: "otpauth://totp/Tokuly" }),
     enableTotp: record("enableTotp", () => ({ recoveryCodes: ["aaaa-bbbb", "cccc-dddd"] })),

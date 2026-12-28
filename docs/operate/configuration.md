@@ -299,7 +299,8 @@ Android (App Links):
 - App: build with `EXPO_PUBLIC_TOKULY_URL=https://<your domain>`; only an `https` address registers the links.
 - Server: `TOKULY_ANDROID_CERT_SHA256` is the SHA-256 fingerprint of that build's signing key (`AB:CD:…`, comma-separated
   for several), and `TOKULY_ANDROID_PACKAGE` the package name if you changed it. The web then answers
-  `/.well-known/assetlinks.json`; unset, it answers 404.
+  `/.well-known/assetlinks.json`; unset, it answers 404. The API reads the fingerprint too: people make their passkeys in
+  the app itself; unset, the app leads to the browser for that.
 
 iOS (Universal Links):
 
@@ -307,6 +308,9 @@ iOS (Universal Links):
   then carries the associated domain `applinks:<your domain>`. Without the team ID it has none.
 - Server: `TOKULY_IOS_APP_ID` is the app's Apple app ID, `<team ID>.<bundle ID>` (`ABCDE12345.app.tokuly.mobile`,
   comma-separated for several). The web then answers `/.well-known/apple-app-site-association`; unset, it answers 404.
+
+The API reads `TOKULY_IOS_APP_ID` as well, for the same reason as the fingerprint above. A process of the backend that you
+start yourself, outside `compose.yaml`, needs both settings in its own environment.
 
 The same two files let a password manager offer, at the app's sign-in, the credentials saved for your
 server's web pages: the Android file also delegates `get_login_creds`, and the iOS file also names the

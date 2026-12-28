@@ -346,6 +346,12 @@ message AuthCapabilities {
   // PASSWORD_TOO_WEAK. For a hint while one is typed: the server's own
   // estimate decides.
   int32 password_min_score = 4;
+  // The systems (IOS, ANDROID) whose app can make and use passkeys of this
+  // server: the server names the app it trusts there
+  // (`TOKULY_ANDROID_CERT_SHA256`, `TOKULY_IOS_APP_ID`), which the system asks
+  // for before it lets an app near them. Elsewhere passkeys are the
+  // browser's.
+  repeated tokuly.common.v1.Platform passkey_app_platforms = 5;
 }
 
 // Who may create an account on this server.

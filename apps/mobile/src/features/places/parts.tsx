@@ -1,8 +1,7 @@
 import { type geo, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { wherePath } from "@tokuly/core/map";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
-import { type Href, router } from "expo-router";
+import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,17 +28,15 @@ export function PlaceBubble({
   );
 }
 
-/** One place in a list, leading to its page; with `onMap`, to its sheet on the map. */
+/** One of the viewer's own or saved places in a list, leading to its page. */
 export function PlaceRow({
   place,
   subtitle,
   trailing,
-  onMap = false,
 }: {
   place: geo.Place;
   subtitle?: string;
   trailing?: ReactNode;
-  onMap?: boolean;
 }) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
@@ -52,9 +49,7 @@ export function PlaceRow({
     <Pressable
       testID={`place-${place.id}`}
       accessibilityRole="button"
-      onPress={() =>
-        router.push(onMap ? (wherePath({ placeId: place.id }) as Href) : `/places/${place.id}`)
-      }
+      onPress={() => router.push(`/places/${place.id}`)}
       className="flex-row items-center gap-3 rounded-card bg-surface p-3"
       style={sticker(colors)}
     >

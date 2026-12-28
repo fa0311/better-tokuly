@@ -247,7 +247,7 @@ describe("the places screen", () => {
     const written = placesOf();
     await show(<PlacesScreen />);
     await fireEvent.press(screen.getByTestId("places-tab-search"));
-    await fireEvent.changeText(screen.getByTestId("places-search"), "カフェ");
+    await fireEvent.changeText(screen.getByTestId("place-finder-search"), "カフェ");
     expect(await screen.findByText("みんなのカフェ")).toBeTruthy();
     expect(written).toEqual([{ name: "search", request: { query: "カフェ", limit: 20 } }]);
   });
@@ -258,8 +258,8 @@ describe("a place", () => {
     placesOf();
     await show(<PlacesScreen />);
     await fireEvent.press(screen.getByTestId("places-tab-search"));
-    await fireEvent.changeText(screen.getByTestId("places-search"), "カフェ");
-    await fireEvent.press(await screen.findByTestId("place-p1"));
+    await fireEvent.changeText(screen.getByTestId("place-finder-search"), "カフェ");
+    await fireEvent.press(await screen.findByTestId("found-p1"));
     expect(router.push).toHaveBeenLastCalledWith("/map?place=p1");
     jest.mocked(router.push).mockClear();
     await show(<PlaceScreen placeId="p1" />);
