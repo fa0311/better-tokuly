@@ -106,11 +106,7 @@
         "notes.NoteChannelService.unpinChannelNote",
         "notes.NoteChannelService.updateChannel",
         "notes.NoteService.listNoteQuotes",
-        "notify.InboxService.clearNotifications",
-        "notify.PushService.listDevices",
-        "notify.PushService.sendTestPush",
         "quest.StreakService.getStreak",
-        "social.FollowService.updateFollowPrefs",
         "social.FriendService.discoverNearby"
       ]
     }
