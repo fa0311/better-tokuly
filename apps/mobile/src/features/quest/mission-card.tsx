@@ -5,11 +5,13 @@ import { ArrowRight, Check, Gift, Shuffle } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { ProgressBar } from "#/components/progress-bar";
 import { webScreenHref } from "#/features/web/handoff";
+import { useRemainingText } from "#/lib/remaining";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { useLocalized } from "./data";
-import { ProgressBar, RewardLine, useRemainingText } from "./parts";
+import { RewardLine } from "./parts";
 
 const DIFFICULTY_FILL: Record<"easy" | "normal" | "hard", ColorName> = {
   easy: "mint",

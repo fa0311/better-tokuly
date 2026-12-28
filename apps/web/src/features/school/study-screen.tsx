@@ -9,14 +9,17 @@ import {
   summaryBars,
   weekdayOf,
 } from "@tokuly/core/school";
-import { Flame, Target } from "lucide-react";
+import { studyStreak } from "@tokuly/core/streak";
+import { Target } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { useAccountToday } from "#/lib/account-time";
+import { StreakCard } from "#/components/ui/streak-card";
+import { useAccountNow, useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useStreakEnds } from "#/lib/remaining";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, useProgress } from "./api";
 
@@ -35,6 +38,7 @@ export function StudyScreen() {
         <div className="min-w-0">
           <TimerCard />
           <ProgressCard />
+          <StudyStreak />
           <Block title={t("study.friendsTitle")}>
             <StudyingFriends />
           </Block>
@@ -56,7 +60,7 @@ export function StudyScreen() {
   );
 }
 
-/** Today against the daily goal, the streak, the week and everything so far. */
+/** Today against the daily goal, the week and everything so far. */
 export function ProgressCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("school");
   const progress = useProgress();
@@ -83,24 +87,7 @@ export function ProgressCard({ className }: { className?: string }) {
       aria-label={t("study.progress")}
       className={cn("mt-4 rounded-card bg-surface p-4", className)}
     >
-      <div className="flex items-end gap-4">
-        <Figure
-          className="flex-1"
-          value={studyTime(data.todaySeconds, i18n.language)}
-          label={t("study.today")}
-        />
-        <Figure
-          value={
-            <span className="inline-flex items-center gap-1">
-              <Flame
-                className={cn("size-5", data.streakDays > 0 ? "text-coral" : "text-ink-faint")}
-              />
-              {t("study.streakDays", { count: data.streakDays })}
-            </span>
-          }
-          label={t("study.streak", { count: data.longestStreakDays })}
-        />
-      </div>
+      <Figure value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
       {goalSeconds > 0 ? (
         <div className="mt-3">
           <div
@@ -146,6 +133,36 @@ export function ProgressCard({ className }: { className?: string }) {
         />
       </div>
     </section>
+  );
+}
+
+/** The days in a row they studied, or reached the goal while they have one. */
+function StudyStreak() {
+  const { t } = useTranslation("school");
+  const { data } = useProgress();
+  const zone = useAccountTimeZone();
+  const { ms: now } = useAccountNow(60_000);
+  const ends = useStreakEnds();
+  // What could not be read is said above, where the same answer is shown.
+  if (!data) return null;
+  const streak = studyStreak(data, now, zone);
+  const by = data.goalMinutes > 0 ? "Goal" : "Study";
+  return (
+    <StreakCard
+      className="mt-4"
+      label={`${t("study.streak.title")} ${t("common:streak.days", { count: data.streakDays })}`}
+      look={streak.look}
+      title={t("study.streak.title")}
+      keep={
+        streak.done
+          ? t("common:streak.done")
+          : t(`study.streak.${streak.look === "none" ? "start" : "keep"}${by}`)
+      }
+      tone={streak.done ? "done" : "todo"}
+      ends={ends(streak, now)}
+      days={data.streakDays}
+      best={data.longestStreakDays}
+    />
   );
 }
 

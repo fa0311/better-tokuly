@@ -16,12 +16,13 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead, Page } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useBadgeChoices } from "./actions";
 import { useBadge, useLocalized, useUserBadges } from "./data";
-import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, RarityChip, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/badges/<key>`: one badge — how it is earned, how rare it is, how

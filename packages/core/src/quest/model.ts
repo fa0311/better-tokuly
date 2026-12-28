@@ -2,6 +2,7 @@ import { quest, toMillis } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { parseDay } from "../format/days";
 import { untilNextDay } from "../format/zoned";
+import type { StreakLook, StreakTone } from "../streak";
 
 /** The key of a difficulty's name in the strings (`missions.difficulty.<key>`); `undefined` when not set. */
 export function difficultyKey(
@@ -101,52 +102,41 @@ export function nextInLine(line: quest.Badge[]): quest.Badge | undefined {
   return line.find((badge) => !badge.owned) ?? line.at(-1);
 }
 
-/** What to say about a streak right now. */
-export type StreakStatus =
-  /** Nothing is running. */
-  | "none"
-  /** It ended within the last day and can be restored. */
-  | "lost"
-  /** It ends within hours unless continued. */
-  | "expiring"
-  /** Today's part of the signed-in player is still missing. */
-  | "mine"
-  /** The friend's is. */
-  | "theirs"
-  | "both"
-  /** Today is complete (what is open is tomorrow's). */
-  | "done";
+/** Whose part of the day that is open is still missing; `done`: today's is complete. */
+export type StreakTurn = "mine" | "theirs" | "both" | "done";
+
+const TURN_TONE: Record<StreakTurn, StreakTone> = {
+  mine: "todo",
+  both: "todo",
+  theirs: "wait",
+  done: "done",
+};
 
 /**
- * Reads a streak as the signed-in player needs it at `nowMs`. The day that
- * is open may already be tomorrow (both did their part today): then nobody
- * has to do anything yet, whatever `waiting_on` says about that next day.
+ * Reads a streak with a friend as the signed-in player needs it at `nowMs`. The day that is open may
+ * already be tomorrow (both did their part today): then nobody has to do anything yet, whatever
+ * `waiting_on` says about that next day.
  */
-export function streakStatus(streak: quest.Streak, nowMs: number, zone: string): StreakStatus {
-  switch (streak.state) {
-    case quest.StreakState.LOST:
-      return "lost";
-    case quest.StreakState.EXPIRING:
-      return "expiring";
-    case quest.StreakState.ACTIVE:
-      break;
-    default:
-      return "none";
-  }
-  const expires = streak.expiresAt ? toMillis(streak.expiresAt) : 0;
+export function friendStreak(
+  streak: quest.Streak,
+  nowMs: number,
+  zone: string,
+): { look: StreakLook; turn: StreakTurn; tone: StreakTone; endsAtMs?: number } {
+  if (streak.state === quest.StreakState.LOST) return { look: "lost", turn: "done", tone: "lost" };
+  if (!streakRuns(streak)) return { look: "none", turn: "done", tone: "wait" };
+  const endsAtMs = streak.expiresAt ? toMillis(streak.expiresAt) : undefined;
   // A minute of slack: the deadline is a midnight, and so is the end of today.
-  if (expires > nowMs + untilNextDay(nowMs, zone) + 60_000) return "done";
-  switch (streak.waitingOn) {
-    case quest.StreakTurn.MINE:
-      return "mine";
-    case quest.StreakTurn.THEIRS:
-      return "theirs";
-    case quest.StreakTurn.BOTH:
-      return "both";
-    default:
-      return "done";
-  }
+  const tomorrows = (endsAtMs ?? 0) > nowMs + untilNextDay(nowMs, zone) + 60_000;
+  const turn = tomorrows ? "done" : (TURN[streak.waitingOn] ?? "done");
+  const look = streak.state === quest.StreakState.EXPIRING ? "soon" : "running";
+  return { look, turn, tone: TURN_TONE[turn], endsAtMs };
 }
+
+const TURN: Partial<Record<quest.StreakTurn, StreakTurn>> = {
+  [quest.StreakTurn.MINE]: "mine",
+  [quest.StreakTurn.THEIRS]: "theirs",
+  [quest.StreakTurn.BOTH]: "both",
+};
 
 /** A streak that is running (and so worth a flame next to a name). */
 export const streakRuns = (streak: quest.Streak | undefined): streak is quest.Streak =>
@@ -155,20 +145,6 @@ export const streakRuns = (streak: quest.Streak | undefined): streak is quest.St
       streak.days > 0 &&
       (streak.state === quest.StreakState.ACTIVE || streak.state === quest.StreakState.EXPIRING),
   );
-
-/** A span of time in its two largest sensible units, for "あと…" lines. */
-export interface Remaining {
-  unit: "days" | "hours" | "minutes";
-  count: number;
-}
-
-/** How long is left until `untilMs`, rounded the way a countdown is read: "あと2日", "あと5時間", "あと12分". */
-export function remaining(untilMs: number, nowMs: number): Remaining {
-  const minutes = Math.max(0, Math.ceil((untilMs - nowMs) / 60_000));
-  if (minutes >= 48 * 60) return { unit: "days", count: Math.floor(minutes / (24 * 60)) };
-  if (minutes >= 60) return { unit: "hours", count: Math.floor(minutes / 60) };
-  return { unit: "minutes", count: minutes };
-}
 
 /** A `YYYY-MM-DD` date of the API in words ("11月23日", "Nov 23"): the calendar day itself, in no zone. */
 export function formatDay(date: string, language: string, withYear = false): string {

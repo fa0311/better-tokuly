@@ -2,9 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { quest } from "@tokuly/api";
 import { claimable, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { ChevronRight, Trophy } from "lucide-react";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { useMissions, useProgress } from "./api";
-import { ProgressBar } from "./parts";
 
 /**
  * The quest tile of the "じぶん" hub: the level with its bar, and how today's

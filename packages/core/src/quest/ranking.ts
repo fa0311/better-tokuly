@@ -38,7 +38,7 @@ export const rankingQueries = {
   }),
 };
 
-/** A board period by the key of its label (`ranking.periods.*`) and back. */
+/** A board period by the key of its label (`common:ranking.periods.*`) and back. */
 export const PERIOD_KEY = {
   [quest.LeaderboardPeriod.UNSPECIFIED]: "allTime",
   [quest.LeaderboardPeriod.WEEK]: "week",
@@ -58,35 +58,8 @@ export function chosenBoard(
   return board && period !== undefined ? { board, period } : undefined;
 }
 
-/**
- * The rows of a board: its entries, then the player below a gap when they
- * are not among them; `lonely` when nobody but the player is on it (no
- * ranking yet).
- */
-export function boardRows(data: quest.GetLeaderboardResponse | undefined): {
-  rows: quest.LeaderboardEntry[];
-  gap: boolean;
-  lonely: boolean;
-} {
-  const entries = data?.entries ?? [];
-  const mine = data?.me;
-  const listed = entries.some((entry) => entry.me);
-  const extra = mine?.user && !listed ? [mine] : [];
-  return {
-    rows: [...entries, ...extra],
-    gap: extra.length > 0 && entries.length > 0,
-    lonely: data !== undefined && entries.filter((entry) => !entry.me).length === 0,
-  };
-}
-
 /** Where the player stands in the season: whether there is a badge to win, and whether they would win it now. */
 export function seasonStanding(season: quest.Season): "noContest" | "winning" | "chasing" {
   if (season.badgeRank <= 0) return "noContest";
   return season.rank > 0 && season.rank <= season.badgeRank ? "winning" : "chasing";
-}
-
-/** The medal of the top three, else the rank; "–" when unranked. */
-export function rankMark(rank: number): string {
-  if (rank <= 0) return "–";
-  return ["🥇", "🥈", "🥉"][rank - 1] ?? String(rank);
 }

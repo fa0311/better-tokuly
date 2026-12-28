@@ -221,7 +221,7 @@ function StudyStrip() {
       </span>
       <span className="shrink-0 text-right text-sm font-bold">
         <span className="block">
-          🔥 {progress.data ? t("study.streakDays", { count: progress.data.streakDays }) : "–"}
+          🔥 {progress.data ? t("common:streak.days", { count: progress.data.streakDays }) : "–"}
         </span>
         {!session && <span className="block text-brand">{t("today.startTimer")}</span>}
       </span>
