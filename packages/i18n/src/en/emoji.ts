@@ -42,8 +42,6 @@ export default {
     uncategorized: "Uncategorized",
     empty: "No emoji yet",
     emptyBody: "Make the first one? Everyone gets to use it!",
-    error: "Couldn't load the emoji",
-    errorBody: "Check your connection and try again.",
     noResults: "Nothing found for “{{query}}”",
     noResultsBody: "Try another word, or make it yourself!",
     noPopular: "Popular emoji are on their way!",
@@ -291,7 +289,8 @@ export default {
       INTERNAL: "The import failed",
     },
     reportTitle: "Import result",
-    reportMore: "The other {{count}} entries show once the import is done",
+    reportMore_one: "The other {{count}} entry shows once the import is done",
+    reportMore_other: "The other {{count}} entries show once the import is done",
     reportProgress: "Import progress",
     reportSummary: "Of {{total}}: {{imported}} imported, {{skipped}} skipped, {{failed}} failed",
     entryStatus: {

@@ -22,6 +22,7 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
+import { NotRead, notRead } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
@@ -295,9 +296,9 @@ export function SafetyPanel() {
           </Button>
         }
       >
-        {alerts.isPending ? (
-          <PanelLoading />
-        ) : alerts.data?.mine.length ? (
+        {notRead(alerts) ? (
+          <NotRead compact query={alerts} namespace="map" loading={<PanelLoading />} />
+        ) : alerts.data.mine.length > 0 ? (
           alerts.data.mine.map((alert) => <AlertRow key={alert.id} alert={alert} mine />)
         ) : (
           <PanelEmpty emoji="🔔" title={t("safety.emptyTitle")} body={t("safety.emptyBody")} />

@@ -1,6 +1,7 @@
 export default {
   world: "せかい",
   you: "あなた",
+  unread: "読み込めなかったよ・もう一度",
   recenter: "現在地へ",
   showEveryone: "みんなを表示",
   noFriendsTitle: "ともだちを呼ぼう！",
@@ -122,20 +123,14 @@ export default {
   },
   echo: {
     ago: {
-      days_one: "{{count}}日前",
-      days_other: "{{count}}日前",
-      weeks_one: "{{count}}週間前",
-      weeks_other: "{{count}}週間前",
-      months_one: "{{count}}か月前",
-      months_other: "{{count}}か月前",
-      years_one: "{{count}}年前",
-      years_other: "{{count}}年前",
+      days: "{{count}}日前",
+      weeks: "{{count}}週間前",
+      months: "{{count}}か月前",
+      years: "{{count}}年前",
     },
     sameDay: {
-      months_one: "{{count}}か月前のきょう",
-      months_other: "{{count}}か月前のきょう",
-      years_one: "{{count}}年前のきょう",
-      years_other: "{{count}}年前のきょう",
+      months: "{{count}}か月前のきょう",
+      years: "{{count}}年前のきょう",
     },
   },
   recap: {
@@ -213,8 +208,7 @@ export default {
     knows: "ここにくわしい人",
     onlyMine: "ここは、まだじぶんだけ！",
     mine: "じぶんも来たことあるよ！",
-    more_one: "ほか{{count}}人",
-    more_other: "ほか{{count}}人",
+    more: "ほか{{count}}人",
   },
   cluster: { label: "{{count}}人がこのあたり。タップで広げる" },
   controls: {

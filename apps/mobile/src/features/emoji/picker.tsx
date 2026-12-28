@@ -11,12 +11,12 @@ import { Star } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
-import { useCatalog } from "./catalog";
+import { syncCatalog, useCatalog } from "./catalog";
 import { NS, recordEmojiUse, useDeck, useRecentEmoji } from "./data";
 import { EmojiImage } from "./emoji-image";
 import { useUnicodeTable } from "./unicode";
@@ -277,7 +277,7 @@ function EmojiPanel({
       {loading ? (
         <Spinner />
       ) : catalog.status === "error" && lines.length === 0 && !query ? (
-        <EmptyState emoji="😵" title={t("browse.error")} body={t("browse.errorBody")} />
+        <LoadFailed compact error={undefined} retry={() => void syncCatalog()} />
       ) : lines.length === 0 ? (
         <EmptyState
           emoji="🔍"

@@ -29,7 +29,7 @@ import { toast } from "sonner";
 import { useNameOf, useNewest } from "#/components/identity";
 import { LogoMark } from "#/components/ui/logo";
 import { Menu } from "#/components/ui/menu";
-import { NotRead } from "#/components/ui/not-read";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -604,6 +604,7 @@ function Frame({
         miniApp={miniApp}
         card={waiting?.kind === "share" ? waiting.card : undefined}
         to={conversationName(conversation.data, me?.user?.id, nameOf)}
+        unread={notRead(conversation) && <NotRead query={conversation} loading={null} compact />}
         busy={busy}
         onShare={() => void handing(shareCard)}
         onCancel={() => cancel("CANCELLED")}

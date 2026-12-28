@@ -120,6 +120,16 @@ env:
     timeout: 15000
 - tapOn: { id: "hangout-menu" }
 - tapOn: { id: "sheet-invite" }
+- extendedWaitUntil:
+    visible: { id: "invite-make" }
+    timeout: 15000
+- tapOn: { id: "invite-make" }
+- extendedWaitUntil:
+    visible: { id: "invite-qr" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'invite-friend-' + output.friend}" }
+    centerElement: true
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - waitForAnimationToEnd
 - takeScreenshot: room-invites-09-hangout
@@ -136,6 +146,16 @@ env:
     timeout: 15000
 - tapOn: { id: "space-menu" }
 - tapOn: { id: "sheet-invite" }
+- extendedWaitUntil:
+    visible: { id: "invite-make" }
+    timeout: 15000
+- tapOn: { id: "invite-make" }
+- extendedWaitUntil:
+    visible: { id: "invite-qr" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'invite-friend-' + output.friend}" }
+    centerElement: true
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:
@@ -150,6 +170,16 @@ env:
     timeout: 15000
 - tapOn: { id: "room-menu" }
 - tapOn: { id: "sheet-invite" }
+- extendedWaitUntil:
+    visible: { id: "invite-make" }
+    timeout: 15000
+- tapOn: { id: "invite-make" }
+- extendedWaitUntil:
+    visible: { id: "invite-qr" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'invite-friend-' + output.friend}" }
+    centerElement: true
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:
@@ -162,6 +192,19 @@ env:
     notVisible: { id: "invited-people" }
     timeout: 15000
 
+# These rooms have links too: `friend`'s hangout is joined by one.
+- openLink: "tokuly://join/room/${output.hangoutCode}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-join" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-12-hangout-landing
+- tapOn: { id: "invitation-join" }
+- extendedWaitUntil:
+    visible: { id: "hangout-menu" }
+    timeout: 15000
+
 # An invite of another Tokuly server says whose it is.
 - openLink: "tokuly://elsewhere?url=https%3A%2F%2Ftokuly.example%2Fjoin%2FAb12Cd34Ef"
 - runFlow: ../subflows/confirm-open-link.yaml
@@ -169,4 +212,4 @@ env:
     visible: { id: "elsewhere-open" }
     timeout: 15000
 - waitForAnimationToEnd
-- takeScreenshot: room-invites-12-elsewhere
+- takeScreenshot: room-invites-13-elsewhere

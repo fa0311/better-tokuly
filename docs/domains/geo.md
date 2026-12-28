@@ -58,7 +58,7 @@ their ghost rule.
   in a group chat: the list of them, with the map around those who have a pin; nothing is said of its other members), `?post=<kind>:<id>` (something posted, where it happened; the address
   says no place), `?drop=<id>` (a [drop](#drops), at its pin) or `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
   and ask the server at that moment (`findSubject`, `@tokuly/core/map`). Something that is over, does not exist or is
-  not this account's to see opens the map and one line, the same for each: the client neither knows nor says why.
+  not this account's to see opens the map and one line, the same for each: the client neither knows nor says why. What could not be read says why, and its toast tries again.
   On the web a post's, a drop's, a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
   comes back to them.
 - Without ClickHouse everything but raw history works: `GetDay` returns the day without its path, `GetRoute` and
@@ -842,7 +842,7 @@ of the friendship. The number is drawn before the reading it is pushed with, and
 goes out under (`Geo::fan_out`). The count is the recipient's own and moves only with what they are sent; one that
 began when an unseen friend moved would tell them so, so only a push to them or their own snapshot begins it. It begins
 at the clock's milliseconds, above any count that was lost.
-What these pushes do to a map is `friendsTold` and `keepSnapshots` (`packages/core/src/map/sync.ts`), in both apps.
+What these pushes do to a map is `friendsTold`, and the snapshot is `positionsQuery` (`packages/core/src/map/sync.ts`), in both apps.
 A friend who stops sharing is pushed as a pin that says so, where they were last seen; freezing pushes nothing.
 
 Topic `share:<token>` is deliberately unguarded: the 32-character token is the capability, and the kind is declared

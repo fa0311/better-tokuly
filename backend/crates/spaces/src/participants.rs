@@ -15,6 +15,7 @@ use tokuly_social::graph;
 use crate::{
     Spaces,
     limits::{Limit, RoomFanout},
+    links,
     model::{PARTICIPANT, ParticipantRow, SPACE, SpaceRow, Venue, leave, role, space_topic},
     notices,
     render::Sight,
@@ -88,6 +89,10 @@ async fn set_role(tx: &mut Tx<'_>, space_id: Uuid, user_id: Uuid, role: i16) -> 
     .bind(role::SPEAKER)
     .fetch_one(&mut **tx)
     .await?)
+}
+
+pub(crate) fn space_full() -> AppError {
+    AppError::precondition("SPACE_FULL", "this room is full")
 }
 
 impl Spaces {
@@ -278,12 +283,9 @@ impl Spaces {
             } else {
                 role::LISTENER
             };
-            ensure!(
-                rules::is_moderator(role) || locked.listener_count < self.cfg.max_listeners,
-                precondition,
-                "SPACE_FULL",
-                "this room is full"
-            );
+            if !rules::is_moderator(role) && locked.listener_count >= self.cfg.max_listeners {
+                return Err(space_full());
+            }
             // Nothing stands in the way but being somewhere else: one room
             // at a time.
             ensure_nowhere_else(&mut tx, user_id, venue).await?;
@@ -869,6 +871,9 @@ impl Spaces {
             }
             if current.is_inside() { role::SPEAKER } else { role::LISTENER }
         };
+        if !cohost && !space.is_public() {
+            links::end_links_of(&mut tx, links::space_room(space_id), target).await?;
+        }
         let row = set_role(&mut tx, space_id, target, new_role).await?;
         let space = recount(&mut tx, space_id).await?;
         tx.commit().await?;
@@ -1061,6 +1066,7 @@ impl Spaces {
                 .bind(role::LISTENER)
                 .execute(&mut *tx)
                 .await?;
+            links::end_links_of(&mut tx, links::space_room(space_id), target).await?;
         }
         let space = recount(&mut tx, space_id).await?;
         tx.commit().await?;

@@ -107,6 +107,7 @@ function Trip({
   const { name, target } = destination;
   const [mode, setMode] = useState(initialMode);
   const [notify, setNotify] = useState(true);
+  // Unread is quiet: a trip can still be started, and the server knows whether one is under way.
   const trips = useQuery(activeTripsQuery(tripClient));
   const running = tripsOf(trips.data, myId).mine.find((trip) => isTripTo(trip, target));
 

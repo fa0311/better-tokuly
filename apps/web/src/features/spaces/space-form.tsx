@@ -273,7 +273,7 @@ export function SpaceFields({
                   </form.AppField>
                 </FieldRow>
                 <p className="px-1 text-xs text-ink-faint">
-                  {t("form.laterHint", { days: maxDays })}
+                  {t("form.laterHint", { count: maxDays, days: maxDays })}
                 </p>
               </>
             ) : (

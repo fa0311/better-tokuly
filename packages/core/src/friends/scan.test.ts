@@ -14,6 +14,9 @@ describe("a scanned code", () => {
     expect(scannedFriendPath("https://tokuly.example/join/group/Ab12Cd34Ef56Gh78", ORIGIN)).toBe(
       "/join/group/Ab12Cd34Ef56Gh78",
     );
+    expect(scannedFriendPath("https://tokuly.example/join/room/Ab12Cd34Ef56Gh78", ORIGIN)).toBe(
+      "/join/room/Ab12Cd34Ef56Gh78",
+    );
   });
 
   it("refuses another site, another page and what is no address", () => {

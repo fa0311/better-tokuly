@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { STEP_SHOWN_MS } from "@tokuly/core/actions";
 import {
   type FoundSubject,
   findSubject,
@@ -13,6 +14,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import {
   conversationClient,
@@ -38,7 +40,7 @@ const clients = {
  * Opens what the map's address is about, once (`/map?sos=<id>` of a push; see
  * `mapSubject`). The address is the plain map again afterwards, so that the same
  * link opens it again. What is over, or not this account's to see (the push was
- * another's), is one line.
+ * another's), is one line; what could not be read is one too, with another try.
  */
 export function useMapSubject({
   shown,
@@ -71,9 +73,7 @@ export function useMapSubject({
 
   const kind = subject?.kind;
   const id = subject?.id;
-  // A subject is opened once, when the address names it.
-  useEffect(() => {
-    if (!subject) return;
+  const seek = (subject: MapSubject) => {
     asked.current = subject;
     seeking.current = true;
     navigation.setParams(NO_SUBJECT as never);
@@ -88,7 +88,15 @@ export function useMapSubject({
           if (found.kind === "group") follow(found.userIds);
         },
         (error) => {
-          if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));
+          if (asked.current !== subject) return;
+          toast.error(errorMessage(error, { namespace: "map" }), {
+            duration: STEP_SHOWN_MS,
+            action: {
+              label: i18n.t("common:actions.retry"),
+              // Unless another was asked for, or the map was left, since.
+              onClick: () => asked.current === subject && seek(subject),
+            },
+          });
         },
       )
       .finally(() => {
@@ -96,6 +104,10 @@ export function useMapSubject({
         seeking.current = false;
         now.current.onAnswered();
       });
+  };
+  // A subject is opened once, when the address names it.
+  useEffect(() => {
+    if (subject) seek(subject);
   }, [kind, id]);
   useEffect(
     () => () => {

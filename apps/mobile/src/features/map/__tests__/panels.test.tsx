@@ -50,6 +50,7 @@ function serve(answers: Answers) {
     {
       get: (_target, name) => async (request: unknown) => {
         sent.push({ name: String(name), request });
+        if (answers[String(name)] instanceof Error) throw answers[String(name)];
         return answers[String(name)] ?? nothing[String(name)] ?? {};
       },
     },
@@ -58,7 +59,13 @@ function serve(answers: Answers) {
   return sent;
 }
 const show = (panel: ReactNode) =>
-  render(<QueryClientProvider client={testQueryClient()}>{panel}</QueryClientProvider>);
+  render(
+    <QueryClientProvider
+      client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      {panel}
+    </QueryClientProvider>,
+  );
 const press = async (id: string) => fireEvent.press(await screen.findByTestId(id));
 
 beforeEach(() => {
@@ -112,6 +119,28 @@ describe("ghost mode", () => {
         request: { userIds: ["aoi"], mode: geo.GhostMode.FROZEN, durationSeconds: 3600 },
       }),
     );
+  });
+});
+
+describe("a part that was not read", () => {
+  it.each([
+    ["listLiveShares", "共有中のリンクはないよ", <SharesPanel key="shares" now={NOW} />],
+    ["listPlaceAlerts", "通知はまだないよ", <SafetyPanel key="safety" />],
+    [
+      "listActiveTrips",
+      "いまはだれも移動してないみたい",
+      <TripsPanel key="trips" now={NOW} onShow={jest.fn()} />,
+    ],
+    ["getGhostSettings", "正確", <GhostPanel key="ghost" now={NOW} />],
+  ])("%s says so with another try, and never what is not known", async (read, untrue, panel) => {
+    const answers: Answers = { [read]: new Error("offline") };
+    serve(answers);
+    await show(panel);
+    const again = await screen.findByText("もう一度");
+    expect(screen.queryByText(untrue)).toBeNull();
+    delete answers[read];
+    await fireEvent.press(again);
+    expect(await screen.findByText(untrue)).toBeOnTheScreen();
   });
 });
 

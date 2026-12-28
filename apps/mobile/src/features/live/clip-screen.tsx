@@ -6,7 +6,7 @@ import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { router, Stack } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Film, Radio, TriangleAlert } from "lucide-react-native";
+import { Film, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text, View } from "react-native";
@@ -127,6 +127,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           {
             key: "rename",
             label: t("clip.rename"),
+            icon: <Pencil size={20} color={colors.ink} />,
             onPress: () => setRenaming(true),
           },
         ]
@@ -136,6 +137,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           {
             key: "delete",
             label: t("clip.delete"),
+            icon: <Trash2 size={20} color={colors.danger} />,
             destructive: true,
             onPress: () => void remove(),
           },

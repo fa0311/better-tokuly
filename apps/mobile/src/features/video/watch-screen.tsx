@@ -17,6 +17,7 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { ChartColumn, type LucideIcon, PartyPopper, ThumbsDown } from "lucide-react-native";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
@@ -41,6 +42,7 @@ import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { say } from "#/lib/say";
 import { useScreenInFront } from "#/lib/screen-in-front";
+import { useTheme } from "#/lib/theme";
 import { useBeingChecked } from "#/lib/withheld";
 import { useCaptions, useStreams } from "./captions";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
@@ -414,6 +416,7 @@ function Actions({
   onParty(): void;
 }) {
   const { t } = useTranslation("video");
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const rate = useRate(videoId);
   const saveTo = useSaveTo();
@@ -422,6 +425,9 @@ function Actions({
   const rating = item.viewer?.rating ?? Rating.NONE;
   const liked = rating === Rating.LIKE;
   const disliked = rating === Rating.DISLIKE;
+  const icon = (Icon: LucideIcon, fill = "none") => (
+    <Icon size={20} color={colors.ink} fill={fill} />
+  );
   const published = summary.status === VideoStatus.PUBLISHED;
   const inWatchLater = item.viewer?.inWatchLater ?? false;
 
@@ -486,18 +492,20 @@ function Actions({
                 {
                   key: "dislike",
                   label: disliked ? t("watch.undislike") : t("watch.dislike"),
+                  icon: icon(ThumbsDown, disliked ? colors.ink : undefined),
                   onPress: () => void rate(item, disliked ? Rating.NONE : Rating.DISLIKE),
                 },
               ]
             : []),
           ...(item.playback && published
-            ? [{ key: "party", label: t("party.start"), onPress: onParty }]
+            ? [{ key: "party", label: t("party.start"), icon: icon(PartyPopper), onPress: onParty }]
             : []),
           ...(item.viewer?.isOwner
             ? [
                 {
                   key: "analytics",
                   label: t("watch.analytics"),
+                  icon: icon(ChartColumn),
                   onPress: () => openEditor(summary.shortId, "analytics"),
                 },
               ]

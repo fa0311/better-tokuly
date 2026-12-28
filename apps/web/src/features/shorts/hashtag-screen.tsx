@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { errorReason, shorts } from "@tokuly/api";
+import { hashtagCounts } from "@tokuly/core/shorts";
 import { Flame, Hash } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -8,7 +9,6 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
-import { compactCount } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
 import { ShortList } from "./short-tile";
@@ -42,12 +42,9 @@ export function HashtagScreen({ tag }: { tag: string }) {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-ink-soft" data-testid="hashtag-counts">
                 {info
-                  ? t("hashtag.counts", {
-                      shorts: compactCount(Number(info.shortCount), i18n.language),
-                      views: compactCount(Number(info.viewCount), i18n.language),
-                    })
+                  ? hashtagCounts(t, i18n.language, info)
                   : missing
-                    ? t("hashtag.counts", { shorts: 0, views: 0 })
+                    ? hashtagCounts(t, i18n.language, { shortCount: 0, viewCount: 0 })
                     : "…"}
               </p>
               {info && info.trendingRank > 0 && (
@@ -129,10 +126,7 @@ export function TrendingTagsScreen() {
                     </span>
                   }
                   title={`#${hashtag.tag}`}
-                  subtitle={t("hashtag.counts", {
-                    shorts: compactCount(Number(hashtag.shortCount), i18n.language),
-                    views: compactCount(Number(hashtag.viewCount), i18n.language),
-                  })}
+                  subtitle={hashtagCounts(t, i18n.language, hashtag)}
                 />
               </Link>
             </li>

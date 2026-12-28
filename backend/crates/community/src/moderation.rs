@@ -17,6 +17,7 @@ use tokuly_proto::{
 use crate::{
     Community,
     access::{Access, permission_denied},
+    membership::revoke_invites_of,
     model::{
         BanRow, ChannelRow, CommunityRow, MemberRow, ReplyRow, ThreadRow, channel_columns, hidden, member_columns,
         reply_select, state, thread_columns,
@@ -256,14 +257,7 @@ impl Community {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
-        sqlx::query(
-            "UPDATE community_invites SET revoked_at = now()
-             WHERE community_id = $1 AND created_by = $2 AND revoked_at IS NULL",
-        )
-        .bind(community.id)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+        revoke_invites_of(&mut tx, community.id, user_id).await?;
         let mut entry = LogEntry::new(community.id, ModerationAction::MODERATION_ACTION_MEMBER_BANNED)
             .by(actor.user_id)
             .target(user_id)

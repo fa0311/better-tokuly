@@ -1057,6 +1057,85 @@ test("slow friends are not no friends, and the map makes room for their strip wh
     .toBe(await underStrip(page));
 });
 
+test("what the map could not read says so with another try, and never that there is nothing", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  test.slow();
+  const friend = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  let failing = true;
+  await page.route(
+    /tokuly\.(geo\.v1\.\w+|social\.v1\.(Friend|Interaction)Service|feed\.v1\.MapStoryService)\/(Get|List)/,
+    (route) => (failing ? route.abort() : route.continue()),
+  );
+
+  const unread = page.getByTestId("map-unread");
+  const retry = (within: Locator) => within.getByRole("button", { name: "もう一度" });
+  const sheet = page.getByTestId("me-sheet");
+  await page.goto("/map?panel=ghost");
+  await expect(unread).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("map-empty")).toHaveCount(0);
+  const parts = [
+    ["共有", "この24時間はまだ誰も見てないみたい"],
+    ["ゴースト", "正確"],
+    ["みまもり", "通知はまだないよ"],
+    ["おでかけ", "いまはだれも移動してないみたい"],
+    ["リンク", "共有中のリンクはないよ"],
+  ] as const;
+  for (const [tab, untrue] of parts) {
+    await sheet.getByRole("tab", { name: tab }).click();
+    await expect(retry(sheet).first()).toBeVisible({ timeout: 30_000 });
+    await expect(sheet.getByText(untrue, { exact: true })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`unread-${tab}.png`) });
+  }
+  // A link to somebody, before it is known whether they are a friend.
+  await page.goto(`/map?friend=${friend.userId}`);
+  const refused = page.locator("[data-sonner-toast]").filter({ has: page.getByText("もう一度") });
+  await expect(refused).toBeVisible({ timeout: 30_000 });
+  failing = false;
+  // It leaves by its time, which a map that is still starting can outlast: no wait for it to stand still.
+  await refused.getByRole("button", { name: "もう一度" }).dispatchEvent("click");
+  await expect(page.getByTestId("friend-sheet")).toBeVisible({ timeout: 30_000 });
+  failing = true;
+
+  await page.goto("/map?panel=ghost");
+  await expect(unread).toBeVisible({ timeout: 30_000 });
+  failing = false;
+  await unread.click();
+  await expect(unread).toHaveCount(0);
+  for (const [tab, known] of parts) {
+    await sheet.getByRole("tab", { name: tab }).click();
+    // What was read meanwhile has come back by itself.
+    await expect(async () => {
+      if (await retry(sheet).count()) await retry(sheet).first().click();
+      await expect(sheet.getByText(known, { exact: true }).first()).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+  }
+});
+
+test("where friends are says that it could not be read, and another try brings the pins", async ({
+  page,
+  me,
+  request,
+}) => {
+  const friend = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  let failing = true;
+  await page.route("**/api/tokuly.geo.v1.LocationService/ListFriendLocations", (route) =>
+    failing ? route.abort() : route.continue(),
+  );
+  await page.goto(`/map?friend=${friend.userId}`);
+  const sheet = page.getByTestId("friend-sheet");
+  await expect(sheet.getByRole("button", { name: "もう一度" })).toBeVisible({ timeout: 60_000 });
+  await expect(sheet.getByTestId("friend-where")).toHaveCount(0);
+  const unread = page.getByTestId("map-unread");
+  await expect(unread).toBeAttached();
+  failing = false;
+  await unread.dispatchEvent("click");
+  await expect(unread).toHaveCount(0);
+  await expect(sheet.getByTestId("friend-where")).toContainText("📍");
+});
+
 test("a friend who comes online while the map is read again stays online", async ({
   page,
   me,

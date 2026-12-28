@@ -373,8 +373,6 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteBotMemory", Session, SignedIn),
         ("DeleteAllBotMemories", Session, SignedIn),
     ]),
-    // A device and its keys belong to a session: a token has none, and one
-    // that could register devices would read every later secret message.
     ("tokuly.chat.v1.GroupInviteService", &[
         ("CreateGroupInvite", Write, SignedIn),
         ("ListGroupInvites", Read, SignedIn),
@@ -389,6 +387,18 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListRemovedMembers", Read, SignedIn),
         ("AllowRemovedMember", Write, SignedIn),
     ]),
+    // The scope of the domain that keeps the room: the handler asks for that one once it knows the room.
+    ("tokuly.invites.v1.RoomInviteService", &[
+        ("CreateRoomInvite", Either(&["spaces:write", "school:write"]), SignedIn),
+        ("ListRoomInvites", Either(&["spaces:read", "school:read"]), SignedIn),
+        ("RevokeRoomInvite", Either(&["spaces:write", "school:write"]), SignedIn),
+        ("ResetRoomInvite", Either(&["spaces:write", "school:write"]), SignedIn),
+        ("ListRoomInviteUses", Either(&["spaces:read", "school:read"]), SignedIn),
+        ("PreviewRoomInvite", Either(&["spaces:read", "school:read"]), Anyone),
+        ("JoinRoomByInvite", Either(&["spaces:write", "school:write"]), SignedIn),
+    ]),
+    // A device and its keys belong to a session: a token has none, and one
+    // that could register devices would read every later secret message.
     ("tokuly.chat.v1.SecretTalkService", &[
         ("StartSecretTalk", Session, SignedIn),
         ("StartSecretGroup", Session, SignedIn),

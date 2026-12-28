@@ -9,7 +9,8 @@ export default {
   known: {
     separator: ", ",
     only: "Followed by {{names}}",
-    withOthers: "Followed by {{names}} and {{count}} others",
+    withOthers_one: "Followed by {{names}} and {{count}} other",
+    withOthers_other: "Followed by {{names}} and {{count}} others",
   },
   tabs: {
     followers: "Followers",
@@ -19,7 +20,8 @@ export default {
   },
   list: {
     filter: "Filter by name or @handle",
-    count: "{{count}} people",
+    count_one: "{{count}} person",
+    count_other: "{{count}} people",
     noMatch: "No one found",
     remove: "Remove",
     empty: {
@@ -70,7 +72,8 @@ export default {
     approve: "Approve",
     decline: "Delete",
     cancel: "Cancel",
-    known: "Followed by {{count}} people you follow",
+    known_one: "Followed by {{count}} person you follow",
+    known_other: "Followed by {{count}} people you follow",
     silent: "Deleting a request doesn't tell them",
     elsewhere: "From other servers",
     told: "Deleting a request from another server tells that server",
@@ -81,7 +84,8 @@ export default {
     title: "Suggested accounts",
     dismiss: "Stop suggesting {{name}}",
     followedBy: "Followed by {{name}}",
-    followedByMany: "Followed by {{name}} and {{count}} others",
+    followedByMany_one: "Followed by {{name}} and {{count}} other",
+    followedByMany_other: "Followed by {{name}} and {{count}} others",
     reasons: {
       FOLLOWS_YOU: "Follows you",
       FRIEND_OF_FRIEND: "Friend of a friend",
@@ -100,7 +104,9 @@ export default {
     lockOffHint: "Anyone can follow you right away",
     requestsRow: "See follow requests",
     unlockTitle: "Make your account public?",
-    unlockBody:
+    unlockBody_one:
+      "The {{count}} waiting request will be approved! Requests you deleted stay gone.",
+    unlockBody_other:
       "The {{count}} waiting requests will be approved one after another! Requests you deleted stay gone.",
     unlockConfirm: "Make public",
     lockedToast: "Your account is private now 🔒",
@@ -108,7 +114,8 @@ export default {
     approvingToast: "Your account is public now! Waiting requests are being approved.",
   },
   settingsRow: {
-    waiting: "{{count}} follow requests waiting",
+    waiting_one: "{{count}} follow request waiting",
+    waiting_other: "{{count}} follow requests waiting",
   },
   toast: {
     followed: "You're following {{name}}!",

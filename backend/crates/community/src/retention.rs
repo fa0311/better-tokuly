@@ -300,17 +300,21 @@ impl Community {
         // A closed community whose content has all been purged goes
         // entirely, and with it everything that still said who had been
         // part of it: memberships, bans, invites, requests, the log.
-        sqlx::query(
+        let mut tx = db.begin().await?;
+        let gone: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM communities WHERE id IN (
                  SELECT c.id FROM communities c
                  WHERE c.purged_at IS NOT NULL
                    AND NOT EXISTS (SELECT 1 FROM community_threads t WHERE t.community_id = c.id AND t.purged_at IS NULL)
                    AND NOT EXISTS (SELECT 1 FROM community_replies r WHERE r.community_id = c.id AND r.purged_at IS NULL)
                    AND NOT EXISTS (SELECT 1 FROM community_events e WHERE e.community_id = c.id AND e.purged_at IS NULL)
-                 ORDER BY c.purged_at LIMIT 20)",
+                 ORDER BY c.purged_at LIMIT 20)
+             RETURNING id",
         )
-        .execute(db)
+        .fetch_all(&mut *tx)
         .await?;
+        tokuly_invites::links::forget_rooms(&mut *tx, tokuly_invites::RoomKind::Community, &gone).await?;
+        tx.commit().await?;
         turns.end().map(|()| purged)
     }
 

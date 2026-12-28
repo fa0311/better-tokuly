@@ -8,6 +8,7 @@ mod concurrency;
 mod discovery;
 mod events;
 mod failing_account;
+mod invites_migration;
 mod membership;
 mod moderation;
 mod platform;

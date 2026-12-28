@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { geo } from "@tokuly/api";
-import { friendsTold, mapKeys, tripPushed } from "@tokuly/core/map";
+import { friendsTold, keepPositions, mapKeys, tripPushed } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { realtime } from "#/lib/realtime";
@@ -42,6 +42,7 @@ export function useFriendPositionsHousekeeping(): void {
       mapKeys.trips,
       mapKeys.plansTrips,
     ]);
+    const offPositions = keepPositions(queryClient, client);
     client.start();
     return () => {
       // Before the store is emptied: an empty map is not what was last seen.
@@ -49,6 +50,7 @@ export function useFriendPositionsHousekeeping(): void {
       offFrame();
       offWelcome();
       useLocations.getState().clear();
+      offPositions();
     };
   }, [queryClient, myId]);
 }

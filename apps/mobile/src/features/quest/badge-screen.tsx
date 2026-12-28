@@ -134,7 +134,6 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
             >
               {shown ? t("badge.hide") : t("badge.show")}
             </Button>
-            {mine.isLoadingError && <NotRead query={mine} namespace="quest" compact />}
             {full && (
               <Pressable
                 testID="quest-badge-full"
@@ -190,6 +189,10 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
           </Card>
         )}
       </View>
+      {/* Last on the page: nothing moves when what the buttons above wait for is read. */}
+      {badge.owned && notRead(mine) && (
+        <NotRead compact query={mine} namespace="quest" loading={null} />
+      )}
     </Page>
   );
 }

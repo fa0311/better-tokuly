@@ -41,9 +41,7 @@ export default {
   friends: {
     title: "ともだちを招待する",
     pick: "招待する人をえらんでね",
-    send_one: "{{count}}人に招待を送る",
     send: "{{count}}人に招待を送る",
-    sent_one: "{{count}}人に招待を送ったよ！",
     sent: "{{count}}人に招待を送ったよ！",
     sentNone: "もうみんな招待してあるみたい",
     add: "{{count}}人を追加する",
@@ -65,6 +63,19 @@ export default {
     invalid: "この招待は使えないみたい",
     invalidBody: "期限が切れたか、無効になったのかも。招待してくれた人に聞いてみてね。",
     home: "Tokulyのトップへ",
+  },
+  /** The rooms whose links are all of one kind: a hangout, a space and a study room. */
+  room: {
+    hangout: "たまり場",
+    space: "音声ルーム",
+    studyRoom: "もくもく部屋",
+    members: "{{count}}人のメンバー",
+    inside: "{{count}}人が中にいるよ",
+    open: "ひらく",
+    friendsOnly: "ログインすると、入れるかどうかわかるよ",
+  },
+  errors: {
+    TOO_MANY_INVITES: "リンクが多すぎるよ。使わないものを無効にしてね",
   },
   elsewhere: {
     title: "{{host}} の招待だよ",

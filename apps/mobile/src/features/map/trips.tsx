@@ -25,6 +25,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
+import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -155,7 +156,7 @@ export function TripsPanel({
 }) {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
-  const { data: trips, isPending } = useActiveTrips();
+  const trips = useActiveTrips();
   const myId = useMe()?.user?.id;
   const [starting, setStarting] = useState(false);
   const [ending, setEnding] = useState<geo.Trip | null>(null);
@@ -179,13 +180,21 @@ export function TripsPanel({
     ];
     if (points.length > 0) onShow(points);
   };
-  const { mine, others } = tripsOf(trips, myId);
+  const { mine, others } = tripsOf(trips.data, myId);
+  if (notRead(trips))
+    return (
+      <View testID="trips-panel" className="gap-4">
+        <PanelSection title={t("trips.mine")}>
+          <NotRead compact query={trips} namespace="map" loading={<PanelLoading />} />
+          {trips.isLoadingError && <NewTrip onPress={() => setStarting(true)} />}
+        </PanelSection>
+        <TripSheet visible={starting} onClose={() => setStarting(false)} />
+      </View>
+    );
   return (
     <View testID="trips-panel" className="gap-4">
       <PanelSection title={t("trips.mine")}>
-        {isPending ? (
-          <PanelLoading />
-        ) : mine.length ? (
+        {mine.length ? (
           mine.map((trip) => (
             <TripCard
               key={trip.id}
@@ -200,9 +209,7 @@ export function TripsPanel({
         )}
       </PanelSection>
       <PanelSection title={t("trips.friends")}>
-        {isPending ? (
-          <PanelLoading />
-        ) : others.length ? (
+        {others.length ? (
           others.map((trip) => (
             <TripCard key={trip.id} trip={trip} now={now} onShow={() => show(trip)} />
           ))

@@ -43,7 +43,12 @@ export function useClaim() {
       if (reveal(got, loud) !== "toast") return;
       const coins = (reward?.coins ?? 0) + (bonus?.coins ?? 0);
       const xp = (reward?.xp ?? 0) + (bonus?.xp ?? 0);
-      say(QUEST_ANSWERS, "missions.claimed", { coins, xp }, { detail: Boolean(bonus) });
+      say(
+        QUEST_ANSWERS,
+        "missions.claimed",
+        { count: coins, coins, xp },
+        { detail: Boolean(bonus) },
+      );
     },
     onError: (error) => {
       toast.error(errorMessage(error, NS));

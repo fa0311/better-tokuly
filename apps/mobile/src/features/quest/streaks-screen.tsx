@@ -121,7 +121,7 @@ export function StreaksScreen() {
                 <Text className="px-1 text-lg font-black text-ink">{t("streaks.lost")}</Text>
                 <Text className="px-1 text-sm text-ink-soft">
                   {offer?.available
-                    ? t("streaks.restoreHint", { coins: cost })
+                    ? t("streaks.restoreHint", { count: cost, coins: cost })
                     : t("streaks.restoreUsed", {
                         date: offer?.availableAgainOn
                           ? formatDay(offer.availableAgainOn, i18n.language)
@@ -326,7 +326,7 @@ function StreakRow({
             {`${expiring ? "⌛" : "🔥"}${streak.days}`}
           </Text>
           <Text className="text-[11px] font-bold text-ink" style={ink}>
-            {t("streaks.daysUnit")}
+            {t("streaks.daysUnit", { count: streak.days })}
           </Text>
         </View>
       </View>

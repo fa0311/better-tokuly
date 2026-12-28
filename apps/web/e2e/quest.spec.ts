@@ -402,6 +402,37 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
   await viewer.close();
 });
 
+test("the button that shows a badge keeps its place while one's own badges are not read", async ({
+  page,
+  me: _me,
+}, testInfo) => {
+  // Every account starts with this badge: it is awarded a moment after sign-up.
+  await expect(async () => {
+    await page.goto("/quest/badges/welcome");
+    await expect(page.getByRole("button", { name: "プロフィールにかざる" })).toBeEnabled({
+      timeout: 3_000,
+    });
+  }).toPass({ timeout: SETTLE });
+
+  let failing = true;
+  await page.route("**/*.BadgeService/ListUserBadges", (route) =>
+    failing ? route.abort() : route.continue(),
+  );
+  await page.reload();
+  const show = page.getByRole("button", { name: "プロフィールにかざる" });
+  const friends = page.getByRole("heading", { name: "持ってるともだち" });
+  const retry = page.getByRole("button", { name: "もう一度" });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await expect(show).toBeDisabled();
+  const before = [await show.boundingBox(), await friends.boundingBox()];
+  await page.screenshot({ path: testInfo.outputPath("unread.png"), fullPage: true });
+  failing = false;
+  await retry.click();
+  await expect(show).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  expect([await show.boundingBox(), await friends.boundingBox()]).toEqual(before);
+});
+
 test("a title is worn and shows on the profile", async ({ page, request, me }) => {
   test.slow();
   await page.goto("/quest/showcase");

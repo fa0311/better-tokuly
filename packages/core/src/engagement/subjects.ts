@@ -32,6 +32,7 @@ const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
   [common.SubjectType.VLOG]: "vlog",
   [common.SubjectType.WATCH_PARTY]: "watchParty",
   [common.SubjectType.GROUP_INVITE]: "groupInvite",
+  [common.SubjectType.ROOM_INVITE]: "roomInvite",
   [common.SubjectType.DROP]: "drop",
 };
 
@@ -62,6 +63,7 @@ export type SubjectTypeKey =
   | "vlog"
   | "watchParty"
   | "groupInvite"
+  | "roomInvite"
   | "drop"
   | "other";
 
@@ -121,5 +123,6 @@ export const SUBJECT_TYPE_EMOJI: Record<SubjectTypeKey, string> = {
   drop: "🍬",
   watchParty: "🍿",
   groupInvite: "💌",
+  roomInvite: "💌",
   other: "✨",
 };

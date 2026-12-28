@@ -69,3 +69,31 @@ export function catalogProblems(
   }
   return problems;
 }
+
+/** Every string by its key as the code names it: plural forms are one key, its last form the plural. */
+function named(strings: object): Map<string, string> {
+  return new Map(
+    leaves(strings).map(([key, value]) => {
+      const [, base = key] = PLURAL.exec(key) ?? [];
+      return [base, value];
+    }),
+  );
+}
+
+/**
+ * What the Japanese and the English of a namespace do not both have. Japanese says any number the
+ * same way and has one string where English has two; an English singular may say its number in a
+ * word ("one photo"), so the plural is what is compared. A `<word>` in backticks is code in a text.
+ */
+export function pairProblems(japanese: object, english: object): string[] {
+  const ja = named(japanese);
+  const en = named(english);
+  const asked = (text: string) => placeholders(text.replace(/`[^`]*`/g, "")).join();
+  const problems = [...en.keys()].filter((key) => !ja.has(key)).map((key) => `only English ${key}`);
+  for (const [key, said] of ja) {
+    const translated = en.get(key);
+    if (translated === undefined) problems.push(`only Japanese ${key}`);
+    else if (asked(said) !== asked(translated)) problems.push(`different placeholders in ${key}`);
+  }
+  return problems;
+}

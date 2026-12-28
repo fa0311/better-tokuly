@@ -11,6 +11,7 @@
 //! - this file: the room row, who may see and enter a room, the API message;
 //! - `lifecycle`: creating, changing and closing rooms, joining, leaving,
 //!   invitations and removals;
+//! - `links`: links that invite to a room;
 //! - `control`: the shared timer, phase announcements and reactions;
 //! - `svc`: the RPC handlers;
 //! - `together`: the rooms with friends in them, for the list of who is
@@ -38,6 +39,7 @@ use crate::{
 
 mod control;
 mod lifecycle;
+mod links;
 mod svc;
 mod together;
 
@@ -230,7 +232,26 @@ impl School {
         self.has_access(room, viewer, false).await
     }
 
+    /// Whether `viewer` would be let in if the host invited them now: what
+    /// keeps somebody out whom nothing but an invitation lets in.
+    pub(crate) async fn may_come_when_invited(&self, room: &RoomRow, viewer: Uuid) -> AppResult<bool> {
+        Ok(self.may_see(room, viewer).await?
+            || (graph::are_friends(&self.core, room.host_id, viewer).await?
+                && self.lets_in(room, viewer, false, true).await?))
+    }
+
     async fn has_access(&self, room: &RoomRow, viewer: Uuid, being_inside_counts: bool) -> AppResult<bool> {
+        self.lets_in(room, viewer, being_inside_counts, false).await
+    }
+
+    /// `as_invited`: as if an invitation of the host's were in force.
+    async fn lets_in(
+        &self,
+        room: &RoomRow,
+        viewer: Uuid,
+        being_inside_counts: bool,
+        as_invited: bool,
+    ) -> AppResult<bool> {
         let core = &self.core;
         if viewer == room.host_id {
             return Ok(true);
@@ -253,6 +274,7 @@ impl School {
         }
         let allowed = room.is_public()
             || invited
+            || as_invited
             || (room.audience == AUDIENCE_FRIENDS && graph::are_friends(core, room.host_id, viewer).await?);
         if !allowed {
             return Ok(false);

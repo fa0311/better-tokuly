@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use tokuly_core::{events::Event, outbound, prelude::*};
 use tokuly_identity::users;
+use tokuly_invites::{RoomKind, links};
 use tokuly_proto::common::SubjectType;
 use tokuly_social::graph;
 
@@ -256,8 +257,19 @@ impl Spaces {
         // Every room the account still hosts is over by now, and every
         // hangout it still owns is closed. Here "deleted" means gone: the
         // account's time to be reported ran out with identity's grace period.
-        sqlx::query("DELETE FROM spaces WHERE host_id = $1").bind(user_id).execute(&mut *tx).await?;
-        sqlx::query("DELETE FROM hangouts WHERE owner_id = $1").bind(user_id).execute(&mut *tx).await?;
+        let rooms: Vec<Uuid> = sqlx::query_scalar("DELETE FROM spaces WHERE host_id = $1 RETURNING id")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
+        let hangouts: Vec<Uuid> = sqlx::query_scalar("DELETE FROM hangouts WHERE owner_id = $1 RETURNING id")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
+        for (kind, gone) in [(RoomKind::Space, rooms), (RoomKind::Hangout, hangouts)] {
+            links::forget_rooms(&mut *tx, kind, &gone).await?;
+            links::end_by_person(&mut *tx, kind, user_id).await?;
+            links::forget_person(&mut *tx, kind, user_id).await?;
+        }
         sqlx::query(
             "WITH gone AS (DELETE FROM space_reminders WHERE user_id = $1 RETURNING space_id)
              UPDATE spaces s SET reminder_count = GREATEST(s.reminder_count - 1, 0) WHERE s.id IN (SELECT space_id FROM gone)",

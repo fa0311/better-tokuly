@@ -60,7 +60,11 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
       )}
       {plan.capacity > 0 && (
         <p className="mt-1 text-sm font-bold text-ink-soft">
-          {t("rsvp.capacity", { going: plan.counts?.going ?? 0, capacity: plan.capacity })}
+          {t("rsvp.capacity", {
+            count: plan.capacity,
+            going: plan.counts?.going ?? 0,
+            capacity: plan.capacity,
+          })}
         </p>
       )}
       <ChoiceGroup

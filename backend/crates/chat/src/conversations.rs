@@ -925,6 +925,7 @@ pub(crate) async fn delete_conversation(tx: &mut Transaction<'_, Postgres>, conv
     tokuly_polls::delete(tx, &polls).await?;
     // The icon is no message's upload, so nobody else waits for it.
     assets::detach_holder(tx, &icon_holder(conversation_id)).await?;
+    tokuly_invites::links::forget_rooms(&mut **tx, tokuly_invites::RoomKind::Group, &[conversation_id]).await?;
     sqlx::query("DELETE FROM chat_conversations WHERE id = $1").bind(conversation_id).execute(&mut **tx).await?;
     Ok(())
 }

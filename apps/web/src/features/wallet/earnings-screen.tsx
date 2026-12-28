@@ -229,7 +229,7 @@ function EarningsHero({
               />
             </div>
             <p className="mt-2 text-center text-sm font-bold text-ink-soft">
-              {t("earnings.blockedMinimum", { coins: formatCoins(short) })}
+              {t("earnings.blockedMinimum", { count: Number(short), coins: formatCoins(short) })}
             </p>
           </div>
         ) : null}
@@ -310,7 +310,10 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={t("payout.cancelConfirm.title")}
-        description={t("payout.cancelConfirm.body", { coins: formatCoins(payout.coins) })}
+        description={t("payout.cancelConfirm.body", {
+          count: Number(payout.coins),
+          coins: formatCoins(payout.coins),
+        })}
         confirmLabel={t("payout.cancelConfirm.confirm")}
         danger
         loading={cancel.isPending}

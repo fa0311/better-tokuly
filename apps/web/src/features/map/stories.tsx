@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useOpenPath } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -31,7 +32,8 @@ export function StoryPanel({ userId }: { userId: string }) {
   const openPath = useOpenPath();
   const { stack, back, close, open } = useMapUi();
   const tray = useStoryTray();
-  const { data: reel, isPending } = useQuery(reelQuery(mapStoryClient, userId, myId));
+  const read = useQuery(reelQuery(mapStoryClient, userId, myId));
+  const reel = read.data;
   const [playing, setPlaying] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const seen = useRef(new Set<string>());
@@ -116,8 +118,8 @@ export function StoryPanel({ userId }: { userId: string }) {
       onBack={stack.length > 1 ? back : undefined}
       onClose={close}
     >
-      {isPending ? (
-        <Skeleton className="h-32" />
+      {notRead(read) ? (
+        <NotRead compact query={read} namespace="map" loading={<Skeleton className="h-32" />} />
       ) : !activity ? (
         <p className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</p>
       ) : (

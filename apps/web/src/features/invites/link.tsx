@@ -41,10 +41,10 @@ import type { InviteRoom } from "./room";
 export const TALL = "h-[85dvh] sm:h-[min(44rem,calc(100dvh-4rem))]";
 
 /** Makes, ends and renews the links of a room, and says so. */
-export function useLinkChange(room: InviteRoom, links: RoomLinks) {
+export function useLinkChange(links: RoomLinks) {
   const queryClient = useQueryClient();
   const onError = (error: unknown) =>
-    toast.error(errorMessage(error, { namespace: room.namespace }));
+    toast.error(errorMessage(error, { namespace: links.namespace }));
   return {
     make: useMutation({
       mutationFn: () => links.make(USUAL_TERMS),
@@ -211,7 +211,7 @@ export function LinksPanel({ room, links }: { room: InviteRoom; links: RoomLinks
         formApi.setFieldValue("note", "");
         if (made) show(made);
       } catch (error) {
-        showRefusal(formApi, error, INVITE_FIELD_OF_REASON, room.namespace);
+        showRefusal(formApi, error, INVITE_FIELD_OF_REASON, links.namespace);
       }
     },
   });
@@ -262,7 +262,7 @@ export function LinksPanel({ room, links }: { room: InviteRoom; links: RoomLinks
             <form.AppField name="note" validators={{ onChange: inviteNoteRule }}>
               {(field) => (
                 <field.TextField
-                  namespace={room.namespace}
+                  namespace={links.namespace}
                   label={t("link.note")}
                   hint={t("link.noteHint")}
                   maxLength={INVITE_NOTE_LENGTH}
@@ -276,7 +276,7 @@ export function LinksPanel({ room, links }: { room: InviteRoom; links: RoomLinks
         </form.Form>
       </form.AppForm>
       {notRead(list) ? (
-        <NotRead query={list} loading={<RowsSkeleton />} namespace={room.namespace} />
+        <NotRead query={list} loading={<RowsSkeleton />} namespace={links.namespace} />
       ) : shown.length === 0 ? (
         <EmptyState emoji="💌" title={t("link.empty")} body={t("link.emptyBody")} />
       ) : (
@@ -342,7 +342,7 @@ function LinkDialog({
   onRenewed(link: InviteLink): void;
 }) {
   const { t } = useTranslation("invites");
-  const change = useLinkChange(room, links);
+  const change = useLinkChange(links);
   const [asking, setAsking] = useState<"reset" | "revoke">("revoke");
   const [confirming, setConfirming] = useState(false);
   const ask = (what: "reset" | "revoke") => {
@@ -394,7 +394,9 @@ function LinkDialog({
               </Button>
             </div>
           )}
-          {links.uses && open && <LinkUses room={room} uses={links.uses} link={link} />}
+          {links.uses && open && (
+            <LinkUses namespace={links.namespace} uses={links.uses} link={link} />
+          )}
         </div>
       </Dialog>
       <ConfirmDialog
@@ -414,11 +416,11 @@ function LinkDialog({
 
 /** Who joined by a link, latest first. */
 function LinkUses({
-  room,
+  namespace,
   uses,
   link,
 }: {
-  room: InviteRoom;
+  namespace: string;
   uses: NonNullable<RoomLinks["uses"]>;
   link: InviteLink;
 }) {
@@ -429,7 +431,7 @@ function LinkUses({
     <section data-testid="invite-joined">
       <h3 className="text-sm font-black text-ink-soft">{t("link.joined")}</h3>
       {notRead(query) ? (
-        <NotRead query={query} loading={<RowsSkeleton />} namespace={room.namespace} />
+        <NotRead query={query} loading={<RowsSkeleton />} namespace={namespace} />
       ) : rows.length === 0 ? (
         <p className="py-3 text-sm text-ink-soft">{t("link.joinedNone")}</p>
       ) : (

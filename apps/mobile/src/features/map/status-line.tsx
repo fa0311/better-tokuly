@@ -29,6 +29,7 @@ import {
 import { FriendSos, MySos } from "./sos";
 import { StatusPill } from "./status-pill";
 import { TripStatus } from "./trips";
+import { UnreadStatus } from "./unread-status";
 
 /** The room the line has whatever is in it: three lines of text and what is around them. */
 export function useStatusRoom(): number {
@@ -39,7 +40,7 @@ export function useStatusRoom(): number {
 /**
  * What is going on right now, as the web's, in one line that scrolls sideways: an SOS first, always,
  * mine and then friends' in the order they started, then that friends still see where this device
- * was, ghost mode, the trips that concern me, and why my own pin is missing. The line has its room
+ * was, what of the map was not read, ghost mode, the trips that concern me, and why my own pin is missing. The line has its room
  * whether or not anything is in it, so an SOS moves nothing and nothing moves it.
  */
 export function StatusLine({
@@ -61,6 +62,7 @@ export function StatusLine({
   onTop(y: number): void;
 }) {
   const { colors } = useTheme();
+  // Unread is quiet: `UnreadStatus` says it in this line.
   const { data: sos } = useActiveSos();
   const focused = useIsFocused();
   const stopOwed = useSharing((state) => state.stopOwed);
@@ -108,6 +110,7 @@ export function StatusLine({
             </View>
           ))}
           {stopOwed && sharing}
+          <UnreadStatus />
           {ghost && (
             <StatusPill
               testID="ghost-status"

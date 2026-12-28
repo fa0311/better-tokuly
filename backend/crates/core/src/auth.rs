@@ -98,6 +98,16 @@ impl AuthContext {
         self.scopes().is_none_or(|scopes| scopes.allows(scope))
     }
 
+    /// Fails with `INSUFFICIENT_SCOPE` for a token without `scope`: for an
+    /// RPC whose scope depends on what the request names.
+    pub fn ensure_scope(&self, scope: &str) -> AppResult<()> {
+        if self.allows(scope) {
+            Ok(())
+        } else {
+            Err(AppError::denied("INSUFFICIENT_SCOPE", format!("this token lacks the scope {scope}")))
+        }
+    }
+
     /// Whether this is a signed-in session rather than an API token.
     pub fn is_session(&self) -> bool {
         self.api_token.is_none()

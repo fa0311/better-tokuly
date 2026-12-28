@@ -472,6 +472,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("spaces", {
+    "join.room.$code.tsx": guest({ params: (w) => ({ code: w.spaces.inviteCode }) }),
     "_app/spaces.index.tsx": member(),
     "_app/spaces.$spaceId.tsx": owner({ params: (w) => ({ spaceId: w.spaces.space }) }),
     "_app/spaces.hangouts.$hangoutId.tsx": owner({

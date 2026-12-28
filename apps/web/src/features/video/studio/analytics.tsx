@@ -142,6 +142,7 @@ function ReportView({
           label={t("studio.analytics.views")}
           value={formatCount(totals?.views ?? 0n)}
           detail={t("studio.analytics.uniqueViewers", {
+            count: Number(totals?.uniqueViewers ?? 0n),
             formatted: formatCount(totals?.uniqueViewers ?? 0n),
           })}
         />
@@ -170,6 +171,7 @@ function ReportView({
           label={t("studio.analytics.likes")}
           value={formatCount(totals?.likes ?? 0n)}
           detail={t("studio.analytics.dislikes", {
+            count: Number(totals?.dislikes ?? 0n),
             formatted: formatCount(totals?.dislikes ?? 0n),
           })}
         />

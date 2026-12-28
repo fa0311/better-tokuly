@@ -137,10 +137,18 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
   /** A dash until the read a number comes from has brought it, never a nought. */
   const known = (value: bigint | number | undefined) => (value === undefined ? "–" : number(value));
   const stats: [key: string, label: string, value: bigint | number | undefined][] = [
-    ["views", t("stats.views"), counters?.viewCount ?? 0],
-    ["likes", t("stats.likes"), counters?.likeCount ?? 0],
-    ["renotes", t("stats.renotes"), counters?.renoteCount ?? 0],
-    ["quotes", t("stats.quotes"), counters?.quoteCount ?? 0],
+    [
+      "views",
+      t("stats.views", { count: Number(counters?.viewCount ?? 0) }),
+      counters?.viewCount ?? 0,
+    ],
+    ["likes", t("stats.likes", { count: counters?.likeCount ?? 0 }), counters?.likeCount ?? 0],
+    [
+      "renotes",
+      t("stats.renotes", { count: counters?.renoteCount ?? 0 }),
+      counters?.renoteCount ?? 0,
+    ],
+    ["quotes", t("stats.quotes", { count: counters?.quoteCount ?? 0 }), counters?.quoteCount ?? 0],
     ["replies", t("stats.replies"), counters?.replyCount ?? 0],
     ["reactions", t("stats.reactions"), data?.emojiTotal],
     ["saves", t("stats.saves"), data?.bookmarkCount],

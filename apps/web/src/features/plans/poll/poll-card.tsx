@@ -48,6 +48,7 @@ export function PollCard({ poll }: { poll: plans.Poll }) {
         </span>
         <span className="mt-0.5 block truncate text-sm font-bold text-ink-soft">
           {t("poll.cardMeta", {
+            count: poll.slots.length,
             slots: poll.slots.length,
             answered: poll.answeredCount,
             total: poll.participantCount,

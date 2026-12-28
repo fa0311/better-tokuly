@@ -46,7 +46,7 @@ function Balance() {
     <Pressable
       testID="gift-history-balance"
       accessibilityRole="link"
-      accessibilityLabel={t("gift.coinsLabel", { coins: amount })}
+      accessibilityLabel={t("gift.coinsLabel", { count: Number(coins), coins: amount })}
       onPress={() => router.push("/wallet")}
       className="min-h-9 justify-center rounded-full bg-surface-2 px-3"
     >

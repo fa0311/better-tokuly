@@ -2,7 +2,7 @@
 
 Crate `tokuly-spaces`, migration `2200_spaces.sql`, API `tokuly.spaces.v1`
 (`SpaceService`, `HangoutService`, realtime `SpacesEvent`). Depends on
-`identity`.
+`identity`, `social` and `invites`.
 
 Drop-in audio rooms on LiveKit: Twitter Spaces for public talk, an always-on
 Discord-style voice room (the たまり場, a *hangout*) for a friend group.
@@ -29,7 +29,12 @@ Audio runs through `tokuly_core::livekit` (`core.livekit`, settings
   RPCs count against one limit of new rooms per host.
 - A hangout is a persistent room owned by a group of friends that is always
   "open"; who is inside shows on friends' lists and the map. A hangout with
-  other members passes to the longest-standing one when its owner goes.
+  other members passes to the longest-standing one when its owner goes. Whom
+  the owner removed comes back only when somebody invites them by name.
+- [Links](invites.md) invite to both, made by whoever may invite there by name,
+  and let in whom they could invite. What takes that right away (leaving, being
+  removed or banned, `members_can_invite` turned off) ends the links made with
+  it in the same transaction.
 - Live-now among friends and trending public rooms; notifications when a
   friend opens a friends room or invites you. Nobody else hears of a public
   room.
