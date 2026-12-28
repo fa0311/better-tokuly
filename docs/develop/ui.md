@@ -171,9 +171,12 @@ channel and a community.
   row and no SOS, and where the primary items make room for a screen, it does too. It opens one sheet with
   everything one can make (the subject `me` of `@tokuly/core/actions`), started with what the page is about: the
   spot the map looks at, the friend, the group, the community, the hashtag or the channel. A page says so with
-  `useCreateSubject` (`features/create`) and draws no button of its own for a thing that is in the sheet, a plan
-  on the plans page included; only an empty list still invites to make its
-  first thing (`Nothing`, below).
+  `useCreateSubject` (`features/create`). The notes and the plans draw no button of their own beside it; an empty
+  list still invites to make its first thing (`Nothing`, below).
+- **A page's own "new" button is in its header**: `NewButton` (on the web a `NewLink` when the form is a page),
+  one look and one place in both apps, on every page that has one. A page whose tabs list different things shows
+  the open tab's. It is nowhere else on the page, but a section about a second thing (the assignments beside the
+  exams) keeps a quiet button in its heading, and an empty list its invitation.
 - **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go
   to another page:
   - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open

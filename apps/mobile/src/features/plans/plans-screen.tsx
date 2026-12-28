@@ -41,12 +41,13 @@ export function PlansScreen() {
 
   return (
     <Page testID="plans-screen">
-      {tab === "plans" ? (
-        <NewButton testID="plans-new" onPress={() => router.push("/plans/new")}>
-          {t("plans:plan.new")}
-        </NewButton>
-      ) : tab === "polls" ? (
-        <NewButton testID="polls-new" onPress={() => router.push("/plans/polls/new")}>
+      {/* A plan is made from the create sheet. */}
+      {tab !== "moments" ? (
+        <NewButton
+          testID="polls-new"
+          shown={tab === "polls"}
+          onPress={() => router.push("/plans/polls/new")}
+        >
           {t("plans:poll.new")}
         </NewButton>
       ) : (
