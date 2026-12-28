@@ -609,7 +609,8 @@ an icon, a description or a third choice.
 
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
   (what went wrong, in the server's words), on top of the screen, gone by itself, by a swipe
-  or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`.
+  or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`. The app leaves one with a
+  button up no shorter than the person asked of Android ("Time to take action").
 - **The same action has the same answer in both apps.** What is said after an action (saved, sent, joined, copied),
   or when something happened by itself (a level reached, a new cell), is a line of the area's table,
   `packages/core/src/<area>/answers.ts`: the key of its words, how it is meant (done, told, warned, failed) and the

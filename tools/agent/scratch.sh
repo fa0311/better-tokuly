@@ -6,7 +6,8 @@
 #   eval "$(scratch.sh env)" the settings a shell needs in this checkout: TOKULY_SCRATCH (that folder),
 #                            CARGO_TARGET_DIR (its build directory), the backing services' addresses
 #                            (tools/dev/infra.sh env) and where the browser tests find the mail and
-#                            the database. One line at the start of a command, instead of a settings
+#                            the database (the checkout's own while its API runs, else the shared
+#                            one's). One line at the start of a command, instead of a settings
 #                            file kept somewhere.
 #   scratch.sh name          the checkout's name on this machine: a slot's or worktree's folder name under
 #                            $TOKULY_DEV_HOME/wt, else the folder's name with a number from its path
@@ -41,9 +42,14 @@ case "${1:-}" in
     # shellcheck disable=SC1091
     [ -f "$home/ports.env" ] && . "$home/ports.env"
     printf 'export TOKULY_MAILPIT_URL=http://127.0.0.1:%s\n' "${P_MAILPIT:-8025}"
-    # The shared API's database, which some specs and the screenshot gallery read.
+    # The database some specs, flows and the screenshot gallery read and write: of the checkout's own
+    # server (`dev.sh api-here`) while it runs, else the shared API's.
+    database=tokuly_dev
+    if pid=$(cat "$home/run/api-$name.pid" 2>/dev/null) && kill -0 "$pid" 2>/dev/null; then
+      database=$(sed -n 's/^database=//p' "$home/run/$name.server" 2>/dev/null)
+    fi
+    printf 'export TOKULY_E2E_DATABASE_URL="${TOKULY_DATABASE_URL%%/*}/%s"\n' "${database:-tokuly_dev}"
     cat <<'SH'
-export TOKULY_E2E_DATABASE_URL="${TOKULY_DATABASE_URL%/*}/tokuly_dev"
 ulimit -n 65536 2>/dev/null || true
 SH
     ;;
