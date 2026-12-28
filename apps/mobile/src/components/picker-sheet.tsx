@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { Sheet } from "./sheet";
 
 /**
@@ -110,6 +110,8 @@ function AndroidPicker({
     if (opened.current) return;
 
     opened.current = true;
+    // The dialog gives the focus back to the field that had it, and the keyboard would come up with it.
+    Keyboard.dismiss();
     DateTimePickerAndroid.open({
       value,
       mode,
