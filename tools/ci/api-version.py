@@ -104,5 +104,8 @@ def main(before_tree, after_tree):
 
 if __name__ == "__main__":
     given = sys.argv[1:]
+    if {"-h", "--help"} & set(given):
+        print(__doc__.strip())
+        sys.exit()
     os.chdir(git("rev-parse", "--show-toplevel").decode().strip())
     main(given[0] if given else git("merge-base", "origin/main", "HEAD").decode().strip(), given[1] if given[1:] else None)
