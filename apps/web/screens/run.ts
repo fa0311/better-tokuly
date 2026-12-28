@@ -19,6 +19,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { areasOf, options, unmatched } from "../../../tools/screens/command.ts";
 import { writeGallery } from "../../../tools/screens/gallery.ts";
+import { ownServer, wrongDatabase } from "../../../tools/screens/own-server.ts";
 import { newRunDir } from "../../../tools/screens/run-files.ts";
 import { type Entry, isScreen, WEB_SCREENS } from "./catalogue.ts";
 import { catalogueProblems } from "./check.ts";
@@ -67,6 +68,15 @@ const answers = take("answers");
 const run = take("run");
 const dir = run && (isAbsolute(run) || existsSync(run)) ? resolve(run) : newRunDir(run);
 console.error(`screens: ${dir}`);
+// The address the browser tests' config opens.
+const own = ownServer(process.env.TOKULY_WEB_URL ?? "http://localhost:3000");
+if (own && !existsSync(join(dir, "world.json"))) {
+  const problem = wrongDatabase(own, process.env.TOKULY_E2E_DATABASE_URL);
+  if (problem) {
+    console.error(`screens: nothing was seeded: ${problem}`);
+    process.exit(1);
+  }
+}
 const result = spawnSync(
   "pnpm",
   [
@@ -83,6 +93,8 @@ const result = spawnSync(
     stdio: "inherit",
     env: {
       ...process.env,
+      // Where the accounts elsewhere are posted to: a server of one's own federates.
+      TOKULY_E2E_API_URL: process.env.TOKULY_E2E_API_URL ?? own?.api,
       TOKULY_SCREENS_DIR: dir,
       TOKULY_SCREENS_ONLY: only.join(","),
       TOKULY_SCREENS_DARK: dark ? "1" : "",
