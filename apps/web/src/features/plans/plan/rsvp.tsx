@@ -1,37 +1,93 @@
 import { useStore } from "@tanstack/react-form";
-import { plans } from "@tokuly/api";
+import { type community, plans } from "@tokuly/api";
+import type { Slot } from "@tokuly/core/actions";
 import { ANSWER_COMMENT_MAX, answerCommentRule } from "@tokuly/core/plans/rules";
 import type { ReactNode } from "react";
-import { Card } from "#/components/ui/card";
+import { RelationButton } from "#/components/relation-button";
+import { Button } from "#/components/ui/button";
+import { Card, Chip } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
-import { useReason } from "#/features/engagement";
+import { useJoin } from "#/features/community/join";
+import { ActionIcon, useReason } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planOffers } from "./actions";
-import { RSVP_CHOICES, useMyPart, useRespond } from "./respond";
+import { useAnswers, useMyPart } from "./respond";
 
 /**
- * The caller's answer to a plan: going, maybe or no in one tap (shown at
- * once, confirmed by the server), and a few words to go with it.
+ * The answer slot: the caller's answer to a plan in one tap (shown at once, confirmed by the
+ * server), and a few words to go with it. Who is not a member of the community whose plan it is
+ * joins it here instead.
  */
-export function RsvpCard({ plan }: { plan: plans.Plan }) {
+export function RsvpCard({
+  plan,
+  community: c,
+}: {
+  plan: plans.Plan;
+  community: community.Community | undefined;
+}) {
+  const [slot] = planOffers(plan, "page", c).own;
+  if (c && slot?.id === "joinCommunity") return <JoinFirst community={c} slot={slot} />;
+  // Put out of the community: nobody asks them.
+  if (c && !slot) return null;
+  return <Answer plan={plan} community={c} />;
+}
+
+/** A request on its way is its state. */
+function JoinFirst({ community: c, slot }: { community: community.Community; slot: Slot }) {
+  const { t } = useTranslation("community");
+  const joining = useJoin(c);
+  return (
+    <Card>
+      <p className="mb-3 font-bold">{t("plan.joinFirst")}</p>
+      {joining.state === "requested" ? (
+        <RelationButton
+          kind="join"
+          about={c.name}
+          state="requested"
+          onClick={joining.press}
+          loading={joining.loading}
+        />
+      ) : (
+        <Button
+          icon={<ActionIcon name={slot.icon} className="size-4" />}
+          loading={joining.loading}
+          onClick={joining.press}
+          data-testid="plan-join-community"
+        >
+          {t(slot.label)}
+        </Button>
+      )}
+      {joining.dialogs}
+    </Card>
+  );
+}
+
+function Answer({
+  plan,
+  community: c,
+}: {
+  plan: plans.Plan;
+  community: community.Community | undefined;
+}) {
   const { t } = useTranslation("plans");
   const mine = useMyPart(plan);
-  const isHost = plan.myRole === plans.PlanRole.HOST;
+  // The host of a plan among friends is coming; a community's may give any answer.
+  const staysGoing = !plan.community && plan.myRole === plans.PlanRole.HOST;
   // A plan that is off or over keeps its card: nobody answers any more, and it says why.
   const closed = plan.status !== plans.PlanStatus.ACTIVE || plan.over;
-  const answer = planOffers(plan, "page").own;
+  const answer = planOffers(plan, "page", c).own;
   const reasonOf = useReason(answer);
   const refused = answer.map(reasonOf).find(Boolean);
-  const respond = useRespond(plan);
+  const answers = useAnswers(plan);
   const form = useAppForm({
     defaultValues: { comment: mine?.comment ?? "" },
     // The answer says itself what the server has against it (a toast).
     onSubmit: ({ value }) =>
-      respond
-        .mutateAsync({
+      answers
+        .giveNow({
           rsvp: plan.myRsvp === plans.Rsvp.WAITLISTED ? plans.Rsvp.GOING : plan.myRsvp,
           comment: value.comment,
         })
@@ -43,6 +99,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
     [plans.Rsvp.GOING]: plan.counts?.going ?? 0,
     [plans.Rsvp.MAYBE]: plan.counts?.maybe ?? 0,
     [plans.Rsvp.DECLINED]: plan.counts?.declined ?? 0,
+    [plans.Rsvp.INTERESTED]: plan.counts?.interested ?? 0,
   };
   const commentChanged = useStore(
     form.store,
@@ -55,7 +112,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
       <p className="text-lg font-black">{answered || closed ? t("rsvp.title") : t("rsvp.ask")}</p>
       {plan.myRsvp === plans.Rsvp.WAITLISTED && (
         <p className="mt-1 text-sm font-bold text-ink-soft">
-          {t("rsvp.waitlisted", { position: mine?.waitlistPosition ?? 1 })}
+          {t("rsvp.waitlisted", { position: plan.myWaitlistPosition || 1 })}
         </p>
       )}
       {plan.capacity > 0 && (
@@ -63,28 +120,29 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
           {t("rsvp.capacity", { going: plan.counts?.going ?? 0, capacity: plan.capacity })}
         </p>
       )}
+      <PlanNumbers plan={plan} className="mt-2" />
       <ChoiceGroup
         label={t("rsvp.title")}
         value={current}
-        onChange={(rsvp) => respond.mutate({ rsvp, comment: form.state.values.comment })}
-        disabled={respond.isPending || closed}
-        className="mt-3 grid grid-cols-3 gap-2"
+        onChange={(rsvp) => answers.give({ rsvp, comment: form.state.values.comment })}
+        disabled={answers.isPending || Boolean(refused)}
+        className="mt-3 grid grid-cols-4 gap-1.5 sm:gap-2"
       >
-        {RSVP_CHOICES.map((choice) => (
+        {answers.choices.map((choice) => (
           <RsvpChoice
             key={choice.key}
             rsvp={choice.rsvp}
             tone={choice.tone}
             emoji={choice.emoji}
             count={counts[choice.rsvp] ?? 0}
-            disabled={isHost && choice.rsvp !== plans.Rsvp.GOING}
+            disabled={staysGoing && choice.rsvp !== plans.Rsvp.GOING}
           >
-            {t(`rsvp.${choice.key}`)}
+            {choice.label}
           </RsvpChoice>
         ))}
       </ChoiceGroup>
       {refused && <p className="mt-2 text-sm font-bold text-ink-soft">{refused}</p>}
-      {isHost && !closed && (
+      {staysGoing && !closed && (
         <p className="mt-2 text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</p>
       )}
       {answered && (
@@ -99,7 +157,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
                     aria-label={t("rsvp.comment")}
                     placeholder={t("rsvp.commentPlaceholder")}
                     maxLength={ANSWER_COMMENT_MAX}
-                    disabled={closed}
+                    disabled={Boolean(refused)}
                   />
                 )}
               </form.AppField>
@@ -113,6 +171,26 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
         </form.AppForm>
       )}
     </Card>
+  );
+}
+
+/** How full a plan is and who waits, wants to know or came, as far as there is anything to say. */
+export function PlanNumbers({ plan, className }: { plan: plans.Plan; className?: string }) {
+  const { t } = useTranslation("plans");
+  const { waitlisted = 0, attended = 0 } = plan.counts ?? {};
+  const left = plan.placesLeft;
+  if (left === undefined && waitlisted === 0 && attended === 0) return null;
+  return (
+    <div className={cn("flex flex-wrap gap-1.5", className)}>
+      {left !== undefined &&
+        (left > 0 ? (
+          <Chip>{t("plan.placesLeft", { count: left })}</Chip>
+        ) : (
+          <Chip className="bg-sun text-[#17122b]">{t("plan.full")}</Chip>
+        ))}
+      {waitlisted > 0 && <Chip>{t("plan.waitlist", { count: waitlisted })}</Chip>}
+      {attended > 0 && <Chip>{t("plan.attended", { count: attended })}</Chip>}
+    </div>
   );
 }
 
@@ -145,7 +223,7 @@ function RsvpChoice({
       <span className="text-2xl" aria-hidden>
         {emoji}
       </span>
-      <span className="text-sm leading-tight">{children}</span>
+      <span className="text-xs leading-tight sm:text-sm">{children}</span>
       <span className="text-xs opacity-70">{count}</span>
     </Choice>
   );

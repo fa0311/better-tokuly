@@ -105,22 +105,22 @@ export function reviewedPost(item: community.ReviewItem): community.PostRef["pos
 
 /** What a line of the moderation log is about, when it can still be read. */
 export function loggedContent(
-  entry: Pick<community.ModerationLogEntry, "replyId" | "threadId" | "eventId">,
+  entry: Pick<community.ModerationLogEntry, "replyId" | "threadId" | "planId">,
 ): community.ContentRef["content"] {
   if (entry.replyId) return { case: "replyId", value: entry.replyId };
   if (entry.threadId) return { case: "threadId", value: entry.threadId };
-  if (entry.eventId) return { case: "eventId", value: entry.eventId };
+  if (entry.planId) return { case: "planId", value: entry.planId };
   return { case: undefined };
 }
 
-/** What a thread, a reply or an event says now: its title (none for a reply) and its text. */
+/** What a thread, a reply or a plan says now: its title (none for a reply) and its text. */
 export function currentText(current: community.GetContentHistoryResponse["current"]): {
   title: string;
   body: string;
 } {
   if (current.case === "thread") return { title: current.value.title, body: current.value.body };
   if (current.case === "reply") return { title: "", body: current.value.body };
-  if (current.case === "event")
+  if (current.case === "plan")
     return { title: current.value.title, body: current.value.description };
   return { title: "", body: "" };
 }

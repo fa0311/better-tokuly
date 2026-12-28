@@ -4,7 +4,7 @@
  * community pages (`/g/<handle>`, `/join/<code>`) and how the domain's
  * published paths map onto them, the cache edits for what the caller does
  * and what a pushed `CommunityEvent` changes, and helpers for posts, polls,
- * events and forms. The realtime subscription and the screens stay in each app.
+ * and forms. The realtime subscription and the screens stay in each app.
  */
 export { imageUrl } from "../media/image";
 export {
@@ -14,7 +14,6 @@ export {
   dropMember,
   dropReply,
   dropThread,
-  eventInLists,
   patchReplies,
   patchThread,
   refreshMembership,
@@ -38,13 +37,6 @@ export {
   FIELD_OF_REASON,
   usesSchool,
 } from "./draft";
-export {
-  type EventDraft,
-  eventDraftOf,
-  eventFields,
-  eventMoment,
-  newEventDraft,
-} from "./event-draft";
 export { communityKeys, type DirectoryOptions, type ThreadListOptions } from "./keys";
 export {
   CHANNEL_DESCRIPTION_LENGTH,
@@ -77,16 +69,11 @@ export {
 } from "./manage";
 export {
   assignableRoles,
-  attendanceAnswer,
   CATEGORIES,
   can,
   canRead,
   categoryOf,
-  checkInOpen,
   communityHref,
-  type EventPhase,
-  eventHref,
-  eventPhase,
   handleOfPath,
   inviteCodeOf,
   inviteHref,
@@ -95,7 +82,6 @@ export {
   isSiteModerator,
   isStaff,
   parseTags,
-  placesLeft,
   pseudonymName,
   ROLE_KEYS,
   STAFF_PERMISSIONS,

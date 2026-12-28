@@ -2,6 +2,7 @@ import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { describe, expect, it, vi } from "vitest";
 import { communityKeys, recountCommunities } from "./community";
 import { engagementKeys, recountEngagement } from "./engagement";
+import { planKeys } from "./plans";
 
 const video = { type: 1, id: "v" };
 
@@ -33,13 +34,9 @@ describe("numbers after the viewer's own block, or the end of one", () => {
     expect([comments, people].map((key) => stale(queryClient, key))).toEqual([true, true]);
   });
 
-  it("reads those of a community, a thread and an event again; the lists wait", () => {
-    const pages = [
-      communityKeys.community("c"),
-      communityKeys.thread("t"),
-      communityKeys.event("e"),
-    ];
-    const lists = [communityKeys.replies("t", false), communityKeys.events("c", false)];
+  it("reads those of a community, a thread and a plan again; the lists wait", () => {
+    const pages = [communityKeys.community("c"), communityKeys.thread("t"), planKeys.plan("p")];
+    const lists = [communityKeys.replies("t", false), planKeys.communityList("c", false)];
     const { queryClient, asked } = onScreen(...pages, ...lists);
     recountCommunities(queryClient);
     expect(asked()).toEqual(pages);

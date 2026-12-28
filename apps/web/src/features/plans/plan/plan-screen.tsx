@@ -1,15 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, plans, toDate } from "@tokuly/api";
+import { common, community, plans, toDate } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { can, communityHref, imageUrl, isMember } from "@tokuly/core/community";
 import {
   forgetPlan,
   formFromPlan,
-  isHostLike,
   type PlanFormValue,
   planDay,
   planIcsEvent,
+  planPhase,
   planTimeText,
+  runsPlan,
   toUpdateRequest,
   untilText,
 } from "@tokuly/core/plans";
@@ -23,18 +25,24 @@ import {
   BellRing,
   CalendarClock,
   CalendarPlus,
+  Check,
   DoorOpen,
+  ExternalLink,
   Flag,
+  History,
   MapPin,
   MoreHorizontal,
   Pencil,
+  Trash2,
+  Video,
   XCircle,
 } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
-import { useNameOf } from "#/components/identity";
+import { UserLink, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { onDemand } from "#/components/on-demand";
+import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -50,7 +58,10 @@ import {
   showComments,
   useCommentsInAddress,
 } from "#/features/comments";
-import { ActionTiles, ReportDialog, TextLinkCard } from "#/features/engagement";
+import { ContentHistoryDialog } from "#/features/community/mod-dialogs";
+import { CommunityIcon } from "#/features/community/parts";
+import { EmojiText } from "#/features/emoji";
+import { ActionTiles, ReactionBar, ReportDialog, TextLinkCard } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -59,7 +70,9 @@ import { answerPlan, planClient, usePlan } from "../api";
 import { formatDay, planTimeZone, ymd } from "../dates";
 import { buildIcs, downloadIcs } from "../ics";
 import { PlanEmoji } from "../parts";
-import { planOffers, planSubject, usePlanRuns } from "./actions";
+import { planOffers, planSubject, usePlanCommunity, usePlanRuns } from "./actions";
+import { Answered } from "./answered";
+import { CheckIn } from "./check-in";
 import { Checklist } from "./checklist";
 import { Participants } from "./participants";
 import { PlanFields } from "./plan-form";
@@ -72,24 +85,30 @@ const StaticMapPreview = onDemand(
   "notice",
 );
 
-/** `/plans/<id>`: a plan with everything around it — answers, people, the checklist, the cost split, comments. */
+/**
+ * `/plans/<id>`: a plan with everything around it — answers, people, the checklist, the cost split,
+ * comments. The same page for one among friends and one of a community, which says who answers it.
+ */
 export function PlanScreen({ planId }: { planId: string }) {
   const { t } = useTranslation("plans");
   const query = usePlan(planId);
   const plan = query.data;
+  const circle = usePlanCommunity(plan);
 
+  // The community's own refusal is worded as its page words it.
+  if (plan?.community && (notRead(circle) || !circle.data))
+    return (
+      <Page title={t("plan.title")} back={communityHref(plan.community.handle)} wide>
+        <NotRead query={circle} namespace="community" loading={<PlanSkeleton />} />
+      </Page>
+    );
   if (notRead(query) || !plan)
     return (
       <Page title={t("plan.title")} back="/plans" wide>
         <NotRead
           query={query}
           namespace="plans"
-          loading={
-            <>
-              <Skeleton className="h-52 rounded-card" />
-              <Skeleton className="mt-4 h-32 rounded-card" />
-            </>
-          }
+          loading={<PlanSkeleton />}
           gone={
             <Link
               to="/plans"
@@ -101,11 +120,24 @@ export function PlanScreen({ planId }: { planId: string }) {
         />
       </Page>
     );
-  return <LoadedPlan plan={plan} />;
+  return <LoadedPlan plan={plan} community={circle.data ?? undefined} />;
 }
 
-function LoadedPlan({ plan }: { plan: plans.Plan }) {
-  const nameOf = useNameOf();
+const PlanSkeleton = () => (
+  <>
+    <Skeleton className="h-52 rounded-card" />
+    <Skeleton className="mt-4 h-32 rounded-card" />
+  </>
+);
+
+function LoadedPlan({
+  plan,
+  community: c,
+}: {
+  plan: plans.Plan;
+  /** Whose plan it is; friends without one. */
+  community: community.Community | undefined;
+}) {
   const { t, i18n } = useTranslation("plans");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -114,6 +146,8 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   const [cancelling, setCancelling] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [history, setHistory] = useState(false);
 
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const host = plan.participants.find(
@@ -145,6 +179,20 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
     },
   });
 
+  const back = c ? `${communityHref(c.handle)}?tab=events` : "/plans";
+  const remove = useMutation({
+    mutationFn: () => planClient().deletePlan({ planId: plan.id }),
+    onSuccess: () => {
+      forgetPlan(queryClient, plan.id);
+      say(PLANS_ANSWERS, "plan.deleted");
+      void navigate({ href: back });
+    },
+    onError: (error) => {
+      setDeleting(false);
+      onError(error);
+    },
+  });
+
   const addToCalendar = () =>
     void buildIcs([planIcsEvent(plan, `${window.location.origin}/plans/${plan.id}`)]).then(
       (text) => downloadIcs(`${plan.title || "plan"}.ics`, text),
@@ -152,7 +200,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
     );
   const hasDay = Boolean(plan.time?.start.case);
   const actions: MenuAction[] = [
-    ...(isHostLike(plan) && !cancelled
+    ...(runsPlan(plan) && !cancelled
       ? [
           {
             label: t("plan.menu.edit"),
@@ -167,10 +215,20 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
     ...(hasDay && !cancelled
       ? [{ label: t("plan.menu.calendar"), icon: <CalendarPlus />, onSelect: addToCalendar }]
       : []),
-    ...(iAmHost
+    ...(c && can(c, community.Permission.MODERATE_CONTENT)
+      ? [
+          {
+            label: t("community:history.action"),
+            icon: <History />,
+            onSelect: () => setHistory(true),
+          },
+        ]
+      : []),
+    ...(iAmHost || (c && runsPlan(plan))
       ? []
       : [{ label: t("plan.menu.report"), icon: <Flag />, onSelect: () => setReporting(true) }]),
-    ...(iAmHost
+    // Nobody was put in a community's plan: whoever does not come answers so.
+    ...(iAmHost || c
       ? []
       : [
           {
@@ -180,7 +238,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
             onSelect: () => setLeaving(true),
           },
         ]),
-    ...(iAmHost && !cancelled
+    ...(plan.myRights?.cancel
       ? [
           {
             label: t("plan.menu.cancel"),
@@ -190,14 +248,28 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
           },
         ]
       : []),
+    ...(plan.myRights?.delete
+      ? [
+          {
+            label: t("plan.menu.delete"),
+            icon: <Trash2 />,
+            danger: true,
+            onSelect: () => setDeleting(true),
+          },
+        ]
+      : []),
   ];
+  const phase = planPhase(plan, planTimeZone());
   const until = !cancelled && !plan.over ? untilText(i18n, plan.time, planTimeZone()) : undefined;
   const cancelledAt = toDate(plan.cancelledAt);
+  const cover = imageUrl(plan.cover, 640);
+  // What the members have among themselves: nobody else sees who brings what and who owes whom.
+  const among = !c || isMember(c);
 
   return (
     <Page
       title={plan.title}
-      back="/plans"
+      back={back}
       wide
       actions={
         <Menu
@@ -214,14 +286,46 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
           <Card className="animate-pop-in">
+            {cover && (
+              <img
+                src={cover}
+                alt=""
+                className="mb-4 aspect-[3/1] w-full rounded-2xl object-cover"
+              />
+            )}
+            {c && (
+              <Link
+                to="/g/$handle"
+                params={{ handle: c.handle }}
+                className="mb-3 flex items-center gap-2 text-sm font-black text-brand"
+              >
+                <CommunityIcon community={c} size="sm" />
+                <span className="min-w-0 truncate">
+                  <EmojiText text={c.name} />
+                </span>
+              </Link>
+            )}
             <div className="flex items-start gap-4">
               <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, planTimeZone())} size="lg" />
               <div className="min-w-0 flex-1">
-                <h2 className="text-2xl leading-tight font-black break-words">{plan.title}</h2>
+                <h2 className="text-2xl leading-tight font-black break-words">
+                  <EmojiText text={plan.title} />
+                </h2>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {cancelled && <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>}
                   {!cancelled && plan.over && <Chip>{t("plan.over")}</Chip>}
-                  {until && <Chip className="bg-lime text-[#17122b]">{until}</Chip>}
+                  {!cancelled && phase === "running" && (
+                    <Chip className="bg-lime text-[#17122b]">{t("plan.running")}</Chip>
+                  )}
+                  {plan.myCheckedInAt && (
+                    <Chip className="bg-mint text-[#17122b]">
+                      <Check className="size-3" />
+                      {t("checkIn.done")}
+                    </Chip>
+                  )}
+                  {until && phase !== "running" && (
+                    <Chip className="bg-lime text-[#17122b]">{until}</Chip>
+                  )}
                   {plan.pollId && (
                     <Link to="/plans/polls/$pollId" params={{ pollId: plan.pollId }}>
                       <Chip className="bg-sky text-[#17122b]">{t("plan.fromPoll")}</Chip>
@@ -251,6 +355,35 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
                   {planTimeText(i18n, plan.time, planTimeZone())}
                 </dd>
               </div>
+              {plan.online && (
+                <div className="flex items-start gap-3">
+                  <dt className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky text-[#17122b]">
+                    <Video className="size-5" aria-label={t("plan.where")} />
+                  </dt>
+                  <dd className="min-w-0 flex-1 self-center">
+                    <span className="block font-bold">{t("plan.online")}</span>
+                    {/^https?:\/\//.test(plan.onlineUrl) ? (
+                      <a
+                        href={plan.onlineUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-sm font-bold break-all text-brand"
+                      >
+                        {plan.onlineUrl}
+                        <ExternalLink className="size-3.5 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="block text-sm text-ink-soft">
+                        {t(
+                          c && plan.myRsvp !== plans.Rsvp.GOING
+                            ? "plan.onlineUrlHint"
+                            : "plan.noOnlineUrl",
+                        )}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
               {plan.place?.name && (
                 <div className="flex items-start gap-3">
                   <dt className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky text-[#17122b]">
@@ -304,24 +437,40 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
             </dl>
             {plan.description && (
               <p className="mt-4 leading-relaxed break-words whitespace-pre-wrap">
-                {plan.description}
+                <EmojiText text={plan.description} />
               </p>
             )}
             <TextLinkCard text={plan.description} preview={plan.linkPreview} className="mt-2" />
-            <p className="mt-4 text-sm font-bold text-ink-faint">
-              {t("plan.hostedBy", { name: nameOf({ user: host }) })}
-            </p>
+            {host && (
+              <UserLink
+                user={host}
+                className="mt-4 flex items-center gap-2 text-sm"
+                data-testid="plan-host"
+              >
+                <Avatar user={host} size="sm" />
+                <span className="text-ink-soft">{t("people.host")}</span>
+                <span className="truncate font-bold">
+                  <UserName user={host} link={false} />
+                </span>
+              </UserLink>
+            )}
+            <ReactionBar subject={subject} className="mt-4" />
           </Card>
 
-          <ActionTiles offers={planOffers(plan, "page")} about={plan.title} runs={runs} />
+          <ActionTiles offers={planOffers(plan, "page", c)} about={plan.title} runs={runs} />
 
-          <RsvpCard plan={plan} />
-          <Participants plan={plan} />
+          <RsvpCard plan={plan} community={c} />
+          <CheckIn plan={plan} />
+          {c ? plan.myRights?.seePeople && <Answered plan={plan} /> : <Participants plan={plan} />}
         </div>
 
         <div className="flex flex-col gap-6">
-          <Checklist plan={plan} />
-          <CostSplit plan={plan} />
+          {among && (
+            <>
+              <Checklist plan={plan} />
+              <CostSplit plan={plan} />
+            </>
+          )}
           <div {...commentsPart}>
             <CommentThread subject={subject} />
           </div>
@@ -341,6 +490,20 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         danger
         loading={leave.isPending}
         onConfirm={() => leave.mutate()}
+      />
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={t("plan.deleteTitle")}
+        description={t("plan.deleteBody")}
+        confirmLabel={t("plan.menu.delete")}
+        danger
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate()}
+      />
+      <ContentHistoryDialog
+        content={history ? { case: "planId", value: plan.id } : undefined}
+        onClose={() => setHistory(false)}
       />
       {sheets}
       <ReportDialog
@@ -418,6 +581,8 @@ function PlanEditDialog({
 }) {
   const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
+  /** A cover is on its way. */
+  const [busy, setBusy] = useState(false);
   const form = useAppForm({
     defaultValues: before,
     onSubmit: async ({ value, formApi }) => {
@@ -441,10 +606,20 @@ function PlanEditDialog({
         open
         onOpenChange={(open) => !open && onClose()}
         title={t("plan.editTitle")}
-        footer={<form.SubmitButton form="plan-edit-form">{t("plan.save")}</form.SubmitButton>}
+        footer={
+          <form.SubmitButton form="plan-edit-form" disabled={busy}>
+            {t("plan.save")}
+          </form.SubmitButton>
+        }
       >
         <form.Form id="plan-edit-form">
-          <PlanFields form={form} withInvitees={false} />
+          <PlanFields
+            form={form}
+            withInvitees={false}
+            offered={undefined}
+            cover={plan.cover}
+            onBusy={setBusy}
+          />
         </form.Form>
       </Dialog>
     </form.AppForm>

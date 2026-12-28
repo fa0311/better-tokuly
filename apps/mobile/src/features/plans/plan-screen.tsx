@@ -1,21 +1,27 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, plans, toDate } from "@tokuly/api";
+import { common, community, plans, toDate } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { can, isMember } from "@tokuly/core/community";
 import {
   answerPlan,
   forgetPlan,
   formatDay,
-  isHostLike,
   openItemCount,
   planDay,
   planKeys,
+  planPhase,
   planTimeText,
+  runsPlan,
   todayYmd,
   untilText,
   ymd,
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
+import { CANCEL_REASON_MAX, cancelReasonRule } from "@tokuly/core/plans/rules";
+import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
+import { NavigationContext } from "expo-router/react-navigation";
+import * as WebBrowser from "expo-web-browser";
 import {
   Backpack,
   BellRing,
@@ -24,55 +30,81 @@ import {
   MessageCircle,
   MoreHorizontal,
   Receipt,
+  Video,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Card } from "#/components/card";
-import { confirm } from "#/components/confirm";
+import { ConfirmDialog, confirm } from "#/components/confirm";
+import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
-import { useNameOf } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
-import { notRead, Page, Row, Section } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentsSheet } from "#/features/comments";
+import { HistorySheet } from "#/features/community/manage/sheets";
+import { CommunityIcon } from "#/features/community/parts";
+import { useCommunitySubject } from "#/features/community/subject";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
+import { ReactionBar } from "#/features/engagement/reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { PlaceMap } from "#/features/map/place-map";
+import { useWrite } from "#/features/session/use-write";
+import { BANNER_FRAME } from "#/features/settings/profile-image";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
+import { Answered } from "./answered";
 import { sharePlanCalendar } from "./calendar-file";
+import { CheckIn } from "./check-in";
 import { usePlan, usePlanZone } from "./data";
 import { Participants } from "./participants";
 import { Chip, PlanEmoji, PlanMissing } from "./parts";
-import { planOffers, planSubject, usePlanRuns } from "./plan-actions";
+import { planOffers, planSubject, usePlanCommunity, usePlanRuns } from "./plan-actions";
 import { RsvpCard } from "./rsvp-card";
 
 /**
  * A plan: when and where (on the map), the reminders, the viewer's answer
- * and everyone else's, and rows to the checklist, the cost split and the comments.
+ * and everyone else's, and rows to the checklist, the cost split and the comments. The same page for
+ * one among friends and one of a community, which says who answers it.
  */
 export function PlanScreen({ planId }: { planId: string }) {
   const query = usePlan(planId);
   const plan = query.data;
+  const circle = usePlanCommunity(plan);
+  const c = plan?.community ? (circle.data ?? undefined) : undefined;
+  useCommunitySubject(c);
+  // The community's own refusal is worded as its page words it.
+  if (plan?.community && (notRead(circle) || !circle.data))
+    return <NotRead query={circle} namespace="community" />;
   if (notRead(query) || !plan) return <PlanMissing query={query} />;
-  return <LoadedPlan plan={plan} />;
+  return <LoadedPlan plan={plan} community={c} />;
 }
 
-function LoadedPlan({ plan }: { plan: plans.Plan }) {
-  const nameOf = useNameOf();
-  const { t, i18n } = useTranslation(["plans", "mobile"]);
+function LoadedPlan({
+  plan,
+  community: c,
+}: {
+  plan: plans.Plan;
+  /** Whose plan it is; friends without one. */
+  community: community.Community | undefined;
+}) {
+  const { t, i18n } = useTranslation(["plans", "mobile", "community"]);
   const { colors } = useTheme();
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
-  const [reporting, setReporting] = useState(false);
+  const [open, setOpen] = useState<"report" | "cancel" | "history">();
+  const close = () => setOpen(undefined);
+  const navigation = useContext(NavigationContext);
 
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const iAmHost = plan.myRole === plans.PlanRole.HOST;
@@ -96,15 +128,19 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
     () => next({ plan: planSubject(plan) }),
   );
 
-  const cancel = useMutation({
-    mutationFn: () =>
-      asViewer((service) =>
-        answerPlan(queryClient, plan.id, service.cancelPlan({ planId: plan.id, reason: "" })),
-      ),
-    onSuccess: (response) => {
-      if (response) say(PLANS_ANSWERS, "plan.cancelledToast");
+  const back = c ? `/g/${c.handle}/events` : "/plans";
+  const remove = useWrite({
+    scope: `plan-${plan.id}`,
+    namespace: "plans",
+    once: true,
+    send: (account, planId: string) =>
+      account.api.service(plans.PlanService).deletePlan({ planId }),
+    done: () => {
+      forgetPlan(queryClient, plan.id);
+      say(PLANS_ANSWERS, "plan.deleted");
+      // They may already be on another page: that one stays.
+      if (navigation?.isFocused() ?? true) router.dismissTo(back);
     },
-    onError: showPlanError,
   });
   const leave = useMutation({
     mutationFn: () => asViewer((service) => service.leavePlan({ planId: plan.id })),
@@ -127,7 +163,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       onConfirm: run,
     });
   const actions: SheetAction[] = [
-    ...(isHostLike(plan) && !cancelled
+    ...(runsPlan(plan) && !cancelled
       ? [
           {
             key: "edit",
@@ -145,14 +181,28 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
           },
         ]
       : []),
-    ...(iAmHost
+    ...(c && can(c, community.Permission.MODERATE_CONTENT)
+      ? [
+          {
+            key: "history",
+            label: t("community:history.action"),
+            onPress: () => setOpen("history"),
+          },
+        ]
+      : []),
+    ...(iAmHost || (c && runsPlan(plan))
       ? []
       : [
           {
             key: "report",
             label: t("plans:plan.menu.report"),
-            onPress: () => setReporting(true),
+            onPress: () => setOpen("report"),
           },
+        ]),
+    // Nobody was put in a community's plan: whoever does not come answers so.
+    ...(iAmHost || c
+      ? []
+      : [
           {
             key: "leave",
             label: t("plans:plan.menu.leave"),
@@ -166,26 +216,53 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
               ),
           },
         ]),
-    ...(iAmHost && !cancelled
+    ...(plan.myRights?.cancel
       ? [
           {
             key: "cancel",
             label: t("plans:plan.menu.cancel"),
             destructive: true,
+            onPress: () => setOpen("cancel"),
+          },
+        ]
+      : []),
+    ...(plan.myRights?.delete
+      ? [
+          {
+            key: "delete",
+            label: t("plans:plan.menu.delete"),
+            destructive: true,
             onPress: () =>
-              askFirst(
-                t("plans:plan.cancelTitle"),
-                t("plans:plan.cancelBody"),
-                t("plans:plan.cancelConfirm"),
-                () => cancel.mutate(),
+              remove.ask(
+                {
+                  title: t("plans:plan.deleteTitle"),
+                  description: t("plans:plan.deleteBody"),
+                  confirmLabel: t("plans:plan.menu.delete"),
+                  danger: true,
+                },
+                plan.id,
               ),
           },
         ]
       : []),
   ];
 
+  const phase = planPhase(plan, zone);
+  const cover = pictureUrl(plan.cover, 640);
+  const subject = { type: common.SubjectType.PLAN, id: plan.id };
+  // What the members have among themselves: nobody else sees who brings what and who owes whom.
+  const among = !c || isMember(c);
+
   return (
-    <Page testID="plan-screen">
+    <Page
+      testID="plan-screen"
+      refresh={() =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: planKeys.plan(plan.id) }),
+          queryClient.invalidateQueries({ queryKey: planKeys.peopleLists(plan.id) }),
+        ])
+      }
+    >
       <Stack.Screen
         options={{
           title: plan.title,
@@ -200,6 +277,28 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         }}
       />
       <Card className="gap-4 p-4">
+        {cover && (
+          <Image
+            testID="plan-cover"
+            source={cover}
+            contentFit="cover"
+            accessible={false}
+            style={{ width: "100%", aspectRatio: BANNER_FRAME.aspect, borderRadius: 16 }}
+          />
+        )}
+        {c && (
+          <Pressable
+            testID="plan-community"
+            accessibilityRole="link"
+            onPress={() => router.push(`/g/${c.handle}`)}
+            className="flex-row items-center gap-2 active:opacity-70"
+          >
+            <CommunityIcon community={c} size="sm" />
+            <Text numberOfLines={1} className="flex-1 text-sm font-black text-brand">
+              {c.name}
+            </Text>
+          </Pressable>
+        )}
         <View className="flex-row items-start gap-4">
           <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, zone)} size="lg" />
           <View className="flex-1 gap-1.5">
@@ -211,7 +310,15 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
                 <Chip label={t("plans:plan.cancelled")} box="bg-danger" ink="#ffffff" />
               )}
               {!cancelled && plan.over && <Chip label={t("plans:plan.over")} box="bg-surface-3" />}
-              {until && <Chip label={until} box="bg-lime" ink={INK_ON_BRIGHT} />}
+              {!cancelled && phase === "running" && (
+                <Chip label={t("plans:plan.running")} box="bg-lime" ink={INK_ON_BRIGHT} />
+              )}
+              {plan.myCheckedInAt && (
+                <Chip label={`✓ ${t("plans:checkIn.done")}`} box="bg-mint" ink={INK_ON_BRIGHT} />
+              )}
+              {until && phase !== "running" && (
+                <Chip label={until} box="bg-lime" ink={INK_ON_BRIGHT} />
+              )}
             </View>
           </View>
         </View>
@@ -234,6 +341,29 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
             {planTimeText(i18n, plan.time, zone)}
           </Text>
         </Fact>
+        {plan.online && (
+          <Fact icon={<Video size={20} color={INK_ON_BRIGHT} />} box="bg-sky">
+            <Text className="font-bold text-ink">{t("plans:plan.online")}</Text>
+            {/^https?:\/\//.test(plan.onlineUrl) ? (
+              <Pressable
+                testID="plan-online-url"
+                accessibilityRole="link"
+                hitSlop={8}
+                onPress={() => void WebBrowser.openBrowserAsync(plan.onlineUrl)}
+              >
+                <Text className="text-sm font-bold text-brand">{plan.onlineUrl}</Text>
+              </Pressable>
+            ) : (
+              <Text className="text-sm text-ink-soft">
+                {t(
+                  c && plan.myRsvp !== plans.Rsvp.GOING
+                    ? "plans:plan.onlineUrlHint"
+                    : "plans:plan.noOnlineUrl",
+                )}
+              </Text>
+            )}
+          </Fact>
+        )}
         {plan.place?.name ? (
           <Fact icon={<MapPin size={20} color={INK_ON_BRIGHT} />} box="bg-sky">
             <PlaceLink
@@ -258,40 +388,52 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         )}
         {plan.description ? <Text className="leading-6 text-ink">{plan.description}</Text> : null}
         <TextLinkCard text={plan.description} preview={plan.linkPreview} />
-        <Text className="text-sm font-bold text-ink-faint">
-          {t("plans:plan.hostedBy", { name: nameOf({ user: host?.user }) })}
-        </Text>
+        {host?.user && (
+          <View testID="plan-host" className="flex-row items-center gap-2">
+            <UserFace user={host.user} size="sm" />
+            <Text className="text-sm text-ink-soft">{t("plans:people.host")}</Text>
+            <UserName user={host.user} size="sm" className="font-bold text-ink" />
+          </View>
+        )}
+        <View className="min-h-12">
+          <ReactionBar subject={subject} testID="plan" />
+        </View>
       </Card>
 
-      <ActionTiles offers={planOffers(plan, "page")} about={plan.title} runs={runs} />
-      <RsvpCard plan={plan} />
-      <Participants plan={plan} />
+      <ActionTiles offers={planOffers(plan, "page", c)} about={plan.title} runs={runs} />
+      <RsvpCard plan={plan} community={c} />
+      <CheckIn plan={plan} />
+      {c ? plan.myRights?.seePeople && <Answered plan={plan} /> : <Participants plan={plan} />}
 
       <Section title={t("mobile:plans.together")}>
-        <Row
-          testID="plan-checklist"
-          icon={<RowIcon icon={<Backpack size={18} color={INK_ON_BRIGHT} />} box="bg-lime" />}
-          label={t("plans:checklist.title")}
-          hint={
-            plan.checklist.length === 0
-              ? t("mobile:plans.checklistNone")
-              : openItems > 0
-                ? t("mobile:plans.checklistLeft", { count: openItems })
-                : t("mobile:plans.checklistDone")
-          }
-          onPress={() => router.push(`/plans/${plan.id}/checklist`)}
-        />
-        <Row
-          testID="plan-split"
-          icon={<RowIcon icon={<Receipt size={18} color={INK_ON_BRIGHT} />} box="bg-sun" />}
-          label={t("plans:split.title")}
-          hint={
-            plan.expenseCount > 0
-              ? t("mobile:plans.expenseCount", { count: plan.expenseCount })
-              : t("plans:split.empty")
-          }
-          onPress={() => router.push(`/plans/${plan.id}/split`)}
-        />
+        {among && (
+          <Row
+            testID="plan-checklist"
+            icon={<RowIcon icon={<Backpack size={18} color={INK_ON_BRIGHT} />} box="bg-lime" />}
+            label={t("plans:checklist.title")}
+            hint={
+              plan.checklist.length === 0
+                ? t("mobile:plans.checklistNone")
+                : openItems > 0
+                  ? t("mobile:plans.checklistLeft", { count: openItems })
+                  : t("mobile:plans.checklistDone")
+            }
+            onPress={() => router.push(`/plans/${plan.id}/checklist`)}
+          />
+        )}
+        {among && (
+          <Row
+            testID="plan-split"
+            icon={<RowIcon icon={<Receipt size={18} color={INK_ON_BRIGHT} />} box="bg-sun" />}
+            label={t("plans:split.title")}
+            hint={
+              plan.expenseCount > 0
+                ? t("mobile:plans.expenseCount", { count: plan.expenseCount })
+                : t("plans:split.empty")
+            }
+            onPress={() => router.push(`/plans/${plan.id}/split`)}
+          />
+        )}
         <Row
           testID="plan-comments"
           icon={<RowIcon icon={<MessageCircle size={18} color={INK_ON_BRIGHT} />} box="bg-sky" />}
@@ -319,11 +461,70 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         onClose={() => setMenu(false)}
       />
       {sheets}
-      <ReportSheet
-        subject={reporting ? { type: common.SubjectType.PLAN, id: plan.id } : null}
-        onClose={() => setReporting(false)}
-      />
+      <ReportSheet subject={open === "report" ? subject : null} onClose={close} />
+      {open === "cancel" && <CancelDialog planId={plan.id} onClose={close} />}
+      {open === "history" && (
+        <HistorySheet content={{ case: "planId", value: plan.id }} onClose={close} />
+      )}
     </Page>
+  );
+}
+
+/** Calls a plan off, with a word to those invited when there is one. Mounted for one question. */
+function CancelDialog({ planId, onClose }: { planId: string; onClose(): void }) {
+  const { t } = useTranslation("plans");
+  const queryClient = useQueryClient();
+  const cancel = useWrite({
+    scope: `plan-${planId}`,
+    namespace: "plans",
+    once: true,
+    send: (account, reason: string) =>
+      answerPlan(
+        queryClient,
+        planId,
+        account.api.service(plans.PlanService).cancelPlan({ planId, reason }),
+      ),
+    done: () => {
+      onClose();
+      say(PLANS_ANSWERS, "plan.cancelledToast");
+    },
+  });
+  const form = useAppForm({
+    defaultValues: { reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await cancel.send(value.reason.trim());
+      } catch (error) {
+        showRefusal(formApi, error, { REASON_TOO_LONG: "reason" }, "plans");
+      }
+    },
+  });
+  const { submitting, blocked } = useSubmitting(form);
+  return (
+    <ConfirmDialog
+      open
+      testID="plan-cancel"
+      onOpenChange={(open) => !open && onClose()}
+      title={t("plan.cancelTitle")}
+      description={t("plan.cancelBody")}
+      confirmLabel={t("plan.cancelConfirm")}
+      danger
+      loading={submitting}
+      confirmDisabled={blocked}
+      onConfirm={() => void submitForm(form)}
+    >
+      <form.AppField name="reason" validators={{ onChange: cancelReasonRule }}>
+        {(field) => (
+          <field.TextField
+            namespace="plans"
+            testID="plan-cancel-reason"
+            label={t("plan.cancelReason")}
+            placeholder={t("plan.cancelReasonPlaceholder")}
+            maxLength={CANCEL_REASON_MAX}
+          />
+        )}
+      </form.AppField>
+    </ConfirmDialog>
   );
 }
 

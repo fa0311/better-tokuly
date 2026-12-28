@@ -13,6 +13,18 @@ export const planKeys = {
   planLists: ["plans", "list"] as const,
   planList: (filter: plans.PlanListFilter) => ["plans", "list", filter] as const,
   plan: (planId: string) => ["plans", "plan", planId] as const,
+  /** The plans of one community, by its ID. */
+  communityLists: (communityId: string) => ["plans", "community", communityId] as const,
+  communityList: (communityId: string, past: boolean) =>
+    ["plans", "community", communityId, past] as const,
+  everyCommunityList: ["plans", "community"] as const,
+  everyPlan: ["plans", "plan"] as const,
+  /** Who gave one answer to a plan, in pages. */
+  peopleLists: (planId: string) => ["plans", "people", planId] as const,
+  people: (planId: string, rsvp: plans.Rsvp) => ["plans", "people", planId, rsvp] as const,
+  /** Everyone going, for what an expense is split among. */
+  going: (planId: string) => ["plans", "people", planId, "going"] as const,
+  checkInCode: (planId: string) => ["plans", "check-in-code", planId] as const,
   expenses: (planId: string) => ["plans", "expenses", planId] as const,
   split: (planId: string) => ["plans", "split", planId] as const,
   polls: ["plans", "polls"] as const,

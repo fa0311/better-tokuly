@@ -489,7 +489,9 @@ async fn the_export_holds_what_the_domain_knows_about_a_user() {
     assert_eq!(data["threads"][0]["title"], "匿名で書いた");
     assert_eq!(data["threads"][0]["anonymous"], true);
     assert_eq!(data["replies"][0]["body"], "返信した");
-    assert_eq!(data["event_answers"][0]["title"], "オフ会");
+    let plans = ctx.app.core.exporters.all().into_iter().find(|exporter| exporter.name() == "plans").expect("theirs");
+    let answered = &plans.export(user.id).await.unwrap()["plans"][0];
+    assert_eq!((&answered["title"], &answered["community_id"]), (&"オフ会".into(), &community.id.clone().into()));
     assert_eq!(data["followed_threads"].as_array().unwrap().len(), 2);
     // Someone the domain knows nothing about gets empty lists, not errors.
     let nobody = exporter.export(Uuid::now_v7()).await.unwrap();

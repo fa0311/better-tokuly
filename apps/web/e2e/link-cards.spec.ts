@@ -452,7 +452,7 @@ test("a link in every other text has one card, which moves nothing", async ({ pa
     { longBio: text },
     other,
   );
-  type Made = Record<"plan" | "event" | "reply" | "comment", { id: string }>;
+  type Made = Record<"plan" | "reply" | "comment", { id: string }>;
 
   await call("identity.v1.AccountService/UpdateProfile", { bio: text });
   const community = await createCommunity(request, alice);
@@ -463,22 +463,17 @@ test("a link in every other text has one card, which moves nothing", async ({ pa
     threadId: quiet.id,
     body: text,
   });
-  const { event } = await call<Made>("community.v1.CommunityEventService/CreateEvent", {
-    communityId: community.id,
-    title: "オフ会",
-    description: text,
-    startsAt: start,
-    place: { name: "カフェ" },
-  });
-  const plan = async (description: string) =>
+  const plan = async (description: string, communityId = "") =>
     (
       await call<Made>("plans.v1.PlanService/CreatePlan", {
         title: "花火",
         description,
+        communityId,
         time: { startAt: start, timeZone: "Asia/Tokyo" },
       })
     ).plan.id;
   const [described, discussed] = [await plan(text), await plan("")];
+  const ofCommunity = await plan(text, community.id);
   const { comment } = await call<Made>("engagement.v1.CommentService/CreateComment", {
     subject: { type: "SUBJECT_TYPE_PLAN", id: discussed },
     text,
@@ -518,7 +513,7 @@ test("a link in every other text has one card, which moves nothing", async ({ pa
     ["users", alice.userId, `/u/${alice.handle}`],
     ["community_threads", thread.id, `${board}/t/${thread.shortId || thread.id}`],
     ["community_replies", reply.id, `${board}/t/${quiet.shortId || quiet.id}`],
-    ["community_events", event.id, `${board}/events/${event.id}`],
+    ["plans", ofCommunity, `/plans/${ofCommunity}`],
     ["plans", described, `/plans/${described}`],
     ["comments", comment.id, `/plans/${discussed}`],
     ["communities", community.id, board],

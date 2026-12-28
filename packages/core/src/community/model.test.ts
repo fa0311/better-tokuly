@@ -5,14 +5,10 @@ import {
   assignableRoles,
   CATEGORIES,
   canRead,
-  checkInOpen,
-  eventHref,
-  eventPhase,
   handleOfPath,
   inviteCodeOf,
   isFollowable,
   parseTags,
-  placesLeft,
   safeColor,
   splitMentions,
   threadHref,
@@ -37,11 +33,10 @@ describe("inviteCodeOf", () => {
 });
 
 describe("handleOfPath", () => {
-  it("reads the community of a thread or an event off the path the server gives it", () => {
+  it("reads the community of a thread or an old event off the path the server gives it", () => {
     expect(handleOfPath("/g/neko/t/bXou6FpLkfK")).toBe("neko");
     expect(handleOfPath("/g/neko/events/0199-ab?comment=1")).toBe("neko");
     expect(handleOfPath(threadHref("neko", "a"))).toBe("neko");
-    expect(handleOfPath(eventHref("neko", "a"))).toBe("neko");
   });
   it("takes a video channel for no community", () => {
     expect(handleOfPath("/c/neko")).toBe("");
@@ -81,26 +76,6 @@ describe("posts", () => {
   it("only lets colours into styles", () => {
     expect(safeColor("#12abEF")).toBe("#12abEF");
     expect(safeColor("red; background:url(x)")).toBeUndefined();
-  });
-});
-
-describe("events", () => {
-  const event = { startsAt: at(10 * 3_600_000), endsAt: at(12 * 3_600_000), cancelled: false };
-  it("knows the phase", () => {
-    expect(eventPhase(event, 9 * 3_600_000)).toBe("upcoming");
-    expect(eventPhase(event, 11 * 3_600_000)).toBe("running");
-    expect(eventPhase(event, 13 * 3_600_000)).toBe("over");
-  });
-  it("opens check-in an hour before and closes it six hours after", () => {
-    expect(checkInOpen(event, 8.5 * 3_600_000)).toBe(false);
-    expect(checkInOpen(event, 9.5 * 3_600_000)).toBe(true);
-    expect(checkInOpen(event, 17.5 * 3_600_000)).toBe(true);
-    expect(checkInOpen(event, 18.5 * 3_600_000)).toBe(false);
-    expect(checkInOpen({ ...event, cancelled: true }, 11 * 3_600_000)).toBe(false);
-  });
-  it("counts the places left", () => {
-    expect(placesLeft({ placesLeft: undefined })).toBeUndefined();
-    expect(placesLeft({ placesLeft: 0 })).toBe(0);
   });
 });
 

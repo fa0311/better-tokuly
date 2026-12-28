@@ -11,7 +11,6 @@ import { api } from "#/lib/api";
 export const communityClient = () => api().service(community.CommunityService);
 export const boardClient = () => api().service(community.CommunityBoardService);
 export const moderationClient = () => api().service(community.CommunityModerationService);
-export const eventClient = () => api().service(community.CommunityEventService);
 export const discoveryClient = () => api().service(community.CommunityDiscoveryService);
 
 /** Strings of this area. */
@@ -127,37 +126,6 @@ export function useReplies(threadUuid: string, newestFirst: boolean, enabled = t
   return withItems(
     useInfiniteQuery({
       ...communityQueries.replies(boardClient, threadUuid, newestFirst),
-      enabled,
-    }),
-  );
-}
-
-// ───────────── Events ─────────────
-
-export function useEvents(communityId: string, past: boolean, enabled = true) {
-  return withItems(
-    useInfiniteQuery({ ...communityQueries.events(eventClient, communityId, past), enabled }),
-  );
-}
-
-export function useMyEvents() {
-  return withItems(useInfiniteQuery(communityQueries.myEvents(eventClient)));
-}
-
-/** One event; `null` when it was removed or is not the caller's to read. */
-export function useEvent(eventId: string) {
-  return useQuery(communityQueries.event(eventClient, eventId));
-}
-
-export function useAttendees(
-  eventId: string,
-  status: community.AttendanceStatus,
-  checkedInOnly = false,
-  enabled = true,
-) {
-  return withItems(
-    useInfiniteQuery({
-      ...communityQueries.attendees(eventClient, eventId, status, checkedInOnly),
       enabled,
     }),
   );

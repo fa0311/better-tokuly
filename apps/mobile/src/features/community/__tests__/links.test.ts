@@ -13,7 +13,7 @@ describe("community links", () => {
 
   it("open making one, events and the staff's pages, and leave what the app has no screen for", () => {
     expect(screenFor("/communities/new")).toBe("/new-community");
-    expect(screenFor("/g/neko/events/0199-ab")).toBe("/g/neko/e/0199-ab");
+    expect(screenFor("/g/neko/events/0199-ab")).toBe("/plans/0199-ab");
     expect(screenFor("/g/neko/manage")).toBe("/g/neko/manage");
     expect(screenFor("/g/neko/manage/queue")).toBe("/g/neko/manage/queue");
     expect(screenFor("/g/neko/else")).toBe(web("/g/neko/else"));

@@ -437,7 +437,7 @@ const KINDS: Record<string, string> = {
   SUBJECT_TYPE_NEWS_ARTICLE: "news",
   SUBJECT_TYPE_COMMUNITY: "community",
   SUBJECT_TYPE_COMMUNITY_THREAD: "thread",
-  SUBJECT_TYPE_COMMUNITY_EVENT: "event",
+  SUBJECT_TYPE_PLAN: "plan",
 };
 
 /** Reads `ResolveLinks`' JSON answer for one link; `undefined` unless it names a thing the caller may see. */

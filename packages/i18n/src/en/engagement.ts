@@ -182,7 +182,6 @@ export default {
     space: "Room",
     community: "Community",
     thread: "Thread",
-    event: "Event",
     studyRoom: "Study room",
     moment: "Moment",
     vlog: "2-second vlog",

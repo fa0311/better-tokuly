@@ -1,10 +1,12 @@
 import { useStore } from "@tanstack/react-form";
+import { type common, media } from "@tokuly/api";
 import {
   addDays,
   CURRENCIES,
   EMPTY_FORM,
   formatDay,
   PLAN_MAX_LENGTH_DAYS,
+  type PlanCircle,
   type PlanFormValue,
   planStartRange,
   reminderChoices,
@@ -16,6 +18,7 @@ import {
 import {
   CAPACITY_MAX,
   capacityRule,
+  onlineUrlRule,
   PLACE_ADDRESS_MAX,
   PLACE_NAME_MAX,
   PLAN_DESCRIPTION_MAX,
@@ -30,14 +33,19 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { withForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { Field } from "#/components/text-field";
+import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { PickPlaceSheet } from "#/features/places/place-finder";
+import { BANNER_FRAME } from "#/features/settings/profile-image";
+import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "./data";
+import { PlanPin } from "./plan-pin";
 import { DaySheet, TimeSheet } from "./when-sheets";
 
 /** A few emoji to stand for a plan in one tap; the field takes any other. */
@@ -53,12 +61,20 @@ type Picking = "date" | "time" | "endDate" | "endTime" | null;
  * The fields of a plan, for a new one (`withInvitees`) and for an edit: what,
  * when (to be decided, a day, or a day and a time, each with an optional
  * end), where, who, a note, and the reminders and limits. By the rules of `@tokuly/core/plans`, as
- * the web's.
+ * the web's. `offered` is the community the plan may be for instead of for friends, where the viewer
+ * may plan for it; whose plan it is does not change afterwards.
  */
 export const PlanFields = withForm({
   defaultValues: EMPTY_FORM,
-  props: { withInvitees: false },
-  render: function PlanFieldsRender({ form, withInvitees }) {
+  props: {
+    withInvitees: false,
+    offered: undefined as PlanCircle | undefined,
+    /** The cover it has. */
+    cover: undefined as common.Image | undefined,
+    /** A cover is on its way: the form waits for it. */
+    onBusy: (_busy: boolean) => {},
+  },
+  render: function PlanFieldsRender({ form, withInvitees, offered, cover, onBusy }) {
     const { t, i18n } = useTranslation(["plans", "mobile"]);
     const { colors } = useTheme();
     const zone = usePlanZone();
@@ -76,6 +92,23 @@ export const PlanFields = withForm({
 
     return (
       <View className="gap-4">
+        {offered && (
+          <Field
+            label={t("plans:plan.form.circle")}
+            hint={value.circle && t("plans:plan.form.circleHint", { name: offered.name })}
+          >
+            <ChoiceChips<"community" | "friends">
+              testID="plan-circle"
+              label={t("plans:plan.form.circle")}
+              value={value.circle ? "community" : "friends"}
+              onChange={(next) => set({ circle: next === "community" ? offered : undefined })}
+              options={[
+                { value: "community", label: offered.name },
+                { value: "friends", label: t("plans:plan.form.circleFriends") },
+              ]}
+            />
+          </Field>
+        )}
         <Field label={t("plans:plan.form.emoji")}>
           <View className="flex-row flex-wrap gap-2">
             {PLAN_EMOJI.map((emoji) => {
@@ -218,55 +251,98 @@ export const PlanFields = withForm({
           )}
         </Field>
 
-        <form.AppField name="placeName" validators={{ onChange: placeNameRule }}>
-          {(field) => (
-            <field.TextField
-              live
-              namespace="plans"
-              testID="plan-form-place"
-              label={t("plans:plan.form.place")}
-              placeholder={t("plans:plan.form.placePlaceholder")}
-              maxLength={PLACE_NAME_MAX}
-            />
-          )}
-        </form.AppField>
-        <View className="items-start">
-          <Button
-            testID="plan-form-find-place"
-            size="sm"
-            variant="secondary"
-            icon={<MapPinned size={16} color={colors.ink} />}
-            onPress={() => setFinding(true)}
-          >
-            {t("places:search.label")}
-          </Button>
+        <View className="overflow-hidden rounded-card bg-surface">
+          <SwitchRow
+            testID="plan-form-online"
+            label={t("plans:plan.form.online")}
+            hint={t("plans:plan.form.onlineHint")}
+            value={value.online}
+            onChange={(online) => set({ online })}
+          />
         </View>
-        <PickPlaceSheet
-          forOthers
-          visible={finding}
-          onClose={() => setFinding(false)}
-          onPick={({ placeId, name, address, location }) => {
-            form.setFieldValue("placeName", name);
-            form.setFieldValue("address", address);
-            form.setFieldValue("placeExtra", { name, placeId, location });
-          }}
-        />
-        {value.placeName.trim() !== "" && (
-          <form.AppField name="address" validators={{ onChange: placeAddressRule }}>
+        {value.online ? (
+          <form.AppField name="onlineUrl" validators={{ onChange: onlineUrlRule }}>
             {(field) => (
               <field.TextField
                 live
                 namespace="plans"
-                testID="plan-form-address"
-                label={t("plans:plan.form.address")}
-                placeholder={t("plans:plan.form.addressPlaceholder")}
-                maxLength={PLACE_ADDRESS_MAX}
+                testID="plan-form-online-url"
+                label={t("plans:plan.form.url")}
+                hint={t("plans:plan.onlineUrlHint")}
+                placeholder="https://"
+                autoCapitalize="none"
+                keyboardType="url"
               />
             )}
           </form.AppField>
+        ) : (
+          <>
+            <form.AppField name="placeName" validators={{ onChange: placeNameRule }}>
+              {(field) => (
+                <field.TextField
+                  live
+                  namespace="plans"
+                  testID="plan-form-place"
+                  label={t("plans:plan.form.place")}
+                  placeholder={t("plans:plan.form.placePlaceholder")}
+                  maxLength={PLACE_NAME_MAX}
+                />
+              )}
+            </form.AppField>
+            <View className="items-start">
+              <Button
+                testID="plan-form-find-place"
+                size="sm"
+                variant="secondary"
+                icon={<MapPinned size={16} color={colors.ink} />}
+                onPress={() => setFinding(true)}
+              >
+                {t("places:search.label")}
+              </Button>
+            </View>
+            <PickPlaceSheet
+              forOthers
+              visible={finding}
+              onClose={() => setFinding(false)}
+              onPick={({ placeId, name, address, location }) => {
+                form.setFieldValue("placeName", name);
+                form.setFieldValue("address", address);
+                form.setFieldValue("picked", { name, placeId, location });
+                form.setFieldValue("pin", location);
+                form.setFieldValue("pinning", Boolean(location));
+              }}
+            />
+            {value.placeName.trim() !== "" && (
+              <form.AppField name="address" validators={{ onChange: placeAddressRule }}>
+                {(field) => (
+                  <field.TextField
+                    live
+                    namespace="plans"
+                    testID="plan-form-address"
+                    label={t("plans:plan.form.address")}
+                    placeholder={t("plans:plan.form.addressPlaceholder")}
+                    maxLength={PLACE_ADDRESS_MAX}
+                  />
+                )}
+              </form.AppField>
+            )}
+            {value.placeName.trim() !== "" && (
+              <View className="overflow-hidden rounded-card bg-surface">
+                <SwitchRow
+                  testID="plan-form-pinning"
+                  label={t("plans:plan.form.pin")}
+                  value={value.pinning}
+                  onChange={(pinning) => set({ pinning })}
+                />
+              </View>
+            )}
+            {value.placeName.trim() !== "" && value.pinning && (
+              <PlanPin value={value.pin} onChange={(pin) => set({ pin })} />
+            )}
+          </>
         )}
 
-        {withInvitees && (
+        {withInvitees && !value.circle && (
           <PeopleField
             testID="plan-friend"
             label={t("plans:plan.form.invitees")}
@@ -291,6 +367,13 @@ export const PlanFields = withForm({
           )}
         </form.AppField>
 
+        <CoverField
+          value={value.cover}
+          had={cover}
+          onChange={(next) => set({ cover: next })}
+          onBusy={onBusy}
+        />
+
         <Section title={t("plans:plan.form.more")}>
           <SwitchRow
             testID="plan-form-remind-day-before"
@@ -311,13 +394,15 @@ export const PlanFields = withForm({
             }))}
             onChange={(minutes) => set({ remindMinutesBefore: Number(minutes) })}
           />
-          <SwitchRow
-            testID="plan-form-guests-invite"
-            label={t("plans:plan.form.guestsCanInvite")}
-            hint={t("plans:plan.form.guestsCanInviteHint")}
-            value={value.guestsCanInvite}
-            onChange={(guestsCanInvite) => set({ guestsCanInvite })}
-          />
+          {!value.circle && (
+            <SwitchRow
+              testID="plan-form-guests-invite"
+              label={t("plans:plan.form.guestsCanInvite")}
+              hint={t("plans:plan.form.guestsCanInviteHint")}
+              value={value.guestsCanInvite}
+              onChange={(guestsCanInvite) => set({ guestsCanInvite })}
+            />
+          )}
           <View className="px-4 py-3">
             <form.AppField name="capacity" validators={{ onChange: capacityRule }}>
               {(field) => (
@@ -353,9 +438,7 @@ export const PlanFields = withForm({
           value={picking === "endDate" ? value.endDate || value.date : value.date}
           today={today}
           minDay={picking === "endDate" ? value.date : startRange.min}
-          maxDay={
-            picking === "endDate" ? addDays(value.date, PLAN_MAX_LENGTH_DAYS) : startRange.max
-          }
+          maxDay={picking === "endDate" ? addDays(value.date, PLAN_MAX_LENGTH_DAYS) : undefined}
           zone={zone}
           confirmLabel={t("plans:picker.confirm")}
           onChange={(day) => set(picking === "endDate" ? { endDate: day } : { date: day })}
@@ -379,6 +462,45 @@ export const PlanFields = withForm({
     );
   },
 });
+
+/** The picture above a plan; its box is there from the start. */
+function CoverField({
+  value,
+  had,
+  onChange,
+  onBusy,
+}: {
+  value: PlanFormValue["cover"];
+  had: common.Image | undefined;
+  onChange(cover: PlanFormValue["cover"]): void;
+  onBusy(busy: boolean): void;
+}) {
+  const { t } = useTranslation(["plans", "community"]);
+  const [sending, setSending] = useState<ArtDraft>();
+  const uri = value === null ? undefined : (value?.preview ?? pictureUrl(had, 400));
+  return (
+    <ArtField
+      slot="banner"
+      testID="plan-form-cover"
+      purpose={media.AssetPurpose.COMMUNITY_BANNER}
+      frame={BANNER_FRAME}
+      namespace="plans"
+      words={{
+        label: t("plans:plan.form.cover"),
+        choose: t("community:art.choose"),
+        change: t("community:art.change"),
+        remove: t("community:art.remove"),
+      }}
+      draft={sending ?? { uri }}
+      onChange={(next) => {
+        setSending(next.uploading ? next : undefined);
+        onBusy(Boolean(next.uploading));
+        if (next.assetId === "") onChange(null);
+        else if (next.assetId) onChange({ assetId: next.assetId, preview: next.uri ?? "" });
+      }}
+    />
+  );
+}
 
 /** A labelled button showing the day or time chosen so far. */
 function PickButton({

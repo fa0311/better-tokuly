@@ -1,0 +1,56 @@
+appId: app.tokuly.mobile
+name: Make a plan of one's community, answer going, and be among those going
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/community-plans.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+- runFlow:
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: community }
+- extendedWaitUntil:
+    visible: { id: "${'community-' + output.handle}" }
+    timeout: 15000
+- tapOn: { id: "${'community-' + output.handle}" }
+- extendedWaitUntil:
+    visible: { id: "community-screen" }
+    timeout: 15000
+
+# A plan of the community: tomorrow at 18:00 unless changed, at the tennis court.
+- tapOn: { id: "action-communityPlan" }
+- extendedWaitUntil:
+    visible: { id: "plan-form-title" }
+    timeout: 15000
+- assertVisible: { id: "plan-circle-community", selected: true }
+- tapOn: { id: "plan-form-title" }
+- inputText: "Morning practice"
+- runFlow: ../subflows/done-typing.yaml
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "plan-form-place" }
+- inputText: "Tennis court"
+- runFlow: ../subflows/done-typing.yaml
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "plan-create" }
+
+# Its page: whoever makes it is among those going, and may give any other answer.
+- extendedWaitUntil:
+    visible: { id: "plan-screen" }
+    timeout: 15000
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "plan-rsvp-interested" }
+- extendedWaitUntil:
+    visible: { id: "plan-rsvp-interested", selected: true }
+    timeout: 10000
+- tapOn: { id: "plan-rsvp-going" }
+- scrollUntilVisible:
+    element: { id: "${'answered-' + output.me}" }
+    timeout: 15000
+- takeScreenshot: 60-community-plan

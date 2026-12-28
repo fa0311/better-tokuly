@@ -475,6 +475,7 @@ impl Ctx {
     pub async fn deliver(&self, topic: &str, actor_id: Option<Uuid>, data: serde_json::Value) {
         let event =
             Event { id: Uuid::now_v7(), topic: topic.to_owned(), actor_id, occurred_at: chrono::Utc::now(), data };
+        self.plans_of.handle_event(&event).await.unwrap_or_else(|error| panic!("{topic} handler failed: {error}"));
         self.community.handle_event(event).await.unwrap_or_else(|error| panic!("{topic} handler failed: {error}"));
     }
 

@@ -25,7 +25,7 @@ function useCommunityOffers(c: community.Community) {
 
 const makes = (handle: string, channelId = "") => ({
   thread: () => router.push(`/g/${handle}/new${channelId ? `?channel=${channelId}` : ""}`),
-  event: () => router.push(`/g/${handle}/new-event`),
+  communityPlan: () => router.push(`/plans/new?community=${handle}&circle=community`),
 });
 
 /**
@@ -34,7 +34,7 @@ const makes = (handle: string, channelId = "") => ({
  */
 export function useMakeHere(
   c: community.Community,
-  id: Extract<ActionId, "thread" | "event">,
+  id: Extract<ActionId, "thread" | "communityPlan">,
   channelId?: string,
 ) {
   const { front, more } = useCommunityOffers(c);
@@ -45,7 +45,7 @@ export function useMakeHere(
 }
 
 /**
- * What the viewer can do in this community, on its page: asking it (a thread), an event, a plan
+ * What the viewer can do in this community, on its page: asking it (a thread), a plan of its own, a plan
  * with the friends in it, inviting, sharing, reporting. `channelId` is the channel its board
  * shows, where a thread starts.
  */

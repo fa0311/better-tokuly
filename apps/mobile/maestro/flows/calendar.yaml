@@ -39,7 +39,7 @@ env:
     element: ".*e2e countdown.*"
     direction: DOWN
 - scrollUntilVisible:
-    element: ".*e2e event.*"
+    element: ".*e2e meetup.*"
     direction: DOWN
 - scrollUntilVisible:
     element: ".*e2e homework.*"
@@ -83,16 +83,16 @@ env:
 
 # The other kinds, each on its own page.
 - scrollUntilVisible:
-    element: ".*e2e event.*"
+    element: ".*e2e meetup.*"
     centerElement: true
-- tapOn: ".*e2e event.*"
+- tapOn: ".*e2e meetup.*"
 - extendedWaitUntil:
     notVisible: { id: "calendar-screen" }
     timeout: 15000
 - extendedWaitUntil:
-    visible: ".*e2e event.*"
+    visible: ".*e2e meetup.*"
     timeout: 15000
-- takeScreenshot: calendar-05-event
+- takeScreenshot: calendar-05-meetup
 - runFlow: ../subflows/back.yaml
 - scrollUntilVisible:
     element: ".*e2e homework.*"

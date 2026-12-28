@@ -540,8 +540,8 @@ export default {
     firedLeft: "{{name}} left {{place}}!",
   },
   subject: { gone: "You can't see that on the map right now" },
-  // The card of a plan or an event whose flag stands on the map.
-  flag: { plan: "See the plan's page", event: "See the event's page" },
+  // The card of a plan whose flag stands on the map.
+  flag: { plan: "See the plan's page" },
   // A place or a point of the map, and what is known of it.
   spot: {
     title: "This spot",

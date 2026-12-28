@@ -23,7 +23,7 @@ function signUp(prefix, name) {
   return { handle, token: response.accessToken, id: response.me.user.id };
 }
 
-// `me` and the community they own, where they make an event in the app.
+// `me` and the community they own, where they make a plan in the app.
 const me = signUp("me");
 const suffix = Date.now().toString(36);
 const made = call(

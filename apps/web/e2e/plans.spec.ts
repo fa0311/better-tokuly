@@ -365,7 +365,7 @@ test("the calendar shows plans, poll deadlines, countdowns and friends' birthday
   await expect(page.getByRole("heading", { name: "みんなでごはん", level: 2 })).toBeVisible();
 });
 
-test("the calendar has events, exams, assignments, rooms and streams, each a chip to filter by", async ({
+test("the calendar has plans, exams, assignments, rooms and streams, each a chip to filter by", async ({
   page,
   request,
   me,
@@ -398,8 +398,13 @@ test("the calendar has events, exams, assignments, rooms and streams, each a chi
       { title: "合宿", time: { startDate: tokyoDay(2), endDate: tokyoDay(4) } },
     ],
     [
-      "tokuly.community.v1.CommunityEventService/CreateEvent",
-      { communityId: community.id, title: "撮影会", startsAt: at(10), place: { name: "公園" } },
+      `${PLAN}/CreatePlan`,
+      {
+        communityId: community.id,
+        title: "撮影会",
+        time: { startAt: at(10) },
+        place: { name: "公園" },
+      },
     ],
     [
       "tokuly.school.v1.ExamService/CreateExam",
@@ -430,7 +435,7 @@ test("the calendar has events, exams, assignments, rooms and streams, each a chi
   await expect(entries).toHaveText([
     /合宿.*予定.*まで/,
     /期末テスト.*テスト.*まで/,
-    /撮影会.*イベント.*10:00/,
+    /撮影会.*予定.*10:00/,
     /英語のプリント.*課題.*17:00/,
     /夜のラジオ.*音声ルーム.*20:00/,
     /現像ライブ.*ライブ配信.*21:00/,
@@ -443,18 +448,18 @@ test("the calendar has events, exams, assignments, rooms and streams, each a chi
   // A chip leaves its kind, a second one adds another; none pressed shows them all.
   await page.getByTestId("calendar-kind-exam").click();
   await expect(entries).toHaveText([/期末テスト/]);
-  await page.getByTestId("calendar-kind-event").click();
-  await expect(entries).toHaveText([/期末テスト/, /撮影会/]);
+  await page.getByTestId("calendar-kind-plan").click();
+  await expect(entries).toHaveText([/合宿/, /期末テスト/, /撮影会/]);
   await page.screenshot({ path: testInfo.outputPath("calendar-chips.png"), fullPage: true });
   await page.getByTestId("calendar-kind-exam").click();
-  await page.getByTestId("calendar-kind-event").click();
+  await page.getByTestId("calendar-kind-plan").click();
   await expect(entries).toHaveCount(6);
 
   // Each opens the thing itself.
   for (const [title, address] of [
     ["合宿", /\/plans\/[^/]+$/],
     ["期末テスト", /\/school\/exams\/[^/]+$/],
-    ["撮影会", new RegExp(`/g/${handle}/events/[^/]+$`)],
+    ["撮影会", /\/plans\/[^/]+$/],
     ["夜のラジオ", /\/spaces\/[^/]+$/],
     ["現像ライブ", /\/live\/.+$/],
     ["英語のプリント", /\/school\/assignments\?assignment=/],

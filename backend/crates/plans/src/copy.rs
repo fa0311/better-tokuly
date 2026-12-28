@@ -333,10 +333,10 @@ mod tests {
 
     #[test]
     fn reminders_say_how_long_is_left() {
-        assert_eq!(reminder_soon("花火", 60, "").body.ja, "あと1時間で始まるよ！");
-        assert_eq!(reminder_soon("花火", 30, "駅前").body.ja, "あと30分で始まるよ！ 場所:駅前");
-        assert_eq!(reminder_soon("花火", 180, "").body.en, "Starts in 3 hours");
-        assert_eq!(reminder_soon("花火", 90, "").body.en, "Starts in 90 minutes");
+        assert_eq!(reminder_soon("花火", 60, ("", "")).body.ja, "あと1時間で始まるよ！");
+        assert_eq!(reminder_soon("花火", 30, ("駅前", "駅前")).body.ja, "あと30分で始まるよ！ 場所:駅前");
+        assert_eq!(reminder_soon("花火", 180, ("", "")).body.en, "Starts in 3 hours");
+        assert_eq!(reminder_soon("花火", 90, ("", "")).body.en, "Starts in 90 minutes");
     }
 
     #[test]

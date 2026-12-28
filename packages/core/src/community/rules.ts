@@ -3,7 +3,6 @@ import * as v from "valibot";
 import { checkPoll, type PollDraft, THREAD_POLL } from "../polls";
 import { protoMaxItems } from "../proto-rules";
 import { webAddressRule, wholeNumberRule } from "../text-rules";
-import { type EventDraft, eventMoment } from "./event-draft";
 import {
   CHANNEL_DESCRIPTION_LENGTH,
   CHANNEL_NAME_LENGTH,
@@ -112,7 +111,7 @@ export const joinQuestionRule = line(QUESTION_MAX, "QUESTION_INVALID");
 
 // ───────────── What members write ─────────────
 
-/** The title of a thread or an event. */
+/** The title of a thread. */
 export const communityTitleRule = line(THREAD_TITLE_LENGTH, "TITLE_INVALID");
 export const threadBodyRule = text(THREAD_BODY_LENGTH, "BODY_TOO_LONG");
 export const replyBodyRule = text(REPLY_BODY_LENGTH, "BODY_TOO_LONG");
@@ -184,68 +183,3 @@ export const channelNameRule = line(CHANNEL_NAME_LENGTH, "CHANNEL_NAME_INVALID")
 export const channelDescriptionRule = text(CHANNEL_DESCRIPTION_LENGTH, "DESCRIPTION_TOO_LONG");
 export const inviteNoteRule = text(INVITE_NOTE_LENGTH, "NOTE_TOO_LONG");
 export const communityMutedWordRule = line(MUTED_WORD_LENGTH, "MUTED_WORD_INVALID");
-
-// ───────────── Events ─────────────
-
-export const EVENT_DESCRIPTION_MAX = 3000;
-export const EVENT_PLACE_MAX = 100;
-export const EVENT_ADDRESS_MAX = 200;
-export const EVENT_CAPACITY_MAX = 100_000;
-const EVENT_URL_MAX_BYTES = 500;
-/** The longest an event lasts. */
-const EVENT_MAX_MS = 31 * 86_400_000;
-
-export const eventDescriptionRule = text(EVENT_DESCRIPTION_MAX, "DESCRIPTION_TOO_LONG");
-export const eventPlaceRule = line(EVENT_PLACE_MAX, "PLACE_INVALID");
-export const eventAddressRule = v.pipe(
-  v.string(),
-  v.transform(cleanLine),
-  ...fits(EVENT_ADDRESS_MAX, "PLACE_INVALID"),
-);
-/** Where an online event is; it may be added later. */
-export const eventUrlRule = webAddressRule({
-  reason: "URL_INVALID",
-  maxBytes: EVENT_URL_MAX_BYTES,
-});
-/** How many may come, as typed; empty: as many as come. */
-export const eventCapacityRule = wholeNumberRule({
-  min: 0,
-  max: EVENT_CAPACITY_MAX,
-  reason: "CAPACITY_INVALID",
-  optional: true,
-});
-
-/** Which field a refusal of an event is about. */
-export const EVENT_FIELD_OF_REASON = {
-  TITLE_INVALID: "title",
-  TIME_INVALID: "date",
-  PLACE_INVALID: "placeName",
-  URL_INVALID: "onlineUrl",
-  CAPACITY_INVALID: "capacity",
-  DESCRIPTION_TOO_LONG: "description",
-} as const;
-
-/**
- * What is wrong with the times of a draft, by where it is typed: a start that cannot be read, or an
- * end that is half given, not after the start, or more than 31 days later. Whether the start is
- * still to come is the server's to say.
- */
-export function eventTimesProblem(
-  draft: Pick<EventDraft, "date" | "time" | "endDate" | "endTime">,
-  zone: string,
-): "start" | "end" | undefined {
-  const start = eventMoment(draft.date, draft.time, zone);
-  if (!start) return "start";
-  if (!draft.endDate && !draft.endTime) return undefined;
-  const end = eventMoment(draft.endDate, draft.endTime, zone);
-  return end > start && end - start <= EVENT_MAX_MS ? undefined : "end";
-}
-
-export const CHECK_IN_DIGITS = 6;
-/** The code the organiser shows at the door. */
-export const checkInCodeRule = v.pipe(
-  v.string(),
-  v.trim(),
-  v.regex(/^\d*$/, "CODE_INVALID"),
-  v.length(CHECK_IN_DIGITS, "CODE_INVALID"),
-);

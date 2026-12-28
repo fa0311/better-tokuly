@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, geo } from "@tokuly/api";
+import { common, community, geo } from "@tokuly/api";
+import { can, communityQueries } from "@tokuly/core/community";
 import { mayNamePlace, placeQueries } from "@tokuly/core/places";
 import {
   draftFromStart,
@@ -20,6 +21,7 @@ import { Held } from "#/components/ui/held";
 import { Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
+import { communityClient } from "#/features/community/api";
 import { noteMade } from "#/features/engagement/next-step";
 import { endMeet } from "#/features/map/meet-store";
 import { api } from "#/lib/api";
@@ -50,6 +52,16 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
     enabled: Boolean(start.placeId),
   });
   const people = useQuery(startPeople(api, start, me?.user?.id));
+  const from = useQuery({
+    ...communityQueries.community(communityClient, start.community ?? ""),
+    enabled: Boolean(start.community),
+  });
+  // Whose plan it is can be chosen where the viewer may plan for the community it was started from.
+  const offered =
+    from.data && can(from.data, community.Permission.CREATE_EVENT)
+      ? { id: from.data.id, handle: from.data.handle, name: from.data.name }
+      : undefined;
+  const [busy, setBusy] = useState(false);
   const [toGroup, setToGroup] = useState(false);
   const zone = planTimeZone();
   const found = place.data?.place;
@@ -57,6 +69,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
     draft,
     people: people.data,
     place: found,
+    circle: offered,
     viewerId: me?.user?.id,
     unnamed: t("plan.start.spot"),
     zone,
@@ -106,7 +119,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   return (
     <Page title={t("plan.newTitle")} back="/plans">
       {/* What it starts with: a form does not change its answers under the person's hands. */}
-      {(friends.isLoading || place.isLoading || people.isLoading) && (
+      {(friends.isLoading || place.isLoading || people.isLoading || from.isLoading) && (
         <Held>
           <PaneSpinner />
         </Held>
@@ -131,7 +144,13 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
               })}
             </p>
           )}
-          <PlanFields form={form} withInvitees />
+          <PlanFields
+            form={form}
+            withInvitees
+            offered={offered}
+            cover={undefined}
+            onBusy={setBusy}
+          />
           {people.data?.tellsGroup && (
             <SwitchRow
               label={t("plan.start.share")}
@@ -140,9 +159,13 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
               onChange={setToGroup}
             />
           )}
-          <form.SubmitButton size="lg" block>
-            {t("plan.create")}
-          </form.SubmitButton>
+          <form.Subscribe selector={(state) => Boolean(state.values.circle)}>
+            {(forCommunity) => (
+              <form.SubmitButton size="lg" block disabled={busy}>
+                {t(forCommunity ? "plan.createIn" : "plan.create")}
+              </form.SubmitButton>
+            )}
+          </form.Subscribe>
         </form.Form>
       </form.AppForm>
     </Page>

@@ -20,7 +20,6 @@ export const communityClient = () => api().service(community.CommunityService);
 export const boardClient = () => api().service(community.CommunityBoardService);
 export const discoveryClient = () => api().service(community.CommunityDiscoveryService);
 export const moderationClient = () => api().service(community.CommunityModerationService);
-export const eventClient = () => api().service(community.CommunityEventService);
 
 /** The most pictures a thread or a reply takes (the server's limit). */
 export const MAX_IMAGES = 4;
@@ -121,36 +120,6 @@ export function useReplies(threadUuid: string, newestFirst: boolean, enabled = t
 /** Every item of a paged list. */
 export function itemsOf<T>(data: { pages: { items: T[] }[] } | undefined): T[] {
   return data?.pages.flatMap((page) => page.items) ?? [];
-}
-
-/** A community's events: the coming ones, or the ones that are over. */
-export function useEvents(communityId: string, past: boolean) {
-  return useInfiniteQuery({
-    ...communityQueries.events(eventClient, communityId, past),
-    enabled: communityId !== "",
-  });
-}
-
-/** The coming events the caller goes to or is interested in, whatever the community. */
-export function useMyEvents() {
-  return useInfiniteQuery(communityQueries.myEvents(eventClient));
-}
-
-/** One event; `null` when it was removed or is not the caller's to read. */
-export function useEvent(eventId: string) {
-  return useQuery(communityQueries.event(eventClient, eventId));
-}
-
-/** Who answered an event one way (members only). */
-export function useAttendees(
-  eventId: string,
-  status: community.AttendanceStatus,
-  enabled: boolean,
-) {
-  return useInfiniteQuery({
-    ...communityQueries.attendees(eventClient, eventId, status, false),
-    enabled,
-  });
 }
 
 // ───────────── Staff ─────────────

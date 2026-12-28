@@ -1,6 +1,6 @@
 import { type common, create, plans } from "@tokuly/api";
 import { formatMoney, moneyInputValue, parseMoney } from "./money";
-import { isHostLike } from "./plan";
+import { runsPlan } from "./plan";
 
 /** How an expense is divided: equally, by exact amounts, or by weights (2 : 1 : 1). */
 export type SplitMethodKey = "equal" | "exact" | "shares";
@@ -190,7 +190,7 @@ export function hasRemainder(draft: ExpenseDraft, read: ReadExpense): boolean {
 export function canEditExpense(plan: plans.Plan, expense: plans.Expense, myId: string): boolean {
   return (
     plan.status === plans.PlanStatus.ACTIVE &&
-    (expense.createdByUserId === myId || expense.paidByUserId === myId || isHostLike(plan))
+    (expense.createdByUserId === myId || expense.paidByUserId === myId || runsPlan(plan))
   );
 }
 
@@ -198,3 +198,15 @@ export function canEditExpense(plan: plans.Plan, expense: plans.Expense, myId: s
 export function myNet(split: plans.CurrencySplit, myId: string): bigint {
   return split.balances.find((balance) => balance.userId === myId)?.net ?? 0n;
 }
+
+/** A community's plan with everyone going in it, for the form of an expense: it carries only the first few. */
+export const withEveryoneGoing = (
+  plan: plans.Plan,
+  going: readonly plans.PlanParticipant[],
+): plans.Plan => {
+  const known = new Set(going.map(({ user }) => user?.id));
+  return {
+    ...plan,
+    participants: [...going, ...plan.participants.filter(({ user }) => !known.has(user?.id))],
+  };
+};

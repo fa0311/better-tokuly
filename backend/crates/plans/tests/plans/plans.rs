@@ -341,7 +341,7 @@ async fn hosts_change_and_cancel_plans() {
         CancelPlanRequest { plan_id: plan.id.clone(), reason: "雨予報のため".into(), ..Default::default() };
     assert_eq!(ctx.refusal(PLANS, "CancelPlan", yui, &cancel).await, "NOT_THE_HOST");
     assert_eq!(
-        ctx.refusal(PLANS, "CancelPlan", mika, &CancelPlanRequest { reason: "あ".repeat(201), ..cancel.clone() }).await,
+        ctx.refusal(PLANS, "CancelPlan", mika, &CancelPlanRequest { reason: "あ".repeat(301), ..cancel.clone() }).await,
         "REASON_TOO_LONG"
     );
     let cancelled: CancelPlanResponse = ctx.call(PLANS, "CancelPlan", mika, &cancel).await.unwrap();

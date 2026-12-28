@@ -87,8 +87,14 @@ function pageAt(address: string) {
     : undefined;
 }
 
-/** The file of the route whose page is at `route`. */
+/** The file of the route whose page is at `route`; of an address that only leads on, the page it leads to. */
 function fileOf(route: string): string {
+  const file = ownFileOf(route);
+  const to = /throw redirect\(\{\s*to: "([^"]+)"/.exec(readFileSync(file, "utf8"))?.[1];
+  return to && !file.endsWith(".index.tsx") ? ownFileOf(to) : file;
+}
+
+function ownFileOf(route: string): string {
   const id = PAGES.find((page) => addressOf(page) === route) ?? "";
   const file = `${id.slice(1).replaceAll("/", ".").replace(/\.$/, ".index")}.tsx`;
   // The signed-in pages are in the folder of their layout.

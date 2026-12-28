@@ -78,8 +78,9 @@ async fn edit_thread(
 
 /// Pretends something was removed `days` ago.
 async fn removed_days_ago(ctx: &Ctx, table: &str, id: &str, days: i32) {
+    let column = if table == "plans" { "removed_at" } else { "deleted_at" };
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE {table} SET deleted_at = now() - make_interval(days => $2) WHERE id = $1"
+        "UPDATE {table} SET {column} = now() - make_interval(days => $2) WHERE id = $1"
     )))
     .bind(id_of(id))
     .bind(days)
@@ -328,7 +329,8 @@ async fn a_removed_plan_keeps_what_it_said() {
     let update = |request: UpdatePlanRequest| {
         let (ctx, owner) = (&ctx, &owner);
         async move {
-            let _: UpdatePlanResponse = ctx.plans("UpdatePlan", Some(owner), &request).await.unwrap();
+            let _: tokuly_proto::plans::UpdatePlanResponse =
+                ctx.plans("UpdatePlan", Some(owner), &request).await.unwrap();
         }
     };
     update(UpdatePlanRequest {

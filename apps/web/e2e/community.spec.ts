@@ -30,7 +30,7 @@ async function imeControlEnter(field: Locator): Promise<void> {
 
 const COMMUNITY = "tokuly.community.v1.CommunityService";
 const BOARD = "tokuly.community.v1.CommunityBoardService";
-const EVENTS = "tokuly.community.v1.CommunityEventService";
+const PLANS = "tokuly.plans.v1.PlanService";
 const SEARCH = "tokuly.search.v1.SearchService";
 
 /** A second person's browser, signed in, at the size of the running project. */
@@ -513,7 +513,7 @@ test("a moderator pins and locks a thread; a locked thread takes no replies", as
   expect((refused as RpcError).reason).toBe("THREAD_LOCKED");
 });
 
-test("an event fills up, the next person is waitlisted and moves up when a place frees", async ({
+test("a community's plan fills up, the next person is waitlisted and moves up when a place frees", async ({
   page,
   me,
   request,
@@ -524,66 +524,59 @@ test("an event fills up, the next person is waitlisted and moves up when a place
   for (const account of [me, second])
     await rpc(request, `${COMMUNITY}/JoinCommunity`, { communityId: community.id }, account);
   // The organiser is going; one more fills it.
-  const { event } = await rpc<{ event: { id: string } }>(
+  const { plan } = await rpc<{ plan: { id: string } }>(
     request,
-    `${EVENTS}/CreateEvent`,
+    `${PLANS}/CreatePlan`,
     {
       communityId: community.id,
       title: "テスト前の勉強会",
-      startsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      time: { startAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
       place: { name: "図書室" },
       capacity: 2,
     },
     owner,
   );
-  await rpc(request, `${EVENTS}/Rsvp`, { eventId: event.id, answer: "RSVP_ANSWER_GOING" }, second);
+  await rpc(request, `${PLANS}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_GOING" }, second);
 
   await page.goto(`/g/${community.handle}?tab=events`);
   await page.getByRole("link", { name: /テスト前の勉強会/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/events/${event.id}$`));
-  await expect(page.getByText("2人が参加", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}$`));
+  await expect(page.getByText("2 / 2人", { exact: true })).toBeVisible();
   await expect(page.getByText("満員", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "キャンセル待ちする" }).click();
-  await expect(page.getByText("キャンセル待ち 1番目")).toBeVisible();
-  await expect(page.getByRole("button", { name: "キャンセル待ち中" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await page.getByRole("radio", { name: "キャンセル待ちする" }).click();
+  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "行く！" })).toBeChecked();
 
   // A place frees: the first on the waitlist is going, without a reload.
-  await rpc(
-    request,
-    `${EVENTS}/Rsvp`,
-    { eventId: event.id, answer: "RSVP_ANSWER_NOT_GOING" },
-    second,
-  );
-  await expect(page.getByRole("button", { name: "行く！" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(page.getByText("キャンセル待ち 1番目")).toBeHidden();
+  await rpc(request, `${PLANS}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_DECLINED" }, second);
+  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeHidden();
+  await expect(page.getByRole("radio", { name: "行く！" })).toBeChecked();
 });
 
-test("an organiser creates an event from the calendar tab", async ({ page, me, request }) => {
+test("an organiser makes a plan of the community from its calendar tab", async ({
+  page,
+  me,
+  request,
+}) => {
   const community = await createCommunity(request, me);
   await page.goto(`/g/${community.handle}?tab=events`);
-  await page.getByTestId("action-tiles").getByRole("button", { name: "イベント作成" }).click();
-  const form = page.getByRole("dialog");
-  await form.getByLabel("イベント名").fill("ねこカフェオフ会");
-  await form.getByLabel("場所のなまえ").fill("駅前のねこカフェ");
-  await form.getByLabel("定員").fill("5");
-  await form.getByRole("button", { name: "イベントをつくる" }).click();
+  await page.getByTestId("nothing-communityPlans").getByRole("link").click();
+  await page.getByLabel("なにする？").fill("ねこカフェオフ会");
+  await page.getByLabel("どこで？").fill("駅前のねこカフェ");
+  await page.getByRole("button", { name: "こまかい設定" }).click();
+  await page.getByLabel("定員").fill("5");
+  await page.getByRole("button", { name: "コミュニティの予定にする" }).click();
   // It opens on its page, which offers to tell others.
-  const made = page.locator("[data-sonner-toast]").filter({ hasText: "イベントをつくったよ！" });
-  await expect(made.getByRole("button", { name: "シェア" })).toBeVisible();
-  await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+  const made = page.locator("[data-sonner-toast]").filter({ hasText: "予定をつくったよ！" });
+  await expect(made.getByRole("button").first()).toBeVisible();
+  await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
   await page.goto(`/g/${community.handle}?tab=events`);
   const card = page.getByRole("link", { name: /ねこカフェオフ会/ });
   await expect(card.getByText("駅前のねこカフェ")).toBeVisible();
-  await expect(card.getByText("1人が参加", { exact: true })).toBeVisible();
+  await expect(card.getByText("1人が行く", { exact: true })).toBeVisible();
   await expect(card.getByText("のこり4人", { exact: true })).toBeVisible();
   // Tomorrow 18:00 on the account's clock, whatever the device's zone.
-  await expect(card.getByText("18:00")).toBeVisible();
+  await expect(card.getByText(/18:00/)).toBeVisible();
 });
 
 test("a ban takes a member's access away at once and says why", async ({

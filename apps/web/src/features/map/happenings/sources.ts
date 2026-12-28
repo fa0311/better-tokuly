@@ -1,6 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { community, feed, notes, plans, social } from "@tokuly/api";
-import { communityQueries } from "@tokuly/core/community";
+import { feed, notes, plans, social } from "@tokuly/api";
 import { friendKeys, friendQueries } from "@tokuly/core/friends";
 import {
   type Area,
@@ -8,7 +7,6 @@ import {
   areaOf,
   callHappenings,
   dropSubject,
-  eventHappenings,
   HAPPENING_KEYS,
   type Happening,
   happeningQueries,
@@ -46,7 +44,6 @@ const happeningClient = () => api().service(feed.HappeningService);
 const friendClient = () => api().service(social.FriendService);
 const storyClient = () => api().service(notes.StoryService);
 const planClient = () => api().service(plans.PlanService);
-const eventClient = () => api().service(community.CommunityEventService);
 
 interface Sources {
   /** `undefined` until every feature has answered once (or failed to). */
@@ -91,7 +88,6 @@ export function useHappeningSources(viewerId: string): Sources {
   const stories = useQuery(storyQueries.tray(storyClient));
   // The first page is enough: the soonest come first, and only the next days are on the map.
   const planned = useInfiniteQuery(planQueries.list(planClient, plans.PlanListFilter.UPCOMING));
-  const events = useInfiniteQuery(communityQueries.myEvents(eventClient));
   const call = useCurrentCall();
   const venue = useCurrentVenue();
   const inRooms = useFriendsInRooms();
@@ -135,7 +131,7 @@ export function useHappeningSources(viewerId: string): Sources {
   const together = callHappenings(call, viewerId);
   const inRoom = roomHappenings(inRooms.data ?? [], venue);
   const answered =
-    [newest, streams, stories, planned, events].every((query) => query.isFetched) &&
+    [newest, streams, stories, planned].every((query) => query.isFetched) &&
     // Of other ground than before, what was there stays until it is read.
     (here.data !== undefined || here.isLoadingError);
   const standing = { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] };
@@ -149,7 +145,6 @@ export function useHappeningSources(viewerId: string): Sources {
             listedHappenings(newest.data ?? [], standing),
             listedHappenings(here.data ?? [], standing),
             planHappenings(planned.data?.pages[0]?.plans ?? [], accountTimeZone()),
-            eventHappenings(events.data?.pages[0]?.items ?? []),
           ),
           newestCopy,
         )

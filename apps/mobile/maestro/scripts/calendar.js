@@ -51,10 +51,10 @@ make("plans.v1.PlanService/CreatePlan", {
   emoji: "🏕️",
   time: { startDate: day(2), endDate: day(4) },
 });
-make("community.v1.CommunityEventService/CreateEvent", {
+make("plans.v1.PlanService/CreatePlan", {
   communityId: community.id,
-  title: "e2e event",
-  startsAt: at(10),
+  title: "e2e meetup",
+  time: { startAt: at(10) },
   place: { name: "Yoyogi park" },
 });
 make("school.v1.ExamService/CreateExam", {

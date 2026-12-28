@@ -133,7 +133,7 @@ function Header({
   );
 }
 
-/** The ways out of the community's screen: its members, its events, the staff's pages. */
+/** The ways out of the community's screen: its members, its plans, the staff's pages. */
 function Links({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
@@ -148,7 +148,7 @@ function Links({ community: c }: { community: community.Community }) {
           onPress={() => router.push(`/g/${c.handle}/members`)}
         />
         <Row
-          testID="community-events"
+          testID="community-plans"
           icon={<CalendarDays size={20} color={colors.ink} />}
           label={t("tabs.events")}
           onPress={() => router.push(`/g/${c.handle}/events`)}

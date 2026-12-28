@@ -13,16 +13,7 @@ export default [
     name: "g/[handle]/manage/[section]",
     options: () => ({ title: i18n.t("community:manage.title") }),
   },
-  { name: "g/[handle]/events", options: () => ({ title: i18n.t("community:event.title") }) },
-  { name: "g/[handle]/e/[id]", options: () => ({ title: i18n.t("community:event.title") }) },
-  {
-    name: "g/[handle]/new-event",
-    options: () => ({ title: i18n.t("community:event.create"), presentation: "modal" }),
-  },
-  {
-    name: "g/[handle]/edit-event/[id]",
-    options: () => ({ title: i18n.t("community:event.form.editTitle"), presentation: "modal" }),
-  },
+  { name: "g/[handle]/events", options: () => ({ title: i18n.t("community:plan.title") }) },
   {
     name: "g/[handle]/new",
     options: () => ({ title: i18n.t("community:compose.threadTitle"), presentation: "modal" }),

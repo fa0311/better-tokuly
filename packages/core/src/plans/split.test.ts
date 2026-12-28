@@ -128,12 +128,14 @@ describe("the expense form", () => {
   });
 });
 
+const RUNS = create(plans.PlanRightsSchema, { run: true });
+
 describe("the cost split", () => {
   it("lets the writer, the payer and the hosts change an expense while the plan is on", () => {
     const expense = create(plans.ExpenseSchema, { createdByUserId: "yui", paidByUserId: "aoi" });
     expect(canEditExpense(PLAN, expense, "me")).toBe(false);
     expect(canEditExpense(PLAN, expense, "aoi")).toBe(true);
-    expect(canEditExpense({ ...PLAN, myRole: plans.PlanRole.CO_HOST }, expense, "me")).toBe(true);
+    expect(canEditExpense({ ...PLAN, myRights: RUNS }, expense, "me")).toBe(true);
     expect(canEditExpense({ ...PLAN, status: plans.PlanStatus.CANCELLED }, expense, "aoi")).toBe(
       false,
     );

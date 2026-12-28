@@ -1,5 +1,5 @@
-import type { plans } from "@tokuly/api";
-import { type ClientSource, journal } from "../query";
+import { plans, toMillis } from "@tokuly/api";
+import { type ClientSource, everyPage, journal } from "../query";
 import { planKeys as keys } from "./keys";
 
 type Plans = ClientSource<typeof plans.PlanService>;
@@ -15,6 +15,12 @@ export interface PlanPage {
   nextCursor: string;
 }
 
+/** One page of who answered a plan, as it is cached. */
+export interface PeoplePage {
+  participants: plans.PlanParticipant[];
+  nextCursor: string;
+}
+
 /** One page of the caller's date polls, as it is cached. */
 export interface PollPage {
   polls: plans.Poll[];
@@ -24,8 +30,8 @@ export interface PollPage {
 /** Query options of plans. Each app adds its hooks around them. */
 export const planQueries = {
   /**
-   * One plan with its participants and checklist; `null` when the caller is
-   * not in it. Pushes reach it through `pushTo` (see `applyPlansEvent`).
+   * One plan with its participants and checklist; `null` when it is not the
+   * caller's to read. Pushes reach it through `pushTo` (see `applyPlansEvent`).
    */
   plan: (client: Plans, planId: string) => ({
     queryKey: keys.plan(planId),
@@ -48,6 +54,63 @@ export const planQueries = {
     initialPageParam: "",
     getNextPageParam: (page: PlanPage) => page.nextCursor || undefined,
   }),
+
+  /** A community's plans: what is not over yet, or what is (`past`), in pages. */
+  ofCommunity: (client: Plans, communityId: string, past: boolean) => ({
+    queryKey: keys.communityList(communityId, past),
+    queryFn: async ({ pageParam }: { pageParam: string }): Promise<PlanPage> => {
+      const response = await client().listCommunityPlans({
+        communityId,
+        past,
+        page: { limit: PAGE_SIZE, cursor: pageParam },
+      });
+      return { plans: response.plans, nextCursor: response.page?.nextCursor ?? "" };
+    },
+    initialPageParam: "",
+    getNextPageParam: (page: PlanPage) => page.nextCursor || undefined,
+  }),
+
+  /** Who gave one answer to a plan, in pages; the waitlist in its order. */
+  people: (client: Plans, planId: string, rsvp: plans.Rsvp) => ({
+    queryKey: keys.people(planId, rsvp),
+    queryFn: async ({ pageParam }: { pageParam: string }): Promise<PeoplePage> => {
+      const response = await client().listPlanParticipants({
+        planId,
+        rsvp,
+        page: { limit: PAGE_SIZE, cursor: pageParam },
+      });
+      return { participants: response.participants, nextCursor: response.page?.nextCursor ?? "" };
+    },
+    initialPageParam: "",
+    getNextPageParam: (page: PeoplePage) => page.nextCursor || undefined,
+  }),
+
+  /** Everyone going: a community's plan carries only the first few with it. */
+  going: (client: Plans, planId: string) => ({
+    queryKey: keys.going(planId),
+    queryFn: () =>
+      everyPage(async (cursor) => {
+        const { participants, page } = await client().listPlanParticipants({
+          planId,
+          rsvp: plans.Rsvp.GOING,
+          page: { limit: 100, cursor },
+        });
+        return { items: participants, next: page?.nextCursor };
+      }),
+  }),
+
+  /** The code shown where people meet; the next one is asked for as this one ends. */
+  checkInCode: (client: Plans, planId: string) => ({
+    queryKey: keys.checkInCode(planId),
+    queryFn: () => client().getCheckInCode({ planId }),
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: ({ state }: { state: { data?: plans.GetCheckInCodeResponse } }) => {
+      const expires = state.data?.expiresAt;
+      return expires ? Math.max(1000, toMillis(expires) - Date.now() + 500) : 15_000;
+    },
+  }),
+
   /**
    * One date poll by its ID or the short ID of its link; `null` when the
    * caller may not see it. Pushes reach it through `pushTo`.
