@@ -24,7 +24,6 @@
 export { useCurrentCall } from "./calls/current";
 /** Calling a person from anywhere: a voice call in their direct conversation. */
 export { useCallPerson } from "./calls/person";
-export { FriendPicker } from "./friend-picker";
 export { openDirectChat } from "./navigation";
 export { sendDirect } from "./open-direct";
 /** Choosing the one chat something goes on in (what another app shared with the installed app). */

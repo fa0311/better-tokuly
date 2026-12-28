@@ -160,6 +160,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
         "replay-failed",
         "meet",
         "meet-one",
+        "meet-picking",
         "meet-ready",
         "meet-loading",
         "meet-places",

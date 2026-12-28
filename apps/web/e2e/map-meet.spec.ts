@@ -1,5 +1,5 @@
 import { fromBinary } from "@bufbuild/protobuf";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { plans } from "@tokuly/api";
 import {
   type Account,
@@ -43,6 +43,15 @@ const createPlace = (
     who,
   );
 
+/** Picks these, by name, from everybody with a pin. */
+async function pick(page: Page, ...names: string[]) {
+  await page.getByTestId("meet-pick").click();
+  const picker = page.getByRole("dialog");
+  for (const name of names)
+    await picker.getByTestId("pick-person").filter({ hasText: name }).click();
+  await picker.getByRole("button", { name: /これでOK/ }).click();
+}
+
 test("two friends picked on the map meet at a place in the middle", async ({
   page,
   me,
@@ -71,8 +80,8 @@ test("two friends picked on the map meet at a place in the middle", async ({
   await expect(find).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath("one.png") });
 
-  // The other one's face in the bar; the map's pins say the same.
-  await bar.getByRole("button", { name: ren.displayName }).click();
+  // The other one by name; the map's pins say the same.
+  await pick(page, ren.displayName);
   await expect(bar).toHaveAttribute("data-state", "ready");
   expect(await bar.boundingBox()).toEqual(size);
   await page.getByRole("button", { name: "みんなを表示" }).click();
@@ -155,12 +164,11 @@ test("a search that fails can be asked again, and an SOS ends the picking", asyn
   await page.goto("/map?panel=meet");
   const bar = page.getByTestId("meet-bar");
   await expect(bar).toHaveAttribute("data-state", "pick", { timeout: 20_000 });
-  await bar.getByRole("button", { name: aoi.displayName }).click();
-  await bar.getByRole("button", { name: ren.displayName }).click();
+  await pick(page, aoi.displayName, ren.displayName);
 
   const SEARCH = "**/tokuly.geo.v1.PlaceService/SearchPlaces*";
   await page.route(SEARCH, (route) =>
-    route.fulfill({ status: 403, json: { code: "permission_denied", message: "" } }),
+    route.fulfill({ status: 400, json: { code: "failed_precondition", message: "" } }),
   );
   await page.getByTestId("meet-find").click();
   await expect(page.getByTestId("meet-failed")).toBeVisible();

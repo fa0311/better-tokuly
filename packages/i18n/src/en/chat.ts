@@ -39,13 +39,8 @@ export default {
   new: {
     title: "New chat",
     start: "Start a chat",
-    search: "Name or @handle",
-    friends: "Friends",
-    others: "Other people",
     noFriends: "No friends yet",
     noFriendsBody: "Search an @handle to message someone who isn't a friend yet!",
-    noMatch: "No one found",
-    noMatchBody: "Check the handle and try again",
   },
   picker: {
     search: "Search friends",

@@ -14,7 +14,6 @@ export default {
   delete: "Delete {{name}}",
   edit: "Edit list",
   add: "Add people",
-  addOne: "Add",
   added: "Added",
   addLead: "Add from your friends and followers. They won't be told!",
   removeMember: "Remove {{name}} from the list",
@@ -28,11 +27,6 @@ export default {
   noMembers: {
     title: "No one here yet",
     body: "Add some friends or followers!",
-  },
-  noCandidates: {
-    title: "No one to add",
-    body: "You can add people who are your friends or follow you",
-    match: "No one found",
   },
   deleteConfirm: {
     title: "Delete “{{name}}”?",
@@ -61,6 +55,7 @@ export default {
     coral: "Coral",
   },
   toast: {
+    added: "Added {{count}}!",
     created: "List created!",
     saved: "Saved!",
     deleted: "Deleted “{{name}}”",

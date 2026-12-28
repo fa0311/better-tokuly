@@ -1,10 +1,10 @@
 import type { common, geo } from "@tokuly/api";
 import { ghostRuleFor } from "@tokuly/core/map";
 import { Dialog } from "#/components/ui/dialog";
+import { CreateAlertDialog } from "#/features/map/create-alert";
 import { useGhostSettings, useNow } from "#/features/map/data";
 import { GhostQuickPick } from "#/features/map/friend-sheet";
 import { ReactionBar } from "#/features/map/reaction-bar";
-import { CreateAlertDialog } from "#/features/map/safety";
 import { StartTripDialog } from "#/features/map/trips";
 import { HangoutForm } from "#/features/spaces/hangout/hangout-form";
 import { useTranslation } from "#/lib/use-translation";

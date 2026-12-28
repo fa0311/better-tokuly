@@ -16,14 +16,11 @@ import {
   keywordGroupRule,
 } from "@tokuly/core/notes/rules";
 import { Plus, X } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import {
-  FormField,
   reasonOf,
   SentFields,
   showRefusal,
@@ -33,14 +30,14 @@ import {
 } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { FieldRow, TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { useSaveAntenna } from "./antenna-actions";
-import { useLists, useUserSearch } from "./lists/data";
+import { useLists } from "./lists/data";
 
 const NS = "notelists";
 
@@ -154,7 +151,12 @@ export function AntennaEditor({
               name="users"
               validators={{ onChange: ({ value }) => reasonOf(antennaUsersRule, value) }}
             >
-              {() => <UsersPicker />}
+              {(field) => (
+                <View className="gap-1.5">
+                  <UsersField />
+                  <field.Errors namespace={NS} />
+                </View>
+              )}
             </form.AppField>
           )}
           <form.AppField
@@ -267,89 +269,21 @@ export function AntennaEditor({
   );
 }
 
-/** How many of the people found are offered, as on the web. */
-const FOUND_MAX = 5;
-
-/** The accounts of an antenna of accounts, for its form's `users`: the chosen ones, and a search to add more. */
-function UsersPicker() {
-  const nameOf = useNameOf();
+/** The accounts of an antenna of accounts, for its form's `users`. */
+function UsersField() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const field = useFieldContext<common.UserSummary[]>();
   const users = useStore(field.store, (state) => state.value);
-  const [text, setText] = useState("");
-  const [query] = useDebounce(text.trim(), 300);
-  const results = useUserSearch(query);
-  const chosen = new Set(users.map((user) => user.id));
-  const found = (results.data ?? [])
-    .flatMap(({ user }) => (user && !chosen.has(user.id) ? [user] : []))
-    .slice(0, FOUND_MAX);
   return (
-    <View className="gap-3">
-      <FormField<common.UserSummary[]>
-        namespace={NS}
-        label={t("antennaEditor.users")}
-        hint={t("antennaEditor.usersHint", { count: users.length, max: ANTENNA_USERS_MAX })}
-      >
-        {(chosen, change) => (
-          <View className="flex-row flex-wrap gap-1.5">
-            {chosen.map((user) => (
-              <View
-                key={user.id}
-                testID={`antenna-user-${user.handle}`}
-                className="h-11 max-w-full flex-row items-center gap-1.5 rounded-full bg-surface-2 pl-2"
-              >
-                <UserFace user={user} size="xs" link={false} />
-                <View className="shrink">
-                  <UserName user={user} link={false} size="sm" />
-                </View>
-                <IconButton
-                  look="bar"
-                  label={t("list.removeMember", { name: nameOf({ user }) })}
-                  icon={<X size={16} color={colors["ink-soft"]} />}
-                  onPress={() => change(chosen.filter((item) => item.id !== user.id))}
-                />
-              </View>
-            ))}
-          </View>
-        )}
-      </FormField>
-      <TextField
-        passing
-        testID="antenna-users-search"
-        label={t("add.search")}
-        placeholder={t("add.search")}
-        value={text}
-        onChangeText={setText}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      {/* While someone is searched for, the results have the room of all of them: the fields below stay. */}
-      {text.trim() !== "" && (
-        <View className="h-[300px]">
-          {query !== "" && notRead(results) ? (
-            <NotRead query={results} compact namespace={NS} />
-          ) : found.length > 0 ? (
-            found.map((user) => (
-              <UserRow key={user.id} user={user} size="sm">
-                <Button
-                  testID={`antenna-user-add-${user.handle}`}
-                  size="sm"
-                  disabled={users.length >= ANTENNA_USERS_MAX}
-                  onPress={() => {
-                    field.handleChange([...users, user]);
-                    setText("");
-                  }}
-                >
-                  {t("add.add")}
-                </Button>
-              </UserRow>
-            ))
-          ) : (
-            <Text className="py-6 text-center text-sm text-ink-soft">{t("add.noResults")}</Text>
-          )}
-        </View>
-      )}
-    </View>
+    <PeopleField
+      testID="antenna-user"
+      label={`${t("antennaEditor.users")} · ${t("antennaEditor.usersHint", { count: users.length, max: ANTENNA_USERS_MAX })}`}
+      title={t("antennaEditor.users")}
+      from="everybody"
+      withMe
+      limit={ANTENNA_USERS_MAX}
+      picked={users}
+      onChange={field.handleChange}
+    />
   );
 }

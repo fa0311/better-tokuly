@@ -21,7 +21,7 @@ import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import { ImagePlus, Smile, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { InlineFriendPicker } from "#/components/friend-picker";
+import { PeoplePicker } from "#/components/people-picker";
 import { buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -41,7 +41,7 @@ const EMPTY = {
   stamp: null as common.StampRef | null,
   whom: "friends" as Whom,
   circleId: "",
-  peopleIds: [] as string[],
+  people: [] as common.UserSummary[],
   giftCoins: 0,
   giftShares: 1,
 };
@@ -76,8 +76,9 @@ export function LeaveDropDialog({
     testId: "drop-pictures",
   });
 
-  const draftOf = ({ stamp, ...value }: typeof EMPTY): DropDraft => ({
+  const draftOf = ({ stamp, people, ...value }: typeof EMPTY): DropDraft => ({
     ...value,
+    peopleIds: people.map((user) => user.id),
     stampId: stamp?.id,
     pictureAssetIds: uploads.assetIds,
   });
@@ -98,7 +99,7 @@ export function LeaveDropDialog({
     },
   });
   const values = useStore(form.store, (state) => state.values);
-  const { stamp, whom, peopleIds, giftCoins, giftShares } = values;
+  const { stamp, whom, people, giftCoins, giftShares } = values;
   // Not while it is sent: the coins that leave for this drop are not missing for it.
   const sending = useStore(form.store, (state) => state.isSubmitting);
   const short = useGiftChoice(giftCoins).short && !sending;
@@ -203,12 +204,11 @@ export function LeaveDropDialog({
           />
         )}
         {whom === "people" && (
-          <InlineFriendPicker
-            selected={peopleIds}
-            onChange={(ids) => form.setFieldValue("peopleIds", ids)}
-            search={t("drops.form.choose")}
-            empty={t("noFriendsBody")}
+          <PeoplePicker
+            picked={people}
+            onChange={(next) => form.setFieldValue("people", next)}
             limit={DROP_PEOPLE_MAX}
+            className="max-h-64 overflow-y-auto"
           />
         )}
         <GiftFields

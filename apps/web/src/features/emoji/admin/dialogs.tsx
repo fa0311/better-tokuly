@@ -1,14 +1,14 @@
 import type { common, emoji as emojiApi } from "@tokuly/api";
 import { shortcode } from "@tokuly/core/emoji";
 import { EMOJI_FIELD_OF_REASON, EMOJI_REASON_MAX, emojiReasonRule } from "@tokuly/core/emoji/rules";
-import { X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PeopleField } from "#/components/people-picker";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { useTranslation } from "#/lib/use-translation";
 import { draftOf, EMPTY_DRAFT, EmojiFields } from "../emoji-form";
-import { emojiAdminClient, UserLine, UserSearch, useAdminRefresh } from "./shared";
+import { emojiAdminClient, useAdminRefresh } from "./shared";
 
 /** Asks for the reason of a rejection or of taking an emoji out of the catalogue; the author reads it. */
 export function ReasonDialog({
@@ -135,26 +135,15 @@ export function EmojiEditDialog({
       >
         <EmojiFields form={form} currentName={current?.name} staff />
         <div className="mt-5">
-          {author ? (
-            <div>
-              <p className="px-1 text-sm font-bold text-ink-soft">{t("admin.credit")}</p>
-              <div className="mt-1.5 flex h-12 items-center gap-2 rounded-control border-2 border-line px-3 text-sm">
-                <span className="min-w-0 flex-1 truncate">
-                  <UserLine user={author} />
-                </span>
-                <button
-                  type="button"
-                  aria-label={t("admin.removeCredit")}
-                  onClick={() => setAuthor(undefined)}
-                  className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <UserSearch label={t("admin.credit")} onPick={setAuthor} />
-          )}
+          <PeopleField
+            label={t("admin.credit")}
+            title={t("admin.credit")}
+            from="everybody"
+            withMe
+            single
+            picked={author ? [author] : []}
+            onChange={([user]) => setAuthor(user)}
+          />
         </div>
       </FormDialog>
     </form.AppForm>

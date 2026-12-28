@@ -212,7 +212,6 @@ export default {
     title: "Friends' timetables",
     lead: "See what class they're in right now",
     tabs: { timetables: "Timetables", free: "Free periods" },
-    none: "No friends yet",
     empty: "Nobody shares a timetable with you yet",
     emptyBody: "Friends who share their timetable show up here!",
     noClassNow: "No class right now",

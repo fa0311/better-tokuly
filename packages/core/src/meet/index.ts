@@ -6,7 +6,6 @@
 
 export { fairMiddle, type Middle, middleOf } from "./middle";
 export {
-  inPlace,
   MEET_LEAST,
   MEET_MOST,
   type MeetNote,

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { identity, notes } from "@tokuly/api";
+import { notes } from "@tokuly/api";
 import { antennaQueries, listQueries } from "@tokuly/core/notes";
 import { api } from "#/lib/api";
 
@@ -8,7 +8,6 @@ export { LIST_LIMITS, resetListTimeline, storeList } from "@tokuly/core/notes";
 
 export const listClient = () => api().service(notes.NoteListService);
 export const antennaClient = () => api().service(notes.AntennaService);
-const profileClient = () => api().service(identity.ProfileService);
 
 export const useLists = (userId?: string) => useQuery(listQueries.of(listClient, userId));
 
@@ -22,9 +21,6 @@ export const useFollowedLists = (enabled = true) =>
 
 export const useListsContainingMe = (enabled = true) =>
   useInfiniteQuery({ ...listQueries.containingMe(listClient), enabled });
-
-export const useUserSearch = (query: string) =>
-  useQuery(listQueries.userSearch(profileClient, query));
 
 export const useAntennas = () => useQuery(antennaQueries.mine(antennaClient));
 

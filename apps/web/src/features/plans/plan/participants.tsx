@@ -4,8 +4,8 @@ import { canInvite, rsvpKey } from "@tokuly/core/plans";
 import { Crown, MoreHorizontal, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { FriendPicker } from "#/components/friend-picker";
 import { UserLink, UserName, useNameOf } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -217,12 +217,12 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         ))}
       </div>
 
-      <FriendPicker
+      <PeoplePickerDialog
         open={inviting}
         onOpenChange={setInviting}
         title={t("people.inviteTitle")}
         description={t("people.inviteLead")}
-        exclude={plan.participants.map((participant) => participant.user?.id ?? "")}
+        taken={plan.participants.map((participant) => participant.user?.id ?? "")}
         confirmLabel={t("people.inviteConfirm")}
         loading={invite.isPending}
         onConfirm={(users) =>

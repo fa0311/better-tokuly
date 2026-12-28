@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { geo, maxItems } from "@tokuly/api";
+import { type common, geo, maxItems } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { mapKeys } from "@tokuly/core/map";
 import { checkInWhere, nearbyPlaces, placeEmoji } from "@tokuly/core/places";
@@ -9,10 +9,8 @@ import {
   CHECK_IN_MESSAGE_MAX,
   checkInMessageRule,
 } from "@tokuly/core/places/rules";
-import { Check } from "lucide-react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -20,15 +18,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import {
-  currentPosition,
-  FRIENDS_KEY,
-  type LatLng,
-  loadFriends,
-  placeClient,
-  placeKeys,
-  refusedPosition,
-} from "./api";
+import { currentPosition, type LatLng, placeClient, placeKeys, refusedPosition } from "./api";
 import { GazetteerCredit } from "./credit";
 
 const MAX_TAGGED = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? Infinity;
@@ -79,23 +69,20 @@ export function CheckInDialog({
     staleTime: 60_000,
     retry: false,
   });
-  const friends = useQuery({
-    queryKey: FRIENDS_KEY,
-    queryFn: loadFriends,
-    enabled: open,
-    staleTime: 60_000,
-  });
-
   const nearby = position ? nearbyPlaces(around.data?.results ?? [], position) : [];
 
   const form = useAppForm({
-    defaultValues: { message: "", tagged: [] as string[], placeId: null as string | null },
+    defaultValues: {
+      message: "",
+      tagged: [] as common.UserSummary[],
+      placeId: null as string | null,
+    },
     onSubmit: async ({ value, formApi }) => {
       try {
         const { visit } = await placeClient().checkIn({
           where: checkInWhere(target?.placeId ?? value.placeId, target?.position ?? position),
           message: value.message.trim(),
-          withUserIds: value.tagged,
+          withUserIds: value.tagged.map(({ id }) => id),
         });
         void queryClient.invalidateQueries({ queryKey: ["geo"] });
         void queryClient.invalidateQueries({ queryKey: mapKeys.happenings });
@@ -115,15 +102,6 @@ export function CheckInDialog({
   const setPickedPlaceId = (id: string | null) => form.setFieldValue("placeId", id);
 
   const ready = Boolean(target) || Boolean(position);
-  const toggle = (userId: string) => {
-    if (tagged.includes(userId))
-      form.setFieldValue(
-        "tagged",
-        tagged.filter((id) => id !== userId),
-      );
-    else if (tagged.length < MAX_TAGGED) form.setFieldValue("tagged", [...tagged, userId]);
-  };
-
   return (
     <form.AppForm>
       <FormDialog
@@ -182,44 +160,13 @@ export function CheckInDialog({
           )}
         </form.AppField>
 
-        {(friends.data?.length ?? 0) > 0 && (
-          <fieldset>
-            <legend className="px-1 text-sm font-bold text-ink-soft">{t("checkIn.with")}</legend>
-            <div className="scrollbar-none mt-1.5 flex gap-3 overflow-x-auto pb-1">
-              {friends.data!.map((friend) => {
-                const user = friend.user;
-                if (!user) return null;
-                const selected = tagged.includes(user.id);
-                return (
-                  <button
-                    key={user.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggle(user.id)}
-                    className="flex w-16 shrink-0 flex-col items-center gap-1"
-                  >
-                    <span className="relative">
-                      <Avatar
-                        user={user}
-                        size="lg"
-                        outlined
-                        className={cn(!selected && "opacity-60")}
-                      />
-                      {selected && (
-                        <span className="sticker-sm absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-lime text-[#17122b]">
-                          <Check className="size-3.5" />
-                        </span>
-                      )}
-                    </span>
-                    <span className="w-full truncate text-center text-[11px] font-bold">
-                      {friend.nickname || <UserName user={user} link={false} />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-        )}
+        <PeopleField
+          label={t("checkIn.with")}
+          title={t("checkIn.with")}
+          limit={MAX_TAGGED}
+          picked={tagged}
+          onChange={(users) => form.setFieldValue("tagged", users)}
+        />
         <p className="text-xs text-ink-faint">{t("checkIn.audience")}</p>
       </FormDialog>
     </form.AppForm>

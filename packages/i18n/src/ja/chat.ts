@@ -42,13 +42,8 @@ export default {
   new: {
     title: "新しいチャット",
     start: "チャットをはじめる",
-    search: "なまえ または @ハンドル",
-    friends: "ともだち",
-    others: "ほかのユーザー",
     noFriends: "まだともだちがいないよ",
     noFriendsBody: "@ハンドル でさがすと、ともだち以外にもメッセージを送れるよ！",
-    noMatch: "見つからなかったよ",
-    noMatchBody: "ハンドルをもう一度たしかめてみてね",
   },
   picker: {
     search: "ともだちをさがす",

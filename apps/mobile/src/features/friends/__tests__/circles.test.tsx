@@ -152,9 +152,10 @@ describe("the circles", () => {
     expect(said).toHaveBeenCalledWith("リストから外したよ");
 
     await fireEvent.press(screen.getByTestId("circle-add"));
-    // Already in: no button for them.
-    expect(await screen.findByTestId("circle-added-aoi")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("circle-add-ren"));
+    // Already in: shown, and not to be picked.
+    expect(await screen.findByTestId("circle-candidate-aoi")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("circle-candidate-ren"));
+    await fireEvent.press(screen.getByTestId("circle-candidate-confirm"));
     await waitFor(() => expect(sent).toContainEqual({ add: { circleId: "c1", userIds: ["u2"] } }));
   });
 });

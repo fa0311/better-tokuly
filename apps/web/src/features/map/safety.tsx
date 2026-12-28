@@ -1,14 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
 import {
-  type AlertSpot,
   alertPlaceName,
-  alertPlacesQuery,
   alertRow,
-  alertSpots,
   alertsChanged,
-  createAlert,
-  isLabelled,
   SOS_HOLD_MS,
   SOS_TIMEOUT_MS,
   sosEnded,
@@ -17,142 +12,29 @@ import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
-import { SelectField } from "#/components/ui/select";
-import { SwitchRow } from "#/components/ui/switch";
-import { Tabs } from "#/components/ui/tabs";
 import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { useUrgent } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
-import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
-import {
-  placeClient,
-  safetyClient,
-  useActiveSos,
-  useFriendName,
-  useFriendsById,
-  useNow,
-  usePlaceAlerts,
-  words,
-} from "./data";
+import { safetyClient, useActiveSos, useNow, usePlaceAlerts, words } from "./data";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
 import { startSosCountdown } from "./sos-countdown";
 import { useMapUi } from "./ui-store";
 
-/**
- * "Tell me when A arrives at / leaves B". With `subjectId` the friend is
- * fixed (opened from their sheet); otherwise the person picks one.
- */
-export function CreateAlertDialog({
-  open,
-  onOpenChange,
-  subjectId,
-}: {
-  open: boolean;
-  onOpenChange(open: boolean): void;
-  subjectId?: string;
-}) {
-  const friendName = useFriendName();
-  const { t } = useTranslation("map");
-  const queryClient = useQueryClient();
-  const friends = useFriendsById();
-  const own = useLocations((state) => state.own);
-  const locations = useLocations((state) => state.friends);
-  const [chosen, setChosen] = useState("");
-  const [spot, setSpot] = useState<AlertSpot>("home");
-  const [trigger, setTrigger] = useState<"arrive" | "leave">("arrive");
-  const [recurring, setRecurring] = useState(false);
-  const subject = subjectId ?? chosen;
-  const around = { theirs: locations[subject], own };
-  const places = useQuery({ ...alertPlacesQuery(placeClient), enabled: open });
-
-  const create = useMutation({
-    mutationFn: () =>
-      createAlert(queryClient, safetyClient, {
-        ...around,
-        subjectId: subject,
-        spot,
-        trigger,
-        recurring,
-        names: { thisSpot: t("safety.thisSpot"), mySpot: t("safety.mySpotName") },
-      }),
-    onSuccess: ({ pending }) => {
-      toast.success(t(pending ? "safety.createdPending" : "safety.created"));
-      onOpenChange(false);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
-  });
-
-  const friendOptions = Object.values(friends)
-    .filter((friend) => friend.user)
-    .map((friend) => ({ value: friend.user?.id ?? "", label: friendName(friend, friend.user) }));
-  const spots = alertSpots(around, places.data, Date.now()).map(({ value, key, name }) => ({
-    value,
-    label: key ? t(key) : (name ?? ""),
-  }));
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("safety.createTitle")}
-      description={t("safety.createLead")}
-      footer={
-        <Button
-          onClick={() => create.mutate()}
-          loading={create.isPending}
-          disabled={!subject}
-          icon={<BellPlus className="size-4" />}
-        >
-          {t("safety.create")}
-        </Button>
-      }
-    >
-      <div className="space-y-4">
-        {!subjectId && (
-          <SelectField
-            label={t("safety.who")}
-            value={chosen}
-            onChange={setChosen}
-            options={[{ value: "", label: t("safety.pickFriend") }, ...friendOptions]}
-          />
-        )}
-        <SelectField<AlertSpot>
-          label={t("safety.whereLabel")}
-          value={spot}
-          onChange={setSpot}
-          options={spots}
-          hint={isLabelled(spot) ? t("safety.labelHint") : undefined}
-        />
-        <div>
-          <p className="mb-1.5 px-1 text-sm font-bold">{t("safety.when")}</p>
-          <Tabs<"arrive" | "leave">
-            items={[
-              { value: "arrive", label: t("safety.arrive") },
-              { value: "leave", label: t("safety.leave") },
-            ]}
-            value={trigger}
-            onChange={setTrigger}
-          />
-        </div>
-        <SwitchRow
-          label={t("safety.recurring")}
-          hint={t("safety.recurringHint")}
-          checked={recurring}
-          onChange={setRecurring}
-        />
-      </div>
-    </Dialog>
-  );
-}
+// Making an alert picks a person, a place and more: it loads when somebody makes one.
+const CreateAlertDialog = onDemand(
+  () => import("./create-alert").then((module) => module.CreateAlertDialog),
+  "toast",
+  "nothing",
+);
 
 function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
   const nameOf = useNameOf();
@@ -405,6 +287,9 @@ export function SafetyPanel() {
   const { data: sos } = useActiveSos();
   const resolve = useResolveSos();
   const [creating, setCreating] = useState(false);
+  // Stays once opened, so that it can close in its own time.
+  const [opened, setOpened] = useState(false);
+  if (creating && !opened) setOpened(true);
 
   return (
     <MapSheet
@@ -471,7 +356,7 @@ export function SafetyPanel() {
           </ul>
         </SheetSection>
       )}
-      <CreateAlertDialog open={creating} onOpenChange={setCreating} />
+      {opened && <CreateAlertDialog open={creating} onOpenChange={setCreating} />}
     </MapSheet>
   );
 }

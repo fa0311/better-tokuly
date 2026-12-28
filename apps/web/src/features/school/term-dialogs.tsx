@@ -32,8 +32,8 @@ import {
 import { Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { InlineFriendPicker } from "#/components/friend-picker";
 import { useNameOf } from "#/components/identity";
+import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -402,7 +402,7 @@ export function ShareDialog({
   const form = useAppForm({
     defaultValues: {
       audience: (term.audience || school.TimetableAudience.NOBODY) as school.TimetableAudience,
-      chosen: term.sharedWith.map((user) => user.id),
+      chosen: term.sharedWith,
     },
     onSubmit: async ({ value, formApi }) => {
       try {
@@ -410,7 +410,10 @@ export function ShareDialog({
           termId: term.id,
           audience: value.audience,
           sharedWith: {
-            userIds: value.audience === school.TimetableAudience.CHOSEN ? value.chosen : [],
+            userIds:
+              value.audience === school.TimetableAudience.CHOSEN
+                ? value.chosen.map((user) => user.id)
+                : [],
           },
         });
         toast.success(
@@ -457,10 +460,10 @@ export function ShareDialog({
               : t("share.friendsHint")}
         </p>
         {audience === school.TimetableAudience.CHOSEN && (
-          <InlineFriendPicker
-            selected={chosen}
-            onChange={(users) => form.setFieldValue("chosen", users)}
-            empty={t("friends.none")}
+          <PeoplePicker
+            picked={chosen}
+            onChange={(people) => form.setFieldValue("chosen", people)}
+            className="max-h-64 overflow-y-auto"
           />
         )}
       </FormDialog>
