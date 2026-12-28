@@ -23,7 +23,7 @@ doctest = false
 # (`packages/<package>`; `realtime` is generated here, see build.rs) and the
 # packages its `.proto` files import. A crate enables the packages it names in
 # its own code; there is no default, so nothing compiles an API it does not use.
-# `tests/features.rs` keeps this table and the package crates in step with the
+# `tests/proto/features.rs` keeps this table and the package crates in step with the
 # proto tree.
 [features]
 admin = ["dep:tokuly-proto-admin", "common", "identity"]
@@ -55,6 +55,8 @@ spaces = ["dep:tokuly-proto-spaces", "common"]
 stamp = ["dep:tokuly-proto-stamp", "common"]
 video = ["dep:tokuly-proto-video", "common", "media"]
 wallet = ["dep:tokuly-proto-wallet", "common"]
+# Every package, for what describes or checks the whole API.
+all = ["admin", "ask", "chat", "common", "community", "dev", "emoji", "engagement", "federation", "feed", "geo", "identity", "invites", "live", "media", "moments", "notes", "notify", "plans", "quest", "realtime", "school", "search", "shorts", "social", "spaces", "stamp", "video", "wallet"]
 # The generated `<Service>Client` types, for calling the API over Connect.
 client = ["tokuly-proto-admin?/client", "tokuly-proto-ask?/client", "tokuly-proto-chat?/client", "tokuly-proto-common?/client", "tokuly-proto-community?/client", "tokuly-proto-dev?/client", "tokuly-proto-emoji?/client", "tokuly-proto-engagement?/client", "tokuly-proto-federation?/client", "tokuly-proto-feed?/client", "tokuly-proto-geo?/client", "tokuly-proto-identity?/client", "tokuly-proto-invites?/client", "tokuly-proto-live?/client", "tokuly-proto-media?/client", "tokuly-proto-moments?/client", "tokuly-proto-notes?/client", "tokuly-proto-notify?/client", "tokuly-proto-plans?/client", "tokuly-proto-quest?/client", "tokuly-proto-school?/client", "tokuly-proto-search?/client", "tokuly-proto-shorts?/client", "tokuly-proto-social?/client", "tokuly-proto-spaces?/client", "tokuly-proto-stamp?/client", "tokuly-proto-video?/client", "tokuly-proto-wallet?/client"]
 

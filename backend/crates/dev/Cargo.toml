@@ -52,34 +52,7 @@ oauth-as = { version = "1.1", features = ["consent", "http"] }
 [dev-dependencies]
 # The API reference describes every package, and the tests check the access
 # table against all of them.
-tokuly-proto = { workspace = true, features = [
-    "admin",
-    "ask",
-    "chat",
-    "community",
-    "emoji",
-    "engagement",
-    "federation",
-    "feed",
-    "geo",
-    "identity",
-    "live",
-    "media",
-    "moments",
-    "notes",
-    "notify",
-    "plans",
-    "quest",
-    "realtime",
-    "school",
-    "search",
-    "shorts",
-    "social",
-    "spaces",
-    "stamp",
-    "video",
-    "wallet",
-] }
+tokuly-proto = { workspace = true, features = ["all"] }
 tokuly-testkit.workspace = true
 # The conformance harness of `oauth-as`, run against `oauth_store.rs`.
 oauth-as = { version = "1.1", features = ["test-util"] }

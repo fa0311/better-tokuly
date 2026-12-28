@@ -91,8 +91,8 @@ Each package is generated in a crate of its own (`crates/proto/packages/<package
 `tokuly-proto-<package>`) that depends on the crates of the packages it imports, so a `.proto` change
 recompiles that package and the ones importing it, not the whole API. When a `.proto` starts importing
 another package, add that package to its feature in `crates/proto/Cargo.toml` and to its crate's
-dependencies (`cargo test -p tokuly-proto` checks both). A new package needs a feature and a crate: copy
-one under `packages/`.
+dependencies. A new package needs a feature, its name in the `all` feature and a crate: copy one under
+`packages/`. `cargo test -p tokuly-proto` and the quick checks compare all of it with `proto/tokuly`.
 
 ## Running
 
