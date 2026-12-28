@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, groupInvites } from "@tokuly/api";
-import { chatKeys, groupInviteQueries } from "@tokuly/core/chat";
+import { chatKeys, GROUP_INVITE_REFUSALS, groupInviteQueries } from "@tokuly/core/chat";
 import { JOIN_MESSAGE_MAX } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -17,9 +17,6 @@ import { AnonymousNotice } from "./anonymous";
 import { inviteClient } from "./data";
 
 const Standing = groupInvites.GroupInviteStanding;
-
-/** Why an invite lets nobody in, or not this person: said in place of the group. */
-const REFUSALS = ["TOO_MANY_MEMBERS", "TOO_MANY_JOIN_REQUESTS", "REMOVED_FROM_GROUP"];
 
 /**
  * `/join/group/<code>`: what an invite to a group opens, as on the web: the group's name, picture
@@ -61,7 +58,7 @@ export function GroupInviteScreen({ code }: { code: string }) {
   });
 
   const refusal = preview.isError ? errorReason(preview.error) : undefined;
-  if (refusal === "INVITE_INVALID" || (refusal && REFUSALS.includes(refusal)))
+  if (refusal && GROUP_INVITE_REFUSALS.includes(refusal))
     return (
       <View className="flex-1 bg-bg" testID="group-invite-invalid">
         <EmptyState

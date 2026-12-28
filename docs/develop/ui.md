@@ -548,8 +548,10 @@ an icon, a description or a third choice.
   list of it, and says nothing when it fails. A part that is an extra to its page may stay away then, and says
   so above the read: `// Unread is quiet: <why>`.
 - **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
-  words everywhere, since the server does not always tell which. It takes the way on as its `action`; no screen has
-  a "not found" of its own. A link or a code that was never good (an invite, a sign-in code) says that instead.
+  words everywhere, since the server does not always tell which. **A reason the server did tell keeps its own words**
+  (removed from the group, banned, a private list): `NotRead` says them by itself (`saysWhyNot` in `packages/api`), and
+  a screen that draws `Gone` itself for a read hands it the read's `error`. It takes the way on as its `action`; no
+  screen has a "not found" of its own. A link or a code that was never good (an invite, a sign-in code) says that instead.
 - **What is on screen stays when a later read fails.** The error takes the content's place only when nothing
   was read (`isLoadingError`, never `isError`: that one is also true over loaded rows), or when the server says that
   the thing is not there any more. `notRead(query)` knows both, and `apps/web/lint/no-is-error.grit` fails an

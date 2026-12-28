@@ -80,4 +80,19 @@ export function notThere(error: unknown): boolean {
   );
 }
 
+/** Refusals that say no more than that it may not be. */
+const UNEXPLAINED = new Set(["FORBIDDEN", "NOT_ALLOWED", "PERMISSION_DENIED"]);
+/** Reasons for which something is not found that tell more than that. */
+const EXPLAINED = new Set(["INVITE_INVALID", "REMOTE_ACCOUNT_SUSPENDED", "TIMETABLE_NOT_SHARED"]);
+
+/**
+ * Whether what is not there (`notThere`) comes with a reason the person can be told: they were taken
+ * out of the group, the list is private. Its own words are shown then, not that it is gone.
+ */
+export function saysWhyNot(error: unknown): boolean {
+  const reason = notThere(error) ? errorReason(error) : undefined;
+  if (!reason) return false;
+  return isNotFound(error) ? EXPLAINED.has(reason) : !UNEXPLAINED.has(reason);
+}
+
 export { Code, ConnectError };

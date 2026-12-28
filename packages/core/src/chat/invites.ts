@@ -7,6 +7,14 @@ import { isNamedGroup, manages } from "./model";
 
 type Invites = ClientSource<typeof groupInvites.GroupInviteService>;
 
+/** Why an invite to a group lets nobody in, or not this person: said in place of the group. */
+export const GROUP_INVITE_REFUSALS: readonly string[] = [
+  "INVITE_INVALID",
+  "TOO_MANY_MEMBERS",
+  "TOO_MANY_JOIN_REQUESTS",
+  "REMOVED_FROM_GROUP",
+];
+
 /** The page an invite to a group opens (`GroupInvite.url` is this on the server's origin). */
 export const groupInviteHref = (code: string): string => `/join/group/${encodeURIComponent(code)}`;
 

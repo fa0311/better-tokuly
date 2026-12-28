@@ -59,6 +59,19 @@ it.each([Code.NotFound, Code.PermissionDenied])(
   },
 );
 
+it.each([
+  ["REMOVED_FROM_GROUP", Code.PermissionDenied, "what went wrong"],
+  ["FOLLOW_LIST_PRIVATE", Code.PermissionDenied, "what went wrong"],
+  ["INVITE_INVALID", Code.NotFound, "what went wrong"],
+  ["FORBIDDEN", Code.PermissionDenied, "state.gone"],
+  ["NOTE_NOT_FOUND", Code.NotFound, "state.gone"],
+])("tells why it is not there when the server did: %s", (reason, code, words) => {
+  const error = new ConnectError("no", code, new Headers({ "x-tokuly-error": reason }));
+  show(read({ isLoadingError: true, error }));
+  expect(host.textContent).toContain(words);
+  expect(host.querySelector("button")).toBeNull();
+});
+
 it("of several reads asks again for those that failed", () => {
   const [good, bad] = [read(), failed(Code.Unavailable)];
   show([good, bad]);
