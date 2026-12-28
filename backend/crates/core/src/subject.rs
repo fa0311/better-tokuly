@@ -285,6 +285,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(HashMap::new())
     }
 
+    /// The emoji the owner of each of `ids` marked it with, for whoever draws it
+    /// without a picture, where `viewer` (`None`: a visitor) may see it. One
+    /// without has no entry.
+    async fn emojis_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, String>> {
+        Ok(HashMap::new())
+    }
+
     /// The numbers `viewer` (`None`: a visitor) reads on each of `ids` right
     /// now where they are another for each reader: how many replies, comments or
     /// items there are for them, by the same function as on the subject's own
@@ -632,6 +639,16 @@ impl Subjects {
         viewer: Option<Uuid>,
     ) -> AppResult<HashMap<Uuid, String>> {
         self.resolver(subject_type)?.pictures_now(ids, viewer).await
+    }
+
+    /// The emojis `ids` are marked with (see [`SubjectResolver::emojis_now`]).
+    pub async fn emojis_now(
+        &self,
+        subject_type: SubjectType,
+        ids: &[Uuid],
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashMap<Uuid, String>> {
+        self.resolver(subject_type)?.emojis_now(ids, viewer).await
     }
 
     /// The numbers `viewer` reads on `ids` (see

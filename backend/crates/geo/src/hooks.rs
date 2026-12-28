@@ -1,6 +1,8 @@
 //! What the geo domain plugs into other domains: profile fields (distance,
 //! explored share, countries), the subject resolver for places (comments,
 //! reactions, reports) and the `geo` section of a personal data export.
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use tokuly_core::{
@@ -85,6 +87,11 @@ impl SubjectResolver for PlaceSubjects {
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         let places = self.0.places_seen_by(viewer, ids).await?;
         Ok(places.into_iter().map(|place| (place.id, place.owner_id)).collect())
+    }
+
+    async fn emojis_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, String>> {
+        let places = self.0.places_seen_by(viewer, ids).await?;
+        Ok(places.into_iter().filter(|place| !place.emoji.is_empty()).map(|place| (place.id, place.emoji)).collect())
     }
 
     async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {

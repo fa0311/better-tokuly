@@ -1,4 +1,4 @@
-import { SUBJECT_TYPE_EMOJI, type Subject } from "@tokuly/core/engagement";
+import type { Subject } from "@tokuly/core/engagement";
 import {
   actedLink,
   type LinkCardState,
@@ -143,7 +143,7 @@ function Card({
             aria-hidden
             className="grid size-14 shrink-0 place-items-center rounded-xl border-2 border-line bg-surface-2 text-2xl"
           >
-            {SUBJECT_TYPE_EMOJI[card.kind]}
+            {card.emoji}
           </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col">

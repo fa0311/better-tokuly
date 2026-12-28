@@ -103,6 +103,7 @@ else filled in). The owner is named only where the thing carries a byline by its
 note, a story, a moment): a video may be a channel's and a thread may be anonymous. A URL that is not a
 page of one thing, or of a kind no domain serves, comes back without a subject and is shown as any link.
 A playlist's card has the picture its page has: that of the first video in it the caller may watch.
+A place's has the emoji the place is marked with, for those who may see the place.
 Two rules about people sit on top of the resolvers, and give the same unavailable answer. A banned account's
 profile and whatever carries its byline are unavailable to everyone, as its profile page says the user does
 not exist. A caller without an account (a crawler, another product fetching a preview) gets a profile only
@@ -198,6 +199,8 @@ reactions, the feed's entries, search results, one's own reports.
 - `pictures_now(ids, viewer)` (optional) gives the picture of a subject that is content of third people (a playlist's is
   a video of anyone's): search and link cards ask for it instead of storing it, because whether it is open changes
   without an event.
+- `emojis_now(ids, viewer)` (optional) gives the emoji a subject is marked with by its owner (a place's), where it has no
+  picture. Saved lists and link cards draw it.
 - `numbers_now(ids, viewer)` (optional) gives the numbers that are another for each reader (replies, comments, items), as the
   subject's own page says them. Search asks for them for each page of hits; its documents have none.
 - `resolve_for_report(id, viewer)` (optional, defaults to `resolve`) is what `CreateReport` asks instead. A domain
