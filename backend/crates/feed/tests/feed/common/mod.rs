@@ -12,7 +12,7 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::{
     events::Event,
-    outbound::{ActivityAudience, ActivityEntry, Localized},
+    outbound::{ActivityAudience, ActivityEntry, ActivityKind, Localized},
 };
 use tokuly_feed::{Feed, FeedConfig, IngestOutcome};
 use tokuly_geo::{Geo, GeoConfig};
@@ -343,7 +343,8 @@ pub fn page(limit: i32, cursor: &str) -> PageRequest {
 
 /// An entry of `kind` by `user` with a summary in both languages.
 pub fn entry(user: &TestUser, kind: &str, audience: ActivityAudience) -> ActivityEntry {
-    ActivityEntry::new(user.id, kind, audience, Localized::new(format!("{kind} しました"), format!("did {kind}")))
+    let summary = Localized::new(format!("{kind} しました"), format!("did {kind}"));
+    ActivityEntry { kind: kind.to_owned(), ..ActivityEntry::new(user.id, ActivityKind::NotePosted, audience, summary) }
 }
 
 /// A note posted to friends, pointing at a fresh note.

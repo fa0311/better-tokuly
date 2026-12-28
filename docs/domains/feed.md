@@ -166,8 +166,9 @@ time.
 The card type (`ActivityCardType`) comes from the kind (`account.joined`,
 `social.bumped`, `social.friend_added`, `geo.new_region`/`geo.region`,
 `geo.new_place`/`geo.place`), else from the subject type, else from the kind
-family; see `tokuly_feed::kinds::card_type`. Add display labels in
-`crates/feed/src/kinds.rs`. Record a pairwise event (a bump, a new friendship)
+family; see `tokuly_feed::kinds::card_type`. A kind is declared with its Japanese
+and English words in `ActivityKind` (`crates/core/src/activity_kinds.rs`);
+`ActivityEntry::new` takes nothing else. Record a pairwise event (a bump, a new friendship)
 once per person with the other as user subject, as `social` does: the home
 feed then shows one card when both are the reader's friends.
 

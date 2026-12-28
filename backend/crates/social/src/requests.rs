@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{
     events,
-    outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, NotificationRequest},
     prelude::*,
 };
 use tokuly_identity::{settings, users};
@@ -379,7 +379,7 @@ impl Social {
                 &mut **tx,
                 &ActivityEntry::new(
                     user.id,
-                    "social.friend_added",
+                    ActivityKind::FriendAdded,
                     user.announce_to,
                     copy::became_friends(&people::name_of(&friend.summary)),
                 )

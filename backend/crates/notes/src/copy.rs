@@ -5,7 +5,7 @@
 //! `notes.like`, `notes.renote`, `notes.reply`, `notes.mention`,
 //! `notes.quote`, `notes.direct`, `notes.story_reaction`.
 use tokuly_core::{
-    outbound::{ActivityAudience, ActivityEntry, Localized, NotificationRequest},
+    outbound::{ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest},
     prelude::*,
     text::excerpt,
 };
@@ -130,9 +130,9 @@ pub fn note_activity(note: &NoteRow) -> ActivityEntry {
         _ => ActivityAudience::Private,
     };
     let (kind, summary) = if note.is_reply() {
-        ("note.replied", Localized::new("ノートに返信したよ", "Replied to a note"))
+        (ActivityKind::NoteReplied, Localized::new("ノートに返信したよ", "Replied to a note"))
     } else {
-        ("note.posted", Localized::new("ノートを投稿したよ", "Posted a note"))
+        (ActivityKind::NotePosted, Localized::new("ノートを投稿したよ", "Posted a note"))
     };
     let mut entry = ActivityEntry::new(note.author_id, kind, audience, summary)
         .subject(SubjectType::SUBJECT_TYPE_NOTE, note.id)
@@ -165,7 +165,7 @@ pub fn story_activity(story: &StoryRow) -> ActivityEntry {
     let audience = if story.is_close_friends() { ActivityAudience::Private } else { ActivityAudience::Friends };
     let mut entry = ActivityEntry::new(
         story.owner_id,
-        "story.posted",
+        ActivityKind::StoryPosted,
         audience,
         Localized::new("記憶を投稿したよ", "Posted a story"),
     )

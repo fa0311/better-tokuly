@@ -12,7 +12,7 @@ use rand::RngExt as _;
 use tokuly_core::{
     events::Event,
     jobs::JobKind,
-    outbound::{self, ActivityAudience, ActivityEntry, Localized},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized},
 };
 use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig, math};
@@ -104,7 +104,9 @@ impl Ctx {
         let mut tx = core.db.begin().await.unwrap();
         let where_id =
             core.wheres.record(&mut tx, user.id, Some((subject_type as i32, subject_id)), spot).await.expect("record");
-        let entry = ActivityEntry::new(user.id, kind, audience, Localized::new(format!("{kind}した"), kind.to_owned()))
+        let summary = Localized::new(format!("{kind}した"), kind.to_owned());
+        let entry = ActivityEntry::new(user.id, ActivityKind::NotePosted, audience, summary);
+        let entry = ActivityEntry { kind: kind.to_owned(), ..entry }
             .subject(subject_type, subject_id)
             .path(tokuly_core::pages::NOTE.path(subject_id))
             .happened_at(where_id);

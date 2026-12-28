@@ -17,7 +17,7 @@ use chrono_tz::Tz;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     calendar, events as bus,
-    outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, NotificationRequest},
     prelude::*,
     text_tables::TextTable,
     wheres::NamedPlace,
@@ -878,7 +878,7 @@ impl Plans {
         let where_id = self.record_place(conn, &row, host, true).await?;
         let entry = ActivityEntry::new(
             host,
-            "plans.created",
+            ActivityKind::PlanCreated,
             ActivityAudience::Private,
             copy::plan_created_summary(&row.name()),
         )

@@ -9,7 +9,7 @@ use tokuly_core::{
     events::{self as bus, ConsumeOptions, Event},
     export::DataExporter,
     jobs::{JobKind, Kind, Tick, Turns},
-    outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, NotificationRequest},
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
@@ -250,7 +250,7 @@ impl Plans {
             let where_id = self.record_place(&mut tx, &plan, *user_id, false).await?;
             let entry = ActivityEntry::new(
                 *user_id,
-                "plans.attended",
+                ActivityKind::PlanAttended,
                 ActivityAudience::Private,
                 copy::plan_attended_summary(&plan.name()),
             )

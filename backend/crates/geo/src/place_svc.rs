@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
     db,
-    outbound::{self, ActivityAudience, ActivityEntry, Localized, NotificationRequest, TellsWhere},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest, TellsWhere},
     prelude::*,
 };
 use tokuly_media::assets;
@@ -940,7 +940,7 @@ impl PlaceService for Geo {
             let summary = Localized::new(format!("{where_ja}にチェックイン！"), format!("Checked in at {where_en}"));
             // `place_name` is what the feed's recaps read.
             let place_name = shareable.map_or_else(|| area.label(ja), |place| place.name.clone());
-            let mut entry = ActivityEntry::new(user_id, "geo.visit", ActivityAudience::Friends, summary)
+            let mut entry = ActivityEntry::new(user_id, ActivityKind::CheckedIn, ActivityAudience::Friends, summary)
                 .with(tagged)
                 .path(tokuly_core::pages::MAP)
                 .data(serde_json::json!({ "visit_id": row.id, "message": message, "place_name": place_name, "check_in": true }))

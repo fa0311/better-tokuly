@@ -11,7 +11,7 @@ use chrono::{Datelike as _, NaiveDate};
 use sqlx::{PgConnection, PgPool};
 use tokuly_core::{
     analytics::AnalyticsEvent,
-    outbound::{self, ActivityAudience, ActivityEntry, Localized, NotificationRequest},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest},
     prelude::*,
 };
 use tokuly_proto::quest::{self as pb, BadgeRarity, BadgeTier, quest_event::Event as Push};
@@ -252,7 +252,7 @@ async fn notify_unlocked(tx: &mut PgConnection, user_id: Uuid, badge: &BadgeDef)
             format!("称号「{}」をゲット！", badge.title.ja),
             format!("Earned the title \"{}\"", badge.title.en),
         );
-        let entry = ActivityEntry::new(user_id, "quest.badge", activity_audience(shown), summary)
+        let entry = ActivityEntry::new(user_id, ActivityKind::BadgeEarned, activity_audience(shown), summary)
             .path(tokuly_core::pages::quest_badge(badge.key))
             .data(serde_json::json!({ "badge_key": badge.key, "emoji": badge.emoji, "name_ja": badge.name.ja, "name_en": badge.name.en, "tier": badge.tier as i32 }));
         outbound::activity(&mut *tx, &entry).await?;

@@ -934,7 +934,7 @@ async fn announce_activity_in(
 ) -> AppResult<()> {
     let mut entry = outbound::ActivityEntry::new(
         row.owner_id,
-        "video.published",
+        outbound::ActivityKind::VideoPublished,
         if matches!(row.visibility, access::CLOSE_FRIENDS | access::CIRCLE) {
             outbound::ActivityAudience::Private
         } else {

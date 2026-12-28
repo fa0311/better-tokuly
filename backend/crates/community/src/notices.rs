@@ -7,7 +7,7 @@
 //! `community.membership`, `community.moderation`, `community.review`,
 //! `community.author_revealed`.
 use tokuly_core::{
-    outbound::{ActivityAudience, ActivityEntry, Localized, NotificationRequest},
+    outbound::{ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest},
     prelude::*,
     text::excerpt,
 };
@@ -456,7 +456,7 @@ pub fn joined_activity(user_id: Uuid, community: &CommunityRow, created: bool, s
     let audience = if shown && community.is_public() { ActivityAudience::Friends } else { ActivityAudience::Private };
     let (kind, summary) = if created {
         (
-            "community.created",
+            ActivityKind::CommunityCreated,
             Localized::new(
                 format!("{}をつくったよ！", community.name),
                 format!("Created the community {}", community.name),
@@ -464,7 +464,7 @@ pub fn joined_activity(user_id: Uuid, community: &CommunityRow, created: bool, s
         )
     } else {
         (
-            "community.joined",
+            ActivityKind::CommunityJoined,
             Localized::new(
                 format!("{}に参加したよ！", community.name),
                 format!("Joined the community {}", community.name),
@@ -485,7 +485,7 @@ pub fn joined_activity(user_id: Uuid, community: &CommunityRow, created: bool, s
 pub fn attended_activity(user_id: Uuid, community: &CommunityRow, event: &EventRow) -> ActivityEntry {
     ActivityEntry::new(
         user_id,
-        "community.event_attended",
+        ActivityKind::CommunityEventAttended,
         ActivityAudience::Private,
         Localized::new(format!("「{}」に参加したよ！", event.title), format!("Attended \"{}\"", event.title)),
     )

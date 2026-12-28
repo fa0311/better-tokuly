@@ -17,7 +17,7 @@ use sqlx::PgConnection;
 use tokuly_core::{
     analytics::AnalyticsEvent,
     calendar,
-    outbound::{self, ActivityEntry, Localized},
+    outbound::{self, ActivityEntry, ActivityKind, Localized},
     prelude::*,
 };
 use tokuly_proto::quest::{self as pb, quest_event::Event as Push};
@@ -199,7 +199,7 @@ impl Quest {
                 let summary = Localized::new(format!("レベル{level}になったよ！"), format!("Reached level {level}"));
                 let entry = ActivityEntry::new(
                     user_id,
-                    "quest.level_up",
+                    ActivityKind::LevelReached,
                     badges::activity_audience(profile.show_on_profile),
                     summary,
                 )

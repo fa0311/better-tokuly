@@ -6,7 +6,7 @@ use crate::common;
 use chrono::Utc;
 use common::*;
 use serde_json::{Value, json};
-use tokuly_core::outbound::{self, ActivityAudience, ActivityEntry, Localized};
+use tokuly_core::outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized};
 use tokuly_proto::{
     common::SubjectType,
     feed::{FeedEvent, feed_event::Event as FeedPush},
@@ -298,7 +298,7 @@ async fn a_block_takes_what_names_the_other_off_the_map() {
     let spot = core.wheres.here(scene.author.id, Utc::now(), true).await.unwrap();
     let where_id = core.wheres.record(&mut tx, scene.author.id, None, spot).await.unwrap();
     let summary = Localized::new("いっしょ", "Together");
-    let entry = ActivityEntry::new(scene.author.id, "test.together", ActivityAudience::Friends, summary)
+    let entry = ActivityEntry::new(scene.author.id, ActivityKind::NotePosted, ActivityAudience::Friends, summary)
         .with([named.id])
         .path(tokuly_core::pages::MAP)
         .happened_at(where_id);

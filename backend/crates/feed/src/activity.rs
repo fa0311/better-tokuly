@@ -33,7 +33,7 @@ use tokuly_core::{
     api_tokens::Scopes,
     events::Event,
     link_names::NamedLinks,
-    outbound::{ActivityAudience as EntryAudience, ActivityEntry, Localized},
+    outbound::{ActivityAudience as EntryAudience, ActivityEntry, ActivityKind, Localized},
     prelude::*,
     wheres::{ReadNumber, Where},
 };
@@ -273,7 +273,7 @@ pub enum IngestOutcome {
 fn joined_entry(user_id: Uuid, handle: &str) -> ActivityEntry {
     let entry = ActivityEntry::new(
         user_id,
-        kinds::ACCOUNT_JOINED,
+        ActivityKind::AccountJoined,
         EntryAudience::Public,
         Localized::new("Tokulyに参加したよ！", "Joined Tokuly!"),
     );
@@ -685,12 +685,9 @@ mod tests {
     use super::*;
 
     fn entry(kind: &str) -> ActivityEntry {
-        ActivityEntry::new(
-            Uuid::now_v7(),
-            kind,
-            EntryAudience::Friends,
-            Localized::new("ノートを投稿しました", "Posted a note"),
-        )
+        let summary = Localized::new("ノートを投稿しました", "Posted a note");
+        let entry = ActivityEntry::new(Uuid::now_v7(), ActivityKind::NotePosted, EntryAudience::Friends, summary);
+        ActivityEntry { kind: kind.to_owned(), ..entry }
     }
 
     fn clean(entry: ActivityEntry) -> NewActivity {
@@ -738,7 +735,7 @@ mod tests {
             (EntryAudience::Friends, AUDIENCE_FRIENDS),
             (EntryAudience::Public, AUDIENCE_PUBLIC),
         ] {
-            let entry = ActivityEntry::new(Uuid::now_v7(), "note.posted", audience, Localized::same("x"));
+            let entry = ActivityEntry::new(Uuid::now_v7(), ActivityKind::NotePosted, audience, Localized::same("x"));
             assert_eq!(clean(entry).audience, stored);
             assert_eq!(audience_of(stored) as i32, i32::from(stored));
         }

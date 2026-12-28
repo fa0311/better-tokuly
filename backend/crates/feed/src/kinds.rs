@@ -1,19 +1,18 @@
-//! Activity kinds: validation, prefix matching, display names and the
-//! mapping from an entry to the card type clients lay it out with.
+//! Activity kinds: validation and the mapping from an entry to the card type
+//! clients lay it out with. Which kinds there are, and what each is called, is
+//! declared in [`tokuly_core::activity_kinds`].
 //!
-//! Kinds are dotted lowercase names chosen by the producing domain
-//! (`social.bumped`, `note.posted`). A *kind prefix* matches whole segments:
-//! `social` matches `social.bumped`, `social.bumped` matches only itself (and
-//! anything below it), and `soc` matches nothing.
-use tokuly_core::{outbound::Localized, prelude::*};
+//! A *kind prefix* matches whole segments: `social` holds `social.bumped`.
+pub use tokuly_core::activity_kinds::{label, matches};
+use tokuly_core::{activity_kinds::ActivityKind, prelude::*};
 use tokuly_proto::{common::SubjectType, feed::ActivityCardType};
 
 /// Recorded by this domain when an account is created.
-pub const ACCOUNT_JOINED: &str = "account.joined";
+pub const ACCOUNT_JOINED: &str = ActivityKind::AccountJoined.as_str();
 /// Recorded by the social domain for each of the two people who bumped.
-pub const BUMPED: &str = "social.bumped";
+pub const BUMPED: &str = ActivityKind::Bumped.as_str();
 /// Recorded by the social domain when two people become friends.
-pub const FRIEND_ADDED: &str = "social.friend_added";
+pub const FRIEND_ADDED: &str = ActivityKind::FriendAdded.as_str();
 
 const MAX_KIND_LEN: usize = 64;
 
@@ -45,59 +44,10 @@ pub fn parse_required(input: &str) -> AppResult<String> {
     }
 }
 
-/// Whether `kind` falls under `prefix` (see the module comment).
-pub fn matches(kind: &str, prefix: &str) -> bool {
-    kind == prefix || (kind.len() > prefix.len() && kind.starts_with(prefix) && kind.as_bytes()[prefix.len()] == b'.')
-}
-
-/// Display names of kinds and kind families, most specific entries included.
-const LABELS: &[(&str, &str, &str)] = &[
-    ("account", "アカウント", "Account"),
-    (ACCOUNT_JOINED, "Tokulyに参加", "Joined Tokuly"),
-    ("social", "ともだち", "Friends"),
-    (BUMPED, "バンプ", "Bumps"),
-    (FRIEND_ADDED, "ともだち追加", "New friends"),
-    ("geo", "マップ", "Map"),
-    ("geo.new_region", "新しい地域", "New regions"),
-    ("geo.region", "地域", "Regions"),
-    ("geo.new_place", "新しい場所", "New places"),
-    ("geo.place", "場所", "Places"),
-    ("geo.visit", "訪れた場所", "Visits"),
-    ("geo.gathering", "集合", "Gatherings"),
-    ("geo.trip", "おでかけ", "Trips"),
-    ("place", "場所", "Places"),
-    ("note", "ノート", "Notes"),
-    ("story", "記憶", "Stories"),
-    ("moment", "いまの瞬間", "Moments"),
-    ("vlog", "2秒Vlog", "2-second vlogs"),
-    ("drop", "ドロップ", "Drops"),
-    ("video", "動画", "Videos"),
-    ("short", "ショート", "Shorts"),
-    ("live", "ライブ配信", "Live streams"),
-    ("clip", "クリップ", "Clips"),
-    ("playlist", "再生リスト", "Playlists"),
-    ("channel", "チャンネル", "Channels"),
-    ("stamp", "スタンプ", "Stamps"),
-    ("stamp.pack.published", "スタンプパック公開", "Stamp packs published"),
-    ("chat", "チャット", "Chat"),
-    ("wallet", "コイン", "Coins"),
-];
-
 /// Kinds and kind families every user can switch off for other people, even
 /// before their log holds an entry of that kind.
 pub const WELL_KNOWN: &[&str] =
     &[ACCOUNT_JOINED, BUMPED, FRIEND_ADDED, "geo", "note", "story", "video", "short", "live", "stamp.pack.published"];
-
-/// The display name of a kind: its own label, else the label of the closest
-/// family it belongs to, else the kind itself.
-pub fn label(kind: &str) -> Localized {
-    LABELS
-        .iter()
-        .filter(|(prefix, _, _)| matches(kind, prefix))
-        .max_by_key(|(prefix, _, _)| prefix.len())
-        .map(|(_, ja, en)| Localized::new(*ja, *en))
-        .unwrap_or_else(|| Localized::same(kind))
-}
 
 use ActivityCardType as Card;
 
@@ -226,32 +176,12 @@ mod tests {
     }
 
     #[test]
-    fn prefixes_match_whole_segments_only() {
-        assert!(matches("social.bumped", "social"));
-        assert!(matches("social.bumped", "social.bumped"));
-        assert!(matches("stamp.pack.published", "stamp.pack"));
-        assert!(!matches("social.bumped", "soc"));
-        assert!(!matches("social", "social.bumped"));
-        assert!(!matches("socialite.joined", "social"));
-    }
-
-    #[test]
     fn prefix_filters_are_optional_but_must_be_well_formed() {
         assert_eq!(parse_prefix("").unwrap(), None);
         assert_eq!(parse_prefix("  geo ").unwrap().as_deref(), Some("geo"));
         assert_eq!(parse_prefix("Geo!").unwrap_err().reason, "INVALID_KIND");
         assert_eq!(parse_required(" ").unwrap_err().reason, "INVALID_KIND");
         assert_eq!(parse_required("note.posted").unwrap(), "note.posted");
-    }
-
-    #[test]
-    fn labels_fall_back_from_kind_to_family_to_the_kind_itself() {
-        assert_eq!(label("social.bumped").ja, "バンプ");
-        assert_eq!(label("social.poked").en, "Friends");
-        assert_eq!(label("note.posted").ja, "ノート");
-        assert_eq!(label("stamp.pack.published").en, "Stamp packs published");
-        assert_eq!(label("stamp.sent").ja, "スタンプ");
-        assert_eq!(label("mystery.thing").ja, "mystery.thing");
     }
 
     #[test]
