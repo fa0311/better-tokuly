@@ -199,6 +199,13 @@ profile and their conversation alike, and never asks again who is meant.
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan or an event
   whose place is only words has 経路 in the place of 向かう, and a place sent into a talk has it on its map: no
   screen builds a link to a map app of its own, `openInMaps` of either app's `lib/maps` does.
+- **How one is seen on the map is in one sheet.** じぶん (`MeSheet` / `MePanel` of `features/map`) has a tab for each
+  part of it (`ME_PARTS` of `@tokuly/core/map`): sharing and who looked, ghost mode for everyone and for each
+  friend, arrival alerts, trips, links. The own pin opens it at sharing, 👻 at ghost mode, a chip or a notice at what
+  it is about, an address at its part (`/map?panel=trips`). A new setting of how one is seen is a part of it or in
+  one, never a sheet or a menu entry of its own.
+- **The map's もっと has SOS, then what changes the map** (the replay, meeting halfway, turf), the same in the web and
+  the app. What leads to a page or to a sheet about oneself is not in it.
 - **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.

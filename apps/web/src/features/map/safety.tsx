@@ -279,46 +279,56 @@ export function SosBanners() {
   );
 }
 
-/** みまもり: SOS and place alerts. */
-export function SafetyPanel() {
+/** Sending an SOS, or ending the one that runs: both in the same place. */
+function SosControl() {
   const { t } = useTranslation("map");
-  const { stack, back, close } = useMapUi();
-  const alerts = usePlaceAlerts();
   const { data: sos } = useActiveSos();
   const resolve = useResolveSos();
+  return sos?.mine ? (
+    <div className="rounded-2xl border-2 border-danger bg-danger/10 p-3">
+      <p className="text-sm font-black text-danger">{t("sos.active")}</p>
+      <p className="mt-0.5 text-xs font-bold text-ink-soft">
+        {t("sos.activeBody", { count: sos.mine.notifiedUserIds.length })}
+      </p>
+      <Button
+        className="mt-2"
+        block
+        variant="secondary"
+        loading={resolve.isPending}
+        onClick={() => sos.mine && resolve.mutate(sos.mine.id)}
+      >
+        {t("sos.resolve")}
+      </Button>
+    </div>
+  ) : (
+    <SosTrigger />
+  );
+}
+
+/** SOS by itself: what もっと has first. */
+export function SosSheet() {
+  const { t } = useTranslation("map");
+  const { close } = useMapUi();
+  return (
+    <MapSheet testId="sos-sheet" title={t("sos.title")} onClose={close}>
+      <SosControl />
+    </MapSheet>
+  );
+}
+
+/** みまもり: SOS and place alerts. */
+export function SafetyPart() {
+  const { t } = useTranslation("map");
+  const alerts = usePlaceAlerts();
   const [creating, setCreating] = useState(false);
   // Stays once opened, so that it can close in its own time.
   const [opened, setOpened] = useState(false);
   if (creating && !opened) setOpened(true);
 
   return (
-    <MapSheet
-      testId="safety-panel"
-      title={t("safety.title")}
-      subtitle={t("safety.subtitle")}
-      onBack={stack.length > 1 ? back : undefined}
-      onClose={close}
-    >
+    <div data-testid="safety-panel">
       <SheetSection title={t("sos.title")}>
-        {sos?.mine ? (
-          <div className="rounded-2xl border-2 border-danger bg-danger/10 p-3">
-            <p className="text-sm font-black text-danger">{t("sos.active")}</p>
-            <p className="mt-0.5 text-xs font-bold text-ink-soft">
-              {t("sos.activeBody", { count: sos.mine.notifiedUserIds.length })}
-            </p>
-            <Button
-              className="mt-2"
-              block
-              variant="secondary"
-              loading={resolve.isPending}
-              onClick={() => sos.mine && resolve.mutate(sos.mine.id)}
-            >
-              {t("sos.resolve")}
-            </Button>
-          </div>
-        ) : (
-          <SosTrigger />
-        )}
+        <SosControl />
       </SheetSection>
 
       <SheetSection
@@ -357,6 +367,6 @@ export function SafetyPanel() {
         </SheetSection>
       )}
       {opened && <CreateAlertDialog open={creating} onOpenChange={setCreating} />}
-    </MapSheet>
+    </div>
   );
 }

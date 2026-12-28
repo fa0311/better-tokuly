@@ -76,6 +76,7 @@ export {
   withPresence,
   withSnapshot,
 } from "./live";
+export { ME_PARTS, ME_SUBTITLES, type MePart, meCounts } from "./me";
 export {
   BLURRED_STALE_AFTER_MS,
   BUMP_RADIUS_M,

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, create, geo } from "@tokuly/api";
+import { Code, ConnectError, create, geo, social } from "@tokuly/api";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -99,6 +99,8 @@ const standAt = (lat: number) =>
 beforeEach(() => {
   jest.clearAllMocks();
   for (const name of Object.keys(mockAnswers)) delete mockAnswers[name];
+  mockAnswers.getMapViews = jest.fn(async () => create(social.GetMapViewsResponseSchema));
+  mockAnswers.listPlaceAlerts = jest.fn(async () => create(geo.ListPlaceAlertsResponseSchema));
   mockAnswers.getGhostSettings = jest.fn(async () => ({ overrides: {} }));
   mockAnswers.getDropGiftTerms = jest.fn(async () =>
     create(geo.GetDropGiftTermsResponseSchema, {

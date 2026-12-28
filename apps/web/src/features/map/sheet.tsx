@@ -91,6 +91,24 @@ function useReadPlace() {
   return { ref, onScroll };
 }
 
+/** What scrolls in a sheet: a sheet with several views has one of these for each. */
+function SheetView({
+  as: Scrolls,
+  children,
+}: {
+  as: "div" | typeof SheetContent;
+  children: ReactNode;
+}) {
+  return (
+    <Scrolls
+      {...useReadPlace()}
+      className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
+    >
+      {children}
+    </Scrolls>
+  );
+}
+
 /** The control that opened the sheet, to give the focus back to when it closes. */
 let opener: HTMLElement | null = null;
 
@@ -105,6 +123,10 @@ export interface MapSheetProps {
   testId?: string;
   /** The map's address with this sheet open, for one that a link can open. */
   address?: string;
+  /** Between the header and what scrolls: the tabs of a sheet that has several views. */
+  tabs?: ReactNode;
+  /** Which of its views it shows: another one starts at its own top. */
+  view?: string;
   /**
    * As tall as a sheet gets, whatever is in it: for one whose content arrives late, so that
    * nothing above it moves when it does.
@@ -180,6 +202,8 @@ function MapBottomSheet({
   children,
   testId,
   address,
+  tabs,
+  view,
   tall,
   dismiss,
 }: Shown) {
@@ -187,7 +211,6 @@ function MapBottomSheet({
   const frame = useMapFrame();
   const [snap, setSnap] = useState<number | string | null>(1);
   const covers = useCoveredInset<HTMLDivElement>("bottom");
-  const place = useReadPlace();
   useTakesFocus(popup, Boolean(onClose));
   return (
     frame && (
@@ -226,12 +249,10 @@ function MapBottomSheet({
         )}
       >
         <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
-        <SheetContent
-          {...place}
-          className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
-        >
+        {tabs}
+        <SheetView key={view} as={SheetContent}>
           {children}
-        </SheetContent>
+        </SheetView>
       </Sheet>
     )
   );
@@ -246,11 +267,12 @@ function MapPanel({
   children,
   testId,
   address,
+  tabs,
+  view,
   dismiss,
 }: Shown) {
   const ref = useRef<HTMLElement>(null);
   const covers = useCoveredInset<HTMLElement>("left");
-  const place = useReadPlace();
   const stands = useStandsOnBottom(ref);
   const sheet = useCallback(
     (panel: HTMLElement) => {
@@ -285,12 +307,10 @@ function MapPanel({
         className="glass sticker-lg pointer-events-auto flex h-full w-full animate-fade-in flex-col overflow-hidden rounded-[2rem] outline-none"
       >
         <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
-        <div
-          {...place}
-          className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
-        >
+        {tabs}
+        <SheetView key={view} as="div">
           {children}
-        </div>
+        </SheetView>
       </section>
     </div>
   );

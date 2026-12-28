@@ -35,10 +35,11 @@ env:
 - takeScreenshot: map-panels-02-trips
 - tapOn: { id: "map-sheet-close" }
 
-# One's own sheet leads to everything about one's own position, and back.
-- tapOn: { id: "map-more" }
-- tapOn: { id: "map-me" }
-- assertVisible: { id: "me-panel" }
+# One's own sheet has everything about how one is seen, a tab for each part.
+- tapOn: { id: "map-ghost" }
+- assertVisible: { id: "ghost-panel" }
+- tapOn: { id: "me-sharing" }
+- assertVisible: { id: "sharing-panel" }
 - waitForAnimationToEnd
 - takeScreenshot: map-panels-03-me
 
@@ -66,12 +67,9 @@ env:
 - extendedWaitUntil:
     notVisible: { id: "alert-sheet" }
     timeout: 15000
-- tapOn: { id: "map-sheet-back" }
-- assertVisible: { id: "me-panel" }
 
 # A link for someone who is not on Tokuly: made, and revoked.
-- scrollUntilVisible:
-    element: { id: "me-shares" }
+- tapOn: { id: "me-trips" }
 - tapOn: { id: "me-shares" }
 - scrollUntilVisible:
     element: { id: "share-create" }
@@ -86,9 +84,9 @@ env:
 - extendedWaitUntil:
     notVisible: { id: "share-row" }
     timeout: 15000
-- tapOn: { id: "map-sheet-back" }
 
 # How one friend sees me, apart from everyone.
+- tapOn: { id: "me-trips" }
 - tapOn: { id: "me-ghost" }
 - scrollUntilVisible:
     element: { id: "${'ghost-friend-' + output.friend + '-frozen'}" }
