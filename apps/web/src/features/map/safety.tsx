@@ -21,12 +21,12 @@ import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import { useUrgent } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyToUser } from "./camera";
 import { safetyClient, useActiveSos, useNow, usePlaceAlerts, words } from "./data";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
 import { startSosCountdown } from "./sos-countdown";
+import { STATUS_CARD } from "./status-chip";
 import { useMapUi } from "./ui-store";
 
 // Making an alert picks a person, a place and more: it loads when somebody makes one.
@@ -217,8 +217,8 @@ function useResolveSos() {
   });
 }
 
-/** Banners above the map: my own running SOS, and friends who need help. */
-export function SosBanners() {
+/** My own running SOS, and friends who need help. */
+export function SosStatus() {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { data } = useActiveSos();
@@ -226,15 +226,14 @@ export function SosBanners() {
   const flyToUser = useFlyToUser();
   const open = useMapUi((state) => state.open);
   const now = useNow(30_000);
-  const urgent = useUrgent<HTMLDivElement>();
-  if (!data?.mine && !data?.friends.length) return null;
+  if (!data) return null;
   return (
-    <div ref={urgent} className="flex w-full max-w-md flex-col gap-2">
+    <>
       {data.mine && (
         <div
           role="alert"
           data-testid="sos-mine"
-          className="sticker pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-danger px-4 py-2.5 text-white"
+          className={cn(STATUS_CARD, "sticker-sm min-h-15 bg-danger py-2 text-white")}
         >
           <Siren className="size-5 shrink-0 animate-wiggle" />
           <p className="min-w-0 flex-1 text-sm leading-snug font-black">
@@ -263,7 +262,7 @@ export function SosBanners() {
             open({ kind: "friend", userId: sos.user.id });
             flyToUser(sos.user.id);
           }}
-          className="sticker pressable pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-danger px-4 py-2.5 text-left text-white"
+          className={cn(STATUS_CARD, "sticker-sm pressable min-h-15 bg-danger py-2 text-white")}
         >
           <Avatar user={sos.user} size="sm" outlined />
           <span className="min-w-0 flex-1 text-sm leading-snug font-black">
@@ -275,7 +274,7 @@ export function SosBanners() {
           <Siren className="size-5 shrink-0" />
         </button>
       ))}
-    </div>
+    </>
   );
 }
 

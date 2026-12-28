@@ -33,6 +33,7 @@ import { tripClient, useActiveTrips, words } from "./data";
 import { LAYERS } from "./happenings";
 import { useLocations } from "./locations-store";
 import { PanelEmpty, PanelLoading, PanelSection } from "./panel-parts";
+import { StatusPill } from "./status-pill";
 import { TripSheet } from "./trip-sheet";
 import { useEta } from "./use-eta";
 
@@ -115,47 +116,30 @@ const TripOnMap = memo(function TripOnMap({ trip, mine }: { trip: geo.Trip; mine
   );
 });
 
-/** The trips that concern me, one line of chips over the row of friends: my own, and friends on their way to me. */
-export function TripChips({ now, onPress }: { now: number; onPress(): void }) {
+/** The trips that concern me, in the map's status line: my own, and friends on their way to me. */
+export function TripStatus({ now, onPress }: { now: number; onPress(): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { colors } = useTheme();
   const { data: trips } = useActiveTrips();
   const myId = useMe()?.user?.id;
   const eta = useEta();
-  const { concerning } = tripsOf(trips, myId);
-  if (concerning.length === 0) return null;
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      className="grow-0"
-      contentContainerClassName="gap-2 px-4 py-1"
-    >
-      {concerning.map((trip) => {
-        const time = eta(trip, now);
-        const text =
-          trip.user?.id === myId
-            ? t("trips.chipMine", { place: tripDestinationName(trip, words) })
-            : t("trips.chipComing", { name: nameOf({ user: trip.user }) });
-        return (
-          <Pressable
-            key={trip.id}
-            testID="trip-chip"
-            accessibilityRole="button"
-            onPress={onPress}
-            className="h-11 max-w-72 flex-row items-center gap-1.5 rounded-full bg-surface px-3 active:opacity-80"
-            style={sticker(colors, "sm")}
-          >
-            <Navigation size={14} color={colors.brand} />
-            <Text numberOfLines={1} className="shrink text-xs font-black text-ink">
-              {time ? `${text} · ${time.left}` : text}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-  );
+  return tripsOf(trips, myId).concerning.map((trip) => {
+    const time = eta(trip, now);
+    const text =
+      trip.user?.id === myId
+        ? t("trips.chipMine", { place: tripDestinationName(trip, words) })
+        : t("trips.chipComing", { name: nameOf({ user: trip.user }) });
+    return (
+      <StatusPill
+        key={trip.id}
+        testID="trip-chip"
+        icon={<Navigation size={14} color={colors.brand} />}
+        label={time ? `${text} · ${time.left}` : text}
+        onPress={onPress}
+      />
+    );
+  });
 }
 
 /** The list of trips: mine with its controls, friends' with their arrival. */

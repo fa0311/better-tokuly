@@ -161,11 +161,13 @@ async function openMine(page: Page, part: string) {
   await page.getByTestId("me-sheet").getByRole("tab", { name: part }).click();
 }
 
-/** What もっと has first. */
-async function openSos(page: Page) {
+async function openMore(page: Page, entry: string) {
   await page.getByRole("button", { name: "もっと", exact: true }).click();
-  await page.getByRole("menuitem", { name: "SOS" }).click();
+  await page.getByRole("menuitem", { name: entry }).click();
 }
+
+/** What もっと has first. */
+const openSos = (page: Page) => openMore(page, "SOS");
 
 /** Horizontal distance in pixels from my own pin to a friend's. */
 async function offsetFromMe(page: Page, pin: Locator): Promise<number> {
@@ -325,11 +327,11 @@ test("a friend's new note pops where they posted it and opens, also while they h
   await expect(happeningOf(page, ren)).toHaveAttribute("data-kind", "post");
 
   // Calm: what was posted waits in the feed, and the map is pins again.
-  const calm = page.getByRole("button", { name: "しずかなマップ" });
-  await calm.click();
-  await expect(calm).toHaveAttribute("aria-pressed", "true");
+  await openMore(page, "しずかなマップにする");
+  await expect(page.getByTestId("calm-bar")).toContainText("しずかなマップ");
   await expect(happeningOf(page, aoi)).toHaveCount(0);
-  await calm.click();
+  await page.getByTestId("calm-close").click();
+  await expect(page.getByTestId("calm-bar")).toHaveCount(0);
   await expect(happeningOf(page, aoi)).toHaveCount(1);
   expect(await tapHappening(page, aoi)).toBe("post");
   await expect(page).toHaveURL(new RegExp(notes[aoi.userId] as string));
@@ -616,8 +618,61 @@ test("もっと has what changes the map, and SOS before it", async ({ page, me:
     "1日をリプレイ",
     "まんなかで集まる",
     "みんなのなわばりを見る",
+    "しずかなマップにする",
   ]);
   await page.screenshot({ path: testInfo.outputPath("more.png") });
+});
+
+test("every state of the map is named by one bar, in one place, and left there", async ({
+  page,
+  me: _me,
+}, testInfo) => {
+  await openMap(page);
+  const places: { x: number; bottom: number; width: number }[] = [];
+  for (const [entry, state] of [
+    ["1日をリプレイ", "replay"],
+    ["まんなかで集まる", "meet"],
+    ["みんなのなわばりを見る", "turf"],
+    ["しずかなマップにする", "calm"],
+  ] as const) {
+    await openMore(page, entry);
+    const bar = page.getByTestId(`${state}-bar`);
+    await expect(bar.getByRole("heading")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`state-${state}.png`) });
+    const box = await bar.boundingBox();
+    if (box) places.push({ x: box.x, bottom: box.y + box.height, width: box.width });
+    await page.getByTestId(`${state}-close`).click();
+    await expect(bar).toHaveCount(0);
+  }
+  expect(places).toHaveLength(4);
+  for (const place of places) expect(place).toEqual(places[0]);
+});
+
+test("what is going on is in one line, an SOS first, and nothing moves for it", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/SetGhostMode",
+    { mode: "GHOST_MODE_BLURRED" },
+    me,
+  );
+  await openMap(page);
+  const ghost = page.getByTestId("ghost-indicator");
+  await expect(ghost).toBeVisible();
+  const before = await ghost.boundingBox();
+  await rpc(request, "tokuly.geo.v1.SafetyService/TriggerSos", { message: "まよった" }, aoi);
+  const sos = page.getByTestId("map-status").getByTestId("sos-friend");
+  await expect(sos).toBeInViewport({ ratio: 1, timeout: 20_000 });
+  const [first, then] = [await sos.boundingBox(), await ghost.boundingBox()];
+  expect(first?.y).toBe(before?.y);
+  expect(first?.x).toBe(before?.x);
+  expect(then?.y).toBe(before?.y);
+  expect(then?.x).toBeGreaterThan((first?.x ?? 0) + (first?.width ?? 0));
+  await page.screenshot({ path: testInfo.outputPath("status-line.png") });
 });
 
 test("ghost mode can be set for one friend only", async ({ page, me, request }) => {

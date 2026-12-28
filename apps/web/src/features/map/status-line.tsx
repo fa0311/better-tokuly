@@ -1,0 +1,155 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { cn } from "#/lib/cn";
+import { browserFamily } from "#/lib/permissions";
+import { useUrgent } from "#/lib/toast-room";
+import { useTranslation } from "#/lib/use-translation";
+import { useActiveSos } from "./data";
+import { GhostStatus } from "./ghost";
+import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
+import { SosStatus } from "./safety";
+import { STATUS_CARD } from "./status-chip";
+import { TripStatus } from "./trips";
+import { useMapUi } from "./ui-store";
+
+/**
+ * What is going on right now, in one line that scrolls sideways: an SOS first, always, then that
+ * friends still see where this device was, ghost mode, the trips that concern me, and why my own pin
+ * is missing. What stands below the line never moves for it: it has its room then, whatever is in it.
+ */
+export function StatusLine() {
+  const { data: sos } = useActiveSos();
+  const stopFailed = useStopFailed();
+  const line = useRef<HTMLDivElement>(null);
+  const urgent = useUrgent(line);
+  const running = [sos?.mine, ...(sos?.friends ?? [])].map((each) => each?.id ?? "").join("");
+  // One that starts is seen, wherever the line was scrolled to.
+  useEffect(() => {
+    if (running) line.current?.scrollTo({ left: 0 });
+  }, [running]);
+  return (
+    <div
+      // No toast lies on what has to be pressed now.
+      ref={running || stopFailed ? urgent : line}
+      data-testid="map-status"
+      className="scrollbar-none pointer-events-none -mx-4 -my-1 flex items-start gap-2 overflow-x-auto px-4 py-1 not-last:min-h-[4.25rem] md:-mx-6 md:px-6"
+    >
+      <SosStatus />
+      {stopFailed && <SharingNotice />}
+      <GhostStatus />
+      <TripStatus />
+      {!stopFailed && <SharingNotice />}
+    </div>
+  );
+}
+
+/**
+ * This device stopped sending (a stop, a revoked permission) but the server never heard: that
+ * outranks what else is to be said of sharing, and stays until the server has been told.
+ */
+function useStopFailed(): boolean {
+  const state = useSharingState();
+  const { stopFailed } = useSharing();
+  return stopFailed && state !== "sessionEnded" && state !== "sharing" && state !== "starting";
+}
+
+/**
+ * Says why my own pin is missing, at the moment it matters, with the one thing to do about it.
+ * That positions do not get through (`undelivered`) comes and goes with the connection: it is as high
+ * as the room of the line, so that nothing on the map's top moves for it, and my own sheet has the
+ * rest of its words.
+ */
+function SharingNotice() {
+  const { t } = useTranslation(["map", "permissions"]);
+  const state = useSharingState();
+  const { start, confirmStop } = useSharing();
+  const failed = useStopFailed();
+  const open = useMapUi((ui) => ui.open);
+  const queryClient = useQueryClient();
+  const undelivered = useUndeliveredBody();
+  if (state === "sharing" || state === "starting") return null;
+  const copy = failed ? "stopFailed" : state;
+  if (copy === "undelivered")
+    return (
+      <button
+        type="button"
+        data-testid="sharing-notice"
+        data-state={copy}
+        onClick={() => open({ kind: "me", part: "sharing" })}
+        className={cn(STATUS_CARD, "glass sticker-sm pressable h-15")}
+      >
+        <span className="text-2xl" aria-hidden>
+          📡
+        </span>
+        <span className="min-w-0 flex-1 text-xs leading-4 font-bold text-ink-soft">
+          <span className="block truncate text-sm leading-5 font-black text-ink">
+            {t("sharing.undelivered.title")}
+          </span>
+          <span className="line-clamp-2">{undelivered}</span>
+        </span>
+      </button>
+    );
+  const action = failed
+    ? t("sharing.tellAgain")
+    : state === "needsConsent" || state === "needsPermission"
+      ? t("sharing.turnOn")
+      : state === "stopped"
+        ? t("sharing.resume")
+        : state === "unavailable"
+          ? t("sharing.retry")
+          : state === "sessionEnded"
+            ? t("sharing.reload")
+            : null;
+  const act = failed
+    ? () => void confirmStop()
+    : state === "sessionEnded"
+      ? () => window.location.reload()
+      : () => start(queryClient);
+  return (
+    <div
+      className={cn(
+        STATUS_CARD,
+        "sticker-sm flex-wrap gap-y-2 py-2.5",
+        failed ? "bg-danger text-white" : "glass",
+      )}
+      role={failed ? "alert" : undefined}
+      data-testid="sharing-notice"
+      data-state={copy}
+    >
+      <span className="text-2xl" aria-hidden>
+        {failed
+          ? "⚠️"
+          : state === "stopped"
+            ? "⏸️"
+            : state === "blocked"
+              ? "🚫"
+              : "📍"}
+      </span>
+      <p
+        className={cn(
+          "min-w-[11rem] flex-1 text-xs leading-relaxed font-bold",
+          failed ? "text-white" : "text-ink-soft",
+        )}
+      >
+        <span className={cn("block text-sm font-black", !failed && "text-ink")}>
+          {t(`sharing.${copy}.title`)}
+        </span>
+        {copy === "blocked"
+          ? // The steps of this browser to allow it again.
+            t(`permissions:browser.${browserFamily()}`, {
+              name: t("permissions:kinds.location.name"),
+            })
+          : t(`sharing.${copy}.body`)}
+      </p>
+      {action && (
+        <button
+          type="button"
+          onClick={act}
+          className="pressable sticker-sm ml-auto h-9 shrink-0 rounded-full bg-lime px-3.5 text-xs font-black text-[#17122b]"
+        >
+          {action}
+        </button>
+      )}
+    </div>
+  );
+}

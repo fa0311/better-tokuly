@@ -31,6 +31,7 @@ import {
 } from "./data";
 import { GhostQuickPick } from "./friend-sheet";
 import { SheetSection } from "./sheet";
+import { StatusChip } from "./status-chip";
 import { useMapUi } from "./ui-store";
 
 /** What ghost mode hides, from whom and for how much longer; `null` while it is off. */
@@ -53,25 +54,20 @@ export function useGhostText(): { mode: string; text: string } | null {
   return { mode, text: text.filter(Boolean).join(" · ") };
 }
 
-/**
- * Always on the map while ghost mode hides me from anyone: what is on, for
- * whom, and for how much longer. One tap opens the switch.
- */
-export function GhostIndicator() {
+/** Always on the map while ghost mode hides me from anyone: what is on, for whom, and for how much longer. */
+export function GhostStatus() {
   const ghost = useGhostText();
   const open = useMapUi((state) => state.open);
   if (!ghost) return null;
   return (
-    <button
-      type="button"
+    <StatusChip
       data-testid="ghost-indicator"
       data-mode={ghost.mode}
+      tone="strong"
+      icon={<Ghost className="size-4 shrink-0" />}
+      label={ghost.text}
       onClick={() => open({ kind: "me", part: "ghost" })}
-      className="sticker-sm pressable pointer-events-auto flex h-9 max-w-full items-center gap-1.5 rounded-full bg-ink px-3 text-xs font-black text-surface"
-    >
-      <Ghost className="size-4 shrink-0" />
-      <span className="truncate">{ghost.text}</span>
-    </button>
+    />
   );
 }
 

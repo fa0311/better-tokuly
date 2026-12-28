@@ -51,8 +51,7 @@ import { useCreateSubject } from "#/features/create/store";
 import { openQuickSearch } from "#/features/search";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
-import { browserFamily } from "#/lib/permissions";
-import { useStandsOnBottom, useUrgent } from "#/lib/toast-room";
+import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -75,7 +74,6 @@ import { MapFrame } from "./frame";
 import { FriendListPanel } from "./friend-list";
 import { FriendSheet } from "./friend-sheet";
 import { GatheringSheet } from "./gathering-sheet";
-import { GhostIndicator } from "./ghost";
 import { useHappenings } from "./happenings-store";
 import { LAST_VIEW_KEY } from "./last-view";
 import { LinkedPointMarker } from "./linked-point";
@@ -83,7 +81,8 @@ import { LocationAppCard } from "./location-app-card";
 import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
 import { MeSheet } from "./me-sheet";
 import { endMeet, isMeeting, pickToMeet, startMeet, useMeet, useMeeting } from "./meet-store";
-import { useAwaitsOwn, useSharing, useSharingState, useUndeliveredBody } from "./own-location";
+import { useMapState } from "./map-state";
+import { useAwaitsOwn } from "./own-location";
 import {
   ApproximateAreas,
   ClusterMarker,
@@ -93,12 +92,14 @@ import {
 } from "./pins";
 import { PressedPoint } from "./pressed-point";
 import { endReplay, isLivePanel, startReplay, useReplay, useReplaying } from "./replay-store";
-import { SosBanners, SosSheet } from "./safety";
+import { SosSheet } from "./safety";
 import { useCoveredInset, useIsWide } from "./sheet";
+import { CalmBar } from "./state-bar";
+import { StatusLine } from "./status-line";
 import { StoryPanel } from "./stories";
 import { OpenSubject } from "./subject";
-import { TripChips, TripLayer } from "./trips";
-import { setTurf, useTurf, useTurfShown } from "./turf-store";
+import { TripLayer } from "./trips";
+import { setTurf, useTurf } from "./turf-store";
 import { type Panel, useFocusedUserId, useMapUi } from "./ui-store";
 
 // What friends do in every feature: their own data and pictures, not in the map's first download.
@@ -272,7 +273,7 @@ export function MapScreen({
           />
           <MapButtons />
           <BottomChrome />
-          <Meeting />
+          <StateBar />
           {/* What was open when the map was left waits for what the address asks for, which takes its
               place: a sheet over the address before it is taken would stay in the history. */}
           {!subject && !panel && <PanelHost />}
@@ -451,16 +452,18 @@ function LivePins() {
 
 /** The ground everyone uncovered, while the viewer has it on. */
 function Turf() {
-  return useTurfShown() ? (
+  return useMapState() === "turf" ? (
     <Suspense>
       <TurfLayer />
     </Suspense>
   ) : null;
 }
 
-/** The bar that picks who meets halfway, while somebody is picking. */
-function Meeting() {
-  return useMeeting() ? <MeetBar /> : null;
+/** The bar of the map's state; the one of a replay and the one of turf come with what they draw. */
+function StateBar() {
+  const state = useMapState();
+  if (state === "meet") return <MeetBar />;
+  return state === "calm" ? <CalmBar /> : null;
 }
 
 /**
@@ -791,6 +794,7 @@ function OpenPanel({ panel, day }: { panel: MapPanelId; day?: string }) {
       if (panel === "replay") startReplay(map, day);
       else if (panel === "meet") startMeet();
       else if (panel === "turf") setTurf(true);
+      else if (panel === "calm") useHappenings.getState().setCalm(true);
       else if (panel === "sos") useMapUi.getState().open({ kind: "sos" });
       else useMapUi.getState().open({ kind: "me", part: panel });
     });
@@ -881,14 +885,8 @@ function TopChrome(opening: Opening) {
         <Suspense fallback={<Held />}>
           <DayRow />
         </Suspense>
-        <div className="flex flex-wrap items-start gap-2">
-          <GhostIndicator />
-          <TripChips />
-        </div>
-        <SharingNotice />
+        <StatusLine />
         <LocationAppCard />
-        <SosBanners />
-        <SharingNotice undelivered />
       </div>
     </div>
   );
@@ -944,94 +942,6 @@ function MapTitle(opening: Opening) {
   );
 }
 
-/**
- * Says why my own pin is missing, at the moment it matters, with the one thing to do about it.
- * That positions do not get through (`undelivered`) comes and goes with the connection: it has its
- * own place below everything else, so that nothing on the map's top moves for it.
- */
-function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }) {
-  const { t } = useTranslation(["map", "permissions"]);
-  const state = useSharingState();
-  const { start, confirmStop, stopFailed } = useSharing();
-  const queryClient = useQueryClient();
-  const undelivered = useUndeliveredBody();
-  const urgent = useUrgent<HTMLDivElement>();
-  if (state === "sharing" || state === "starting") return null;
-  // This device stopped sending (a stop, a revoked permission) but the server never heard:
-  // that outranks everything else, and stays until the server has been told.
-  const failed = stopFailed && state !== "sessionEnded";
-  const copy = failed ? "stopFailed" : state;
-  if ((copy === "undelivered") !== below) return null;
-  const action = failed
-    ? t("sharing.tellAgain")
-    : state === "needsConsent" || state === "needsPermission"
-      ? t("sharing.turnOn")
-      : state === "stopped"
-        ? t("sharing.resume")
-        : state === "unavailable"
-          ? t("sharing.retry")
-          : state === "sessionEnded"
-            ? t("sharing.reload")
-            : null;
-  const act = failed
-    ? () => void confirmStop()
-    : state === "sessionEnded"
-      ? () => window.location.reload()
-      : () => start(queryClient);
-  return (
-    <div
-      // Friends still see where this device was: the way to end that is not covered either.
-      ref={failed ? urgent : undefined}
-      className={cn(
-        "sticker-sm pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-2.5",
-        failed ? "bg-danger text-white" : "glass",
-      )}
-      role={failed ? "alert" : undefined}
-      data-testid="sharing-notice"
-      data-state={copy}
-    >
-      <span className="text-2xl" aria-hidden>
-        {failed
-          ? "⚠️"
-          : state === "stopped"
-            ? "⏸️"
-            : state === "blocked"
-              ? "🚫"
-              : state === "undelivered"
-                ? "📡"
-                : "📍"}
-      </span>
-      <p
-        className={cn(
-          "min-w-[11rem] flex-1 text-xs leading-relaxed font-bold",
-          failed ? "text-white" : "text-ink-soft",
-        )}
-      >
-        <span className={cn("block text-sm font-black", !failed && "text-ink")}>
-          {t(`sharing.${copy}.title`)}
-        </span>
-        {copy === "blocked"
-          ? // The steps of this browser to allow it again.
-            t(`permissions:browser.${browserFamily()}`, {
-              name: t("permissions:kinds.location.name"),
-            })
-          : copy === "undelivered"
-            ? undelivered
-            : t(`sharing.${copy}.body`)}
-      </p>
-      {action && (
-        <button
-          type="button"
-          onClick={act}
-          className="pressable sticker-sm ml-auto h-9 shrink-0 rounded-full bg-lime px-3.5 text-xs font-black text-[#17122b]"
-        >
-          {action}
-        </button>
-      )}
-    </div>
-  );
-}
-
 function RoundButton({
   label,
   active,
@@ -1064,7 +974,7 @@ function RoundButton({
   );
 }
 
-/** The column of round buttons: friends, locate me, everyone, ghost mode, more, calm; compass and zoom where they help. */
+/** The column of round buttons: friends, locate me, everyone, ghost mode, more; compass and zoom where they help. */
 function MapButtons() {
   const { t } = useTranslation("map");
   const map = useMap();
@@ -1154,11 +1064,14 @@ function MapButtons() {
             refused: calm ? t("turf.calm") : undefined,
             onSelect: () => (calm ? toast(t("turf.calm")) : setTurf(!turf)),
           },
+          {
+            id: "calm",
+            label: t(calm ? "calm.end" : "calm.start"),
+            icon: <Sparkles />,
+            onSelect: () => setCalm(!calm),
+          },
         ]}
       />
-      <RoundButton label={t("happenings.calm")} active={calm} onClick={() => setCalm(!calm)}>
-        <Sparkles className="size-5" />
-      </RoundButton>
       {rotated && (
         <RoundButton
           label={t("controls.north")}
@@ -1182,7 +1095,10 @@ function MapButtons() {
   );
 }
 
-/** On phones, with no sheet open: the row of friends to fly to — or the invitation to add some. */
+/**
+ * On phones, with no sheet open: the row of friends to fly to, or the invitation to add some. It
+ * stands above the bar of a state that leaves the map live.
+ */
 function BottomChrome() {
   const friendName = useFriendName();
   const formatDistance = useFormatDistance();
@@ -1197,13 +1113,13 @@ function BottomChrome() {
   const flyToUser = useFlyToUser();
   const { open } = useMapUi();
   const now = useNow(30_000);
-  const replaying = useReplaying();
-  const meeting = useMeeting();
-  const shown = !replaying && !meeting && !wide && !sheetOpen;
+  const state = useMapState();
+  const shown = state !== "replay" && state !== "meet" && !wide && !sheetOpen;
   const ref = useCoveredInset<HTMLDivElement>("bottom", shown);
   // The next thing to do on a map without friends: toasts stop above it.
   const invitation = useStandsOnBottom(ref);
   if (!shown) return null;
+  const above = state ? "bottom-[9.75rem]" : "bottom-[5.5rem]";
 
   const entries = Object.values(locations)
     .filter((location) => location.position && friends[location.userId]?.user)
@@ -1225,7 +1141,7 @@ function BottomChrome() {
     // Friends that are still being read are not "no friends": the invitation waits for the answer.
     if (!friendsKnown) return null;
     return (
-      <div className="absolute inset-x-0 bottom-[5.5rem] z-20 flex justify-center px-4">
+      <div className={cn("absolute inset-x-0 z-20 flex justify-center px-4", above)}>
         <div
           ref={invitation}
           className="glass sticker flex w-full max-w-sm items-center gap-3 rounded-3xl p-3"
@@ -1238,7 +1154,7 @@ function BottomChrome() {
   }
   if (entries.length === 0) return null;
   return (
-    <div className="absolute inset-x-0 bottom-[5.5rem] z-20 flex justify-center">
+    <div className={cn("absolute inset-x-0 z-20 flex justify-center", above)}>
       <div
         ref={ref}
         className="scrollbar-none flex max-w-full gap-3 overflow-x-auto px-4 py-2"

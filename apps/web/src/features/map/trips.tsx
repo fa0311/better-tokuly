@@ -32,6 +32,7 @@ import { tripClient, useActiveTrips, useNow, words } from "./data";
 import { fitMapToPoints, RouteLine, useMap } from "./map-view";
 import { DestinationMarker } from "./pins";
 import { SheetEmpty, SheetSection } from "./sheet";
+import { StatusChip } from "./status-chip";
 import { useMapUi } from "./ui-store";
 import { useEta } from "./use-eta";
 
@@ -201,8 +202,8 @@ function TripOnMap({
   );
 }
 
-/** Chips above the map for the trips that concern me: my own, and friends on their way to me. */
-export function TripChips() {
+/** The trips that concern me: my own, and friends on their way to me. */
+export function TripStatus() {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { data: trips } = useActiveTrips();
@@ -210,31 +211,22 @@ export function TripChips() {
   const now = useNow(20_000);
   const eta = useEta();
   const open = useMapUi((state) => state.open);
-  return (
-    <>
-      {tripsOf(trips, myId).concerning.map((trip) => {
-        const mine = trip.user?.id === myId;
-        const time = eta(trip, now);
-        return (
-          <button
-            key={trip.id}
-            type="button"
-            data-testid="trip-chip"
-            onClick={() => open({ kind: "me", part: "trips" })}
-            className="glass sticker-sm pressable flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-xs font-black"
-          >
-            <Navigation className="size-3.5 shrink-0 text-brand" />
-            <span className="truncate">
-              {mine
-                ? t("trips.chipMine", { place: tripDestinationName(trip, words) })
-                : t("trips.chipComing", { name: nameOf({ user: trip.user }) })}
-              {time && ` · ${time.left}`}
-            </span>
-          </button>
-        );
-      })}
-    </>
-  );
+  return tripsOf(trips, myId).concerning.map((trip) => {
+    const text =
+      trip.user?.id === myId
+        ? t("trips.chipMine", { place: tripDestinationName(trip, words) })
+        : t("trips.chipComing", { name: nameOf({ user: trip.user }) });
+    const time = eta(trip, now);
+    return (
+      <StatusChip
+        key={trip.id}
+        data-testid="trip-chip"
+        icon={<Navigation className="size-3.5 shrink-0 text-brand" />}
+        label={time ? `${text} · ${time.left}` : text}
+        onClick={() => open({ kind: "me", part: "trips" })}
+      />
+    );
+  });
 }
 
 /** The list of trips: mine with its controls, friends' with their ETA. */

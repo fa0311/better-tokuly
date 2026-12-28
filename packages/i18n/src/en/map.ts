@@ -151,6 +151,11 @@ export default {
     along: "Posted on the way",
     nothing: "Nothing was posted on the way",
   },
+  calm: {
+    start: "Make the map calm",
+    end: "Leave the calm map",
+    note: "Only what's happening right now, without motion",
+  },
   replay: {
     open: "Replay a day",
     title: "Replay of the day",

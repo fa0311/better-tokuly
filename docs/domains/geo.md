@@ -577,7 +577,8 @@ number.
 **On the map** (`@tokuly/core/footprints/turf`) a cell has the colour of the friend who knows it best, the one their face
 has without a picture, and the number of people when they are several; the viewer's own has the colour of their pin,
 fuller than anyone else's (a friend can have the same colour), and an edge in the colour of text. A tap names the people.
-The last answer stays while the next one loads or fails. With the calm switch on, the layer is off.
+The last answer stays while the next one loads or fails. On a calm map the layer is off, and there again
+once that is left.
 
 ### Drops
 

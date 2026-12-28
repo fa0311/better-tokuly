@@ -32,6 +32,7 @@ import { LAYERS } from "./happenings";
 import { WayLine } from "./happenings/way-line";
 import { useLocations } from "./locations-store";
 import { endMeet, meetWith, pickToMeet, useMeet } from "./meet-store";
+import { MapStateBar } from "./state-bar";
 
 /**
  * Who meets halfway, in the place of the friends' row, as the web's: picked on the map or from
@@ -46,7 +47,6 @@ export function MeetBar({
 }) {
   const { t } = useTranslation("map");
   const { colors } = useTheme();
-  const online = useOnline();
   const friends = useFriendsById();
   const friendsKnown = useFriendsKnown();
   const pins = useLocations((state) => state.friends);
@@ -62,23 +62,45 @@ export function MeetBar({
     if (middle) onFind(middle);
   };
   return (
-    <View
-      testID="meet-bar"
-      accessibilityLabel={t("meet.open")}
-      onLayout={({ nativeEvent: { layout } }) => onHeight(layout.height)}
-      className="rounded-3xl bg-surface/95 pt-1.5 pb-2"
-      style={sticker(colors)}
+    <MapStateBar
+      state="meet"
+      phase={note ?? "loading"}
+      note={note ? t(`meet.note.${note}`, { count: picked.length + (own ? 1 : 0) }) : undefined}
+      onHeight={onHeight}
+      onLeave={endMeet}
     >
-      {/* The state by itself, for a test and the gallery to wait for. */}
-      <View testID={`meet-${note ?? "loading"}`} className="flex-row items-center gap-1 pr-1 pl-4">
-        <Text
-          accessibilityRole="header"
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.2}
-          className="min-w-0 flex-1 text-sm font-black text-ink"
+      <View className="flex-row items-center gap-2 pr-3">
+        <ScrollView
+          horizontal
+          testID="meet-faces"
+          showsHorizontalScrollIndicator={false}
+          className="min-w-0 flex-1"
+          contentContainerClassName="items-center gap-1.5 pl-4"
+          style={{ height: 56 }}
         >
-          {t("meet.title")}
-        </Text>
+          <Button
+            testID="meet-pick"
+            size="sm"
+            variant="secondary"
+            icon={<Plus size={16} color={colors.ink} />}
+            onPress={() => setPicking(true)}
+          >
+            {t("meet.pick")}
+          </Button>
+          {picked.map((id) => {
+            const user = friends[id]?.user;
+            return (
+              user && (
+                <PersonChip
+                  key={id}
+                  testID={`meet-picked-${user.handle}`}
+                  user={user}
+                  onRemove={() => pickToMeet([id])}
+                />
+              )
+            );
+          })}
+        </ScrollView>
         <Button
           testID="meet-find"
           size="sm"
@@ -88,57 +110,6 @@ export function MeetBar({
         >
           {t("meet.find")}
         </Button>
-        <IconButton
-          testID="meet-close"
-          label={t("meet.close")}
-          icon={<X size={20} color={colors.ink} />}
-          onPress={endMeet}
-        />
-      </View>
-      <ScrollView
-        horizontal
-        testID="meet-faces"
-        showsHorizontalScrollIndicator={false}
-        contentContainerClassName="items-center gap-1.5 px-4"
-        style={{ height: 56, flexGrow: 0 }}
-      >
-        <Button
-          testID="meet-pick"
-          size="sm"
-          variant="secondary"
-          icon={<Plus size={16} color={colors.ink} />}
-          onPress={() => setPicking(true)}
-        >
-          {t("meet.pick")}
-        </Button>
-        {picked.map((id) => {
-          const user = friends[id]?.user;
-          return (
-            user && (
-              <PersonChip
-                key={id}
-                testID={`meet-picked-${user.handle}`}
-                user={user}
-                onRemove={() => pickToMeet([id])}
-              />
-            )
-          );
-        })}
-      </ScrollView>
-      <View className="h-5 justify-center px-4">
-        {online ? (
-          <Text
-            testID="meet-note"
-            accessibilityLiveRegion="polite"
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.2}
-            className="text-xs font-bold text-ink-soft"
-          >
-            {note && t(`meet.note.${note}`, { count: picked.length + (own ? 1 : 0) })}
-          </Text>
-        ) : (
-          <OfflineLine />
-        )}
       </View>
       <PeoplePickerSheet
         visible={picking}
@@ -159,7 +130,7 @@ export function MeetBar({
           setPicking(false);
         }}
       />
-    </View>
+    </MapStateBar>
   );
 }
 
