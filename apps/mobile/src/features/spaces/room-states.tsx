@@ -1,75 +1,60 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { spaces, toMillis } from "@tokuly/api";
-import { answerSpace, type Exit, minutesOf, spacesKeys } from "@tokuly/core/spaces";
-import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
+import { common, errorReason, spaces, toMillis } from "@tokuly/api";
+import { type Exit, isModerator, minutesOf } from "@tokuly/core/spaces";
 import { router } from "expo-router";
-import { Bell, BellRing } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { confirm } from "#/components/confirm";
-import { UserFace, UserName } from "#/components/identity";
-import { EmptyState } from "#/components/page";
-import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
-import { say } from "#/lib/say";
-import { useTheme } from "#/lib/theme";
-import { spaceClient } from "./data";
+import { UserFace, UserName, UserRow } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
+import { EmptyState, NotRead } from "#/components/page";
+import { ContentActions, MoreAction, ShareAction } from "#/features/engagement/content-actions";
+import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useMe } from "#/features/session/store";
+import { useParticipants } from "./data";
+import { MySpaceActions } from "./my-space-actions";
 import { formatWhen } from "./parts";
-import { acknowledgeExit, enterHangout, enterSpace, startSpace } from "./session";
+import { ReminderButton } from "./reminder-button";
+import { InvitesSheet } from "./room-sheets";
+import { acknowledgeExit, enterHangout, enterSpace } from "./session";
 
 const Role = spaces.SpaceRole;
 
-/** A room that has not started: when, who hosts, the reminder; the host starts it. */
+/** Passing a room on, and reporting it (never one's own). */
+export function SpaceShare({
+  space,
+  report,
+  share = true,
+}: {
+  space: spaces.Space;
+  report: boolean;
+  share?: boolean;
+}) {
+  const { t } = useTranslation("spaces");
+  const subject = { type: common.SubjectType.SPACE, id: space.id };
+  if (!share && !report) return null;
+  return (
+    <ContentActions>
+      {share && (
+        <ShareAction
+          testID="space-share"
+          subject={subject}
+          title={t("share.title", { title: space.title })}
+        />
+      )}
+      <MoreAction testID="space-more" subject={subject} label={space.title} report={report} />
+    </ContentActions>
+  );
+}
+
+/** A room that has not started: when, who hosts, the reminder; the host starts, changes or calls it off. */
 export function UpcomingRoom({ space }: { space: spaces.Space }) {
   const { t } = useTranslation("spaces");
-  const { colors } = useTheme();
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const reminded = Boolean(space.viewer?.reminderSet);
-  const host = space.viewer?.role === Role.HOST;
-
-  const remind = async () => {
-    setBusy(true);
-    try {
-      const answered = await asAccount(() =>
-        answerSpace(
-          queryClient,
-          space.id,
-          spaceClient().setReminder({ spaceId: space.id, remind: !reminded }),
-        ),
-      );
-      if (!answered) return;
-      say(SPACES_ANSWERS, reminded ? "toast.reminderOff" : "toast.reminderOn");
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "spaces" }));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const start = async () => {
-    setBusy(true);
-    await startSpace(queryClient, space.id);
-    setBusy(false);
-  };
-  const cancel = async () => {
-    setBusy(true);
-    try {
-      const answered = await asAccount(() =>
-        answerSpace(queryClient, space.id, spaceClient().cancelSpace({ spaceId: space.id })),
-      );
-      if (!answered) return;
-      void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
-      say(SPACES_ANSWERS, "toast.cancelled");
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "spaces" }));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const role = space.viewer?.role ?? Role.UNSPECIFIED;
+  const host = role === Role.HOST;
+  const [inviting, setInviting] = useState(false);
 
   return (
     <ScrollView testID="space-upcoming" contentContainerClassName="gap-5 px-4 pt-4 pb-12">
@@ -99,54 +84,31 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
           <Text className="text-sm font-black text-pink">💌 {t("scheduled.invited")}</Text>
         )}
       </Card>
-      {host ? (
-        <View className="gap-2">
-          <Button testID="space-start" size="lg" block loading={busy} onPress={() => void start()}>
-            {t("mine.start")}
-          </Button>
+      <View className="flex-row flex-wrap gap-2">
+        {host ? <MySpaceActions space={space} /> : <ReminderButton space={space} large />}
+        {isModerator(role) && (
           <Button
-            testID="space-cancel"
-            variant="ghost"
-            tint="danger"
-            block
-            disabled={busy}
-            onPress={() =>
-              void confirm({
-                title: t("confirm.cancelTitle"),
-                description: t("confirm.cancelBody"),
-                confirmLabel: t("mine.cancel"),
-                danger: true,
-                onConfirm: () => void cancel(),
-              })
-            }
+            testID="space-invite-open"
+            size="sm"
+            variant="secondary"
+            onPress={() => setInviting(true)}
           >
-            {t("mine.cancel")}
+            {t("menu.invite")}
           </Button>
-        </View>
-      ) : (
-        <Button
-          testID="space-remind"
-          size="lg"
-          block
-          variant={reminded ? "secondary" : "primary"}
-          loading={busy}
-          icon={
-            reminded ? (
-              <BellRing size={18} color={colors.ink} />
-            ) : (
-              <Bell size={18} color={colors["on-brand"]} />
-            )
-          }
-          onPress={() => void remind()}
-        >
-          {t(reminded ? "reminder.on" : "reminder.off")}
-        </Button>
-      )}
+        )}
+      </View>
+      <SpaceShare space={space} report={!host} />
+      <InvitesSheet
+        space={space}
+        moderator={isModerator(role)}
+        visible={inviting}
+        onClose={() => setInviting(false)}
+      />
     </ScrollView>
   );
 }
 
-/** A room that is over or was called off: why, and how it went. */
+/** A room that is over or was called off: why, how it went, and who was there to look up or report. */
 export function EndedRoom({ space }: { space: spaces.Space }) {
   const { t } = useTranslation("spaces");
   const cancelled = space.state === spaces.SpaceState.CANCELLED;
@@ -162,6 +124,12 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
             ? "empty"
             : "hostLeft";
   const minutes = minutesOf(space);
+  const myId = useMe()?.user?.id ?? "";
+  const host = space.host?.id === myId;
+  const past = useParticipants(space.id, spaces.ParticipantFilter.PAST, !cancelled);
+  // Who was there is only told to people who were inside; anyone else gets nothing to list.
+  const untold = errorReason(past.paging.error) === "NOT_IN_SPACE";
+  const [reported, setReported] = useState("");
   return (
     <ScrollView testID="space-ended" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
       <Card className="gap-3 p-5">
@@ -184,7 +152,45 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
             ))}
           </View>
         )}
+        <View className="flex-row items-center gap-3">
+          <UserFace user={space.host} outlined />
+          <UserName user={space.host} />
+        </View>
+        {host && (
+          <View className="flex-row flex-wrap gap-2">
+            <MySpaceActions space={space} onDeleted={() => router.back()} />
+          </View>
+        )}
       </Card>
+      <SpaceShare space={space} share={false} report={!host} />
+      {!untold && past.paging.isLoadingError && (
+        <NotRead query={past.paging} namespace="spaces" compact />
+      )}
+      {past.people.length > 0 && (
+        <View testID="space-past" className="gap-1">
+          <Text className="text-lg font-black text-ink">{t("ended.people")}</Text>
+          <Text className="text-sm text-ink-soft">{t("ended.peopleBody")}</Text>
+          {past.people.map((entry) => (
+            <UserRow key={entry.user?.id} user={entry.user}>
+              {entry.user && entry.user.id !== myId && (
+                <Button
+                  testID={`space-past-report-${entry.user.handle}`}
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setReported(entry.user?.id ?? "")}
+                >
+                  {t("engagement:report.action")}
+                </Button>
+              )}
+            </UserRow>
+          ))}
+          <LoadMore query={past.paging} />
+        </View>
+      )}
+      <ReportSheet
+        subject={reported ? { type: common.SubjectType.USER, id: reported } : null}
+        onClose={() => setReported("")}
+      />
     </ScrollView>
   );
 }

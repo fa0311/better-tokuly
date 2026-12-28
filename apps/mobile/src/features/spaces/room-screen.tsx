@@ -12,6 +12,7 @@ import {
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { router, Stack } from "expo-router";
 import {
+  Ban,
   Ellipsis,
   Hand,
   LogOut,
@@ -31,6 +32,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { HeadsetButton } from "#/components/headset-button";
 import { UserName, useNameOf } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -40,8 +42,8 @@ import { BurstLayer, EmojiRow, ROOM_EMOJI, sendBurst } from "./bursts";
 import { spaceClient, useParticipants, useSpace, useSpacesConfig } from "./data";
 import { LiveMark } from "./parts";
 import { AudienceTile, PersonSheet, StageTile, useRoomAction } from "./people";
-import { InvitesSheet, PinSheet, RoomSettingsSheet } from "./room-sheets";
-import { EndedRoom, ExitNotice, UpcomingRoom } from "./room-states";
+import { BansSheet, InvitesSheet, PinSheet } from "./room-sheets";
+import { EndedRoom, ExitNotice, SpaceShare, UpcomingRoom } from "./room-states";
 import {
   enterSpace,
   expectEnd,
@@ -52,6 +54,7 @@ import {
   useIsInside,
   useVoices,
 } from "./session";
+import { SpaceForm } from "./space-form";
 import { useSpaceTopic } from "./topic";
 
 const Role = spaces.SpaceRole;
@@ -151,7 +154,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   const [entering, setEntering] = useState(false);
   const [person, setPerson] = useState<spaces.SpaceParticipant | null>(null);
   const [sheet, setSheet] = useState<
-    "emoji" | "more-emoji" | "menu" | "leave" | "invites" | "pin" | "edit" | null
+    "emoji" | "more-emoji" | "menu" | "leave" | "invites" | "pin" | "edit" | "bans" | null
   >(null);
 
   // The server's word, kept current by its events: a hand-over changes the host but not the stage.
@@ -159,8 +162,9 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   const moderator = isModerator(role);
   const staged = onStage(role);
   // Asked once the server has the person in: the join and the first read would otherwise race.
-  const listed = inside && Boolean(space.viewer?.inside);
-  const hands = useParticipants(spaceId, Filter.HANDS, listed && moderator);
+  // A moderator sees who is there from outside too.
+  const listed = moderator || (inside && Boolean(space.viewer?.inside));
+  const hands = useParticipants(spaceId, Filter.HANDS, moderator);
   const audience = useParticipants(spaceId, Filter.AUDIENCE, listed);
   const handRaised = Boolean(space.viewer?.handRaised);
 
@@ -262,7 +266,17 @@ function LiveRoom({ space }: { space: spaces.Space }) {
           },
         ]
       : []),
-    ...(staged && role !== Role.HOST
+    ...(moderator
+      ? [
+          {
+            key: "bans",
+            label: t("menu.bans"),
+            icon: <Ban size={20} color={colors.ink} />,
+            onPress: () => setSheet("bans"),
+          },
+        ]
+      : []),
+    ...(inside && staged && role !== Role.HOST
       ? [{ key: "step-down", label: t("menu.stepDown"), onPress: () => void stepDown() }]
       : []),
     ...(role === Role.HOST
@@ -284,12 +298,22 @@ function LiveRoom({ space }: { space: spaces.Space }) {
       : []),
   ];
 
+  const more = menu.length > 0 && (
+    <RoundControl
+      testID="space-menu"
+      label={t("room.more")}
+      on={false}
+      onPress={() => setSheet("menu")}
+      icon={<Ellipsis size={22} color={colors.ink} />}
+    />
+  );
   const stage = sortStage(space.stage);
   const listeners = audience.people;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1">
       <ScrollView contentContainerClassName="px-4 pt-3 pb-8">
         <RoomHeader space={space} />
+        <SpaceShare space={space} report={role !== Role.HOST} />
         {space.viewer?.stageInvited && inside && (
           <View
             testID="stage-invitation"
@@ -308,7 +332,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
           </View>
         )}
         <Text className="pb-1 text-xs font-black tracking-wider text-ink-soft uppercase">
-          {t("room.stage")}
+          {t("room.stage")} {space.stage.length}/{space.maxSpeakers || config?.maxSpeakers || 10}
         </Text>
         {stage.length === 0 ? (
           <Text className="pb-4 text-sm text-ink-soft">{tm("spaces.stageEmpty")}</Text>
@@ -324,7 +348,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
             ))}
           </View>
         )}
-        {moderator && inside && hands.people.length > 0 && (
+        {moderator && hands.people.length > 0 && (
           <View testID="space-hands" className="gap-2 pb-4">
             <Text className="text-xs font-black tracking-wider text-ink-soft uppercase">
               {t("room.hands")}
@@ -362,7 +386,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         <Text className="pb-1 text-xs font-black tracking-wider text-ink-soft uppercase">
           {t("room.audience")}
         </Text>
-        {inside ? (
+        {inside || moderator ? (
           <>
             <View testID="space-audience" className="-mx-1.5 flex-row flex-wrap">
               {listeners.map((participant) => (
@@ -373,6 +397,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
                 />
               ))}
             </View>
+            <LoadMore query={audience.paging} />
             {audience.hiddenCount > 0 ? (
               <Text className="pt-2 text-xs font-bold text-ink-soft">
                 {t(listeners.length ? "room.hiddenMore" : "room.hiddenOnly", {
@@ -393,16 +418,21 @@ function LiveRoom({ space }: { space: spaces.Space }) {
       <View className="gap-2 border-t border-line bg-surface px-4 pt-3 pb-2">
         {!inside ? (
           <>
-            <Button
-              testID="space-join"
-              size="lg"
-              block
-              loading={entering}
-              disabled={audioOff}
-              onPress={() => void enter()}
-            >
-              {t(space.viewer?.inside || moderator ? "room.rejoin" : "room.join")}
-            </Button>
+            <View className="flex-row items-center gap-2">
+              <View className="flex-1">
+                <Button
+                  testID="space-join"
+                  size="lg"
+                  block
+                  loading={entering}
+                  disabled={audioOff}
+                  onPress={() => void enter()}
+                >
+                  {t(space.viewer?.inside || moderator ? "room.rejoin" : "room.join")}
+                </Button>
+              </View>
+              {more}
+            </View>
             <Text className="text-center text-xs text-ink-soft">
               {audioOff ? t("audioOff") : t("room.joinHint")}
             </Text>
@@ -456,15 +486,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
               onPress={() => setSheet("emoji")}
               icon={<Smile size={22} color={colors.ink} />}
             />
-            {menu.length > 0 && (
-              <RoundControl
-                testID="space-menu"
-                label={t("room.more")}
-                on={false}
-                onPress={() => setSheet("menu")}
-                icon={<Ellipsis size={22} color={colors.ink} />}
-              />
-            )}
+            {more}
           </View>
         )}
       </View>
@@ -495,7 +517,8 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         onClose={() => setSheet(null)}
       />
       <PinSheet space={space} visible={sheet === "pin"} onClose={() => setSheet(null)} />
-      <RoomSettingsSheet space={space} visible={sheet === "edit"} onClose={() => setSheet(null)} />
+      <SpaceForm space={space} visible={sheet === "edit"} onClose={() => setSheet(null)} />
+      <BansSheet space={space} visible={sheet === "bans"} onClose={() => setSheet(null)} />
       <ActionSheet
         visible={sheet === "leave"}
         title={t("hostLeave.title")}
