@@ -125,7 +125,7 @@ test("a check-in without a position takes a place that is looked for", async ({
   await make(page, "チェックイン");
   const later = page.getByRole("dialog", { name: "位置情報をつかってもいい？" });
   await later.getByRole("button", { name: "あとで" }).click();
-  const dialog = page.getByRole("dialog", { name: "チェックイン" });
+  const dialog = page.getByRole("dialog", { name: "いまここ！" });
   await expect(dialog.getByRole("button", { name: "チェックイン！" })).toBeDisabled();
   await dialog.getByRole("button", { name: "ほかの場所をさがす" }).click();
   await field(page).fill(shared);
@@ -186,6 +186,6 @@ test("an area found by its name keeps it on the map, and can be checked in at an
     /name=%E6%9C%AD%E5%B9%8C/,
   );
   await tiles.getByRole("button", { name: "チェックイン" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "チェックイン！" }).click();
+  await page.getByTestId("here-submit").click();
   await expect(page.getByText("チェックインしたよ！")).toBeVisible();
 });

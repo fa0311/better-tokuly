@@ -51,7 +51,7 @@ export function VisitCard({
             <span className="min-w-0 truncate font-black">{name}</span>
           )}
           {visit.checkIn && (
-            <span className="shrink-0 rounded-full bg-lime px-2 py-0.5 text-[10px] font-black text-[#17122b]">
+            <span className="shrink-0 rounded-full bg-brand px-2 py-0.5 text-[10px] font-black text-on-brand">
               {t("visit.checkIn")}
             </span>
           )}
