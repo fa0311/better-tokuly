@@ -95,7 +95,7 @@ pub struct EngagementConfig {
 
 /// The default of `TOKULY_ENGAGEMENT_MULTI_REACTION_TYPES`: the subjects of
 /// group conversation. See [`EngagementConfig::multi_reaction_types`].
-pub const MULTI_REACTION_TYPES: &[&str] = &["COMMUNITY_THREAD", "COMMUNITY_REPLY", "COMMUNITY_EVENT", "PLAN"];
+pub const MULTI_REACTION_TYPES: &[&str] = &["COMMUNITY_THREAD", "COMMUNITY_REPLY", "PLAN"];
 
 impl EngagementConfig {
     /// The subject type numbers of [`Self::multi_reaction_types`]; an error

@@ -6,7 +6,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, QueryBuilder, Transaction};
+use sqlx::{PgConnection, Postgres, QueryBuilder, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
     events as core_events,
@@ -123,9 +123,9 @@ pub(crate) async fn count_thread(
     Ok(())
 }
 
-/// Keeps what a thread, a reply or an event said before an edit.
+/// Keeps what a thread, a reply or a plan said before an edit.
 pub(crate) async fn record_revision(
-    tx: &mut Transaction<'_, Postgres>,
+    conn: &mut PgConnection,
     kind: i32,
     content_id: Uuid,
     title: &str,
@@ -136,7 +136,7 @@ pub(crate) async fn record_revision(
         .bind(content_id)
         .bind(title)
         .bind(body)
-        .execute(&mut **tx)
+        .execute(conn)
         .await?;
     Ok(())
 }

@@ -78,6 +78,7 @@ pub(crate) const HANG_OUT_TITLE: &str = "あそぼ！";
 
 // ───────────────────────────── plans ─────────────────────────────
 
+pub(crate) const ONLINE: (&str, &str) = ("オンライン", "Online");
 pub(crate) const TIME_UNDECIDED: (&str, &str) = ("日時未定", "time to be decided");
 
 pub(crate) fn invited(by: &str, plan: &str, when: &(String, String)) -> Notice {
@@ -116,6 +117,7 @@ pub(crate) fn rsvp(from: &str, answer: Rsvp, plan: &str, comment: &str) -> Notic
         Rsvp::RSVP_GOING => ("参加", "is going"),
         Rsvp::RSVP_MAYBE => ("未定", "might come"),
         Rsvp::RSVP_WAITLISTED => ("キャンセル待ち", "is on the waitlist"),
+        Rsvp::RSVP_INTERESTED => ("気になる", "is interested"),
         _ => ("不参加", "can't make it"),
     };
     let body = if comment.is_empty() {
@@ -133,16 +135,16 @@ pub(crate) fn reminder_day_before(plan: &str, when: &(String, String)) -> Notice
     )
 }
 
-pub(crate) fn reminder_soon(plan: &str, minutes: i32, place: &str) -> Notice {
+pub(crate) fn reminder_soon(plan: &str, minutes: i32, place: (&str, &str)) -> Notice {
     let (ja, en) = match minutes {
         m if m >= 120 && m % 60 == 0 => (format!("あと{}時間", m / 60), format!("in {} hours", m / 60)),
         60 => ("あと1時間".to_owned(), "in 1 hour".to_owned()),
         m => (format!("あと{m}分"), format!("in {m} minutes")),
     };
-    let body = if place.is_empty() {
+    let body = if place.0.is_empty() {
         (format!("{ja}で始まるよ！"), format!("Starts {en}"))
     } else {
-        (format!("{ja}で始まるよ！ 場所:{place}"), format!("Starts {en} at {place}"))
+        (format!("{ja}で始まるよ！ 場所:{}", place.0), format!("Starts {en} at {}", place.1))
     };
     notice((format!("もうすぐ「{plan}」！"), format!("Soon: “{plan}”")), body)
 }

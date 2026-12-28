@@ -599,17 +599,17 @@ async fn a_venue_somebody_named_is_no_position_of_theirs() {
     let event = json!({
         "communityId": community["community"]["id"],
         "title": "朝の散歩",
-        "startsAt": starts.to_rfc3339(),
+        "time": { "startAt": starts.to_rfc3339(), "timeZone": "Asia/Tokyo" },
         "place": venue,
     });
-    let event = world.post("community.v1.CommunityEventService/CreateEvent", event).await;
-    let event_id = text(&event["event"]["id"]);
-    let going = json!({ "eventId": event_id, "answer": "RSVP_ANSWER_GOING" });
-    world.post("community.v1.CommunityEventService/Rsvp", going).await;
-    let code = world.post("community.v1.CommunityEventService/GetCheckInCode", json!({ "eventId": event_id })).await;
-    let check_in = json!({ "eventId": event_id, "code": code["code"] });
-    world.post("community.v1.CommunityEventService/CheckIn", check_in).await;
-    named(&world.map_of(&world.author).await.iter().find(|(id, _)| *id == event_id).expect("the event").1);
+    let event = world.post("plans.v1.PlanService/CreatePlan", event).await;
+    let event_id = text(&event["plan"]["id"]);
+    let code = world.post("plans.v1.PlanService/GetCheckInCode", json!({ "planId": event_id })).await;
+    let check_in = json!({ "planId": event_id, "code": code["code"] });
+    world.post("plans.v1.PlanService/CheckIn", check_in).await;
+    named(
+        &world.map_of(&world.author).await.iter().find(|(id, _)| *id == event_id).expect("the plan of a community").1,
+    );
     assert_eq!(world.map_of(&world.near).await.len(), 1, "nobody else's map has them");
 }
 

@@ -34,7 +34,7 @@ const SHOWN_AS: &[(SubjectType, &str)] = &[
     (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:banner:"),
     (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, "community:thread:"),
     (SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, "community:reply:"),
-    (SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, "community:event:"),
+    (SubjectType::SUBJECT_TYPE_PLAN, "plans:plan:"),
     (SubjectType::SUBJECT_TYPE_MOMENT, "moments:moment:"),
     (SubjectType::SUBJECT_TYPE_MOMENT_REACTION, "moments:reaction:"),
     (SubjectType::SUBJECT_TYPE_VLOG, "moments:vlog:"),

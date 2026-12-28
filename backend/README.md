@@ -50,7 +50,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | plans | 2000 | social, media |
 | school | 2100 | social |
 | spaces | 2200 | social |
-| community | 2300 | social, media, stamp |
+| community | 2300 | social, media, stamp, plans |
 | dev | 2400 | identity, wallet |
 | moments | 2500 | social, media, stamp, chat |
 | federation | 2600 | social, media |

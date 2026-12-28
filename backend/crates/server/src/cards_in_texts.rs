@@ -148,16 +148,16 @@ async fn every_text_has_the_card_of_its_first_link() {
             thing: "reply",
         },
         Place {
-            table: "community_events",
+            table: "plans",
             columns: ("id", "description"),
             write: (
-                "community.v1.CommunityEventService/CreateEvent",
-                json!({ "communityId": board, "title": "オフ会", "startsAt": (now() + chrono::Duration::days(3)).to_rfc3339(), "place": { "name": "カフェ" } }),
+                "plans.v1.PlanService/CreatePlan",
+                json!({ "communityId": board, "title": "オフ会", "time": { "startAt": (now() + chrono::Duration::days(3)).to_rfc3339() }, "place": { "name": "カフェ" } }),
             ),
-            change: "community.v1.CommunityEventService/UpdateEvent",
+            change: "plans.v1.PlanService/UpdatePlan",
             field: "description",
-            id_field: Some("eventId"),
-            thing: "event",
+            id_field: Some("planId"),
+            thing: "plan",
         },
         Place {
             table: "communities",

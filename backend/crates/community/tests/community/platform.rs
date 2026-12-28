@@ -128,35 +128,33 @@ async fn subjects_resolve_for_those_who_may_see_them() {
             .interactions_enabled
     );
 
-    // Events: the organiser owns them; a cancelled one takes no more interactions.
-    let event = ctx.event(&owner, &public).await;
-    let as_event = subjects.resolve(SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, Some(owner.id)).await.unwrap();
+    // A plan: its host owns it; a cancelled one takes no more interactions.
+    let plan = ctx.plan(&owner, &public).await;
+    let as_plan = subjects.resolve(SUBJECT_TYPE_PLAN, &plan.id, Some(owner.id)).await.unwrap();
     assert_eq!(
-        (as_event.owner_id, as_event.title.as_str(), as_event.path.as_str()),
-        (owner.id, "オフ会", event.path.as_str())
+        (as_plan.owner_id, as_plan.title.as_str(), as_plan.path.as_str()),
+        (owner.id, "オフ会", format!("/plans/{}", plan.id).as_str())
     );
-    // An event has no replies of its own: its comments are its conversation.
-    assert!(as_event.interactions_enabled && !as_event.own_replies);
+    // A plan has no replies of its own: its comments are its conversation.
+    assert!(as_plan.interactions_enabled && !as_plan.own_replies);
     // A link to it says whether it is announced, on or over.
-    let state = async |event: &CalendarEvent, viewer: &TestUser| {
-        subjects.state(SUBJECT_TYPE_COMMUNITY_EVENT, id_of(&event.id), Some(viewer.id)).await.unwrap()
+    let state = async |plan: &Plan, viewer: &TestUser| {
+        subjects.state(SUBJECT_TYPE_PLAN, id_of(&plan.id), Some(viewer.id)).await.unwrap()
     };
     let hours = chrono::Duration::hours;
-    assert_eq!(state(&event, &outsider).await, SubjectState::Upcoming);
-    ctx.move_event(&event.id, hours(-1), hours(2)).await;
-    assert_eq!(state(&event, &outsider).await, SubjectState::OnAir);
-    ctx.move_event(&event.id, hours(-3), hours(2)).await;
-    assert_eq!(state(&event, &outsider).await, SubjectState::Ended);
-    ctx.move_event(&event.id, hours(3), hours(2)).await;
-    let cancel = CancelEventRequest { event_id: event.id.clone(), ..Default::default() };
-    let _: CancelEventResponse = ctx.call("CommunityEventService", "CancelEvent", Some(&owner), &cancel).await.unwrap();
-    assert_eq!(state(&event, &outsider).await, SubjectState::Ended, "called off");
-    assert!(
-        !subjects.resolve(SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, Some(owner.id)).await.unwrap().interactions_enabled
-    );
-    let private_event = ctx.event(&owner, &restricted).await;
-    assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_EVENT, &private_event.id, Some(outsider.id)).await.is_err());
-    assert_eq!(state(&private_event, &outsider).await, SubjectState::Removed);
+    assert_eq!(state(&plan, &outsider).await, SubjectState::Upcoming);
+    ctx.move_plan(&plan.id, hours(-1), hours(2)).await;
+    assert_eq!(state(&plan, &outsider).await, SubjectState::OnAir);
+    ctx.move_plan(&plan.id, hours(-3), hours(2)).await;
+    assert_eq!(state(&plan, &outsider).await, SubjectState::Ended);
+    ctx.move_plan(&plan.id, hours(3), hours(2)).await;
+    let cancel = CancelPlanRequest { plan_id: plan.id.clone(), ..Default::default() };
+    let _: CancelPlanResponse = ctx.plans("CancelPlan", Some(&owner), &cancel).await.unwrap();
+    assert_eq!(state(&plan, &outsider).await, SubjectState::Ended, "called off");
+    assert!(!subjects.resolve(SUBJECT_TYPE_PLAN, &plan.id, Some(owner.id)).await.unwrap().interactions_enabled);
+    let private_plan = ctx.plan(&owner, &restricted).await;
+    assert!(subjects.resolve(SUBJECT_TYPE_PLAN, &private_plan.id, Some(outsider.id)).await.is_err());
+    assert_eq!(state(&private_plan, &outsider).await, SubjectState::Removed);
 
     // A deleted post still resolves, to be reported; a link to it is a link to nothing.
     let state = async |kind, id: &str| subjects.state(kind, id_of(id), Some(owner.id)).await.unwrap();
@@ -176,7 +174,7 @@ async fn likes_and_comments_are_counted_on_the_posts() {
     let general = ctx.general(&owner, &community).await;
     let thread = ctx.thread(&owner, &general, "いいね！", "x").await;
     let reply = ctx.reply(&owner, &thread, "返信").await;
-    let event = ctx.event(&owner, &community).await;
+    let plan = ctx.plan(&owner, &community).await;
     use SubjectType::*;
 
     let mut topic = ctx.app.listen_topic(&format!("community:{}", community.id)).await;
@@ -205,11 +203,11 @@ async fn likes_and_comments_are_counted_on_the_posts() {
     subjects.counter_changed(SUBJECT_TYPE_COMMUNITY_REPLY, id_of(&reply.id), "comment_count", 1).await.unwrap();
     let seen = ctx.get_reply(None, &reply.id).await.unwrap();
     assert_eq!((seen.like_count, seen.comment_count), (4, 1));
-    subjects.counter_changed(SUBJECT_TYPE_COMMUNITY_EVENT, id_of(&event.id), "like_count", 1).await.unwrap();
-    assert_eq!(ctx.get_event(None, &event.id).await.unwrap().like_count, 1);
+    subjects.counter_changed(SUBJECT_TYPE_PLAN, id_of(&plan.id), "like_count", 1).await.unwrap();
+    assert_eq!(ctx.get_plan(None, &plan.id).await.unwrap().like_count, 1);
     // Never below zero, whatever arrives.
-    subjects.counter_changed(SUBJECT_TYPE_COMMUNITY_EVENT, id_of(&event.id), "like_count", -5).await.unwrap();
-    assert_eq!(ctx.get_event(None, &event.id).await.unwrap().like_count, 0);
+    subjects.counter_changed(SUBJECT_TYPE_PLAN, id_of(&plan.id), "like_count", -5).await.unwrap();
+    assert_eq!(ctx.get_plan(None, &plan.id).await.unwrap().like_count, 0);
     subjects.counter_changed(SUBJECT_TYPE_COMMUNITY, id_of(&community.id), "like_count", 1).await.unwrap();
 }
 
@@ -273,13 +271,10 @@ async fn an_erased_account_leaves_its_posts_and_nothing_else() {
     let _: VotePollResponse = ctx.call(BOARD, "VotePoll", Some(&leaver), &vote).await.unwrap();
     let thread = ctx.thread(&leaver, &general, "残る書き込み", "消えない").await;
     let reply = ctx.reply(&leaver, &poll_thread, "残る返信").await;
-    // A full event: the leaver holds the last place, someone waits behind them.
-    let event = ctx.try_event(&owner, &CreateEventRequest { capacity: 2, ..ctx.new_event(&community) }).await.unwrap();
-    ctx.rsvp(&leaver, &event, RsvpAnswer::RSVP_ANSWER_GOING).await;
-    assert_eq!(
-        ctx.rsvp(&waiting, &event, RsvpAnswer::RSVP_ANSWER_GOING).await.viewer.status,
-        AttendanceStatus::ATTENDANCE_STATUS_WAITLISTED
-    );
+    // A full plan: the leaver holds the last place, someone waits behind them.
+    let plan = ctx.try_plan(&owner, &CreatePlanRequest { capacity: 2, ..ctx.new_plan(&community) }).await.unwrap();
+    ctx.answer(&leaver, &plan, Rsvp::RSVP_GOING).await;
+    assert_eq!(ctx.answer(&waiting, &plan, Rsvp::RSVP_GOING).await.my_rsvp, Rsvp::RSVP_WAITLISTED);
     let restricted = ctx.restricted(&owner).await;
     ctx.try_join(&leaver, &restricted.id, "").await.unwrap();
     let before = ctx.get(None, &community.id).await.unwrap().member_count;
@@ -288,7 +283,7 @@ async fn an_erased_account_leaves_its_posts_and_nothing_else() {
     // Delivered twice, done once.
     ctx.deliver("identity.user.deleted", Some(leaver.id), serde_json::json!({ "user_id": leaver.id })).await;
 
-    // The membership, the place at the event and the request are gone.
+    // The membership, the place at the plan and the request are gone.
     assert_eq!(ctx.get(None, &community.id).await.unwrap().member_count, before - 1);
     assert!(!ctx.community.is_member(id_of(&community.id), leaver.id).await.unwrap());
     // So is the vote — but what the poll counts does not move: a number
@@ -301,11 +296,8 @@ async fn an_erased_account_leaves_its_posts_and_nothing_else() {
     assert_eq!(votes, 0);
     let poll = ctx.get_thread(Some(&owner), &poll_thread.id).await.unwrap().poll.as_option().unwrap().clone();
     assert_eq!((poll.voter_count, poll.options[0].vote_count), (1, 1));
-    let after = ctx.get_event(Some(&waiting), &event.id).await.unwrap();
-    assert_eq!(
-        (after.viewer.status, after.going_count, after.waitlist_count),
-        (AttendanceStatus::ATTENDANCE_STATUS_GOING.into(), 2, 0)
-    );
+    let after = ctx.get_plan(Some(&waiting), &plan.id).await.unwrap();
+    assert_eq!((after.my_rsvp, after.counts.going, after.counts.waitlisted), (Rsvp::RSVP_GOING.into(), 2, 0));
     let requests: ListJoinRequestsResponse = ctx
         .call(
             "CommunityService",
@@ -379,20 +371,20 @@ async fn site_moderation_takes_content_down() {
     let thread = ctx.thread(&member, &general, "問題のスレ", "x").await;
     let keep = ctx.thread(&member, &general, "ふつうのスレ", "x").await;
     let reply = ctx.reply(&member, &keep, "問題の返信").await;
-    let event = ctx.event(&owner, &community).await;
+    let plan = ctx.plan(&owner, &community).await;
     use SubjectType::*;
 
     let mut topic = ctx.app.listen_topic(&format!("community:{}", community.id)).await;
     take_down(&ctx, &site_moderator, SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id).await;
     take_down(&ctx, &site_moderator, SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id).await;
-    take_down(&ctx, &site_moderator, SUBJECT_TYPE_COMMUNITY_EVENT, &event.id).await;
+    take_down(&ctx, &site_moderator, SUBJECT_TYPE_PLAN, &plan.id).await;
     // The same event again, and one about content that never existed, change nothing.
     take_down(&ctx, &site_moderator, SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id).await;
     take_down(&ctx, &site_moderator, SUBJECT_TYPE_COMMUNITY_THREAD, &Uuid::now_v7().to_string()).await;
 
     assert_eq!(ctx.get_reply(None, &reply.id).await.unwrap_err().reason, "REPLY_NOT_FOUND");
     assert_eq!(ctx.get_thread(None, &thread.id).await.unwrap_err().reason, "THREAD_NOT_FOUND");
-    assert_eq!(ctx.get_event(None, &event.id).await.unwrap_err().reason, "EVENT_NOT_FOUND");
+    assert_eq!(ctx.get_plan(None, &plan.id).await.unwrap_err().reason, "PLAN_NOT_FOUND");
     assert_eq!(ctx.get_thread(None, &keep.id).await.unwrap().reply_count, 0);
     assert_eq!(ctx.get(None, &community.id).await.unwrap().thread_count, 1);
     let pushed = pushes(&mut topic).await;
@@ -486,8 +478,8 @@ async fn the_export_holds_what_the_domain_knows_about_a_user() {
     ctx.thread(&user, &anonymous, "匿名で書いた", "でも自分のデータ").await;
     let thread = ctx.thread(&owner, &ctx.general(&owner, &community).await, "スレ", "x").await;
     ctx.reply(&user, &thread, "返信した").await;
-    let event = ctx.event(&owner, &community).await;
-    ctx.rsvp(&user, &event, RsvpAnswer::RSVP_ANSWER_INTERESTED).await;
+    let plan = ctx.plan(&owner, &community).await;
+    ctx.answer(&user, &plan, Rsvp::RSVP_INTERESTED).await;
 
     let exporter =
         ctx.app.core.exporters.all().into_iter().find(|exporter| exporter.name() == "community").expect("the exporter");
@@ -688,7 +680,7 @@ async fn a_private_communitys_topic_carries_no_content() {
     let edit =
         UpdateReplyRequest { reply_id: reply.id.clone(), body: "書き直した返信".into(), ..Default::default() };
     let _: UpdateReplyResponse = ctx.call(BOARD, "UpdateReply", Some(&owner), &edit).await.unwrap();
-    let event = ctx.event(&owner, &restricted).await;
+    let plan = ctx.plan(&owner, &restricted).await;
 
     // What still arrives says that something happened, and where to ask —
     // and asking is refused.
@@ -697,8 +689,8 @@ async fn a_private_communitys_topic_carries_no_content() {
         if created.thread_id == thread.id && created.thread.as_option().is_none())));
     assert!(pushed.iter().any(|push| matches!(push, Pushed::ReplyCreated(created)
         if created.reply_id == reply.id && created.reply.as_option().is_none())));
-    assert!(pushed.iter().any(|push| matches!(push, Pushed::CalendarEventChanged(changed)
-        if changed.event_id == event.id)));
+    assert!(pushed.iter().any(|push| matches!(push, Pushed::CommunityPlanChanged(changed)
+        if changed.plan_id == plan.id)));
     for push in &pushed {
         match push {
             Pushed::ThreadCreated(created) => assert!(created.thread.as_option().is_none()),
@@ -713,7 +705,7 @@ async fn a_private_communitys_topic_carries_no_content() {
     }
     assert_eq!(ctx.get_thread(Some(&removed), &thread.id).await.unwrap_err().reason, "NOT_A_MEMBER");
     assert!(ctx.get_reply(Some(&removed), &reply.id).await.is_err());
-    assert!(ctx.get_event(Some(&removed), &event.id).await.is_err());
+    assert!(ctx.get_plan(Some(&removed), &plan.id).await.is_err());
 
     // The same when a public community closes its doors: whoever followed
     // it before hears nothing more than IDs.
@@ -758,7 +750,7 @@ async fn comments_and_likes_on_posts_are_for_those_who_could_write_there() {
     let thread = ctx.thread(&member, &general, "みんなのスレ", "x").await;
     let reply = ctx.reply(&member, &thread, "返信").await;
     let notice = ctx.thread(&owner, notices.channel.as_option().unwrap(), "運営からのお知らせ", "x").await;
-    let event = ctx.event(&owner, &community).await;
+    let plan = ctx.plan(&owner, &community).await;
     let timeout = TimeoutMemberRequest {
         community_id: community.id.clone(),
         user_id: silenced.id.to_string(),
@@ -779,7 +771,7 @@ async fn comments_and_likes_on_posts_are_for_those_who_could_write_there() {
     for (kind, id) in [
         (SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id),
         (SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id),
-        (SUBJECT_TYPE_COMMUNITY_EVENT, &event.id),
+        (SUBJECT_TYPE_PLAN, &plan.id),
     ] {
         assert!(open(kind, id, Some(&member)).await, "{kind:?} for a member");
         assert!(open(kind, id, Some(&moderator)).await, "{kind:?} for the staff");

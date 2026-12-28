@@ -22,10 +22,14 @@ use tokuly_proto::{
 use tokuly_social::graph;
 
 use crate::{
-    Plans, copy, input, outing, people,
+    Plans,
+    circle::{Asker, Circle},
+    copy, input,
+    notices::{self, Update},
+    outing, people,
     plan::{
         Access, ParticipantRow, PlanRow, counts_of, load_access, participant_columns, participant_ids, plan_changed,
-        plan_path,
+        plan_columns, plan_not_found, plan_path,
     },
 };
 
@@ -33,16 +37,14 @@ const MAX_COMMENT: usize = 140;
 /// Calls to `InviteToPlan` one account may make in an hour (each friend is
 /// also limited on their own, see [`people::limit_invitations`]).
 const INVITE_CALLS_PER_HOUR: u32 = 60;
-/// Answers (RSVP) one account may give: every one of them reaches the host.
-const ANSWERS_PER_MINUTE: u32 = 12;
-const ANSWERS_PER_HOUR: u32 = 60;
+/// Answers (RSVP) one account may give: every one of them reaches everybody's screen.
+const ANSWERS_PER_MINUTE: u32 = 30;
 
 /// Hosts always may invite; a guest only when the host allows it, and not
 /// after declining. The plan must not be cancelled.
 fn ensure_may_invite(access: &Access) -> AppResult<()> {
     access.ensure_active()?;
-    let may_invite =
-        access.is_organizer() || (access.plan.guests_can_invite && access.me.rsvp() != Rsvp::RSVP_DECLINED);
+    let may_invite = access.is_organizer() || (access.plan.guests_can_invite && access.rsvp() != Rsvp::RSVP_DECLINED);
     ensure!(may_invite, denied, "CANNOT_INVITE", "you cannot invite people to this plan");
     Ok(())
 }
@@ -103,11 +105,13 @@ impl Plans {
     /// many people were newly invited.
     pub(crate) async fn invite_to_plan(
         &self,
-        user_id: Uuid,
+        asker: &Asker,
         plan_id: Uuid,
         user_ids: &[String],
     ) -> AppResult<(Plan, i32)> {
         let core = &self.core;
+        let user_id = asker.account()?;
+        self.circle_of(asker, plan_id).await?.ensure_friends()?;
         core.cache.rate_limit(limits::PLANS_INVITE, user_id, INVITE_CALLS_PER_HOUR, Duration::from_secs(3600)).await?;
         let wanted = input::people(user_ids, user_id)?;
         people::require_friends(core, user_id, &wanted).await?;
@@ -117,7 +121,7 @@ impl Plans {
         // invitation limit) comes before the plan is locked.
         let (host, in_plan) = {
             let mut conn = core.db.acquire().await?;
-            let access = load_access(&mut conn, plan_id, user_id, false).await?;
+            let access = load_access(&mut conn, plan_id, asker, &Circle::Friends, false).await?;
             ensure_may_invite(&access)?;
             (access.plan.host_id, participant_ids(&mut conn, plan_id).await?)
         };
@@ -129,7 +133,7 @@ impl Plans {
         people::limit_invitations(core, user_id, &candidates).await?;
 
         let mut tx = core.db.begin().await?;
-        let access = load_access(&mut tx, plan_id, user_id, true).await?;
+        let access = load_access(&mut tx, plan_id, asker, &Circle::Friends, true).await?;
         ensure_may_invite(&access)?;
         // The blocks were looked up for the host seen above.
         if access.plan.host_id != host {
@@ -166,62 +170,71 @@ impl Plans {
         if !invitees.is_empty() {
             self.push(already_in, plan_changed(plan_id, PlanChange::PLAN_CHANGE_PARTICIPANTS)).await;
         }
-        Ok((self.plan_for(access.plan, user_id).await?, invitees.len() as i32))
+        Ok((self.plan_after(plan_id, asker).await?, invitees.len() as i32))
     }
 
-    /// RSVP: `user_id` answers going, maybe or declined. Returns the plan and
-    /// what they ended up as (waitlisted when they wanted to go and the plan
-    /// is full).
+    /// RSVP: the asker answers going, maybe, interested or declined. Returns
+    /// the plan and what they ended up as (waitlisted when they wanted to go
+    /// and the plan is full). A member of a community answers its plan
+    /// without having been invited.
     pub(crate) async fn respond_to_plan(
         &self,
-        user_id: Uuid,
+        asker: &Asker,
         plan_id: Uuid,
         wanted: Rsvp,
         comment: &str,
     ) -> AppResult<(Plan, Rsvp)> {
         let comment = input::line(comment, MAX_COMMENT, "COMMENT_TOO_LONG")?;
         let core = &self.core;
-        // Every change of mind reaches the host and everyone's screen.
+        let user_id = asker.account()?;
+        // Every change of mind reaches everyone's screen.
         core.cache.rate_limit(limits::PLANS_RSVP, user_id, ANSWERS_PER_MINUTE, Duration::from_secs(60)).await?;
-        core.cache.rate_limit(limits::PLANS_RSVP_HOUR, user_id, ANSWERS_PER_HOUR, Duration::from_secs(3600)).await?;
         // Asked before the plan is locked: does the host hear about the
-        // answer? Not when the two are in a block with each other.
-        let host = self.plan_access(plan_id, user_id).await?.plan.host_id;
-        let host_hears = host != user_id && !graph::is_blocked_either(core, host, user_id).await?;
+        // answer? Not when the two are in a block with each other, and not in
+        // a community, where members come and go.
+        let seen = self.plan_access(plan_id, asker).await?;
+        let (circle, host) = (seen.circle, seen.plan.host_id);
+        circle.ensure_takes_part()?;
+        let among_friends = matches!(circle, Circle::Friends);
+        let host_hears = among_friends && host != user_id && !graph::is_blocked_either(core, host, user_id).await?;
 
         let mut tx = core.db.begin().await?;
-        let access = load_access(&mut tx, plan_id, user_id, true).await?;
+        let access = load_access(&mut tx, plan_id, asker, &circle, true).await?;
         access.ensure_active()?;
         ensure!(!access.plan.is_over(now()), precondition, "PLAN_OVER", "the plan is over");
         ensure!(
-            !access.is_host() || wanted == Rsvp::RSVP_GOING,
+            !among_friends || !access.is_host() || wanted == Rsvp::RSVP_GOING,
             precondition,
             "HOST_IS_GOING",
             "the host is going; hand the plan over or cancel it instead"
         );
 
-        let previous = access.me.rsvp();
+        let previous = access.rsvp();
+        // Someone who is going stays going; someone waiting keeps their place in the queue.
         let outcome = match wanted {
-            // Someone who is going stays going; someone waiting keeps their place in the queue.
             Rsvp::RSVP_GOING if previous == Rsvp::RSVP_GOING => Rsvp::RSVP_GOING,
             Rsvp::RSVP_GOING if self.has_room(&mut tx, &access.plan).await? => Rsvp::RSVP_GOING,
             Rsvp::RSVP_GOING => Rsvp::RSVP_WAITLISTED,
             other => other,
         };
+        let role = if access.is_host() { PlanRole::PLAN_ROLE_HOST } else { PlanRole::PLAN_ROLE_GUEST };
         sqlx::query(
-            "UPDATE plan_participants SET rsvp = $3, comment = $4, responded_at = now(),
-                    waitlisted_at = CASE WHEN $3 = $5 THEN COALESCE(waitlisted_at, now()) END
-             WHERE plan_id = $1 AND user_id = $2",
+            "INSERT INTO plan_participants AS m (plan_id, user_id, role, rsvp, comment, responded_at, waitlisted_at)
+             VALUES ($1, $2, $6, $3, $4, now(), CASE WHEN $3 = $5 THEN now() END)
+             ON CONFLICT (plan_id, user_id) DO UPDATE SET
+                 rsvp = EXCLUDED.rsvp, comment = EXCLUDED.comment, responded_at = now(),
+                 waitlisted_at = CASE WHEN EXCLUDED.rsvp = $5 THEN COALESCE(m.waitlisted_at, now()) END",
         )
         .bind(plan_id)
         .bind(user_id)
         .bind(code(outcome))
         .bind(&comment)
         .bind(code(Rsvp::RSVP_WAITLISTED))
+        .bind(role as i32 as i16)
         .execute(&mut *tx)
         .await?;
 
-        let news = outcome != previous || comment != access.me.comment;
+        let news = outcome != previous || access.me.as_ref().is_none_or(|me| me.comment != comment);
         // (If the plan was handed over in the meantime, the new host simply sees the answer in the plan.)
         if news && host_hears && access.plan.host_id == host {
             let from = people::name_on(&mut tx, user_id).await?;
@@ -244,10 +257,12 @@ impl Plans {
         };
         tx.commit().await?;
 
-        let mut changed = vec![user_id];
-        changed.extend(promoted);
-        self.push_rsvps(plan_id, &changed).await?;
-        Ok((self.plan_for(access.plan, user_id).await?, outcome))
+        if news || !promoted.is_empty() {
+            let mut changed = vec![user_id];
+            changed.extend(promoted);
+            self.push_rsvps(&access.plan, &changed).await?;
+        }
+        Ok((self.plan_after(plan_id, asker).await?, outcome))
     }
 
     /// Removing people, leaving and changing roles redraw the plan on every
@@ -290,26 +305,33 @@ impl Plans {
         .bind(plan.capacity as i64)
         .fetch_all(&mut *conn)
         .await?;
-        let text = copy::promoted(&plan.name());
+        if promoted.is_empty() {
+            return Ok(promoted);
+        }
+        let community = match plan.community_id {
+            None => None,
+            // A community that was closed has nothing more to say.
+            Some(id) => match self.communities()?.name_on(&mut *conn, id).await? {
+                None => return Ok(promoted),
+                community => community,
+            },
+        };
         for user_id in &promoted {
-            let request = NotificationRequest::new(
-                *user_id,
-                "plans.promoted",
-                text.title.clone(),
-                text.body.clone(),
-                plan_path(plan.id),
-            )
-            .subject(SubjectType::SUBJECT_TYPE_PLAN, plan.id)
-            .collapse(format!("plans.promoted:{}", plan.id));
+            let request = notices::update(*user_id, plan, community.as_ref(), &Update::Promoted);
             outbound::notify(&mut *conn, &request).await?;
         }
         Ok(promoted)
     }
 
     /// Pushes the current answer of each of `changed` to everyone in the
-    /// plan, with the new counts.
-    pub(crate) async fn push_rsvps(&self, plan_id: Uuid, changed: &[Uuid]) -> AppResult<()> {
+    /// plan, with the new counts; of a community's plan, that it changed.
+    pub(crate) async fn push_rsvps(&self, plan: &PlanRow, changed: &[Uuid]) -> AppResult<()> {
         if changed.is_empty() {
+            return Ok(());
+        }
+        let plan_id = plan.id;
+        if plan.community_id.is_some() {
+            self.tell(plan, [], plan_changed(plan_id, PlanChange::PLAN_CHANGE_PARTICIPANTS)).await;
             return Ok(());
         }
         let everyone: Vec<ParticipantRow> =
@@ -343,15 +365,7 @@ impl Plans {
         target: &ParticipantRow,
         by_choice: bool,
     ) -> AppResult<Vec<Uuid>> {
-        let in_split: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM plan_expenses WHERE plan_id = $1 AND paid_by = $2)
-                 OR EXISTS(SELECT 1 FROM plan_expense_shares s JOIN plan_expenses e ON e.id = s.expense_id WHERE e.plan_id = $1 AND s.user_id = $2)
-                 OR EXISTS(SELECT 1 FROM plan_settlements WHERE plan_id = $1 AND (from_user_id = $2 OR to_user_id = $2))",
-        )
-        .bind(plan.id)
-        .bind(target.user_id)
-        .fetch_one(&mut *conn)
-        .await?;
+        let in_split = in_split(&mut *conn, plan.id, target.user_id).await?;
         ensure!(!in_split, precondition, "HAS_EXPENSES", "this person is part of the cost split");
         sqlx::query("DELETE FROM plan_participants WHERE plan_id = $1 AND user_id = $2")
             .bind(plan.id)
@@ -372,13 +386,7 @@ impl Plans {
         .bind(by_choice)
         .execute(&mut *conn)
         .await?;
-        sqlx::query(
-            "UPDATE plan_checklist_items SET claimed_by = NULL WHERE plan_id = $1 AND claimed_by = $2 AND NOT done",
-        )
-        .bind(plan.id)
-        .bind(target.user_id)
-        .execute(&mut *conn)
-        .await?;
+        release_claims(&mut *conn, plan.id, target.user_id).await?;
         if target.rsvp() == Rsvp::RSVP_GOING && plan.is_active() {
             self.promote_waitlisted(conn, plan).await
         } else {
@@ -387,10 +395,12 @@ impl Plans {
     }
 
     /// The host or a co-host takes `target` out of the plan.
-    pub(crate) async fn remove_plan_participant(&self, user_id: Uuid, plan_id: Uuid, target: Uuid) -> AppResult<Plan> {
+    pub(crate) async fn remove_plan_participant(&self, asker: &Asker, plan_id: Uuid, target: Uuid) -> AppResult<Plan> {
+        let user_id = asker.account()?;
+        self.circle_of(asker, plan_id).await?.ensure_friends()?;
         self.limit_management(user_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let access = load_access(&mut tx, plan_id, user_id, true).await?;
+        let access = load_access(&mut tx, plan_id, asker, &Circle::Friends, true).await?;
         access.ensure_organizer()?;
         let participant = find_participant(&mut tx, plan_id, target).await?;
         ensure!(
@@ -412,37 +422,42 @@ impl Plans {
 
         self.push([target], plan_changed(plan_id, PlanChange::PLAN_CHANGE_REMOVED)).await;
         self.push(remaining, plan_changed(plan_id, PlanChange::PLAN_CHANGE_PARTICIPANTS)).await;
-        self.push_rsvps(plan_id, &promoted).await?;
-        self.plan_for(access.plan, user_id).await
+        self.push_rsvps(&access.plan, &promoted).await?;
+        self.plan_after(plan_id, asker).await
     }
 
     /// `user_id` leaves a plan for good: they cannot be invited to it again.
-    pub(crate) async fn leave_plan(&self, user_id: Uuid, plan_id: Uuid) -> AppResult<()> {
+    pub(crate) async fn leave_plan(&self, asker: &Asker, plan_id: Uuid) -> AppResult<()> {
+        let user_id = asker.account()?;
+        self.circle_of(asker, plan_id).await?.ensure_friends()?;
         self.limit_management(user_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let access = load_access(&mut tx, plan_id, user_id, true).await?;
+        let access = load_access(&mut tx, plan_id, asker, &Circle::Friends, true).await?;
         ensure!(!access.is_host(), precondition, "HOST_CANNOT_LEAVE", "hand the plan over or cancel it");
-        let promoted = self.drop_participant(&mut tx, &access.plan, &access.me, true).await?;
+        let me = access.me.as_ref().ok_or_else(plan_not_found)?;
+        let promoted = self.drop_participant(&mut tx, &access.plan, me, true).await?;
         let remaining = participant_ids(&mut tx, plan_id).await?;
         tx.commit().await?;
 
         self.push([user_id], plan_changed(plan_id, PlanChange::PLAN_CHANGE_REMOVED)).await;
         self.push(remaining, plan_changed(plan_id, PlanChange::PLAN_CHANGE_PARTICIPANTS)).await;
-        self.push_rsvps(plan_id, &promoted).await
+        self.push_rsvps(&access.plan, &promoted).await
     }
 
     /// The host makes `target` a co-host or a guest again, or hands the plan
     /// over to them.
     pub(crate) async fn set_plan_role(
         &self,
-        user_id: Uuid,
+        asker: &Asker,
         plan_id: Uuid,
         target: Uuid,
         role: PlanRole,
     ) -> AppResult<Plan> {
+        let user_id = asker.account()?;
+        self.circle_of(asker, plan_id).await?.ensure_friends()?;
         self.limit_management(user_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let mut access = load_access(&mut tx, plan_id, user_id, true).await?;
+        let access = load_access(&mut tx, plan_id, asker, &Circle::Friends, true).await?;
         access.ensure_host()?;
         ensure!(
             target != user_id,
@@ -474,7 +489,6 @@ impl Plans {
                 .await?;
             // Somebody who had declined is in it again.
             outing::people_changed(&mut tx, plan_id).await?;
-            access.plan.host_id = target;
         } else {
             sqlx::query("UPDATE plan_participants SET role = $3 WHERE plan_id = $1 AND user_id = $2")
                 .bind(plan_id)
@@ -487,12 +501,103 @@ impl Plans {
         tx.commit().await?;
 
         self.push(everyone, plan_changed(plan_id, PlanChange::PLAN_CHANGE_PARTICIPANTS)).await;
-        self.plan_for(access.plan, user_id).await
+        self.plan_after(plan_id, asker).await
+    }
+
+    /// Takes back the answers of somebody who is not in a community any more,
+    /// for each of its plans that is not over; places they held go to the
+    /// waitlist. A check-in that happened stays, and whoever is part of a cost
+    /// split stays in the plan as somebody who does not come: the others'
+    /// balances add up. Returns the plans that changed.
+    pub async fn withdraw_from_community(
+        &self,
+        conn: &mut PgConnection,
+        community_id: Uuid,
+        user_id: Uuid,
+    ) -> AppResult<Vec<Uuid>> {
+        // Always in ID order: two departures never wait on each other's plans.
+        let plans: Vec<PlanRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            plan_columns!(),
+            " FROM plans p JOIN plan_participants m ON m.plan_id = p.id AND m.user_id = $1
+              WHERE p.community_id = $2 AND p.removed_at IS NULL AND (p.over_at IS NULL OR p.over_at > now())
+                AND m.checked_in_at IS NULL
+              ORDER BY p.id FOR UPDATE OF p"
+        ))
+        .bind(user_id)
+        .bind(community_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        for plan in &plans {
+            self.withdraw_answer(conn, plan, user_id).await?;
+        }
+        Ok(plans.into_iter().map(|plan| plan.id).collect())
+    }
+
+    /// Takes back what `user_id` answered a community's plan, which is locked.
+    pub(crate) async fn withdraw_answer(
+        &self,
+        conn: &mut PgConnection,
+        plan: &PlanRow,
+        user_id: Uuid,
+    ) -> AppResult<()> {
+        let answer = find_participant(&mut *conn, plan.id, user_id).await?.rsvp();
+        if in_split(&mut *conn, plan.id, user_id).await? {
+            sqlx::query(
+                "UPDATE plan_participants SET rsvp = $3, comment = '', waitlisted_at = NULL
+                 WHERE plan_id = $1 AND user_id = $2",
+            )
+            .bind(plan.id)
+            .bind(user_id)
+            .bind(code(Rsvp::RSVP_DECLINED))
+            .execute(&mut *conn)
+            .await?;
+        } else {
+            sqlx::query("DELETE FROM plan_participants WHERE plan_id = $1 AND user_id = $2")
+                .bind(plan.id)
+                .bind(user_id)
+                .execute(&mut *conn)
+                .await?;
+        }
+        release_claims(&mut *conn, plan.id, user_id).await?;
+        if answer == Rsvp::RSVP_GOING && plan.is_active() {
+            self.promote_waitlisted(conn, plan).await?;
+        }
+        Ok(())
     }
 }
 
+/// Whether `user_id` is part of a plan's cost split.
+pub(crate) async fn in_split(conn: &mut PgConnection, plan_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM plan_expenses WHERE plan_id = $1 AND paid_by = $2)
+             OR EXISTS(SELECT 1 FROM plan_expense_shares s JOIN plan_expenses e ON e.id = s.expense_id WHERE e.plan_id = $1 AND s.user_id = $2)
+             OR EXISTS(SELECT 1 FROM plan_settlements WHERE plan_id = $1 AND (from_user_id = $2 OR to_user_id = $2))",
+    )
+    .bind(plan_id)
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// What somebody said they would bring or do, and did not yet, is anybody's again.
+pub(crate) async fn release_claims(conn: &mut PgConnection, plan_id: Uuid, user_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE plan_checklist_items SET claimed_by = NULL WHERE plan_id = $1 AND claimed_by = $2 AND NOT done",
+    )
+    .bind(plan_id)
+    .bind(user_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// A participant of a plan, or `PARTICIPANT_NOT_FOUND`.
-async fn find_participant(conn: &mut PgConnection, plan_id: Uuid, user_id: Uuid) -> AppResult<ParticipantRow> {
+pub(crate) async fn find_participant(
+    conn: &mut PgConnection,
+    plan_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<ParticipantRow> {
     sqlx::query_as(concat!(
         "SELECT ",
         participant_columns!(),

@@ -4,6 +4,7 @@ use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{db, events as core_events, ids::random_base62, outbound, prelude::*};
+use tokuly_plans::circle::Communities;
 use tokuly_proto::{
     common::PageInfo,
     community::{self as pb, MemberRole, MembershipStatus, ModerationAction, Permission},
@@ -41,8 +42,8 @@ fn member_not_found() -> AppError {
 
 /// What became of a member who left or was taken out.
 pub(crate) struct Departure {
-    /// Events whose attendance changed because the member's answers went with them.
-    pub events: Vec<Uuid>,
+    /// Plans of the community whose answers changed because the member's went with them.
+    pub plans: Vec<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -203,7 +204,7 @@ impl Community {
     }
 
     /// Takes `user_id` out of the community inside `tx`: the membership,
-    /// and their answers to events that are not over. `None` when they were
+    /// and their answers to its plans that are not over. `None` when they were
     /// not a member — or, with `below`, when their role is not below that
     /// one: the role on file decides, not the one a request started with
     /// (an owner never leaves, nobody removes a peer who was just promoted).
@@ -232,7 +233,7 @@ impl Community {
             .bind(community.id)
             .execute(&mut **tx)
             .await?;
-        let events = self.withdraw_from_events(tx, community, user_id).await?;
+        let plans = self.plans.withdraw_from_community(&mut **tx, community.id, user_id).await?;
         core_events::emit(
             &mut **tx,
             events::MEMBER_LEFT,
@@ -246,15 +247,15 @@ impl Community {
             },
         )
         .await?;
-        Ok(Some(Departure { events }))
+        Ok(Some(Departure { plans }))
     }
 
     /// Pushes that follow a committed [`Self::remove_member`].
     pub(crate) async fn after_departure(&self, community: &CommunityRow, user_id: Uuid, departure: &Departure) {
         self.push_membership(community, user_id).await;
         self.push_community_changed(community.id).await;
-        for event_id in &departure.events {
-            self.push_event_changed(community, *event_id).await;
+        for plan_id in &departure.plans {
+            self.plan_changed(community.id, *plan_id).await;
         }
     }
 

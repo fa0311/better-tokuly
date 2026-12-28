@@ -16,7 +16,6 @@ use tokuly_proto::{
 use tokuly_testkit::{FrameListener, TestUser};
 
 const BOARD: &str = "CommunityBoardService";
-const EVENTS: &str = "CommunityEventService";
 
 /// A client that shows the community's threads.
 struct Screen {
@@ -348,45 +347,45 @@ async fn anonymous_posts_are_counted_for_everybody() {
     assert_eq!(stage.ctx.get_thread(Some(&apart), &thread.id).await.unwrap().reply_count_apart, 0);
 }
 
-/// Who comes to an event: the numbers are those of the lists, and the seats a fact.
+/// Who comes to a plan: the numbers are those of the lists, and the seats a fact.
 #[tokio::test]
-async fn attendees_are_counted_as_listed() {
+async fn who_comes_is_counted_as_listed() {
     let (stage, Cast { owner, writes, answers, apart, .. }) = stage(false).await;
     let ctx = &stage.ctx;
-    let request = CreateEventRequest { capacity: 3, ..ctx.new_event(&stage.community) };
-    let event = ctx.try_event(&owner, &request).await.unwrap();
-    assert_eq!((event.going_count, event.places_left), (1, Some(2)));
-    use AttendanceStatus::*;
-    use RsvpAnswer::*;
+    let request = CreatePlanRequest { capacity: 3, ..ctx.new_plan(&stage.community) };
+    let plan = ctx.try_plan(&owner, &request).await.unwrap();
+    assert_eq!((plan.counts.going, plan.places_left), (1, Some(2)));
+    use Rsvp::*;
     let watcher = ctx.member(&owner, &stage.community, "Watches").await;
-    ctx.rsvp(&writes, &event, RSVP_ANSWER_GOING).await;
-    ctx.rsvp(&answers, &event, RSVP_ANSWER_GOING).await;
-    ctx.rsvp(&watcher, &event, RSVP_ANSWER_INTERESTED).await;
+    ctx.answer(&writes, &plan, RSVP_GOING).await;
+    ctx.answer(&answers, &plan, RSVP_GOING).await;
+    ctx.answer(&watcher, &plan, RSVP_INTERESTED).await;
     // The last seats are taken, also by somebody who is not there for them.
-    let queued = ctx.rsvp(&apart, &event, RSVP_ANSWER_GOING).await;
-    assert_eq!(queued.viewer.status, ATTENDANCE_STATUS_WAITLISTED);
+    let queued = ctx.answer(&apart, &plan, RSVP_GOING).await;
+    assert_eq!(queued.my_rsvp, RSVP_WAITLISTED);
     for (who, going) in [(None, 3), (Some(&owner), 3), (Some(&writes), 3), (Some(&apart), 2), (Some(&watcher), 3)] {
-        let read = ctx.get_event(who, &event.id).await.unwrap();
-        assert_eq!((read.going_count, read.places_left), (going, Some(0)));
+        let read = ctx.get_plan(who, &plan.id).await.unwrap();
+        assert_eq!((read.counts.going, read.places_left), (going, Some(0)));
         // A visitor has no list of who comes.
         let Some(who) = who else { continue };
-        for (status, count) in [
-            (ATTENDANCE_STATUS_GOING, read.going_count),
-            (ATTENDANCE_STATUS_WAITLISTED, read.waitlist_count),
-            (ATTENDANCE_STATUS_INTERESTED, read.interested_count),
+        for (rsvp, count) in [
+            (RSVP_GOING, read.counts.going),
+            (RSVP_WAITLISTED, read.counts.waitlisted),
+            (RSVP_INTERESTED, read.counts.interested),
         ] {
-            let request = ListAttendeesRequest {
-                event_id: event.id.clone(),
-                status: status.into(),
+            let request = ListPlanParticipantsRequest {
+                plan_id: plan.id.clone(),
+                rsvp: rsvp.into(),
                 page: page(50, ""),
                 ..Default::default()
             };
-            let listed: ListAttendeesResponse = ctx.call(EVENTS, "ListAttendees", Some(who), &request).await.unwrap();
-            assert_eq!(listed.attendees.len() as i32, count, "{status:?}");
+            let listed: ListPlanParticipantsResponse =
+                ctx.plans("ListPlanParticipants", Some(who), &request).await.unwrap();
+            assert_eq!(listed.participants.len() as i32, count, "{rsvp:?}");
         }
     }
     // Without a limit there is nothing left to tell.
-    let request = UpdateEventRequest { event_id: event.id.clone(), capacity: Some(0), ..Default::default() };
-    let updated: UpdateEventResponse = ctx.call(EVENTS, "UpdateEvent", Some(&owner), &request).await.unwrap();
-    assert_eq!((updated.event.places_left, updated.event.going_count), (None, 4));
+    let request = UpdatePlanRequest { plan_id: plan.id.clone(), capacity: Some(0), ..Default::default() };
+    let updated = ctx.update_plan(&owner, &request).await;
+    assert_eq!((updated.places_left, updated.counts.going), (None, 4));
 }

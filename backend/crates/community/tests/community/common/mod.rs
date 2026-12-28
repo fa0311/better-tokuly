@@ -15,20 +15,31 @@ use tokuly_proto::{
     common::{PageRequest, SubjectType},
     community::{community_event::Event as Pushed, *},
     media::AssetPurpose,
+    plans::*,
 };
 use tokuly_social::{Social, SocialConfig};
 use tokuly_stamp::{Stamp, StampConfig};
 use tokuly_testkit::{FrameListener, RpcError, TestApp, TestUser};
 
 pub use tokuly_core::time::{now, ts};
-pub use tokuly_proto::community as pb;
+pub use tokuly_plans::{Plans, PlansConfig};
+pub use tokuly_proto::{
+    community as pb,
+    plans::{
+        CancelPlanRequest, CancelPlanResponse, CheckInParticipantRequest, CheckInParticipantResponse, CheckInRequest,
+        CheckInResponse, CreatePlanRequest, DeletePlanRequest, DeletePlanResponse, GetCheckInCodeRequest,
+        GetCheckInCodeResponse, ListCommunityPlansRequest, ListCommunityPlansResponse, ListPlanParticipantsRequest,
+        ListPlanParticipantsResponse, Plan, PlanParticipant, PlanPlace, PlanTime, Rsvp, UpdatePlanRequest, plan_time,
+    },
+};
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "1400", "2300"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "1400", "2000", "2300"];
 
 /// A running app with the community domain and what it leans on.
 pub struct Ctx {
     pub app: TestApp,
     pub community: Community,
+    pub plans_of: Plans,
 }
 
 /// Settings for tests: the posting limits are out of the way, and an
@@ -48,19 +59,31 @@ pub async fn start() -> Ctx {
 }
 
 pub async fn start_with(cfg: CommunityConfig) -> Ctx {
-    let mut domain = None;
+    let mut domains = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social domain");
         let stamp =
             Stamp::new(core.clone(), identity.clone(), StampConfig { seed_official: false, ..Default::default() })
                 .expect("stamp domain");
-        let community = Community::new(core.clone(), identity.clone(), cfg).expect("community domain");
-        let router = community.register(stamp.register(social.register(identity.register(router))));
-        domain = Some(community);
+        let plans = Plans::new(core.clone(), identity.clone(), PlansConfig::default()).expect("plans domain");
+        let community = Community::new(core.clone(), identity.clone(), plans.clone(), cfg).expect("community domain");
+        let router = stamp.register(social.register(identity.register(router)));
+        let router = community.register(plans.register(router));
+        domains = Some((community, plans));
         router
     })
     .await;
-    Ctx { app, community: domain.expect("register ran") }
+    let (community, plans_of) = domains.expect("register ran");
+    Ctx { app, community, plans_of }
+}
+
+/// From `start` to `end`, as a plan says it.
+pub fn between(start: Time, end: Time) -> PlanTime {
+    PlanTime {
+        start: Some(plan_time::Start::StartAt(Box::new(start.into()))),
+        end: Some(plan_time::End::EndAt(Box::new(end.into()))),
+        ..Default::default()
+    }
 }
 
 /// A handle no other test uses.
@@ -347,64 +370,80 @@ impl Ctx {
         response.entries
     }
 
-    // ───────────────────────────── events ─────────────────────────────
+    // ───────────────────────────── plans ─────────────────────────────
 
-    /// What an event request looks like by default: in person, tomorrow.
-    pub fn new_event(&self, community: &pb::Community) -> CreateEventRequest {
-        CreateEventRequest {
+    /// Calls `tokuly.plans.v1.PlanService/<method>`.
+    pub async fn plans<Req: Serialize, Resp: DeserializeOwned>(
+        &self,
+        method: &str,
+        user: Option<&TestUser>,
+        request: &Req,
+    ) -> Result<Resp, RpcError> {
+        self.app.call(&format!("tokuly.plans.v1.PlanService/{method}"), user, request).await
+    }
+
+    /// The reason an RPC about plans is rejected with.
+    pub async fn plans_reason<Req: Serialize>(&self, method: &str, user: Option<&TestUser>, request: &Req) -> String {
+        match self.plans::<_, serde_json::Value>(method, user, request).await {
+            Ok(response) => panic!("{method} should fail, got {response}"),
+            Err(error) => error.reason,
+        }
+    }
+
+    /// What a request for a community's plan looks like by default: in person, tomorrow, for two hours.
+    pub fn new_plan(&self, community: &pb::Community) -> CreatePlanRequest {
+        let start = now() + chrono::Duration::days(1);
+        CreatePlanRequest {
             community_id: community.id.clone(),
             title: "オフ会".into(),
             description: "みんなで集まろう".into(),
-            starts_at: ts(now() + chrono::Duration::days(1)),
-            place: EventPlace { name: "駅前のカフェ".into(), ..Default::default() }.into(),
+            time: between(start, start + chrono::Duration::hours(2)).into(),
+            place: PlanPlace { name: "駅前のカフェ".into(), ..Default::default() }.into(),
             ..Default::default()
         }
     }
 
-    pub async fn try_event(
-        &self,
-        organizer: &TestUser,
-        request: &CreateEventRequest,
-    ) -> Result<CalendarEvent, RpcError> {
-        let response: CreateEventResponse =
-            self.call("CommunityEventService", "CreateEvent", Some(organizer), request).await?;
-        Ok(response.event.as_option().expect("an event").clone())
+    pub async fn try_plan(&self, host: &TestUser, request: &CreatePlanRequest) -> Result<Plan, RpcError> {
+        let response: CreatePlanResponse = self.plans("CreatePlan", Some(host), request).await?;
+        Ok(response.plan.as_option().expect("a plan").clone())
     }
 
-    pub async fn event(&self, organizer: &TestUser, community: &pb::Community) -> CalendarEvent {
-        self.try_event(organizer, &self.new_event(community)).await.unwrap()
+    pub async fn plan(&self, host: &TestUser, community: &pb::Community) -> Plan {
+        self.try_plan(host, &self.new_plan(community)).await.unwrap()
     }
 
-    pub async fn try_rsvp(
-        &self,
-        user: &TestUser,
-        event_id: &str,
-        answer: RsvpAnswer,
-    ) -> Result<CalendarEvent, RpcError> {
-        let request = RsvpRequest { event_id: event_id.to_owned(), answer: answer.into(), ..Default::default() };
-        let response: RsvpResponse = self.call("CommunityEventService", "Rsvp", Some(user), &request).await?;
-        Ok(response.event.as_option().expect("an event").clone())
+    pub async fn try_answer(&self, user: &TestUser, plan_id: &str, rsvp: Rsvp) -> Result<Plan, RpcError> {
+        let request = RespondToPlanRequest { plan_id: plan_id.to_owned(), rsvp: rsvp.into(), ..Default::default() };
+        let response: RespondToPlanResponse = self.plans("RespondToPlan", Some(user), &request).await?;
+        Ok(response.plan.as_option().expect("a plan").clone())
     }
 
-    pub async fn rsvp(&self, user: &TestUser, event: &CalendarEvent, answer: RsvpAnswer) -> CalendarEvent {
-        self.try_rsvp(user, &event.id, answer).await.unwrap()
+    pub async fn answer(&self, user: &TestUser, plan: &Plan, rsvp: Rsvp) -> Plan {
+        self.try_answer(user, &plan.id, rsvp).await.unwrap()
     }
 
-    pub async fn get_event(&self, viewer: Option<&TestUser>, event_id: &str) -> Result<CalendarEvent, RpcError> {
-        let request = GetEventRequest { event_id: event_id.to_owned(), ..Default::default() };
-        let response: GetEventResponse = self.call("CommunityEventService", "GetEvent", viewer, &request).await?;
-        Ok(response.event.as_option().expect("an event").clone())
+    pub async fn get_plan(&self, viewer: Option<&TestUser>, plan_id: &str) -> Result<Plan, RpcError> {
+        let request = GetPlanRequest { plan_id: plan_id.to_owned(), ..Default::default() };
+        let response: GetPlanResponse = self.plans("GetPlan", viewer, &request).await?;
+        Ok(response.plan.as_option().expect("a plan").clone())
     }
 
-    /// Moves an event in time, as if it had been created long ago: the
-    /// clock cannot be moved, the event can.
-    pub async fn move_event(&self, event_id: &str, starts_in: chrono::Duration, length: chrono::Duration) {
+    pub async fn update_plan(&self, user: &TestUser, request: &UpdatePlanRequest) -> Plan {
+        let response: UpdatePlanResponse = self.plans("UpdatePlan", Some(user), request).await.unwrap();
+        response.plan.as_option().expect("a plan").clone()
+    }
+
+    /// Moves a plan in time, as if it had been made long ago: the clock
+    /// cannot be moved, the plan can.
+    pub async fn move_plan(&self, plan_id: &str, starts_in: chrono::Duration, length: chrono::Duration) {
         let starts_at = now() + starts_in;
         sqlx::query(
-            "UPDATE community_events SET starts_at = $2, ends_at = $3, created_at = least(created_at, $2 - interval '3 days')
+            "UPDATE plans SET start_at = $2, end_at = $3, sort_at = $2, over_at = $3,
+                    day_before_due_at = CASE WHEN status = 1 AND $2 > now() + interval '1 hour' THEN $2 - interval '1 day' END,
+                    before_due_at = CASE WHEN status = 1 AND $2 > now() THEN $2 - make_interval(mins => remind_minutes_before) END
              WHERE id = $1",
         )
-        .bind(parse_id(event_id).unwrap())
+        .bind(parse_id(plan_id).unwrap())
         .bind(starts_at)
         .bind(starts_at + length)
         .execute(&self.app.core.db)

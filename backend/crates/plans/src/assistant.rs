@@ -4,7 +4,7 @@
 //! this through a bridge (`crates/server/src/bridges.rs`); it never reads
 //! these tables itself.
 //!
-//! Only what the person sees of their own plans, and of that only what
+//! Only what the person sees of their plans among friends, and of that only what
 //! answers "what, when, where": the title, the time, the place, their own
 //! answer and whether they organize it, and, per field, everyone who ever
 //! wrote the title or the place (`title_authors`, `place_authors`; former
@@ -112,7 +112,7 @@ struct Row {
 impl Plans {
     /// `user_id`'s plans that are not over (and those that ended since
     /// yesterday), soonest first, the undecided ones last: the ones they are
-    /// in and did not decline, not cancelled or removed. At most [`ASSISTANT_PLANS_READ`].
+    /// in with friends and did not decline, not cancelled or removed. At most [`ASSISTANT_PLANS_READ`].
     pub async fn plans_for_assistant(&self, user_id: Uuid) -> AppResult<Vec<AssistantPlan>> {
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT p.id, p.title, p.emoji, p.start_kind, p.start_at, p.end_at, p.start_date, p.end_date, p.time_zone,
@@ -125,7 +125,7 @@ impl Plans {
                      SELECT c.user_id FROM plan_participants c WHERE c.plan_id = p.id AND c.role IN (1, 2)
                  ) organizers
              ) o
-             WHERE p.removed_at IS NULL AND p.status = 1 AND me.rsvp <> 4
+             WHERE p.removed_at IS NULL AND p.status = 1 AND me.rsvp <> 4 AND p.community_id IS NULL
                AND (p.over_at IS NULL OR p.over_at > now() - interval '1 day')
              ORDER BY p.sort_at NULLS LAST, p.id
              LIMIT $2",

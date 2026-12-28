@@ -75,7 +75,6 @@ fn constant(label: (&'static str, &'static str)) -> Option<Box<dyn Fn(&str) -> L
 /// What the API calls a thing of another domain.
 fn kind_of(kind: Kind) -> CalendarEntryKind {
     match kind {
-        Kind::Event => CalendarEntryKind::CALENDAR_ENTRY_KIND_EVENT,
         Kind::Exam => CalendarEntryKind::CALENDAR_ENTRY_KIND_EXAM,
         Kind::Assignment => CalendarEntryKind::CALENDAR_ENTRY_KIND_ASSIGNMENT,
         Kind::Room => CalendarEntryKind::CALENDAR_ENTRY_KIND_ROOM,
@@ -109,12 +108,15 @@ impl Plans {
         let in_month = |date: &NaiveDate| (first..=last).contains(date);
         let mut entries: Vec<Entry> = Vec::new();
 
-        // Plans the caller has not declined: on every day they last.
+        // Plans the caller has not declined: on every day they last. Of a
+        // community's, those they come to, may come to or wait for.
+        let joined = if allowed("community:read") { self.joined(user_id).await? } else { Vec::new() };
         type Planned = (Uuid, String, String, Option<Time>, Option<Time>, Option<NaiveDate>, Option<NaiveDate>, i16);
         let plans: Vec<Planned> = sqlx::query_as(
             "SELECT p.id, p.title, p.emoji, p.start_at, p.end_at, p.start_date, p.end_date, me.rsvp
              FROM plans p JOIN plan_participants me ON me.plan_id = p.id AND me.user_id = $1
              WHERE p.removed_at IS NULL AND p.status = 1 AND me.rsvp <> 4
+               AND (p.community_id IS NULL OR (me.rsvp <> 6 AND p.community_id = ANY($6)))
                AND ((p.start_kind = 1 AND p.start_at < $3 AND (p.start_at >= $2 OR p.end_at > $2))
                  OR (p.start_kind = 2 AND p.start_date <= $5 AND COALESCE(p.end_date, p.start_date) >= $4))",
         )
@@ -123,6 +125,7 @@ impl Plans {
         .bind(until)
         .bind(first)
         .bind(last)
+        .bind(&joined)
         .fetch_all(&core.db)
         .await?;
         for (id, title, emoji, start_at, end_at, start_date, end_date, rsvp) in plans {
@@ -215,7 +218,7 @@ impl Plans {
             }
         }
 
-        // Events, exams, assignments, rooms and streams: their domains say which.
+        // Exams, assignments, rooms and streams: their domains say which.
         for dated in core.dated.of(user_id, &days, allowed).await? {
             entries.push(Entry {
                 title: dated.title,

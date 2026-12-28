@@ -1,5 +1,5 @@
 //! How the generic domains see this one: subject resolvers for
-//! communities, threads, replies and events (likes, comments, bookmarks and
+//! communities, threads and replies (likes, comments, bookmarks and
 //! reports attach to them through the engagement domain), and the guard of
 //! the `community:` realtime topics.
 //!
@@ -22,7 +22,6 @@
 use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
-use chrono::Utc;
 use connectrpc::ErrorCode;
 use tokuly_core::{
     prelude::*,
@@ -37,20 +36,19 @@ use crate::{
     Community,
     access::Caller,
     model::state,
-    retention::{CLOSED_COMMUNITY_TITLE, REMOVED_EVENT_TITLE, REMOVED_POST_TITLE},
+    retention::{CLOSED_COMMUNITY_TITLE, REMOVED_POST_TITLE},
 };
 
 /// Longest title of a reply as notifications and reports show it.
 const REPLY_TITLE_CHARS: usize = 60;
 
-/// Registers the resolvers of the four subject types and the topic guard.
+/// Registers the resolvers of the three subject types and the topic guard.
 pub(crate) fn register(community: &Community) {
     let core = &community.core;
     for kind in [
         SubjectType::SUBJECT_TYPE_COMMUNITY,
         SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD,
         SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY,
-        SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT,
     ] {
         core.subjects.register(kind, Arc::new(Resolver { community: community.clone(), kind }));
     }
@@ -121,20 +119,6 @@ impl Community {
         })
     }
 
-    async fn event_subject(&self, caller: &Caller, id: &str) -> AppResult<SubjectInfo> {
-        let (event, access) = self.open_event(caller, id).await?;
-        Ok(SubjectInfo {
-            id: event.id,
-            owner_id: event.organizer_id,
-            title: event.title.clone(),
-            path: event.path(&access.community),
-            image_url: event.cover_url(),
-            // Like answering the event: for members who are not timed out.
-            interactions_enabled: !event.is_cancelled() && access.is_member() && access.timeout().is_none(),
-            own_replies: false,
-        })
-    }
-
     /// A removed subject (or one of a closed community) for someone who
     /// could read it while it was there: still reportable, nothing else.
     async fn removed_subject(&self, kind: SubjectType, caller: &Caller, id: &str) -> AppResult<Option<SubjectInfo>> {
@@ -184,24 +168,6 @@ impl Community {
                     reply.deleted_at.is_some() || reply.thread_deleted_at.is_some(),
                 )
             }
-            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => {
-                let Some(event) = (match uuid {
-                    Some(uuid) => self.event_retained(uuid).await?,
-                    None => None,
-                }) else {
-                    return Ok(None);
-                };
-                let removed = event.deleted_at.is_some();
-                (
-                    event.community_id,
-                    event.id,
-                    event.organizer_id,
-                    REMOVED_EVENT_TITLE,
-                    false,
-                    Some(event.organizer_id),
-                    removed,
-                )
-            }
             _ => return Ok(None),
         };
         let Some(community) = self.community_retained(community_id).await? else { return Ok(None) };
@@ -220,9 +186,7 @@ impl Community {
         // staff, and a block still hides named posts.
         let own = access.user_id.is_some_and(|user_id| Some(user_id) == named_author || user_id == owner_id);
         let blocked = match (access.user_id, named_author) {
-            (Some(viewer), Some(author)) if viewer != author && kind != SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => {
-                self.blocked(Some(viewer)).await?.contains(&author)
-            }
+            (Some(viewer), Some(author)) if viewer != author => self.blocked(Some(viewer)).await?.contains(&author),
             _ => false,
         };
         if !could_see || blocked || (hidden_from_others && !own && !access.sees_hidden_posts().await?) {
@@ -231,7 +195,7 @@ impl Community {
         Ok(Some(removed(subject_id, owner_id, title, access.community.path())))
     }
 
-    /// Applies a like or comment counter of a thread, a reply or an event.
+    /// Applies a like or comment counter of a thread or a reply.
     async fn apply_counter(&self, kind: SubjectType, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
         // Only these two are denormalized; the column name never comes from outside.
         let column = match counter {
@@ -270,15 +234,6 @@ impl Community {
                 .execute(db)
                 .await?;
             }
-            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => {
-                sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "UPDATE community_events SET {column} = greatest({column} + $2, 0) WHERE id = $1"
-                )))
-                .bind(id)
-                .bind(delta)
-                .execute(db)
-                .await?;
-            }
             _ => {}
         }
         Ok(())
@@ -292,7 +247,6 @@ impl Resolver {
             SubjectType::SUBJECT_TYPE_COMMUNITY => community.community_subject(caller, id).await,
             SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => community.thread_subject(caller, id).await,
             SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => community.reply_subject(caller, id).await,
-            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => community.event_subject(caller, id).await,
             _ => return Ok(None),
         };
         match resolved {
@@ -347,7 +301,7 @@ impl SubjectResolver for Resolver {
         self.community.reply_counts(&Caller::viewer(viewer), ids).await
     }
 
-    /// An event is announced, on or over; the rest is there or removed.
+    /// There or removed.
     async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
         let community = &self.community;
         let caller = Caller::viewer(viewer);
@@ -356,13 +310,6 @@ impl SubjectResolver for Resolver {
             SubjectType::SUBJECT_TYPE_COMMUNITY => community.community_subject(&caller, &id).await.map(drop),
             SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => community.open_thread(&caller, &id).await.map(drop),
             SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => community.open_reply(&caller, &id).await.map(drop),
-            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => match community.open_event(&caller, &id).await {
-                Ok((event, _)) if event.is_cancelled() => return Ok(SubjectState::Ended),
-                Ok((event, _)) => {
-                    return Ok(SubjectState::at(Utc::now(), Some(event.starts_at), Some(event.ends_at)));
-                }
-                Err(error) => Err(error),
-            },
             _ => Ok(()),
         };
         match there {

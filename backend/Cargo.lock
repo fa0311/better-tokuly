@@ -9172,6 +9172,7 @@ dependencies = [
  "tokuly-engagement",
  "tokuly-identity",
  "tokuly-media",
+ "tokuly-plans",
  "tokuly-proto",
  "tokuly-realtime",
  "tokuly-social",
@@ -9871,6 +9872,7 @@ dependencies = [
  "tokuly-testkit",
  "tracing",
  "unicode-segmentation",
+ "url",
  "uuid",
 ]
 
@@ -10010,6 +10012,7 @@ dependencies = [
  "tokuly-proto-codegen",
  "tokuly-proto-common",
  "tokuly-proto-media",
+ "tokuly-proto-plans",
 ]
 
 [[package]]

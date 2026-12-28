@@ -3132,27 +3132,27 @@ async fn an_appeal_against_a_takedown_of_a_named_post_is_carried_over() {
     assert_eq!(board.on_record(thread).await, named);
 }
 
-/// An upload was always taken for one that hides its owner, and an event and a community when theirs was erased. They
+/// An upload was always taken for one that hides its owner, and a plan and a community when theirs was erased. They
 /// are carried over as posts are. What hides somebody, by itself or in a case, goes on doing so.
 #[tokio::test]
-async fn takedowns_of_named_uploads_events_and_communities_are_carried_over() {
+async fn takedowns_of_named_uploads_plans_and_communities_are_carried_over() {
     let _alone = CARRYING_OVER.lock().await;
     let board = board().await;
     let app = &board.app;
     let channel = board.named_channel().await;
     let starts = (chrono::Utc::now() + chrono::Duration::days(3)).to_rfc3339();
     let event = json!({
-        "communityId": board.community, "title": "あつまり", "startsAt": starts, "online": true,
+        "communityId": board.community, "title": "あつまり", "time": { "startAt": starts }, "online": true,
         "onlineUrl": "https://meet.example/1",
     });
-    let event = done(app, &board.owner, "community.v1.CommunityEventService/CreateEvent", event).await;
-    let event: Uuid = event["event"]["id"].as_str().unwrap().parse().unwrap();
+    let event = done(app, &board.owner, "plans.v1.PlanService/CreatePlan", event).await;
+    let event: Uuid = event["plan"]["id"].as_str().unwrap().parse().unwrap();
     let upload = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
     let in_a_case = board.thread_in(&channel).await;
     let community: Uuid = board.community.parse().unwrap();
     let erased = "UPDATE users SET deleted_at = now() WHERE id = $1";
     sqlx::query(erased).bind(board.owner.id).execute(&app.core.db).await.unwrap();
-    let named = [("UPLOAD", 31, upload), ("COMMUNITY_EVENT", 24, event), ("COMMUNITY", 21, community)];
+    let named = [("UPLOAD", 31, upload), ("PLAN", 19, event), ("COMMUNITY", 21, community)];
     // Whose it is would say who reported.
     let handed_in = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE).await;
     let hiding = [

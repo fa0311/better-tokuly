@@ -20,9 +20,8 @@ use uuid::Uuid;
 
 const BOARD: &str = "CommunityBoardService";
 const MODERATION: &str = "CommunityModerationService";
-const EVENTS: &str = "CommunityEventService";
 const REMOVED_POST: &str = "削除された投稿 (deleted post)";
-const REMOVED_EVENT: &str = "削除されたイベント (deleted event)";
+const REMOVED_PLAN: &str = "削除された予定 (deleted plan)";
 const CLOSED_COMMUNITY: &str = "閉鎖されたコミュニティ (closed community)";
 
 fn id_of(value: &str) -> Uuid {
@@ -37,8 +36,8 @@ fn reply_of(reply: &Reply) -> Content {
     Content::ReplyId(reply.id.clone())
 }
 
-fn event_of(event: &CalendarEvent) -> Content {
-    Content::EventId(event.id.clone())
+fn plan_of(plan: &Plan) -> Content {
+    Content::PlanId(plan.id.clone())
 }
 
 /// `GetContentHistory` as `caller`.
@@ -274,18 +273,15 @@ async fn deleting_an_anonymous_post_does_not_put_its_author_out_of_reach() {
 }
 
 #[tokio::test]
-async fn posts_and_events_are_reworded_only_so_often() {
+async fn posts_are_reworded_only_so_often() {
     let ctx = start().await;
     let owner = ctx.app.user("Owner").await;
     let community = ctx.public(&owner).await;
     let general = ctx.general(&owner, &community).await;
     let thread = ctx.thread(&owner, &general, "何度も書き直すスレ", "x").await;
     let reply = ctx.reply(&owner, &thread, "何度も書き直す返信").await;
-    let event = ctx.event(&owner, &community).await;
     // Thirty rewordings have happened.
-    for (table, id) in
-        [("community_threads", &thread.id), ("community_replies", &reply.id), ("community_events", &event.id)]
-    {
+    for (table, id) in [("community_threads", &thread.id), ("community_replies", &reply.id)] {
         sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET edit_count = 30 WHERE id = $1")))
             .bind(id_of(id))
             .execute(&ctx.app.core.db)
@@ -300,17 +296,8 @@ async fn posts_and_events_are_reworded_only_so_often() {
     );
     let reword = UpdateReplyRequest { reply_id: reply.id.clone(), body: "31回目".into(), ..Default::default() };
     assert_eq!(ctx.reason(BOARD, "UpdateReply", Some(&owner), &reword).await, "TOO_MANY_EDITS");
-    let retitle =
-        UpdateEventRequest { event_id: event.id.clone(), title: Some("31回目".into()), ..Default::default() };
-    assert_eq!(ctx.reason(EVENTS, "UpdateEvent", Some(&owner), &retitle).await, "TOO_MANY_EDITS");
-    let move_place = UpdateEventRequest {
-        event_id: event.id.clone(),
-        place: EventPlace { name: "別の場所".into(), ..Default::default() }.into(),
-        ..Default::default()
-    };
-    assert_eq!(ctx.reason(EVENTS, "UpdateEvent", Some(&owner), &move_place).await, "TOO_MANY_EDITS");
 
-    // What is not a rewording still works: tags, the same words again, an event's size.
+    // What is not a rewording still works: tags, the same words again.
     let retag = UpdateThreadRequest {
         thread_id: thread.id.clone(),
         tags: StringList { values: vec!["meta".into()], ..Default::default() }.into(),
@@ -319,9 +306,6 @@ async fn posts_and_events_are_reworded_only_so_often() {
     let retagged: UpdateThreadResponse = ctx.call(BOARD, "UpdateThread", Some(&owner), &retag).await.unwrap();
     assert_eq!(retagged.thread.tags, vec!["meta"]);
     edit_thread(&ctx, &owner, &thread, Some("何度も書き直すスレ"), Some("x")).await.unwrap();
-    let resize = UpdateEventRequest { event_id: event.id.clone(), capacity: Some(10), ..Default::default() };
-    let resized: UpdateEventResponse = ctx.call(EVENTS, "UpdateEvent", Some(&owner), &resize).await.unwrap();
-    assert_eq!(resized.event.capacity, 10);
     assert!(
         history(&ctx, &owner, thread_of(&thread)).await.unwrap().revisions.is_empty(),
         "none of that left a revision"
@@ -329,7 +313,7 @@ async fn posts_and_events_are_reworded_only_so_often() {
 }
 
 #[tokio::test]
-async fn a_removed_event_keeps_what_it_said() {
+async fn a_removed_plan_keeps_what_it_said() {
     let ctx = start().await;
     let subjects = &ctx.app.core.subjects;
     let owner = ctx.app.user("Owner").await;
@@ -337,52 +321,51 @@ async fn a_removed_event_keeps_what_it_said() {
     let member = ctx.member(&owner, &community, "Member").await;
     let moderator = ctx.moderator(&owner, &community).await;
     let cover = ctx.image(&owner, AssetPurpose::ASSET_PURPOSE_BANNER).await;
-    let event = ctx
-        .try_event(&owner, &CreateEventRequest { cover_asset_id: cover.clone(), ..ctx.new_event(&community) })
+    let plan = ctx
+        .try_plan(&owner, &CreatePlanRequest { cover_asset_id: cover.clone(), ..ctx.new_plan(&community) })
         .await
         .unwrap();
-    let update = |request: UpdateEventRequest| {
+    let update = |request: UpdatePlanRequest| {
         let (ctx, owner) = (&ctx, &owner);
         async move {
-            let _: UpdateEventResponse = ctx.call(EVENTS, "UpdateEvent", Some(owner), &request).await.unwrap();
+            let _: UpdatePlanResponse = ctx.plans("UpdatePlan", Some(owner), &request).await.unwrap();
         }
     };
-    update(UpdateEventRequest {
-        event_id: event.id.clone(),
+    update(UpdatePlanRequest {
+        plan_id: plan.id.clone(),
         title: Some("悪口イベント".into()),
         description: Some("ひどい説明".into()),
         ..Default::default()
     })
     .await;
-    update(UpdateEventRequest {
-        event_id: event.id.clone(),
-        place: EventPlace { name: "ひどい場所".into(), ..Default::default() }.into(),
+    update(UpdatePlanRequest {
+        plan_id: plan.id.clone(),
+        place: PlanPlace { name: "ひどい場所".into(), ..Default::default() }.into(),
         ..Default::default()
     })
     .await;
-    update(UpdateEventRequest {
-        event_id: event.id.clone(),
+    update(UpdatePlanRequest {
+        plan_id: plan.id.clone(),
         title: Some("オフ会".into()),
         description: Some("みんなで集まろう".into()),
         ..Default::default()
     })
     .await;
     // More places is not a rewording.
-    update(UpdateEventRequest { event_id: event.id.clone(), capacity: Some(20), ..Default::default() }).await;
-    let delete = DeleteEventRequest { event_id: event.id.clone(), ..Default::default() };
-    let _: DeleteEventResponse = ctx.call(EVENTS, "DeleteEvent", Some(&owner), &delete).await.unwrap();
+    update(UpdatePlanRequest { plan_id: plan.id.clone(), capacity: Some(20), ..Default::default() }).await;
+    let delete = DeletePlanRequest { plan_id: plan.id.clone(), ..Default::default() };
+    let _: DeletePlanResponse = ctx.plans("DeletePlan", Some(&owner), &delete).await.unwrap();
 
-    assert_eq!(ctx.get_event(Some(&member), &event.id).await.unwrap_err().reason, "EVENT_NOT_FOUND");
-    let subject =
-        subjects.resolve(SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, Some(member.id)).await.unwrap();
+    assert_eq!(ctx.get_plan(Some(&member), &plan.id).await.unwrap_err().reason, "PLAN_NOT_FOUND");
+    let subject = subjects.resolve(SubjectType::SUBJECT_TYPE_PLAN, &plan.id, Some(member.id)).await.unwrap();
     assert_eq!(
         (subject.owner_id, subject.title.as_str(), subject.interactions_enabled),
-        (owner.id, REMOVED_EVENT, false)
+        (owner.id, REMOVED_PLAN, false)
     );
 
-    let seen = history(&ctx, &moderator, event_of(&event)).await.unwrap();
+    let seen = history(&ctx, &moderator, plan_of(&plan)).await.unwrap();
     assert!(
-        matches!(&seen.current, Some(Current::Event(current)) if current.title == "オフ会" && current.cover.is_unset())
+        matches!(&seen.current, Some(Current::Plan(current)) if current.title == "オフ会" && current.cover.is_unset())
     );
     assert!(seen.removed_at.as_option().is_some());
     // Title, description, place: each version, oldest first.
@@ -390,10 +373,10 @@ async fn a_removed_event_keeps_what_it_said() {
     assert_eq!(texts(&seen)[0], ("オフ会", "みんなで集まろう\n駅前のカフェ"));
     assert_eq!(texts(&seen)[1], ("悪口イベント", "ひどい説明\n駅前のカフェ"));
     assert_eq!(texts(&seen)[2], ("悪口イベント", "ひどい説明\nひどい場所"));
-    assert!(ctx.is_held(&cover, &format!("community:event:{}", event.id)).await);
-    assert_eq!(history(&ctx, &member, event_of(&event)).await.unwrap_err().reason, "EVENT_NOT_FOUND");
-    let live = ctx.event(&owner, &community).await;
-    assert_eq!(history(&ctx, &member, event_of(&live)).await.unwrap_err().reason, "PERMISSION_DENIED");
+    assert!(ctx.is_held(&cover, &format!("plans:plan:{}", plan.id)).await);
+    assert_eq!(history(&ctx, &member, plan_of(&plan)).await.unwrap_err().reason, "PLAN_NOT_FOUND");
+    let live = ctx.plan(&owner, &community).await;
+    assert_eq!(history(&ctx, &member, plan_of(&live)).await.unwrap_err().reason, "PERMISSION_DENIED");
 }
 
 #[tokio::test]
@@ -448,25 +431,20 @@ async fn removed_content_is_purged_once_its_retention_is_over() {
         .await
         .unwrap();
     let staying = ctx.reply(&author, &kept, "これは残る").await;
-    let event = ctx
-        .try_event(&owner, &CreateEventRequest { cover_asset_id: cover.clone(), ..ctx.new_event(&community) })
+    let plan = ctx
+        .try_plan(&owner, &CreatePlanRequest { cover_asset_id: cover.clone(), ..ctx.new_plan(&community) })
         .await
         .unwrap();
     let reported = [
         reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, &thread_image).await,
         reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &inside.id, &reply_image).await,
         reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &lone.id, &lone_image).await,
-        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, &cover).await,
+        reported(&ctx, SubjectType::SUBJECT_TYPE_PLAN, &plan.id, &cover).await,
     ];
     delete_thread(&ctx, &author, &thread).await;
     delete_reply(&ctx, &author, &lone).await;
-    let _: DeleteEventResponse = ctx
-        .call(
-            EVENTS,
-            "DeleteEvent",
-            Some(&owner),
-            &DeleteEventRequest { event_id: event.id.clone(), ..Default::default() },
-        )
+    let _: DeletePlanResponse = ctx
+        .plans("DeletePlan", Some(&owner), &DeletePlanRequest { plan_id: plan.id.clone(), ..Default::default() })
         .await
         .unwrap();
     for content in &reported {
@@ -478,7 +456,7 @@ async fn removed_content_is_purged_once_its_retention_is_over() {
             (thread_image.clone(), format!("community:thread:{}", thread.id)),
             (reply_image.clone(), format!("community:reply:{}", inside.id)),
             (lone_image.clone(), format!("community:reply:{}", lone.id)),
-            (cover.clone(), format!("community:event:{}", event.id)),
+            (cover.clone(), format!("plans:plan:{}", plan.id)),
         ];
         async move {
             let mut held = Vec::new();
@@ -488,7 +466,7 @@ async fn removed_content_is_purged_once_its_retention_is_over() {
             held
         }
     };
-    let targets = [("community_threads", &thread.id), ("community_replies", &lone.id), ("community_events", &event.id)];
+    let targets = [("community_threads", &thread.id), ("community_replies", &lone.id), ("plans", &plan.id)];
 
     // The clock starts at the removal, not at the writing: a year-old post
     // deleted today is kept as long as one written today.
@@ -518,17 +496,17 @@ async fn removed_content_is_purged_once_its_retention_is_over() {
         (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id),
         (SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &inside.id),
         (SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &lone.id),
-        (SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &event.id),
+        (SubjectType::SUBJECT_TYPE_PLAN, &plan.id),
     ] {
         assert!(ctx.app.subject_deleted(kind, id).await, "{kind:?}");
     }
     assert_eq!(history(&ctx, &owner, thread_of(&thread)).await.unwrap_err().reason, "THREAD_NOT_FOUND");
     assert_eq!(history(&ctx, &owner, reply_of(&inside)).await.unwrap_err().reason, "REPLY_NOT_FOUND");
     assert_eq!(history(&ctx, &owner, reply_of(&lone)).await.unwrap_err().reason, "REPLY_NOT_FOUND");
-    assert_eq!(history(&ctx, &owner, event_of(&event)).await.unwrap_err().reason, "EVENT_NOT_FOUND");
+    assert_eq!(history(&ctx, &owner, plan_of(&plan)).await.unwrap_err().reason, "PLAN_NOT_FOUND");
     let subjects = &ctx.app.core.subjects;
     assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, Some(owner.id)).await.is_err());
-    assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, Some(owner.id)).await.is_err());
+    assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_PLAN, &plan.id, Some(owner.id)).await.is_err());
     let asked = ctx
         .community
         .authorship_for_moderation(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, id_of(&thread.id))
@@ -547,7 +525,7 @@ async fn removed_content_is_purged_once_its_retention_is_over() {
               + (SELECT count(*) FROM community_revisions WHERE content_id = ANY($2))",
     )
     .bind(vec![id_of(&inside.id), id_of(&lone.id)])
-    .bind(vec![id_of(&thread.id), id_of(&event.id)])
+    .bind(vec![id_of(&thread.id), id_of(&plan.id)])
     .fetch_one(&ctx.app.core.db)
     .await
     .unwrap();
@@ -589,14 +567,14 @@ async fn closing_a_community_does_not_destroy_what_was_in_it() {
     let reply = ctx.reply(&member, &thread, "被害を受けた人の返信").await;
 
     let cover = ctx.image(&owner, AssetPurpose::ASSET_PURPOSE_BANNER).await;
-    let event = ctx
-        .try_event(&owner, &CreateEventRequest { cover_asset_id: cover.clone(), ..ctx.new_event(&community) })
+    let plan = ctx
+        .try_plan(&owner, &CreatePlanRequest { cover_asset_id: cover.clone(), ..ctx.new_plan(&community) })
         .await
         .unwrap();
     let reported = [
         reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY, &community.id, &icon).await,
         reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, &image).await,
-        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, &cover).await,
+        reported(&ctx, SubjectType::SUBJECT_TYPE_PLAN, &plan.id, &cover).await,
     ];
 
     // The owner closes the community the moment the reports come in.

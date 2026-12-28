@@ -14,7 +14,7 @@ use tokuly_core::{
 use tokuly_proto::common::{SubjectType, UserSummary};
 
 use crate::{
-    model::{CommunityRow, EventRow, ReplyRow, ThreadRow},
+    model::{CommunityRow, ReplyRow, ThreadRow},
     permissions::Role,
     pseudonym,
 };
@@ -142,98 +142,6 @@ pub fn announcement(recipient: Uuid, community: &CommunityRow, thread: &ThreadRo
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, thread.id)
     .collapse(format!("community.announcement:{}", thread.id))
     .data(serde_json::json!({ "community_id": community.id, "thread_id": thread.id }));
-    with_icon(request, community)
-}
-
-/// Which reminder of an event is due.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reminder {
-    /// About a day before the start.
-    Day,
-    /// About an hour before the start.
-    Hour,
-}
-
-pub fn event_reminder(
-    recipient: Uuid,
-    community: &CommunityRow,
-    event: &EventRow,
-    reminder: Reminder,
-) -> NotificationRequest {
-    let title = match reminder {
-        Reminder::Day => {
-            Localized::new(format!("明日は「{}」だよ！", event.title), format!("\"{}\" is tomorrow", event.title))
-        }
-        Reminder::Hour => Localized::new(
-            format!("もうすぐ「{}」が始まるよ！", event.title),
-            format!("\"{}\" starts soon", event.title),
-        ),
-    };
-    let place = if event.online { "オンライン".to_owned() } else { event.place_name.clone() };
-    let place_en = if event.online { "Online".to_owned() } else { event.place_name.clone() };
-    let request = NotificationRequest::new(
-        recipient,
-        "community.event_reminder",
-        title,
-        Localized::new(format!("{} ・ {place}", community.name), format!("{} · {place_en}", community.name)),
-        event.path(community),
-    )
-    .subject(SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, event.id)
-    .collapse(format!("community.event_reminder:{}", event.id))
-    .data(serde_json::json!({
-        "community_id": community.id, "event_id": event.id, "starts_at": event.starts_at.to_rfc3339(),
-        "reminder": if reminder == Reminder::Day { "day" } else { "hour" },
-    }));
-    with_icon(request, community)
-}
-
-/// What happened to an event the recipient answered.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EventUpdate {
-    /// A place freed and the recipient moved up from the waitlist.
-    Promoted,
-    Cancelled {
-        reason: String,
-    },
-    /// The start moved.
-    Rescheduled,
-}
-
-pub fn event_update(
-    recipient: Uuid,
-    community: &CommunityRow,
-    event: &EventRow,
-    update: &EventUpdate,
-) -> NotificationRequest {
-    let (title, body, what) = match update {
-        EventUpdate::Promoted => (
-            Localized::new(
-                format!("「{}」に参加できるようになったよ！", event.title),
-                format!("You're in: a place opened up for \"{}\"", event.title),
-            ),
-            Localized::new("キャンセル待ちから繰り上がったよ 🎉", "You moved up from the waitlist 🎉"),
-            "promoted",
-        ),
-        EventUpdate::Cancelled { reason } => (
-            Localized::new(
-                format!("「{}」は中止になったよ", event.title),
-                format!("\"{}\" was cancelled", event.title),
-            ),
-            Localized::same(reason.clone()),
-            "cancelled",
-        ),
-        EventUpdate::Rescheduled => (
-            Localized::new(
-                format!("「{}」の日時が変わったよ！", event.title),
-                format!("\"{}\" was rescheduled", event.title),
-            ),
-            Localized::new("新しい日時を確認してね", "Check the new time"),
-            "rescheduled",
-        ),
-    };
-    let request = NotificationRequest::new(recipient, "community.event_update", title, body, event.path(community))
-        .subject(SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, event.id)
-        .data(serde_json::json!({ "community_id": community.id, "event_id": event.id, "update": what }));
     with_icon(request, community)
 }
 
@@ -479,17 +387,4 @@ pub fn joined_activity(user_id: Uuid, community: &CommunityRow, created: bool, s
         Some(url) => entry.image(url),
         None => entry,
     }
-}
-
-/// The activity entry of a check-in at an event: the member's own log only.
-pub fn attended_activity(user_id: Uuid, community: &CommunityRow, event: &EventRow) -> ActivityEntry {
-    ActivityEntry::new(
-        user_id,
-        ActivityKind::CommunityEventAttended,
-        ActivityAudience::Private,
-        Localized::new(format!("「{}」に参加したよ！", event.title), format!("Attended \"{}\"", event.title)),
-    )
-    .subject(SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, event.id)
-    .path(event.path(community))
-    .data(serde_json::json!({ "community_id": community.id, "event_id": event.id }))
 }

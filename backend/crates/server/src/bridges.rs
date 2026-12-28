@@ -32,6 +32,7 @@ use tokuly_media::{
     shown::{holders_showing, shown_by},
 };
 use tokuly_notes::remote_polls::RemoteVotes;
+use tokuly_plans::Plans;
 use tokuly_proto::{
     admin::{CaseSubject, CaseUpload, ViewCaseUploadResponse},
     common::{ChannelSummary, Image, StampRef, SubjectType},
@@ -57,6 +58,7 @@ pub fn connect(core: &Core, domains: &Domains) {
         core: core.clone(),
         community: domains.community.clone(),
         chat: domains.chat.clone(),
+        plans: domains.plans.clone(),
     }));
     domains.admin.set_report_evidence(Arc::new(EvidenceOfReports { media: domains.media.clone() }));
     domains.admin.set_community_names(Arc::new(NamesForAuditLog { community: domains.community.clone() }));
@@ -556,6 +558,7 @@ struct AnonymousAuthors {
     core: Core,
     community: Community,
     chat: Chat,
+    plans: Plans,
 }
 
 #[async_trait]
@@ -580,6 +583,7 @@ impl HiddenOwners for AnonymousAuthors {
                 let hidden = made.hidden || self.chat.was_shown_unnamed(subject_type, subject_id).await?;
                 Ok(Authorship { hidden, ..made })
             }
+            SubjectType::SUBJECT_TYPE_PLAN => Ok(Authorship::named(self.plans.host_of(subject_id).await?)),
             _ => {
                 self.community.asked_for_moderation(subject_type, subject_id).await?;
                 self.community.authorship_for_moderation(subject_type, subject_id).await
