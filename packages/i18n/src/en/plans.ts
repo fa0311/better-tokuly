@@ -520,7 +520,6 @@ export default {
   },
   anniv: {
     title: "Anniversary",
-    add: "Start",
     newTitle: "Days-together counter",
     newLead: "Count the days with a friend or your partner.",
     kind: "Kind of counter",

@@ -511,7 +511,6 @@ export default {
   },
   anniv: {
     title: "記念日",
-    add: "はじめる",
     newTitle: "記念日カウンター",
     newLead: "ともだちやパートナーと「何日目」を数えよう。",
     kind: "カウンターの種類",
