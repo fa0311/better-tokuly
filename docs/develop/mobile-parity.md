@@ -224,8 +224,9 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/school/friends`, `/school/timetable/$userId` | `school/friends` (the timetables and the free periods), `school/friend` (with copying) | same |
 | `/school/study` | `school/study` (the timer with a last note and who cheered, the goal, the friends who study and their rooms, the ranking, the totals, the calendar, the log) | same |
 | `/school/settings` | `school/settings` (from the settings, and from the goal and the pomodoro on `school/study`) | same |
-| `/school/assignments` | `school/assignments`, `school/new-assignment`; thinner than the web (#1763) | partial |
-| `/school/exams`, `/school/exams/$examId` | `school/exams`, `school/exam` | unchecked |
+| `/school/assignments` | `school/assignments`, `school/new-assignment`, `school/edit-assignment` | same |
+| `/school/exams`, `/school/exams/$examId` | `school/exams`, `school/exam`, `school/exam-form`, `school/exam-subject`, `school/exam-result` | same |
+| `/school/rooms`, `/school/rooms/$roomId` | `school/rooms`, `school/new-room`, `school/room` (share, invite, settings, close, report) | same |
 | `/plans/$planId` (the plan's menu) | `plans/[id]` (edit, add to the calendar: the web's `.ics` file through the share sheet, report, leave, cancel) | same |
 | `/plans/free` | `plans/free` | same |
 | `/places` (reactions and comments on a place, friends who are there now, its map leading to the live one) | `places/[id]` | same |

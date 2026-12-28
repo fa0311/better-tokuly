@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, engagement, school } from "@tokuly/api";
+import { common, school } from "@tokuly/api";
 import { journal, pushTo } from "@tokuly/core/query";
 import {
   audienceKey,
@@ -32,6 +32,8 @@ import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { errorMessage, notThere } from "#/lib/errors";
@@ -56,18 +58,6 @@ interface Burst {
 }
 
 let burstId = 0;
-
-/** The categories a room is reported for, in the order they are offered. */
-const REPORT_CATEGORIES = [
-  ["SPAM", engagement.ReportCategory.SPAM],
-  ["HARASSMENT", engagement.ReportCategory.HARASSMENT],
-  ["HATE", engagement.ReportCategory.HATE],
-  ["SEXUAL", engagement.ReportCategory.SEXUAL],
-  ["VIOLENCE", engagement.ReportCategory.VIOLENCE],
-  ["SELF_HARM", engagement.ReportCategory.SELF_HARM],
-  ["ILLEGAL", engagement.ReportCategory.ILLEGAL],
-  ["OTHER", engagement.ReportCategory.OTHER],
-] as const;
 
 /**
  * `/school/room?roomId=`: a study room. The shared timer everyone follows,
@@ -266,21 +256,10 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: key }),
     onError: fail,
   });
-  const report = async (category: engagement.ReportCategory) => {
-    try {
-      const sent = await asAccount((account) =>
-        account.api.service(engagement.ReportService).createReport({
-          subject: { type: common.SubjectType.STUDY_ROOM, id: room.id },
-          category,
-          text: "",
-        }),
-      );
-      if (!sent) return;
-      toast.success(t("mobile:school.report.sent"));
-    } catch (error) {
-      fail(error);
-    }
-  };
+  const share = useShareSheet(
+    { type: common.SubjectType.STUDY_ROOM, id: room.id },
+    { title: room.title },
+  );
   const confirmClose = () =>
     void confirm({
       title: t("rooms.closeTitle"),
@@ -290,20 +269,23 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
       onConfirm: () => close.mutate(),
     });
 
-  const menu: SheetAction[] = isHost
-    ? [
-        { key: "invite", label: t("rooms.invite"), onPress: () => setSheet("invite") },
-        { key: "settings", label: t("rooms.settings"), onPress: () => setSheet("settings") },
-        { key: "close", label: t("rooms.close"), destructive: true, onPress: confirmClose },
-      ]
-    : [
-        {
-          key: "report",
-          label: t("rooms.report"),
-          destructive: true,
-          onPress: () => setSheet("report"),
-        },
-      ];
+  const menu: SheetAction[] = [
+    { key: "share", label: t("engagement:share.label"), onPress: share.open },
+    ...(isHost
+      ? [
+          { key: "invite", label: t("rooms.invite"), onPress: () => setSheet("invite") },
+          { key: "settings", label: t("rooms.settings"), onPress: () => setSheet("settings") },
+          { key: "close", label: t("rooms.close"), destructive: true, onPress: confirmClose },
+        ]
+      : [
+          {
+            key: "report",
+            label: t("rooms.report"),
+            destructive: true,
+            onPress: () => setSheet("report"),
+          },
+        ]),
+  ];
 
   return (
     <Page testID="room">
@@ -434,6 +416,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
             </View>
             <SubjectChoice
               testID="room-my-subject"
+              label={t("rooms.mySubject")}
               value={mySession?.subject?.id ?? ""}
               onChange={(subjectId) => setSubject.mutate(subjectId)}
             />
@@ -451,6 +434,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
           <>
             <SubjectChoice
               testID="room-join-subject"
+              label={t("rooms.mySubject")}
               value={joinSubject}
               onChange={setJoinSubject}
             />
@@ -543,16 +527,11 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
         ]}
         onClose={() => setMember(undefined)}
       />
-      <ActionSheet
-        visible={sheet === "report"}
-        title={t("mobile:school.report.title")}
-        actions={REPORT_CATEGORIES.map(([name, category]) => ({
-          key: name,
-          label: t(`mobile:school.report.categories.${name}`),
-          onPress: () => void report(category),
-        }))}
+      <ReportSheet
+        subject={sheet === "report" ? { type: common.SubjectType.STUDY_ROOM, id: room.id } : null}
         onClose={() => setSheet(undefined)}
       />
+      {share.sheet}
       <RoomSettingsSheet
         room={room}
         visible={sheet === "settings"}

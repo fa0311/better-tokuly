@@ -16,7 +16,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { LoadFailed, Spinner } from "#/components/page";
+import { LoadMore } from "#/components/load-more";
+import { LoadFailed, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -56,8 +57,10 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
   const toggle = useMutation({
     mutationFn: (done: boolean) =>
       asAccount(() => assignmentClient().updateAssignment({ assignmentId: assignment.id, done })),
-    onSuccess: (answer) => {
-      if (answer) refreshSchool(queryClient, "assignments");
+    onSuccess: (answer, done) => {
+      if (!answer) return;
+      if (done) toast.success(t("assignments.doneToast"));
+      refreshSchool(queryClient, "assignments");
     },
     onError: complain,
   });
@@ -163,14 +166,23 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
   );
 }
 
-/** "What is due": the exams that are on or coming up and the open assignments, soonest first. */
-export function DueList({ limit }: { limit: number }) {
+/**
+ * "What is due": the exams that are on or coming up and the open assignments, soonest first; the
+ * first `limit` of them, or all.
+ */
+export function DueList({ limit }: { limit?: number }) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const zone = useAccountTimeZone();
   const exams = useExams();
   const assignments = useAssignments(school.AssignmentFilter.OPEN);
-  if (exams.isPending || assignments.isPending) return <Spinner />;
+  if (exams.isPending || assignments.isPending)
+    return (
+      <View className="gap-1.5">
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-full" />
+      </View>
+    );
   // Half a list, or none, is not "nothing is due".
   const failed = (exams.error && !exams.data) || (assignments.error && !assignments.data);
   if (failed)
@@ -186,7 +198,7 @@ export function DueList({ limit }: { limit: number }) {
       />
     );
   const items = dueItems(exams.data ?? [], assignments.data?.assignments ?? [], zone);
-  const leftOut = dueLeftOut(items, limit);
+  const leftOut = limit === undefined ? undefined : dueLeftOut(items, limit);
   if (items.length === 0)
     return (
       <Text
@@ -204,7 +216,7 @@ export function DueList({ limit }: { limit: number }) {
         ) : (
           <Pressable
             key={item.exam.id}
-            testID={`exam-${item.exam.id}`}
+            testID={`due-exam-${item.exam.id}`}
             accessibilityRole="link"
             onPress={() =>
               router.push({ pathname: "/school/exam", params: { examId: item.exam.id } })
@@ -236,7 +248,7 @@ export function DueList({ limit }: { limit: number }) {
           </Pressable>
         ),
       )}
-      {leftOut.count > 0 && (
+      {leftOut && leftOut.count > 0 && (
         <Pressable
           accessibilityRole="link"
           onPress={() =>
@@ -248,6 +260,7 @@ export function DueList({ limit }: { limit: number }) {
           </Text>
         </Pressable>
       )}
+      {limit === undefined && <LoadMore button query={assignments.paging} />}
     </View>
   );
 }

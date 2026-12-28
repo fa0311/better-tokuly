@@ -1,8 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
-import { combine, ymd } from "@tokuly/core/plans";
-import { addDays, dayLabel, refreshSchool } from "@tokuly/core/school";
+import { addDays, refreshSchool } from "@tokuly/core/school";
 import {
   averageRule,
   DEFAULT_MAX_SCORE,
@@ -21,85 +20,45 @@ import {
   scoreRule,
 } from "@tokuly/core/school/rules";
 import { router, useLocalSearchParams } from "expo-router";
-import { X } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { FormField, reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { IconButton } from "#/components/icon-button";
 import { EmptyState, Page, Section, Spinner } from "#/components/page";
-import { PickerSheet } from "#/components/picker-sheet";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
-import { asAccount, examClient, NS, useAccountNow, useAccountTimeZone, useExam } from "./data";
+import { asAccount, examClient, NS, useAccountNow, useExam } from "./data";
+import { DayInput } from "./day-input";
 import { SubjectChoice } from "./subject-choice";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
-/** The day of the field in context, on the account's calendar and chosen on the platform's picker; one with `emptyLabel` can be left empty. */
+/** The day of the field in context; one with `emptyLabel` can be left out. */
 function DayField({
-  testID,
   label,
-  min,
-  max,
   emptyLabel,
+  ...day
 }: {
   testID: string;
   label: string;
   min?: string;
   max?: string;
-  /** Shown when no day is chosen; a chosen day can then be cleared again. */
   emptyLabel?: string;
 }) {
-  const { t, i18n } = useTranslation(NS);
-  const { colors } = useTheme();
-  const zone = useAccountTimeZone();
-  const { date: today } = useAccountNow(60_000);
-  const [open, setOpen] = useState(false);
-  const at = (day: string | undefined, time: string) =>
-    (day && combine(day, time, zone)) || undefined;
   return (
     <FormField<string> label={label} namespace={NS} live>
       {(value, change, wrong) => (
-        <>
-          <View className="flex-row gap-2">
-            <Pressable
-              testID={testID}
-              accessibilityRole="button"
-              onPress={() => setOpen(true)}
-              className={`min-h-12 flex-1 justify-center rounded-control border-2 bg-surface px-4 active:bg-surface-2 ${wrong ? "border-danger" : "border-line"}`}
-            >
-              <Text className={`text-base font-bold ${value ? "text-ink" : "text-ink-faint"}`}>
-                {value ? dayLabel(value, i18n.language) : (emptyLabel ?? "")}
-              </Text>
-            </Pressable>
-            {emptyLabel && value ? (
-              <IconButton
-                testID={`${testID}-clear`}
-                icon={<X size={18} color={colors["ink-soft"]} />}
-                label={t("common:actions.delete")}
-                onPress={() => change("")}
-              />
-            ) : null}
-          </View>
-          <PickerSheet
-            testID={testID}
-            visible={open}
-            title={label}
-            value={at(value || min || today, "12:00") ?? new Date()}
-            zone={zone}
-            mode="date"
-            minimumDate={at(min, "00:00")}
-            maximumDate={at(max, "23:59")}
-            confirmLabel={t("common:actions.done")}
-            onSelect={(picked) => change(ymd(picked, zone))}
-            onClose={() => setOpen(false)}
-          />
-        </>
+        <DayInput
+          {...day}
+          label={label}
+          value={value}
+          onChange={change}
+          wrong={wrong}
+          optional={emptyLabel !== undefined}
+          emptyLabel={emptyLabel}
+        />
       )}
     </FormField>
   );
