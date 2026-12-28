@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { stamp } from "@tokuly/api";
 import { axisTop, valueScale } from "@tokuly/core/chart";
+import { DEFAULT_SPAN, daysOf, SPANS_OF_DAYS, type SpanOfDays } from "@tokuly/core/span";
 import { contextKey, stampKeys } from "@tokuly/core/stamps";
 import { type ReactNode, useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -8,13 +9,12 @@ import { Coins } from "#/components/ui/coins";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
+import { SpanPicker } from "#/components/ui/span-picker";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount, studioClient } from "./api";
 import { StampImage } from "./stamp-image";
 
-const RANGES = ["7", "30", "90"] as const;
-type Range = (typeof RANGES)[number];
 const METRICS = ["sends", "installs", "sales", "earnings"] as const;
 type Metric = (typeof METRICS)[number];
 
@@ -27,9 +27,9 @@ export function PackStats({
   paid: boolean;
 }) {
   const { t } = useTranslation("stamps");
-  const [range, setRange] = useState<Range>("30");
+  const [span, setSpan] = useState<SpanOfDays>(DEFAULT_SPAN);
   const [metric, setMetric] = useState<Metric>("sends");
-  const days = Number(range);
+  const days = daysOf(span);
   const query = useQuery({
     queryKey: stampKeys.packStats(packId, days),
     queryFn: () => studioClient().getPackStats({ packId, days }),
@@ -69,15 +69,7 @@ export function PackStats({
       </dl>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ChoiceChips<Range>
-          label={t("common:choose.period")}
-          value={range}
-          onChange={setRange}
-          options={RANGES.map((value) => ({
-            value,
-            label: t("stats.days", { count: Number(value) }),
-          }))}
-        />
+        <SpanPicker spans={SPANS_OF_DAYS} value={span} onChange={setSpan} />
         <ChoiceChips<Metric>
           label={t("common:choose.show")}
           value={shownMetric}

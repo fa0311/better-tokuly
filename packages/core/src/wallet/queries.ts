@@ -1,8 +1,9 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { create, fromDate, wallet } from "@tokuly/api";
 import { type ClientSource, journal, nextCursor } from "../query";
+import type { SpanOfAYear } from "../span";
 import { walletKeys } from "./keys";
-import { type EarningsRange, earningsPeriod } from "./payouts";
+import { earningsPeriod } from "./payouts";
 
 type Wallet = ClientSource<typeof wallet.WalletService>;
 type Earnings = ClientSource<typeof wallet.EarningsService>;
@@ -74,10 +75,10 @@ export const walletQueries = {
   }),
 
   /** What was earned over a period, and what can be paid out now. */
-  earnings: (client: Earnings, range: EarningsRange) => ({
-    queryKey: walletKeys.earningsSummary(range),
+  earnings: (client: Earnings, span: SpanOfAYear) => ({
+    queryKey: walletKeys.earningsSummary(span),
     queryFn: () => {
-      const { from, bucket } = earningsPeriod(range);
+      const { from, bucket } = earningsPeriod(span);
       return client().getEarningsSummary({ from: fromDate(from), bucket });
     },
   }),

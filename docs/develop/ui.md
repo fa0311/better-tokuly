@@ -224,6 +224,16 @@ channel and a community.
   chapters are tabs (the highlights, going about, moments) and the period above them stays from one to the next. What
   sums up a stretch of one's own past is a chapter here, not a page of its own. A chapter leads to the days it is made
   of, and a day to the recap of its month.
+- **One page of numbers for a channel** (アナリティクス, `/studio/analytics?kind=…&span=…` in both apps, `parseNumbers`
+  of `@tokuly/core/video/numbers`): its videos, its shorts and its streams are tabs, and the channel and the span
+  above them stay from one to the next. One short's numbers are the same page (`?short=`); one video's are in its
+  editor and one stream's in its report, reached from the list of what was watched most. The page each kind is made on
+  leads here with its kind chosen. A new kind a channel makes gets a tab here, not a page of its own.
+- **A span is chosen one way** wherever numbers are shown over time (`SpanPicker` in both apps, `SPANS` of
+  `@tokuly/core/span`): 7日間, 30日間, 90日間, 12か月 and ぜんぶ, in that order and in these words (`common:span`), as one
+  line of chips that opens on 30日間. A page offers those its server gives, and none where the server counts without a
+  span. A period of the calendar (a recap's month and year, `before`) stands before them on the same line. No screen
+  words a span itself.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
