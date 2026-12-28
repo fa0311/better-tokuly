@@ -138,3 +138,31 @@ export function positionAt(
   const share = b.at === a.at ? 0 : (at - a.at) / (b.at - a.at);
   return { lat: a.lat + (b.lat - a.lat) * share, lng: a.lng + (b.lng - a.lng) * share, index: low };
 }
+
+/**
+ * How much of a way lies behind a point `positionAt` reached on it, from 0 to 1, by its length on the
+ * map: what a map engine calls the progress along a line.
+ */
+export function wayShare(
+  track: readonly { lat: number; lng: number }[],
+): (reached: { lat: number; lng: number; index: number }) => number {
+  const flat = track.map(onTheMap);
+  const until = [0];
+  for (let i = 1; i < flat.length; i++)
+    until.push(
+      until[i - 1]! + Math.hypot(flat[i]!.x - flat[i - 1]!.x, flat[i]!.y - flat[i - 1]!.y),
+    );
+  const whole = until.at(-1)!;
+  return (reached) => {
+    const from = flat[reached.index];
+    if (!from || whole === 0) return 1;
+    const { x, y } = onTheMap(reached);
+    return (until[reached.index]! + Math.hypot(x - from.x, y - from.y)) / whole;
+  };
+}
+
+/** Web Mercator, in degrees of longitude. */
+const onTheMap = ({ lat, lng }: { lat: number; lng: number }) => ({
+  x: lng,
+  y: (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * 180) / Math.PI,
+});
