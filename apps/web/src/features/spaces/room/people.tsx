@@ -88,7 +88,7 @@ export function StageTile({
         <span className="w-full truncate text-sm font-bold">
           <UserName user={user} link={false} />
         </span>
-        <RoleChip role={role} />
+        <RoleChip personRole={role} />
       </button>
     </li>
   );
@@ -190,7 +190,7 @@ export function PersonSheet({
       <Dialog
         open={participant !== null && confirming === null}
         onOpenChange={(open) => !open && onClose()}
-        title={<UserRow user={user} link={false} outlined role={roleKey(shown.role)} />}
+        title={<UserRow user={user} link={false} outlined personRole={roleKey(shown.role)} />}
       >
         <ul className="flex flex-col gap-1">
           <li>

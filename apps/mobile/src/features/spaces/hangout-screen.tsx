@@ -340,7 +340,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
               key={member.user?.id}
               user={member.user}
               you={member.user?.id === myId}
-              role={member.owner ? "owner" : undefined}
+              personRole={member.owner ? "owner" : undefined}
               detail={member.inside ? t("hangout.insideNow") : undefined}
               menu={owner && member.user?.id !== myId ? membership(member) : []}
               menuBusy={change.isPending}

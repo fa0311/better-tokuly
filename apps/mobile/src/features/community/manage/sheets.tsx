@@ -136,7 +136,7 @@ export function RevealSheet({
           <>
             <View testID="reveal-author" className="overflow-hidden rounded-card">
               <UserRow user={found.author} onOpen={onClose}>
-                <RoleChip role={ROLE_KEYS[found.role]} />
+                <RoleChip personRole={ROLE_KEYS[found.role]} />
               </UserRow>
             </View>
             {!found.role && <Text className="text-sm text-ink-soft">{t("reveal.notMember")}</Text>}

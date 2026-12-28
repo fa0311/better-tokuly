@@ -138,7 +138,7 @@ function MemberRow({ member, onMore }: { member: community.Member; onMore(): voi
           </Text>
         ) : undefined
       }
-      role={ROLE_KEYS[member.role]}
+      personRole={ROLE_KEYS[member.role]}
       menu={onMore}
     />
   );

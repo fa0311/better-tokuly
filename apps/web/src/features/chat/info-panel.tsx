@@ -486,7 +486,7 @@ function Members() {
                   user={user}
                   size="sm"
                   you={user.id === me.id}
-                  role={
+                  personRole={
                     member.role === chat.MemberRole.OWNER
                       ? "owner"
                       : member.role === chat.MemberRole.ADMIN

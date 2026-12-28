@@ -120,8 +120,8 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
             // The row is about the party: a tap on it does not leave the room for a profile.
             link={false}
             you={member.id === viewer.id}
-            role={partyRole(member)}
-            badges={member.isGuest && <RoleChip role="guest" />}
+            personRole={partyRole(member)}
+            badges={member.isGuest && <RoleChip personRole="guest" />}
             hideHandle={member.isGuest}
             menu={actionsFor(member)}
             menuBusy={busy}

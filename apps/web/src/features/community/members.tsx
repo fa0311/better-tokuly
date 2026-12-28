@@ -270,7 +270,7 @@ function MemberRow({
         user={user}
         className="rounded-2xl px-3 py-2.5"
         you={userId === me?.user?.id}
-        role={ROLE_KEYS[member.role]}
+        personRole={ROLE_KEYS[member.role]}
         badges={
           timedOut && (
             <Chip className="bg-sun text-[#17122b]">

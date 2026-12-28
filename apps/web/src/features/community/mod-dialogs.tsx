@@ -162,7 +162,7 @@ export function RevealAuthorDialog({
         {result ? (
           <div className="flex flex-col gap-3">
             <UserRow user={result.author} link={false} className="rounded-2xl bg-surface-2 p-3">
-              {result.role ? <RoleChip role={ROLE_KEYS[result.role]} /> : null}
+              {result.role ? <RoleChip personRole={ROLE_KEYS[result.role]} /> : null}
             </UserRow>
             {!result.role && <p className="text-sm text-ink-soft">{t("reveal.notMember")}</p>}
             <Notice>{t("reveal.shownOnce")}</Notice>

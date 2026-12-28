@@ -90,7 +90,7 @@ export function StageTile({
         )}
       </View>
       <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
-      <RoleChip role={role} />
+      <RoleChip personRole={role} />
     </Pressable>
   );
 }

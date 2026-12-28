@@ -470,7 +470,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
                       user={item.user}
                       outlined
                       you={self}
-                      role={item.host ? "host" : undefined}
+                      personRole={item.host ? "host" : undefined}
                       hideHandle
                       detail={studyTime(memberSeconds(item, view), i18n.language)}
                       note={

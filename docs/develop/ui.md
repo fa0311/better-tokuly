@@ -58,7 +58,7 @@ two versions drift apart and the difference is what people notice.
 - **A row about a person is one row**, `UserRow` of `components/identity` of each app, wherever people are listed:
   friends, the members of a group, a community, a party, a hangout or a study room, the people of a plan, the
   friends on the map, the picker. It takes the face, the name (`nickname` where the viewer gave one), the handle
-  (`detail` after it) and a line of its own (`note`), and says by props what the list knows: `you` (あなた), `role` (a
+  (`detail` after it) and a line of its own (`note`), and says by props what the list knows: `you` (あなた), `personRole` (a
   `RoleChip`, no chip for a plain member) and `badges` for what else holds of them there. **What can be done to the
   person is one menu**, `menu`: the ⋯ at the row's end, named {{name}}のメニュー, in the app also a long press; without
   an entry there is no ⋯. An action that is the only one of its list stands as its button instead (the row's

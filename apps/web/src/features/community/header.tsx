@@ -90,7 +90,7 @@ export function CommunityProfile({
             {t(`category.${category.key}`)}
           </Chip>
           <VisibilityChip visibility={c.visibility} />
-          {c.viewer && <RoleChip role={ROLE_KEYS[c.viewer.role]} />}
+          {c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
           {c.schoolName && <Chip>🏫 {c.schoolName}</Chip>}
         </>
       }

@@ -690,7 +690,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
                 testID={`member-${mentionNameOf(user)}`}
                 user={user}
                 you={user.id === me.id}
-                role={
+                personRole={
                   member.role === chat.MemberRole.OWNER
                     ? "owner"
                     : member.role === chat.MemberRole.ADMIN

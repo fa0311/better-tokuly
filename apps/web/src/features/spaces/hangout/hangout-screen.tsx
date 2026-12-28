@@ -393,7 +393,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                 user={member.user}
                 outlined
                 you={member.user?.id === myId}
-                role={member.owner ? "owner" : undefined}
+                personRole={member.owner ? "owner" : undefined}
                 detail={member.inside ? t("hangout.insideNow") : undefined}
                 className="rounded-2xl px-2 py-2"
                 menu={

@@ -19,7 +19,7 @@ export interface UserRowProps extends IdentityProps {
   /** The row is the viewer's own: 「（あなた）」 after the name. */
   you?: boolean;
   /** What they are in this room, as a chip after the name. */
-  role?: PersonRole;
+  personRole?: PersonRole;
   /** After the name and the role, on their line (a status chip). */
   badges?: ReactNode;
   /** Leaves the handle out: `detail` stands in its place. */
@@ -67,7 +67,7 @@ export interface UserRowProps extends IdentityProps {
 export function UserRow({
   nickname,
   you,
-  role,
+  personRole,
   badges,
   hideHandle,
   outlined,
@@ -137,7 +137,7 @@ export function UserRow({
         <View className="min-w-0 flex-row items-center gap-1.5">
           <UserName {...who} nickname={nickname} link={false} />
           {you && <Text className="text-xs font-bold text-ink-faint">{t("people.you")}</Text>}
-          <RoleChip role={role} />
+          <RoleChip personRole={personRole} />
           {badges}
         </View>
         {!hideHandle && <UserHandle {...who} suffix={suffix} />}

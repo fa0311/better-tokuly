@@ -219,7 +219,7 @@ function MyCommunities() {
             <CommunityRow
               key={c.id}
               community={c}
-              trailing={c.viewer && <RoleChip role={ROLE_KEYS[c.viewer.role]} />}
+              trailing={c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
             />
           ))}
           <LoadMore query={mine} />

@@ -115,7 +115,7 @@ export function PartyChat({
               >
                 <p className="flex max-w-full items-center gap-1.5 text-xs text-ink-soft">
                   <span className="truncate font-bold">{sender?.name}</span>
-                  {sender?.role === PartyRole.HOST && <RoleChip role="host" />}
+                  {sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
                   <span className="shrink-0 text-ink-faint">{time(entry.atMs)}</span>
                   {/* Party messages are not kept as reportable subjects: the report is about who wrote it, quoting it. */}
                   {!mine && sender?.user && (

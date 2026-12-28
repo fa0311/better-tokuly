@@ -95,8 +95,8 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
               user={partyPerson(member)}
               link={false}
               you={member.id === self.id}
-              role={partyRole(member)}
-              badges={member.isGuest && <RoleChip role="guest" />}
+              personRole={partyRole(member)}
+              badges={member.isGuest && <RoleChip personRole="guest" />}
               hideHandle={member.isGuest}
               menu={actionsFor(member)}
               className="rounded-2xl px-2 py-2"
