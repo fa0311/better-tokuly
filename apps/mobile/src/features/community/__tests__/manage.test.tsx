@@ -190,14 +190,17 @@ describe("the staff's pages of a community", () => {
 
   it("makes an invite and shows it to be scanned", async () => {
     const createInvite = jest.fn(async (_: unknown) => ({
-      invite: create(community.InviteSchema, { id: "i1", code: "Ab12Cd34Ef" }),
+      invite: create(community.InviteSchema, {
+        id: "i1",
+        code: "Ab12Cd34Ef",
+        url: "https://tokuly.example/join/Ab12Cd34Ef",
+      }),
     }));
     server({ listInvites: async () => ({ invites: [] }), createInvite });
     await show("invites");
-    await fireEvent.press(await screen.findByTestId("invite-create"));
-    await fireEvent.press(screen.getByTestId("invite-uses-5"));
-    await fireEvent.press(screen.getByTestId("invite-make"));
-    await screen.findByTestId("invite-qr-code");
+    await fireEvent.press(await screen.findByTestId("invite-uses-5"));
+    await fireEvent.press(screen.getByTestId("invite-create"));
+    await screen.findByTestId("invite-qr");
     expect(screen.getByText("Ab12Cd34Ef")).toBeOnTheScreen();
     expect(createInvite).toHaveBeenCalledWith({
       communityId: "c1",
@@ -211,13 +214,20 @@ describe("the staff's pages of a community", () => {
     const revokeInvite = jest.fn(async (_: unknown) => ({}));
     server({
       listInvites: async () => ({
-        invites: [create(community.InviteSchema, { id: "i1", code: "Ab12Cd34Ef" })],
+        invites: [
+          create(community.InviteSchema, {
+            id: "i1",
+            code: "Ab12Cd34Ef",
+            url: "https://tokuly.example/join/Ab12Cd34Ef",
+          }),
+        ],
       }),
       revokeInvite,
     });
     // The page's client is this account's alone, as in the app: whose the page is stays so.
     let here = true;
     await show("invites", () => ({ maySend: () => here, mayHear: () => here }));
+    await fireEvent.press(await screen.findByTestId("invite-Ab12Cd34Ef"));
     const revoke = await screen.findByTestId("invite-revoke");
     await fireEvent.press(revoke);
     await fireEvent.press(revoke);

@@ -19,7 +19,6 @@ export const COMMUNITY_ANSWERS = answers("community", {
   "manage.bans.lifted": "told",
   "manage.channels.deleted": "told",
   "manage.channels.added": "done",
-  "invite.revoked": "told",
   "manage.queue.restored": "told",
   "manage.queue.removed": "told",
   "manage.requests.approved": "told",

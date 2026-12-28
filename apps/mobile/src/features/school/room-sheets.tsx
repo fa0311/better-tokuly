@@ -1,26 +1,23 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { school } from "@tokuly/api";
+import { maxItems, school } from "@tokuly/api";
 import { refreshSchool, roomFormOf, schoolKeys, updateRoomRequest } from "@tokuly/core/school";
-import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { ROOM_FIELD_OF_REASON } from "@tokuly/core/school/rules";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { Text } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
-import { useNameOf } from "#/components/identity";
-import { PeoplePickerSheet, PersonChip } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { InviteSheet } from "#/features/invites/sheet";
 import { errorMessage } from "#/lib/errors";
-import { say } from "#/lib/say";
 import { asAccount, NS, roomClient } from "./data";
 import { type RoomDraft, RoomFormFields } from "./room-form";
 
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
+
+/** Friends that can be invited in one go. */
+const MAX_INVITES = maxItems(school.InviteToStudyRoomRequestSchema, "userIds");
 
 /** Host: the room's title, audience, timer and size. */
 export function RoomSettingsSheet({
@@ -76,8 +73,8 @@ function SettingsForm({ room, onDone }: { room: school.StudyRoom; onDone(): void
   );
 }
 
-/** Host: who is invited (a tap takes an invitation back), and friends to invite. */
-export function InviteSheet({
+/** Host: inviting to the room (`#/features/invites`), and taking invitations back. */
+export function InvitesSheet({
   room,
   visible,
   onClose,
@@ -86,74 +83,36 @@ export function InviteSheet({
   visible: boolean;
   onClose(): void;
 }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [picking, setPicking] = useState(false);
   const reread = () => void queryClient.invalidateQueries({ queryKey: schoolKeys.room(room.id) });
-  const invite = useMutation({
-    mutationFn: (userIds: string[]) =>
-      asAccount(() => roomClient().inviteToStudyRoom({ roomId: room.id, userIds })),
-    onSuccess: (response, userIds) => {
-      if (!response) return;
-      setPicking(false);
-      say(SCHOOL_ANSWERS, "rooms.invitedToast", { count: userIds.length });
-      reread();
-    },
-    onError: fail,
-  });
   const uninvite = useMutation({
     mutationFn: (userId: string) =>
       asAccount(() => roomClient().uninviteFromStudyRoom({ roomId: room.id, userId })),
     onSuccess: reread,
     onError: fail,
   });
-  const taken = [
-    ...room.invitees.map((user) => user.id),
-    ...room.members.flatMap((member) => (member.user ? [member.user.id] : [])),
-  ];
   return (
-    <>
-      <Sheet visible={visible && !picking} onClose={onClose} testID="room-invitees">
-        <View className="gap-4 pb-4">
-          <View className="gap-0.5">
-            <Text className="text-xl font-black text-ink">{t("rooms.invite")}</Text>
-            <Text className="text-sm text-ink-soft">{t("rooms.inviteLead")}</Text>
-          </View>
-          {room.invitees.length > 0 && (
-            <Field label={t("rooms.invitees")}>
-              <View className="flex-row flex-wrap gap-1.5">
-                {room.invitees.map((user) => (
-                  <PersonChip
-                    key={user.id}
-                    testID={`room-uninvite-${user.handle}`}
-                    user={user}
-                    label={t("rooms.uninvite", { name: nameOf({ user }) })}
-                    onRemove={() => uninvite.mutate(user.id)}
-                  />
-                ))}
-              </View>
-            </Field>
-          )}
-          <Button testID="room-invite-pick" block onPress={() => setPicking(true)}>
-            {t("rooms.inviteFriends")}
-          </Button>
-        </View>
-      </Sheet>
-      <PeoplePickerSheet
-        testID="room-friend"
-        visible={visible && picking}
-        title={t("rooms.invite")}
-        description={t("rooms.inviteLead")}
-        taken={taken}
-        confirmLabel={t("rooms.inviteAction")}
-        loading={invite.isPending}
-        onConfirm={(chosen) => {
-          if (chosen.length > 0) invite.mutate(chosen.map((user) => user.id));
-          else setPicking(false);
-        }}
-        onClose={() => setPicking(false)}
-      />
-    </>
+    <InviteSheet
+      view={visible ? "invite" : undefined}
+      onView={(view) => !view && onClose()}
+      room={{
+        name: room.title,
+        lead: t("rooms.inviteLead"),
+        namespace: NS,
+        friends: {
+          taken: [...room.invitees, ...room.members.flatMap(({ user }) => user ?? [])].map(
+            ({ id }) => id,
+          ),
+          limit: MAX_INVITES,
+          invite: async (userIds) => {
+            await roomClient().inviteToStudyRoom({ roomId: room.id, userIds });
+            reread();
+            return userIds.length;
+          },
+        },
+        invited: { people: room.invitees, takeBack: (userId) => uninvite.mutate(userId) },
+      }}
+    />
   );
 }

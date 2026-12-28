@@ -139,13 +139,7 @@ export default {
     unpin: "Unpin",
   },
   invites: {
-    title: "Invited people",
-    add: "Invite friends",
-    empty: "Nobody is invited yet",
-    revoke: "Take back",
-    pick: "Who's invited?",
     pickBody: "They get a notification.",
-    send: "Invite",
   },
   bans: {
     title: "Banned people",
@@ -316,8 +310,6 @@ export default {
     reminderOff: "Reminder removed",
     pinned: "Pinned",
     unpinned: "Unpinned",
-    invited: "Invited {{count}}!",
-    invitedNone: "Everyone was invited already",
     unbanned: "Ban lifted",
     onStage: "{{name}} is on stage",
     stageInvited: "Invited {{name}} on stage",

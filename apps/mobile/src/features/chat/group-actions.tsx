@@ -7,9 +7,9 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useTheme } from "#/lib/theme";
-import { useAddMembers } from "./add-members";
 import { startCall } from "./calls/session";
 import { useCapabilities, useFeature } from "./data";
+import { useGroupInvites } from "./invites";
 
 const NOTHING: Offers = { front: [], more: [], own: [] };
 
@@ -30,7 +30,7 @@ export function useGroupActions(conversation: chat.Conversation): {
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
   const { has: calls } = useFeature("callsEnabled");
-  const adding = useAddMembers(conversation);
+  const inviting = useGroupInvites(conversation);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const call = (video: boolean) => () => void startCall(queryClient, conversation.id, video);
   const offersOn = (surface: Surface) =>
@@ -67,8 +67,8 @@ export function useGroupActions(conversation: chat.Conversation): {
           onPress: call(true),
         },
       ],
-      invite: adding.open,
+      invite: () => inviting.open("invite"),
     },
-    sheet: adding.sheet,
+    sheet: inviting.sheet,
   };
 }

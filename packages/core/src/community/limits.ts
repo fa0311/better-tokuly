@@ -1,6 +1,5 @@
 /** The lengths the server takes of what a community's members and staff write (community `validate.rs`). */
 
-export const INVITE_NOTE_LENGTH = 100;
 export const MUTED_WORD_LENGTH = 40;
 export const CHANNEL_NAME_LENGTH = 30;
 export const CHANNEL_DESCRIPTION_LENGTH = 200;

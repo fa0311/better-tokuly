@@ -83,7 +83,7 @@ test("a link made in the group's settings lets someone without an account in thr
   });
   const visitor = await context.newPage();
   await visitor.goto(path);
-  const card = visitor.getByTestId("group-invite");
+  const card = visitor.getByTestId("invitation");
   await expect(card.getByRole("heading", { name: "放課後メンバー" })).toBeVisible();
   await expect(card).toContainText("メンバー 2人");
   // Who is in it is not a stranger's to see.
@@ -100,12 +100,15 @@ test("a link made in the group's settings lets someone without an account in thr
   await page.reload();
   await openInfo(page, conversationId);
   await page.getByRole("button", { name: "招待リンク" }).click();
-  await page.getByTestId("group-invites").getByRole("button").first().click();
-  await expect(page.getByTestId("invite-uses")).toContainText("Mio");
+  await page
+    .getByTestId("invite-links")
+    .getByRole("button", { name: /1人が使用/ })
+    .click();
+  await expect(page.getByTestId("invite-joined")).toContainText("Mio");
   await page.getByRole("button", { name: "リンクを無効にする" }).click();
   await page.getByRole("button", { name: "無効にする", exact: true }).click();
   await expect(page.getByText("リンクを無効にしたよ")).toBeVisible();
-  await expect(page.getByTestId("group-invites")).toContainText("もう使えないよ");
+  await expect(page.getByTestId("invite-links")).toContainText("もう使えないよ");
 
   const late = await createAccount(request, "Ren");
   await signInAs(visitor, late);
@@ -137,7 +140,7 @@ test("where joiners are approved, asking waits for a manager; someone removed ca
   await signInAs(visitor, mio);
   await visitor.goto(`/join/group/${code}`);
   await visitor.getByRole("button", { name: "参加をリクエスト" }).click();
-  await expect(visitor.getByTestId("group-invite")).toContainText("OKされるまで待っててね");
+  await expect(visitor.getByTestId("invitation")).toContainText("OKされるまで待っててね");
 
   await page.reload();
   await openInfo(page, conversationId);
