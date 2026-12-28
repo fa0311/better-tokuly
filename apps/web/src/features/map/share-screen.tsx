@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type geo, isNotFound, toMillis } from "@tokuly/api";
 import { ACTIVITY_EMOJI, MOVING_SPEED_MPS, STALE_AFTER_MS } from "@tokuly/core/map";
+import { localized } from "@tokuly/core/quest";
 import { useEffect, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -32,7 +33,7 @@ function Follow({ lat, lng }: { lat: number; lng: number }) {
 export function ShareScreen({ token }: { token: string }) {
   const nameOf = useNameOf();
   const signedIn = useSessionStatus() === "signedIn";
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const queryClient = useQueryClient();
   const now = useNow(10_000);
   const queryKey = ["geo", "liveShare", token];
@@ -215,7 +216,9 @@ export function ShareScreen({ token }: { token: string }) {
                   ? t("public.paused")
                   : stale
                     ? t("public.stale", { age: compactAge(recordedAt, now) })
-                    : [location?.locality, t("public.live")].filter(Boolean).join(" · ")}
+                    : [localized(location?.locality, i18n.language), t("public.live")]
+                        .filter(Boolean)
+                        .join(" · ")}
             </p>
           </div>
         </div>

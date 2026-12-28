@@ -118,7 +118,7 @@ describe("FriendCard", () => {
       position: { lat: 35.01, lng: 139 },
       precision: geo.GhostMode.PRECISE,
       recordedAt: fromDate(new Date()),
-      locality: "渋谷区",
+      locality: { ja: "渋谷区", en: "Shibuya" },
     });
     useLocations.setState({ friends: { u1: here }, own: { lat: 35, lng: 139 } as never });
     const sent = serve([], { durationSeconds: 600, distanceMeters: 1200, provider: "estimate" });

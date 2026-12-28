@@ -7,7 +7,7 @@ use tokuly_geo::GeoConfig;
 use tokuly_media::{assets, testing::ready_image};
 use tokuly_proto::{
     common::SubjectType,
-    feed::ListHappeningsRequest,
+    feed::{FeedEvent, ListHappeningsRequest, feed_event::Event as FeedPush},
     geo::{GhostMode, LocationSample},
     media::AssetPurpose,
 };
@@ -265,7 +265,12 @@ async fn an_opening_is_told_to_the_author_and_to_friends_who_opened_it_too() {
         told(&mut rens, QUIET).await.iter().map(kind_of).collect::<Vec<_>>(),
         [("drop.opened".to_owned(), vec![])]
     );
-    assert_eq!(told(&mut aois, QUIET).await.len(), 1);
+    // Which language the open app is in is not known here: it is said in both, and is one thing.
+    let pushed: Vec<FeedEvent> = aois.events(QUIET).await;
+    let [FeedEvent { event: Some(FeedPush::Happened(happened)), .. }] = &pushed[..] else { panic!("{pushed:?}") };
+    let (ja, en) = (&happened.ja.activity, &happened.en.activity);
+    assert_eq!((&ja.id, &ja.subject, &ja.r#where), (&en.id, &en.subject, &en.r#where));
+    assert!(!ja.kind_label.is_ascii() && en.kind_label.is_ascii(), "{} / {}", ja.kind_label, en.kind_label);
 
     three.find(kai, &id).await;
     three.deliver_openings(&id).await;

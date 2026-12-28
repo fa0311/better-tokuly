@@ -34,6 +34,7 @@ import { useFriendsInRooms } from "#/features/spaces/data";
 import { useAudioSession } from "#/features/spaces/session";
 import { useStoryTray } from "#/features/stories/data";
 import { api } from "#/lib/api";
+import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { wereOpened } from "./store";
 
@@ -89,10 +90,10 @@ export function useHappeningSources(
       if (topic) return;
       if (body.case === "feed") {
         const { event } = body.value;
-        applyFeedEvent(queryClient, body.value);
+        applyFeedEvent(queryClient, i18n.language, body.value);
         if (event.case === "opened") wereOpened(event.value.things);
         // A stream shows while it is on air, and that is for the friends' streams to say.
-        if (event.case === "happened" && event.value.activity?.kind === "live.started")
+        if (event.case === "happened" && event.value.ja?.activity?.kind === "live.started")
           void reread(queryClient, [liveKeys.friends]);
       } else if (body.case === "notes" && body.value.event.case === "storyDeleted")
         dropSubject(queryClient, body.value.event.value.storyId);

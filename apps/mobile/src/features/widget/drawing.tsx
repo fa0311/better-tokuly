@@ -100,7 +100,9 @@ export function messageFit({ width, height, screenInfo }: Box, pad: number, mess
 export function whereOf(friend: ShownFriend): string {
   const t = (key: string) => i18n.t(key, { ns: "map" });
   const note = friend.paused ? t("pin.paused") : friend.blurred ? t("pin.around") : "";
-  return [placeText(friend.place, t) || t("friend.somewhere"), note].filter(Boolean).join(" · ");
+  return [placeText(friend.place, t, i18n.language) || t("friend.somewhere"), note]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const open = (uri: string) => ({ clickAction: "OPEN_URI", clickActionData: { uri } });

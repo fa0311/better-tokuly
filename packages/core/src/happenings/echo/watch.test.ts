@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/query-core";
-import { type feed, toMillis } from "@tokuly/api";
+import { create, feed, toMillis } from "@tokuly/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyFeedEvent } from "../listing";
 import type { Echo, EchoMemory } from "./model";
@@ -185,7 +185,7 @@ describe("showing", () => {
       watch.drawn("activity:a");
       expect(shown).toEqual(["a"]);
       server.length = 0;
-      applyFeedEvent(queryClient, { event, goneReadNumber: 0n });
+      applyFeedEvent(queryClient, "ja", { event, goneReadNumber: 0n });
       await pass(0);
       expect(shown).toEqual(["a", null]);
       await pass(DAY_MS);
@@ -199,8 +199,11 @@ describe("showing", () => {
     watch.see(sight);
     await pass(60_000);
     // Pushed into every listing, but the call does not give it.
-    applyFeedEvent(queryClient, {
-      event: { case: "happened", value: posted("pushed", old) },
+    applyFeedEvent(queryClient, "ja", {
+      event: {
+        case: "happened",
+        value: create(feed.HappenedSchema, { ja: posted("pushed", old) }),
+      },
       goneReadNumber: 0n,
     });
     watch.see(sight);

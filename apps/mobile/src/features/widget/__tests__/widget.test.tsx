@@ -31,7 +31,7 @@ const pin = (
     position: { lat: 35.66, lng: 139.7 },
     precision: geo.GhostMode.PRECISE,
     recordedAt: timestampFromMs(NOW - minutesAgo * 60_000),
-    locality: "渋谷区",
+    locality: { ja: "渋谷区", en: "Shibuya" },
     ...(init as object),
   });
 const taken = (friends: social.Friend[], pins: geo.FriendLocation[]) =>
@@ -92,7 +92,7 @@ describe("a friend is drawn as the map draws them", () => {
       "5分前",
       "おうち",
     ]);
-    expect(words({ locality: "" })).toEqual(["あおい", "5分前", "どこかにいるよ"]);
+    expect(words({ locality: {} })).toEqual(["あおい", "5分前", "どこかにいるよ"]);
   });
 
   it("frozen: at the frozen spot and its time, told apart from an old pin by nothing", () => {
@@ -135,7 +135,7 @@ describe("a friend is drawn as the map draws them", () => {
       {
         id: "aoi",
         name: "あおい",
-        place: { text: "渋谷区" },
+        place: { area: { ja: "渋谷区", en: "Shibuya" } },
         blurred: false,
         paused: false,
         at: NOW - 5 * 60_000,

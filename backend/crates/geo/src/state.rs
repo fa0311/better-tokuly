@@ -12,6 +12,7 @@ use chrono::NaiveDate;
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{cache::Lock, prelude::*};
+use tokuly_proto::common::LocalizedText;
 
 use crate::{
     Geo,
@@ -44,6 +45,11 @@ pub struct Area {
 }
 
 impl Area {
+    /// [`Self::label`] in both languages, for whoever's app shows it.
+    pub fn label_in_both(&self) -> LocalizedText {
+        LocalizedText { ja: self.label(true), en: self.label(false), ..Default::default() }
+    }
+
     /// The area name shown next to a pin: 「渋谷区」 or "Shibuya, Tokyo".
     pub fn label(&self, ja: bool) -> String {
         if ja {

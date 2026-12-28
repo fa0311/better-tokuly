@@ -50,14 +50,14 @@ async fn friends_are_told_as_the_askers_own_map_shows_them() {
     let friends = ctx.geo.friends_for_assistant(aoi.id).await.unwrap();
     assert_eq!(friends.iter().map(|one| one.user_id).collect::<Vec<_>>(), [ren.id], "friends only");
     let seen = ctx.seen_by(&aoi, &ren).await.unwrap();
-    assert_eq!((friends[0].area.as_str(), friends[0].approximate), (seen.locality.as_str(), false));
+    assert_eq!((friends[0].area.as_str(), friends[0].approximate), (seen.locality.ja.as_str(), false));
     assert_eq!(friends[0].distance_meters, Some(1_200), "rounded");
 
     ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
     let blurred = told(&ctx, &aoi, &ren).await.unwrap();
     assert!(blurred.approximate && blurred.there_since.is_none() && blurred.place.is_none());
     assert_eq!(blurred.distance_meters.unwrap() % 1_000, 0);
-    assert_eq!(blurred.area, ctx.seen_by(&aoi, &ren).await.unwrap().locality);
+    assert_eq!(blurred.area, ctx.seen_by(&aoi, &ren).await.unwrap().locality.ja);
 
     // Frozen: where the map has them, however far they went; nothing says that it is frozen.
     ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
