@@ -51,9 +51,9 @@ env:
 - openLink: "tokuly://chat/${output.conversation}"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
-    visible: { id: "composer-photo" }
+    visible: { id: "composer-add" }
     timeout: 20000
-- tapOn: { id: "composer-photo" }
+- tapOn: { id: "composer-add" }
 - waitForAnimationToEnd
 - takeScreenshot: friend-actions-04-chat-adds
 - tapOn: { id: "sheet-plan" }

@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { syncCatalog, useCatalogStore } from "#/features/emoji/catalog";
+import { useSessionStore } from "#/features/session/store";
 import { useHanded } from "#/features/share/shared";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
@@ -149,6 +150,11 @@ async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {})
 }
 
 const field = () => screen.getByTestId("composer-input");
+beforeEach(() =>
+  useSessionStore.setState({
+    state: { status: "signedIn", sessionId: "main", me: { user: { id: "u1" } } } as never,
+  }),
+);
 const caretAt = (at: number) =>
   fireEvent(field(), "selectionChange", { nativeEvent: { selection: { start: at, end: at } } });
 
@@ -221,7 +227,8 @@ describe("Composer", () => {
     const view = await openComposer({ requestLeft: 2 });
     expect(screen.getByTestId("request-left")).toHaveTextContent(/2/);
     // Texts and stamps only: no photo, and no voice message in the send button's place.
-    expect(screen.queryByTestId("composer-photo")).toBeNull();
+    expect(screen.queryByTestId("composer-add")).toBeNull();
+    expect(screen.queryByTestId("composer-camera")).toBeNull();
     expect(screen.queryByTestId("composer-voice")).toBeNull();
     await view.show({ requestLeft: 0 });
     expect(screen.getByTestId("request-waiting")).toBeOnTheScreen();
@@ -260,14 +267,14 @@ describe("Composer", () => {
   it("says the library could not open the photo", async () => {
     jest.mocked(ImagePicker.launchImageLibraryAsync).mockRejectedValueOnce(new Error("no photo"));
     await openComposer();
-    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
     await fireEvent.press(screen.getByTestId("sheet-library"));
     expect(said).toHaveBeenCalledWith("ファイルを読み込めなかったよ。もう一度えらんでね");
   });
 
   it("sends a photo taken with the camera, as it is", async () => {
     await openComposer();
-    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
     // The limits are said before anything is chosen.
     expect(screen.getByText("写真・動画 · 4件まで")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("sheet-camera"));
@@ -300,7 +307,7 @@ describe("Composer", () => {
       ],
     } as never);
     await openComposer();
-    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
     await fireEvent.press(screen.getByTestId("sheet-library"));
     await fireEvent.press(await screen.findByTestId("media-editor-rotate"));
     await waitFor(() =>
@@ -324,7 +331,7 @@ describe("Composer", () => {
       .mocked(DocumentPicker.getDocumentAsync)
       .mockResolvedValueOnce(picked("しおり.pdf", "application/pdf"));
     await openComposer();
-    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
     await fireEvent.press(screen.getByTestId("sheet-file"));
     expect(await screen.findByText("しおり.pdf")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("composer-send"));
@@ -344,10 +351,10 @@ describe("Composer", () => {
       .mockResolvedValueOnce(picked("a.png", "image/png"))
       .mockResolvedValueOnce(picked("b.heic", "image/heic"));
     await openComposer();
-    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
     await fireEvent.press(screen.getByTestId("sheet-file"));
     await waitFor(() => expect(screen.getByTestId("composer-files")).toBeOnTheScreen());
-    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
     await fireEvent.press(screen.getByTestId("sheet-file"));
     await waitFor(() => expect(said).toHaveBeenCalledWith("写真はライブラリからえらんでね"));
     await fireEvent.press(screen.getByTestId("composer-send"));
@@ -363,7 +370,7 @@ describe("Composer", () => {
       .mocked(DocumentPicker.getDocumentAsync)
       .mockResolvedValueOnce(picked("しおり.pdf", "application/pdf"));
     await openComposer({ secret: true });
-    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
     expect(screen.queryByTestId("sheet-place")).toBeNull();
     expect(screen.queryByTestId("sheet-miniApp")).toBeNull();
     await fireEvent.press(screen.getByTestId("sheet-file"));
@@ -373,7 +380,7 @@ describe("Composer", () => {
 
   it("sends the place under the pin, with the name given", async () => {
     await openComposer();
-    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
     await fireEvent.press(screen.getByTestId("sheet-place"));
     await fireEvent.changeText(await screen.findByTestId("chat-place-name"), " 駅前のカフェ ");
     await fireEvent.press(screen.getByTestId("chat-place-send"));
@@ -430,31 +437,31 @@ describe("Composer", () => {
     await fireEvent.changeText(field(), "@");
     await caretAt(1);
     // Everyone, then the others: never the viewer.
-    expect(await screen.findByTestId("mention-mio")).toBeTruthy();
-    expect(screen.getByTestId("mention-all")).toBeTruthy();
-    expect(screen.getByTestId("mention-riku")).toBeTruthy();
-    expect(screen.queryByTestId("mention-me")).toBeNull();
+    expect(await screen.findByTestId("suggestion-mio")).toBeTruthy();
+    expect(screen.getByTestId("suggestion-all")).toBeTruthy();
+    expect(screen.getByTestId("suggestion-riku")).toBeTruthy();
+    expect(screen.queryByTestId("suggestion-me")).toBeNull();
     await fireEvent.changeText(field(), "@ri");
     await caretAt(3);
-    expect(screen.queryByTestId("mention-mio")).toBeNull();
-    await fireEvent.press(screen.getByTestId("mention-riku"));
+    expect(screen.queryByTestId("suggestion-mio")).toBeNull();
+    await fireEvent.press(screen.getByTestId("suggestion-riku"));
     expect(field().props.value).toBe("@riku ");
-    expect(screen.queryByTestId("mention-list")).toBeNull();
+    expect(screen.queryByTestId("composer-suggestions")).toBeNull();
   });
 
   it("finds a member by the name shown, and offers nobody outside a group", async () => {
     const view = await openComposer({ group: true });
     await fireEvent.changeText(field(), "ねえ @");
     await caretAt(4);
-    expect(await screen.findByTestId("mention-mio")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("mention-all"));
+    expect(await screen.findByTestId("suggestion-mio")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("suggestion-all"));
     expect(field().props.value).toBe("ねえ @all ");
     await view.unmount();
     clearDrafts();
     await openComposer();
     await fireEvent.changeText(field(), "@");
     await caretAt(1);
-    expect(screen.queryByTestId("mention-list")).toBeNull();
+    expect(screen.queryByTestId("composer-suggestions")).toBeNull();
   });
 });
 
@@ -569,7 +576,7 @@ describe("the AI assistant in the composer", () => {
   it("is in the add sheet, for the draft as it is: ideas while empty, rewriting once typed", async () => {
     mockAssist = true;
     await openComposer();
-    fireEvent.press(screen.getByTestId("composer-photo"));
+    fireEvent.press(screen.getByTestId("composer-add"));
     expect(await screen.findByText("返信のヒントをもらう")).toBeTruthy();
     await fireEvent.changeText(field(), "5時に");
     expect(await screen.findByText("AIで書きかえる")).toBeTruthy();

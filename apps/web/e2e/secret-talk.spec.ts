@@ -377,10 +377,13 @@ test("photos, videos, voice messages and files are read by the two and by nobody
   for (const reader of [page, theirs]) await reader.addInitScript(noteBlobs);
   await openTalk(page, conversationId);
   await openTalk(theirs, conversationId);
-  const attach = page.getByTestId("composer").getByRole("button", { name: "写真・ファイル" });
-  await expect(attach).toBeVisible();
-  // Nothing else is offered here: no place, no mini app, and nothing to open one time.
-  await expect(page.getByRole("button", { name: "追加する" })).toHaveCount(0);
+  await page.getByTestId("composer").getByRole("button", { name: "追加する" }).click();
+  const adds = page.getByRole("menu");
+  await expect(adds.getByRole("menuitem", { name: "写真・ファイル" })).toBeVisible();
+  // Nothing goes out here that is not sealed: no place, no mini app, no AI, and nothing to open one time.
+  for (const name of ["位置情報", "ミニアプリ", "返信のヒントをもらう"])
+    await expect(adds.getByRole("menuitem", { name })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   const messages = page.getByTestId("message");
   const input = page.getByTestId("photo-input");

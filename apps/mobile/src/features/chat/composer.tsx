@@ -3,9 +3,9 @@ import { chat, type common, toMillis } from "@tokuly/api";
 import {
   classifyAttachment,
   draftsOf,
+  groupAsSender,
   isSlowed,
   mayPostAsGroup,
-  mentionAt,
   mentionNameOf,
   needsConversion,
   nextPostAt,
@@ -16,35 +16,25 @@ import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
-import {
-  Aperture,
-  Camera,
-  FileText,
-  ImagePlus,
-  Images,
-  LayoutGrid,
-  MapPin,
-  SendHorizontal,
-  Smile,
-  Sparkles,
-  Sticker,
-  X,
-} from "lucide-react-native";
-import { type ComponentRef, Suspense, useEffect, useRef, useState } from "react";
+import { Aperture, Camera, FileText, Images, LayoutGrid, MapPin, X } from "lucide-react-native";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { UserFace, UserName, useHandleOf, useNameOf } from "#/components/identity";
+import { Pressable, Text, View } from "react-native";
+import { useHandleOf, useNameOf } from "#/components/identity";
+import {
+  type ComposerAdd,
+  MessageComposer,
+  SpeakerChoice,
+  type Suggestion,
+  useComposerField,
+} from "#/components/message";
 import { toast } from "#/components/toast";
-import { EmojiPicker } from "#/features/emoji/picker";
-import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useAddMedia, useLimitsText } from "#/features/media/add-media";
 import { pickFile } from "#/features/media/files";
 import type { LocalMedia } from "#/features/media/posts";
 import { VideoStill } from "#/features/media/video-still";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
 import { useHanded } from "#/features/share/shared";
-import { StampPicker } from "#/features/stamps/picker";
 import { useNowUntil } from "#/lib/clock";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -52,7 +42,7 @@ import { realtime } from "#/lib/realtime";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { sizeOf } from "#/platform/transfer";
-import { PostAsChoice, SlowModeLine, SlowModeWait } from "./anonymous-posting";
+import { SlowModeLine, SlowModeWait } from "./anonymous-posting";
 import { useAssistant } from "./assist";
 import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities, useFeature, useWho } from "./data";
@@ -68,17 +58,8 @@ import { useVoiceRecorder } from "./voice-recorder";
 /** A typing indicator is repeated this often while typing goes on (others drop it after 6 s). */
 const TYPING_EVERY_MS = 3_000;
 
-/** The characters left show once a message gets this close to the limit. */
-const COUNT_LEFT_FROM = 200;
-
 /** As many members as the web's list offers at once. */
 const MENTION_CHOICES = 6;
-
-interface MentionChoice {
-  key: string;
-  handle: string;
-  user?: Shown;
-}
 
 function fileOf(media: LocalMedia): OutgoingFile {
   return {
@@ -129,7 +110,7 @@ export function Composer({
   /** Whether these files can go out to be opened once. */
   mayShowOnce?(files: OutgoingFile[]): boolean;
   /** What 「＋」 offers beside what can be sent (`useChatAdds`). */
-  adds: SheetAction[];
+  adds: ComposerAdd[];
   /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
   group: boolean;
   /**
@@ -141,10 +122,8 @@ export function Composer({
   const handleOf = useHandleOf();
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("chat");
-  const { t: tm } = useTranslation("mobile");
   const { t: tmedia } = useTranslation("media");
   const { colors } = useTheme();
-  const icon = (Icon: typeof Camera) => <Icon size={20} color={colors.ink} />;
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
   const { maxTextLength, maxSecretFileBytes } = capabilities;
@@ -154,38 +133,38 @@ export function Composer({
   const anonymous = among !== undefined;
   const textOnly = requestLeft >= 0 || (secret && maxSecretFileBytes === 0);
   const draftKey = secret ? secretDraft(conversationId) : conversationId;
-  const [text, setText] = useState(() => loadDraft(draftKey));
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [onceChosen, setOnceChosen] = useState(false);
   const [place, setPlace] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const [stamps, setStamps] = useState(false);
   const [miniApps, setMiniApps] = useState(false);
-  const [emoji, setEmoji] = useState(false);
   const [saving, setSaving] = useState(false);
   // A manager of an anonymous group speaks as themselves there, or as the group.
   const [chosenAsGroup, setChosenAsGroup] = useState<boolean>();
   const mayAsGroup = among !== undefined && mayPostAsGroup(among.conversation);
   const asGroup = mayAsGroup && (chosenAsGroup ?? among.conversation.onlyManagersPost);
-  const [caret, setCaret] = useState(text.length);
-  /** Where the caret belongs once an inserted mention or emoji is in the field. */
-  const caretAfterInsert = useRef<number | null>(null);
   const typedAt = useRef(0);
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
-
-  // When the text with the insertion is in the field.
-  useEffect(() => {
-    const position = caretAfterInsert.current;
-    if (position === null) return;
-    caretAfterInsert.current = null;
-    input.current?.setSelection?.(position, position);
-  }, [text]);
+  const field = useComposerField({
+    initial: () => loadDraft(draftKey),
+    completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
+    onChange: (value) => {
+      if (editing) return;
+      saveDraft(draftKey, value);
+      // Who posts as the group is not seen typing either.
+      if (asGroup) return;
+      if (!value.trim()) stopTyping();
+      else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
+        typedAt.current = Date.now();
+        realtime().sendTyping(conversationId, true);
+      }
+    },
+  });
+  const { text } = field;
 
   // What the device kept arrives a moment after a cold start: a field still empty takes its draft.
-  const draftsReady = useDrafts((state) => state.ready);
   // Once, when the kept drafts are in.
+  const draftsReady = useDrafts((state) => state.ready);
   useEffect(() => {
-    if (draftsReady && !editing) setText((current) => current || loadDraft(draftKey));
+    if (draftsReady && !editing && !text) field.put(loadDraft(draftKey));
   }, [draftsReady]);
 
   // What the share chooser handed to this conversation: the text and the files are here to be
@@ -195,7 +174,7 @@ export function Composer({
     const handed = useHanded.getState().take(`chat:${conversationId}`);
     if (!handed) return;
     const handedText = handed.text;
-    if (handedText) setText((current) => (current ? `${current}\n${handedText}` : handedText));
+    if (handedText) field.put(text ? `${text}\n${handedText}` : handedText);
     if (!textOnly && handed.files.length > 0) {
       if (handed.files.length > maxAttachments)
         say(CHAT_ANSWERS, "composer.tooManyFiles", { count: maxAttachments });
@@ -217,11 +196,11 @@ export function Composer({
   useEffect(() => {
     if (wasEditing.current === editingId) return;
     wasEditing.current = editingId;
-    setText(editing ? editing.text : loadDraft(draftKey));
-    if (editing) input.current?.focus();
+    field.put(editing ? editing.text : loadDraft(draftKey));
+    if (editing) field.focus();
   }, [editingId]);
   useEffect(() => {
-    if (replyTo) input.current?.focus();
+    if (replyTo) field.focus();
   }, [replyTo]);
 
   const stopTyping = () => {
@@ -232,39 +211,13 @@ export function Composer({
   // Only on leaving the conversation.
   useEffect(() => stopTyping, []);
 
-  const change = (value: string) => {
-    setText(value);
-    if (editing) return;
-    saveDraft(draftKey, value);
-    // Who posts as the group is not seen typing either.
-    if (asGroup) return;
-    if (!value.trim()) stopTyping();
-    else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
-      typedAt.current = Date.now();
-      realtime().sendTyping(conversationId, true);
-    }
-  };
-
   const assistant = useAssistant({
     conversationId,
     suggests: !anonymous,
     field: editing?.id ?? "draft",
     text,
-    onText: (next) => {
-      caretAfterInsert.current = next.length;
-      setCaret(next.length);
-      change(next);
-    },
+    onText: (next) => field.replace({ text: next, caret: next.length }),
   });
-  const assist = !secret &&
-    assists && {
-      ...assistant.action,
-      ...(assistNotYet && {
-        refused: assistNotYet,
-        disabled: false,
-        onPress: () => explain(assistNotYet),
-      }),
-    };
 
   // Photos and videos through the camera or the library, and the editor, as everywhere (useAddMedia).
   const room = Math.max(0, maxAttachments - files.length);
@@ -361,20 +314,22 @@ export function Composer({
     setOnceChosen(false);
     typedAt.current = 0;
     saveDraft(draftKey, "");
-    setText("");
+    field.put("");
     setFiles([]);
     onDone();
   };
 
   // ── Mentions ──
-  const mention = group ? mentionAt(text, Math.min(caret, text.length), anonymous) : null;
+  const { typing } = field;
   const who = useWho(conversationId);
   // Unread is quiet: a name can be typed without the list that offers it.
-  const members = useMembers(conversationId, mention !== null);
-  const asked = mention?.query.toLowerCase() ?? "";
-  const choices: MentionChoice[] = mention
+  const members = useMembers(conversationId, typing !== null);
+  const asked = typing?.query.toLowerCase() ?? "";
+  const suggestions: Suggestion[] = typing
     ? [
-        ...("all".startsWith(asked) ? [{ key: "all", handle: "all" }] : []),
+        ...("all".startsWith(asked)
+          ? [{ key: "all", insert: "@all", label: t("composer.everyone"), detail: "@all" }]
+          : []),
         ...(members.data?.pages ?? [])
           .flatMap((page) => page.members)
           .flatMap((member) => {
@@ -386,36 +341,20 @@ export function Composer({
               mentionNameOf(user).toLowerCase().startsWith(asked) ||
               nameOf({ user }).toLowerCase().includes(asked),
           )
-          .map((user) => ({ key: user.id, handle: mentionNameOf(user), user })),
+          .map((user) => ({
+            key: user.id,
+            insert: `@${mentionNameOf(user)}`,
+            label: nameOf({ user }),
+            detail: handleOf({ user }),
+            user,
+          })),
       ].slice(0, MENTION_CHOICES)
     : [];
-  const pickMention = (choice: MentionChoice) => {
-    if (!mention) return;
-    const inserted = `@${choice.handle} `;
-    const next = text.slice(0, mention.start) + inserted + text.slice(caret);
-    const position = mention.start + inserted.length;
-    caretAfterInsert.current = position;
-    setCaret(position);
-    change(next);
-  };
 
   // A stamp goes out on its own, as the answer to the message being replied to.
   const sendStamp = (stamp: common.StampRef) => {
     send(queryClient, conversationId, { text: "", stamp, asGroup, replyTo: replyTo ?? undefined });
     onDone();
-  };
-
-  // An emoji goes in where the caret is (a custom one as its `:name:`, between spaces).
-  const insertEmoji = (code: string) => {
-    const at = Math.min(caret, text.length);
-    const before = text.slice(0, at);
-    const spaced = code.startsWith(":")
-      ? `${before && !/\s$/.test(before) ? " " : ""}${code} `
-      : code;
-    const next = before + spaced + text.slice(at);
-    caretAfterInsert.current = at + spaced.length;
-    setCaret(at + spaced.length);
-    change(next);
   };
 
   // A voice message goes out on its own, as a stamp does.
@@ -430,14 +369,7 @@ export function Composer({
   });
 
   const aboutLink = useNamedLink(secret ? undefined : (editing ?? replyTo)?.text);
-  const banner = editing
-    ? { title: t("composer.editing"), body: contentText(editing, { myId, who }, aboutLink) }
-    : replyTo
-      ? {
-          title: t("composer.replyingTo", { name: nameOf({ user: who(replyTo.sender) }) }),
-          body: contentText(replyTo, { myId, who }, aboutLink),
-        }
-      : null;
+  const answered = editing ?? replyTo;
 
   if (requestLeft === 0)
     return (
@@ -449,305 +381,178 @@ export function Composer({
       </Text>
     );
 
+  // What the room takes: only words and stamps while a message request waits, and in a secret talk
+  // what can be encrypted here.
+  const takes: ComposerAdd[] = [];
+  if (!textOnly)
+    takes.push(
+      {
+        key: "camera",
+        label: tmedia("add.take"),
+        icon: Camera,
+        disabled: room <= 0,
+        onPress: adder.openCamera,
+      },
+      {
+        key: "library",
+        label: tmedia("add.library"),
+        icon: Images,
+        disabled: room <= 0,
+        onPress: adder.openLibrary,
+      },
+      {
+        key: "file",
+        label: t("composer.file"),
+        icon: FileText,
+        disabled: room <= 0,
+        onPress: () => void addFile(),
+      },
+    );
+  if (!textOnly && !secret)
+    takes.push(
+      {
+        key: "place",
+        label: t("composer.place"),
+        icon: MapPin,
+        disabled: mustWait,
+        onPress: () => setPlace(true),
+      },
+      {
+        key: "miniApp",
+        label: t("composer.miniApp"),
+        icon: LayoutGrid,
+        disabled: mustWait,
+        onPress: () => setMiniApps(true),
+      },
+    );
+  if (!textOnly && onRequestPov)
+    takes.push({ key: "pov", label: t("composer.pov"), icon: Aperture, onPress: onRequestPov });
+  takes.push(...adds);
+  if (!secret && assists)
+    takes.push({
+      ...assistant.add,
+      ...(readingAssists && { disabled: true }),
+      ...(assistNotYet && {
+        refused: assistNotYet,
+        disabled: false,
+        onPress: () => explain(assistNotYet),
+      }),
+    });
+
   return (
-    <View className="gap-2 border-t border-line bg-surface px-3 pt-2 pb-2">
-      {group && !anonymous && <BotMentionHint text={text} />}
-      {assistant.ideas}
-      <EmojiSuggestBar
-        text={text}
-        caret={Math.min(caret, text.length)}
-        onComplete={(next) => {
-          caretAfterInsert.current = next.caret;
-          setCaret(next.caret);
-          change(next.text);
-        }}
-      />
-      {choices.length > 0 && (
-        <View
-          testID="mention-list"
-          accessibilityLabel={t("composer.mentions")}
-          className="rounded-2xl border-2 border-line bg-surface p-1.5"
-        >
-          {choices.map((choice) => (
-            <Pressable
-              key={choice.key}
-              testID={`mention-${choice.handle}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${choice.user ? nameOf({ user: choice.user }) : t("composer.everyone")} ${choice.user ? handleOf({ user: choice.user }) : `@${choice.handle}`}`}
-              onPress={() => pickMention(choice)}
-              className="flex-row items-center gap-2.5 rounded-xl px-2.5 py-1.5 active:bg-surface-2"
-            >
-              {choice.user ? (
-                <UserFace user={choice.user} size="sm" />
-              ) : (
-                <View className="size-8 items-center justify-center rounded-[10px] bg-sun">
-                  <Text className="text-sm font-black text-[#17122b]">@</Text>
-                </View>
-              )}
-              <View className="min-w-0 flex-1">
-                {choice.user ? (
-                  <UserName user={choice.user} size="sm" link={false} />
-                ) : (
-                  <Text numberOfLines={1} className="text-sm font-black text-ink">
-                    {t("composer.everyone")}
-                  </Text>
-                )}
-                <Text numberOfLines={1} className="text-xs text-ink-soft">
-                  {choice.user ? handleOf({ user: choice.user }) : `@${choice.handle}`}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {banner && (
-        <View className="flex-row items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2">
-          <View className="min-w-0 flex-1">
-            <Text className="text-xs font-black text-brand">{banner.title}</Text>
-            <Text numberOfLines={1} className="text-sm text-ink-soft">
-              {banner.body}
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("actions.cancel")}
-            onPress={() => {
-              if (editing) setText("");
-              onDone();
-            }}
-          >
-            <X size={18} color={colors["ink-soft"]} />
-          </Pressable>
-        </View>
-      )}
-      {files.length > 0 && (
-        <View testID="composer-files" className="flex-row flex-wrap gap-2">
-          {files.map((file, index) => (
-            <View key={file.uri}>
-              {file.kind === "image" ? (
-                <Image source={file.uri} style={{ width: 64, height: 64, borderRadius: 12 }} />
-              ) : file.kind === "video" ? (
-                <View testID="composer-video" className="size-16 overflow-hidden rounded-xl">
-                  <VideoStill uri={file.uri} />
-                  {file.durationSeconds ? (
-                    <Text className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[10px] font-bold text-white">
-                      {playTime(file.durationSeconds)}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : (
-                <View
-                  testID="composer-file"
-                  className="h-16 max-w-48 flex-row items-center gap-2 rounded-xl bg-surface-2 px-3"
-                >
-                  <FileText size={20} color={colors["ink-soft"]} />
-                  <View className="min-w-0 shrink">
-                    <Text numberOfLines={1} className="text-xs font-bold text-ink">
-                      {file.name}
-                    </Text>
-                    {file.size ? (
-                      <Text className="text-[11px] text-ink-soft">
-                        {byteSize(file.size, i18n.language)}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("composer.removeFile", { name: file.name })}
-                onPress={() => setFiles((held) => held.filter((_, at) => at !== index))}
-                className="absolute -top-1.5 -right-1.5 rounded-full bg-ink p-1"
-              >
-                <X size={12} color={colors.surface} />
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      )}
-      {mayOnce && <OnceChoice once={once} onChange={setOnceChosen} />}
-      {requestLeft > 0 && (
-        <Text testID="request-left" className="px-1 text-xs font-bold text-ink-soft">
-          {t("composer.requestLeft", { count: requestLeft })}
-        </Text>
-      )}
-      {text.length > maxTextLength - COUNT_LEFT_FROM && (
-        <Text
-          testID="composer-left"
-          className={`self-end text-[11px] font-bold ${tooLong ? "text-danger" : "text-ink-soft"}`}
-        >
-          {maxTextLength - text.length}
-        </Text>
-      )}
-      {!editing && among && mayAsGroup && (
-        <PostAsChoice
-          conversation={among.conversation}
-          me={among.me}
-          asGroup={asGroup}
-          onChange={(next) => {
-            setChosenAsGroup(next);
-            if (next) stopTyping();
-          }}
-        />
-      )}
-      {!editing && slowed && <SlowModeLine conversation={among.conversation} />}
-      <View className="flex-row items-end gap-2">
-        {!editing && !textOnly && !voice.recording && (
-          <Pressable
-            testID="composer-photo"
-            accessibilityRole="button"
-            accessibilityLabel={t("composer.photo")}
-            onPress={() => setPicking(true)}
-            className="h-11 w-11 items-center justify-center rounded-full bg-surface-2"
-          >
-            {assistant.busy ? (
-              <ActivityIndicator color={colors.brand} />
-            ) : (
-              <ImagePlus size={22} color={colors.ink} />
-            )}
-          </Pressable>
-        )}
-        {/* The add sheet offers it; where there is none, it has a button of its own. */}
-        {assist && (editing || textOnly) && !voice.recording && (
-          <Pressable
-            testID="composer-assist"
-            accessibilityRole="button"
-            accessibilityLabel={assist.label}
-            accessibilityHint={assist.refused}
-            accessibilityElementsHidden={readingAssists}
-            importantForAccessibility={readingAssists ? "no-hide-descendants" : "auto"}
-            accessibilityState={{ disabled: assist.disabled, busy: assistant.busy }}
-            disabled={assist.disabled || readingAssists}
-            onPress={assist.onPress}
-            className={`h-11 w-11 items-center justify-center rounded-full bg-surface-2 ${readingAssists ? "opacity-0" : assist.refused ? "opacity-55" : ""}`}
-          >
-            {assistant.busy ? (
-              <ActivityIndicator color={colors.brand} />
-            ) : (
-              <Sparkles size={22} color={colors.brand} />
-            )}
-          </Pressable>
-        )}
-        {!editing && !voice.recording && (
-          <Pressable
-            testID="composer-stamp"
-            accessibilityRole="button"
-            accessibilityLabel={tm("stamps.pick")}
-            accessibilityState={{ disabled: mustWait }}
-            disabled={mustWait}
-            onPress={() => setStamps(true)}
-            className={`h-11 w-11 items-center justify-center rounded-full bg-surface-2 ${mustWait ? "opacity-40" : ""}`}
-          >
-            <Sticker size={22} color={colors.ink} />
-          </Pressable>
-        )}
-        {voice.recording ? (
-          voice.bar
-        ) : (
-          <>
-            <TextInput
-              ref={input}
-              testID="composer-input"
-              accessibilityLabel={
-                editing ? t("composer.editPlaceholder") : t("composer.placeholder")
+    <>
+      <MessageComposer
+        field={field}
+        label={editing ? t("composer.editPlaceholder") : t("composer.placeholder")}
+        sendLabel={editing ? t("composer.save") : t("composer.send")}
+        max={maxTextLength}
+        canSend={canSend}
+        sending={saving}
+        onSend={() => void submit()}
+        onBlur={stopTyping}
+        adds={takes}
+        addsHint={textOnly ? undefined : limits}
+        adding={assistant.busy}
+        stamp={{ onPick: sendStamp, disabled: mustWait }}
+        suggestions={suggestions}
+        voice={textOnly ? undefined : voice}
+        wait={
+          mustWait && !editing && !voice.recording ? <SlowModeWait until={waitUntil} /> : undefined
+        }
+        about={
+          answered
+            ? {
+                kind: editing ? "edit" : "reply",
+                title: editing
+                  ? t("composer.editing")
+                  : t("composer.replyingTo", { name: nameOf({ user: who(replyTo?.sender) }) }),
+                body: contentText(answered, { myId, who }, aboutLink),
+                onCancel: onDone,
               }
-              placeholder={editing ? t("composer.editPlaceholder") : t("composer.placeholder")}
-              placeholderTextColor={colors["ink-faint"]}
-              value={text}
-              onChangeText={change}
-              onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
-              onBlur={stopTyping}
-              multiline
-              className="max-h-32 min-h-11 flex-1 rounded-3xl bg-surface-2 px-4 py-2.5 text-base text-ink"
-            />
-            <Pressable
-              testID="composer-emoji"
-              accessibilityRole="button"
-              accessibilityLabel={tm("emoji.pick")}
-              onPress={() => setEmoji(true)}
-              className="h-11 w-9 items-center justify-center"
-            >
-              <Smile size={22} color={colors["ink-soft"]} />
-            </Pressable>
+            : undefined
+        }
+        above={
+          <>
+            {group && !anonymous && <BotMentionHint text={text} />}
+            {assistant.ideas}
+            {requestLeft > 0 && (
+              <Text testID="request-left" className="px-1 text-xs font-bold text-ink-soft">
+                {t("composer.requestLeft", { count: requestLeft })}
+              </Text>
+            )}
+            {!editing && among && mayAsGroup && (
+              <SpeakerChoice
+                title={t("anonymous.postAsChange")}
+                value={asGroup ? "group" : ""}
+                onChange={(id) => {
+                  setChosenAsGroup(id === "group");
+                  if (id === "group") stopTyping();
+                }}
+                speakers={[
+                  { id: "", user: among.me },
+                  { id: "group", user: groupAsSender(among.conversation) },
+                ].map((speaker) => ({
+                  ...speaker,
+                  label: t("anonymous.postAs", { name: nameOf(speaker) }),
+                }))}
+              />
+            )}
+            {!editing && slowed && <SlowModeLine conversation={among.conversation} />}
           </>
-        )}
-        {mustWait && !editing && !voice.recording ? (
-          <SlowModeWait until={waitUntil} />
-        ) : voice.recording || !(hasContent || editing || textOnly) ? (
-          voice.button
-        ) : (
-          <Pressable
-            testID="composer-send"
-            accessibilityRole="button"
-            accessibilityLabel={editing ? t("composer.save") : t("composer.send")}
-            accessibilityState={{ disabled: !canSend, busy: saving }}
-            disabled={!canSend}
-            onPress={() => void submit()}
-            className={`h-11 w-11 items-center justify-center rounded-full ${canSend ? "bg-brand" : "bg-surface-3"}`}
-          >
-            <SendHorizontal size={20} color={canSend ? colors["on-brand"] : colors["ink-faint"]} />
-          </Pressable>
-        )}
-      </View>
-      <EmojiPicker visible={emoji} onPick={insertEmoji} onClose={() => setEmoji(false)} />
-      <StampPicker visible={stamps} onPick={sendStamp} onClose={() => setStamps(false)} />
-      <ActionSheet
-        visible={picking}
-        onClose={() => setPicking(false)}
-        description={limits}
-        actions={[
-          {
-            key: "camera",
-            label: tmedia("add.take"),
-            icon: icon(Camera),
-            disabled: room <= 0,
-            onPress: adder.openCamera,
-          },
-          {
-            key: "library",
-            label: tmedia("add.library"),
-            icon: icon(Images),
-            disabled: room <= 0,
-            onPress: adder.openLibrary,
-          },
-          {
-            key: "file",
-            label: t("composer.file"),
-            icon: icon(FileText),
-            disabled: room <= 0,
-            onPress: () => void addFile(),
-          },
-          ...(secret
-            ? []
-            : [
-                {
-                  key: "place",
-                  label: t("composer.place"),
-                  icon: icon(MapPin),
-                  disabled: mustWait,
-                  onPress: () => setPlace(true),
-                },
-                {
-                  key: "miniApp",
-                  label: t("composer.miniApp"),
-                  icon: icon(LayoutGrid),
-                  disabled: mustWait,
-                  onPress: () => setMiniApps(true),
-                },
-              ]),
-          ...(onRequestPov
-            ? [
-                {
-                  key: "pov",
-                  label: t("composer.pov"),
-                  icon: icon(Aperture),
-                  onPress: onRequestPov,
-                },
-              ]
-            : []),
-          ...adds,
-          ...(assist ? [assist] : []),
-        ]}
+        }
+        attached={
+          files.length > 0 && (
+            <>
+              <View testID="composer-files" className="flex-row flex-wrap gap-2">
+                {files.map((file, index) => (
+                  <View key={file.uri}>
+                    {file.kind === "image" ? (
+                      <Image
+                        source={file.uri}
+                        style={{ width: 64, height: 64, borderRadius: 12 }}
+                      />
+                    ) : file.kind === "video" ? (
+                      <View testID="composer-video" className="size-16 overflow-hidden rounded-xl">
+                        <VideoStill uri={file.uri} />
+                        {file.durationSeconds ? (
+                          <Text className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[10px] font-bold text-white">
+                            {playTime(file.durationSeconds)}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : (
+                      <View
+                        testID="composer-file"
+                        className="h-16 max-w-48 flex-row items-center gap-2 rounded-xl bg-surface-2 px-3"
+                      >
+                        <FileText size={20} color={colors["ink-soft"]} />
+                        <View className="min-w-0 shrink">
+                          <Text numberOfLines={1} className="text-xs font-bold text-ink">
+                            {file.name}
+                          </Text>
+                          {file.size ? (
+                            <Text className="text-[11px] text-ink-soft">
+                              {byteSize(file.size, i18n.language)}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
+                    )}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t("composer.removeFile", { name: file.name })}
+                      onPress={() => setFiles((held) => held.filter((_, at) => at !== index))}
+                      className="absolute -top-1.5 -right-1.5 rounded-full bg-ink p-1"
+                    >
+                      <X size={12} color={colors.surface} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+              {mayOnce && <OnceChoice once={once} onChange={setOnceChosen} />}
+            </>
+          )
+        }
       />
       {adder.node}
       {assistant.node}
@@ -782,6 +587,6 @@ export function Composer({
           onDone();
         }}
       />
-    </View>
+    </>
   );
 }

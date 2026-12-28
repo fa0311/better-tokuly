@@ -18,6 +18,8 @@ import { SuggestingTextArea, type Suggestion } from "./text-area";
 export interface ComposerAdd extends Omit<MenuAction, "id" | "icon"> {
   key: AddKey;
   icon: ReactNode;
+  /** Offered while a message is edited, too: it is about the words, not beside them. */
+  edits?: boolean;
 }
 
 export interface MessageComposerProps {
@@ -37,6 +39,8 @@ export interface MessageComposerProps {
 
   // ── What the room takes ── (left out: it does not)
   adds?: ComposerAdd[];
+  /** Something is being made ready: the button of what is added says so. */
+  adding?: boolean;
   stamp?: { onPick(stamp: common.StampRef): void; disabled?: boolean };
   /** What an `@` or a `#` being typed may mean (`field.typing`). */
   suggestions?: Suggestion[];
@@ -88,7 +92,8 @@ export function MessageComposer({
   canSend,
   sending,
   onSend,
-  adds = [],
+  adds: every = [],
+  adding,
   stamp,
   suggestions,
   coins,
@@ -133,6 +138,7 @@ export function MessageComposer({
     }
   };
 
+  const adds = every.filter((add) => !editing || add.edits);
   const [only, second] = adds;
   const addButton =
     only &&
@@ -142,8 +148,13 @@ export function MessageComposer({
         align="start"
         actions={inComposerOrder(adds).map(({ key, ...action }) => ({ ...action, id: key }))}
         trigger={
-          <button type="button" aria-label={t("composer.add")} className={ROUND}>
-            <Plus className="size-6" />
+          <button
+            type="button"
+            aria-label={t("composer.add")}
+            aria-busy={adding || undefined}
+            className={ROUND}
+          >
+            {adding ? <Spinner className="size-5" /> : <Plus className="size-6" />}
           </button>
         }
       />
@@ -152,11 +163,13 @@ export function MessageComposer({
         type="button"
         aria-label={only.label}
         aria-description={only.refused}
-        disabled={only.disabled}
+        aria-disabled={only.refused ? true : undefined}
+        aria-busy={adding || undefined}
+        disabled={only.disabled || adding}
         onClick={only.onSelect}
-        className={cn(ROUND, "[&>svg]:size-6")}
+        className={cn(ROUND, "[&>svg]:size-6", only.refused && "opacity-55")}
       >
-        {only.icon}
+        {adding ? <Spinner /> : only.icon}
       </button>
     ));
   const stampButton = stamp && (
@@ -212,24 +225,25 @@ export function MessageComposer({
       {left}
     </span>
   );
-  const sendButton =
-    wait ??
-    (voice && !canSend && !editing && field.text.trim() === "" && !attached ? (
-      voice.control
-    ) : (
-      <button
-        type="button"
-        aria-label={sendLabel}
-        aria-busy={sending || undefined}
-        disabled={!canSend || sending}
-        onClick={send}
-        // A tap on it must not close the phone's keyboard.
-        onMouseDown={(event) => event.preventDefault()}
-        className="pressable sticker-sm grid size-11 shrink-0 place-items-center rounded-full bg-brand text-on-brand disabled:opacity-40"
-      >
-        {sending ? <Spinner className="size-5" /> : <SendHorizontal className="size-5" />}
-      </button>
-    ));
+  const idle = !canSend && !editing && field.text.trim() === "" && !attached;
+  // The microphone keeps its one place in the row while it records: it holds the recording.
+  const lastButton =
+    voice && (recording || (idle && !wait))
+      ? voice.control
+      : (wait ?? (
+          <button
+            type="button"
+            aria-label={sendLabel}
+            aria-busy={sending || undefined}
+            disabled={!canSend || sending}
+            onClick={send}
+            // A tap on it must not close the phone's keyboard.
+            onMouseDown={(event) => event.preventDefault()}
+            className="pressable sticker-sm grid size-11 shrink-0 place-items-center rounded-full bg-brand text-on-brand disabled:opacity-40"
+          >
+            {sending ? <Spinner className="size-5" /> : <SendHorizontal className="size-5" />}
+          </button>
+        ));
   const words = (
     <SuggestingTextArea
       field={field}
@@ -295,11 +309,9 @@ export function MessageComposer({
       {line && attached}
       {line ? (
         <div className="flex items-end gap-1 px-2 pt-2 pb-safe">
-          {recording ? (
-            voice?.control
-          ) : (
+          {!recording && (
             <>
-              {!editing && addButton}
+              {addButton}
               {!editing && stampButton}
               <div className="relative flex min-w-0 flex-1 items-end rounded-[1.4rem] border-2 border-line bg-bg focus-within:border-brand">
                 {words}
@@ -307,22 +319,22 @@ export function MessageComposer({
                 {leftLine}
               </div>
               {!editing && coinsButton}
-              {sendButton}
             </>
           )}
+          {lastButton}
         </div>
       ) : (
         <>
           <div className="relative">{words}</div>
           {attached}
           <div className="flex items-center gap-1 px-1.5 pb-1.5">
-            {!editing && addButton}
+            {addButton}
             {!editing && stampButton}
             {emojiButton}
             <span className="ml-auto" />
             {leftLine}
             {!editing && coinsButton}
-            {sendButton}
+            {lastButton}
           </div>
         </>
       )}

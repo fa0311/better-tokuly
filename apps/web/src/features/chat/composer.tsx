@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
 import {
   draftsOf,
+  groupAsSender,
   isAnonymous,
   isGroup,
   isSecret,
@@ -10,45 +11,24 @@ import {
   mayShowOnce,
   mentionNameOf,
   nextPostAt,
-  type Shown,
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
-import {
-  Camera,
-  CornerUpLeft,
-  FileText,
-  ImagePlus,
-  MapPin,
-  Pencil,
-  Play,
-  Plus,
-  Send,
-  Smile,
-  Sparkles,
-  Sticker,
-  X,
-} from "lucide-react";
-import {
-  type ClipboardEvent,
-  type KeyboardEvent,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { Camera, FileText, ImagePlus, LayoutGrid, MapPin, Play } from "lucide-react";
+import { type ClipboardEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
-import { Menu, type MenuAction } from "#/components/ui/menu";
-import { EmojiPicker } from "#/features/emoji";
-import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
+import {
+  Attached,
+  type ComposerAdd,
+  MessageComposer,
+  SpeakerChoice,
+  type Suggestion,
+  useComposerField,
+} from "#/components/message";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { MiniAppPicker } from "#/features/miniapps";
-import { StampPicker } from "#/features/stamps";
-import { cn } from "#/lib/cn";
-import { isInputMethodKey } from "#/lib/input-method";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
@@ -56,9 +36,9 @@ import { useHoldPage } from "#/lib/use-hold-page";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { PostAsChoice, SlowModeLine, SlowModeWait } from "./anonymous-posting";
+import { SlowModeLine, SlowModeWait } from "./anonymous-posting";
 import { useFeature } from "./api";
-import { AssistButton, SuggestedReplies } from "./assist";
+import { SuggestedReplies, useAssistant } from "./assist";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
 import { BotMentionHint } from "./bot";
 import { useChatAdds } from "./chat-adds";
@@ -70,21 +50,14 @@ import { useMembers } from "./members";
 import { useMessageActions } from "./messages";
 import { useNamedLink } from "./named-link";
 import { send, useOutgoing } from "./outbox";
-import { useHover } from "./parts";
 import { closedText, contentText } from "./preview";
 import { canRecord } from "./recorder";
-import { mentionAt, playTime } from "./text";
+import { playTime } from "./text";
 import { OnceChoice } from "./view-once";
 import { VoiceRecorderControl } from "./voice-recorder";
 
 /** While typing, the "is typing" signal is repeated this often (indicators expire after 6 s). */
 const TYPING_EVERY_MS = 3_000;
-
-interface MentionChoice {
-  key: string;
-  handle: string;
-  user?: Shown;
-}
 
 /**
  * Where messages are written: text with mentions, stamps, emoji, photos,
@@ -121,24 +94,31 @@ export function Composer({
   const accountId = useMe()?.user?.id ?? "";
   const actions = useMessageActions();
   const adds = useChatAdds();
-  const hover = useHover();
-  const input = useRef<HTMLTextAreaElement>(null);
   const typedAt = useRef(0);
-  /** Where the caret belongs once an inserted mention or emoji is in the field. */
-  const caretAfterInsert = useRef<number | null>(null);
-  const [text, setText] = useState(() => loadDraft(accountId, conversation.id));
-  const [caret, setCaret] = useState(0);
+  const group = isGroup(conversation);
+  const anonymous = isAnonymous(conversation);
+  const field = useComposerField({
+    initial: () => loadDraft(accountId, conversation.id),
+    completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
+    onChange: (value) => {
+      // Who posts as the group is not seen typing either.
+      if (editing || asGroup) return;
+      if (!value.trim()) stopTyping();
+      else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
+        typedAt.current = Date.now();
+        realtime().sendTyping(conversation.id, true);
+      }
+    },
+  });
+  const { text } = field;
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   useHoldPage(files.length > 0);
   const [onceChosen, setOnceChosen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [sharingPlace, setSharingPlace] = useState(false);
   const [pickingMiniApp, setPickingMiniApp] = useState(false);
-  const [mentionIndex, setMentionIndex] = useState(0);
-  const [mentionsOff, setMentionsOff] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const group = isGroup(conversation);
   const viewer = conversation.viewer;
   // The viewer's own message request, not accepted yet: text and stamps only, and only a few.
   const requestLeft = viewer?.requestMessagesLeft ?? -1;
@@ -168,19 +148,7 @@ export function Composer({
   const [chosenAsGroup, setChosenAsGroup] = useState<boolean>();
   const asGroup = mayPostAsGroup(conversation) && (chosenAsGroup ?? conversation.onlyManagersPost);
 
-  // ── Text: autosize, drafts, typing signals ──
-  useLayoutEffect(() => {
-    const element = input.current;
-    if (!element) return;
-    if (caretAfterInsert.current !== null) {
-      element.focus({ preventScroll: true });
-      element.setSelectionRange(caretAfterInsert.current, caretAfterInsert.current);
-      caretAfterInsert.current = null;
-    }
-    element.style.height = "auto";
-    element.style.height = `${Math.min(element.scrollHeight, 148)}px`;
-  }, [text]);
-
+  // ── Drafts, typing signals ──
   useEffect(() => {
     if (editing) return;
     const timer = setTimeout(() => saveDraft(accountId, conversation.id, text), 400);
@@ -190,13 +158,13 @@ export function Composer({
   // Editing takes over the field; the draft comes back afterwards.
   const editingId = editing?.id;
   useEffect(() => {
-    setText(editing ? editing.text : loadDraft(accountId, conversation.id));
-    if (editingId) input.current?.focus({ preventScroll: true });
+    field.put(editing ? editing.text : loadDraft(accountId, conversation.id));
+    if (editingId) field.focus();
     // Only switching into or out of editing resets the field.
   }, [editingId]);
 
   useEffect(() => {
-    if (replyTo) input.current?.focus({ preventScroll: true });
+    if (replyTo) field.focus();
   }, [replyTo]);
 
   const stopTyping = () => {
@@ -206,26 +174,16 @@ export function Composer({
   };
   useEffect(() => stopTyping, []);
 
-  const change = (value: string, position: number) => {
-    setText(value);
-    setCaret(position);
-    setMentionsOff(false);
-    // Who posts as the group is not seen typing either.
-    if (editing || asGroup) return;
-    if (!value.trim()) stopTyping();
-    else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
-      typedAt.current = Date.now();
-      realtime().sendTyping(conversation.id, true);
-    }
-  };
-
   // ── Mentions ──
-  const mention = group && !mentionsOff ? mentionAt(text, caret, isAnonymous(conversation)) : null;
+  const { typing } = field;
   // Unread is quiet: a name can be typed without the list that offers it.
-  const members = useMembers(conversation.id, mention !== null);
-  const choices: MentionChoice[] = mention
+  const members = useMembers(conversation.id, typing !== null);
+  const asked = typing?.query.toLowerCase() ?? "";
+  const suggestions: Suggestion[] = typing
     ? [
-        ...("all".startsWith(mention.query.toLowerCase()) ? [{ key: "all", handle: "all" }] : []),
+        ...("all".startsWith(asked)
+          ? [{ key: "all", insert: "@all", label: t("composer.everyone"), detail: "@all" }]
+          : []),
         ...(members.data?.pages ?? [])
           .flatMap((page) => page.members)
           .flatMap((member) => {
@@ -234,31 +192,18 @@ export function Composer({
           })
           .filter(
             (user) =>
-              mentionNameOf(user).toLowerCase().startsWith(mention.query.toLowerCase()) ||
-              nameOf({ user }).toLowerCase().includes(mention.query.toLowerCase()),
+              mentionNameOf(user).toLowerCase().startsWith(asked) ||
+              nameOf({ user }).toLowerCase().includes(asked),
           )
-          .map((user) => ({ key: user.id, handle: mentionNameOf(user), user })),
+          .map((user) => ({
+            key: user.id,
+            insert: `@${mentionNameOf(user)}`,
+            label: nameOf({ user }),
+            detail: `@${mentionNameOf(user)}`,
+            user,
+          })),
       ].slice(0, 6)
     : [];
-  const activeChoice = Math.min(mentionIndex, Math.max(0, choices.length - 1));
-
-  const insertAt = (start: number, end: number, inserted: string) => {
-    const next = text.slice(0, start) + inserted + text.slice(end);
-    const position = start + inserted.length;
-    // The caret goes behind what was inserted as soon as the new text is in the field (see the layout
-    // effect): any later, and a key typed in between would land in the wrong place.
-    caretAfterInsert.current = position;
-    change(next, position);
-  };
-  const pickMention = (choice: MentionChoice) => {
-    if (!mention) return;
-    insertAt(mention.start, caret, `@${choice.handle} `);
-    setMentionIndex(0);
-  };
-  const insertEmoji = (emoji: string) => {
-    const element = input.current;
-    insertAt(element?.selectionStart ?? text.length, element?.selectionEnd ?? text.length, emoji);
-  };
 
   // ── Attachments ──
   const attach = async (picked: File[]) => {
@@ -282,7 +227,7 @@ export function Composer({
     );
     if (described.length < settled.length) say(CHAT_ANSWERS, "composer.photoUnreadable");
     setFiles((current) => [...current, ...described]);
-    input.current?.focus({ preventScroll: true });
+    field.focus();
   };
   const adding = useAddMedia({
     rules: {
@@ -304,7 +249,7 @@ export function Composer({
   useEffect(() => {
     const shared = takeShared(`chat:${conversation.id}`);
     if (!shared) return;
-    if (shared.text) setText((current) => (current ? `${current}\n${shared.text}` : shared.text));
+    if (shared.text) field.put(text ? `${text}\n${shared.text}` : shared.text);
     adding.add(shared.files);
     // Once, when the composer opens.
   }, []);
@@ -362,52 +307,19 @@ export function Composer({
     setOnceChosen(false);
     held.current = [];
     setFiles([]);
-    setText("");
+    field.put("");
     saveDraft(accountId, conversation.id, "");
     typedAt.current = 0;
-    input.current?.focus({ preventScroll: true });
+    field.focus();
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter while the keyboard is composing Japanese confirms the conversion; it is not "send".
-    if (isInputMethodKey(event)) return;
-    if (choices.length > 0) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setMentionIndex(
-          (activeChoice + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length,
-        );
-        return;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        event.preventDefault();
-        pickMention(choices[activeChoice]!);
-        return;
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMentionsOff(true);
-        return;
-      }
-    }
-    if (event.key === "Escape" && (editing || replyTo)) {
-      event.preventDefault();
-      if (editing) onCancelEdit();
-      else onCancelReply();
-      return;
-    }
-    // With a keyboard, Enter sends and Shift+Enter breaks the line; on touch keyboards Enter breaks the line.
-    if (event.key === "Enter" && !event.shiftKey && hover) {
-      event.preventDefault();
-      void submit();
-    }
-  };
-
-  /** The assistant's version replaces the draft; the toast offers the way back. */
-  const rewritten = (next: string, original: string) => {
-    change(next, next.length);
-    say(CHAT_ANSWERS, "assist.rewritten", {}, { step: () => change(original, original.length) });
-  };
+  const assistant = useAssistant({
+    conversationId: conversation.id,
+    field,
+    lastSeq: conversation.lastSeq,
+    suggests: !anonymous,
+    refused: assists === "unknown" ? t("toast.featureUnknown") : undefined,
+  });
 
   if (closed) {
     return (
@@ -424,290 +336,149 @@ export function Composer({
     );
   }
 
-  const more: MenuAction[] = [
-    {
+  // What the room takes: only words and stamps while a message request waits, and in a secret talk
+  // what can be encrypted here.
+  const takes: ComposerAdd[] = [];
+  if (!textOnly)
+    takes.push({
+      key: "photo",
       label: t("composer.photo"),
       icon: <ImagePlus />,
-      disabled: limited,
       onSelect: adding.open,
-    },
-    {
-      label: t("composer.place"),
-      icon: <MapPin />,
-      disabled: limited || mustWait,
-      onSelect: () => setSharingPlace(true),
-    },
-    {
-      label: t("composer.miniApp"),
-      icon: <Sparkles />,
-      disabled: limited || mustWait,
-      onSelect: () => setPickingMiniApp(true),
-    },
-    ...(onRequestPov
-      ? [{ label: t("composer.pov"), icon: <Camera />, disabled: limited, onSelect: onRequestPov }]
-      : []),
-    ...adds,
-  ];
-  const round =
-    "grid size-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink";
+    });
+  if (!limited && !secret) {
+    takes.push(
+      {
+        key: "place",
+        label: t("composer.place"),
+        icon: <MapPin />,
+        disabled: mustWait,
+        onSelect: () => setSharingPlace(true),
+      },
+      {
+        key: "miniApp",
+        label: t("composer.miniApp"),
+        icon: <LayoutGrid />,
+        disabled: mustWait,
+        onSelect: () => setPickingMiniApp(true),
+      },
+    );
+    if (onRequestPov)
+      takes.push({
+        key: "pov",
+        label: t("composer.pov"),
+        icon: <Camera />,
+        onSelect: onRequestPov,
+      });
+  }
+  takes.push(...adds);
+  if (!secret && assists) takes.push(assistant.add);
+  const answered = editing ?? replyTo;
 
   return (
-    <div
-      className="relative shrink-0 border-t-2 border-line bg-surface"
-      onPaste={onPaste}
-      data-testid="composer"
-    >
-      {group && <BotMentionHint text={text} />}
-      {/* `:` autocomplete: custom and Unicode emoji by name. */}
-      <EmojiSuggestBar
-        text={text}
-        caret={caret}
-        onComplete={(next) => {
-          caretAfterInsert.current = next.caret;
-          change(next.text, next.caret);
-        }}
-        className="absolute inset-x-3 bottom-full z-20 mb-2"
-      />
-      {choices.length > 0 && (
-        <div
-          role="listbox"
-          aria-label={t("composer.mentions")}
-          className="sticker absolute inset-x-3 bottom-full z-20 mb-2 flex flex-col overflow-hidden rounded-2xl bg-surface p-1.5 sm:right-auto sm:w-72"
-        >
-          {choices.map((choice, index) => (
-            <button
-              key={choice.key}
-              type="button"
-              role="option"
-              aria-selected={index === activeChoice}
-              // Keep the caret where it is: the text field must not lose focus.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => pickMention(choice)}
-              className={cn(
-                "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left",
-                index === activeChoice && "bg-surface-2",
-              )}
-            >
-              {choice.user ? (
-                <Avatar user={choice.user} size="sm" />
-              ) : (
-                <span className="grid size-8 place-items-center rounded-[0.6rem] bg-sun text-sm font-black text-[#17122b]">
-                  @
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold">
-                  {choice.user ? nameOf({ user: choice.user }) : t("composer.everyone")}
-                </span>
-                <span className="block truncate text-xs text-ink-soft">@{choice.handle}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {(replyTo || editing) && (
-        <div
-          className="flex items-center gap-2 border-b-2 border-line px-3 py-2"
-          data-testid={editing ? "editing-bar" : "reply-bar"}
-        >
-          {editing ? (
-            <Pencil className="size-4 shrink-0 text-brand" />
-          ) : (
-            <CornerUpLeft className="size-4 shrink-0 text-brand" />
-          )}
-          <div className="min-w-0 flex-1 border-l-4 border-brand pl-2 text-xs">
-            <p className="truncate font-black text-brand">
-              {editing
-                ? t("composer.editing")
-                : t("composer.replyingTo", { name: nameOf({ user: who(replyTo?.sender) }) })}
-            </p>
-            <p className="truncate text-ink-soft">
-              {contentText(editing ?? replyTo!, reader, aboutLink)}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label={t("actions.cancel")}
-            onClick={editing ? onCancelEdit : onCancelReply}
-            className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
-
-      {!editing && !secret && (
-        <SuggestedReplies
-          conversationId={conversation.id}
-          onPick={(reply) => change(reply, reply.length)}
-        />
-      )}
-
-      {files.length > 0 && (
-        <ul
-          className="scrollbar-none flex gap-2 overflow-x-auto px-3 pt-3"
-          aria-label={t("composer.attachments")}
-        >
-          {files.map((file) => (
-            <li key={file.id} className="relative shrink-0" data-testid="attachment-chip">
-              <FileChip file={file} />
-              <button
-                type="button"
-                aria-label={t("composer.removeFile", { name: file.name })}
-                onClick={() => {
-                  releaseFiles([file]);
-                  setFiles((current) => current.filter((candidate) => candidate.id !== file.id));
-                }}
-                className="sticker-sm absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-surface"
-              >
-                <X className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {mayOnce && <OnceChoice once={once} onChange={setOnceChosen} />}
-
-      {limited && (
-        <p className="px-4 pt-2 text-xs font-bold text-ink-soft">
-          {t("composer.requestLeft", { count: requestLeft })}
-        </p>
-      )}
-
-      {!editing && mayPostAsGroup(conversation) && (
-        <PostAsChoice
-          conversation={conversation}
-          me={me}
-          asGroup={asGroup}
-          onChange={(next) => {
-            setChosenAsGroup(next);
-            if (next) stopTyping();
-          }}
-        />
-      )}
-      {!editing && slowed && <SlowModeLine conversation={conversation} />}
-
-      <div className="flex items-end gap-1 px-2 pt-2 pb-safe">
-        {recording ? null : editing ? null : (
-          <>
-            {secret ? (
-              !textOnly && (
-                <button
-                  type="button"
-                  aria-label={t("composer.photo")}
-                  className={round}
-                  onClick={adding.open}
-                >
-                  <ImagePlus className="size-6" />
-                </button>
-              )
-            ) : (
-              <Menu
-                title={t("composer.more")}
-                align="start"
-                actions={more}
-                trigger={
-                  <button type="button" aria-label={t("composer.more")} className={round}>
-                    <Plus className="size-6" />
-                  </button>
-                }
-              />
-            )}
-            <StampPicker
-              onPick={(stamp) => deliver({ text: "", stamp })}
-              trigger={
-                <button
-                  type="button"
-                  aria-label={t("composer.stamp")}
-                  disabled={mustWait}
-                  className={cn(round, "disabled:opacity-40")}
-                >
-                  <Sticker className="size-[22px]" />
-                </button>
+    <div className="relative shrink-0" onPaste={onPaste}>
+      <MessageComposer
+        field={field}
+        label={t("composer.placeholder")}
+        placeholder={editing ? t("composer.editPlaceholder") : undefined}
+        sendLabel={editing ? t("composer.save") : t("composer.send")}
+        max={capabilities.maxTextLength}
+        canSend={canSend}
+        sending={saving}
+        onSend={() => void submit()}
+        onBlur={stopTyping}
+        adds={takes}
+        adding={assistant.busy}
+        stamp={{ onPick: (stamp) => deliver({ text: "", stamp }), disabled: mustWait }}
+        suggestions={suggestions}
+        voice={
+          canRecord() && !textOnly
+            ? {
+                recording,
+                control: (
+                  <VoiceRecorderControl
+                    recording={recording}
+                    onRecordingChange={setRecording}
+                    onRecorded={(voice) => deliver({ text: "", files: [voice] })}
+                  />
+                ),
               }
-            />
-            {assists && !secret && (
-              <AssistButton
-                refused={assists === "unknown" ? t("toast.featureUnknown") : undefined}
-                suggests={!isAnonymous(conversation)}
+            : undefined
+        }
+        wait={mustWait && !editing && !recording ? <SlowModeWait until={waitUntil} /> : undefined}
+        about={
+          answered && {
+            kind: editing ? "edit" : "reply",
+            title: editing
+              ? t("composer.editing")
+              : t("composer.replyingTo", { name: nameOf({ user: who(replyTo?.sender) }) }),
+            body: contentText(answered, reader, aboutLink),
+            onCancel: editing ? onCancelEdit : onCancelReply,
+          }
+        }
+        above={
+          <>
+            {group && <BotMentionHint text={text} />}
+            {!editing && !secret && (
+              <SuggestedReplies
                 conversationId={conversation.id}
-                draft={text}
-                lastSeq={conversation.lastSeq}
-                onRewritten={rewritten}
+                onPick={(reply) => field.replace({ text: reply, caret: reply.length })}
               />
             )}
+            {limited && (
+              <p className="px-4 pt-2 text-xs font-bold text-ink-soft">
+                {t("composer.requestLeft", { count: requestLeft })}
+              </p>
+            )}
+            {!editing && mayPostAsGroup(conversation) && (
+              <SpeakerChoice
+                title={t("anonymous.postAsChange")}
+                value={asGroup ? "group" : ""}
+                onChange={(id) => {
+                  setChosenAsGroup(id === "group");
+                  if (id === "group") stopTyping();
+                }}
+                speakers={[
+                  { id: "", user: me },
+                  { id: "group", user: groupAsSender(conversation) },
+                ].map((speaker) => ({
+                  ...speaker,
+                  label: t("anonymous.postAs", { name: nameOf(speaker) }),
+                }))}
+              />
+            )}
+            {!editing && slowed && <SlowModeLine conversation={conversation} />}
           </>
-        )}
-        {!recording && (
-          <div className="relative flex min-w-0 flex-1 items-end rounded-[1.4rem] border-2 border-line bg-bg focus-within:border-brand">
-            <textarea
-              ref={input}
-              rows={1}
-              value={text}
-              onChange={(event) => change(event.target.value, event.target.selectionStart)}
-              onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-              onKeyDown={onKeyDown}
-              onBlur={stopTyping}
-              placeholder={editing ? t("composer.editPlaceholder") : t("composer.placeholder")}
-              aria-label={t("composer.placeholder")}
-              aria-invalid={tooLong || undefined}
-              enterKeyHint={hover ? "send" : "enter"}
-              className="max-h-[148px] min-h-[2.5rem] min-w-0 flex-1 resize-none bg-transparent py-2 pr-1 pl-4 text-[15px] leading-6 outline-none placeholder:text-ink-faint"
-            />
-            {hover && (
-              <EmojiPicker
-                keepOpen
-                onPick={insertEmoji}
-                trigger={
-                  <button
-                    type="button"
-                    aria-label={t("emoji.title")}
-                    className="mr-1 mb-0.5 grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-                  >
-                    <Smile className="size-5" />
-                  </button>
-                }
-              />
-            )}
-            {text.length > capabilities.maxTextLength - 200 && (
-              <span
-                className={cn(
-                  "absolute -top-5 right-2 text-[11px] font-bold tabular-nums",
-                  tooLong ? "text-danger" : "text-ink-faint",
-                )}
+        }
+        attached={
+          files.length > 0 && (
+            <>
+              <ul
+                className="scrollbar-none flex gap-2 overflow-x-auto px-3 pt-3"
+                aria-label={t("composer.attachments")}
               >
-                {capabilities.maxTextLength - text.length}
-              </span>
-            )}
-          </div>
-        )}
-        {mustWait && !editing && !recording ? (
-          <SlowModeWait until={waitUntil} />
-        ) : canSend || editing || !canRecord() || textOnly ? (
-          recording ? null : (
-            <button
-              type="button"
-              aria-label={editing ? t("composer.save") : t("composer.send")}
-              disabled={!canSend}
-              onClick={() => void submit()}
-              // Tapping "send" must not close the phone's keyboard.
-              onMouseDown={(event) => event.preventDefault()}
-              className="pressable sticker-sm grid size-11 shrink-0 place-items-center rounded-full bg-brand text-on-brand disabled:opacity-40"
-            >
-              <Send className="size-5" />
-            </button>
+                {files.map((file) => (
+                  <li key={file.id}>
+                    <Attached
+                      label={t("composer.removeFile", { name: file.name })}
+                      onRemove={() => {
+                        releaseFiles([file]);
+                        setFiles((current) =>
+                          current.filter((candidate) => candidate.id !== file.id),
+                        );
+                      }}
+                    >
+                      <FileChip file={file} />
+                    </Attached>
+                  </li>
+                ))}
+              </ul>
+              {mayOnce && <OnceChoice once={once} onChange={setOnceChosen} />}
+            </>
           )
-        ) : (
-          <VoiceRecorderControl
-            recording={recording}
-            onRecordingChange={setRecording}
-            onRecorded={(voice) => deliver({ text: "", files: [voice] })}
-          />
-        )}
-      </div>
-
+        }
+      />
+      {assistant.node}
       {adding.node}
       <LocationShareDialog
         open={sharingPlace}

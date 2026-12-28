@@ -1,7 +1,6 @@
 export default {
   actions: {
     back: "もどる",
-    cancel: "キャンセル",
     clear: "クリア",
     close: "閉じる",
     remove: "外す",
@@ -431,20 +430,17 @@ export default {
     editPlaceholder: "メッセージを編集",
     send: "送信",
     save: "保存",
-    more: "追加する",
     photo: "写真・ファイル",
     place: "位置情報",
     file: "ファイル",
     miniApp: "ミニアプリ",
     pov: "POVをリクエスト",
-    stamp: "スタンプ",
     attachments: "添付するファイル",
     removeFile: "{{name}}を外す",
     tooManyFiles: "一度に送れるのは{{count}}件までだよ",
     photoUnreadable: "このブラウザでは開けない写真があったよ。JPEGかPNGにしてから送ってね",
     replyingTo: "{{name}}に返信",
     editing: "メッセージを編集中",
-    mentions: "メンション候補",
     everyone: "みんな",
     readOnly: "このトークではメッセージを送れないよ",
     onlyManagers: "このグループで送れるのは、オーナーと管理者だけだよ",
@@ -462,9 +458,6 @@ export default {
     send: "ボイスメッセージを送信",
     tooShort: "短すぎるよ！もう少し長く話してね",
     noMicrophone: "マイクを使えなかったよ。ブラウザの設定を確認してね",
-  },
-  emoji: {
-    title: "絵文字",
   },
   media: {
     viewer: "写真・動画ビューア",
@@ -668,7 +661,6 @@ export default {
     emptyMissed: "不在着信はないよ！",
   },
   assist: {
-    title: "AIアシスト",
     rewrite: "AIで書きかえる",
     suggest: "返信のヒントをもらう",
     noSuggestions: "いまはヒントがないみたい",
