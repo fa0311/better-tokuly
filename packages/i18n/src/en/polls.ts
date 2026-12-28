@@ -5,7 +5,9 @@ export default {
   remove: "Remove the poll",
   card: {
     vote: "Vote",
+    voted: "You voted!",
     retract: "Take my vote back",
+    retracted: "You took your vote back",
     end: "Close now",
     mine: "Your vote",
     result: "{{percent}}% ({{votes}})",

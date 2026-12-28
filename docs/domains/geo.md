@@ -472,7 +472,7 @@ moment. Nothing is marked as new, and nothing the viewer looks at or opens in a 
 leads somewhere on the map. Closed by hand, it gives the map back as it was, camera and open sheet. With reduced motion
 or the calm switch it goes from thing to thing instead of gliding.
 
-**The day's page in りれき plays the viewer's own day with the same player** (`DayPlayer` of `features/map` in either app,
+**The day's page in ふりかえり plays the viewer's own day with the same player** (`DayPlayer` of `features/map` in either app,
 `ownReplay` in the core): their way and the places they stayed at, without the things of others. It rests at the end of
 the day, the whole way drawn, until it is played. The page leads to that day on the map, and the date in the map's bar
 leads to the page.

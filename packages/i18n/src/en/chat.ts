@@ -1,7 +1,6 @@
 export default {
   actions: {
     back: "Back",
-    cancel: "Cancel",
     clear: "Clear",
     close: "Close",
     remove: "Remove",
@@ -434,13 +433,11 @@ export default {
     editPlaceholder: "Edit message",
     send: "Send",
     save: "Save",
-    more: "Add",
     photo: "Photos & files",
     place: "Location",
     file: "File",
     miniApp: "Mini app",
     pov: "Ask for a POV",
-    stamp: "Stamps",
     attachments: "Attachments",
     removeFile: "Remove {{name}}",
     tooManyFiles: "You can send up to {{count}} at a time",
@@ -448,7 +445,6 @@ export default {
       "This browser can't open one of the photos. Convert it to JPEG or PNG and try again",
     replyingTo: "Replying to {{name}}",
     editing: "Editing message",
-    mentions: "Mention suggestions",
     everyone: "Everyone",
     readOnly: "You can't send messages in this chat",
     onlyManagers: "Only the owner and admins can post in this group",
@@ -466,9 +462,6 @@ export default {
     send: "Send voice message",
     tooShort: "Too short! Say a little more",
     noMicrophone: "Couldn't use the microphone. Check your browser settings",
-  },
-  emoji: {
-    title: "Emoji",
   },
   media: {
     viewer: "Photo and video viewer",
@@ -673,7 +666,6 @@ export default {
     emptyMissed: "No missed calls!",
   },
   assist: {
-    title: "AI assist",
     rewrite: "Rewrite with AI",
     suggest: "Suggest replies",
     noSuggestions: "No ideas right now",

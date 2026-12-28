@@ -136,7 +136,8 @@ as that account ("Writes" below), and leaves in `lifecycle.ts`. UI copy is Japan
 ([`docs/product.md`](../../docs/product.md#rules)).
 The soft keyboard goes through `#/components/keyboard` (react-native-keyboard-controller, its
 provider in the root layout): `KeyboardAvoidingView` for a bar or composer at the foot of a screen,
-`KeyboardAwareScrollView` for a form (`Page` is one), `useKeyboardVisible`/`useKeyboardHeight` for the
+`KeyboardAwareScrollView` for a form (`Page` is one), `KeyboardFormWithBar` for a form over a bar that
+rides on the keyboard (nothing typed into is behind the bar), `useKeyboardVisible`/`useKeyboardHeight` for the
 rest. No screen measures its header for an offset or listens to `Keyboard` itself.
 
 ## Forms
@@ -221,7 +222,7 @@ account reads another's.
 ## The home-screen widget
 
 Android only (`src/features/widget`, drawn with `react-native-android-widget`; its entry in the launcher's picker is in
-`app.config.ts` and `scripts/widget-words.js`): up to four friends of the account in use, as its map draws them.
+`app.config.ts` and `scripts/android-words.js`): up to four friends of the account in use, as its map draws them.
 `src/platform/home-widget.android.ts` is `null` in a build without the library, and the feature then does nothing.
 
 What it shows comes from the same calls as the map and is chosen and worded by `@tokuly/core/map` (`friendsAtAGlance`,

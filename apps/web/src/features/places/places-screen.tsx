@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -66,17 +67,22 @@ export function PlacesScreen({ tab, query }: { tab: PlacesTab; query: string }) 
 
 function MyPlaces() {
   const { t } = useTranslation("places");
-  const { data, isPending } = useQuery(placeQueries.mine(placeClient));
-  if (isPending) {
+  const query = useQuery(placeQueries.mine(placeClient));
+  if (notRead(query))
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-20" />
-        <Skeleton className="h-20" />
-        <Skeleton className="h-20" />
-      </div>
+      <NotRead
+        query={query}
+        namespace="places"
+        loading={
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+          </div>
+        }
+      />
     );
-  }
-  const places = data?.places ?? [];
+  const places = query.data.places;
   const custom = places.filter(
     (place) => place.label === geo.PlaceLabel.CUSTOM || place.label === geo.PlaceLabel.UNSPECIFIED,
   );
@@ -145,6 +151,7 @@ function Suggestions() {
   const queryClient = useQueryClient();
   const userId = useMe()?.user?.id ?? "";
   const [dismissed, setDismissed] = useState(() => readDismissed(userId));
+  // Unread is quiet: an offer nobody looked for, made again the next time.
   const { data } = useQuery(placeQueries.suggestions(placeClient));
 
   const accept = useMutation({
@@ -239,8 +246,9 @@ function Suggestions() {
 
 function SavedPlaces() {
   const query = useInfiniteQuery(placeQueries.favorites(placeClient));
-  if (query.isPending) return <Skeleton className="h-20" />;
-  const places = query.data?.pages.flatMap((page) => page.places) ?? [];
+  if (notRead(query))
+    return <NotRead query={query} namespace="places" loading={<Skeleton className="h-20" />} />;
+  const places = query.data.pages.flatMap((page) => page.places);
   if (places.length === 0) return <Nothing of="savedPlaces" />;
   return (
     <>

@@ -7,7 +7,6 @@ export default {
     body: "Mini apps work once you are signed in to Tokuly.",
     login: "Sign in",
   },
-  unavailable: { title: "This mini app cannot be opened" },
   menu: {
     open: "Menu",
     about: "About this mini app",
@@ -62,7 +61,6 @@ export default {
     search: "Search mini apps",
     empty: "No mini apps yet",
     noMatch: "Nothing found. Try other words",
-    failed: "Couldn't load mini apps",
   },
   review: {
     nav: "Mini apps",

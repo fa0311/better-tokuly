@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { admin, type common, fromDate, isNotFound, media } from "@tokuly/api";
+import { admin, type common, fromDate, media } from "@tokuly/api";
 import {
   ANNOUNCEMENT_BODY_MAX,
   ANNOUNCEMENT_SUMMARY_MAX,
@@ -17,7 +17,8 @@ import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { NotRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import {
@@ -35,7 +36,6 @@ import { announcementAdminClient } from "../api";
 import { formatDateTime, fromLocalInput } from "../format";
 import { ConsolePage, Fact, Section } from "../ui/console-page";
 import { FilterInput, FilterSelect } from "../ui/filters";
-import { ErrorState } from "../ui/states";
 import { UserCell } from "../ui/user";
 import { AnnouncementStatusChip } from "./list-screen";
 
@@ -106,25 +106,20 @@ export function AnnouncementEditorScreen({ announcementId }: { announcementId?: 
     enabled: Boolean(announcementId),
   });
   if (!announcementId) return <Editor />;
-  if (detail.isPending) {
-    return (
-      <ConsolePage title={t("announcements.title")} back="/admin/announcements">
-        <div className="flex flex-col gap-4" aria-busy>
-          <Skeleton className="h-24" />
-          <Skeleton className="h-96" />
-        </div>
-      </ConsolePage>
-    );
-  }
   const announcement = detail.data?.announcement;
   if (!announcement) {
     return (
       <ConsolePage title={t("announcements.title")} back="/admin/announcements">
-        {detail.isLoadingError && !isNotFound(detail.error) ? (
-          <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
-        ) : (
-          <EmptyState emoji="🧭" title={t("announcements.notFound")} />
-        )}
+        <NotRead
+          query={detail}
+          namespace="admin"
+          loading={
+            <div className="flex flex-col gap-4" aria-busy>
+              <Skeleton className="h-24" />
+              <Skeleton className="h-96" />
+            </div>
+          }
+        />
       </ConsolePage>
     );
   }

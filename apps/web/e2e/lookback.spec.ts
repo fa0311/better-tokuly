@@ -48,6 +48,18 @@ test("a day of the past holds everything done on it, each opening the thing itse
 }) => {
   test.slow();
   const { planId } = await fullDay(request, me);
+  // The month marks every kind of the day, the chips leave one, and the day opens to all of them.
+  await page.goto("/lookback");
+  const month = page.getByTestId("lookback-month");
+  const marked = month.locator("[data-active]");
+  await expect(marked).toHaveCount(1);
+  await expect(marked).toHaveAttribute("aria-label", /: 記憶・瞬間・Vlog.*・訪問・予定・ログ$/);
+  await expect(page.getByTestId("lookback-day-row")).toContainText("カラオケ");
+  await page.getByRole("radio", { name: "予定" }).click();
+  await expect(page).toHaveURL(/\/lookback\?kind=plan$/);
+  await expect(page.getByTestId("lookback-plan")).toHaveCount(1);
+  await marked.click();
+  await expect(page).toHaveURL(new RegExp(`/lookback/${today()}$`));
   // The earlier address of the day still arrives.
   await page.goto(`/history/${today()}`);
   await expect(page).toHaveURL(new RegExp(`/lookback/${today()}$`));

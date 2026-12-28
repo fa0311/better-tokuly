@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { admin, isNotFound } from "@tokuly/api";
+import { admin } from "@tokuly/api";
 import { contentReturnKey } from "@tokuly/core/decisions";
 import { Hand } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { NotRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -13,7 +14,6 @@ import { appealClient } from "../api";
 import { formatDateTime } from "../format";
 import { ActionChip, SubjectTypeChip } from "../moderation/parts";
 import { ConsolePage, Fact, Section } from "../ui/console-page";
-import { ErrorState } from "../ui/states";
 import { UserCell } from "../ui/user";
 import { type Answer, AnswerPanel } from "./answer-panel";
 import { AppealChip } from "./parts";
@@ -74,16 +74,16 @@ export function AppealScreen({ appealId, answered }: { appealId: string; answere
   if (!appeal?.action) {
     return (
       <ConsolePage {...page}>
-        {detail.isPending ? (
-          <div className="flex flex-col gap-4" aria-busy>
-            <Skeleton className="h-40" />
-            <Skeleton className="h-56" />
-          </div>
-        ) : isNotFound(detail.error) ? (
-          <EmptyState emoji="🧭" title={t("errors:APPEAL_NOT_FOUND")} />
-        ) : (
-          <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
-        )}
+        <NotRead
+          query={detail}
+          namespace="admin"
+          loading={
+            <div className="flex flex-col gap-4" aria-busy>
+              <Skeleton className="h-40" />
+              <Skeleton className="h-56" />
+            </div>
+          }
+        />
       </ConsolePage>
     );
   }

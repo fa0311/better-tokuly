@@ -8,14 +8,14 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseField, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { serverSettingsClient } from "../api";
 import { formatDateTime } from "../format";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { processNames, settingsKey, valueText } from "./labels";
 
 /** The text the server says is wrong with a value, under the localized reason. */
@@ -180,10 +180,8 @@ export function SettingHistoryDialog({
       onOpenChange={onOpenChange}
       title={t("settings.historyTitle", { key: `${setting.section}.${setting.key}` })}
     >
-      {changes.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(changes) ? (
-        <ErrorState error={changes.error} onRetry={() => changes.refetch()} />
+      {notRead(changes) ? (
+        <NotRead compact query={changes} namespace="admin" loading={<RowsSkeleton />} />
       ) : changes.data.changes.length === 0 ? (
         <p className="py-4 text-sm text-ink-soft">{t("settings.historyEmpty")}</p>
       ) : (

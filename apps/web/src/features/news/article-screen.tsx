@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Code, common, errorReason, feed, isApiError } from "@tokuly/api";
+import { common, errorReason, feed } from "@tokuly/api";
 import { siteName } from "@tokuly/core/hosts";
 import { dropArticle, newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
 import { NEWS_ANSWERS } from "@tokuly/core/news/answers";
@@ -10,8 +10,10 @@ import { toast } from "sonner";
 import { HashtagLink } from "#/components/named-links";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Gone } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import {
   CommentAction,
@@ -48,36 +50,34 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
     if (loadedId) recordClick(queryClient, { id: loadedId, clicked: alreadyClicked });
   }, [loadedId, queryClient]);
 
-  if (detail.isPending) {
-    return (
-      <Page title={t("article.title")} back="/news">
-        <div className="flex flex-col gap-4" aria-busy>
-          <Skeleton className="aspect-video w-full" />
-          <Skeleton className="h-8 w-4/5" />
-          <Skeleton className="h-24" />
-        </div>
-      </Page>
-    );
-  }
+  // An address that names no article is as gone as one that was taken away.
   if (!article) {
-    const gone =
-      isApiError(detail.error) &&
-      (detail.error.code === Code.NotFound || errorReason(detail.error) === "INVALID_ID");
+    const toNews = (
+      <Link
+        to="/news"
+        className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+      >
+        {t("article.backToNews")}
+      </Link>
+    );
     return (
       <Page title={t("article.title")} back="/news">
-        <EmptyState
-          emoji={gone ? "🫥" : "🌀"}
-          title={gone ? t("article.goneTitle") : errorMessage(detail.error, { namespace: "news" })}
-          body={gone ? t("article.goneBody") : undefined}
-          action={
-            <Link
-              to="/news"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("article.backToNews")}
-            </Link>
-          }
-        />
+        {errorReason(detail.error) === "INVALID_ID" ? (
+          <Gone action={toNews} />
+        ) : (
+          <NotRead
+            query={detail}
+            namespace="news"
+            gone={toNews}
+            loading={
+              <div className="flex flex-col gap-4" aria-busy>
+                <Skeleton className="aspect-video w-full" />
+                <Skeleton className="h-8 w-4/5" />
+                <Skeleton className="h-24" />
+              </div>
+            }
+          />
+        )}
       </Page>
     );
   }
@@ -197,42 +197,46 @@ function Related({ article }: { article: feed.NewsArticle }) {
   const { t } = useTranslation("news");
   const related = useQuery(newsQueries.related(newsClient, article.tags[0] ?? ""));
   const others = relatedArticles(article, related.data?.articles);
-  if (others.length === 0) return null;
+  if (others.length === 0 && !related.isLoadingError) return null;
   return (
     <section aria-label={t("article.related")} className="mt-8">
       <h3 className="mb-2 px-1 text-lg font-black">{t("article.related")}</h3>
-      <ul className="flex flex-col gap-2">
-        {others.map((other) => (
-          <li key={other.id}>
-            <Link
-              to="/news/$articleId"
-              params={{ articleId: other.id }}
-              className="flex min-w-0 items-center gap-3 rounded-2xl border-2 border-line bg-surface p-3 transition-colors hover:border-ink-faint"
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span
-                  className={cn(
-                    "line-clamp-2 leading-snug font-black break-words",
-                    other.clicked && "text-ink-soft",
-                  )}
-                >
-                  {other.title}
+      {notRead(related) ? (
+        <NotRead compact query={related} namespace="news" />
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {others.map((other) => (
+            <li key={other.id}>
+              <Link
+                to="/news/$articleId"
+                params={{ articleId: other.id }}
+                className="flex min-w-0 items-center gap-3 rounded-2xl border-2 border-line bg-surface p-3 transition-colors hover:border-ink-faint"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span
+                    className={cn(
+                      "line-clamp-2 leading-snug font-black break-words",
+                      other.clicked && "text-ink-soft",
+                    )}
+                  >
+                    {other.title}
+                  </span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-soft">
+                    <SourceIcon source={other.source} />
+                    <span className="truncate font-bold">{other.source?.name}</span>
+                    <span aria-hidden>·</span>
+                    <PublishedAt at={other.publishedAt} className="shrink-0" />
+                  </span>
                 </span>
-                <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-soft">
-                  <SourceIcon source={other.source} />
-                  <span className="truncate font-bold">{other.source?.name}</span>
-                  <span aria-hidden>·</span>
-                  <PublishedAt at={other.publishedAt} className="shrink-0" />
-                </span>
-              </span>
-              <ArticlePicture
-                url={other.imageUrl}
-                className="size-16 shrink-0 rounded-xl bg-surface-3 object-cover"
-              />
-            </Link>
-          </li>
-        ))}
-      </ul>
+                <ArticlePicture
+                  url={other.imageUrl}
+                  className="size-16 shrink-0 rounded-xl bg-surface-3 object-cover"
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

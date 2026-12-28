@@ -5,21 +5,21 @@ import {
   footprintQueries,
   footprintsWithheld,
   formatPercent,
-  personGone,
   topRegion,
 } from "@tokuly/core/footprints";
 import { personQuery } from "@tokuly/core/profile";
+import { unreadBecause } from "@tokuly/core/query";
 import { Gift } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
-import { Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { profileClient } from "#/lib/api";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { footprintClient, regionName } from "./api";
 import { type Board, Leaderboard } from "./leaderboard";
@@ -58,14 +58,19 @@ export function MyNumbers({
         onBoard={onBoard}
       />
     );
-  if (stats.isPending)
+  if (notRead(stats))
     return (
-      <Held>
-        <Skeleton className="h-44" />
-      </Held>
+      <NotRead
+        compact
+        query={stats}
+        namespace="footprints"
+        loading={
+          <Held>
+            <Skeleton className="h-44" />
+          </Held>
+        }
+      />
     );
-  if (stats.isLoadingError)
-    return <CouldNotRead busy={stats.isFetching} retry={() => void stats.refetch()} />;
   if (regions.length === 0 && Number(stats.data.totalCellCount) === 0)
     return (
       <>
@@ -135,8 +140,11 @@ function Record({ stats }: { stats: geo.GetFootprintStatsResponse }) {
       >
         {t("recap.open")}
       </Button>
-      {recap.isLoading && <Held />}
-      {recap.data && <RecapTeaser recap={recap.data} onOpen={() => setRecapOpen(true)} />}
+      {notRead(recap) ? (
+        <NotRead compact query={recap} namespace="footprints" loading={<Held />} />
+      ) : (
+        <RecapTeaser recap={recap.data} onOpen={() => setRecapOpen(true)} />
+      )}
       <PrivacyNote />
       <RecapDialog open={recapOpen} onOpenChange={setRecapOpen} />
     </div>
@@ -172,20 +180,23 @@ export function PersonNumbers({ userId }: { userId: string }) {
   const total = Number(stats.data?.totalCellCount ?? 0);
   const regions = stats.data?.regions ?? [];
 
-  if (profile.isPending || stats.isPending) return <Skeleton className="h-44" />;
-  if (personGone(profile.error) || personGone(stats.error))
-    return <Quiet emoji="🧭" title={t("friend.notFound")} />;
-  if (footprintsWithheld(stats.error))
+  const withheld = footprintsWithheld(stats.error);
+  const reads = withheld ? [profile] : [profile, stats];
+  if (unreadBecause(...reads))
     return (
-      <Quiet emoji="🤫" title={t("friend.privateTitle", { name })} body={t("friend.privateBody")} />
+      <NotRead
+        compact
+        query={reads}
+        namespace="footprints"
+        loading={<Skeleton className="h-44" />}
+      />
     );
-  if (profile.isLoadingError || stats.isLoadingError)
+  if (withheld)
     return (
-      <CouldNotRead
-        busy={profile.isFetching || stats.isFetching}
-        retry={() => {
-          for (const query of [profile, stats]) if (readFailed(query)) void query.refetch();
-        }}
+      <EmptyState
+        emoji="🤫"
+        title={t("friend.privateTitle", { name })}
+        body={t("friend.privateBody")}
       />
     );
   return (
@@ -203,52 +214,13 @@ export function PersonNumbers({ userId }: { userId: string }) {
           {total > 0 && (
             <p className="text-sm font-bold text-ink-soft">
               Lv.{explorerLevel(total).level} {t(`titles.${explorerLevel(total).title}`)} ·{" "}
-              {t("friend.countries", { count: stats.data.countryCount })}
+              {t("friend.countries", { count: stats.data?.countryCount ?? 0 })}
             </p>
           )}
         </div>
       </section>
       <RegionList stats={regions} />
       {regions.length > 0 && <GazetteerCredit className="text-center" />}
-    </div>
-  );
-}
-
-function CouldNotRead({ busy, retry }: { busy: boolean; retry(): void }) {
-  const { t } = useTranslation("footprints");
-  return (
-    <Quiet
-      emoji="🌀"
-      title={t("friend.failedTitle")}
-      body={t("friend.failedBody")}
-      action={
-        <Button variant="secondary" loading={busy} onClick={retry}>
-          {t("friend.retry")}
-        </Button>
-      }
-    />
-  );
-}
-
-function Quiet({
-  emoji,
-  title,
-  body,
-  action,
-}: {
-  emoji: string;
-  title: string;
-  body?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
-      <div className="text-6xl" aria-hidden>
-        {emoji}
-      </div>
-      <p className="mt-2 text-lg font-black">{title}</p>
-      {body && <p className="max-w-xs text-sm leading-relaxed text-ink-soft">{body}</p>}
-      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }

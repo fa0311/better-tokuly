@@ -9,7 +9,6 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { CheckInSheet } from "../check-in-sheet";
 import { PlaceFinder } from "../place-finder";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -51,7 +50,6 @@ const friends = place("p2", "あおいの部室", "aoi", common.Visibility.FRIEN
 /** The place service, which lists what is asked of it; `failing` refuses every search. */
 function serve({ failing = false } = {}) {
   const searches: unknown[] = [];
-  const checkIns: unknown[] = [];
   jest.mocked(api).mockReturnValue({
     service: () => ({
       listMyPlaces: async () => ({ places: [mine] }),
@@ -64,13 +62,9 @@ function serve({ failing = false } = {}) {
           results: [of(mine), of(friends), { name: "部室町", position: { lat: 36, lng: 140 } }],
         });
       },
-      checkIn: async (request: unknown) => {
-        checkIns.push(request);
-        return create(geo.CheckInResponseSchema, {});
-      },
     }),
   } as never);
-  return { searches, checkIns };
+  return { searches };
 }
 
 const show = (ui: ReactNode) =>
@@ -92,9 +86,7 @@ const show = (ui: ReactNode) =>
 const type = (words: string) =>
   fireEvent.changeText(screen.getByTestId("place-finder-search"), words);
 
-const onClose = jest.fn();
 beforeEach(() => {
-  onClose.mockClear();
   jest.clearAllMocks();
   jest.mocked(currentAccount).mockReturnValue({ id: "me" } as never);
   jest.mocked(isActive).mockReturnValue(true);
@@ -156,16 +148,4 @@ it("says that a search failed, not that nothing is there", async () => {
   await type("部室");
   expect(await screen.findByText(/もう一度/)).toBeTruthy();
   expect(screen.queryByText("見つからなかったよ")).toBeNull();
-});
-
-it("checks in at a place that was looked for, without the phone's position", async () => {
-  const { checkIns } = serve();
-  await show(<CheckInSheet visible onClose={onClose} />);
-  await fireEvent.press(await screen.findByTestId("check-in-find"));
-  await type("部室");
-  await fireEvent.press(await screen.findByTestId("found-p2"));
-  expect(await screen.findByTestId("check-in-where-found")).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("check-in-submit"));
-  await waitFor(() => expect(checkIns).toHaveLength(1));
-  expect(JSON.stringify(checkIns[0])).toContain("p2");
 });

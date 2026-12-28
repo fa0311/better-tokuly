@@ -52,7 +52,7 @@ test("a drop is left where the map looks, says who it is for, and is taken back"
   await openMap(page);
   await mapAtRest(page);
   await make(page, "ドロップを置く");
-  const form = page.getByRole("dialog", { name: "ドロップを置く" });
+  const form = page.getByRole("dialog", { name: "いまここ！" });
   const submit = form.getByRole("button", { name: "ここに置く" });
   // Nothing in it yet: there is nothing to leave.
   await expect(submit).toBeDisabled();
@@ -166,7 +166,7 @@ test("coins are put in a drop, leave the wallet, and come back when it is delete
   await openMap(page);
   await mapAtRest(page);
   await make(page, "ドロップを置く");
-  const form = page.getByRole("dialog", { name: "ドロップを置く" });
+  const form = page.getByRole("dialog", { name: "いまここ！" });
   await form.getByRole("textbox", { name: "ひとこと" }).fill(WORDS);
   const gift = form.getByTestId("drop-gift");
   const amounts = gift.getByRole("radiogroup", { name: "コインのギフト" });

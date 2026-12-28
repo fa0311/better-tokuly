@@ -70,6 +70,7 @@ const spotOf = (position: { lat: number; lng: number } | null | undefined): LatL
 export function NewPlaceScreen() {
   const { t } = useTranslation(NS);
   const draft = placeDraft(useLocalSearchParams());
+  // Unread is quiet: the pin starts at the middle of the map instead.
   const here = useDevicePosition(!draft.center);
   if (!draft.center && here.isPending) return <Spinner />;
   return (
@@ -87,7 +88,7 @@ export function EditPlaceScreen({ placeId }: { placeId: string }) {
   const query = usePlace(placeId);
   const place = query.data?.place;
   const initial = place && placeFormOf(place);
-  if (notRead(query)) return <NotRead query={query} />;
+  if (notRead(query)) return <NotRead query={query} namespace={NS} />;
   if (!place || !initial) {
     return (
       <Page testID="place-editor">

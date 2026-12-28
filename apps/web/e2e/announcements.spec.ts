@@ -169,7 +169,7 @@ logTest(
     await expect(page.getByText(draft)).toHaveCount(0);
 
     await page.goto(`/announcements/${id}`);
-    await expect(page.getByText("このお知らせは見つからなかったよ")).toBeVisible();
+    await expect(page.getByTestId("gone")).toBeVisible();
     await page.getByRole("link", { name: "アップデート情報にもどる" }).click();
     await expect(page).toHaveURL(/\/announcements$/);
   },

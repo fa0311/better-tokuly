@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { errorReason } from "@tokuly/api";
 import { useEffect, useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
@@ -19,12 +20,14 @@ export function MailLinkPage({ token, kind }: { token?: string; kind: "verify" |
   );
   /** Why the server refused; without it there was no link to use. */
   const [refusal, setRefusal] = useState<string>();
+  /** The link may still be good: the server never said that it is not. */
+  const [again, setAgain] = useState(false);
   // The page is server-rendered: the button only works once the app runs.
   const [interactive, setInteractive] = useState(false);
   useEffect(() => setInteractive(true), []);
 
   const use = () => {
-    if (!token || state !== "ready") return;
+    if (!token || state === "working") return;
     setState("working");
     authClient()
       .verifyEmail({ token })
@@ -35,6 +38,7 @@ export function MailLinkPage({ token, kind }: { token?: string; kind: "verify" |
       })
       .catch((error: unknown) => {
         setRefusal(errorMessage(error));
+        setAgain(errorReason(error) !== "TOKEN_INVALID");
         setState("failed");
       });
   };
@@ -73,6 +77,11 @@ export function MailLinkPage({ token, kind }: { token?: string; kind: "verify" |
               {t("verify.toReset")}
             </Link>
           </>
+        )}
+        {state === "failed" && again && (
+          <Button variant="secondary" onClick={use}>
+            {t("common:actions.retry")}
+          </Button>
         )}
         {(state === "done" || state === "failed") && (
           <Link

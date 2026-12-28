@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
-import { feedKeys, kindEmoji } from "@tokuly/core/feed";
+import { kindEmoji, recapQuery } from "@tokuly/core/feed";
 import { lightFormat } from "date-fns";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -18,10 +18,10 @@ import { type PictureHandle, pictureFile } from "#/components/picture-file";
 import { toast } from "#/components/toast";
 import { openPath } from "#/features/history/open";
 import { useLiveliness } from "#/features/settings/preferences";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
+import { recapClient } from "./data";
 import {
   anchorDate,
   isCurrent,
@@ -33,16 +33,6 @@ import {
 } from "./period";
 import { RECAP_SIZE, RecapPicture } from "./picture";
 
-/** The recap of the month or the year that starts on `anchor` (`YYYY-MM-DD`). */
-function useRecap(period: feed.RecapPeriod, anchor: string) {
-  return useQuery({
-    queryKey: feedKeys.recap(period, anchor),
-    queryFn: async () =>
-      (await api().service(feed.RecapService).getRecap({ period, anchorDate: anchor })).recap,
-    staleTime: 5 * 60_000,
-  });
-}
-
 /**
  * `/recap`: "your month, your year on Tokuly" — the numbers of the viewer's own log as cards to
  * swipe through, ending in a picture to share, as on the web. The period is the route's `p`
@@ -52,7 +42,7 @@ export function RecapScreen({ p }: { p?: string }) {
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
   const period = parsePeriod(p);
-  const recap = useRecap(period.period, anchorDate(period));
+  const recap = useQuery(recapQuery(recapClient, period.period, anchorDate(period)));
   const go = (next: Period) => router.setParams({ p: periodParam(next) });
 
   return (

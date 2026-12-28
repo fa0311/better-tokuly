@@ -16,7 +16,8 @@ import { useCallSession } from "./session";
  * signed-in app, by chat's background feature.
  */
 export function CallHost() {
-  const myId = useMe()?.user?.id ?? "";
+  const me = useMe()?.user;
+  const myId = me?.id ?? "";
   const queryClient = useQueryClient();
   const answered = useAnsweredCall((state) => state.callId);
   useEffect(() => {
@@ -33,7 +34,7 @@ export function CallHost() {
   return (
     <>
       {ringing && <IncomingCall key={ringing.id} call={ringing} myId={myId} />}
-      {active && <CallScreen active={active} myId={myId} />}
+      {active && me && <CallScreen active={active} me={me} />}
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type federation, toDate } from "@tokuly/api";
+import { type federation, notThere, toDate } from "@tokuly/api";
 import { typedAccount } from "@tokuly/core/federation";
 import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
@@ -13,6 +13,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -206,10 +207,17 @@ function Following() {
               <Skeleton className="h-28" />
             ) : found.data?.account ? (
               <RemoteAccountCard account={found.data.account} />
-            ) : found.error ? (
+            ) : notThere(found.error) ? (
               <p className="text-sm font-bold text-danger">
                 {errorMessage(found.error, { namespace: "federation" })}
               </p>
+            ) : found.error ? (
+              <LoadFailed
+                compact
+                error={found.error}
+                namespace="federation"
+                retry={() => void found.refetch()}
+              />
             ) : null}
           </div>
         )}

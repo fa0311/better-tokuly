@@ -18,7 +18,7 @@ import { say } from "#/lib/say";
 import { uploadFile, waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 
-/** A picture or video picked for a note or a story, on its way to the server or already there. */
+/** A picture or video picked for a note, a story or a drop, on its way to the server or already there. */
 export interface Upload {
   key: string;
   kind: "image" | "video";
@@ -27,15 +27,32 @@ export interface Upload {
   /** 0..1 while the bytes go up. */
   progress: number;
   status: UploadStage | "ready";
-  /** Set once the asset can be attached. */
+  /** Set once the asset can be attached: the one of the first purpose it is for. */
   assetId?: string;
+  /** The same for each purpose it is for. */
+  assets: Assets;
   /** It can be attached only to what chosen people see. */
   chosenOnly?: boolean;
 }
 
+type Assets = Partial<Record<media.AssetPurpose, string>>;
+
+/** One file on its way for one purpose: the server keeps an asset per purpose. */
+type Sent = Pick<Upload, "progress" | "status" | "assetId" | "chosenOnly">;
+
+interface Picked extends Pick<Upload, "key" | "kind" | "previewUrl"> {
+  file: File;
+  sent: Partial<Record<media.AssetPurpose, Sent>>;
+  controller: AbortController;
+}
+
 export interface UploadRules {
-  /** The asset purpose a picked file is uploaded with. */
-  purpose(kind: Upload["kind"]): media.AssetPurpose;
+  /**
+   * What the file at `index` is uploaded for, usually one purpose. What a form makes of its
+   * pictures may change while it is open: a purpose that joins later is uploaded for then, one that
+   * leaves is no longer waited for, and a file with none waits here.
+   */
+  purposes(kind: Upload["kind"], index: number): readonly media.AssetPurpose[];
   maxItems: number;
   /** A video comes alone and pictures do not mix with it (notes). */
   videoAlone?: boolean;
@@ -43,6 +60,28 @@ export interface UploadRules {
 
 const fileKind = (file: File): Upload["kind"] | undefined =>
   file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : undefined;
+
+const START: Sent = { progress: 0, status: "uploading" };
+
+/** A picked file as its tile shows it: as far as the slowest of the uploads it is wanted for. */
+function shown(
+  { key, kind, previewUrl, sent }: Picked,
+  wanted: readonly media.AssetPurpose[],
+): Upload {
+  const parts = wanted.map((purpose) => sent[purpose] ?? START);
+  const [first] = parts;
+  return {
+    key,
+    kind,
+    previewUrl,
+    progress: Math.min(1, ...parts.map((part) => part.progress)),
+    status: parts.find((part) => part.status !== "ready")?.status ?? "ready",
+    assetId: first?.assetId,
+    assets: Object.fromEntries(wanted.map((purpose) => [purpose, sent[purpose]?.assetId])),
+    chosenOnly: parts.some((part) => part.chosenOnly),
+  };
+}
+
 /**
  * Pictures and videos being attached: each picked file is uploaded and
  * processed in the background while its preview shows, can be taken out
@@ -51,60 +90,76 @@ const fileKind = (file: File): Upload["kind"] | undefined =>
  * with a toast.
  */
 export function useUploads(rules: UploadRules) {
-  const [uploads, setUploads] = useState<Upload[]>([]);
-  const controllers = useRef(new Map<string, AbortController>());
+  const [picked, setPicked] = useState<Picked[]>([]);
   // The latest list, for the checks in `add` (several files may arrive before a render). Every change goes through `update`.
-  const current = useRef<Upload[]>([]);
+  const current = useRef<Picked[]>([]);
 
-  const update = (next: Upload[]) => {
+  const update = (next: Picked[]) => {
     current.current = next;
-    setUploads(next);
+    setPicked(next);
   };
-  const patch = (key: string, change: Partial<Upload>) =>
+  const patch = (key: string, purpose: media.AssetPurpose, change: Partial<Sent>) =>
     update(
-      current.current.map((upload) => (upload.key === key ? { ...upload, ...change } : upload)),
+      current.current.map((item) =>
+        item.key === key
+          ? {
+              ...item,
+              sent: { ...item.sent, [purpose]: { ...START, ...item.sent[purpose], ...change } },
+            }
+          : item,
+      ),
     );
 
   const remove = (key: string) => {
-    controllers.current.get(key)?.abort();
-    controllers.current.delete(key);
-    const upload = current.current.find((item) => item.key === key);
-    if (upload) URL.revokeObjectURL(upload.previewUrl);
-    update(current.current.filter((item) => item.key !== key));
+    const item = current.current.find((each) => each.key === key);
+    if (item) {
+      item.controller.abort();
+      URL.revokeObjectURL(item.previewUrl);
+    }
+    update(current.current.filter((each) => each.key !== key));
   };
 
-  const start = async (upload: Upload, file: File) => {
-    const controller = new AbortController();
-    controllers.current.set(upload.key, controller);
+  const start = async ({ key, file, controller }: Picked, purpose: media.AssetPurpose) => {
     try {
       const asset = await uploadFile(file, {
-        purpose: rules.purpose(upload.kind),
+        purpose,
         signal: controller.signal,
-        onProgress: (progress) => patch(upload.key, { progress }),
+        onProgress: (progress) => patch(key, purpose, { progress }),
       });
-      patch(upload.key, { status: "processing", progress: 1 });
+      patch(key, purpose, { status: "processing", progress: 1 });
       const ready = await waitForAsset(
         asset.id,
-        (update) => patch(upload.key, { status: beingChecked(update) ? "checking" : "processing" }),
+        (update) =>
+          patch(key, purpose, { status: beingChecked(update) ? "checking" : "processing" }),
         controller.signal,
       );
-      patch(upload.key, {
+      patch(key, purpose, {
         status: "ready",
         assetId: ready.id,
         chosenOnly: chosenPeopleOnly(ready),
       });
     } catch (error) {
       if (controller.signal.aborted) return;
-      remove(upload.key);
+      remove(key);
       const why =
         error instanceof AssetFailedError && error.reason === "PROCESSING_FAILED"
           ? i18n.t("uploads.failed", { ns: "notes" })
           : errorMessage(error, { namespace: "notes" });
       toast.error(why);
-    } finally {
-      controllers.current.delete(upload.key);
     }
   };
+
+  /** Starts what a file is wanted for and has not been sent for yet. */
+  const send = () => {
+    for (const [index, item] of current.current.entries())
+      for (const purpose of rules.purposes(item.kind, index)) {
+        if (item.sent[purpose]) continue;
+        patch(item.key, purpose, START);
+        void start(item, purpose);
+      }
+  };
+  // After every render: what the files are for may have changed with it.
+  useEffect(send);
 
   const add = (files: Iterable<File>) => {
     for (const file of files) {
@@ -126,27 +181,32 @@ export function useUploads(rules: UploadRules) {
         say(NOTES_ANSWERS, "uploads.videoAlone");
         continue;
       }
-      const upload: Upload = {
-        key: crypto.randomUUID(),
-        kind,
-        previewUrl: URL.createObjectURL(file),
-        progress: 0,
-        status: "uploading",
-      };
-      update([...existing, upload]);
-      void start(upload, file);
+      update([
+        ...existing,
+        {
+          key: crypto.randomUUID(),
+          kind,
+          previewUrl: URL.createObjectURL(file),
+          file,
+          sent: {},
+          controller: new AbortController(),
+        },
+      ]);
     }
   };
 
   // Leaving the composer cancels what is still on its way and frees the previews.
   useEffect(
     () => () => {
-      for (const controller of controllers.current.values()) controller.abort();
-      for (const upload of current.current) URL.revokeObjectURL(upload.previewUrl);
+      for (const { controller, previewUrl } of current.current) {
+        controller.abort();
+        URL.revokeObjectURL(previewUrl);
+      }
     },
     [],
   );
 
+  const uploads = picked.map((item, index) => shown(item, rules.purposes(item.kind, index)));
   return {
     uploads,
     add,

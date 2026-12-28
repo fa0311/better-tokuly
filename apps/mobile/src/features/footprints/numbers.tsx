@@ -4,12 +4,12 @@ import {
   explorerLevel,
   footprintsWithheld,
   formatPercent,
-  personGone,
   regionLevel,
   regionName,
   topRegion,
 } from "@tokuly/core/footprints";
 import { personQuery } from "@tokuly/core/profile";
+import { unreadBecause } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +18,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserRow, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone } from "#/features/history/data";
@@ -61,9 +61,7 @@ export function MyNumbers({
   const stats = useFootprintStats();
   const [board, setBoard] = useState("world");
   useNewLevels(stats.data);
-  if (stats.isPending) return <Spinner />;
-  if (stats.isLoadingError)
-    return <LoadFailed error={stats.error} namespace={NS} retry={() => void stats.refetch()} />;
+  if (notRead(stats)) return <NotRead compact query={stats} namespace={NS} />;
   const regions = stats.data.regions;
   if (part === "ranking")
     return (
@@ -119,34 +117,16 @@ export function PersonNumbers({ userId }: { userId: string }) {
   const regions = stats.data?.regions ?? [];
   const total = Number(stats.data?.totalCellCount ?? 0);
 
-  if (profile.isPending || stats.isPending) return <Spinner />;
-  if (personGone(profile.error) || personGone(stats.error))
-    return <EmptyState emoji="🧭" title={t("friend.notFound")} />;
-  if (footprintsWithheld(stats.error))
+  // Kept to themselves is an answer of its own.
+  const withheld = footprintsWithheld(stats.error);
+  const reads = withheld ? [profile] : [profile, stats];
+  if (unreadBecause(...reads)) return <NotRead compact query={reads} namespace={NS} />;
+  if (withheld)
     return (
       <EmptyState
         emoji="🤫"
         title={t("friend.privateTitle", { name })}
         body={t("friend.privateBody")}
-      />
-    );
-  if (profile.isLoadingError || stats.isLoadingError)
-    return (
-      <EmptyState
-        emoji="🌀"
-        title={t("friend.failedTitle")}
-        body={t("friend.failedBody")}
-        action={
-          <Button
-            variant="secondary"
-            loading={profile.isFetching || stats.isFetching}
-            onPress={() => {
-              for (const query of [profile, stats]) if (query.isLoadingError) void query.refetch();
-            }}
-          >
-            {t("friend.retry")}
-          </Button>
-        }
       />
     );
   return (
@@ -244,7 +224,8 @@ function RecapCard() {
   const recap = useRecap();
   const seen = useMarkRecapSeen();
   const count = Number(recap.data?.newCellCount ?? 0);
-  if (!recap.data || count === 0) return null;
+  if (notRead(recap)) return <NotRead compact query={recap} namespace={NS} loading={null} />;
+  if (count === 0) return null;
   const since = toDate(recap.data.since);
   return (
     <Card testID="footprints-recap" tone="sun" className="gap-2 p-4">
@@ -416,10 +397,8 @@ function Leaderboard({
         onChange={onRegion}
       />
       <Card className="p-2">
-        {board.isPending ? (
-          <Spinner />
-        ) : board.isLoadingError ? (
-          <LoadFailed error={board.error} namespace={NS} retry={() => void board.refetch()} />
+        {notRead(board) ? (
+          <NotRead compact query={board} namespace={NS} />
         ) : entries.length === 0 ? (
           <EmptyState emoji="🏝️" title={t("leaderboard.empty")} body={t("leaderboard.emptyBody")} />
         ) : (

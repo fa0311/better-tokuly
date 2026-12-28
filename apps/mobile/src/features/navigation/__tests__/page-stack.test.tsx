@@ -99,7 +99,7 @@ describe("the pages of the signed-in app", () => {
     expect(screen.getByText("settings/index")).toBeTruthy();
     expect(screen.getByTestId("tab-bar")).toBe(bar);
     expect(marked()).toBe("tab-me");
-    await go(() => router.push("/stories/archive"));
+    await go(() => router.push("/stories/highlights"));
     expect(marked()).toBe("tab-notes");
     await go(() => router.back());
     await go(() => router.back());

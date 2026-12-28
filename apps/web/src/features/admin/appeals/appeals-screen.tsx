@@ -5,6 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -13,7 +14,7 @@ import { formatDateTime } from "../format";
 import { ActionChip } from "../moderation/parts";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { UserCell } from "../ui/user";
 import { AppealChip } from "./parts";
 
@@ -112,10 +113,8 @@ export function AppealsScreen({ answered }: { answered: boolean }) {
           { value: "answered", label: t("appeals.answered") },
         ]}
       />
-      {list.isPending ? (
-        <RowsSkeleton />
-      ) : list.isLoadingError ? (
-        <ErrorState error={list.error} onRetry={() => list.refetch()} />
+      {notRead(list) ? (
+        <NotRead query={list} namespace="admin" loading={<RowsSkeleton />} />
       ) : appeals.length === 0 ? (
         <EmptyState
           emoji={answered ? "🗂️" : "🕊️"}

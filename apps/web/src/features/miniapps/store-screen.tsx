@@ -3,8 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { miniAppQueries } from "@tokuly/core/miniapps";
 import { useEffect, useState } from "react";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { useTranslation } from "#/lib/use-translation";
@@ -45,7 +45,7 @@ export function StoreScreen({ query = "" }: { query?: string }) {
           value={text}
           onChange={setText}
           maxLength={50}
-          placeholder={t("store.search")}
+          placeholder={t("store.search", { ns: NS })}
           data-testid="mini-app-search"
         />
         {!query && <Mine />}
@@ -61,12 +61,18 @@ function Mine() {
   // How many there are, if any, nobody knows yet: the store below waits for it.
   if (mine.isPending) return <Held />;
   const miniApps = mine.data?.pages.flatMap((page) => page.miniApps) ?? [];
-  if (miniApps.length === 0) return null;
+  if (miniApps.length === 0 && !mine.isLoadingError) return null;
   return (
     <section className="flex flex-col gap-2" data-testid="my-mini-apps">
       <h2 className="font-black">{t("store.mine")}</h2>
-      <Rows miniApps={miniApps} />
-      <LoadMore query={mine} />
+      {notRead(mine) ? (
+        <NotRead compact query={mine} namespace={NS} />
+      ) : (
+        <>
+          <Rows miniApps={miniApps} />
+          <LoadMore query={mine} />
+        </>
+      )}
     </section>
   );
 }
@@ -78,10 +84,8 @@ function All({ query }: { query: string }) {
   return (
     <section className="flex flex-col gap-2" data-testid="mini-app-store">
       <h2 className="font-black">{t("store.all")}</h2>
-      {results.isPending ? (
-        <Skeleton className="h-96" />
-      ) : results.isLoadingError ? (
-        <LoadFailed error={results.error} retry={() => void results.refetch()} namespace={NS} />
+      {notRead(results) ? (
+        <NotRead query={results} namespace={NS} loading={<Skeleton className="h-96" />} />
       ) : miniApps.length === 0 ? (
         <EmptyState emoji="✨" title={query ? t("store.noMatch") : t("store.empty")} />
       ) : (

@@ -6,18 +6,18 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { systemClient } from "../api";
 import { formatDateTime } from "../format";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
 import { useSearchText } from "../ui/hooks";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import type { DeadLettersSearch } from "./dead-letters-search";
 
 /** `/admin/dead-letters`: what the event consumers and job workers gave up on, and sending it again. */
@@ -136,10 +136,8 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
           onChange={typed.setText}
           onCommit={typed.commit}
         />
-        {letters.isPending ? (
-          <RowsSkeleton />
-        ) : readFailed(letters) ? (
-          <ErrorState error={letters.error} onRetry={() => letters.refetch()} />
+        {notRead(letters) ? (
+          <NotRead query={letters} namespace="admin" loading={<RowsSkeleton />} />
         ) : rows.length === 0 ? (
           <EmptyState
             emoji="📭"

@@ -36,10 +36,6 @@ export function useAccountToday(): string {
   return zonedDate(ms, zone);
 }
 
-export function useMonth(month: string) {
-  return useQuery(historyQueries.month(historyClient, month, useAccountTimeZone()));
-}
-
 export function useDay(date: string) {
   const zone = useAccountTimeZone();
   return useQuery({

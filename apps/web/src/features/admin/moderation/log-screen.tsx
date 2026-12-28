@@ -6,8 +6,8 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient } from "../api";
 import { ACTION_KINDS } from "../filter-values";
@@ -16,7 +16,7 @@ import { actionKey, withheldKey } from "../labels";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
 import { FilterField, FilterSelect, FilterToken } from "../ui/filters";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { UserCell } from "../ui/user";
 import { UserName } from "../ui/user-name";
 import { UserPicker } from "../ui/user-picker";
@@ -219,10 +219,8 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
         )}
       </div>
 
-      {log.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(log) ? (
-        <ErrorState error={log.error} onRetry={() => log.refetch()} />
+      {notRead(log) ? (
+        <NotRead query={log} namespace="admin" loading={<RowsSkeleton />} />
       ) : actions.length === 0 ? (
         <EmptyState
           emoji="📒"

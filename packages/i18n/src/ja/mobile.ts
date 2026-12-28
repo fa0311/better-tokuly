@@ -159,6 +159,10 @@ export default {
       withoutCamera: "声だけで通話できるよ。",
       noMicrophone: "マイクを使えなかったよ。設定アプリでTokulyにマイクを許可してね",
       noCamera: "カメラを使えなかったよ。設定アプリでTokulyにカメラを許可してね",
+      sharing: "画面を見せているよ",
+      sharingBody: "通話の相手に、いまの画面が見えているよ",
+      sharingChannel: "画面の共有",
+      noScreen: "画面を見せられなかったよ。もう一度ためしてね",
     },
   },
   push: {

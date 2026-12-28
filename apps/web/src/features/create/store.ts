@@ -2,6 +2,7 @@ import type { common } from "@tokuly/api";
 import type { ActionId, MeNow } from "@tokuly/core/actions";
 import { createContext, useContext, useEffect, useEffectEvent } from "react";
 import { create } from "zustand";
+import { openHere } from "#/features/here";
 import { type ComposeContext, openCompose } from "#/features/notes/compose-store";
 
 /** What a page is about, for what is made from it: at most one of these. */
@@ -13,7 +14,7 @@ export interface PageSubject extends Pick<MeNow, "here" | "group" | "community">
 }
 
 /** What is made with a form that opens over the page. */
-export type FormOver = "story" | "checkIn" | "drop" | "hangout";
+export type FormOver = "story" | "hangout";
 
 type Read = () => PageSubject;
 
@@ -56,11 +57,14 @@ export const making = (about: () => PageSubject) => {
   return {
     note: () => {
       const { note, here } = about();
-      openCompose({ ...note, place: here });
+      // A page about a place leaves the note there: with the form for everything left at one.
+      if (here) openHere({ kind: "note", spot: here });
+      else openCompose(note);
     },
     story: form("story"),
-    checkIn: form("checkIn"),
-    drop: form("drop"),
+    // Where the person is, whatever the page looks at; a drop where the page looks.
+    checkIn: () => openHere({ kind: "checkIn" }),
+    drop: () => openHere({ kind: "drop", spot: about().here }),
     hangout: form("hangout"),
   } satisfies Partial<Record<ActionId, () => void>>;
 };

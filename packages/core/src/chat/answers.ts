@@ -60,6 +60,9 @@ export const CHAT_ANSWERS = answers("chat", {
     "mobile:chat.call.noCamera": "failed",
     "mobile:chat.photoFromLibrary": "failed",
   }),
+  ...onlyOn("app", "the browser says itself why it shares no screen", {
+    "mobile:chat.call.noScreen": "failed",
+  }),
   ...onlyOn("app", "the safety number is compared from phone to phone", {
     "mobile:safety.noted": "done",
     "mobile:safety.changed": "failed",

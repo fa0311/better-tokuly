@@ -81,10 +81,6 @@
         "engagement.CommentService.unpinComment",
         "engagement.CommentService.updateComment"
       ]
-    },
-    {
-      "reason": "To be built: #3088.",
-      "calls": []
     }
   ],
   "the web": [
