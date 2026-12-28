@@ -17,6 +17,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { BackButton, EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -31,7 +32,7 @@ import { errorMessage } from "./errors";
 import { FriendPicker } from "./friend-picker";
 import { GroupIconPicker } from "./group-icon";
 import { useOpenDirect } from "./open-direct";
-import { SearchField, SectionTitle } from "./parts";
+import { SectionTitle } from "./parts";
 import { useFriends } from "./people";
 import { secretClient } from "./secret/start";
 

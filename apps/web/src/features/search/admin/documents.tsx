@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { search } from "@tokuly/api";
 import { isKind, KINDS, type Kind, kindSlug, searchKeys } from "@tokuly/core/search";
-import { Search, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient, searchClient } from "../api";
@@ -59,20 +60,12 @@ export function Documents() {
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <Pane title={t("staff.documents.findTitle")}>
         <div className="p-4">
-          <label className="flex h-11 items-center gap-2 rounded-control border-2 border-line bg-surface px-3 focus-within:border-brand">
-            <Search className="size-4 shrink-0 text-ink-faint" />
-            <input
-              type="search"
-              aria-label={t("staff.documents.findLabel")}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder={t("staff.documents.findPlaceholder")}
-              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint [&::-webkit-search-cancel-button]:hidden"
-              autoCapitalize="none"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
+          <SearchField
+            value={text}
+            onChange={setText}
+            placeholder={t("staff.documents.findPlaceholder")}
+            label={t("staff.documents.findLabel")}
+          />
           <p className="mt-2 px-1 text-xs leading-relaxed text-ink-faint">
             {t("staff.documents.hint")}
           </p>

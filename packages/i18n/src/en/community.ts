@@ -64,7 +64,6 @@ export default {
     find: "Discover",
     findOne: "Find a community",
     search: "Search by name or keyword",
-    clear: "Clear search",
     enterCode: "Join with an invite code",
     enterCodeBody: "Enter the code or the invite link you got.",
     openInvite: "Open invite",

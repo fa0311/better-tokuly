@@ -1,8 +1,7 @@
 import type { search } from "@tokuly/api";
 import { MAX_QUERY_LENGTH } from "@tokuly/core/search";
-import { Search, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Spinner } from "#/components/ui/spinner";
+import { SearchFrame, searchInputClass } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
 import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
@@ -94,41 +93,34 @@ export function SearchBox({
             event.preventDefault();
             submit(text);
           }}
-          className="sticker flex h-14 items-center gap-2 rounded-full bg-surface pr-2 pl-5 focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-brand focus-within:outline-solid"
         >
-          <Search className="size-5 shrink-0 text-ink-soft" aria-hidden />
-          <SuggestionInput
-            ref={input}
-            {...{ [SEARCH_BOX_ATTRIBUTE]: "" }}
-            aria-label={t("box.label")}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setOpen(false)}
-            placeholder={t("box.placeholder")}
-            maxLength={MAX_QUERY_LENGTH}
-            enterKeyHint="search"
-            autoCapitalize="none"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            className="h-full min-w-0 flex-1 bg-transparent text-[17px] font-bold outline-none placeholder:font-normal placeholder:text-ink-faint"
-          />
-          {loading && open && <Spinner className="size-5 shrink-0 text-ink-faint" />}
-          {text && (
-            <button
-              type="button"
-              aria-label={t("box.clear")}
-              // Keep the field focused: clearing is the start of typing something else.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
+          <SearchFrame
+            busy={loading && open}
+            onClear={
+              text !== "" &&
+              (() => {
                 setText("");
                 setOpen(true);
                 input.current?.focus();
-              }}
-              className="grid size-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-            >
-              <X className="size-5" />
-            </button>
-          )}
+              })
+            }
+          >
+            <SuggestionInput
+              ref={input}
+              {...{ [SEARCH_BOX_ATTRIBUTE]: "" }}
+              aria-label={t("box.label")}
+              onFocus={() => setOpen(true)}
+              onBlur={() => setOpen(false)}
+              placeholder={t("box.placeholder")}
+              maxLength={MAX_QUERY_LENGTH}
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className={searchInputClass}
+            />
+          </SearchFrame>
         </form>
         {expanded && (
           <div className="sticker absolute inset-x-0 top-full z-30 mt-2 max-h-[min(26rem,60dvh)] overflow-y-auto rounded-3xl bg-surface p-1.5">

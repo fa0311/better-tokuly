@@ -7,13 +7,14 @@ import {
   normalizeLanguage,
   SUPPORTED_LANGUAGES,
 } from "@tokuly/i18n";
-import { Check, Search } from "lucide-react-native";
+import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { Section } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -137,20 +138,12 @@ function TimeZoneSheet({
     <Sheet visible={visible} onClose={onClose} testID="account-time-zone-sheet">
       <View className="gap-3 px-2 pt-2">
         <Text className="px-2 text-lg font-black text-ink">{t("account.region.pickTimeZone")}</Text>
-        <View className="h-12 flex-row items-center gap-2 rounded-control border-2 border-line bg-surface px-4">
-          <Search size={18} color={colors["ink-faint"]} />
-          <TextInput
-            testID="account-time-zone-search"
-            accessibilityLabel={t("account.region.searchTimeZone")}
-            placeholder={t("account.region.searchTimeZone")}
-            placeholderTextColor={colors["ink-faint"]}
-            value={query}
-            onChangeText={setQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-            className="flex-1 text-base text-ink"
-          />
-        </View>
+        <SearchField
+          testID="account-time-zone-search"
+          value={query}
+          onChange={setQuery}
+          placeholder={t("account.region.searchTimeZone")}
+        />
         <ScrollView className="h-80" keyboardShouldPersistTaps="handled">
           {shown.map((zone) => (
             <Pressable

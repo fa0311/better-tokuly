@@ -8,7 +8,7 @@ import {
   searchEmoji,
   toCatalogEmoji,
 } from "@tokuly/core/emoji";
-import { Search, Star, X } from "lucide-react";
+import { Star } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactElement,
@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import { Popover } from "#/components/ui/popover";
+import { SearchField } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useWideWhileOpen } from "#/lib/media-query";
@@ -296,31 +297,14 @@ function PickerPanel({
   return (
     <>
       <div className="shrink-0 px-3 pt-3">
-        <label className="flex h-10 items-center gap-2 rounded-full border-2 border-line bg-surface px-3 focus-within:border-brand">
-          <Search className="size-4 shrink-0 text-ink-faint" aria-hidden />
-          <input
-            ref={search}
-            type="search"
-            // biome-ignore lint/a11y/noAutofocus: opening the picker on a keyboard device is asking to type a name.
-            autoFocus={autoFocusSearch}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={onSearchKey}
-            placeholder={t("picker.search")}
-            aria-label={t("picker.search")}
-            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-faint [&::-webkit-search-cancel-button]:hidden"
-          />
-          {text && (
-            <button
-              type="button"
-              aria-label={t("picker.clear")}
-              onClick={() => setText("")}
-              className="grid size-6 place-items-center rounded-full text-ink-faint hover:bg-surface-2"
-            >
-              <X className="size-4" />
-            </button>
-          )}
-        </label>
+        <SearchField
+          ref={search}
+          autoFocus={autoFocusSearch}
+          value={text}
+          onChange={setText}
+          onKeyDown={onSearchKey}
+          placeholder={t("picker.search")}
+        />
       </div>
 
       {!query && !only && (

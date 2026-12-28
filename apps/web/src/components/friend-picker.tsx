@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
 import { friendQueries } from "@tokuly/core/friends";
-import { Check, Search } from "lucide-react";
+import { Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -153,13 +153,7 @@ export function InlineFriendPicker({
   if (search === undefined) return rows;
   return (
     <div className="flex flex-col gap-2">
-      <TextField
-        aria-label={search}
-        placeholder={search}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        trailing={<Search className="mr-2 size-5 text-ink-faint" />}
-      />
+      <SearchField placeholder={search} value={query} onChange={setQuery} />
       {rows}
     </div>
   );
@@ -260,13 +254,11 @@ export function FriendPicker({
       ) : (
         <>
           {users.length > 6 && (
-            <TextField
+            <SearchField
               className="mb-3"
-              aria-label={t("search.placeholder")}
               placeholder={t("search.placeholder")}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              trailing={<Search className="mr-2 size-5 text-ink-faint" />}
+              onChange={setQuery}
             />
           )}
           <FriendChecklist users={shown} selected={selected} onToggle={toggle} single={single} />

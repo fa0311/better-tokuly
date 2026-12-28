@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, identity, toMillis } from "@tokuly/api";
-import { Search, UserPlus, VolumeX } from "lucide-react";
+import { UserPlus, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -9,9 +9,9 @@ import { Card, Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys, preferencesClient } from "../api";
 import { formatWhen, useNow } from "../when";
@@ -148,20 +148,12 @@ function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onCl
       title={t("muted.dialog.title")}
       description={t("muted.dialog.lead")}
     >
-      <label className="flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand">
-        <Search className="size-5 shrink-0 text-ink-faint" />
-        <input
-          // The dialog exists to type a name into this field.
-          ref={focusOnOpen}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("muted.dialog.placeholder")}
-          aria-label={t("muted.dialog.placeholder")}
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-      </label>
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder={t("muted.dialog.placeholder")}
+        autoFocus
+      />
       <div className="mt-3 min-h-40">
         {!debounced ? (
           <p className="px-2 py-8 text-center text-sm text-ink-faint">{t("muted.dialog.hint")}</p>

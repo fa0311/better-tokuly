@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace } from "#/components/identity";
-import { TextField } from "#/components/text-field";
+import { SearchField } from "#/components/search-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -125,13 +125,11 @@ export function GhostPanel({ now }: { now: number }) {
       </PanelSection>
       <PanelSection title={t("ghost.perFriend")}>
         {friends.length >= GHOST_SEARCH_FROM && (
-          <TextField
+          <SearchField
             testID="ghost-search"
-            label={t("list.search")}
             value={search}
-            onChangeText={setSearch}
-            autoCapitalize="none"
-            autoCorrect={false}
+            onChange={setSearch}
+            placeholder={t("list.search")}
           />
         )}
         {friendsKnown && rows.length === 0 && (

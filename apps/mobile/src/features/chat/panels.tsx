@@ -12,8 +12,8 @@ import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import type { MediaSaid } from "#/features/media/viewer-actions";
 import { PhotoViewer, VideoModal } from "#/features/notes/media";
@@ -66,15 +66,12 @@ export function ChatSearchScreen({
   return (
     <View className="flex-1 bg-bg" testID="chat-search">
       <View className="px-4 pt-3 pb-2">
-        <TextField
+        <SearchField
           testID="chat-search-input"
-          label={t("panel.search")}
-          placeholder={t("search.placeholder")}
           value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
-          returnKeyType="search"
-          // The screen is opened to type in it, unless it opens with its results.
+          onChange={setQuery}
+          placeholder={t("search.placeholder")}
+          label={t("panel.search")}
           autoFocus={!find}
         />
       </View>

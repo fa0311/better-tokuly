@@ -9,15 +9,15 @@ import {
   shownSuggestions,
   suggestionMark,
 } from "@tokuly/core/places";
-import { FileUp, Plus, Search } from "lucide-react";
+import { FileUp, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -330,14 +330,12 @@ function PlaceSearch({
 
   return (
     <div>
-      <TextField
-        type="search"
-        aria-label={t("search.label")}
+      <SearchField
+        label={t("search.label")}
         placeholder={t("search.placeholder")}
         value={text}
         maxLength={100}
-        onChange={(event) => setText(event.target.value)}
-        trailing={<Search className="mr-2 size-5 text-ink-faint" />}
+        onChange={setText}
       />
       <div className="mt-4">
         {search.isFetching && results.length === 0 ? (

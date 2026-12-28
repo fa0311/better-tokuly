@@ -7,8 +7,8 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { useAddMember } from "./actions";
 import { useUserSearch } from "./data";
@@ -31,15 +31,11 @@ export function AddMembers({ list, onClose }: { list: notes.NoteList; onClose():
           <Text className="text-center text-base font-black text-ink">{t("add.title")}</Text>
           <Text className="text-center text-xs text-ink-soft">{t("add.lead")}</Text>
         </View>
-        <TextField
-          passing
+        <SearchField
           testID="add-members-search"
-          label={t("add.search")}
-          placeholder={t("add.search")}
           value={text}
-          onChangeText={setText}
-          autoCapitalize="none"
-          autoCorrect={false}
+          onChange={setText}
+          placeholder={t("add.search")}
         />
         <ScrollView contentContainerClassName="gap-1 pb-2" keyboardShouldPersistTaps="handled">
           {query !== "" && notRead(results) && <NotRead query={results} compact />}

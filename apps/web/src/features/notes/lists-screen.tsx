@@ -22,11 +22,11 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -516,13 +516,7 @@ function UserSearchAdd({ list }: { list: notes.NoteList }) {
   const rows = results.data ?? [];
   return (
     <div className="flex flex-col gap-2">
-      <TextField
-        aria-label={t("add.search")}
-        placeholder={t("add.search")}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        autoFocus
-      />
+      <SearchField placeholder={t("add.search")} value={text} onChange={setText} autoFocus />
       {query && results.isSuccess && rows.length === 0 && (
         <EmptyState emoji="🔍" title={t("add.noResults")} />
       )}

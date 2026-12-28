@@ -18,7 +18,7 @@ import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
@@ -28,6 +28,7 @@ import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
+import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -76,14 +77,11 @@ export function ChannelsScreen() {
         <Text className="px-1 text-sm font-bold text-ink-soft">{t("lead")}</Text>
         <View className="flex-row items-center gap-2">
           <View className="flex-1">
-            <TextInput
+            <SearchField
               testID="channels-search"
-              accessibilityLabel={t("search")}
-              placeholder={t("search")}
-              placeholderTextColor={colors["ink-faint"]}
               value={typed}
-              onChangeText={setTyped}
-              className="h-11 rounded-full border-2 border-line bg-surface px-4 text-base text-ink"
+              onChange={setTyped}
+              placeholder={t("search")}
             />
           </View>
           {signedIn && (

@@ -1,10 +1,9 @@
 import { type common, type geo, type social, toMillis } from "@tokuly/api";
 import { distanceTo, ghostRuleFor, isBlurred, seeEachOther } from "@tokuly/core/map";
-import { Search } from "lucide-react";
 import { useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { TextField } from "#/components/ui/field";
+import { SearchField } from "#/components/ui/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { FreeRow } from "#/features/plans";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -145,13 +144,7 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
           {/* Who is free right now, and "ひま！" for oneself. */}
           {!memberIds && <FreeRow className="pb-3" />}
           <div className="space-y-2 pb-2">
-            <TextField
-              aria-label={t("list.search")}
-              placeholder={t("list.search")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              trailing={<Search className="mr-3 size-4 text-ink-faint" />}
-            />
+            <SearchField placeholder={t("list.search")} value={search} onChange={setSearch} />
             <ChoiceChips<"distance" | "recent">
               label={t("common:choose.order")}
               options={[

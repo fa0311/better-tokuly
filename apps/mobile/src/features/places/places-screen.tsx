@@ -19,8 +19,8 @@ import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { TabSwipe, Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/history/parts";
@@ -271,14 +271,13 @@ function PlaceSearch() {
   const results = search.data?.results ?? [];
   return (
     <View className="gap-3">
-      <TextField
+      <SearchField
         testID="places-search"
-        label={t("search.label")}
-        placeholder={t("search.placeholder")}
         value={text}
+        onChange={setText}
+        placeholder={t("search.placeholder")}
+        label={t("search.label")}
         maxLength={100}
-        onChangeText={setText}
-        returnKeyType="search"
       />
       {query === "" ? (
         <Nothing of="placesNearby" />

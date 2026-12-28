@@ -1,4 +1,4 @@
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
@@ -141,50 +141,6 @@ export function FilterTextInput({
         spellCheck={false}
       />
     </div>
-  );
-}
-
-/**
- * The search field at the top of a list. `onChange` follows the typing;
- * `onCommit` fires on Enter and when the field is left — the moment to put
- * the search into the address.
- */
-export function SearchBox({
-  label,
-  value,
-  onChange,
-  onCommit,
-  placeholder,
-  className,
-}: {
-  label: string;
-  value: string;
-  onChange(value: string): void;
-  onCommit?(): void;
-  placeholder?: string;
-  className?: string;
-}) {
-  return (
-    <label
-      className={cn(
-        "flex h-10 items-center gap-2 rounded-control border-2 border-line bg-surface px-3 focus-within:border-brand",
-        className,
-      )}
-    >
-      <Search className="size-4 shrink-0 text-ink-faint" />
-      <input
-        type="search"
-        aria-label={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onBlur={onCommit}
-        onKeyDown={(event) => event.key === "Enter" && !isInputMethodKey(event) && onCommit?.()}
-        placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint [&::-webkit-search-cancel-button]:hidden"
-        autoCapitalize="none"
-        spellCheck={false}
-      />
-    </label>
   );
 }
 

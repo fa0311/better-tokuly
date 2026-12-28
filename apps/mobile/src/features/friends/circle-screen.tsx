@@ -19,8 +19,8 @@ import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -254,13 +254,11 @@ function Candidates({ circleId }: { circleId: string }) {
     <View className="max-h-[640px] flex-shrink gap-3 px-3 pt-1">
       <Text className="text-xl font-black text-ink">{t("add")}</Text>
       <Text className="-mt-2 text-sm text-ink-soft">{t("addLead")}</Text>
-      <TextField
-        passing
+      <SearchField
         testID="circle-candidates-search"
-        label={t("searchPlaceholder")}
         value={filter}
-        onChangeText={setFilter}
-        autoCapitalize="none"
+        onChange={setFilter}
+        placeholder={t("searchPlaceholder")}
       />
       <ScrollView className="max-h-96" keyboardShouldPersistTaps="handled">
         {candidates.isPending ? (

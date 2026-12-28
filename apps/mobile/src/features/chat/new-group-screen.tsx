@@ -198,7 +198,7 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
               >
                 {() => <MembersLine count={members.length} />}
               </form.AppField>
-              <View className="flex-row">
+              <View>
                 <SearchField
                   testID="group-search"
                   value={query}

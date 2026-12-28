@@ -22,8 +22,9 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -96,16 +97,14 @@ function WhoseAlert({ onPick }: { onPick(friend: { id: string; name: string }): 
         <Text className="text-sm text-ink-soft">{t("safety.createLead")}</Text>
       </View>
       {friends.length >= GHOST_SEARCH_FROM && (
-        <TextField
-          testID="alert-friend-search"
-          label={t("safety.who")}
-          placeholder={t("list.search")}
-          value={search}
-          onChangeText={setSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          passing
-        />
+        <Field label={t("safety.who")}>
+          <SearchField
+            testID="alert-friend-search"
+            value={search}
+            onChange={setSearch}
+            placeholder={t("list.search")}
+          />
+        </Field>
       )}
       <ScrollView className="h-64" keyboardShouldPersistTaps="handled">
         {found.length === 0 && (

@@ -79,7 +79,7 @@ export function NewChatScreen() {
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="new-chat-screen">
       <KeyboardAvoidingView className="flex-1">
-        <View className="flex-row px-4 pt-3 pb-2">
+        <View className="px-4 pt-3 pb-2">
           <SearchField
             testID="new-chat-search"
             value={typed}

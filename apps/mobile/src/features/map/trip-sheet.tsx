@@ -18,8 +18,8 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -91,16 +91,13 @@ function WhereTo({ onPick }: { onPick(destination: TripDestination): void }) {
       <Text accessibilityRole="header" className="text-xl font-black text-ink">
         {t("trips.whereTo")}
       </Text>
-      <TextField
+      <SearchField
         testID="trip-search"
-        label={t("trips.searchLabel")}
-        placeholder={t("trips.searchPlaceholder")}
         value={query}
-        onChangeText={setQuery}
+        onChange={setQuery}
+        placeholder={t("trips.searchPlaceholder")}
+        label={t("trips.searchLabel")}
         maxLength={80}
-        returnKeyType="search"
-        autoCorrect={false}
-        passing
       />
       <ScrollView className="h-64" keyboardShouldPersistTaps="handled">
         {isFetching && !data && <ActivityIndicator className="py-6" color={colors.brand} />}

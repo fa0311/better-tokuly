@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import { CATEGORIES, communityQueries, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
 import { router, useLocalSearchParams } from "expo-router";
-import { Plus, Search } from "lucide-react-native";
+import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -12,6 +12,7 @@ import { FilterChip } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { PersonFilter } from "#/components/profile";
+import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -244,7 +245,6 @@ function Shelf({
 
 function Find() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(community.CommunityCategory.UNSPECIFIED);
   // A search is not sent on every keystroke.
@@ -271,17 +271,12 @@ function Find() {
       onEndReached={() => loadMore(directory)}
       ListHeaderComponent={
         <View className="gap-3 pb-3">
-          <View className="mx-4 h-11 flex-row items-center gap-2 rounded-control border-2 border-line bg-surface px-3">
-            <Search size={18} color={colors["ink-soft"]} />
-            <TextInput
+          <View className="mx-4">
+            <SearchField
               testID="community-search"
-              accessibilityLabel={t("discover.search")}
-              placeholder={t("discover.search")}
-              placeholderTextColor={colors["ink-faint"]}
               value={query}
-              onChangeText={setQuery}
-              returnKeyType="search"
-              className="flex-1 text-base text-ink"
+              onChange={setQuery}
+              placeholder={t("discover.search")}
             />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>

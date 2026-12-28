@@ -20,7 +20,6 @@ export default {
     title: "Pick an emoji",
     open: "Pick an emoji",
     search: "Search emoji (cat / ねこ)",
-    clear: "Clear",
     home: "Deck & recent",
     deck: "My deck",
     recent: "Recently used",

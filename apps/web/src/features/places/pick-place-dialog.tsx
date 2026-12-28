@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { type PickedPlace, placeChoices, placeQueries } from "@tokuly/core/places";
-import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useState } from "react";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { placeClient, placeKeys } from "./api";
@@ -48,14 +47,12 @@ export function PickPlaceDialog({
   );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("pick.title")}>
-      <TextField
-        type="search"
-        aria-label={t("search.label")}
+      <SearchField
+        label={t("search.label")}
         placeholder={t("search.placeholder")}
         value={text}
         maxLength={100}
-        onChange={(event) => setText(event.target.value)}
-        trailing={<Search className="mr-2 size-5 text-ink-faint" />}
+        onChange={setText}
       />
       {/* One height whatever is found, so the search box stays under the finger. */}
       <div className="mt-3 h-80 overflow-y-auto">

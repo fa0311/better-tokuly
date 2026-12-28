@@ -10,6 +10,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { TextField } from "#/components/text-field";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
@@ -38,15 +39,12 @@ export function AddFriendScreen() {
   const query = peopleQuery(text);
   return (
     <Page testID="add-friend-screen">
-      <TextField
+      <SearchField
         testID="add-friend-search"
-        label={t("find.label")}
-        placeholder={t("search.placeholder")}
         value={text}
-        onChangeText={setText}
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="search"
+        onChange={setText}
+        placeholder={t("search.placeholder")}
+        label={t("find.label")}
       />
       {query ? <Found typed={query} onInvite={() => setText("")} /> : <OtherWays />}
     </Page>

@@ -77,7 +77,6 @@ export default {
     allCategories: "すべて",
     gameLabel: "ゲームでさがす",
     gamePlaceholder: "ゲームのタイトルでさがす",
-    gameClear: "ゲームの絞り込みをやめる",
     goLive: "配信する",
     watch: "ライブを見る",
     emptyNowTitle: "いまはだれも配信していないみたい",

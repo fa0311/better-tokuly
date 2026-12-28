@@ -8,6 +8,7 @@ import { useNameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { useMediaQuery } from "#/lib/media-query";
 import { readFailed } from "#/lib/read-failed";
@@ -19,7 +20,6 @@ import { Lightbox, type LightboxItem } from "./lightbox";
 import { FileRow, VisualTile, VoicePlayer } from "./media-parts";
 import { MessageSummary } from "./message-result";
 import { useMessageActions } from "./messages";
-import { SearchField } from "./parts";
 import { dateTime } from "./text";
 
 /**

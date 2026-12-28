@@ -36,8 +36,9 @@ import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { FieldRow, TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { useSaveAntenna } from "./antenna-actions";
 import { useLists, useUserSearch } from "./lists/data";
@@ -314,15 +315,11 @@ function UsersPicker() {
           </View>
         )}
       </FormField>
-      <TextField
-        passing
+      <SearchField
         testID="antenna-users-search"
-        label={t("add.search")}
-        placeholder={t("add.search")}
         value={text}
-        onChangeText={setText}
-        autoCapitalize="none"
-        autoCorrect={false}
+        onChange={setText}
+        placeholder={t("add.search")}
       />
       {/* While someone is searched for, the results have the room of all of them: the fields below stay. */}
       {text.trim() !== "" && (

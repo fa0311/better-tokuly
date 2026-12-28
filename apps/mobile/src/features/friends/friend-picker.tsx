@@ -6,8 +6,8 @@ import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { useFriends } from "./data";
 
@@ -80,13 +80,11 @@ export function FriendPicker({
       <View className="max-h-[640px] flex-shrink gap-3 px-3 pt-1">
         <Text className="text-xl font-black text-ink">{title}</Text>
         {lead && <Text className="-mt-2 text-sm text-ink-soft">{lead}</Text>}
-        <TextField
-          passing
+        <SearchField
           testID={`${testID}-search`}
-          label={t("search.placeholder")}
           value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
+          onChange={setQuery}
+          placeholder={t("search.placeholder")}
         />
         <ScrollView className="max-h-80" keyboardShouldPersistTaps="handled">
           {notRead(friends) ? (

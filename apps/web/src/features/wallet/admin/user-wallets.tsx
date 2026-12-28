@@ -4,7 +4,7 @@ import { admin, type common, wallet } from "@tokuly/api";
 import { shownAccount } from "@tokuly/core/hosts";
 import { formatCoins, parseCoins, uniqueById, walletKeys } from "@tokuly/core/wallet";
 import { ADJUSTMENT_REASON_MAX, adjustmentReasonRule } from "@tokuly/core/wallet/rules";
-import { ArrowLeft, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, SlidersHorizontal } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
@@ -17,6 +17,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { readFailed } from "#/lib/read-failed";
@@ -60,19 +61,13 @@ export function UserWallets({
 
   const finder = (
     <div className="min-w-0">
-      <label className="flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand">
-        <Search className="size-5 shrink-0 text-ink-faint" />
-        <input
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={t("staff.users.searchPlaceholder")}
-          aria-label={t("staff.users.search")}
-          maxLength={100}
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-      </label>
+      <SearchField
+        value={text}
+        onChange={setText}
+        placeholder={t("staff.users.searchPlaceholder")}
+        label={t("staff.users.search")}
+        maxLength={100}
+      />
       <Pane className="mt-3" title={query ? t("staff.users.results") : t("staff.users.newest")}>
         {search.isPending ? (
           <div className="flex flex-col gap-2 p-3">

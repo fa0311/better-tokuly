@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
 import { NS, useMyPlaces, usePlaceSearch } from "./data";
@@ -56,13 +56,13 @@ function Choices({ onPick }: { onPick(place: PickedPlace): void }) {
   return (
     <View className="gap-3 px-3 pt-1 pb-2">
       <Text className="text-lg font-black text-ink">{t("pick.title")}</Text>
-      <TextField
+      <SearchField
         testID="pick-place-search"
-        label={t("search.label")}
-        placeholder={t("search.placeholder")}
         value={text}
+        onChange={setText}
+        placeholder={t("search.placeholder")}
+        label={t("search.label")}
         maxLength={100}
-        onChangeText={setText}
       />
       {/* One height whatever is found, so the search box stays under the finger. */}
       <ScrollView className="h-80" keyboardShouldPersistTaps="handled">

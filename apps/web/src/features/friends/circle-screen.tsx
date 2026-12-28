@@ -16,13 +16,14 @@ import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, useCircleName } from "./circles-screen";
 import { circleClient, circleKeys } from "./follow-data";
-import { RowsSkeleton, SearchInput, Tag } from "./parts";
+import { RowsSkeleton, Tag } from "./parts";
 
 const NS = { namespace: "circles" };
 
@@ -253,7 +254,7 @@ function Candidates({ circleId }: { circleId: string }) {
   const rows = candidates.data?.pages.flatMap((page) => page.candidates) ?? [];
   return (
     <div className="flex flex-col gap-2">
-      <SearchInput value={filter} onChange={setFilter} placeholder={t("searchPlaceholder")} />
+      <SearchField value={filter} onChange={setFilter} placeholder={t("searchPlaceholder")} />
       {candidates.isPending ? (
         <RowsSkeleton />
       ) : readFailed(candidates) ? (

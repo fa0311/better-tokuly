@@ -11,7 +11,7 @@ import {
   tripsOf,
   tripTo,
 } from "@tokuly/core/map";
-import { Bike, Car, Footprints, Navigation, Plus, Search, TrainFront } from "lucide-react";
+import { Bike, Car, Footprints, Navigation, Plus, TrainFront } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -20,8 +20,8 @@ import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
@@ -112,21 +112,12 @@ export function StartTripDialog({
             setSubmitted(query.trim());
           }}
         >
-          <TextField
+          <SearchField
             label={t("trips.searchLabel")}
             placeholder={t("trips.searchPlaceholder")}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
             maxLength={80}
-            trailing={
-              <button
-                type="submit"
-                aria-label={t("trips.search")}
-                className="grid size-9 place-items-center rounded-full hover:bg-surface-2"
-              >
-                <Search className="size-4" />
-              </button>
-            }
           />
           <ul className="mt-3 space-y-1">
             {search.isFetching && <Skeleton className="h-12" />}

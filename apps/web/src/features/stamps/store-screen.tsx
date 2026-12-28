@@ -5,11 +5,12 @@ import { stampQueries } from "@tokuly/core/stamps";
 import { BadgeCheck, ChevronRight, LibraryBig, Palette } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
-import { PackCard, PackRow, SearchField, SectionHeading, TagPill } from "./parts";
+import { PackCard, PackRow, SectionHeading, TagPill } from "./parts";
 
 type BrowseSection = "featured" | "popular" | "new" | "official";
 

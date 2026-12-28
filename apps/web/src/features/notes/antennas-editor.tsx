@@ -26,9 +26,9 @@ import { UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { ListRow } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -336,12 +336,7 @@ function UsersPicker({
           ))}
         </div>
       )}
-      <TextField
-        aria-label={t("add.search")}
-        placeholder={t("add.search")}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
+      <SearchField placeholder={t("add.search")} value={text} onChange={setText} />
       {(results.data ?? [])
         .filter((result) => result.user && !chosen.has(result.user.id))
         .slice(0, 5)

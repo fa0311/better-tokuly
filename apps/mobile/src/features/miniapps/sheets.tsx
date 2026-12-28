@@ -9,8 +9,8 @@ import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow, useNewest } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { useFriends } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized } from "./api";
@@ -217,13 +217,11 @@ export function FriendsSheet({
         </ArmedButton>
       }
     >
-      <TextField
-        passing
+      <SearchField
         testID="mini-app-friend-search"
-        label={t("miniApps.friends.search")}
         value={query}
-        onChangeText={setQuery}
-        autoCapitalize="none"
+        onChange={setQuery}
+        placeholder={t("miniApps.friends.search")}
       />
       <ScrollView className="max-h-72" keyboardShouldPersistTaps="handled">
         {notRead(friends) ? (

@@ -73,7 +73,7 @@ export function TargetPicker({
 
   return (
     <View className="flex-1">
-      <View className="flex-row px-4 pb-2">
+      <View className="px-4 pb-2">
         <SearchField
           testID={`${testID}-search`}
           value={query}
