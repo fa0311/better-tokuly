@@ -76,15 +76,18 @@ export function MeetBar({
           contentContainerClassName="items-center gap-1.5 pl-4"
           style={{ height: 56 }}
         >
-          <Button
-            testID="meet-pick"
-            size="sm"
-            variant="secondary"
-            icon={<Plus size={16} color={colors.ink} />}
-            onPress={() => setPicking(true)}
-          >
-            {t("meet.pick")}
-          </Button>
+          {/* A button stands at the top of its row by itself. */}
+          <View>
+            <Button
+              testID="meet-pick"
+              size="sm"
+              variant="secondary"
+              icon={<Plus size={16} color={colors.ink} />}
+              onPress={() => setPicking(true)}
+            >
+              {t("meet.pick")}
+            </Button>
+          </View>
           {picked.map((id) => {
             const user = friends[id]?.user;
             return (
@@ -99,15 +102,17 @@ export function MeetBar({
             );
           })}
         </ScrollView>
-        <Button
-          testID="meet-find"
-          size="sm"
-          variant="lime"
-          disabled={picked.length < MEET_LEAST}
-          onPress={find}
-        >
-          {t("meet.find")}
-        </Button>
+        <View>
+          <Button
+            testID="meet-find"
+            size="sm"
+            variant="lime"
+            disabled={picked.length < MEET_LEAST}
+            onPress={find}
+          >
+            {t("meet.find")}
+          </Button>
+        </View>
       </View>
       <PeoplePickerSheet
         visible={picking}
