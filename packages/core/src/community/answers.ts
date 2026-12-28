@@ -41,14 +41,10 @@ export const COMMUNITY_ANSWERS = answers("community", {
   "thread.unannounceDone": "done",
   "thread.deleted": "told",
   "reply.deleted": "told",
-  ...onlyOn("web", "the app does not check people in", {
-    "checkIn.welcome": { tone: "done", icon: "🎉" },
-    "checkIn.byHandDone": "done",
-  }),
-  ...onlyOn("web", "the app does not change an event once it is made", {
-    "event.cancelDone": "told",
-    "event.deleted": "told",
-  }),
+  "checkIn.welcome": { tone: "done", icon: "🎉" },
+  "checkIn.byHandDone": "done",
+  "event.cancelDone": "told",
+  "event.deleted": "told",
   ...onlyOn("web", "the app marks no whole community as read", {
     "read.done": "done",
   }),

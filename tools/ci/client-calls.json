@@ -92,12 +92,6 @@
     {
       "reason": "To be built: #3088.",
       "calls": [
-        "community.CommunityEventService.cancelEvent",
-        "community.CommunityEventService.checkIn",
-        "community.CommunityEventService.checkInAttendee",
-        "community.CommunityEventService.deleteEvent",
-        "community.CommunityEventService.getCheckInCode",
-        "community.CommunityEventService.updateEvent",
         "emoji.EmojiService.clearRecentEmoji",
         "emoji.EmojiService.listNewestEmoji",
         "emoji.EmojiService.listPopularEmoji",

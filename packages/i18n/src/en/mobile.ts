@@ -366,6 +366,7 @@ export default {
   places: {
     noRecentPosition: "We can't find you. Turn location on, then try again",
     pinHint: "Move the map to put the pin on the spot",
+    tapPinHint: "Tap the map to put the pin there",
   },
   footprints: {
     recapSeen: "Got it!",

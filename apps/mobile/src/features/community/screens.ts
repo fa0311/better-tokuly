@@ -20,6 +20,10 @@ export default [
     options: () => ({ title: i18n.t("community:event.create"), presentation: "modal" }),
   },
   {
+    name: "g/[handle]/edit-event/[id]",
+    options: () => ({ title: i18n.t("community:event.form.editTitle"), presentation: "modal" }),
+  },
+  {
     name: "g/[handle]/new",
     options: () => ({ title: i18n.t("community:compose.threadTitle"), presentation: "modal" }),
   },

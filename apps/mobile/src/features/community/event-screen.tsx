@@ -1,16 +1,34 @@
-import { common, community } from "@tokuly/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { common, community, toMillis } from "@tokuly/api";
 import { AFTER, type Slot } from "@tokuly/core/actions";
-import { eventPhase, isMember, placesLeft } from "@tokuly/core/community";
+import {
+  checkInOpen,
+  communityKeys,
+  eventPhase,
+  isMember,
+  placesLeft,
+} from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
-import { CalendarClock, MapPin, Video } from "lucide-react-native";
+import { Image } from "expo-image";
+import { Stack } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { CalendarClock, Check, MapPin, Video } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  type ScrollViewInstance,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName, UserRow } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { PlaceLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
@@ -19,12 +37,18 @@ import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
+import { ReactionBar } from "#/features/engagement/reactions";
 import { PlaceMap } from "#/features/map/place-map";
+import { BANNER_FRAME } from "#/features/settings/profile-image";
+import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
 import { eventOffers, eventSubject, useEventRuns, useRsvp } from "./event-actions";
-import { MyAnswerChip, useEventTime } from "./event-parts";
+import { CheckIn } from "./event-check-in";
+import { EventMenu } from "./event-menu";
+import { MyAnswerChip, useClockTime, useEventTime } from "./event-parts";
+import { useStaffWrite } from "./manage/write";
 import { useJoin } from "./membership";
 import { useCommunitySubject } from "./subject";
 
@@ -33,8 +57,8 @@ const A = community.AttendanceStatus;
 /**
  * `/g/<handle>/e/<id>`: an event — when, where, what, who organises it and
  * how full it is — the member's answer (going, interested, not going; a
- * full event puts "going" on the waitlist), and who answered. Editing,
- * cancelling and check-in stay on the web.
+ * full event puts "going" on the waitlist), check-in, and who answered.
+ * Its menu (`EventMenu`) is in the header.
  */
 export function EventScreen({
   handle,
@@ -61,6 +85,8 @@ export function EventScreen({
   if (!event || (c && event.communityId !== c.id)) return <Gone />;
   const phase = eventPhase(event, Date.now());
   const left = placesLeft(event);
+  const cover = pictureUrl(event.cover, 640);
+  const subject = { type: common.SubjectType.COMMUNITY_EVENT, id: event.id };
   const chip = (fill: string, label: string, light = false) => (
     <Text
       className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black ${fill} ${light ? "text-white" : ""}`}
@@ -71,6 +97,9 @@ export function EventScreen({
   );
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <Stack.Screen
+        options={{ headerRight: () => (c ? <EventMenu community={c} event={event} /> : null) }}
+      />
       <ScrollView
         ref={scroll}
         testID="community-event"
@@ -80,11 +109,21 @@ export function EventScreen({
         }
       >
         <Card className="gap-3 p-4">
+          {cover && (
+            <Image
+              testID="event-cover"
+              source={cover}
+              contentFit="cover"
+              accessible={false}
+              style={{ width: "100%", aspectRatio: BANNER_FRAME.aspect, borderRadius: 16 }}
+            />
+          )}
           <View className="flex-row flex-wrap gap-1.5">
             {event.cancelled && chip("bg-coral", t("event.cancelled"), true)}
             {!event.cancelled && phase === "running" && chip("bg-lime", t("event.running"))}
             {!event.cancelled && phase === "over" && chip("bg-surface-3", t("event.over"))}
             <MyAnswerChip event={event} />
+            {event.viewer?.checkedInAt && chip("bg-mint", `✓ ${t("checkIn.done")}`)}
           </View>
           <Text className={`text-2xl font-black text-ink ${event.cancelled ? "line-through" : ""}`}>
             {event.title}
@@ -113,9 +152,18 @@ export function EventScreen({
               {event.online ? (
                 <>
                   <Text className="font-bold text-ink">{t("event.online")}</Text>
-                  <Text className="text-sm text-ink-soft">
-                    {event.onlineUrl || t("event.onlineUrlHint")}
-                  </Text>
+                  {event.onlineUrl.startsWith("https://") ? (
+                    <Pressable
+                      testID="event-online-url"
+                      accessibilityRole="link"
+                      hitSlop={8}
+                      onPress={() => void WebBrowser.openBrowserAsync(event.onlineUrl)}
+                    >
+                      <Text className="text-sm font-bold text-brand">{event.onlineUrl}</Text>
+                    </Pressable>
+                  ) : (
+                    <Text className="text-sm text-ink-soft">{t("event.onlineUrlHint")}</Text>
+                  )}
                 </>
               ) : (
                 <>
@@ -155,10 +203,16 @@ export function EventScreen({
               chip("bg-surface-2", t("event.waitlist", { count: event.waitlistCount }))}
             {event.interestedCount > 0 &&
               chip("bg-surface-2", t("event.interested", { count: event.interestedCount }))}
+            {event.attendedCount > 0 &&
+              chip("bg-surface-2", t("event.attended", { count: event.attendedCount }))}
           </View>
           {c && <RsvpBar event={event} c={c} />}
+          <View className="min-h-12">
+            <ReactionBar subject={subject} testID="event" />
+          </View>
         </Card>
         {c && <Actions event={event} c={c} comments={toComments} />}
+        <CheckIn event={event} />
         {c && isMember(c) && <Attendees event={event} />}
         <View
           className="px-4 pt-4"
@@ -169,7 +223,7 @@ export function EventScreen({
             arrived.current = true;
           }}
         >
-          <CommentThread subject={{ type: common.SubjectType.COMMUNITY_EVENT, id: event.id }} />
+          <CommentThread subject={subject} />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -280,7 +334,10 @@ const LISTS = [
   { key: "interested", status: A.INTERESTED },
 ] as const;
 
-/** Who answered, by answer (members see this; the community's members only). */
+/**
+ * Who answered, by answer (the community's members only); the organiser and the staff also see who
+ * checked in and can check someone in by hand.
+ */
 function Attendees({ event }: { event: community.CalendarEvent }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
@@ -288,6 +345,21 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
   const status = LISTS.find((each) => each.key === list)?.status ?? A.GOING;
   const attendees = useAttendees(event.id, status, true);
   const people = itemsOf(attendees.data);
+  const clock = useClockTime();
+  const queryClient = useQueryClient();
+  const checkIn = useStaffWrite(
+    `attend-${event.id}`,
+    (account, userId: string) =>
+      account.api
+        .service(community.CommunityEventService)
+        .checkInAttendee({ eventId: event.id, userId }),
+    () => {
+      void queryClient.invalidateQueries({ queryKey: communityKeys.attendeeLists(event.id) });
+      void queryClient.invalidateQueries({ queryKey: communityKeys.event(event.id) });
+      say(COMMUNITY_ANSWERS, "checkIn.byHandDone");
+    },
+  );
+  const byHand = status === A.GOING && event.viewer?.canManage && checkInOpen(event, Date.now());
   const counts = {
     going: event.goingCount,
     waitlisted: event.waitlistCount,
@@ -324,9 +396,28 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
               testID={`attendee-${attendee.user?.handle}`}
               user={attendee.user}
               size="sm"
-            />
+              detail={
+                attendee.checkedInAt &&
+                t("checkIn.at", { time: clock(toMillis(attendee.checkedInAt)) })
+              }
+            >
+              {attendee.checkedInAt ? (
+                <Check size={20} color={colors.success} accessibilityLabel={t("checkIn.done")} />
+              ) : byHand ? (
+                <Button
+                  testID={`check-in-${attendee.user?.handle}`}
+                  size="sm"
+                  variant="secondary"
+                  disabled={checkIn.isPending}
+                  onPress={() => attendee.user && checkIn.write(attendee.user.id)}
+                >
+                  {t("checkIn.byHand")}
+                </Button>
+              ) : null}
+            </UserRow>
           ))
         )}
+        <LoadMore query={attendees} button testID="attendees-more" />
       </View>
     </View>
   );
