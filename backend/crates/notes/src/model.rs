@@ -73,17 +73,13 @@ pub fn antenna_path(antenna_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::notes_antenna(antenna_id)
 }
 
-pub fn clip_path(clip_id: Uuid) -> tokuly_core::pages::PagePath {
-    tokuly_core::pages::notes_clip(clip_id)
-}
-
 /// Every column of `notes`, for queries that alias the table as `n`.
 pub const NOTE_COLUMNS: &str = "n.id, n.author_id, n.text, n.attachments, n.asset_ids, n.stamp_id, \
      n.place_name, n.place_lat, n.place_lng, n.place_id, n.visibility, n.circle_id, n.direct_user_ids, n.listed, n.author_locked, \
      n.adults_only, n.content_warning, n.content_warning_text, n.attachment_details, n.body, n.language, \
      n.channel_id, n.channel_removed_at, n.reply_to_id, n.reply_to_author_id, n.thread_root_id, n.quote_of_id, \
      n.hashtags, n.mentions, n.link_url, n.link_preview, n.link_checked_at, \
-     n.reply_count, n.renote_count, n.quote_count, n.like_count, n.view_count, n.clip_count, \
+     n.reply_count, n.renote_count, n.quote_count, n.like_count, n.view_count, \
      n.remote_reply_count, n.remote_renote_count, n.remote_like_count, \
      n.pinned_at, n.edited_at, n.edit_count, n.created_at";
 
@@ -131,7 +127,6 @@ pub struct NoteRow {
     pub quote_count: i64,
     pub like_count: i64,
     pub view_count: i64,
-    pub clip_count: i64,
     /// Replies, boosts and likes from other servers (`crate::remote::set_counts`).
     pub remote_reply_count: i64,
     pub remote_renote_count: i64,
@@ -202,7 +197,6 @@ impl NoteRow {
             quote_count: self.quote_count,
             like_count: self.like_count + self.remote_like_count,
             view_count: self.view_count,
-            clip_count: self.clip_count,
             remote_reply_count: self.remote_reply_count,
             ..Default::default()
         }

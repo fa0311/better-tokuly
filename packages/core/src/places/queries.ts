@@ -19,10 +19,11 @@ export const placeQueries = {
     queryKey: keys.suggestions,
     queryFn: () => client().listPlaceSuggestions({}),
   }),
-  saved: (client: Places) => ({
-    queryKey: keys.saved,
+  /** お気に入り. */
+  favorites: (client: Places) => ({
+    queryKey: keys.favorites,
     queryFn: ({ pageParam }: { pageParam: string }) =>
-      client().listSavedPlaces({ page: { limit: 30, cursor: pageParam } }),
+      client().listFavoritePlaces({ page: { limit: 30, cursor: pageParam } }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
   }),

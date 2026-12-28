@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { geo, social } from "@tokuly/api";
+import { common, geo, social } from "@tokuly/api";
+import { engagementKeys, refreshSaved } from "@tokuly/core/engagement";
 import { type LatLng, placeKeys } from "@tokuly/core/places";
 import { toast } from "sonner";
 import { askPermission } from "#/components/permission";
+import { favorPlace } from "#/features/engagement";
 import { accountTimeZone, zonedDate } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -14,25 +16,33 @@ export { DEFAULT_CENTER, type LatLng, placeKeys, toLatLng } from "@tokuly/core/p
 export const placeClient = () => api().service(geo.PlaceService);
 export const locationClient = () => api().service(geo.LocationService);
 
-/** Keeps a place among the viewer's saved ones, or takes it out; it shows at once and says so once it is. */
-export function useSavePlace(placeId: string) {
+/** Puts a place into the viewer's お気に入り, or takes it out; it shows at once and says so once it is. */
+export function useFavorPlace(placeId: string) {
   const { t } = useTranslation("places");
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (saved: boolean) => {
-      await (saved ? placeClient().savePlace({ placeId }) : placeClient().unsavePlace({ placeId }));
+    mutationFn: async (favorite: boolean) => {
+      await favorPlace(placeId, favorite);
     },
-    onMutate: (saved) => {
+    onMutate: (favorite) => {
       // The button flips at once; the server's answer settles it.
       queryClient.setQueryData(
         placeKeys.place(placeId),
         (current: geo.GetPlaceResponse | undefined) =>
-          current?.place ? { ...current, place: { ...current.place, saved } } : current,
+          current?.place ? { ...current, place: { ...current.place, favorite } } : current,
       );
     },
-    onSuccess: (_, saved) => toast.success(saved ? t("place.savedToast") : t("place.unsavedToast")),
+    onSuccess: (_, favorite) =>
+      toast.success(favorite ? t("place.savedToast") : t("place.unsavedToast")),
     onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: placeKeys.all }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: placeKeys.all }),
+        queryClient.invalidateQueries({
+          queryKey: engagementKeys.subject({ type: common.SubjectType.PLACE, id: placeId }),
+        }),
+        refreshSaved(queryClient),
+      ]),
   });
 }
 

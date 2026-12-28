@@ -53,6 +53,7 @@ export {
   useSlotMenu,
 } from "./action-tiles";
 export {
+  favorPlace,
   loadEngagement,
   prefetchEngagement,
   useEngagement,
@@ -71,7 +72,6 @@ export {
   LikeAction,
   MoreAction,
   type OwnLike,
-  type OwnSave,
   SaveAction,
   ShareAction,
 } from "./content-actions";

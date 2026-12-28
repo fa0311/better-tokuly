@@ -1117,8 +1117,7 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     // One minor keeps it, another never came across it.
     let unaware = ctx.app.user_aged("unaware", Some(17)).await;
     ctx.app.aged(&minor, Some(17)).await;
-    let keep = SaveShortRequest { short_id: from_clip.short_id.clone(), ..Default::default() };
-    let _: SaveShortResponse = ctx.call(SHORTS, "SaveShort", Some(&minor), &keep).await.unwrap();
+    ctx.save(&minor, &from_clip.short_id).await.unwrap();
 
     // The clip's video is marked for adults: read at every read, nothing stored.
     ctx.shorts.set_clip_directory(Arc::new(RestrictedClip { creator: alice.id, clip, media: id(&clip_media) }));
@@ -1153,8 +1152,7 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     ] {
         assert_eq!(ctx.reason(SHORTS, method, Some(&unaware), &request).await, "ADULTS_ONLY", "{method}");
     }
-    let save = SaveShortRequest { short_id: from_clip.short_id.clone(), ..Default::default() };
-    assert_eq!(ctx.reason(SHORTS, "SaveShort", Some(&minor), &save).await, "ADULTS_ONLY");
+    assert_eq!(ctx.save(&minor, &from_clip.short_id).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
     for viewer in [&adult, &alice] {
         assert_eq!(remixed(Some(viewer)).await, from_clip.short_id);
         assert_eq!(carded(Some(viewer)).await, (true, false));
@@ -1676,9 +1674,8 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
             (reached, reached, reached, reached)
         );
         if let Some(viewer) = viewer {
-            let save = SaveShortRequest { short_id: short.id.clone(), ..Default::default() };
-            let saved = ctx.call::<_, SaveShortResponse>(SHORTS, "SaveShort", Some(viewer), &save).await;
-            assert_eq!(saved.map_err(|error| error.reason).err().as_deref(), (!reached).then_some("SHORT_NOT_FOUND"));
+            let saved = ctx.save(viewer, &short.id).await;
+            assert_eq!(saved.map_err(|error| error.reason).err().as_deref(), (!reached).then_some("SUBJECT_NOT_FOUND"));
         }
     }
     // What search asks for a page of hits.

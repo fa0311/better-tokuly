@@ -4,7 +4,8 @@ import type { LatLng } from "./model";
 export const placeKeys = {
   all: ["geo", "places"] as const,
   mine: ["geo", "places", "mine"] as const,
-  saved: ["geo", "places", "saved"] as const,
+  /** お気に入り. */
+  favorites: ["geo", "places", "favorites"] as const,
   suggestions: ["geo", "places", "suggestions"] as const,
   place: (id: string) => ["geo", "places", "place", id] as const,
   search: (query: string, near: LatLng | null) =>

@@ -18,8 +18,6 @@ export default [
     options: () => ({ title: i18n.t("channels:form.createTitle"), presentation: "modal" }),
   },
   { name: "notes/drafts" },
-  { name: "notes/clips/index" },
-  { name: "notes/clips/[id]", options: () => ({ title: i18n.t("clips:title") }) },
   { name: "notes/tag/[tag]", options: () => ({ title: i18n.t("notes:tag.title") }) },
   { name: "notes/lists/index" },
   { name: "notes/lists/[id]", options: () => ({ title: i18n.t("notelists:lists.title") }) },

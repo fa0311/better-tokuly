@@ -62,9 +62,10 @@ env:
     timeout: 15000
 
 # Deleted, after asking: the sheet it was opened from goes too.
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: place-delete }
+- tapOn: { id: "place-menu" }
+- waitForAnimationToEnd
+- takeScreenshot: 51-place-menu
+- tapOn: { id: "sheet-place-delete" }
 - tapOn: "DELETE|Delete|削除する"
 - extendedWaitUntil:
     notVisible: { id: "place-spot" }

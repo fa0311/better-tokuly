@@ -10,7 +10,7 @@ import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareLink, useShareSheet } from "#/features/engagement/share-sheet";
 import { composeHref, placeParams } from "#/features/notes/compose-href";
 import { CheckInSheet } from "#/features/places/check-in-sheet";
-import { useSavePlace } from "#/features/places/data";
+import { useFavorPlace } from "#/features/places/data";
 import { useMe } from "#/features/session/store";
 import { openInMaps } from "#/lib/maps";
 import { LeaveDropForm } from "../drops/leave";
@@ -38,7 +38,7 @@ export function usePlaceActions(
   const own = useLocations((state) => state.own);
   const wayThere = useWayThere({ placeId: id, name, lat: center.lat, lng: center.lng });
   const share = useShareSheet({ type: common.SubjectType.PLACE, id }, { title: name });
-  const save = useSavePlace(id);
+  const favor = useFavorPlace(id);
   const [dropping, setDropping] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   return {
@@ -49,7 +49,7 @@ export function usePlaceActions(
         named: mayNamePlace(place, myId),
         mine: place.ownerId === myId,
         shared: audienceOf(PLACE_FOR, place.visibility) !== "private",
-        saved: place.saved,
+        favorite: place.favorite,
         own,
       },
       { surface, client: "app" },
@@ -60,8 +60,8 @@ export function usePlaceActions(
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
       directions: () => openInMaps({ name, location: center }),
-      save: () => {
-        if (!save.isPending) save.mutate(!place.saved);
+      favorite: () => {
+        if (!favor.isPending) favor.mutate(!place.favorite);
       },
       share: share.open,
     },

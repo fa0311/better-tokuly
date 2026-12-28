@@ -37,6 +37,7 @@ describe("the seam registries", () => {
       "ask",
       "community",
       "emoji",
+      "engagement",
       "federation",
       "footprints",
       "friends",

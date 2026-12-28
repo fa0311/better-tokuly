@@ -9,9 +9,8 @@ import {
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { useBadgeChoices } from "./actions";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./data";
@@ -26,29 +25,16 @@ import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./
 export function BadgesScreen() {
   const { t } = useTranslation(["quest", "common"]);
   const text = useLocalized();
-  const { data, isPending, isLoadingError, refetch } = useBadgeCatalog();
+  const query = useBadgeCatalog();
+  const data = query.data;
   const mine = useUserBadges("");
   const { showcase } = useBadgeChoices();
   const badgeName = useBadgeName();
 
-  if (isPending)
+  if (notRead(query) || !data)
     return (
       <Page>
-        <Spinner />
-      </Page>
-    );
-  if (isLoadingError || !data)
-    return (
-      <Page>
-        <EmptyState
-          emoji="🛰️"
-          title={t("badges.error")}
-          action={
-            <Button variant="secondary" onPress={() => void refetch()}>
-              {t("common:actions.retry")}
-            </Button>
-          }
-        />
+        <NotRead query={query} namespace="quest" />
       </Page>
     );
 
@@ -69,7 +55,9 @@ export function BadgesScreen() {
             <Text className="text-sm font-black text-brand">{t("badges.editShowcase")}</Text>
           </Pressable>
         </View>
-        {mine.data?.showcase.length ? (
+        {mine.isLoadingError ? (
+          <NotRead query={mine} namespace="quest" compact />
+        ) : mine.data?.showcase.length ? (
           // Held and dragged, the badges take the order the profile shows them in.
           <Sortable
             testID="quest-showcase"

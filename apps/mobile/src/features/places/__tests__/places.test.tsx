@@ -28,7 +28,11 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => ({}),
   useNavigation: () => ({ isFocused: mockIsFocused }),
-  Stack: { Screen: () => null },
+  Stack: {
+    // The header's controls are part of the screen: drawn where the test can press them.
+    Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
+      options?.headerRight?.() ?? null,
+  },
 }));
 // The map is the device's.
 jest.mock("@maplibre/maplibre-react-native", () => {
@@ -40,6 +44,11 @@ jest.mock("@maplibre/maplibre-react-native", () => {
 
 /** Whether the screen under test is the one in front. */
 const mockIsFocused = jest.fn(() => true);
+/** 「削除する」 of the place's ⋮. */
+const pressDelete = async () => {
+  await fireEvent.press(await screen.findByTestId("place-menu"));
+  await fireEvent.press(await screen.findByTestId("sheet-place-delete"));
+};
 
 /** A friend's precise pin of this moment, on the café's meridian. */
 const pin = (userId: string, lat: number) =>
@@ -95,7 +104,7 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
     service: () => ({
       listMyPlaces: async () => ({ places: [home] }),
       listPlaceSuggestions: async () => ({ suggestions: [suggestion] }),
-      listSavedPlaces: async () => ({ places: [], page: { nextCursor: "" } }),
+      listFavoritePlaces: async () => ({ places: [], page: { nextCursor: "" } }),
       getPlace: async ({ placeId }: { placeId: string }) => {
         if (unreachable) throw new ConnectError("no network", Code.Unavailable);
         return create(geo.GetPlaceResponseSchema, {
@@ -110,8 +119,8 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
         return Promise.resolve({ results: [{ place: cafe, name: cafe.name, friendsVisited: [] }] });
       },
       createPlace: (request: unknown) => write("create", request, { place: { name: "部室" } }),
-      savePlace: (request: unknown) => write("save", request, {}),
-      unsavePlace: (request: unknown) => write("unsave", request, {}),
+      addBookmark: (request: unknown) => write("favor", request, {}),
+      removeBookmark: (request: unknown) => write("unfavor", request, {}),
       deletePlace: (request: unknown) => write("delete", request, {}),
       checkIn: (request: unknown) => write("checkIn", request, { visit: {} }),
       batchGetEngagement: async ({ subjects }: { subjects: unknown[] }) => ({
@@ -275,7 +284,7 @@ describe("a place", () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await show(<PlaceScreen placeId="p1" />);
     await screen.findByTestId("action-tiles");
-    for (const id of ["checkIn", "drop", "note", "plan", "wayThere", "save", "share"])
+    for (const id of ["checkIn", "drop", "note", "plan", "wayThere", "favorite", "share"])
       expect(screen.getByTestId(`action-${id}`)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("action-directions"));
     expect(open).toHaveBeenCalledWith(expect.stringContaining("35.66,139.7"));
@@ -299,14 +308,14 @@ describe("a place", () => {
   it("is saved by someone it does not belong to", async () => {
     const written = placesOf();
     await show(<PlaceScreen placeId="p1" />);
-    await fireEvent.press(await screen.findByTestId("action-save"));
-    await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["save"]));
+    await fireEvent.press(await screen.findByTestId("action-favorite"));
+    await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["favor"]));
     await waitFor(() =>
-      expect(screen.getByTestId("action-save").props.accessibilityState).toEqual({
+      expect(screen.getByTestId("action-favorite").props.accessibilityState).toEqual({
         selected: true,
       }),
     );
-    expect(screen.queryByTestId("place-delete")).toBeNull();
+    expect(screen.queryByTestId("place-menu")).toBeNull();
   });
 
   it("shared by someone else is liked and commented on in the app", async () => {
@@ -324,30 +333,30 @@ describe("a place", () => {
   it("that is private shows no reactions or comments", async () => {
     placesOf();
     await show(<PlaceScreen placeId="p2" />);
-    await screen.findByTestId("place-delete");
+    await screen.findByTestId("place-menu");
     expect(screen.queryByTestId("place-engagement")).toBeNull();
   });
 
   it("of one's own is deleted after asking", async () => {
     const written = placesOf();
     await show(<PlaceScreen placeId="p2" />);
-    await fireEvent.press(await screen.findByTestId("place-delete"));
+    await pressDelete();
     confirm();
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["delete"]));
     expect(router.back).toHaveBeenCalled();
-    expect(screen.queryByTestId("action-save")).toBeNull();
+    expect(screen.queryByTestId("action-favorite")).toBeNull();
   });
 
   it("is deleted once, however often it is confirmed", async () => {
     const written = placesOf({ held: true });
     await show(<PlaceScreen placeId="p2" />);
-    await fireEvent.press(await screen.findByTestId("place-delete"));
-    await fireEvent.press(screen.getByTestId("place-delete"));
+    await pressDelete();
+    await pressDelete();
     confirm(0);
     confirm(0);
     await waitFor(() => expect(written).toHaveLength(1));
     await answerWrites();
-    await fireEvent.press(screen.getByTestId("place-delete"));
+    await pressDelete();
     // The third press asks nothing: the place is gone.
     expect(pendingConfirms()).toEqual([]);
     expect(written.map((entry) => entry.name)).toEqual(["delete"]);
@@ -359,7 +368,7 @@ describe("a place", () => {
     cache.setQueryData(placeKeys.mine, { places: [home] });
     cache.setQueryData(historyKeys.visits(null, null, ""), { pages: [], pageParams: [] });
     await show(<PlaceScreen placeId="p2" />, cache);
-    await fireEvent.press(await screen.findByTestId("place-delete"));
+    await pressDelete();
     confirm();
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     // Not even until the lists are read again (which may fail).
@@ -372,7 +381,7 @@ describe("a place", () => {
     const cache = newCache();
     cache.setQueryData(placeKeys.mine, { places: [home] });
     await show(<PlaceScreen placeId="p2" />, cache);
-    await fireEvent.press(await screen.findByTestId("place-delete"));
+    await pressDelete();
     confirm();
     await waitFor(() => expect(written).toHaveLength(1));
     mockIsFocused.mockReturnValue(false);
@@ -435,10 +444,10 @@ describe("a place write answered after an account switch", () => {
     expect(said).not.toHaveBeenCalled();
   });
 
-  it("does not mark the place saved for the next account", async () => {
+  it("does not mark the place a favorite of the next account", async () => {
     const written = placesOf({ switchOnWrite: true });
     await show(<PlaceScreen placeId="p1" />);
-    await fireEvent.press(await screen.findByTestId("action-save"));
+    await fireEvent.press(await screen.findByTestId("action-favorite"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(screen.queryByText("お気に入り済み")).toBeNull();
   });

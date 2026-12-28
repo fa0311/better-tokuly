@@ -8,7 +8,7 @@ import { useDeletedNotes } from "./data";
 import { NoteCard } from "./note-card";
 import { reportViewed, VIEWABILITY } from "./views";
 
-/** Notes that are not a timeline (a clip's): one card each, paged as it scrolls. */
+/** Notes that are not a timeline (a channel's highlights): one card each, paged as it scrolls. */
 export function NoteList({
   notes: list,
   query,

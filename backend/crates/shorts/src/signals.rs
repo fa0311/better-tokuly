@@ -40,7 +40,7 @@
 use std::{collections::HashSet, time::Duration};
 
 use sqlx::PgExecutor;
-use tokuly_core::{analytics::AnalyticsEvent, events, outbound, prelude::*, text::excerpt};
+use tokuly_core::{analytics::AnalyticsEvent, events, outbound, prelude::*, saves::Shelf, text::excerpt};
 use tokuly_proto::{common::SubjectType, shorts::PlaybackSource};
 
 use crate::{
@@ -320,14 +320,14 @@ pub(crate) async fn was_shown(core: &Core, viewer: &Viewer, short_id: Uuid) -> A
     if seen.is_some() || served.is_some() {
         return Ok(true);
     }
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM short_likes WHERE user_id = $1 AND short_id = $2)
-             OR EXISTS (SELECT 1 FROM short_saves WHERE user_id = $1 AND short_id = $2)",
-    )
-    .bind(user_id)
-    .bind(short_id)
-    .fetch_one(&core.db)
-    .await?)
+    let liked: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM short_likes WHERE user_id = $1 AND short_id = $2)")
+            .bind(user_id)
+            .bind(short_id)
+            .fetch_one(&core.db)
+            .await?;
+    let kind = SubjectType::SUBJECT_TYPE_SHORT;
+    Ok(liked || !core.saves.among(Some(user_id), Shelf::Saved, kind, &[short_id]).await?.is_empty())
 }
 
 /// Records that the for-you feed returned `ids` to `user_id`. The list is
@@ -384,24 +384,6 @@ impl Shorts {
             return Ok(None);
         }
         self.core.cache.claimed(signal_key(short.id, signal, account), "1".to_owned(), SIGNAL_PERIOD, count).await
-    }
-
-    /// The claim alone, for an account already known to carry weight
-    /// ([`Self::carries_weight`]). It talks to Valkey only, so it may be
-    /// made while a transaction is open. The caller gives it back with
-    /// [`Self::release_signal`] and runs under [`tokuly_core::to_end`], so
-    /// that a dropped request does so too.
-    pub(crate) async fn claim_signal(&self, short: &ShortRow, signal: Engagement, account: Uuid) -> AppResult<bool> {
-        let key = signal_key(short.id, signal, account);
-        self.core.cache.set_nx(&key, "1", SIGNAL_PERIOD).await
-    }
-
-    /// Gives a claimed signal back: the write it stood for did not happen,
-    /// and the account's next attempt must be able to count.
-    pub(crate) async fn release_signal(&self, short: &ShortRow, signal: Engagement, account: Uuid) {
-        if let Err(error) = self.core.cache.del(&signal_key(short.id, signal, account)).await {
-            tracing::warn!(%error, short_id = %short.id, "a ranking signal could not be released");
-        }
     }
 
     /// Whether what `user_id` does moves a short's ranking at all: only an

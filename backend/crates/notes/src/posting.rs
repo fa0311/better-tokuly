@@ -1255,7 +1255,6 @@ mod tests {
             quote_count: 0,
             like_count: 0,
             view_count: 0,
-            clip_count: 0,
             remote_reply_count: 0,
             remote_renote_count: 0,
             remote_like_count: 0,

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { UserRow, useHandleOf } from "#/components/identity";
 import { FieldRow } from "#/components/ui/field";
 import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { useStaffAccess } from "#/features/admin";
@@ -138,6 +139,11 @@ function AdminTools() {
 
         <give.AppForm>
           <give.Form>
+            {catalog.isLoadingError && (
+              <div className="mt-4">
+                <NotRead query={catalog} namespace="quest" compact />
+              </div>
+            )}
             <give.AppField name="badgeKey">
               {(field) => (
                 <SelectField
@@ -181,20 +187,19 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
   const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("quest");
   const userId = player?.id ?? "";
-  const { data, isPending, isLoadingError } = useQuery({
+  const query = useQuery({
     queryKey: questKeys.admin.actions(userId),
     queryFn: async () =>
       (await questAdminClient().listBadgeActions({ userId, limit: 100 })).actions,
   });
+  const data = query.data;
   return (
     <section aria-label={t("admin.log")}>
       <SectionTitle aside={player ? handleOf({ user: player }) : t("admin.logAll")}>
         {t("admin.log")}
       </SectionTitle>
-      {isPending ? (
-        <Skeleton className="mt-3 h-24" />
-      ) : isLoadingError ? (
-        <EmptyState emoji="🛰️" title={t("admin.logError")} />
+      {notRead(query) || !data ? (
+        <NotRead query={query} namespace="quest" loading={<Skeleton className="mt-3 h-24" />} />
       ) : data.length === 0 ? (
         <p className="mt-2 text-sm font-bold text-ink-soft">{t("admin.logEmpty")}</p>
       ) : (

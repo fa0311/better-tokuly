@@ -203,10 +203,6 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ id: w.notes.channel }),
     }),
     "(app)/notes/new-channel.tsx": member(),
-    "(app)/(pages)/notes/clips/index.tsx": owner("_app/notes.clips.index.tsx"),
-    "(app)/(pages)/notes/clips/[id].tsx": owner("_app/notes.clips.$clipId.tsx", {
-      params: (w) => ({ id: w.notes.clip }),
-    }),
     "(app)/(pages)/notes/tag/[tag].tsx": member((variant) => `_app/tag.$tag.tsx#${variant}`, {
       variants: ["texts", "links"],
       params: (w, variant) => ({ tag: variant === "links" ? w.notes.linksTag : w.notes.tag }),
@@ -308,6 +304,12 @@ export const APP_SCREENS: Record<string, Entry> = {
       search: () => "q=%E3%81%95%E3%81%8F%E3%82%89",
     }),
     "(app)/(pages)/bookmarks.tsx": owner("_app/bookmarks.index.tsx"),
+    "(app)/(pages)/collections/index.tsx": member("_app/collections.index.tsx", {
+      search: (w) => `user=${w.me.handle}`,
+    }),
+    "(app)/(pages)/collections/[id].tsx": member("_app/collections.$collectionId.tsx", {
+      params: (w) => ({ id: w.notes.collection }),
+    }),
   }),
 
   ...area("communities", {
