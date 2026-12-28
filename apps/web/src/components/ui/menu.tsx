@@ -159,6 +159,7 @@ export function Menu({
   description,
   actions,
   align = "end",
+  defaultOpen = false,
   onOpenChange,
   layer = "z-50",
 }: {
@@ -169,12 +170,14 @@ export function Menu({
   description?: ReactNode;
   actions: MenuAction[];
   align?: "start" | "center" | "end";
+  /** Open from the start: its trigger was pressed before the menu's code was there. */
+  defaultOpen?: boolean;
   /** Told when the menu opens or closes, e.g. to load what its actions depend on. */
   onOpenChange?(open: boolean): void;
   /** Its layer: above a full-screen layer such as a call. */
   layer?: string;
 }) {
-  const [open, setOpenState] = useState(false);
+  const [open, setOpenState] = useState(defaultOpen);
   const setOpen = (next: boolean) => {
     setOpenState(next);
     onOpenChange?.(next);

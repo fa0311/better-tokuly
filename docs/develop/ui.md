@@ -55,6 +55,20 @@ two versions drift apart and the difference is what people notice.
   map's pins, to meet halfway) shows them as `PersonChip`. Only what is no choice of people by name has its own:
   the staff's search of accounts by mail or ID, the choice of a conversation to send to, and names completed
   while typing (`@`).
+- **A row about a person is one row**, `UserRow` of `components/identity` of each app, wherever people are listed:
+  friends, the members of a group, a community, a party, a hangout or a study room, the people of a plan, the
+  friends on the map, the picker. It takes the face, the name (`nickname` where the viewer gave one), the handle
+  (`detail` after it) and a line of its own (`note`), and says by props what the list knows: `you` (あなた), `personRole` (a
+  `RoleChip`, no chip for a plain member) and `badges` for what else holds of them there. **What can be done to the
+  person is one menu**, `menu`: the ⋯ at the row's end, named {{name}}のメニュー, in the app also a long press; without
+  an entry there is no ⋯. An action that is the only one of its list stands as its button instead (the row's
+  children: adding, taking back an invitation, unblocking). Faces in a strip (a stage, who is here) are not rows.
+- **The words for people in a room are the same in every kind of room** and are written once, in `common:people`: a
+  room that lasts (a group, a community, a hangout) has an オーナー, one that ends (a voice room, a watch party, a
+  study room) a ホスト, and who helps them is 管理者 or モデレーター in the first, 共同ホスト in the second. Handing over is
+  オーナーをゆずる or ホストをゆずる, taking somebody out 退出させる, going oneself 退出する. 抜ける is only for stepping out of a hangout's
+  voice while staying its member. A feature adds what follows from it as the dialog's description, not a word of
+  its own.
 - **One button for every tie**: becoming friends, following (a person, a note channel, an account
   elsewhere), subscribing to a channel and joining a community are `RelationButton`
   (`components/relation-button.tsx`), with one set of states and words wherever it appears (a profile, a

@@ -199,6 +199,39 @@ export default {
     ownerOnly: "Only you can see this",
     links: "More pages",
   },
+  /**
+   * Who is who, and what is done about it, in the same words in every kind of room: a group, a
+   * community, a hangout, a live room, a watch party, a study room (docs/develop/ui.md).
+   */
+  people: {
+    role: {
+      owner: "Owner",
+      admin: "Admin",
+      moderator: "Moderator",
+      host: "Host",
+      cohost: "Co-host",
+      speaker: "Speaker",
+      listener: "Listener",
+      guest: "Guest",
+      member: "Member",
+    },
+    you: "(you)",
+    menu: "Menu for {{name}}",
+    makeCohost: "Make co-host",
+    removeCohost: "Remove as co-host",
+    makeAdmin: "Make admin",
+    removeAdmin: "Remove as admin",
+    giveOwner: "Hand over ownership",
+    giveOwnerTitle: "Hand ownership to {{name}}?",
+    giveHost: "Hand over as host",
+    giveHostTitle: "Make {{name}} the host?",
+    remove: "Remove",
+    removeTitle: "Remove {{name}}?",
+    removed: "{{name}} was removed",
+    leave: "Leave",
+    leaveTitle: "Leave {{name}}?",
+    left: "You left",
+  },
   identity: {
     verified: "Verified",
     bot: "Bot",

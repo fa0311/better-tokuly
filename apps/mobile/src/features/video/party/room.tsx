@@ -133,7 +133,7 @@ export function PartyRoomView({
       : []),
     {
       key: "leave",
-      label: t("party.leave"),
+      label: t("common:people.leave"),
       icon: <DoorOpen size={20} color={colors.ink} />,
       onPress: () => void leave(),
     },

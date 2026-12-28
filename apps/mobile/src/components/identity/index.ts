@@ -23,4 +23,5 @@ export {
 } from "./identity";
 export { BotMark, VerifiedMark } from "./marks";
 export { type NameSize, UserHandle, UserName, type UserNameProps } from "./name";
+export { RoleChip } from "./role";
 export { UserByline, UserRow, type UserRowProps } from "./row";

@@ -129,8 +129,8 @@ describe("a group's info", () => {
     expect(screen.getByText("オーナー")).toBeTruthy();
     expect(screen.getByText("管理者")).toBeTruthy();
     // No menu on the viewer's own row; one on each of the others'.
-    expect(screen.queryByTestId("member-menu-me")).toBeNull();
-    expect(screen.getByTestId("member-menu-ren")).toBeTruthy();
+    expect(screen.queryByTestId("member-me-menu")).toBeNull();
+    expect(screen.getByTestId("member-ren-menu")).toBeTruthy();
     expect(screen.getByTestId("group-rename-open")).toBeTruthy();
     expect(screen.getByTestId("info-leave")).toBeTruthy();
   });
@@ -139,26 +139,26 @@ describe("a group's info", () => {
     server(group(chat.MemberRole.MEMBER));
     await show("g1");
     expect(await screen.findByTestId("member-ren")).toBeTruthy();
-    expect(screen.queryByTestId("member-menu-ren")).toBeNull();
+    expect(screen.queryByTestId("member-ren-menu")).toBeNull();
     expect(screen.queryByTestId("group-rename-open")).toBeNull();
   });
 
   it("removes a member once asked, and says so", async () => {
     const sent = server(group(chat.MemberRole.OWNER));
     await show("g1");
-    await fireEvent.press(await screen.findByTestId("member-menu-ren"));
+    await fireEvent.press(await screen.findByTestId("member-ren-menu"));
     await fireEvent.press(screen.getByTestId("sheet-remove-member"));
     await answerNextConfirm(true);
     await waitFor(() =>
       expect(sent).toEqual(['removeMember {"conversationId":"g1","userId":"ren"}']),
     );
-    await waitFor(() => expect(said).toHaveBeenCalledWith("グループから外したよ"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("れんを退出させたよ"));
   });
 
   it("makes a member an admin without asking", async () => {
     const sent = server(group(chat.MemberRole.OWNER));
     await show("g1");
-    await fireEvent.press(await screen.findByTestId("member-menu-ren"));
+    await fireEvent.press(await screen.findByTestId("member-ren-menu"));
     await fireEvent.press(screen.getByTestId("sheet-make-admin"));
     await waitFor(() =>
       expect(sent).toEqual([
@@ -247,11 +247,11 @@ describe("a group's info", () => {
     const sent = server(group(chat.MemberRole.MEMBER));
     await show("g1");
     await fireEvent.press(await screen.findByTestId("info-leave"));
-    expect(screen.getByText("放課後メンバーを退出する？")).toBeTruthy();
+    expect(screen.getByText("放課後メンバーから退出する？")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("leave-conversation-ok"));
     await waitFor(() => expect(sent).toEqual(['leaveConversation {"conversationId":"g1"}']));
     await waitFor(() => expect(router.navigate).toHaveBeenCalledWith("/chats"));
-    expect(said).toHaveBeenCalledWith("グループを退出したよ");
+    expect(said).toHaveBeenCalledWith("退出したよ");
   });
 
   it("says why the members could not be read", async () => {
@@ -310,7 +310,7 @@ describe("a conversation that is gone", () => {
 describe("a change answered after an account switch", () => {
   it.each([
     ["leaving", "info-leave", "leave-conversation-ok"],
-    ["a member's new role", "member-menu-ren", "sheet-make-admin"],
+    ["a member's new role", "member-ren-menu", "sheet-make-admin"],
   ])("is not said to the next account, nor does it leave its screen: %s", async (_, open, ok) => {
     const sent = server(group(chat.MemberRole.OWNER), { switchOnWrite: true });
     await show("g1");

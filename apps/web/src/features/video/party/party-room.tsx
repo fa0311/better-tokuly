@@ -194,7 +194,7 @@ export function PartyRoomView({
           },
         ]
       : []),
-    { label: t("party.leave"), icon: <DoorOpen />, onSelect: () => void leave() },
+    { label: t("common:people.leave"), icon: <DoorOpen />, onSelect: () => void leave() },
     ...(isHost
       ? [{ label: t("party.end"), icon: <Power />, danger: true, onSelect: () => setEnding(true) }]
       : []),

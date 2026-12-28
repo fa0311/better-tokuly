@@ -1,8 +1,9 @@
 import { common, video } from "@tokuly/api";
-import { PARTY_MESSAGE_MAX, partyChatEntries } from "@tokuly/core/video";
+import { PARTY_MESSAGE_MAX, partyChatEntries, partyPerson } from "@tokuly/core/video";
 import { Flag, SendHorizontal, Smile } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { RoleChip } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmojiText } from "#/features/emoji";
@@ -23,20 +24,7 @@ export function MemberAvatar({
   member: video.PartyMember;
   size?: "xs" | "sm" | "md";
 }) {
-  return (
-    <Avatar
-      user={
-        member.user ?? {
-          id: member.id,
-          displayName: member.name,
-          handle: member.name,
-          avatar: undefined,
-          deleted: false,
-        }
-      }
-      size={size}
-    />
-  );
+  return <Avatar user={partyPerson(member)} size={size} />;
 }
 
 /**
@@ -127,11 +115,7 @@ export function PartyChat({
               >
                 <p className="flex max-w-full items-center gap-1.5 text-xs text-ink-soft">
                   <span className="truncate font-bold">{sender?.name}</span>
-                  {sender?.role === PartyRole.HOST && (
-                    <span className="shrink-0 rounded-full bg-sun px-1.5 text-[10px] leading-4 font-black text-[#17122b]">
-                      {t("party.role.host")}
-                    </span>
-                  )}
+                  {sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
                   <span className="shrink-0 text-ink-faint">{time(entry.atMs)}</span>
                   {/* Party messages are not kept as reportable subjects: the report is about who wrote it, quoting it. */}
                   {!mine && sender?.user && (

@@ -47,7 +47,7 @@ export function Facts({ community: c }: { community: community.Community }) {
       <dl className="mt-2 flex flex-col gap-2.5 text-sm">
         {c.owner && (
           <div className="flex items-center gap-2">
-            <dt className="w-20 shrink-0 text-ink-soft">{t("role.owner")}</dt>
+            <dt className="w-20 shrink-0 text-ink-soft">{t("common:people.role.owner")}</dt>
             <dd className="min-w-0">
               <UserLink user={c.owner} className="flex items-center gap-2 font-bold">
                 <Avatar user={c.owner} size="xs" />

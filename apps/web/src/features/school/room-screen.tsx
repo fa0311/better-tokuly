@@ -30,14 +30,13 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserName, useNameOf } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { PeoplePicker, PersonChip } from "#/components/people-picker";
-import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { Menu } from "#/components/ui/menu";
+import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { ReportDialog } from "#/features/engagement";
@@ -92,7 +91,6 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   const [dialog, setDialog] = useState<
     "settings" | "invite" | "close" | "report" | "share" | undefined
   >(undefined);
-  const [member, setMember] = useState<school.RoomMember | undefined>(undefined);
 
   // Live: the timer, presence and reactions of this room.
   useEffect(() => {
@@ -211,11 +209,28 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   const removeMember = useMutation({
     mutationFn: (userId: string) => roomClient().removeStudyRoomMember({ roomId, userId }),
     onSuccess: () => {
-      setMember(undefined);
       void queryClient.invalidateQueries({ queryKey: key });
     },
     onError: toastError,
   });
+  /** What a tap on ⋯ offers about another member: a reaction to them alone, and, for the host, out of the room. */
+  const menuOf = ({ user }: school.RoomMember): MenuAction[] => [
+    ...ROOM_REACTIONS.map(({ key, emoji, reaction }) => ({
+      id: key,
+      label: `${emoji} ${t(`rooms.reactions.${key}`)}`,
+      onSelect: () => react.mutate({ reaction, toUserId: user?.id }),
+    })),
+    ...(isHost && user
+      ? [
+          {
+            label: t("common:people.remove"),
+            icon: <UserMinus />,
+            danger: true,
+            onSelect: () => removeMember.mutate(user.id),
+          },
+        ]
+      : []),
+  ];
 
   if (read.isPending) {
     return (
@@ -411,7 +426,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
                 loading={leave.isPending}
                 onClick={() => leave.mutate()}
               >
-                {t("rooms.leave")}
+                {t("common:people.leave")}
               </Button>
             </>
           ) : (
@@ -449,49 +464,31 @@ export function RoomScreen({ roomId }: { roomId: string }) {
             >
               {room.members.map((item) => {
                 const self = item.user?.id === me?.user?.id;
-                const body = (
-                  <>
-                    <Avatar user={item.user} outlined />
-                    <span className="min-w-0 flex-1 text-left">
-                      <span className="flex items-center gap-1.5">
-                        <span className="truncate font-bold">
-                          <UserName user={item.user} link={false} />
-                        </span>
-                        {item.host && (
-                          <span className="shrink-0 rounded-full bg-ink px-1.5 text-[10px] font-black text-surface">
-                            {t("rooms.hostBadge")}
-                          </span>
-                        )}
-                      </span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-ink-soft">
-                        {item.subject && (
-                          <SubjectPill
-                            subject={item.subject}
-                            className="h-5 border px-1.5 text-[11px]"
-                          />
-                        )}
-                        <span>{studyTime(memberSeconds(item, view), i18n.language)}</span>
-                      </span>
-                    </span>
-                  </>
-                );
-                const className = cn(
-                  "flex w-full items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5",
-                  self && "sticker-sm bg-surface",
-                );
                 return (
                   <li key={item.user?.id}>
-                    {room.joined && !self ? (
-                      <button
-                        type="button"
-                        onClick={() => setMember(item)}
-                        className={cn(className, "transition-colors hover:bg-surface-3")}
-                      >
-                        {body}
-                      </button>
-                    ) : (
-                      <div className={className}>{body}</div>
-                    )}
+                    <UserRow
+                      user={item.user}
+                      outlined
+                      you={self}
+                      personRole={item.host ? "host" : undefined}
+                      hideHandle
+                      detail={studyTime(memberSeconds(item, view), i18n.language)}
+                      note={
+                        item.subject && (
+                          <span className="flex">
+                            <SubjectPill
+                              subject={item.subject}
+                              className="h-5 border px-1.5 text-[11px]"
+                            />
+                          </span>
+                        )
+                      }
+                      menu={room.joined && !self ? menuOf(item) : []}
+                      className={cn(
+                        "min-h-16 rounded-2xl bg-surface-2 px-3 py-2",
+                        self && "sticker-sm bg-surface",
+                      )}
+                    />
                   </li>
                 );
               })}
@@ -500,42 +497,6 @@ export function RoomScreen({ roomId }: { roomId: string }) {
         </Block>
       </div>
 
-      {member && (
-        <Dialog
-          open
-          onOpenChange={(open) => !open && setMember(undefined)}
-          title={nameOf({ user: member.user })}
-          description={t("rooms.reactTo")}
-        >
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap justify-center gap-2">
-              {ROOM_REACTIONS.map((item) => (
-                <Button
-                  key={item.key}
-                  variant="secondary"
-                  onClick={() => {
-                    react.mutate({ reaction: item.reaction, toUserId: member.user?.id });
-                    setMember(undefined);
-                  }}
-                >
-                  {item.emoji} {t(`rooms.reactions.${item.key}`)}
-                </Button>
-              ))}
-            </div>
-            {isHost && (
-              <Button
-                variant="ghost"
-                className="text-danger"
-                icon={<UserMinus className="size-4" />}
-                loading={removeMember.isPending}
-                onClick={() => member.user && removeMember.mutate(member.user.id)}
-              >
-                {t("rooms.removeMember")}
-              </Button>
-            )}
-          </div>
-        </Dialog>
-      )}
       {dialog === "settings" && <RoomDialog room={room} onClose={() => setDialog(undefined)} />}
       {dialog === "invite" && <InviteDialog room={room} onClose={() => setDialog(undefined)} />}
       <ConfirmDialog
@@ -567,6 +528,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
 /** Host: invites friends and takes invitations back. */
 function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): void }) {
   const { t } = useTranslation("school");
+  const nameOf = useNameOf();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<common.UserSummary[]>([]);
   const done = () => void queryClient.invalidateQueries({ queryKey: schoolKeys.room(room.id) });
@@ -611,7 +573,11 @@ function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): vo
             <ul className="flex flex-wrap gap-1.5">
               {room.invitees.map((user) => (
                 <li key={user.id}>
-                  <PersonChip user={user} onRemove={() => uninvite.mutate(user.id)} />
+                  <PersonChip
+                    user={user}
+                    label={t("rooms.uninvite", { name: nameOf({ user }) })}
+                    onRemove={() => uninvite.mutate(user.id)}
+                  />
                 </li>
               ))}
             </ul>

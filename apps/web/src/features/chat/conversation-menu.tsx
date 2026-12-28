@@ -130,7 +130,7 @@ export function useConversationMenu(
   }
   if (isGroup(conversation))
     entries.push({
-      label: t("menu.leave"),
+      label: t("common:people.leave"),
       icon: <LogOut />,
       danger: true,
       onSelect: () => onDialog({ type: "leave", conversation }),

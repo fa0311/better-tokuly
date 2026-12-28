@@ -124,12 +124,12 @@ export function MembershipButton({
 
   const leave = () =>
     void confirm({
-      title: t("leave.title", { name: c.name }),
+      title: t("common:people.leaveTitle", { name: c.name }),
       description:
         c.visibility === community.CommunityVisibility.PUBLIC
           ? t("leave.body")
           : t("leave.bodyClosed"),
-      confirmLabel: t("leave.action"),
+      confirmLabel: t("common:people.leave"),
       cancelLabel: t("cancel"),
       danger: true,
       onConfirm: () => void run(() => communityClient().leaveCommunity({ communityId: c.id })),
@@ -216,7 +216,7 @@ export function MembershipButton({
               },
             ]
           : []),
-        { key: "leave", label: t("leave.action"), destructive: true, onPress: leave },
+        { key: "leave", label: t("common:people.leave"), destructive: true, onPress: leave },
       ]}
     />
   );

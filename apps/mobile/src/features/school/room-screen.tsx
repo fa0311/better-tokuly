@@ -29,7 +29,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
@@ -171,7 +171,6 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
   const mySession = useStudyTimer((state) => state.session);
   const [joinSubject, setJoinSubject] = useState("");
   const [sheet, setSheet] = useState<"menu" | "settings" | "invite" | "report">();
-  const [member, setMember] = useState<school.RoomMember>();
   const key = schoolKeys.room(room.id);
   const isHost = room.host?.id === me?.user?.id;
   const view = timerAt(room.timer, now);
@@ -256,6 +255,24 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: key }),
     onError: fail,
   });
+  /** What a member's menu offers: a reaction to them alone, and, for the host, out of the room. */
+  const menuOf = ({ user }: school.RoomMember): SheetAction[] => [
+    ...ROOM_REACTIONS.map(({ key, emoji, reaction }) => ({
+      key,
+      label: `${emoji} ${t(`rooms.reactions.${key}`)}`,
+      onPress: () => react.mutate({ reaction, toUserId: user?.id }),
+    })),
+    ...(isHost && user
+      ? [
+          {
+            key: "remove",
+            label: t("common:people.remove"),
+            destructive: true,
+            onPress: () => removeMember.mutate(user.id),
+          },
+        ]
+      : []),
+  ];
   const share = useShareSheet(
     { type: common.SubjectType.STUDY_ROOM, id: room.id },
     { title: room.title },
@@ -427,7 +444,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
               loading={leave.isPending}
               onPress={() => leave.mutate()}
             >
-              {t("rooms.leave")}
+              {t("common:people.leave")}
             </Button>
           </>
         ) : (
@@ -467,32 +484,28 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
             {room.members.map((item) => {
               const self = item.user?.id === me?.user?.id;
               return (
-                <Pressable
+                <View
                   key={item.user?.id}
-                  testID={`room-member-${item.user?.handle}`}
-                  accessibilityRole={room.joined && !self ? "button" : undefined}
-                  disabled={!room.joined || self}
-                  onPress={() => setMember(item)}
-                  className={`flex-row items-center gap-3 rounded-2xl px-3 py-2.5 ${self ? "border-2 border-ink bg-surface" : "bg-surface-2"}`}
+                  className={`overflow-hidden rounded-2xl ${self ? "border-2 border-ink" : ""}`}
                 >
-                  <UserFace link={false} user={item.user} outlined />
-                  <View className="flex-1 gap-0.5">
-                    <View className="flex-row items-center gap-1.5">
-                      <UserName link={false} user={item.user} className="font-bold text-ink" />
-                      {item.host && (
-                        <Text className="overflow-hidden rounded-full bg-ink px-1.5 text-[10px] font-black text-surface">
-                          {t("rooms.hostBadge")}
-                        </Text>
-                      )}
-                    </View>
-                    <View className="flex-row items-center gap-1.5">
-                      <SubjectPill subject={item.subject} />
-                      <Text className="text-xs font-bold text-ink-soft">
-                        {studyTime(memberSeconds(item, view), i18n.language)}
-                      </Text>
-                    </View>
-                  </View>
-                </Pressable>
+                  <UserRow
+                    testID={`room-member-${item.user?.handle}`}
+                    user={item.user}
+                    outlined
+                    you={self}
+                    personRole={item.host ? "host" : undefined}
+                    hideHandle
+                    detail={studyTime(memberSeconds(item, view), i18n.language)}
+                    note={
+                      item.subject && (
+                        <View className="flex-row">
+                          <SubjectPill subject={item.subject} />
+                        </View>
+                      )
+                    }
+                    menu={room.joined && !self ? menuOf(item) : []}
+                  />
+                </View>
               );
             })}
           </View>
@@ -504,28 +517,6 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
         title={room.title}
         actions={menu}
         onClose={() => setSheet(undefined)}
-      />
-      <ActionSheet
-        visible={member !== undefined}
-        title={`${nameOf({ user: member?.user })} · ${t("rooms.reactTo")}`}
-        actions={[
-          ...ROOM_REACTIONS.map((item) => ({
-            key: item.key,
-            label: `${item.emoji} ${t(`rooms.reactions.${item.key}`)}`,
-            onPress: () => react.mutate({ reaction: item.reaction, toUserId: member?.user?.id }),
-          })),
-          ...(isHost && member?.user
-            ? [
-                {
-                  key: "remove",
-                  label: t("rooms.removeMember"),
-                  destructive: true,
-                  onPress: () => member.user && removeMember.mutate(member.user.id),
-                },
-              ]
-            : []),
-        ]}
-        onClose={() => setMember(undefined)}
       />
       <ReportSheet
         subject={sheet === "report" ? { type: common.SubjectType.STUDY_ROOM, id: room.id } : null}
