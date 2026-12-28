@@ -7,9 +7,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useLedger } from "./data";
 import { EntryRow, EntrySheet } from "./parts";
@@ -46,11 +46,12 @@ export function HistoryScreen() {
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <View className="px-4 pt-4 pb-2">
-        <Tabs
+        <ChoiceChips
+          label={t("common:choose.show")}
           testID="wallet-history-filter"
           value={filter}
           onChange={setFilter}
-          items={(["all", "coins", "earnings"] as const).map((value) => ({
+          options={(["all", "coins", "earnings"] as const).map((value) => ({
             value,
             label: t(`history.filters.${value}`),
           }))}

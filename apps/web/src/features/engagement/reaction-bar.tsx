@@ -9,8 +9,9 @@ import {
   toPicture,
 } from "@tokuly/core/engagement";
 import { SmilePlus, UsersRound } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { UserRow } from "#/components/identity";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -292,31 +293,5 @@ export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose
         </ul>
       )}
     </Dialog>
-  );
-}
-
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick(): void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "h-8 shrink-0 rounded-full border-2 px-3 text-sm font-black",
-        active
-          ? "border-ink bg-ink text-surface"
-          : "border-line text-ink-soft hover:border-ink-faint",
-      )}
-    >
-      {children}
-    </button>
   );
 }

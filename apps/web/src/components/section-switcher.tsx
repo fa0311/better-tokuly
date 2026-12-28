@@ -18,14 +18,12 @@ const NAMESPACES = namespacesOf(
 );
 
 /**
- * The row of sub-pages of a primary item or a hub entry (`SUB_PAGES` of
- * `@tokuly/core/navigation`), at the top of each of them: one frame, one look,
-
- * labels always shown (the names alone: the row stays short), scrolling sideways when they do not fit. The sub-page
- * on screen is marked and brought into view.
+ * The sub-pages of a primary item or a hub entry (`SUB_PAGES` of `@tokuly/core/navigation`), at the
+ * top of each of them: their names alone in one row, the one on screen inked with a bar under it.
+ * It has no tray and no pills, so it is never taken for the `Tabs` of the page or for its chips
+ * (`docs/develop/ui.md`, "Navigation"). What does not fit scrolls sideways, the open name in view.
  *
- * `onMedia`: drawn over a dark stage (the shorts feed); `onMap`: over the map,
- * as the rest of its chrome.
+ * `onMedia`: drawn over a dark stage (the shorts feed); `onMap`: over the map. Both give it a ground.
  */
 export function SectionSwitcher({
   parent,
@@ -43,7 +41,7 @@ export function SectionSwitcher({
   const pages = subPagesOf(parent, useViewer());
   const current = currentSubPage(parent, pathname);
   // On phones the row scrolls: the sub-page on screen is brought into view, again once the
-  // names have arrived and the pills have their widths.
+  // names have arrived and have their widths.
   const rail = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     centreInRail(rail.current?.querySelector('[aria-current="page"]'));
@@ -55,12 +53,13 @@ export function SectionSwitcher({
       aria-label={t("common:nav.sections", { name: t(parentLabel(parent)) })}
       data-testid={`section-switcher-${parent}`}
       className={cn(
-        "scrollbar-none flex max-w-full gap-1 overflow-x-auto rounded-full p-1",
+        "scrollbar-none flex overflow-x-auto",
         onMedia
-          ? "pointer-events-auto bg-black/55 backdrop-blur-sm"
+          ? "pointer-events-auto max-w-full rounded-full bg-black/55 px-2 backdrop-blur-sm"
           : onMap
-            ? "glass sticker-sm pointer-events-auto w-fit"
-            : "bg-surface-2",
+            ? "glass sticker-sm pointer-events-auto w-fit max-w-full rounded-full px-2"
+            : // The first name starts where the page's text does.
+              "-mx-2.5",
         className,
       )}
     >
@@ -72,13 +71,15 @@ export function SectionSwitcher({
             to={page.path}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold whitespace-nowrap transition-colors",
+              "relative flex h-11 shrink-0 items-center px-2.5 text-sm font-bold whitespace-nowrap transition-colors outline-none",
+              "rounded-xl focus-visible:ring-[3px] focus-visible:ring-brand/40 focus-visible:ring-inset",
+              "after:absolute after:inset-x-2.5 after:bottom-0 after:h-1 after:rounded-full",
               onMedia
                 ? active
-                  ? "bg-white text-black"
-                  : "text-white/85 hover:text-white"
+                  ? "text-white after:bg-white"
+                  : "text-white/80 hover:text-white"
                 : active
-                  ? "sticker-sm bg-surface text-ink"
+                  ? "text-ink after:bg-brand"
                   : "text-ink-soft hover:text-ink",
             )}
           >

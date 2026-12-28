@@ -18,6 +18,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
@@ -310,27 +311,16 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                 <Text className="px-1 text-sm font-bold text-ink-soft">
                   {t("plans:anniv.countStyle")}
                 </Text>
-                <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
-                  {([true, false] as const).map((nth) => {
-                    const selected = anniversary.countStartDay === nth;
-                    return (
-                      <Pressable
-                        key={String(nth)}
-                        testID={`anniversary-count-${nth ? "nth" : "since"}`}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        onPress={() => !selected && update.mutate({ countStartDay: nth })}
-                        className={`rounded-full px-3 py-2 ${selected ? "bg-brand" : "bg-surface-2"}`}
-                      >
-                        <Text
-                          className={`text-sm font-black ${selected ? "text-on-brand" : "text-ink"}`}
-                        >
-                          {nth ? t("plans:anniv.countNth") : t("plans:anniv.countSince")}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <ChoiceChips
+                  testID="anniversary-count"
+                  label={t("plans:anniv.countStyle")}
+                  options={[
+                    { value: "nth", label: t("plans:anniv.countNth") },
+                    { value: "since", label: t("plans:anniv.countSince") },
+                  ]}
+                  value={anniversary.countStartDay ? "nth" : "since"}
+                  onChange={(style) => update.mutate({ countStartDay: style === "nth" })}
+                />
               </View>
               {couple && (
                 <SwitchRow

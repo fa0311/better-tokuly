@@ -5,6 +5,7 @@ import { MessageCircle } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { FilterChip } from "#/components/choice-chips";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
 import { messageFriend } from "#/features/friends/message";
@@ -104,7 +105,7 @@ function People({
   onOnly(ids: string[]): void;
 }) {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
+  const nameOf = useNameOf();
   const everyone = only.length === 0;
   return (
     <ScrollView
@@ -113,33 +114,23 @@ function People({
       className="-mx-4 grow-0"
       contentContainerClassName="gap-2 px-4 py-1"
     >
-      <Pressable
+      <FilterChip
         testID="free-everyone"
-        accessibilityRole="button"
-        accessibilityState={{ selected: everyone }}
+        active={everyone}
+        label={t("free.everyone")}
         onPress={() => onOnly([])}
-        className={`h-11 justify-center rounded-full px-4 ${everyone ? "bg-ink" : "bg-surface-2"}`}
-        style={everyone ? sticker(colors, "sm") : undefined}
-      >
-        <Text className={`text-sm font-bold ${everyone ? "text-surface" : "text-ink-soft"}`}>
-          {t("free.everyone")}
-        </Text>
-      </Pressable>
+      />
       {people.map((user) => {
         const on = only.includes(user.id);
         return (
-          <Pressable
+          <FilterChip
             key={user.id}
             testID={`free-only-${user.handle}`}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
+            active={on}
+            leading={<UserFace user={user} size="xs" link={false} />}
+            label={nameOf({ user })}
             onPress={() => onOnly(on ? only.filter((id) => id !== user.id) : [...only, user.id])}
-            className={`h-11 flex-row items-center gap-1.5 rounded-full pr-3 pl-1.5 ${on ? "bg-lime" : "bg-surface-2"}`}
-            style={on ? sticker(colors, "sm") : undefined}
-          >
-            <UserFace user={user} size="xs" link={false} />
-            <UserName user={user} link={false} />
-          </Pressable>
+          />
         );
       })}
     </ScrollView>

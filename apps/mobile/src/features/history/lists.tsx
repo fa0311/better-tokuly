@@ -4,10 +4,10 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Section, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone, useAccountToday, useNights, useVisits } from "./data";
@@ -32,9 +32,10 @@ export function VisitsList() {
   const visits = query.data?.pages.flatMap((page) => page.visits) ?? [];
   return (
     <View className="gap-3">
-      <Tabs<Period>
+      <ChoiceChips<Period>
+        label={t("common:choose.period")}
         testID="history-visits-period"
-        items={[
+        options={[
           { value: "all", label: t("visits.all") },
           { value: "week", label: t("visits.week") },
           { value: "month", label: t("visits.month") },

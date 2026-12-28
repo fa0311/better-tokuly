@@ -1,8 +1,8 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { channelVideosQuery } from "@tokuly/core/video";
-import { type ReactNode, useState } from "react";
-import { chipClass } from "#/components/ui/choice-chips";
+import { useState } from "react";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
@@ -38,23 +38,23 @@ export function ChannelVideos({ channel }: { channel: video.Channel }) {
     <div>
       <div className="scrollbar-none -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
         {SORTS.map((option) => (
-          <Chip
+          <FilterChip
             key={option.value}
             active={sort === option.value}
             onClick={() => setSort(option.value)}
           >
             {t(option.key)}
-          </Chip>
+          </FilterChip>
         ))}
         <span className="mx-1 w-0.5 shrink-0 self-stretch rounded-full bg-line" aria-hidden />
         {ORIGINS.map((option) => (
-          <Chip
+          <FilterChip
             key={option.value}
             active={origin === option.value}
             onClick={() => setOrigin(option.value)}
           >
             {t(option.key)}
-          </Chip>
+          </FilterChip>
         ))}
       </div>
       {query.isPending ? (
@@ -83,21 +83,5 @@ export function ChannelVideos({ channel }: { channel: video.Channel }) {
         </>
       )}
     </div>
-  );
-}
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick(): void;
-  children: ReactNode;
-}) {
-  return (
-    <button type="button" aria-pressed={active} onClick={onClick} className={chipClass(active)}>
-      {children}
-    </button>
   );
 }

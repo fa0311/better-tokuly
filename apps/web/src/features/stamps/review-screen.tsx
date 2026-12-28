@@ -17,6 +17,7 @@ import { UserHandle, UserLink, UserName, useHandleOf, useNameOf } from "#/compon
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -427,10 +428,11 @@ function StoreShelves() {
           placeholder={t("review.storeSearch")}
         />
         {!query && (
-          <Tabs<Shelf>
+          <ChoiceChips<Shelf>
+            label={t("common:choose.show")}
             value={shelf}
             onChange={setShelf}
-            items={SHELVES.map((value) => ({ value, label: t(`review.shelves.${value}`) }))}
+            options={SHELVES.map((value) => ({ value, label: t(`review.shelves.${value}`) }))}
           />
         )}
       </div>

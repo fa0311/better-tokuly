@@ -3,8 +3,8 @@ import { distanceTo, ghostRuleFor, isBlurred, seeEachOther } from "@tokuly/core/
 import { Search } from "lucide-react";
 import { useState } from "react";
 import { UserRow } from "#/components/identity";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { FreeRow } from "#/features/plans";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -149,8 +149,9 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
               onChange={(event) => setSearch(event.target.value)}
               trailing={<Search className="mr-3 size-4 text-ink-faint" />}
             />
-            <Tabs<"distance" | "recent">
-              items={[
+            <ChoiceChips<"distance" | "recent">
+              label={t("common:choose.order")}
+              options={[
                 { value: "distance", label: t("list.byDistance") },
                 { value: "recent", label: t("list.byRecent") },
               ]}

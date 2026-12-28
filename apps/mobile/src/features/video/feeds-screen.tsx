@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
+import { FilterChip } from "#/components/choice-chips";
 import { useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -111,13 +112,13 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View className="flex-row gap-2 px-4">
-                <CategoryChip
+                <FilterChip
                   label={t("feeds.allCategories")}
                   active={category === VideoCategory.UNSPECIFIED}
                   onPress={() => setCategory(VideoCategory.UNSPECIFIED)}
                 />
                 {CATEGORIES.map((entry) => (
-                  <CategoryChip
+                  <FilterChip
                     key={entry.value}
                     label={`${entry.emoji} ${t(`category.${entry.key}`)}`}
                     active={category === entry.value}
@@ -191,27 +192,6 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
         ListFooterComponent={<LoadMore query={query} />}
       />
     </View>
-  );
-}
-
-function CategoryChip({
-  label,
-  active,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress(): void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      className={`h-8 justify-center rounded-full px-3 ${active ? "bg-brand" : "bg-surface"}`}
-    >
-      <Text className={`text-sm font-bold ${active ? "text-on-brand" : "text-ink"}`}>{label}</Text>
-    </Pressable>
   );
 }
 

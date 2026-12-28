@@ -3,10 +3,10 @@ import type { stamp } from "@tokuly/api";
 import { axisTop, valueScale } from "@tokuly/core/chart";
 import { contextKey, stampKeys } from "@tokuly/core/stamps";
 import { type ReactNode, useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
-import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount, studioClient } from "./api";
@@ -61,18 +61,20 @@ export function PackStats({
       </dl>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Tabs<Range>
+        <ChoiceChips<Range>
+          label={t("common:choose.period")}
           value={range}
           onChange={setRange}
-          items={RANGES.map((value) => ({
+          options={RANGES.map((value) => ({
             value,
             label: t("stats.days", { count: Number(value) }),
           }))}
         />
-        <Tabs<Metric>
+        <ChoiceChips<Metric>
+          label={t("common:choose.show")}
           value={shownMetric}
           onChange={setMetric}
-          items={metrics.map((value) => ({ value, label: t(`stats.${value}`) }))}
+          options={metrics.map((value) => ({ value, label: t(`stats.${value}`) }))}
         />
       </div>
       <DailyChart daily={data.daily} metric={shownMetric} />

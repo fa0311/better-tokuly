@@ -612,9 +612,9 @@ test("a webhook is added, a test delivery shows in the log with its payload, and
   await expect(log.getByRole("listitem")).toHaveCount(2);
   await expect(log.getByText("再送")).toHaveCount(1);
   // The log filters by outcome.
-  await page.getByRole("tab", { name: "成功" }).click();
+  await page.getByRole("radio", { name: "成功" }).click();
   await expect(page.getByText("まだなにも送られていないよ")).toBeVisible();
-  await page.getByRole("tab", { name: "失敗" }).click();
+  await page.getByRole("radio", { name: "失敗" }).click();
   await expect(log.getByRole("listitem")).toHaveCount(2);
 
   // Pausing stops deliveries; a paused webhook cannot be replayed to.

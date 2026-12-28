@@ -5,9 +5,9 @@ import { Download, ExternalLink, History, Lock, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { EmptyState } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { readFailed } from "#/lib/read-failed";
@@ -155,7 +155,9 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
           onChange={typed.setText}
           onCommit={typed.commit}
         />
-        <Tabs<Filter>
+        <ChoiceChips<Filter>
+          label={t("common:choose.show")}
+          rail
           value={show}
           onChange={(next) =>
             navigate({
@@ -164,7 +166,7 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
               replace: true,
             })
           }
-          items={FILTERS.map((value) => ({ value, label: t(`settings.filters.${value}`) }))}
+          options={FILTERS.map((value) => ({ value, label: t(`settings.filters.${value}`) }))}
         />
         {listing.isPending ? (
           <Held>

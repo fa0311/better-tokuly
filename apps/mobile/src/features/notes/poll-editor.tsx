@@ -10,6 +10,7 @@ import {
 import { Plus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, TextInput, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { api } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 
@@ -18,19 +19,6 @@ const RESULTS = [
   { value: notes.PollResultsVisibility.AFTER_VOTING, key: "resultsAfterVoting" },
   { value: notes.PollResultsVisibility.AFTER_END, key: "resultsAfterEnd" },
 ] as const;
-
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress(): void }) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      onPress={onPress}
-      className={`rounded-full px-3 py-1.5 ${selected ? "bg-ink" : "bg-surface-2"}`}
-    >
-      <Text className={`text-sm font-bold ${selected ? "text-surface" : "text-ink"}`}>{label}</Text>
-    </Pressable>
-  );
-}
 
 /** Other servers cannot show the results to those who voted alone: they get them when the poll ends. */
 function ResultsElsewhere() {
@@ -114,27 +102,22 @@ export function PollEditor({
         />
       </View>
       <Text className="text-xs font-black text-ink-soft">{t("compose.poll.duration")}</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {POLL_DURATIONS.map((seconds) => (
-          <Chip
-            key={seconds}
-            label={t(`compose.poll.durations.${seconds}`)}
-            selected={poll.durationSeconds === seconds}
-            onPress={() => onChange({ ...poll, durationSeconds: seconds })}
-          />
-        ))}
-      </View>
+      <ChoiceChips
+        label={t("compose.poll.duration")}
+        options={POLL_DURATIONS.map((seconds) => ({
+          value: seconds,
+          label: t(`compose.poll.durations.${seconds}`),
+        }))}
+        value={poll.durationSeconds}
+        onChange={(durationSeconds) => onChange({ ...poll, durationSeconds })}
+      />
       <Text className="text-xs font-black text-ink-soft">{t("compose.poll.results")}</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {RESULTS.map((option) => (
-          <Chip
-            key={option.key}
-            label={t(`compose.poll.${option.key}`)}
-            selected={poll.results === option.value}
-            onPress={() => onChange({ ...poll, results: option.value })}
-          />
-        ))}
-      </View>
+      <ChoiceChips
+        label={t("compose.poll.results")}
+        options={RESULTS.map(({ value, key }) => ({ value, label: t(`compose.poll.${key}`) }))}
+        value={poll.results}
+        onChange={(results) => onChange({ ...poll, results })}
+      />
       {forEveryone && poll.results === notes.PollResultsVisibility.AFTER_VOTING && (
         <ResultsElsewhere />
       )}

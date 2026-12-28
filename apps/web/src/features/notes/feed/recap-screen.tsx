@@ -9,9 +9,9 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { dopamineFactor } from "#/lib/appearance";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
@@ -99,7 +99,8 @@ export function RecapScreen({
   return (
     <Page title={t("recap.title")} back="/me">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Tabs<"month" | "year">
+        <ChoiceChips<"month" | "year">
+          label={t("common:choose.period")}
           value={period.month ? "month" : "year"}
           onChange={(value) =>
             go(
@@ -112,7 +113,7 @@ export function RecapScreen({
                   },
             )
           }
-          items={[
+          options={[
             { value: "month", label: t("recap.month") },
             { value: "year", label: t("recap.year") },
           ]}

@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { ChoiceChips } from "#/components/choice-chips";
 import { reasonOf, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
@@ -133,24 +134,16 @@ export const PollFields = withForm({
           </Text>
           <form.AppField name="timed">
             {(field) => (
-              <View accessibilityRole="radiogroup" className="flex-row gap-2">
-                {([false, true] as const).map((timed) => (
-                  <Pressable
-                    key={String(timed)}
-                    testID={`poll-form-${timed ? "timed" : "days-only"}`}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: value.timed === timed }}
-                    onPress={() => field.handleChange(timed)}
-                    className={`rounded-full px-4 py-2 ${value.timed === timed ? "bg-brand" : "bg-surface-2"}`}
-                  >
-                    <Text
-                      className={`text-sm font-black ${value.timed === timed ? "text-on-brand" : "text-ink"}`}
-                    >
-                      {timed ? t("plans:poll.form.withTime") : t("plans:poll.form.dayOnly")}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
+              <ChoiceChips
+                testID="poll-form"
+                label={t("plans:poll.form.timeMode")}
+                options={[
+                  { value: "days-only", label: t("plans:poll.form.dayOnly") },
+                  { value: "timed", label: t("plans:poll.form.withTime") },
+                ]}
+                value={value.timed ? "timed" : "days-only"}
+                onChange={(mode) => field.handleChange(mode === "timed")}
+              />
             )}
           </form.AppField>
           {value.timed && (

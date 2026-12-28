@@ -3,9 +3,9 @@ import { type admin, toMillis } from "@tokuly/api";
 import { History, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { compactAge } from "#/lib/format";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
@@ -150,11 +150,12 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
         </>
       }
     >
-      <Tabs<"open" | "resolved">
+      <ChoiceChips<"open" | "resolved">
+        label={t("common:choose.show")}
         className="mb-3"
         value={resolved ? "resolved" : "open"}
         onChange={(status) => update({ status: status === "resolved" ? "resolved" : undefined })}
-        items={[
+        options={[
           { value: "open", label: t("enums.caseStatus.OPEN") },
           { value: "resolved", label: t("enums.caseStatus.RESOLVED") },
         ]}

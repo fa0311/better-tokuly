@@ -1,13 +1,12 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
 import { Lock, VenetianMask, X } from "lucide-react";
+import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useChannels, useThreads } from "./api";
 import type { BoardSearch, BoardSort, BoardWindow } from "./boards-search";
@@ -103,8 +102,9 @@ export function Boards({
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Tabs
-          items={(["hot", "new", "top"] as const).map((value) => ({
+        <ChoiceChips
+          label={t("common:choose.order")}
+          options={(["hot", "new", "top"] as const).map((value) => ({
             value,
             label: t(`sort.${value}`),
           }))}
@@ -205,17 +205,7 @@ function ChannelPill({
 }) {
   const { t } = useTranslation(NS);
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-bold transition-colors",
-        active
-          ? "border-ink bg-brand text-on-brand"
-          : "border-line bg-surface hover:border-ink-faint",
-      )}
-    >
+    <FilterChip active={active} onClick={onClick} className="relative">
       {emoji && <span aria-hidden>{emoji}</span>}
       {label}
       {anonymous && <VenetianMask className="size-4" aria-label={t("anonymous.chip")} />}
@@ -227,6 +217,6 @@ function ChannelPill({
           className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-surface bg-pink"
         />
       )}
-    </button>
+    </FilterChip>
   );
 }
