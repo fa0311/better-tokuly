@@ -158,7 +158,8 @@ channel and a community.
   words people use for it (「見えなくする」 for ゴーストモード), beside people, places, communities and posts; it
   is one tap from the map and from じぶん. It reads the lists that draw the navigation and the settings, so a
   new entry brings its `keywords` in every language the apps offer, and what a viewer does not have is not found.
-- Every page below a primary item has a way back in the same place; loading, empty and error states keep the
+- Every page below a primary item has a way back in the same place, and so have さがす, お知らせ and デッキ on a phone,
+  whose bar has no item for them (the rail of a wide screen has); loading, empty and error states keep the
   page's header.
 - **One bar on every page**: the way back, the title and the page's controls have one height, one size and one
   place, whatever the page is (a list, a conversation, a room, a studio, a staff page). A page without a bar (a

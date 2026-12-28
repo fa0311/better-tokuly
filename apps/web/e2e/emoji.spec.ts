@@ -749,8 +749,13 @@ test("a moderator edits, disables, enables and deletes an emoji, and trusts a su
 
   // Trusted submitters: add one by handle; their emoji then skip the review.
   await adminPage.goto("/admin/emoji?tab=trusted");
-  await adminPage.getByRole("textbox", { name: "信頼ユーザーを追加" }).fill(maker.handle);
-  await adminPage.getByRole("button", { name: new RegExp(`@${maker.handle}`) }).click();
+  await adminPage.getByRole("button", { name: "信頼ユーザーを追加" }).click();
+  const picker = adminPage.getByRole("dialog", { name: "信頼ユーザーを追加" });
+  await picker.getByRole("searchbox").fill(maker.handle);
+  await picker
+    .getByTestId("pick-person")
+    .filter({ hasText: `@${maker.handle}` })
+    .click();
   await expect(
     adminPage.getByTestId("trusted-row").filter({ hasText: `@${maker.handle}` }),
   ).toBeVisible();

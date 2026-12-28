@@ -180,7 +180,8 @@ test("whether others may use one's messages is asked in the settings, and is a s
 
 test("settings that could not be read say so, and are read again", async ({ page, me: _me }) => {
   const read = "**/api/tokuly.chat.v1.AssistService/GetAssistSettings";
-  await page.route(read, (route) => route.fulfill({ status: 403 }));
+  // A failure of the server: what is refused (403) is not there for the person, and says that.
+  await page.route(read, (route) => route.fulfill({ status: 500 }));
   await page.goto("/settings/chat-ai");
   const failed = page.getByRole("main").getByRole("alert");
   await expect(failed).toBeVisible({ timeout: 30_000 });
