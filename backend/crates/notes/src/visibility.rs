@@ -39,7 +39,7 @@ use sqlx::{
     query::{QueryAs, QueryScalar},
 };
 use tokuly_core::{adults_only, prelude::*};
-use tokuly_proto::{common::Visibility, notes::StoryAudience};
+use tokuly_proto::common::Visibility;
 use tokuly_social::{
     graph::{self, AudienceViewer, ContentAudience},
     sight,
@@ -56,9 +56,9 @@ pub const CIRCLE: i32 = Visibility::VISIBILITY_CIRCLE as i32;
 /// Private; a direct note when it names people (`direct_user_ids`).
 pub const PRIVATE: i32 = Visibility::VISIBILITY_PRIVATE as i32;
 
-/// The audiences a story can have, as stored.
-pub const AUDIENCE_FRIENDS: i32 = StoryAudience::STORY_AUDIENCE_FRIENDS as i32;
-pub const AUDIENCE_CLOSE_FRIENDS: i32 = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS as i32;
+/// The friends named for one story (`story_audience`). A story is this or
+/// [`FRIENDS`]; a note names people with [`PRIVATE`].
+pub const CHOSEN: i32 = Visibility::VISIBILITY_CHOSEN as i32;
 
 /// The author (or owner) `{user}` is an account in good standing: content of
 /// suspended and deleted accounts is shown to nobody else.
@@ -117,14 +117,15 @@ pub fn sees_story(s: &str) -> String {
 ///
 /// - the owner always sees their own stories (the archive);
 /// - friends of the owner see a story while it is live, or for as long as
-///   the owner keeps it in a highlight — and a close-friends story only if
-///   the owner chose them for it;
+///   the owner keeps it in a highlight — and a story for chosen friends
+///   only if the owner chose them for it;
 /// - nobody else does, and nobody across a block.
 fn reaches_story(s: &str) -> String {
     format!(
         "({s}.owner_id = $1 OR ({s}.owner_id = ANY($2) AND {s}.owner_id <> ALL($3) AND {active} \
            AND ({s}.expires_at > now() OR EXISTS (SELECT 1 FROM story_highlight_items hi_ WHERE hi_.story_id = {s}.id)) \
-           AND ({s}.audience = {AUDIENCE_FRIENDS} OR EXISTS (SELECT 1 FROM story_audience sa_ WHERE sa_.story_id = {s}.id AND sa_.user_id = $1))))",
+           AND ({s}.visibility = {FRIENDS} OR ({s}.visibility = {CHOSEN} \
+                AND EXISTS (SELECT 1 FROM story_audience sa_ WHERE sa_.story_id = {s}.id AND sa_.user_id = $1)))))",
         active = active(&format!("{s}.owner_id")),
     )
 }
@@ -137,7 +138,7 @@ pub fn not_hidden(column: &str) -> String {
 
 /// The audience a stored note is shared with, as the social graph names it.
 /// A direct note is `Private` here (its recipients are this domain's own).
-pub fn audience_of(visibility: i32, circle_id: Option<Uuid>) -> ContentAudience {
+pub fn audience_of(visibility: i32, circle_id: Option<Uuid>) -> ContentAudience<'static> {
     ContentAudience::from_stored(visibility, circle_id)
 }
 
@@ -218,7 +219,7 @@ impl Viewer {
 
     /// Whether the viewer may see content of `owner` shared with `audience`
     /// (the social graph's rule, for things that are not note rows).
-    pub fn sees(&self, owner: Uuid, audience: ContentAudience, owner_locked: bool) -> bool {
+    pub fn sees(&self, owner: Uuid, audience: ContentAudience<'_>, owner_locked: bool) -> bool {
         self.audience.sees(owner, audience, owner_locked)
     }
 

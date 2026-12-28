@@ -16,9 +16,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "settings-screen" }
     timeout: 20000
-- scrollUntilVisible:
-    element: { id: "settings-dev-authorized" }
-    centerElement: true
+- tapOn: { id: "settings-group-connections" }
 - tapOn: { id: "settings-dev-authorized" }
 # The web's page, in the app's language.
 - extendedWaitUntil:

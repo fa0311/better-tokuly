@@ -21,6 +21,7 @@ env:
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 10-settings
+- tapOn: { id: "settings-group-account" }
 - tapOn: { id: "settings-accounts" }
 - tapOn: { id: "accounts-add" }
 - runFlow:
@@ -37,6 +38,7 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: settings }
+- tapOn: { id: "settings-group-account" }
 - tapOn: { id: "settings-accounts" }
 - tapOn: { id: "${'switch-' + output.main}" }
 - extendedWaitUntil:

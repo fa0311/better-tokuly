@@ -260,7 +260,7 @@ pub struct Source {
     pub adults_only: bool,
     /// Whom it reaches besides its owner by what is stored; nobody while it is
     /// not published or its owner is suspended.
-    pub audience: ContentAudience,
+    pub audience: ContentAudience<'static>,
 }
 
 impl Source {
@@ -646,7 +646,7 @@ pub struct ClipReach {
     /// it, [`closed_to`] goes by it.
     pub copy: Standing,
     /// The audience the source has.
-    pub audience: ContentAudience,
+    pub audience: ContentAudience<'static>,
     /// Whoever cut the clip: it reaches them whatever became of the source.
     pub creator_id: Uuid,
     /// Only adults: it or its source is marked so.

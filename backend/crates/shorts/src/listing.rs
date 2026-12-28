@@ -107,7 +107,7 @@ impl Context {
 
     /// Who besides the owner is in `audience` (`None`: everyone), people in
     /// a block with the owner left out. Sorted.
-    pub fn members(&self, audience: ContentAudience) -> Option<Vec<Uuid>> {
+    pub fn members(&self, audience: ContentAudience<'_>) -> Option<Vec<Uuid>> {
         let members: Vec<Uuid> = match audience {
             ContentAudience::Public => return None,
             ContentAudience::Followers => self.tied.iter().copied().collect(),
@@ -117,7 +117,8 @@ impl Context {
                 Some((circle_id, members)) if *circle_id == id => members.iter().copied().collect(),
                 _ => Vec::new(),
             },
-            ContentAudience::Private => Vec::new(),
+            // A short names nobody (`validate_visibility`).
+            ContentAudience::Chosen(_) | ContentAudience::Private => Vec::new(),
         };
         let mut members: Vec<Uuid> = members.into_iter().filter(|id| !self.hidden.contains(id)).collect();
         members.sort_unstable();

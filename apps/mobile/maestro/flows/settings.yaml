@@ -22,6 +22,7 @@ env:
     timeout: 15000
 
 # Profile: a new bio is saved and shows when the screen opens again.
+- tapOn: { id: "settings-group-account" }
 - tapOn: { id: "settings-profile" }
 - extendedWaitUntil:
     visible: { id: "profile-edit" }
@@ -56,8 +57,10 @@ env:
     visible: "(Remove picture|アイコンを削除)"
     timeout: 30000
 - runFlow: ../subflows/back.yaml
+- runFlow: ../subflows/back.yaml
 
 # Privacy: a choice and a switch save at once, and are still there when the screen opens again.
+- tapOn: { id: "settings-group-privacy" }
 - tapOn: { id: "settings-privacy" }
 - extendedWaitUntil:
     visible: { id: "privacy-screen" }
@@ -76,9 +79,10 @@ env:
     timeout: 15000
 - assertVisible: "だれにも|Nobody"
 - runFlow: ../subflows/back.yaml
+- runFlow: ../subflows/back.yaml
 
-# Notifications: what a push shows on the lock screen, and a pause that can be ended at once.
-- tapOn: { id: "settings-notifications" }
+# Notifications, a group of one page: what a push shows on the lock screen, and a pause that can be ended at once.
+- tapOn: { id: "settings-group-notifications" }
 - extendedWaitUntil:
     visible: { id: "push-preview-hidden" }
     timeout: 15000
@@ -94,6 +98,7 @@ env:
 
 # Security: this phone among the signed-in devices; two-step verification starts with a key
 # (no screenshot: that screen is hidden from capture).
+- tapOn: { id: "settings-group-account" }
 - tapOn: { id: "settings-security" }
 - extendedWaitUntil:
     visible: { id: "session-row" }

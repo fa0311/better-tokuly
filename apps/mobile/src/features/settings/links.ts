@@ -3,6 +3,7 @@ import type { LinkTarget } from "#/seams/links";
 /** The settings the app has: the rest of `/settings` stays with the web (`features/web/links.ts`). */
 export default [
   { path: /^\/settings$/, screen: () => "/settings" },
+  { path: /^\/settings\/group\/([a-z]+)$/, screen: (match) => `/settings/group/${match[1]}` },
   { path: /^\/settings\/profile$/, screen: () => "/settings/profile" },
   { path: /^\/settings\/profile-book$/, screen: () => "/settings/profile-book" },
   { path: /^\/settings\/account$/, screen: () => "/settings/account" },

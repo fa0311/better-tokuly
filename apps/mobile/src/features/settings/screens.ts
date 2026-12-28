@@ -3,6 +3,8 @@ import type { ScreenEntry } from "#/seams/screens";
 
 export default [
   { name: "settings/index" },
+  // Titled by the group itself.
+  { name: "settings/group/[id]", options: () => ({ title: i18n.t("common:nav.settings") }) },
   {
     name: "settings/profile",
     options: () => ({ title: i18n.t("settings:sections.profile.title") }),

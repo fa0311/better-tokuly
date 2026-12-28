@@ -28,7 +28,7 @@ use tokuly_core::{
 };
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::{PageInfo, SubjectType, UserSummary},
+    common::{PageInfo, SubjectType, UserSummary, Visibility},
     media::{AssetKind, AssetPurpose},
     notes::{
         Story, StoryDay, StoryItem, StoryReaction, StoryReel, StoryRef, StoryViewCount, StoryViewer,
@@ -42,12 +42,12 @@ use crate::{
     events::{RemovalReason, STORY_CREATED, STORY_DELETED, StoryCreated, StoryDeleted},
     model::{STORY_COLUMNS, StoryRow, item_media, story_holder, to_json},
     text,
-    visibility::{AUDIENCE_CLOSE_FRIENDS, AUDIENCE_FRIENDS, Viewer, not_hidden, sees_story},
+    visibility::{CHOSEN, FRIENDS, Viewer, not_hidden, sees_story},
 };
 
 pub const MAX_TITLE_CHARS: usize = 140;
 pub const MAX_CAPTION_CHARS: usize = 200;
-/// Most friends a close-friends story can be shown to.
+/// Most friends that can be chosen for one story.
 pub const MAX_AUDIENCE: usize = 150;
 /// Reactions (changed and removed ones included) one user may make per minute.
 const REACTIONS_PER_MINUTE: u32 = 60;
@@ -64,9 +64,10 @@ pub(crate) struct NewStory {
     pub title: String,
     /// In playing order.
     pub items: Vec<NewItem>,
-    /// A stored audience value ([`AUDIENCE_FRIENDS`] or [`AUDIENCE_CLOSE_FRIENDS`]).
-    pub audience: i32,
-    pub audience_user_ids: Vec<Uuid>,
+    /// [`FRIENDS`] or [`CHOSEN`].
+    pub visibility: i32,
+    /// Whom it is for if it is [`CHOSEN`].
+    pub chosen_user_ids: Vec<Uuid>,
     pub adults_only: bool,
     /// Record where the owner is (`tokuly_core::wheres`).
     pub on_map: bool,
@@ -94,7 +95,7 @@ pub(crate) struct RemovedStory {
     pub owner_id: Uuid,
     /// It had not expired yet: friends may have it on screen.
     live: bool,
-    /// The chosen friends of a close-friends story; `None` = every friend.
+    /// The friends chosen for it; `None` = every friend.
     chosen: Option<Vec<Uuid>>,
 }
 
@@ -115,7 +116,7 @@ fn story_proto(row: &StoryRow, owner: UserSummary, viewer: Option<Uuid>, extras:
         owner: owner.into(),
         title: row.title.clone(),
         items: row.items(),
-        audience: row.audience.into(),
+        visibility: row.visibility.into(),
         adults_only: row.adults_only,
         created_at: ts(row.created_at),
         expires_at: ts(row.expires_at),
@@ -129,7 +130,7 @@ fn story_proto(row: &StoryRow, owner: UserSummary, viewer: Option<Uuid>, extras:
     if own {
         story.view_count = row.view_count;
         story.reaction_count = row.reaction_count;
-        story.audience_user_ids = extras.chosen.get(&row.id).cloned().unwrap_or_default();
+        story.chosen_user_ids = extras.chosen.get(&row.id).cloned().unwrap_or_default();
         story.highlighted = extras.highlighted.contains(&row.id);
     }
     story
@@ -353,8 +354,8 @@ impl Notes {
 
         let viewer = Viewer::load(core, Some(owner)).await?;
         let mut chosen = Vec::new();
-        if input.audience == AUDIENCE_CLOSE_FRIENDS {
-            chosen = input.audience_user_ids.clone();
+        if input.visibility == CHOSEN {
+            chosen = input.chosen_user_ids.clone();
             chosen.sort();
             chosen.dedup();
             ensure!(!chosen.is_empty(), invalid, "AUDIENCE_EMPTY", "choose the friends who may see the story");
@@ -378,7 +379,7 @@ impl Notes {
         // The lifetime is counted from the database's `created_at`, so a
         // story lives for exactly the configured time.
         let sql = format!(
-            "INSERT INTO stories AS s (id, owner_id, title, items, asset_ids, audience, expires_at, adults_only)
+            "INSERT INTO stories AS s (id, owner_id, title, items, asset_ids, visibility, expires_at, adults_only)
              VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(hours => $7), $8) RETURNING {STORY_COLUMNS}"
         );
         let story: StoryRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -387,7 +388,7 @@ impl Notes {
             .bind(&title)
             .bind(to_json(&items)?)
             .bind(&asset_ids)
-            .bind(input.audience)
+            .bind(input.visibility)
             .bind(self.cfg.story_ttl_hours.clamp(1, i64::from(i32::MAX)) as i32)
             .bind(input.adults_only)
             .fetch_one(&mut *tx)
@@ -410,7 +411,7 @@ impl Notes {
             &StoryCreated {
                 story_id: story.id,
                 owner_id: owner,
-                audience: story.audience,
+                visibility: story.visibility,
                 expires_at: story.expires_at,
             },
         )
@@ -423,7 +424,7 @@ impl Notes {
         // Everyone the story is shown to gets it as they will see it:
         // unwatched, without the owner's numbers.
         let summary = tokuly_identity::summary(core, owner).await?;
-        let mut recipients = if story.is_close_friends() { chosen } else { viewer.friends().to_vec() };
+        let mut recipients = if story.is_for_chosen() { chosen } else { viewer.friends().to_vec() };
         if story.adults_only {
             recipients = adults_only::who_may_see(&core.db, &recipients).await?;
         }
@@ -440,7 +441,7 @@ impl Notes {
                 serde_json::json!({
                     "items": items.len(),
                     "things": items.len() - items.iter().filter(|item| item_media(item).is_some()).count(),
-                    "close_friends": story.is_close_friends(),
+                    "chosen_friends": story.is_for_chosen(),
                 }),
             ))
             .await;
@@ -468,13 +469,13 @@ impl Notes {
                 .fetch_all(&mut **tx)
                 .await?;
         let gone: Vec<(Uuid, Uuid, i32, bool)> = sqlx::query_as(
-            "DELETE FROM stories WHERE id = ANY($1) RETURNING id, owner_id, audience, expires_at > now()",
+            "DELETE FROM stories WHERE id = ANY($1) RETURNING id, owner_id, visibility, expires_at > now()",
         )
         .bind(story_ids)
         .fetch_all(&mut **tx)
         .await?;
         let mut removed = Vec::with_capacity(gone.len());
-        for (id, owner_id, story_audience, live) in gone {
+        for (id, owner_id, visibility, live) in gone {
             assets::detach_holder(tx, &story_holder(id)).await?;
             events::emit(
                 &mut **tx,
@@ -484,7 +485,7 @@ impl Notes {
                 &StoryDeleted { story_id: id, owner_id, reason },
             )
             .await?;
-            let chosen = (story_audience == AUDIENCE_CLOSE_FRIENDS).then(|| {
+            let chosen = (visibility == CHOSEN).then(|| {
                 audience.iter().filter(|(story_id, _)| *story_id == id).map(|(_, user_id)| *user_id).collect()
             });
             removed.push(RemovedStory { id, owner_id, live, chosen });
@@ -845,13 +846,14 @@ impl Notes {
     }
 }
 
-/// The stored audience value for a requested `StoryAudience`.
-pub(crate) fn requested_audience(value: buffa::EnumValue<tokuly_proto::notes::StoryAudience>) -> i32 {
-    use tokuly_proto::notes::StoryAudience;
+/// The audience a client asked a story to have, as stored: every friend when
+/// it named none. Any other one is refused, or people would see the story
+/// whom its owner did not mean.
+pub(crate) fn requested_audience(value: buffa::EnumValue<Visibility>) -> AppResult<i32> {
     match value.as_known() {
-        Some(StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS) => AUDIENCE_CLOSE_FRIENDS,
-        // Unspecified (and values from a newer client) mean every friend.
-        _ => AUDIENCE_FRIENDS,
+        Some(Visibility::VISIBILITY_UNSPECIFIED | Visibility::VISIBILITY_FRIENDS) => Ok(FRIENDS),
+        Some(Visibility::VISIBILITY_CHOSEN) => Ok(CHOSEN),
+        _ => Err(AppError::invalid("INVALID_VISIBILITY", "a story is for friends or for chosen friends")),
     }
 }
 
@@ -872,11 +874,14 @@ mod tests {
     }
 
     #[test]
-    fn unknown_audiences_mean_every_friend() {
-        use tokuly_proto::notes::StoryAudience;
-        assert_eq!(requested_audience(StoryAudience::STORY_AUDIENCE_UNSPECIFIED.into()), AUDIENCE_FRIENDS);
-        assert_eq!(requested_audience(StoryAudience::STORY_AUDIENCE_FRIENDS.into()), AUDIENCE_FRIENDS);
-        assert_eq!(requested_audience(StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS.into()), AUDIENCE_CLOSE_FRIENDS);
-        assert_eq!(requested_audience(buffa::EnumValue::from(42)), AUDIENCE_FRIENDS);
+    fn a_story_is_for_friends_or_for_chosen_friends() {
+        use Visibility::*;
+        assert_eq!(requested_audience(VISIBILITY_UNSPECIFIED.into()).unwrap(), FRIENDS);
+        assert_eq!(requested_audience(VISIBILITY_FRIENDS.into()).unwrap(), FRIENDS);
+        assert_eq!(requested_audience(VISIBILITY_CHOSEN.into()).unwrap(), CHOSEN);
+        for other in [VISIBILITY_PUBLIC, VISIBILITY_CLOSE_FRIENDS, VISIBILITY_PRIVATE] {
+            assert_eq!(requested_audience(other.into()).unwrap_err().reason, "INVALID_VISIBILITY");
+        }
+        assert_eq!(requested_audience(buffa::EnumValue::from(42)).unwrap_err().reason, "INVALID_VISIBILITY");
     }
 }

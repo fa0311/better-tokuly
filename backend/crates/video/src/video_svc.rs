@@ -28,7 +28,7 @@ fn video_not_found() -> AppError {
 /// A visibility named in an update: it must be a known value.
 fn explicit_visibility(value: buffa::EnumValue<Visibility>) -> AppResult<i32> {
     match value.as_known() {
-        Some(Visibility::VISIBILITY_UNSPECIFIED) | None => {
+        Some(Visibility::VISIBILITY_UNSPECIFIED | Visibility::VISIBILITY_CHOSEN) | None => {
             Err(AppError::invalid("VISIBILITY_INVALID", "unknown visibility"))
         }
         Some(known) => Ok(known as i32),

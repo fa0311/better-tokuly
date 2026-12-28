@@ -121,7 +121,7 @@ impl VlogRow {
     }
 
     /// The audience among the owner's friends as the social graph names it.
-    fn content_audience(&self) -> ContentAudience {
+    fn content_audience(&self) -> ContentAudience<'static> {
         match (self.audience, self.circle_id) {
             (audience::CLOSE_FRIENDS, _) => ContentAudience::CloseFriends,
             (audience::CIRCLE, Some(circle_id)) => ContentAudience::Circle(circle_id),
