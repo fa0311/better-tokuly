@@ -1050,7 +1050,12 @@ mod tests {
                 Access::AnyToken => (vec![vec!["realtime:read".to_owned()]], Vec::new()),
                 Access::AnyScope(scopes) => {
                     let domain = scopes[0].split_once(':').expect("a domain and a power").0;
-                    let too_little = vec![vec!["emoji:read".to_owned()], vec![format!("{domain}:read")]];
+                    let mut too_little = vec![vec!["emoji:read".to_owned()]];
+                    // Reading is too little for a call that writes; for one that reads it is one of those enough.
+                    let read = format!("{domain}:read");
+                    if !scopes.contains(&read) {
+                        too_little.push(vec![read]);
+                    }
                     (scopes.into_iter().map(|scope| vec![scope]).collect(), too_little)
                 }
                 Access::Scopes(scopes) | Access::OwnToken(scopes) => {
