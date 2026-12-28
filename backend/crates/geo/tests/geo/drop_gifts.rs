@@ -483,6 +483,7 @@ impl ApiTokenVerifier for TokensOf {
     async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
         let scopes = token.strip_prefix("tkl_test,").ok_or(TokenRejection::Invalid)?;
         Ok(ApiToken {
+            name: "test".into(),
             kind: self.1,
             id: Uuid::now_v7(),
             user_id: self.0,
