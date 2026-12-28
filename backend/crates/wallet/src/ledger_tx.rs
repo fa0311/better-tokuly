@@ -220,20 +220,10 @@ pub enum Hides {
     Payer,
 }
 
-/// The platform's fee of `amount` coins at `percent` (0-100). Every fee is
-/// worked out here. It is rounded up: rounded down, an amount small enough
-/// would carry none, and a price cut into such amounts neither.
+/// The platform's fee of `amount` coins at `percent` (0-100), rounded down.
+/// Every fee is worked out here.
 pub fn fee_of(amount: i64, percent: u32) -> i64 {
-    (amount * i64::from(percent) + 99) / 100
-}
-
-/// The least amount of which anything is left after the fee; 1 where the fee
-/// is all of it, and nothing ever is.
-pub fn least_with_fee(percent: u32) -> i64 {
-    match 100 - i64::from(percent) {
-        ..=0 => 1,
-        kept => (100 + kept - 1) / kept,
-    }
+    amount * i64::from(percent) / 100
 }
 
 /// Coins of one user that become the earnings of another, minus the platform
@@ -737,24 +727,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fee_is_rounded_up() {
-        assert_eq!([1, 2, 3, 4, 10, 15, 100].map(|amount| fee_of(amount, 30)), [1, 1, 1, 2, 3, 5, 30]);
+    fn a_fee_is_rounded_down() {
+        assert_eq!([1, 2, 3, 4, 10, 15, 100].map(|amount| fee_of(amount, 30)), [0, 0, 0, 1, 3, 4, 30]);
         assert_eq!((fee_of(7, 0), fee_of(7, 100), fee_of(100_000_000, 30)), (0, 7, 30_000_000));
-        // Cut into parts, an amount never carries less.
-        for percent in 0..=100 {
-            for part in 1..=20 {
-                assert!(fee_of(part, percent) * 12 >= fee_of(part * 12, percent), "{part} at {percent}");
-            }
-        }
-    }
-
-    #[test]
-    fn of_the_least_amount_something_is_left() {
-        assert_eq!([0, 1, 30, 50, 51, 99, 100].map(least_with_fee), [1, 2, 2, 2, 3, 100, 1]);
-        for percent in 0..100 {
-            let least = least_with_fee(percent);
-            assert!(least - fee_of(least, percent) > 0, "{percent}");
-            assert_eq!(least - 1, fee_of(least - 1, percent), "{percent}");
-        }
     }
 }
