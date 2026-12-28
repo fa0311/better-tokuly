@@ -84,6 +84,7 @@ jest.mock("expo-audio", () => ({
 jest.mock("expo-sharing", () => ({
   isAvailableAsync: jest.fn(async () => true),
   shareAsync: jest.fn(async () => undefined),
+  getSharedPayloads: jest.fn(() => []),
   useIncomingShare: jest.fn(() => ({
     sharedPayloads: [],
     resolvedSharedPayloads: [],

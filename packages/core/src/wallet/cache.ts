@@ -1,6 +1,7 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 import { wallet } from "@tokuly/api";
 import { pushTo, reread } from "../query";
+import { localized } from "../quest/text";
 import { walletKeys } from "./keys";
 
 /**
@@ -163,14 +164,24 @@ export function rememberPayout(
   void reread(queryClient, [...(known ? [] : [walletKeys.payouts]), walletKeys.earnings]);
 }
 
-/** Applies one realtime wallet event to the query cache. */
-export function applyWalletEvent(queryClient: QueryClient, event: wallet.WalletEvent): void {
+/**
+ * Applies one realtime wallet event to the query cache. A movement goes into the history in
+ * `language`, the app's, as the entries the app asked for are.
+ */
+export function applyWalletEvent(
+  queryClient: QueryClient,
+  event: wallet.WalletEvent,
+  language: string,
+): void {
   switch (event.event.case) {
     case "balanceChanged": {
-      const { balance, entry } = event.event.value;
+      const { balance, entry, entryDescription } = event.event.value;
       rememberBalance(queryClient, balance);
       if (!entry) return;
-      rememberEntry(queryClient, entry);
+      rememberEntry(queryClient, {
+        ...entry,
+        description: localized(entryDescription, language) || entry.description,
+      });
       // Coins sent to others (and their refunds) move this month's spending.
       if (entry.coinsDelta !== 0n) void reread(queryClient, [walletKeys.spendingLimit]);
       if (entry.earningsDelta !== 0n) void reread(queryClient, [walletKeys.earnings]);

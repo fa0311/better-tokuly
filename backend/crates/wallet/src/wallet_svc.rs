@@ -37,7 +37,7 @@ impl WalletService for Wallet {
         handle(async {
             let user_id = ctx.user_id()?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
-            let locale = self.user_prefs(user_id).await?.locale;
+            let locale = self.core.reply_language(&ctx).await?;
             let (entries, page) = self
                 .list_entries(user_id, Reader::Owner, Scope::from_filter(request.account.as_known()), &page, &locale)
                 .await?;

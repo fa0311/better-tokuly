@@ -57,10 +57,8 @@ const RULES: &[((&str, &str), (&str, &str))] = &[
     ),
 ];
 
-/// The rules in the caller's language (`Accept-Language`; Japanese unless
-/// another language is asked for).
+/// The rules in `language`.
 pub fn rules(language: &str) -> Vec<NoteRule> {
-    let language = if language.is_empty() { "ja" } else { language };
     RULES
         .iter()
         .map(|(title, body)| NoteRule {

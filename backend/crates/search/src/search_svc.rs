@@ -241,7 +241,7 @@ impl SearchService for Search {
             };
             let (found, counts) = tokio::try_join!(self.page(caller, &query), counting)?;
             let next = found.next;
-            let hits = self.present(caller, &ctx.reading_language(), found).await?;
+            let hits = self.present(caller, &self.core.reply_language(&ctx).await?, found).await?;
 
             if counted.is_none() {
                 if let Some(user_id) = caller
@@ -347,7 +347,7 @@ impl SearchService for Search {
                         },
                     )
                     .await?;
-                self.present(caller, &ctx.reading_language(), found).await
+                self.present(caller, &self.core.reply_language(&ctx).await?, found).await
             };
             let (completions, hits) = tokio::join!(completions, hits);
             ok(SuggestResponse { completions: completions?, hits: hits?, ..Default::default() })

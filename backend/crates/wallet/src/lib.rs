@@ -81,14 +81,6 @@ impl Deref for Wallet {
     }
 }
 
-/// The two account settings the wallet reads from a user's profile.
-pub(crate) struct UserPrefs {
-    /// Language for server-written text.
-    pub locale: String,
-    /// Defines the user's calendar day (daily bonus) and chart buckets.
-    pub time_zone: Tz,
-}
-
 impl Wallet {
     pub fn new(core: Core, identity: Identity, cfg: WalletConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
@@ -200,15 +192,16 @@ impl Wallet {
         self.core.rt.notify_user(user_id, &event).await;
     }
 
-    /// Locale and time zone of a user, or `USER_NOT_FOUND`.
-    pub(crate) async fn user_prefs(&self, user_id: Uuid) -> AppResult<UserPrefs> {
-        let row: Option<(String, String)> = sqlx::query_as("SELECT locale, time_zone FROM users WHERE id = $1")
+    /// The time zone of a user, which defines their calendar day (daily bonus)
+    /// and chart buckets, or `USER_NOT_FOUND`.
+    pub(crate) async fn time_zone_of(&self, user_id: Uuid) -> AppResult<Tz> {
+        let zone: Option<String> = sqlx::query_scalar("SELECT time_zone FROM users WHERE id = $1")
             .bind(user_id)
             .fetch_optional(&self.core.db)
             .await?;
-        let (locale, time_zone) = row.or_not_found("USER_NOT_FOUND", "user not found")?;
+        let zone = zone.or_not_found("USER_NOT_FOUND", "user not found")?;
         // Identity only stores zone names it could parse; should one slip
         // through, the product's home zone beats failing every wallet screen.
-        Ok(UserPrefs { locale, time_zone: time_zone.parse().unwrap_or(chrono_tz::Asia::Tokyo) })
+        Ok(zone.parse().unwrap_or(chrono_tz::Asia::Tokyo))
     }
 }

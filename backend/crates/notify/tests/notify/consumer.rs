@@ -107,7 +107,7 @@ async fn a_redelivered_event_changes_nothing() {
 }
 
 #[tokio::test]
-async fn text_follows_the_recipients_language() {
+async fn text_follows_the_app_that_asks_and_the_account_of_who_does_not() {
     let ctx = start().await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     sqlx::query("UPDATE users SET locale = 'en-US' WHERE id = $1")
@@ -124,12 +124,27 @@ async fn text_follows_the_recipients_language() {
     };
     let Some(notify_event::Event::Received(received)) = event.event else { panic!("expected `received`") };
     assert_eq!(received.notification.as_option().unwrap().title, "New message");
-    let entry = &ctx.inbox(&alice).await.notifications[0];
-    assert_eq!((entry.title.as_str(), entry.body.as_str()), ("New message", "Hi there!"));
+    // A connected app in another language shows the entry in its own.
+    let (title, body) = (received.title.as_option().unwrap(), received.body.as_option().unwrap());
+    assert_eq!((title.ja.as_str(), title.en.as_str()), ("新着メッセージ", "New message"));
+    assert_eq!((body.ja.is_empty(), body.en.as_str()), (false, "Hi there!"));
 
-    // Texts are stored in both languages: switching back re-reads the same entry in Japanese.
-    sqlx::query("UPDATE users SET locale = 'ja' WHERE id = $1").bind(alice.id).execute(&ctx.app.core.db).await.unwrap();
-    assert_eq!(ctx.inbox(&alice).await.notifications[0].title, "新着メッセージ");
+    let title_in = async |language: &str| {
+        let list: ListNotificationsResponse = ctx
+            .app
+            .call_in(
+                language,
+                "tokuly.notify.v1.InboxService/ListNotifications",
+                Some(&alice),
+                &ListNotificationsRequest::default(),
+            )
+            .await
+            .unwrap();
+        list.notifications[0].title.clone()
+    };
+    assert_eq!(title_in("ja").await, "新着メッセージ");
+    assert_eq!(title_in("en-US,ja;q=0.5").await, "New message");
+    assert_eq!(title_in("").await, "New message", "the account's for a client that names none");
 }
 
 #[tokio::test]

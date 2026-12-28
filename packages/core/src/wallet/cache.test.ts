@@ -49,16 +49,20 @@ describe("applyWalletEvent", () => {
         case: "balanceChanged",
         value: {
           balance: balance(9n, 3n),
-          entry: create(wallet.LedgerEntrySchema, { id: "new", coinsDelta: -1n }),
+          entry: { id: "new", coinsDelta: -1n, description: "コインを使ったよ" },
+          entryDescription: { ja: "コインを使ったよ", en: "Coins spent" },
         },
       },
     });
 
-    applyWalletEvent(queryClient, event);
-    applyWalletEvent(queryClient, event);
+    applyWalletEvent(queryClient, event, "en");
+    applyWalletEvent(queryClient, event, "en");
 
     const pages = queryClient.getQueryData<{ pages: wallet.ListLedgerEntriesResponse[] }>(key);
     expect(pages?.pages[0]?.entries.map((entry) => entry.id)).toEqual(["new", "old"]);
+    expect(pages?.pages[0]?.entries[0]?.description, "as the app words the others").toBe(
+      "Coins spent",
+    );
     expect(queryClient.getQueryData<wallet.Balance>(walletKeys.balance)?.coins).toBe(9n);
   });
 });
@@ -79,6 +83,7 @@ describe("lists read while a movement or a status was pushed", () => {
           value: { entry: create(wallet.LedgerEntrySchema, { id: "new", coinsDelta: 5n }) },
         },
       }),
+      "ja",
     );
     answer(ledgerPage("old"));
     await loading;
