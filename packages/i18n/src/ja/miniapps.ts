@@ -7,7 +7,6 @@ export default {
     body: "ミニアプリはTokulyにログインしてから使えるよ。",
     login: "ログインする",
   },
-  unavailable: { title: "このミニアプリは開けないよ" },
   menu: {
     open: "メニュー",
     about: "このミニアプリについて",
@@ -43,7 +42,6 @@ export default {
     search: "ミニアプリをさがす",
     empty: "まだミニアプリがないよ",
     noMatch: "見つからなかったよ。ちがうことばでさがしてみてね",
-    failed: "ミニアプリを読みこめなかったよ",
     mine: "さいきん使った",
     all: "みんなのミニアプリ",
   },

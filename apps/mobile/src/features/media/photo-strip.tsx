@@ -45,7 +45,7 @@ export function PhotoStrip({
                 style={{ width: "100%", height: "100%" }}
               />
             )}
-            {!photo.assetId && !photo.error && <UploadVeil {...photo.upload} />}
+            {!photo.assetId && !photo.idle && !photo.error && <UploadVeil {...photo.upload} />}
             {everyone && photo.chosenOnly && <NotForEveryone everyone={everyone} />}
             {photo.error !== undefined && (
               <View className="absolute inset-0 items-center justify-center bg-danger/70 px-1">

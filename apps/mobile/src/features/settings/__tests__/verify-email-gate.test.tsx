@@ -4,11 +4,13 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { common, create, identity } from "@tokuly/api";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { toast } from "#/components/toast";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { VerifyEmailGate } from "../verify-email-gate";
 
+jest.mock("#/components/toast", () => ({ toast: Object.assign(jest.fn(), { error: jest.fn() }) }));
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 
 function signIn(me: MessageInitShape<typeof identity.MeSchema>) {
@@ -29,6 +31,7 @@ function session(confirmed: { value: boolean }) {
   jest.mocked(api).mockReturnValue({
     session: {
       refresh,
+      renew: refresh,
       get state() {
         return { status: "signedIn", me };
       },
@@ -85,5 +88,15 @@ describe("the verify-email gate", () => {
     await fireEvent.press(screen.getByTestId("verify-email-check"));
     await waitFor(() => expect(screen.getByText("アプリ")).toBeTruthy());
     expect(screen.queryByTestId("verify-email-screen")).toBeNull();
+  });
+
+  it("says that the server did not answer, never that the address is not confirmed", async () => {
+    const { refresh } = session({ value: false });
+    refresh.mockRejectedValue(new Error("offline"));
+    jest.mocked(toast).mockClear();
+    await open();
+    await fireEvent.press(screen.getByTestId("verify-email-check"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(toast).not.toHaveBeenCalled();
   });
 });

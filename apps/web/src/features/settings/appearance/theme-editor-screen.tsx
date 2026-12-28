@@ -20,11 +20,10 @@ import { CircleCheck, Download, RotateCcw, TriangleAlert, Upload } from "lucide-
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { changeSettings, useSettings } from "../data";
@@ -56,10 +55,8 @@ export function ThemeEditorScreen() {
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {appearance ? (
         <Editor appearance={appearance} />
-      ) : readFailed(settings) ? (
-        <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
       ) : (
-        <Skeleton className="mt-5 h-96" />
+        <NotRead query={settings} loading={<Skeleton className="mt-5 h-96" />} />
       )}
     </SettingsPage>
   );

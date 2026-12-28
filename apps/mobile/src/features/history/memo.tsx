@@ -27,7 +27,7 @@ export function DayMemo({ date, memo }: { date: string; memo: geo.DayMemo | unde
   const saved = memo?.text ?? "";
   const savedPhotos = (memo?.photos ?? []).map((photo) => photo.assetId);
   const photos = usePhotoUploads(MAX_PHOTOS, {
-    purpose: media.AssetPurpose.DAY_MEMO,
+    purposes: () => [media.AssetPurpose.DAY_MEMO],
     initial: (memo?.photos ?? []).map((photo) => ({
       key: photo.assetId,
       kind: "image",

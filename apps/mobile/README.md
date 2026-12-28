@@ -222,7 +222,7 @@ account reads another's.
 ## The home-screen widget
 
 Android only (`src/features/widget`, drawn with `react-native-android-widget`; its entry in the launcher's picker is in
-`app.config.ts` and `scripts/widget-words.js`): up to four friends of the account in use, as its map draws them.
+`app.config.ts` and `scripts/android-words.js`): up to four friends of the account in use, as its map draws them.
 `src/platform/home-widget.android.ts` is `null` in a build without the library, and the feature then does nothing.
 
 What it shows comes from the same calls as the map and is chosen and worded by `@tokuly/core/map` (`friendsAtAGlance`,

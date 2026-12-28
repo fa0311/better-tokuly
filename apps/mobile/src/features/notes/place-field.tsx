@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type NotePlace, type PlaceStart, startedAt } from "@tokuly/core/notes";
+import type { NotePlace } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { placeKeys } from "@tokuly/core/places";
 import { MapPin, MapPinned, X } from "lucide-react-native";
@@ -19,12 +19,11 @@ import { positionSoon } from "#/platform/location";
 const PLACE_NAME_MAX = 100;
 
 /**
- * The place a note is tagged with. A spot without a name (the middle of the map) is named after
+ * The place a note is tagged with, by a name. A spot without a name (the middle of the map) is named after
  * the part of the town it is in, or just 「この場所」, so that posting never waits for the name.
  */
-export function useNotePlace(start: () => PlaceStart | undefined) {
+export function useNamed(place: NotePlace | undefined): NotePlace | undefined {
   const { t, i18n } = useTranslation("map");
-  const [place, setPlace] = useState<NotePlace | undefined>(() => startedAt(start()));
   const unnamed = place && !place.name ? { lat: place.lat, lng: place.lng } : undefined;
   const area = useQuery({
     queryKey: placeKeys.reverse(unnamed ?? { lat: 0, lng: 0 }, i18n.language),
@@ -34,7 +33,13 @@ export function useNotePlace(start: () => PlaceStart | undefined) {
     retry: false,
   });
   const name = place?.name || area.data?.result?.name || t("safety.thisSpot");
-  return { place: place && { ...place, name }, setPlace };
+  return place && { ...place, name };
+}
+
+/** The place a note is tagged with, which its author changes. */
+export function useNotePlace(start: () => NotePlace | undefined) {
+  const [place, setPlace] = useState(start);
+  return { place: useNamed(place), setPlace };
 }
 
 /**

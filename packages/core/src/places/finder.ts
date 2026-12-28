@@ -14,6 +14,8 @@ import { mayNamePlace, type PickedPlace } from "./naming";
 export interface FoundPlace extends PickedPlace {
   /** The viewer's own. */
   mine: boolean;
+  /** Whether it may be written where others read it (`mayNamePlace`); an area always may. */
+  named: boolean;
   location: LatLng;
   /** How far it is from where the device is; missing while that is not known. */
   distanceMeters?: number;
@@ -62,6 +64,7 @@ export function foundPlaces(
       {
         placeId: place?.id ?? "",
         mine: place !== undefined && place.ownerId === viewerId,
+        named: !place || mayNamePlace(place, viewerId),
         name,
         address: place?.address || spot?.address || "",
         location: { lat: at.lat, lng: at.lng },

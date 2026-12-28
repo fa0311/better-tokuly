@@ -11,13 +11,6 @@ export interface NotePlace {
   filledIn?: boolean;
 }
 
-/** What a note is started from: a place or a point somebody named, or a bare spot, named in the composer. */
-export type PlaceStart = Omit<NotePlace, "name" | "filledIn"> & { name?: string };
-
-/** A bare spot is the app's guess at what the note is about (the middle of the map). */
-export const startedAt = (start: PlaceStart | undefined): NotePlace | undefined =>
-  start && { ...start, name: start.name ?? "", filledIn: !start.name };
-
 /**
  * The place as the note carries it. `open`: people its author did not choose will see it
  * (`isOpenAudience`, a channel). A spot the app filled in then says only which part of the town.

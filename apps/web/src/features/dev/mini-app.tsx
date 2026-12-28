@@ -9,12 +9,12 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, localized, miniAppClient } from "./api";
 import { ImageField } from "./image-field";
@@ -59,10 +59,8 @@ export function MiniAppSection({ app }: { app: dev.App }) {
     <Section title={t("miniApp.title")}>
       <Card className="flex flex-col gap-4 p-4">
         <p className="text-sm leading-relaxed text-ink-soft">{t("miniApp.lead")}</p>
-        {review.isPending ? (
-          <Skeleton className="h-64" />
-        ) : readFailed(review) ? (
-          <Notice tone="danger">{errorMessage(review.error, { namespace: "dev" })}</Notice>
+        {notRead(review) ? (
+          <NotRead compact query={review} namespace="dev" loading={<Skeleton className="h-64" />} />
         ) : (
           <MiniAppEditor
             key={review.data?.revision ?? 0}

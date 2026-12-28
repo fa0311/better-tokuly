@@ -17,7 +17,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -72,9 +72,7 @@ function MyPlaces() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const query = useMyPlaces();
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
-    return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
+  if (notRead(query)) return <NotRead query={query} namespace={NS} />;
   const places = query.data.places;
   const custom = places.filter(
     (place) => place.label === geo.PlaceLabel.CUSTOM || place.label === geo.PlaceLabel.UNSPECIFIED,
@@ -129,6 +127,7 @@ function Suggestions() {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const userId = useMe()?.user?.id ?? "";
+  // Unread is quiet: an offer nobody looked for, made again the next time.
   const { data } = useSuggestions();
   const { dismissed, dismiss } = useDismissed(userId);
   // Frequent stays here; an import's visits (up to thousands) are reviewed on its own screen.
@@ -231,9 +230,7 @@ function Suggestions() {
 
 function SavedPlaces() {
   const query = useFavoritePlaces();
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
-    return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
+  if (notRead(query)) return <NotRead query={query} namespace={NS} />;
   const places = query.data.pages.flatMap((page) => page.places);
   if (places.length === 0) return <Nothing of="savedPlaces" />;
   return (

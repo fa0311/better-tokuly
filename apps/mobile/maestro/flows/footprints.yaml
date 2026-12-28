@@ -25,6 +25,13 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: 50-footprints-map
 
+# A cell gained while the layer is on is told over it.
+- runScript: ../scripts/walk-on.js
+- extendedWaitUntil:
+    visible: "(You uncovered \\d+ new cells?!|新しく \\d+ マス開拓したよ！).*"
+    timeout: 15000
+- takeScreenshot: 50-footprints-gained
+
 # Its numbers stand in its sheet.
 - tapOn: { id: "footprints-numbers" }
 - extendedWaitUntil:

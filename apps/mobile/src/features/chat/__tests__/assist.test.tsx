@@ -102,7 +102,7 @@ function Field() {
   return (
     <>
       <TextInput testID="field" value={text} onChangeText={setText} />
-      <Pressable testID="assist" onPress={assistant.action.onPress} />
+      <Pressable testID="assist" onPress={assistant.add.onPress} />
       <Pressable testID="other-field" onPress={() => setField("m1")} />
       {assistant.ideas}
       {assistant.node}

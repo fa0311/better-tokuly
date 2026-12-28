@@ -25,15 +25,18 @@ import {
   isAsExpression,
   isBlock,
   isCallExpression,
+  isConditionalExpression,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
+  isIfStatement,
   isJsxAttribute,
   isJsxExpression,
   isMethodDeclaration,
   isNonNullExpression,
   isObjectBindingPattern,
   isObjectLiteralExpression,
+  isParameterDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -48,24 +51,14 @@ const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const APPS = ["apps/web/src", "apps/mobile/src"];
 const READS = ["useQuery", "useInfiniteQuery"];
 const WAITS = new Set(["isPending", "isLoading"]);
+/** What stands in a screen in place of what is still read. */
+const IN_ITS_PLACE = /^[({\s]*(return\s*)?[({\s]*<\w*(Skeleton|Spinner|ActivityIndicator)\b/;
 const QUIET = /\bUnread is quiet: \S/;
 /** Areas whose screens are not brought to it yet (#3052). Only ever shorter; gone with the last. */
 const WAITING = [
-  "apps/mobile/src/features/footprints/",
   "apps/mobile/src/features/map/",
-  "apps/mobile/src/features/miniapps/",
-  "apps/mobile/src/features/news/",
-  "apps/mobile/src/features/places/",
-  "apps/mobile/src/features/spaces/room-screen.tsx",
   "apps/mobile/src/features/video/channel-screen.tsx",
-  "apps/web/src/features/admin/",
-  "apps/web/src/features/dev/",
-  "apps/web/src/features/footprints/",
   "apps/web/src/features/map/",
-  "apps/web/src/features/miniapps/",
-  "apps/web/src/features/news/",
-  "apps/web/src/features/notifications/settings/push-card.tsx",
-  "apps/web/src/features/places/",
 ];
 
 const strip = (node) => {
@@ -168,7 +161,7 @@ function readingHooks(sources) {
   return hooks;
 }
 
-/** Whether what is made of the read's data is a list, or decides that there is nothing. */
+/** Whether what is made of the read's data is a list, or decides that there is nothing or that it is still coming. */
 function drawsList(scope, names) {
   let found = false;
   const about = (node) => {
@@ -197,6 +190,18 @@ function drawsList(scope, names) {
     });
   }
   walk(scope, (node) => {
+    // `data ? <Row /> : <Skeleton />`, `if (!data) return <Spinner />`: it waits by the data itself.
+    const [condition, ...branches] = isConditionalExpression(node)
+      ? [node.condition, node.whenTrue, node.whenFalse]
+      : isIfStatement(node)
+        ? [node.expression, node.thenStatement]
+        : [];
+    if (
+      condition &&
+      about(condition) &&
+      branches.some((branch) => IN_ITS_PLACE.test(branch.getText()))
+    )
+      found = true;
     if (!isPropertyAccessExpression(node) || !about(node.expression)) return;
     if (node.name.text === "length" && /^\s*(===|==|>)\s*0/.test(after(node))) found = true;
     if (node.name.text === "map" && drawn(node)) found = true;
@@ -230,17 +235,90 @@ function isQuiet(declaration) {
 const isAsked = (node) =>
   (called(node.parent) === "notRead" && node.parent.arguments.includes(node)) || isDrawn(node);
 
-/** Whether it is what a `NotRead` draws (`<NotRead query={day.unread} />`). */
-const isDrawn = (node) =>
-  isJsxExpression(node.parent) &&
-  isJsxAttribute(node.parent.parent) &&
-  node.parent.parent.name.getText() === "query" &&
-  node.parent.parent.parent.parent.tagName.getText() === "NotRead";
+/** Whether it is what a `NotRead` draws (`<NotRead query={day.unread} />`), or the error a `LoadFailed` says. */
+const isDrawn = (node) => {
+  if (!isJsxExpression(node.parent) || !isJsxAttribute(node.parent.parent)) return false;
+  const attribute = node.parent.parent;
+  const tag = attribute.parent.parent.tagName.getText();
+  const name = attribute.name.getText();
+  return (tag === "NotRead" && name === "query") || (tag === "LoadFailed" && name === "error");
+};
+
+/** What a function does with a query it holds under one name: answers for it, waits by it, takes it apart. */
+function asQuery(declared, scope) {
+  const query = declared.name.text;
+  const names = new Set([query]);
+  let answered = false;
+  let decides = false;
+  walk(scope, (use) => {
+    if (!isIdentifier(use) || use.text !== query || use === declared.name) return;
+    const parent = use.parent;
+    if (isPropertyAccessExpression(parent)) {
+      if (parent.expression !== use) return;
+      if (parent.name.text === "isLoadingError" || isAsked(parent)) answered = true;
+      if (WAITS.has(parent.name.text)) decides = true;
+    } else if (isCallExpression(parent)) {
+      // A prop made from it (`readAgain={playbackAgain(query)}`) is a part of what is drawn once it is read.
+      const inProp = isJsxExpression(parent.parent) && isJsxAttribute(parent.parent.parent);
+      if (parent.arguments.includes(use) && (!inProp || isAsked(use))) answered = true;
+    } else if (isJsxExpression(parent) && isJsxAttribute(parent.parent)) {
+      const tag = parent.parent.parent.parent.tagName.getText();
+      // It is drawn after the last row: no row, no word of it.
+      if (tag !== "LoadMore") answered = true;
+    } else if (isVariableDeclaration(parent) && isObjectBindingPattern(parent.name)) {
+      // `const { data, isPending } = query`: taken apart, not handed on.
+      const parts = parent.name.elements.map((element) => element.name.getText());
+      for (const part of parts) names.add(part);
+      if (parts.includes("isLoadingError")) answered = true;
+      for (const waits of WAITS) if (names.delete(waits)) decides = true;
+    } else if (
+      isReturnStatement(parent) ||
+      isSpreadAssignment(parent) ||
+      isArrayLiteralExpression(parent) ||
+      isArrowFunction(parent) ||
+      isVariableDeclaration(parent) ||
+      isObjectLiteralExpression(parent.parent)
+    )
+      answered = true;
+  });
+  return { answered, decides, names };
+}
 
 /** The reads of a file whose failure is neither drawn, handed on nor said to be quiet. */
 function unsaid({ file, name }, hooks) {
   const found = [];
+  const report = (node) => {
+    const { line } = file.getLineAndCharacterOfPosition(node.getStart());
+    found.push(`${name}:${line + 1}: ${node.name.getText().replace(/\s+/g, " ")}`);
+  };
   walk(file, (node) => {
+    // A component that waits for a query handed to it answers for it like the one that made it.
+    if (
+      isParameterDeclaration(node) &&
+      isObjectBindingPattern(node.name) &&
+      isFunction(node.parent)
+    ) {
+      const uses = (part, of) => {
+        let used = false;
+        walk(node.parent, (use) => {
+          if (
+            isPropertyAccessExpression(use) &&
+            of.has(use.name.text) &&
+            isIdentifier(use.expression) &&
+            use.expression.text === part
+          )
+            used = true;
+        });
+        return used;
+      };
+      for (const element of node.name.elements) {
+        if (!isIdentifier(element.name)) continue;
+        const part = element.name.text;
+        if (!uses(part, WAITS) || !uses(part, new Set(["data"]))) continue;
+        if (!asQuery(element, node.parent).answered) report(element);
+      }
+      return;
+    }
     if (!isVariableDeclaration(node) || !node.initializer) return;
     const value = strip(node.initializer);
     const part = isPropertyAccessExpression(value) ? strip(value.expression) : undefined;
@@ -258,37 +336,10 @@ function unsaid({ file, name }, hooks) {
     let answered = false;
     let decides = hook === "useInfiniteQuery";
     if (!part && isIdentifier(node.name)) {
-      const query = node.name.text;
-      names.add(query);
-      walk(scope, (use) => {
-        if (!isIdentifier(use) || use.text !== query || use === node.name) return;
-        const parent = use.parent;
-        if (isPropertyAccessExpression(parent)) {
-          if (parent.expression !== use) return;
-          if (parent.name.text === "isLoadingError" || isAsked(parent)) answered = true;
-          if (WAITS.has(parent.name.text)) decides = true;
-        } else if (isCallExpression(parent)) {
-          if (parent.arguments.includes(use)) answered = true;
-        } else if (isJsxExpression(parent) && isJsxAttribute(parent.parent)) {
-          const tag = parent.parent.parent.parent.tagName.getText();
-          // It is drawn after the last row: no row, no word of it.
-          if (tag !== "LoadMore") answered = true;
-        } else if (isVariableDeclaration(parent) && isObjectBindingPattern(parent.name)) {
-          // `const { data, isPending } = query`: taken apart, not handed on.
-          const parts = parent.name.elements.map((element) => element.name.getText());
-          for (const part of parts) names.add(part);
-          if (parts.includes("isLoadingError")) answered = true;
-          for (const waits of WAITS) if (names.delete(waits)) decides = true;
-        } else if (
-          isReturnStatement(parent) ||
-          isSpreadAssignment(parent) ||
-          isArrayLiteralExpression(parent) ||
-          isArrowFunction(parent) ||
-          isVariableDeclaration(parent) ||
-          isObjectLiteralExpression(parent.parent)
-        )
-          answered = true;
-      });
+      const whole = asQuery(node, scope);
+      for (const known of whole.names) names.add(known);
+      answered = whole.answered;
+      decides ||= whole.decides;
     } else if (part || isObjectBindingPattern(node.name)) {
       walk(node.name, (bound) => {
         if (isIdentifier(bound)) names.add(bound.text);
@@ -304,6 +355,11 @@ function unsaid({ file, name }, hooks) {
         }
       });
       if (names.has("isLoadingError")) answered = true;
+      // `const { query: own, … } = useStudioChannel()`: the whole query under another name.
+      if (isObjectBindingPattern(node.name))
+        for (const element of node.name.elements)
+          if (/^(query|read)$/.test((element.propertyName ?? element.name).getText()))
+            answered ||= asQuery(element, scope).answered;
       for (const waits of WAITS) if (names.delete(waits)) decides = true;
     }
     // Asked of a part of what a hook gives back (`board.paging.isLoadingError`).
@@ -315,10 +371,7 @@ function unsaid({ file, name }, hooks) {
       if (isIdentifier(root) && held.has(root.text)) answered = true;
     });
     if (answered || isQuiet(node)) return;
-    if (decides || drawsList(scope, names)) {
-      const { line } = file.getLineAndCharacterOfPosition(node.getStart());
-      found.push(`${name}:${line + 1}: ${node.name.getText().replace(/\s+/g, " ")}`);
-    }
+    if (decides || drawsList(scope, names)) report(node);
   });
   return found;
 }

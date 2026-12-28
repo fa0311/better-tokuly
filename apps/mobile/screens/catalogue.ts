@@ -123,6 +123,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/history/delete.tsx": owner(undefined, { search: (w) => `date=${w.historyDate}` }),
     "(app)/(pages)/places/index.tsx": member("_app/places.index.tsx"),
     "(app)/places/new.tsx": member("_app/places.new.tsx"),
+    "(app)/here.tsx": member(),
     "(app)/(pages)/places/[id]/index.tsx": member("_app/places.$placeId.index.tsx", {
       params: (w) => ({ id: w.place }),
     }),

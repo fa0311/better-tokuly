@@ -1,13 +1,15 @@
-import { VideoView } from "@livekit/react-native";
-import { callLine, playTime } from "@tokuly/core/chat";
-import type { RemoteParticipant, VideoTrack } from "livekit-client";
-import { Track } from "livekit-client";
+import type { common } from "@tokuly/api";
+import { callLine, callTiles, playTime } from "@tokuly/core/chat";
+import type { Track } from "livekit-client";
 import {
+  Grid2x2,
   Maximize2,
   Mic,
   MicOff,
   Minimize2,
+  MonitorUp,
   PhoneOff,
+  RectangleHorizontal,
   SwitchCamera,
   Video,
   VideoOff,
@@ -16,7 +18,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { UserFace, UserName } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import type { AudioRoute } from "#/platform/audio-route";
@@ -27,19 +29,16 @@ import { otherRoute, startRoute, useAudioRoute } from "./audio-route";
 import { AudioRouteIcon, AudioRouteSheet } from "./audio-route-sheet";
 import {
   type ActiveCall,
+  canShareScreen,
   currentRoom,
   flipCamera,
   hangUp,
   setMinimized,
   toggleCamera,
   toggleMicrophone,
+  toggleScreenShare,
 } from "./session";
-
-/** A remote person's camera, while it is on. */
-function cameraOf(participant: RemoteParticipant): VideoTrack | undefined {
-  const publication = participant.getTrackPublication(Track.Source.Camera);
-  return publication && !publication.isMuted ? (publication.videoTrack ?? undefined) : undefined;
-}
+import { type CallView, canGrid, Stage } from "./tiles";
 
 /** Seconds since `since` (ms since the epoch), ticking; 0 while unset. */
 function useElapsed(since: number): number {
@@ -54,25 +53,31 @@ function useElapsed(since: number): number {
 }
 
 /**
- * The call the person is in, over every screen: the others (their camera,
- * or who they are), the person's own camera in a corner, and the buttons.
+ * The call the person is in, over every screen: everybody in it (`Stage`) and the buttons.
  * Shrunk, it is a pill at the top that leads back to it.
  */
-export function CallScreen({ active, myId }: { active: ActiveCall; myId: string }) {
+export function CallScreen({ active, me }: { active: ActiveCall; me: common.UserSummary }) {
+  // The connection changes in place (participants, tracks, who speaks) and `active.revision` says
+  // when. The compiler would keep what was read from it.
+  "use no memo";
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const insets = useSafeAreaInsets();
   const call = useLive((state) => (active.callId ? state.calls[active.callId] : undefined));
   const conversation = useConversation(active.conversationId).data;
-  const title = conversation ? titleOf(conversation, myId) : "";
-  // `active.revision` changes with every track and participant: what the connection holds is read again.
-  const room = currentRoom();
-  const remotes = room ? [...room.remoteParticipants.values()] : [];
-  const others = (call?.participants ?? [])
-    .flatMap((participant) => (participant.user ? [participant.user] : []))
-    .filter((user) => user.id !== myId);
+  const title = conversation ? titleOf(conversation, me.id) : "";
+  const nameOf = useNameOf();
+  const [view, setView] = useState<CallView>("speaker");
+  const connected = active.phase === "connected" || active.phase === "reconnecting";
+  const tiles = callTiles<Track>({
+    room: (connected && currentRoom()) || undefined,
+    call,
+    me,
+    frontCamera: active.frontCamera,
+    nameOf: (user) => nameOf({ user }),
+  });
   const line = callLine(active, call);
-  const audio = useAudioRoute(active.phase === "connected" || active.phase === "reconnecting");
+  const audio = useAudioRoute(connected);
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
   const status = line.kind === "talking" ? playTime(elapsed) : t(`call.status.${line.kind}`);
 
@@ -105,67 +110,53 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
       </View>
     );
 
-  const remoteCamera = remotes.map(cameraOf).find(Boolean);
-  const localCamera = active.cameraOn
-    ? (room?.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack ?? undefined)
-    : undefined;
+  const grid = view === "grid" && canGrid(tiles);
   return (
     <View
       testID="call-screen"
-      className="absolute inset-0 bg-black"
-      style={{ zIndex: 50, elevation: 10 }}
+      className="absolute inset-0 bg-[#17122b]"
+      style={{ zIndex: 50, elevation: 10, paddingTop: insets.top + 8 }}
     >
-      {remoteCamera ? (
-        <VideoView videoTrack={remoteCamera} objectFit="cover" style={{ flex: 1 }} zOrder={0} />
-      ) : (
-        <View className="flex-1 items-center justify-center gap-4 px-8">
-          <View className="flex-row flex-wrap justify-center gap-3">
-            {others.slice(0, 6).map((user) => (
-              <UserFace link={false} key={user.id} user={user} size="xl" />
-            ))}
-          </View>
-          {others.length === 1 ? (
-            <UserName link={false} user={others[0]} size="xl" className="font-black text-white" />
-          ) : (
-            <Text numberOfLines={2} className="text-center text-2xl font-black text-white">
-              {title}
-            </Text>
-          )}
-        </View>
-      )}
-      <Text
-        testID="call-status"
-        className="absolute inset-x-0 text-center text-base font-bold text-white"
-        style={{ top: insets.top + 56, fontVariant: ["tabular-nums"] }}
-      >
-        {status}
-      </Text>
-      {localCamera ? (
-        <View
-          // Which camera is in use, for the end-to-end flows: the picture itself says nothing to them.
-          testID={active.frontCamera ? "call-self-front" : "call-self-back"}
-          className="absolute right-4 overflow-hidden rounded-2xl"
-          style={{ top: insets.top + 16, width: 110, height: 160 }}
-        >
-          <VideoView
-            videoTrack={localCamera}
-            objectFit="cover"
-            mirror={active.frontCamera}
-            zOrder={1}
-            style={{ flex: 1 }}
-          />
-        </View>
-      ) : null}
-      <View className="absolute left-4 flex-row gap-3" style={{ top: insets.top + 16 }}>
+      <View className="flex-row items-center gap-3 px-4">
         <Control
           testID="call-minimize"
           label={t("call.minimize")}
           onPress={() => setMinimized(true)}
+          small
         >
           <Minimize2 size={20} color="#ffffff" />
         </Control>
+        <View className="min-w-0 flex-1">
+          <Text numberOfLines={1} className="text-base font-black text-white">
+            {title}
+          </Text>
+          <Text
+            testID="call-status"
+            className="text-sm font-bold text-white/75"
+            style={{ fontVariant: ["tabular-nums"] }}
+          >
+            {status}
+          </Text>
+        </View>
+        {canGrid(tiles) && (
+          <Control
+            testID="call-view"
+            label={t(grid ? "call.speakerView" : "call.gridView")}
+            onPress={() => setView(grid ? "speaker" : "grid")}
+            small
+          >
+            {grid ? (
+              <RectangleHorizontal size={20} color="#ffffff" />
+            ) : (
+              <Grid2x2 size={20} color="#ffffff" />
+            )}
+          </Control>
+        )}
       </View>
-      <Controls active={active} audio={audio} bottom={insets.bottom + 24} />
+      <View className="flex-1 p-3">
+        <Stage tiles={tiles} view={view} />
+      </View>
+      <Controls active={active} audio={audio} bottom={insets.bottom + 16} />
     </View>
   );
 }
@@ -192,8 +183,8 @@ function Controls({
     else setListed(outputs.routes);
   };
   return (
-    <View className="absolute inset-x-0 items-center" style={{ bottom }}>
-      <View className="w-full max-w-sm flex-row items-center justify-between px-4">
+    <View className="items-center pt-1" style={{ paddingBottom: bottom }}>
+      <View className="w-full max-w-md flex-row items-center justify-between px-4">
         <Control
           testID="call-mic"
           label={t(active.micOn ? "call.mute" : "call.unmute")}
@@ -235,6 +226,16 @@ function Controls({
         >
           <SwitchCamera size={24} color="#ffffff" />
         </Control>
+        {canShareScreen() && (
+          <Control
+            testID="call-share-screen"
+            label={t(active.screenOn ? "call.stopSharing" : "call.shareScreen")}
+            selected={active.screenOn}
+            onPress={() => void toggleScreenShare()}
+          >
+            <MonitorUp size={24} color={active.screenOn ? "#17122b" : "#ffffff"} />
+          </Control>
+        )}
         <HangUp />
       </View>
       {listed && outputs && (
@@ -254,6 +255,7 @@ function Control({
   label,
   selected,
   disabled,
+  small,
   onPress,
   children,
 }: {
@@ -261,10 +263,12 @@ function Control({
   label: string;
   selected?: boolean;
   disabled?: boolean;
+  /** In the header rather than the row at the foot. */
+  small?: boolean;
   onPress(): void;
   children: ReactNode;
 }) {
-  // Five in a row: on the narrowest phones each is a little smaller.
+  // Six in a row: on narrow phones each is a little smaller.
   const { width } = useLayout();
   return (
     <Pressable
@@ -274,7 +278,7 @@ function Control({
       accessibilityState={disabled ? { disabled } : undefined}
       disabled={disabled}
       onPress={onPress}
-      className={`${width < 360 ? "size-12" : "size-14"} items-center justify-center rounded-full ${selected ? "bg-white" : "bg-white/20"} ${disabled ? "opacity-40" : ""}`}
+      className={`${small || width < 360 ? "size-11" : width < 420 ? "size-12" : "size-14"} items-center justify-center rounded-full ${selected ? "bg-white" : "bg-white/20"} ${disabled ? "opacity-40" : ""}`}
     >
       {children}
     </Pressable>
@@ -290,7 +294,7 @@ function HangUp({ small }: { small?: boolean }) {
       accessibilityRole="button"
       accessibilityLabel={t("call.leave")}
       onPress={() => void hangUp()}
-      className={`items-center justify-center rounded-full bg-danger ${small ? "size-9" : "size-16"}`}
+      className={`items-center justify-center rounded-full bg-danger ${small ? "size-9" : "size-14"}`}
     >
       <PhoneOff size={small ? 18 : 26} color={colors["on-brand"]} />
     </Pressable>

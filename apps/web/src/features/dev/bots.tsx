@@ -15,12 +15,11 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { botClient, type dev, keys } from "./api";
 import { BotTransferInbox, HandOverSection } from "./bot-transfers";
@@ -114,12 +113,16 @@ export function BotsScreen() {
     <Page title={t("bots.title")} back="/developers" actions={newButton}>
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("bots.lead")}</p>
       <BotTransferInbox />
-      {bots.isPending ? (
-        <Held>
-          <Skeleton className="h-40" />
-        </Held>
-      ) : readFailed(bots) ? (
-        <Notice tone="danger">{errorMessage(bots.error, { namespace: "dev" })}</Notice>
+      {notRead(bots) ? (
+        <NotRead
+          query={bots}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-40" />
+            </Held>
+          }
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           emoji="🤖"
@@ -194,12 +197,16 @@ export function BotScreen({ botId }: { botId: string }) {
   });
   return (
     <Page title={nameOf({ user: bot.data?.user }) || t("bots.title")} back="/developers/bots">
-      {bot.isPending ? (
-        <Held>
-          <Skeleton className="h-96" />
-        </Held>
-      ) : readFailed(bot) || !bot.data ? (
-        <LoadFailed error={bot.error} retry={() => void bot.refetch()} namespace="dev" />
+      {notRead(bot) || !bot.data ? (
+        <NotRead
+          query={bot}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-96" />
+            </Held>
+          }
+        />
       ) : (
         <BotDetail bot={bot.data} />
       )}
@@ -431,12 +438,17 @@ function BotTokens({ botId }: { botId: string }) {
 
   return (
     <>
-      {tokens.isPending ? (
-        <Held>
-          <Skeleton className="h-24" />
-        </Held>
-      ) : readFailed(tokens) ? (
-        <Notice tone="danger">{errorMessage(tokens.error, { namespace: "dev" })}</Notice>
+      {notRead(tokens) ? (
+        <NotRead
+          compact
+          query={tokens}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-24" />
+            </Held>
+          }
+        />
       ) : tokens.data.length === 0 ? (
         <Notice>{t("bots.noTokens")}</Notice>
       ) : (

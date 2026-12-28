@@ -11,9 +11,6 @@ export default function Compose() {
       draft={params.draft}
       text={params.text}
       channel={params.channel}
-      place={params.place}
-      placeName={params.placeName}
-      at={params.at}
     />
   );
 }

@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleMinus, X } from "lucide-react";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { flagClient } from "../api";
 import { decisionKey } from "../labels";
 import { Section } from "../ui/console-page";
-import { ErrorState } from "../ui/states";
 import { ToneChip } from "../ui/tone";
 import { UserName } from "../ui/user-name";
 import { UserPicker } from "../ui/user-picker";
@@ -52,15 +51,18 @@ export function EvaluatePanel({
         )}
       </div>
       {userId &&
-        (evaluation.isPending ? (
-          <div className="flex flex-col gap-2 border-t-2 border-line p-4" aria-busy>
-            <Skeleton className="h-10" />
-            <Skeleton className="h-10" />
-          </div>
-        ) : readFailed(evaluation) ? (
-          <div className="border-t-2 border-line">
-            <ErrorState error={evaluation.error} onRetry={() => evaluation.refetch()} />
-          </div>
+        (notRead(evaluation) ? (
+          <NotRead
+            compact
+            query={evaluation}
+            namespace="admin"
+            loading={
+              <div className="flex flex-col gap-2 border-t-2 border-line p-4" aria-busy>
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+              </div>
+            }
+          />
         ) : evaluation.data.evaluations.length === 0 ? (
           <p className="border-t-2 border-line px-4 py-4 text-sm text-ink-faint">
             {t("flags.evaluate.noFlags")}

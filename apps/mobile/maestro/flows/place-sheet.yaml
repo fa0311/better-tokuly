@@ -34,12 +34,12 @@ env:
 - takeScreenshot: place-sheet-01-quiet
 - tapOn: { id: "action-checkIn" }
 - extendedWaitUntil:
-    visible: { id: "check-in-message" }
+    visible: { id: "here-text" }
     timeout: 15000
-- tapOn: { id: "check-in-message" }
+- tapOn: { id: "here-text" }
 - inputText: "e2e check-in"
 - runFlow: ../subflows/done-typing.yaml
-- tapOn: { id: "check-in-submit" }
+- tapOn: { id: "here-submit" }
 # Back on the map, in the sheet that is still open.
 - extendedWaitUntil:
     visible: { id: "happening-row" }
@@ -49,16 +49,21 @@ env:
 
 # A note from here has the place on it already.
 - tapOn: { id: "action-note" }
+- extendedWaitUntil:
+    visible: { id: "here-text" }
+    timeout: 15000
+# What only a note has stands under what is given once: the rules first, for who has not agreed yet.
+- scrollUntilVisible:
+    element: { id: "note-rules-agree|note-place" }
 - runFlow:
     when:
       visible: { id: "note-rules-agree" }
     commands:
       - tapOn: { id: "note-rules-agree" }
-- extendedWaitUntil:
-    visible: { id: "note-place" }
-    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "note-place" }
+- waitForAnimationToEnd
 - takeScreenshot: place-sheet-03-note
-- runFlow: ../subflows/done-writing.yaml
 - runFlow: ../subflows/back.yaml
 
 # A point: the same sheet, and closing it leaves the map.

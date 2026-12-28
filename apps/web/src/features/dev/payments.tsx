@@ -12,9 +12,9 @@ import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, keys, nextCursorOf, PAGE_SIZE, paymentClient } from "./api";
 import { Fact, Notice, When } from "./parts";
@@ -58,9 +58,10 @@ export function AppPayments({ appId }: { appId: string }) {
     },
   });
 
-  if (payments.isPending) return <Skeleton className="h-24" />;
-  if (readFailed(payments))
-    return <Notice tone="danger">{errorMessage(payments.error, { namespace: "dev" })}</Notice>;
+  if (notRead(payments))
+    return (
+      <NotRead compact query={payments} namespace="dev" loading={<Skeleton className="h-24" />} />
+    );
   const rows = payments.data.pages.flatMap((page) => page.payments);
   if (rows.length === 0) return <Notice>{t("payments.none")}</Notice>;
   return (

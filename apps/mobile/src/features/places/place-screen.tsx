@@ -18,7 +18,7 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserName } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -36,7 +36,7 @@ import { useLocations } from "#/features/map/locations-store";
 import { usePlaceActions } from "#/features/map/spot/actions";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -97,19 +97,10 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
     });
   };
 
-  if (query.isPending) return <Spinner />;
-  // Not read (offline, the server down) is not "gone".
-  if (!place && query.isLoadingError && !notThere(query.error)) {
-    return (
-      <Page testID="place">
-        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
-      </Page>
-    );
-  }
   if (!place || !center) {
     return (
       <Page testID="place">
-        <EmptyState emoji="🧭" title={t("place.notFound")} body={t("place.notFoundBody")} />
+        <NotRead query={query} namespace={NS} />
       </Page>
     );
   }
@@ -221,6 +212,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
               {t("place.visitCount", { count: place.myVisitCount })}
               {lastVisit > 0 && ` · ${t("row.lastVisit", { age: compactAge(i18n, lastVisit) })}`}
             </Text>
+            {visits.isLoadingError && <NotRead compact query={visits} namespace={NS} />}
             {(visits.data?.pages[0]?.visits ?? []).slice(0, 5).map((visit) => {
               const arrived = toDate(visit.arrivedAt);
               if (!arrived) return null;

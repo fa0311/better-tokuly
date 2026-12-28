@@ -37,6 +37,7 @@ export {
 } from "./bot";
 export { type CallLine, callLine } from "./call-line";
 export { type CallPush, callPushOf, RING_FRESH_MS, ringIsFresh } from "./call-push";
+export { type CallRoom, type CallTile, callTiles, mainTile } from "./call-tiles";
 export {
   type Capabilities,
   capabilitiesOf,
@@ -186,7 +187,7 @@ export {
   type Summary,
   type SummaryInHand,
 } from "./summary";
-export { chatTimes, mentionAt, playTime, type Token, tokenize, tokenizeMessage } from "./text";
+export { chatTimes, playTime, type Token, tokenize, tokenizeMessage } from "./text";
 export {
   buildRows,
   isBubble,

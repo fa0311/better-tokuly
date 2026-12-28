@@ -110,7 +110,7 @@ test("an operator offers a local model, a person picks it, and other people's me
     // In the conversation: asked first, naming the recipient, then reply ideas from the local model.
     await page.goto(`/chat/${conversationId}`);
     await expect(page.locator('[data-testid="message-list"][data-ready]')).toBeVisible();
-    await page.getByRole("button", { name: "AIアシスト" }).click();
+    await page.getByRole("button", { name: "追加する" }).click();
     await page.getByRole("menuitem", { name: "返信のヒントをもらう" }).click();
     const consent = page.getByRole("dialog").filter({ hasText: "AIアシストを使う前に" });
     await expect(consent).toContainText(STUB_HOST);
@@ -136,7 +136,7 @@ test("an operator offers a local model, a person picks it, and other people's me
     await expect(page.getByTestId("message-list").getByText("やっぱりないしょ")).toBeVisible();
     const before = stub.requests.length;
     await composer(page).fill("");
-    await page.getByRole("button", { name: "AIアシスト" }).click();
+    await page.getByRole("button", { name: "追加する" }).click();
     await page.getByRole("menuitem", { name: "返信のヒントをもらう" }).click();
     await expect(page.getByTestId("suggested-replies")).toContainText("OKしてない人のメッセージ");
     expect(stub.requests.length).toBe(before);
