@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { usePolls } from "../data";
 import { StreamPoll, StreamPollSheet } from "../poll";
@@ -45,16 +45,8 @@ export function PollsPane({ stream }: { stream: live.Stream }) {
       {past.map((poll) => (
         <StreamPoll key={poll.id} poll={poll} canVote={false} canManage={false} />
       ))}
-      {query.isPending ? (
-        <Spinner />
-      ) : query.isLoadingError ? (
-        <LoadFailed
-          compact
-          testID="polls-error"
-          error={query.error}
-          namespace="live"
-          retry={() => void query.refetch()}
-        />
+      {notRead(query) ? (
+        <NotRead query={query} namespace="live" testID="polls-error" compact />
       ) : (
         !open &&
         past.length === 0 && (

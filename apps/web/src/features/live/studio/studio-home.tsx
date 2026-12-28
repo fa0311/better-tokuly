@@ -9,8 +9,8 @@ import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { PaneSpinner } from "#/components/ui/spinner";
 import { Nothing } from "#/features/create/nothing";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -104,14 +104,20 @@ function ChannelStreams({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const query = useInfiniteQuery(liveQueries.channelStreams(streamClient, channelId));
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <Held>
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
-        </div>
-      </Held>
+      <NotRead
+        query={query}
+        namespace="live"
+        loading={
+          <Held>
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
+          </Held>
+        }
+      />
     );
   if (streams.length === 0) return <Nothing of="ownStreams" />;
   const open = streams.filter((stream) => stream.status !== StreamStatus.ENDED);
@@ -148,7 +154,7 @@ function Reports({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation("live");
   const query = useInfiniteQuery(liveQueries.reports(analyticsClient, channelId));
   const reports = query.data?.pages.flatMap((page) => page.reports) ?? [];
-  if (query.isLoading) return <Held />;
+  if (notRead(query)) return <NotRead compact query={query} namespace="live" loading={<Held />} />;
   if (reports.length === 0) return null;
   const count = (value: bigint) => formatCount(value, i18n.language);
   return (
@@ -214,8 +220,8 @@ export function LiveStudioHome() {
         )
       }
     >
-      {query.isPending ? (
-        <PaneSpinner />
+      {notRead(query) ? (
+        <NotRead query={query} namespace="live" />
       ) : !channelId ? (
         <>
           <NoChannel />

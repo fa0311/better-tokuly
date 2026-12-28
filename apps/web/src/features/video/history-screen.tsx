@@ -11,13 +11,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playbackClient, videoKeys } from "./api";
@@ -144,17 +143,17 @@ export function HistoryScreen() {
       </div>
 
       <div className="mt-5">
-        {history.isPending ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2, 3].map((row) => (
-              <VideoCardSkeleton key={row} layout="row" />
-            ))}
-          </div>
-        ) : readFailed(history) ? (
-          <LoadFailed
-            error={history.error}
-            retry={() => void history.refetch()}
+        {notRead(history) ? (
+          <NotRead
+            query={history}
             namespace="video"
+            loading={
+              <div className="flex flex-col gap-3">
+                {[0, 1, 2, 3].map((row) => (
+                  <VideoCardSkeleton key={row} layout="row" />
+                ))}
+              </div>
+            }
           />
         ) : items.length === 0 ? (
           paused ? (

@@ -12,7 +12,7 @@ import { Button } from "#/components/button";
 import { StatTile, StatTiles } from "#/components/charts";
 import { SelectField } from "#/components/form-rows";
 import { useHandleOf, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMyChannels } from "#/features/video/studio/data";
 import { useNow } from "#/lib/clock";
@@ -71,24 +71,15 @@ export function ControlRoomScreen({ streamId: given = "" }: { streamId?: string 
       {children}
     </SafeAreaView>
   );
-  const failed = (of: { error: Error | null; refetch(): unknown }) =>
-    instead(
-      <LoadFailed
-        testID="control-error"
-        error={of.error}
-        namespace="live"
-        retry={() => void of.refetch()}
-      />,
-    );
   if (isNew) {
-    if (mine.isPending) return instead(<Spinner />);
-    if (mine.isLoadingError) return failed(mine);
+    if (notRead(mine))
+      return instead(<NotRead testID="control-error" query={mine} namespace="live" />);
     if (!channel) return instead(<NoChannel />);
-    if (last.isPending) return instead(<Spinner />);
-    if (last.isLoadingError) return failed(last);
+    if (notRead(last))
+      return instead(<NotRead testID="control-error" query={last} namespace="live" />);
   } else {
-    if (query.isPending) return instead(<Spinner />);
-    if (query.isLoadingError) return failed(query);
+    if (notRead(query))
+      return instead(<NotRead testID="control-error" query={query} namespace="live" />);
     if (!query.data?.viewer?.isOwner)
       return instead(
         <View testID="control-not-yours" className="gap-4">

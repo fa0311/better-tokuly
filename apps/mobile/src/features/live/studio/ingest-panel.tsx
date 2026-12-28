@@ -6,7 +6,7 @@ import { RefreshCw } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ErrorNote, LoadFailed, Skeleton } from "#/components/page";
+import { ErrorNote, NotRead, notRead, Skeleton } from "#/components/page";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { streamClient } from "../data";
@@ -34,23 +34,21 @@ export function IngestPanel({ streamId }: { streamId: string }) {
     },
     { once: true, forget: true },
   );
-  if (query.isPending)
+  if (notRead(query))
     return (
-      // About as tall as what comes: the page does not jump up under the finger that chose this.
-      <View className="gap-5">
-        {["server", "key", "srt", "whip", "token", "rotate"].map((row) => (
-          <Skeleton key={row} className="h-20 w-full" />
-        ))}
-      </View>
-    );
-  if (query.isLoadingError)
-    return (
-      <LoadFailed
-        compact
-        testID="ingest-error"
-        error={query.error}
+      <NotRead
+        query={query}
         namespace="live"
-        retry={() => void query.refetch()}
+        testID="ingest-error"
+        compact
+        loading={
+          // About as tall as what comes: the page does not jump up under the finger that chose this.
+          <View className="gap-5">
+            {["server", "key", "srt", "whip", "token", "rotate"].map((row) => (
+              <Skeleton key={row} className="h-20 w-full" />
+            ))}
+          </View>
+        }
       />
     );
   const ingest = query.data;

@@ -25,7 +25,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -60,6 +60,7 @@ const PROCESSING = { key: "processing", box: "bg-sun", ink: INK_ON_BRIGHT };
 export function MyShortsScreen() {
   const { t } = useTranslation("shorts");
   const myId = useMe()?.user?.id ?? "";
+  // Unread is quiet: the list is then of all the channels, and says itself when it was not read.
   const { query: channelsQuery, channels, channel, select } = useStudioChannel();
   const [allChannels, setAllChannels] = useState(false);
   const [status, setStatus] = useState<shorts.ShortStatus>(ShortStatus.UNSPECIFIED);
@@ -148,16 +149,8 @@ export function MyShortsScreen() {
           <ShortRow short={item} onPress={() => edit(item)} onMenu={() => setMenuFor(item)} />
         )}
         ListEmptyComponent={
-          list.isPending ? (
-            <Spinner />
-          ) : list.isLoadingError ? (
-            <LoadFailed
-              compact
-              testID="my-shorts-failed"
-              namespace="shorts"
-              error={list.error}
-              retry={() => void list.refetch()}
-            />
+          notRead(list) ? (
+            <NotRead query={list} namespace="shorts" testID="my-shorts-failed" compact />
           ) : everything ? (
             <Nothing of="ownShorts" />
           ) : (

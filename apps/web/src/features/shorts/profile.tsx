@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { FeedContext } from "@tokuly/core/shorts";
 import { ChevronRight } from "lucide-react";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
@@ -22,7 +23,8 @@ function ProfileShorts({ user, isSelf }: ProfileSectionProps) {
   const context: FeedContext = { kind: "user", key: user.id };
   const query = useInfiniteQuery({ ...listQuery(context), staleTime: 60_000 });
   const list = (query.data?.pages ?? []).flatMap((page) => page.entries);
-  if (query.isPending) return <Skeleton className="h-48" />;
+  if (notRead(query))
+    return <NotRead query={query} namespace="shorts" loading={<Skeleton className="h-48" />} />;
   if (list.length === 0)
     return isSelf ? (
       <Nothing of="ownShorts" />

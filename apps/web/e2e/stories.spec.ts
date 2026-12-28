@@ -251,7 +251,7 @@ test("a story plays from its own address and ends when it was the last", async (
   await rpc(request, `${STORIES}/DeleteStory`, { storyId: story.id }, friend);
   await page.goto(`/stories/${story.id}`);
   // A full page load and a lookup: slow on a busy machine.
-  await expect(page.getByText("この記憶はもう見られないよ")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("gone")).toBeVisible({ timeout: 30_000 });
 });
 
 test("a friend's story is answered in words, which arrive in the chat", async ({

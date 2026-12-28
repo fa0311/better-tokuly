@@ -32,9 +32,9 @@ import { FieldRow, TextField } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
-import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -553,7 +553,8 @@ function Overlays({
   });
   const kind = useStore(form.store, (state) => state.values.kind);
 
-  if (overlays.isPending || presets.isPending) return <PaneSpinner />;
+  if (notRead(overlays) || notRead(presets))
+    return <NotRead query={[overlays, presets]} namespace="live" />;
   const list = overlays.data ?? [];
   return (
     <>
@@ -685,8 +686,8 @@ export function OverlaysScreen() {
         )
       }
     >
-      {query.isPending ? (
-        <PaneSpinner />
+      {notRead(query) ? (
+        <NotRead query={query} namespace="live" />
       ) : !channelId ? (
         <NoChannel />
       ) : (

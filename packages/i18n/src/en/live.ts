@@ -64,8 +64,6 @@ export default {
     emptyUpcomingBody: "Scheduled streams show up here with a countdown.",
   },
   notFound: {
-    title: "This stream can't be found",
-    body: "It may have been deleted, or it is only for certain people.",
     action: "Back to live",
   },
   player: {

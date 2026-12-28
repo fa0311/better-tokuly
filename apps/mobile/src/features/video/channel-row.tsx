@@ -44,6 +44,7 @@ const RECOMMENDED = 12;
 /** Popular channels the viewer does not subscribe to yet; nothing while there are none. */
 export function RecommendedChannels() {
   const { t } = useTranslation("video");
+  // Unread is quiet: suggestions, under a list that says its own.
   const { data } = useQuery({
     queryKey: [...videoKeys.recommendedChannels, RECOMMENDED],
     queryFn: () => channelClient().listRecommendedChannels({ limit: RECOMMENDED }),

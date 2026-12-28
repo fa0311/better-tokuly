@@ -5,10 +5,10 @@ import { Flame, Hash } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { compactCount } from "#/features/engagement";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
 import { ShortList } from "./short-tile";
@@ -102,14 +102,18 @@ export function TrendingTagsScreen() {
   });
   return (
     <Page title={t("tags.title")} back="/shorts">
-      {query.isPending ? (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 6 }, (_, index) => (
-            <Skeleton key={index} className="h-16" />
-          ))}
-        </div>
-      ) : readFailed(query) ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="shorts"
+          loading={
+            <div className="flex flex-col gap-2">
+              {Array.from({ length: 6 }, (_, index) => (
+                <Skeleton key={index} className="h-16" />
+              ))}
+            </div>
+          }
+        />
       ) : query.data.length === 0 ? (
         <Nothing of="shortTags" />
       ) : (

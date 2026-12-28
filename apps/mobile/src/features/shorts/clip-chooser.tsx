@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
@@ -36,15 +36,8 @@ export function ClipChooser({
         <Text accessibilityRole="header" className="px-5 pb-2 text-lg font-black text-ink">
           {t("create.clips.title")}
         </Text>
-        {query.isPending ? (
-          <Spinner />
-        ) : query.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={query.error}
-            namespace="shorts"
-            retry={() => void query.refetch()}
-          />
+        {notRead(query) ? (
+          <NotRead query={query} namespace="shorts" compact />
         ) : (
           <FlashList
             data={clips}

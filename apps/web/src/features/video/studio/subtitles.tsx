@@ -21,13 +21,12 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
@@ -89,10 +88,12 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
         </Button>
       </div>
 
-      {tracks.isPending ? (
-        <Skeleton className="h-20 rounded-card" />
-      ) : readFailed(tracks) ? (
-        <LoadFailed error={tracks.error} retry={() => void tracks.refetch()} namespace="video" />
+      {notRead(tracks) ? (
+        <NotRead
+          query={tracks}
+          namespace="video"
+          loading={<Skeleton className="h-20 rounded-card" />}
+        />
       ) : tracks.data.length === 0 ? (
         <EmptyState
           emoji="💬"
@@ -313,8 +314,8 @@ function SubtitleForm({
             <span className="text-xs text-ink-faint">{t("studio.subtitles.fileHint")}</span>
           </div>
           {fileInput.node}
-          {track && stored.isPending ? (
-            <Skeleton className="h-48" />
+          {track && notRead(stored) ? (
+            <NotRead query={stored} namespace="video" loading={<Skeleton className="h-48" />} />
           ) : (
             <form.AppField name="content" validators={{ onChange: subtitleFileRule }}>
               {(field) => (
