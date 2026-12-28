@@ -8,8 +8,8 @@ import json
 import random
 import string
 import sys
-from collections import Counter, defaultdict
-from itertools import groupby
+from bisect import bisect_left
+from collections import defaultdict
 from pathlib import Path
 from typing import Callable
 
@@ -28,58 +28,6 @@ RERANK_WINDOW = 64
 SEED_REPEATS = 10
 INFERENCE_BATCH_SIZE = 32
 MISTRAL_MODEL_TYPES = {"mistral", "mistral3", "voxtral", "ministral", "pixtral"}
-
-
-def queries_from_full_validation(data: Path, validation_fraction: float, max_history: int):
-    articles = trainer.read_articles(data / "articles.json")
-    sequences = trainer.read_sequences(data / "interactions.json", articles)
-    all_events = sorted(event.occurred_at for events in sequences.values() for event in events)
-    cutoff_index = min(max(int(len(all_events) * (1.0 - validation_fraction)), 1), len(all_events) - 1)
-    cutoff = all_events[cutoff_index]
-    published = sorted((article.published_at, article_id) for article_id, article in articles.items())
-    publication_times = [published_at for published_at, _ in published]
-    published_ids = [article_id for _, article_id in published]
-    queries = []
-    popularity: Counter[str] = Counter()
-
-    for _, events in sorted(sequences.items()):
-        training_events = [event for event in events if event.occurred_at < cutoff]
-        if not training_events:
-            continue
-        popularity.update({event.article_id for event in training_events})
-        history_items = trainer.latest_click_history(training_events)
-        history_events = training_events.copy()
-        seen = {event.article_id for event in training_events}
-        validation_events = [event for event in events if event.occurred_at >= cutoff]
-
-        for occurred_at, same_time_events in groupby(validation_events, key=lambda event: event.occurred_at):
-            same_time_events = list(same_time_events)
-            same_time_items = list(dict.fromkeys(event.article_id for event in same_time_events))
-            new_items = [article_id for article_id in same_time_items if article_id not in seen]
-            available = set(trainer.serving_pool(published_ids, publication_times, occurred_at))
-            targets = [article_id for article_id in new_items if article_id in available]
-            if targets:
-                queries.append(
-                    {
-                        "history": trainer.article_history(history_items, articles, max_history, occurred_at),
-                        "history_events": history_events.copy(),
-                        "clicked": {event.article_id for event in history_events},
-                        "targets": set(targets),
-                        "at": occurred_at,
-                    }
-                )
-                break
-
-            for article_id in same_time_items:
-                if article_id in history_items:
-                    history_items.remove(article_id)
-                history_items.append(article_id)
-            history_events.extend(same_time_events)
-            seen.update(same_time_items)
-
-    if not queries:
-        raise ValueError("the dataset needs an unseen post-cutoff interaction in the available article pool")
-    return articles, queries, published_ids, publication_times, cutoff, popularity
 
 
 def next_splitmix64(state: int) -> tuple[int, int]:
@@ -220,9 +168,14 @@ def main():
     max_history = int(trained_metrics["max_history"])
     validation_fraction = float(trained_metrics["validation_fraction"])
     affinity_half_life_days = int(trained_metrics["affinity_half_life_days"])
-    articles, queries, published_ids, publication_times, cutoff, popularity = queries_from_full_validation(
-        args.dataset_dir, validation_fraction, max_history
-    )
+    articles = trainer.read_articles(args.dataset_dir / "articles.json")
+    sequences = trainer.read_sequences(args.dataset_dir / "interactions.json", articles)
+    catalog = trainer.Catalog(articles)
+    split = trainer.split_queries(sequences, catalog, validation_fraction)
+    queries, cutoff = split.validation, split.cutoff
+    if not queries:
+        raise ValueError("the dataset needs an unseen post-cutoff interaction in the available article pool")
+    reads = trainer.first_reads(sequences)
     model_type = json.loads((args.model_dir / "config.json").read_text()).get("model_type")
     tokenizer_options = {}
     if model_type not in MISTRAL_MODEL_TYPES:
@@ -240,28 +193,29 @@ def main():
     query_state: list[dict] = []
     inference_records = []
     for query_index, query in enumerate(queries):
-        affinity = trainer.affinity_at(query["history_events"], articles, query["at"], affinity_half_life_days)
-        pool_ids = trainer.serving_pool(published_ids, publication_times, query["at"])
-        clicked = query["clicked"]
+        at = query.available_at
+        affinity = trainer.affinity_at(list(query.events), articles, at, affinity_half_life_days)
+        pool_ids = catalog.pool_at(at)
+        clicked = set(query.history)
+        targets = set(query.targets)
+        history = trainer.article_history(list(query.history), articles, max_history, at)
         scored = {
-            article_id: trainer.feed_score(articles[article_id], affinity, query["at"])
-            * (0.25 if article_id in clicked else 1.0)
+            article_id: trainer.feed_score(articles[article_id], affinity, at) * (0.25 if article_id in clicked else 1.0)
             for article_id in pool_ids
         }
         initial = sorted(pool_ids, key=lambda article_id: (articles[article_id].published_at, article_id), reverse=True)
         base_order = sorted(initial, key=lambda article_id: scored[article_id], reverse=True)
-        assert query["targets"] <= set(pool_ids)
+        assert targets <= set(pool_ids)
         candidate_ids = [article_id for article_id in base_order[: RERANK_WINDOW + 13] if article_id not in clicked]
         for article_id in candidate_ids:
-            inference_records.append(
-                (query_index, article_id, query["history"], articles[article_id].features_at(query["at"]))
-            )
+            inference_records.append((query_index, article_id, history, articles[article_id].features_at(at)))
         query_state.append(
             {
-                "targets": query["targets"],
+                "targets": targets,
                 "clicked": clicked,
                 "initial_order": initial,
                 "base_order": base_order,
+                "reads": {article_id: bisect_left(reads.get(article_id, []), at) for article_id in candidate_ids},
             }
         )
 
@@ -274,7 +228,7 @@ def main():
     model_scores = score_records(inference_records, tokenizer, model, device, max_length)
 
     token_rng = random.Random(0x84564)
-    rows = {"feed_score_category_proxy": [], "popularity_baseline": [], "transformer": []}
+    rows = {"feed_score_category_proxy": [], "popularity_so_far": [], "transformer": []}
     for _ in range(args.seed_repeats):
         for query_index, query in enumerate(query_state):
             token = "".join(token_rng.choice(TOKEN_ALPHABET) for _ in range(12))
@@ -286,9 +240,9 @@ def main():
             )
             rows["feed_score_category_proxy"].append(metrics(query["targets"], [item[0] for item in baseline]))
             popularity_order = rerank(
-                baseline, query["clicked"], lambda article_id: float(popularity[article_id])
+                baseline, query["clicked"], lambda article_id: float(query["reads"][article_id])
             )
-            rows["popularity_baseline"].append(
+            rows["popularity_so_far"].append(
                 metrics(query["targets"], [item[0] for item in popularity_order])
             )
             rows["transformer"].append(metrics(query["targets"], [item[0] for item in model_order]))
