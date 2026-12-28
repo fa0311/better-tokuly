@@ -8,6 +8,8 @@ const SIZES = {
   xs: "size-6 rounded-[0.45rem] text-[10px]",
   sm: "size-8 rounded-[0.6rem] text-xs",
   md: "size-11 rounded-[0.85rem] text-sm",
+  /** In a page's bar: a phone's leaves the room to the name. */
+  bar: "size-9 rounded-[0.7rem] text-xs sm:size-11 sm:rounded-[0.85rem] sm:text-sm",
   lg: "size-16 rounded-[1.15rem] text-xl",
   xl: "size-24 rounded-[1.6rem] text-3xl",
 } as const;
@@ -23,7 +25,7 @@ const TINTS = [
   "bg-mint text-[#17122b]",
 ];
 
-const PIXELS = { xs: 24, sm: 32, md: 44, lg: 64, xl: 96 } as const;
+const PIXELS = { xs: 24, sm: 32, md: 44, bar: 44, lg: 64, xl: 96 } as const;
 
 export interface AvatarProps extends IdentityProps {
   size?: keyof typeof SIZES;

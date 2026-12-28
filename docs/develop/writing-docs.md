@@ -33,7 +33,7 @@ A document states the rule that explains them.
 - **Present state.** No dates, history, "used to", "no longer", "since",
   issue or PR numbers as status, audit results or incident stories. A rule
   carries its reason in one clause, not its origin. Planned work lives in
-  issues. The one status table is [`mobile-parity.md`](mobile-parity.md).
+  issues. What the app still lacks is in a test's list, [`client-calls.json`](../../tools/ci/client-calls.json).
 - **English.** Japanese appears only where the product shows it (UI strings and
   names such as プロフ帳) and in the README's Japanese part.
 - **Headings.** One `#` title, sentence-case `##`, three levels at most. No
