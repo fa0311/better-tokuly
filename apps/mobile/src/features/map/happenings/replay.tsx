@@ -4,41 +4,33 @@ import { feed } from "@tokuly/api";
 import { zonedDate } from "@tokuly/core/format";
 import {
   dayQuery,
-  firstReplayDay,
   type HappeningDay,
-  isEmptyDay,
-  markIndex,
   type OwnWay,
   ownWay,
-  REPLAY_SPEEDS,
   type Replay,
   type ReplaySpan,
   replayLoaded,
-  replayMoved,
   replayNote,
   replayOf,
-  replayPlayed,
   replaySpan,
-  replayToggled,
-  STEP_MS,
 } from "@tokuly/core/happenings";
 import { shiftDay, toTrack } from "@tokuly/core/history";
 import { serverNow } from "@tokuly/core/server/clock";
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-react-native";
+import { BookOpen, ChevronLeft, ChevronRight, X } from "lucide-react-native";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { OfflineLine, useOnline } from "#/components/offline-note";
-import { Slider } from "#/components/slider";
 import { useAccountTimeZone, useRoute } from "#/features/history/data";
+import { openHref } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { useLiveliness } from "#/features/settings/preferences";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
-import { usePlayClock } from "#/lib/play-clock";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { useFriendsById } from "../data";
+import { clockAt, DayPlayer } from "../day-player";
 import { TravellerPin } from "../friend-pin";
 import { replayDay, useReplay } from "../replay-store";
 import { LAYERS } from "./geometry";
@@ -50,7 +42,6 @@ import { WayLine } from "./way-line";
 const happeningClient = () => api().service(feed.HappeningService);
 
 const MINUTE = 60_000;
-const STEP_MINUTES = 5;
 
 interface Around {
   /** A sheet is open: what was opened from the replay is read, and the bar gives it its place. */
@@ -121,13 +112,6 @@ function Played({
     onDay(replay);
   }, [replay, date]);
 
-  const playing = useReplay((state) => state.playing);
-  const speed = useReplay((state) => state.speed);
-  usePlayClock({
-    playing,
-    stepMs: still ? STEP_MS / speed : undefined,
-    advance: (elapsed) => useReplay.setState((state) => replayPlayed(state, elapsed, still)),
-  });
   // What was opened from it is read; and what nobody looks at does not play on.
   const watched = useWatched();
   const pauses = reading || !watched;
@@ -141,7 +125,7 @@ function Played({
       date={date}
       zone={zone}
       span={span}
-      day={day.data}
+      listed={day.data}
       failed={day.isLoadingError}
       own={way}
       still={still}
@@ -171,14 +155,14 @@ export function Travellers() {
 }
 
 /**
- * The one control of a replay, in the place of the friends' row: it is there whole from the start,
- * and says in one line what is to be said of the day.
+ * The day's player in the place of the friends' row: it is there whole from the start, leads to
+ * the day's page, and says in one line what is to be said of the day.
  */
 function ReplayBar({
   date,
   zone,
   span,
-  day,
+  listed,
   failed,
   own,
   still,
@@ -189,7 +173,7 @@ function ReplayBar({
   date: string;
   zone: string;
   span: ReplaySpan;
-  day: HappeningDay | undefined;
+  listed: HappeningDay | undefined;
   failed: boolean;
   own: OwnWay;
   still: boolean;
@@ -203,29 +187,13 @@ function ReplayBar({
   // By the clock the day is cut with (`openedAt`): one that has not begun there cannot be played.
   const today = zonedDate(serverNow(useNow(MINUTE)), zone);
   const state = useReplay();
-  const { replay, at, playing, speed } = state;
-  const note = replayNote({ state, day, failed, own });
-
-  const clock = (ms: number) =>
-    new Date(ms).toLocaleTimeString(i18n.language, {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  // The end of a day is its last minute, not the next day's first.
-  const time = clock(replay ? Math.min(at, span.to - 1) : span.from);
-  const ready = replay !== null && !isEmptyDay(replay);
-  const minutes = Math.ceil((span.to - span.from) / MINUTE / STEP_MINUTES) * STEP_MINUTES;
-  const move = (value: number) =>
-    useReplay.setState((state) =>
-      replayMoved(
-        state,
-        still && replay
-          ? (replay.marks[value] ?? span.to)
-          : Math.min(span.to, span.from + value * MINUTE),
-      ),
-    );
-  const Icon = failed ? RotateCcw : playing ? Pause : Play;
+  const note = replayNote({ state, day: listed, failed, own });
+  const day = new Date(span.from).toLocaleDateString(i18n.language, {
+    timeZone: zone,
+    month: "short",
+    day: "numeric",
+    weekday: "short",
+  });
   return (
     <View
       testID="replay-bar"
@@ -235,92 +203,55 @@ function ReplayBar({
       style={sticker(colors)}
     >
       {/* The state by itself, for a test and the gallery to wait for. */}
-      <View testID={`replay-${note ?? "ready"}`} className="flex-row items-center gap-2 pr-2">
-        <Pressable
-          testID="replay-play"
-          accessibilityRole="button"
-          accessibilityLabel={t(failed ? "replay.retry" : playing ? "replay.pause" : "replay.play")}
-          accessibilityState={{ disabled: !ready && !failed }}
-          disabled={!ready && !failed}
-          onPress={failed ? onRetry : () => useReplay.setState(replayToggled)}
-          className={`size-11 items-center justify-center rounded-full active:opacity-70 ${playing ? "bg-surface" : "bg-lime"} ${!ready && !failed ? "opacity-50" : ""}`}
-          style={sticker(colors, "sm")}
-        >
-          <Icon size={20} color={playing ? colors.ink : INK_ON_BRIGHT} />
-        </Pressable>
-        <View className="flex-1">
-          <Slider
-            bare
-            testID="replay-slider"
-            label={t("replay.scrub")}
-            valueText={time}
-            disabled={!ready}
-            value={
-              !replay ? 0 : still ? markIndex(replay, at) : Math.max(0, (at - span.from) / MINUTE)
-            }
-            max={still && replay ? Math.max(1, replay.marks.length - 1) : minutes}
-            step={still ? 1 : STEP_MINUTES}
-            onChange={move}
-          />
-        </View>
-        <Text
-          testID="replay-time"
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.2}
-          className="w-16 text-right text-sm font-black text-ink"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
-          {time}
-        </Text>
-      </View>
-      <View className="flex-row items-center">
-        <IconButton
-          testID="replay-previous"
-          label={t("replay.previous")}
-          disabled={date <= firstReplayDay(today)}
-          icon={<ChevronLeft size={20} color={colors.ink} />}
-          onPress={() => replayDay(shiftDay(date, -1))}
-        />
-        <Text
-          testID="replay-date"
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.2}
-          className="w-28 text-center text-sm font-black text-ink"
-        >
-          {new Date(span.from).toLocaleDateString(i18n.language, {
-            timeZone: zone,
-            month: "short",
-            day: "numeric",
-            weekday: "short",
-          })}
-        </Text>
-        <IconButton
-          testID="replay-next"
-          label={t("replay.next")}
-          disabled={date >= today}
-          icon={<ChevronRight size={20} color={colors.ink} />}
-          onPress={() => replayDay(shiftDay(date, 1))}
-        />
-        <View className="flex-1" />
-        <Pressable
-          testID="replay-speed"
-          accessibilityRole="button"
-          accessibilityLabel={t("replay.speed", { speed })}
-          onPress={() => {
-            const next = (REPLAY_SPEEDS.indexOf(speed) + 1) % REPLAY_SPEEDS.length;
-            useReplay.setState({ speed: REPLAY_SPEEDS[next] ?? 1 });
-          }}
-          className="h-11 w-14 items-center justify-center rounded-full active:bg-surface-2"
-        >
-          <Text maxFontSizeMultiplier={1.2} className="text-sm font-black text-ink">
-            {speed}×
-          </Text>
-        </Pressable>
-        <IconButton
-          testID="replay-close"
-          label={t("replay.close")}
-          icon={<X size={20} color={colors.ink} />}
-          onPress={onClose}
+      <View testID={`replay-${note ?? "ready"}`}>
+        <DayPlayer
+          state={state}
+          onState={(next) => useReplay.setState(next)}
+          span={span}
+          zone={zone}
+          still={still}
+          onRetry={failed ? onRetry : undefined}
+          start={
+            <>
+              <IconButton
+                testID="replay-previous"
+                label={t("replay.previous")}
+                icon={<ChevronLeft size={20} color={colors.ink} />}
+                onPress={() => replayDay(shiftDay(date, -1))}
+              />
+              <Pressable
+                testID="replay-date"
+                accessibilityRole="link"
+                accessibilityLabel={t("replay.page", { day })}
+                onPress={() => openHref(`/history/${date}`)}
+                className="h-11 w-36 shrink flex-row items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 active:opacity-70"
+              >
+                <BookOpen size={16} color={colors.ink} />
+                <Text
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                  className="shrink text-sm font-black text-ink"
+                >
+                  {day}
+                </Text>
+              </Pressable>
+              <IconButton
+                testID="replay-next"
+                label={t("replay.next")}
+                disabled={date >= today}
+                icon={<ChevronRight size={20} color={colors.ink} />}
+                onPress={() => replayDay(shiftDay(date, 1))}
+              />
+            </>
+          }
+          end={
+            <IconButton
+              testID="replay-close"
+              label={t("replay.close")}
+              icon={<X size={20} color={colors.ink} />}
+              onPress={onClose}
+            />
+          }
         />
       </View>
       <View className="h-5 justify-center px-3">
@@ -332,7 +263,10 @@ function ReplayBar({
             maxFontSizeMultiplier={1.2}
             className={`text-xs font-bold ${failed ? "text-danger" : "text-ink-soft"}`}
           >
-            {note && t(`replay.note.${note}`, { time: clock(day?.since ?? span.from) })}
+            {note &&
+              t(`replay.note.${note}`, {
+                time: clockAt(listed?.since ?? span.from, zone, i18n.language),
+              })}
           </Text>
         ) : (
           <OfflineLine />

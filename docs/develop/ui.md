@@ -188,6 +188,9 @@ profile and their conversation alike, and never asks again who is meant.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see.
+- **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
+  `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
+  same day. A new screen that plays a day uses it too.
 - **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an
   alert, a note, an event, a plan, a place sent into a talk) it is `PlaceFinder` of `features/places` in either app,
   or `PickPlaceDialog` / `PickPlaceSheet` around it; what it reads and in which order is `placeFinderQuery`,

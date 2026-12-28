@@ -441,14 +441,15 @@ are the engine's.
 
 ### The replay of a day
 
-A day is played again on the map, from its menu or `/map?panel=replay` (`replay.ts` and `replay-state.ts` of
-`@tokuly/core/happenings`; the apps draw what stands at a time and say how much time went by). It takes the place of the
+A day is played again on the map, from its menu or `/map?panel=replay`, and `&day=2026-10-04` names the day
+(`replayPath` of `@tokuly/core/map`; without one, or with one that has not come yet, it is today). `replay.ts` and
+`replay-state.ts` of `@tokuly/core/happenings` make it; the apps draw what stands at a time and say how much time went by. It takes the place of the
 live layer: no pin, trip or line of now is on the map with it.
 
 **It shows what the viewer may read now, not what they could have seen then**, and asks for nothing of its own:
 `ListHappenings` over the day, and for the viewer their own history (`GetRoute`). The day is a listing like the others
 (`dayQuery`), so [what the server takes back](#what-leaves-a-map-says-so) leaves a replay that is running, and it is read
-again on every `Welcome`. It goes back as far as one listing may reach, 31 days, and reads up to 500 things of a day,
+again on every `Welcome`. It goes back as far as the viewer likes, a day at a time, and reads up to 500 things of a day,
 the newest first; the bar says from when on it has them if there are more.
 
 **A day is made once both are read**, and begins to play then, once: the viewer's own way may be all there is of it, or
@@ -468,6 +469,11 @@ moment. Nothing is marked as new, and nothing the viewer looks at or opens in a 
 **A replay ends with whatever is about now**: a running SOS, a panel about a friend or one's own position, an address that
 leads somewhere on the map. Closed by hand, it gives the map back as it was, camera and open sheet. With reduced motion
 or the calm switch it goes from thing to thing instead of gliding.
+
+**The day's page in りれき plays the viewer's own day with the same player** (`DayPlayer` of `features/map` in either app,
+`ownReplay` in the core): their way and the places they stayed at, without the things of others. It rests at the end of
+the day, the whole way drawn, until it is played. The page leads to that day on the map, and the date in the map's bar
+leads to the page.
 
 ### Meeting halfway
 
