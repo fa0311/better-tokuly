@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type common, errorReason, geo, maxItems, media } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
 import { DROP_FOR } from "@tokuly/core/audience";
@@ -28,7 +28,7 @@ import {
   tooLongFor,
   withKind,
 } from "@tokuly/core/here";
-import { mapKeys } from "@tokuly/core/map";
+import { dropPath, mapKeys } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { type NotePlace, notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
@@ -99,6 +99,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
   const { t } = useTranslation(["places", "map", "notes"]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter();
   const textMessage = useId();
 
   const [draft] = useState(() => loadDraft(user.id, UNSENT));
@@ -250,7 +251,10 @@ export function HereForm({ context, user }: { context: HereContext; user: common
       );
     else if (drop) {
       say(MAP_ANSWERS, "drops.form.done");
-      useMapUi.getState().open({ kind: "drop", id: drop.id });
+      // On the map it opens where it lies; from any other page the map is gone to.
+      if (router.state.location.pathname === "/map")
+        useMapUi.getState().open({ kind: "drop", id: drop.id });
+      else void navigate({ href: dropPath(drop.id) });
     }
   };
 
@@ -316,17 +320,19 @@ export function HereForm({ context, user }: { context: HereContext; user: common
       ["note"],
     );
 
+  const again = left.find((kind) => outcome[kind]);
   /** What stands under the name of a kind: that it is made, why it is not, or what it still needs. */
   const status = (kind: HereKind, needs: string | undefined): Status => {
     const result = outcome[kind];
     if (result && !result.made)
       return {
         failed: true,
+        first: again === kind,
         words: errorMessage(result.why, {
           namespace: kind === "note" ? "notes" : kind === "drop" ? "map" : "places",
         }),
       };
-    return { failed: false, words: needs };
+    return { failed: false, first: false, words: needs };
   };
   const madeWords: Record<HereKind, string> = {
     checkIn: t("places:checkIn.done"),
@@ -341,7 +347,6 @@ export function HereForm({ context, user }: { context: HereContext; user: common
   };
 
   const one = kinds.length === 1 ? kinds[0] : undefined;
-  const again = left.some((kind) => outcome[kind]);
   const submitLabel = again
     ? t("here.again")
     : one === "checkIn"
@@ -407,6 +412,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
         <div className="flex flex-col gap-1.5">
           <NoteWords
             text={text}
+            label={t("checkIn.message")}
             placeholder={t("checkIn.messagePlaceholder")}
             plain={!chosen("note")}
             invalid={long !== undefined}
@@ -638,6 +644,8 @@ export function HereForm({ context, user }: { context: HereContext; user: common
 
 interface Status {
   failed: boolean;
+  /** The first of those that failed: brought into view. */
+  first: boolean;
   words: string | undefined;
 }
 
@@ -646,12 +654,18 @@ function Part({
   kind,
   made,
   failed,
+  first,
   words,
   children,
 }: Status & { kind: HereKind; made: string | undefined; children: ReactNode }) {
   const { t } = useTranslation("places");
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (first) section.current?.scrollIntoView({ block: "nearest" });
+  }, [first, words]);
   return (
     <section
+      ref={section}
       data-testid={`here-${kind}`}
       data-made={made !== undefined}
       className="min-w-0 rounded-card border-2 border-line p-4"

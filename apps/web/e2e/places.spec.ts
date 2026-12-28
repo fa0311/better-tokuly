@@ -294,7 +294,7 @@ test("a search result opens the map at the place, its page is one tap further, a
 
   // Check in with a few words.
   await page.getByRole("button", { name: "チェックイン" }).click();
-  const dialog = page.getByRole("dialog", { name: "チェックイン" });
+  const dialog = page.getByRole("dialog", { name: "いまここ！" });
   await expect(dialog.getByText(name)).toBeVisible();
   await dialog.getByRole("textbox", { name: "ひとこと" }).fill("たこ焼きなう");
   await dialog.getByRole("button", { name: "チェックイン！" }).click();
@@ -346,7 +346,7 @@ test("checking in says that it looks for the position, and can look again when i
   });
   await page.goto("/places");
   await make(page, "チェックイン");
-  const dialog = page.getByRole("dialog", { name: "チェックイン" });
+  const dialog = page.getByRole("dialog", { name: "いまここ！" });
   const submit = dialog.getByRole("button", { name: "チェックイン！" });
   await expect(dialog.getByText("現在地をさがしてるよ")).toBeVisible();
   await expect(submit).toBeDisabled();
@@ -375,7 +375,7 @@ test("checking in here uses the current position and shows on the map and in tod
 }) => {
   await page.goto("/places");
   await make(page, "チェックイン");
-  const dialog = page.getByRole("dialog", { name: "チェックイン" });
+  const dialog = page.getByRole("dialog", { name: "いまここ！" });
   await expect(dialog.getByRole("button", { name: "いまここ(渋谷区)" })).toHaveAttribute(
     "aria-pressed",
     "true",

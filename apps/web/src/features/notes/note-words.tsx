@@ -90,6 +90,7 @@ export function NoteWords({
   text,
   onChange,
   placeholder,
+  label = placeholder,
   avatar,
   plain = false,
   autoFocus = false,
@@ -102,6 +103,8 @@ export function NoteWords({
   text: string;
   onChange(text: string): void;
   placeholder: string;
+  /** What the field is called, where its placeholder does not say it. */
+  label?: string;
   /** Whose words, beside the field. */
   avatar?: common.UserSummary;
   plain?: boolean;
@@ -199,7 +202,7 @@ export function NoteWords({
           ref={field}
           value={text}
           rows={3}
-          aria-label={placeholder}
+          aria-label={label}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           placeholder={placeholder}

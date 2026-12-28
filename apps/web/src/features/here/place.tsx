@@ -115,7 +115,7 @@ export function HerePlaceField({ place }: { place: ReturnType<typeof useHerePlac
   return (
     <fieldset data-testid="here-place" className="min-w-0">
       <legend className="px-1 text-sm font-bold text-ink-soft">{t("here.where")}</legend>
-      <div className="mt-1.5 min-h-17">
+      <div className="mt-1.5 min-h-18">
         {choices.length === 0 ? (
           <NoPosition {...device} />
         ) : (
@@ -164,7 +164,7 @@ function NoPosition({
 }) {
   const { t } = useTranslation("places");
   return (
-    <div className="flex min-h-17 items-center gap-3 rounded-2xl bg-surface-2 px-4 py-2 text-sm font-bold text-ink-soft">
+    <div className="flex min-h-18 items-center gap-3 rounded-2xl bg-surface-2 px-4 py-2 text-sm font-bold text-ink-soft">
       {searching ? (
         <p role="status" className="flex items-center gap-3">
           <Spinner className="size-5" />
