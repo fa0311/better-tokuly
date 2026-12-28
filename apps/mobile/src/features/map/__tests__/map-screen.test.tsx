@@ -6,7 +6,7 @@ import { applyFeedEvent } from "@tokuly/core/happenings";
 import { ME_PARTS } from "@tokuly/core/map";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet } from "react-native";
+import { AccessibilityInfo, Linking, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { testQueryClient } from "#/testing/query";
@@ -212,6 +212,16 @@ describe("MapScreen", () => {
     expect(useSharing.getState().access?.background).toBe(true);
     await act(async () => undefined);
     expect(screen.queryByTestId("map-sheet")).toBeNull();
+  });
+
+  it("leads to the system's settings where the permission was refused", async () => {
+    const settings = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+    const access = useSharing.getState().access;
+    if (access) useSharing.setState({ access: { ...access, foreground: "denied" }, choice: "on" });
+    await renderMap();
+    expect(screen.getByTestId("sharing-status-blocked")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("sharing-status-act"));
+    expect(settings).toHaveBeenCalledTimes(1);
   });
 
   it("says that positions do not get through within the room of the status line, so that nothing moves", async () => {

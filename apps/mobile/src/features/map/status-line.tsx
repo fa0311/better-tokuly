@@ -92,8 +92,9 @@ export function StatusLine({
           horizontal
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          pointerEvents="box-none"
-          className="grow-0"
+          // As wide as what is in it, so that the map beside it is free: Android does not scroll a
+          // scroller whose own surface lets touches through.
+          className="max-w-full grow-0 self-start"
           contentContainerClassName="items-start gap-2 pb-1"
         >
           {sos?.mine && (
