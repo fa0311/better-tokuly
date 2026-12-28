@@ -11,6 +11,7 @@ import {
   untilText,
 } from "@tokuly/core/school";
 import { router } from "expo-router";
+import { CalendarDays } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
@@ -159,6 +160,17 @@ export function ClassNowCard() {
           </View>
         </View>
       )}
+      {!next && !current && (
+        <Pressable
+          testID="school-open-timetable"
+          accessibilityRole="link"
+          onPress={() => router.push("/school/timetable")}
+          className="min-h-12 flex-row items-center gap-2 border-t-2 border-line px-4 active:bg-surface-2"
+        >
+          <CalendarDays size={16} color={colors.brand} />
+          <Text className="text-sm font-bold text-brand">{t("now.openTimetable")}</Text>
+        </Pressable>
+      )}
     </Card>
   );
 }
@@ -198,12 +210,29 @@ export function DayClasses({
       </View>
     );
   }
+  const chips = [
+    day.label,
+    day.weekPattern === school.WeekPattern.A && t("timetable.weekA"),
+    day.weekPattern === school.WeekPattern.B && t("timetable.weekB"),
+  ].filter((chip): chip is string => Boolean(chip));
   return (
     <View
       testID="school-day"
       accessibilityLabel={t("day.classesOf", { date: dayLabel(day.date, i18n.language) })}
       className="gap-1.5"
     >
+      {chips.length > 0 && (
+        <View className="flex-row flex-wrap gap-1.5 px-1">
+          {chips.map((chip) => (
+            <Text
+              key={chip}
+              className="overflow-hidden rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft"
+            >
+              {chip}
+            </Text>
+          ))}
+        </View>
+      )}
       {day.periods.map((period) => {
         const classes = day.classes.filter((item) => item.period === period.number);
         const live =

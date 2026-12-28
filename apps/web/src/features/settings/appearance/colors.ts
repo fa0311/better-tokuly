@@ -1,11 +1,4 @@
-import { create, identity } from "@tokuly/api";
-import {
-  type AccountColors,
-  isDefaultColors,
-  type ThemeColors,
-  type ThemeName,
-  themeColors,
-} from "@tokuly/core/theme";
+import { type AccountColors, isDefaultColors, themeColors } from "@tokuly/core/theme";
 import type { Colors } from "@tokuly/core/tokens";
 import { COLORS_KEY, COLORS_STYLE_ID } from "#/lib/appearance";
 import { forgetColors } from "./show-colors";
@@ -17,11 +10,6 @@ import { forgetColors } from "./show-colors";
  * is kept for the next visit, whose boot script applies it before the first
  * paint.
  */
-
-/** The theme editor's colours as the settings store them. */
-export function customColorsMessage(custom: ThemeColors): identity.ThemeColors {
-  return create(identity.ThemeColorsSchema, custom as Record<ThemeName, Record<string, string>>);
-}
 
 /** `--bg:#…;--ink:#…;…` for every token of a theme. */
 export function cssVariables(theme: Colors): string {

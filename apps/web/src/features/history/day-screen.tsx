@@ -175,7 +175,7 @@ export function DayScreen({ date }: { date: string }) {
           loading={
             <Held>
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
-                <Skeleton className="h-[26rem] lg:h-[calc(100dvh-9rem)]" />
+                <Skeleton className="h-80 lg:h-[calc(100dvh-9rem)]" />
                 <div className="flex flex-col gap-3">
                   <Skeleton className="h-24" />
                   <Skeleton className="h-24" />
@@ -199,7 +199,7 @@ export function DayScreen({ date }: { date: string }) {
                     .getElementById(`visit-${id}`)
                     ?.scrollIntoView({ block: "center", behavior: "smooth" })
                 }
-                className="sticker h-[26rem] rounded-card lg:h-[calc(100dvh-9rem)]"
+                className="sticker h-80 rounded-card lg:h-[calc(100dvh-9rem)]"
               />
               {routeMissing && (
                 <p className="mt-2 px-1 text-sm font-bold text-ink-soft">{t("day.routeMissing")}</p>

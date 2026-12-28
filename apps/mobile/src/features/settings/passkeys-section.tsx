@@ -15,43 +15,24 @@ import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { useAuthCapabilities } from "#/features/session/auth-capabilities";
+import { usePasskeysHere } from "#/features/session/passkeys";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { useOnAppActive } from "#/lib/app-state";
-import { BUILT_FOR_THIS_SERVER, WEB_URL } from "#/lib/config";
+import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { deviceModel, osKind, platform } from "#/platform/device";
-import { makePasskey, makesPasskeys } from "#/platform/passkeys";
+import { deviceModel } from "#/platform/device";
+import { makePasskey } from "#/platform/passkeys";
 import { refreshMe } from "./data";
 import { securityKeys } from "./security-keys";
-
-/**
- * Where a passkey can be made: here, in the browser when the phone would not let this app near the
- * server's passkeys, or nowhere (`none`, a server without them). Undefined until that is known.
- */
-function useWhereMade(): "app" | "browser" | "none" | undefined {
-  const capabilities = useAuthCapabilities();
-  const build = useQuery({
-    queryKey: securityKeys.makesPasskeys,
-    queryFn: makesPasskeys,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  if (!capabilities || build.data === undefined) return undefined;
-  if (!capabilities.passkeysAvailable) return "none";
-  const named = capabilities.passkeyAppPlatforms.includes(platform);
-  // iOS fixes the servers whose passkeys an app may use when the app is built.
-  const provable = osKind === "android" || BUILT_FOR_THIS_SERVER;
-  return build.data && named && provable ? "app" : "browser";
-}
 
 /** Passkeys of the account, as the web's card: list, add one for this phone, remove. */
 export function PasskeysSection() {
   const { t, i18n } = useTranslation(["settings", "mobile"]);
   const { colors } = useTheme();
   const query = useQueryClient();
-  const where = useWhereMade();
+  const where = usePasskeysHere();
   const [adding, setAdding] = useState(false);
   const passkeys = useQuery({
     queryKey: securityKeys.passkeys,
@@ -144,7 +125,7 @@ export function PasskeysSection() {
               testID="passkey-add"
               size="sm"
               variant="secondary"
-              disabled={!where}
+              disabled={where !== "app" && where !== "browser"}
               onPress={() =>
                 where === "app"
                   ? setAdding(true)

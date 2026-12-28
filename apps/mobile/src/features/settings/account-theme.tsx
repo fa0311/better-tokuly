@@ -6,7 +6,7 @@ import { useSettings } from "./data";
 
 /**
  * The signed-in app in the account's colours: the brand of its accent and
- * what it recoloured in the theme editor on the web, kept only where valid
+ * what it recoloured in the theme editor, kept only where valid
  * (`accountColors`, as the web does). Until the settings load, and for an
  * account that changed nothing, the shipped colours.
  *

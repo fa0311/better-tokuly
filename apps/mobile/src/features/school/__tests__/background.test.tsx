@@ -5,14 +5,19 @@ import { create, school } from "@tokuly/api";
 import { AppState, type AppStateStatus } from "react-native";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { cancelReminder, scheduleReminder } from "#/platform/notifications";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import SchoolBackground from "../background";
 import { followAccount, loadSession, reminderFor, takeSession, useStudyTimer } from "../session";
 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+const mockFrames = new Set<(frame: unknown) => void>();
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({
-    onFrame: () => () => {},
+    onFrame: (listener: (frame: unknown) => void) => {
+      mockFrames.add(listener);
+      return () => mockFrames.delete(listener);
+    },
     start: () => {},
     subscribe: () => ({ release: () => {} }),
   }),
@@ -119,6 +124,31 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
+it("tells of an invitation to a room", async () => {
+  const phone = await open(undefined);
+  const invitation = {
+    topic: "user:u1",
+    body: {
+      case: "school",
+      value: {
+        event: {
+          case: "roomInvitation",
+          value: {
+            id: "r9",
+            title: "数学部",
+            host: { id: "u2", handle: "mio", displayName: "みお" },
+          },
+        },
+      },
+    },
+  };
+  await act(async () => {
+    for (const listener of mockFrames) listener(invitation);
+  });
+  expect(said).toHaveBeenCalledWith("みおさんが「数学部」に招待してくれたよ");
+  await phone.view.unmount();
+});
+
 describe("the study timer in the background of the app", () => {
   it("speaks for a timer found running the moment it is found, then every interval", async () => {
     // Opened from the reminder minutes before the server's limit: the next interval would be too late.
@@ -183,7 +213,7 @@ describe("when the reminder comes", () => {
     takeSession(kept);
     expect(reminderFor(kept, 900, Date.now())).toEqual({
       seconds: 180,
-      key: "mobile:school.phaseReminder.break",
+      key: "break",
     });
   });
 
@@ -196,7 +226,7 @@ describe("when the reminder comes", () => {
     jest.setSystemTime(Date.now() + 60_000);
     expect(reminderFor(kept, 900, Date.now())).toEqual({
       seconds: 13 * 60,
-      key: "mobile:school.idleReminder",
+      key: "idle",
     });
   });
 
@@ -205,7 +235,7 @@ describe("when the reminder comes", () => {
     takeSession(kept);
     expect(reminderFor(kept, 900, Date.now())).toEqual({
       seconds: 780,
-      key: "mobile:school.idleReminder",
+      key: "idle",
     });
   });
 });

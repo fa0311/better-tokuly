@@ -9,6 +9,7 @@ export default [
   { path: /^\/settings\/account$/, screen: () => "/settings/account" },
   { path: /^\/settings\/privacy$/, screen: () => "/settings/privacy" },
   { path: /^\/settings\/appearance$/, screen: () => "/settings/appearance" },
+  { path: /^\/settings\/appearance\/theme$/, screen: () => "/settings/theme" },
   { path: /^\/settings\/data$/, screen: () => "/settings/data" },
   { path: /^\/settings\/security$/, screen: () => "/settings/security" },
   { path: /^\/settings\/security\/log$/, screen: () => "/settings/security-log" },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { colors } from "../tokens";
 import {
+  accentTokens,
   cleanColors,
   contrastProblems,
   contrastRatio,
@@ -8,6 +9,7 @@ import {
   overridesBrand,
   TOKEN_GROUPS,
 } from ".";
+import { editColor, typedColor } from "./edit";
 import { parseThemeFile, themeFile } from "./file";
 
 describe("custom theme colours", () => {
@@ -119,5 +121,22 @@ describe("theme files", () => {
     expect(parseThemeFile('{"format":"tokuly-theme","version":2}')).toEqual({
       error: "newerVersion",
     });
+  });
+});
+
+describe("the theme editor", () => {
+  it("keeps nothing of a token put back on the theme's own colour, so it follows the accent again", () => {
+    const own = accentTokens("#e0409a").light.brand;
+    const look = { accent: "#e0409a", custom: NO_CUSTOM_COLORS };
+    const custom = editColor(look, "light", "brand", "#123456");
+    expect(custom).toEqual({ light: { brand: "#123456" }, dark: {} });
+    expect(editColor({ ...look, custom }, "light", "brand", own)).toEqual(NO_CUSTOM_COLORS);
+    expect(editColor({ ...look, custom }, "light", "brand", undefined)).toEqual(NO_CUSTOM_COLORS);
+  });
+
+  it("takes a typed colour once it is whole", () => {
+    expect(typedColor(" ABCDEF")).toBe("#abcdef");
+    expect(typedColor("#abc")).toBeUndefined();
+    expect(typedColor("#abcdeg")).toBeUndefined();
   });
 });

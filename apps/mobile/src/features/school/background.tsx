@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
+import { router } from "expo-router";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useNameOf } from "#/components/identity";
@@ -71,6 +72,17 @@ export default function SchoolBackground() {
           const { session } = useStudyTimer.getState();
           if (session?.id === event.value.sessionId)
             useStudyTimer.setState({ session: { ...session, cheerCount: session.cheerCount + 1 } });
+          return;
+        }
+        case "roomInvitation": {
+          const { id: invitedTo, host, title } = event.value;
+          toast(i18n.t("school:rooms.invited", { name: nameOf({ user: host }), title }), {
+            action: {
+              label: i18n.t("school:rooms.open"),
+              onClick: () => router.push(`/school/room?roomId=${invitedTo}`),
+            },
+          });
+          refreshSchool(queryClient, "rooms");
           return;
         }
         case "roomLeft": {

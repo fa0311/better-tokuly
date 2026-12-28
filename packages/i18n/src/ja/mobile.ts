@@ -87,8 +87,6 @@ export default {
   },
   appearance: {
     hapticsHint: "ならべかえたりスワイプしたりすると、ブルッとふるえるよ",
-    themeEditor: "テーマエディタ",
-    themeEditorHint: "背景・文字・ボタンの色を自由に変えられるよ。Webでひらくよ",
   },
   settings: {
     webNote: "アプリのアカウントのまま、Webでひらくよ！",
@@ -142,6 +140,7 @@ export default {
     browser: "ブラウザで追加",
     noPlace:
       "この端末には、パスキーをしまっておく場所がないよ。端末の設定で、パスワードの保存先をえらんでね",
+    noneHere: "この端末には、このサーバーのパスキーがないよ。パスワードでログインしてね",
   },
   web: {
     loading: "ひらいてるよ…",
@@ -326,20 +325,6 @@ export default {
     },
   },
   school: {
-    report: {
-      title: "どうして通報する？",
-      sent: "通報したよ。教えてくれてありがとう！",
-      categories: {
-        SPAM: "スパム・宣伝",
-        HARASSMENT: "いやがらせ・いじめ",
-        HATE: "差別・ヘイト",
-        SEXUAL: "性的な内容",
-        VIOLENCE: "暴力的な内容",
-        SELF_HARM: "自傷・自殺",
-        ILLEGAL: "違法な内容",
-        OTHER: "その他",
-      },
-    },
     subject: "教科",
     noSubject: "なし",
     timerNote:
@@ -366,19 +351,14 @@ export default {
       "通知がオフだから、止まる前のお知らせが届かないよ。勉強中はアプリを開いたままにしてね！（{{minutes}}分くらい閉じたままだと止まるよ）",
     reminderTurnOn: "通知をオンにする",
     timetableRow: "時間割",
-    timetableEmptyBody:
-      "学期と時間をきめたら、あとはコマをタップするだけ！ クラスの子のをコピーしてもOK!",
     termTitle: "学期",
     saveTerm: "保存する",
     deleteTerm: "この学期を削除",
     saveClass: "保存する",
-    onWeb: "Webでひらくよ",
-    free: "空きコマ（Web）",
     changeHint: "コマをタップすると、その日だけの変更（休講・教室変更など）を入れられるよ",
-    dueOn: "しめきりはいつ？",
     dueDays: { today: "今日", tomorrow: "明日", dayAfter: "あさって", nextWeek: "1週間後" },
-    dueHint: "その日の23:59まで",
     actions: "課題のメニュー",
+    chooseFriends: "見せるともだちをえらぶ",
   },
   history: {
     recordingOff: "いまは履歴を記録してないよ。行った場所や通った道はここにのこらないよ",

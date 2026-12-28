@@ -9,11 +9,12 @@ import { useOnline, useWho } from "./people";
 const BOX = {
   sm: "size-8 rounded-[0.6rem]",
   md: "size-11 rounded-[0.85rem]",
+  bar: "size-9 rounded-[0.7rem] sm:size-11 sm:rounded-[0.85rem]",
   lg: "size-16 rounded-[1.15rem]",
   xl: "size-24 rounded-[1.6rem]",
 } as const;
 
-const PIXELS = { sm: 32, md: 44, lg: 64, xl: 96 } as const;
+const PIXELS = { sm: 32, md: 44, bar: 44, lg: 64, xl: 96 } as const;
 
 /**
  * The face of a conversation: the other person (with their online dot), a

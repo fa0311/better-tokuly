@@ -167,6 +167,11 @@
   fieldset {
     min-inline-size: 0;
   }
+  /* A field too narrow for its hint ends it in "…". */
+  input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
+
   /*
    * A page whose tab switched to a shorter view stays as long as it was scrolled to
    * (`keepPagePlace` in `components/ui/scroller.tsx`): a box of no size, moved down to that
@@ -228,13 +233,16 @@
   box-shadow: var(--shadow-pop-lg);
 }
 
-/* Something you can press: it sinks onto its shadow. */
+/*
+ * Something you can press: it sinks onto its shadow. One that is busy with what the press started
+ * stays raised under the mouse, though it takes no other press: it does not drop and rise again.
+ */
 @utility pressable {
   transition:
     transform calc(120ms * var(--dopa)) var(--ease-bounce),
     box-shadow calc(120ms * var(--dopa)) ease-out,
     background-color 120ms ease-out;
-  &:hover:not(:disabled) {
+  &:hover:is(:not(:disabled), [aria-busy="true"]) {
     transform: translateY(-1px);
   }
   &:active:not(:disabled) {
