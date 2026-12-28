@@ -9,6 +9,7 @@ use tokuly_core::{
     jobs::Turns,
     outbound::{self, SearchDoc},
     prelude::*,
+    saves::Shelf,
 };
 use tokuly_media::assets::{self, image_from_json, preview_url};
 use tokuly_proto::{
@@ -302,7 +303,7 @@ impl Geo {
     }
 
     /// Places as messages for `viewer`, with their own visit statistics and
-    /// saved flag filled in.
+    /// favorite flag filled in.
     pub(crate) async fn places_for(&self, viewer: Uuid, rows: &[PlaceRow]) -> AppResult<Vec<Place>> {
         if rows.is_empty() {
             return Ok(Vec::new());
@@ -316,12 +317,8 @@ impl Geo {
                 .await?;
         let visits: HashMap<Uuid, (i64, Option<DateTime<Utc>>)> =
             visits.into_iter().map(|(id, count, last)| (id, (count, last))).collect();
-        let saved: Vec<Uuid> =
-            sqlx::query_scalar("SELECT place_id FROM geo_saved_places WHERE user_id = $1 AND place_id = ANY($2)")
-                .bind(viewer)
-                .bind(&ids)
-                .fetch_all(&self.core.db)
-                .await?;
+        let favorites =
+            self.core.saves.among(Some(viewer), Shelf::Favorites, SubjectType::SUBJECT_TYPE_PLACE, &ids).await?;
         Ok(rows
             .iter()
             .map(|row| {
@@ -330,7 +327,7 @@ impl Geo {
                     place.my_visit_count = *count as i32;
                     place.my_last_visit_at = opt_ts(*last);
                 }
-                place.saved = saved.contains(&row.id);
+                place.favorite = favorites.contains(&row.id);
                 place
             })
             .collect())

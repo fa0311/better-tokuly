@@ -309,9 +309,9 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
 
   // Rename the collection.
   await page.getByRole("button", { name: "コレクションのメニュー" }).click();
-  await page.getByRole("menuitem", { name: "名前を変える" }).click();
+  await page.getByRole("menuitem", { name: "編集" }).click();
   await page.getByRole("dialog").getByLabel("コレクションの名前").fill(`${name} 2`);
-  await page.getByRole("dialog").getByRole("button", { name: "変更する" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "保存", exact: true }).click();
   // On the page: the menu it came from carries the name too, until it has slid away.
   await expect(page.getByRole("main").getByRole("heading", { name: `${name} 2` })).toBeVisible();
 
@@ -329,15 +329,17 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
   await expect(collections.getByRole("button", { name: new RegExp(name) })).toHaveCount(0);
   await saved.getByRole("button", { name: "はずす", exact: true }).click();
   await expect(page.getByText("まだ何も保存してないよ")).toBeVisible();
-  const collectionsLeft = (
-    await rpc<{ collections: { isDefault?: boolean }[] }>(
-      request,
-      `${BOOKMARKS}/ListCollections`,
-      {},
-      me,
-    )
-  ).collections;
-  expect(collectionsLeft).toHaveLength(1);
+  // The two that everybody has are left.
+  const { collections: left } = await rpc<{ collections: { kind: string }[] }>(
+    request,
+    `${BOOKMARKS}/ListCollections`,
+    {},
+    me,
+  );
+  expect(left.map(({ kind }) => kind)).toEqual([
+    "COLLECTION_KIND_SAVED",
+    "COLLECTION_KIND_FAVORITES",
+  ]);
   expect((await engagementOf(request, noteId, me)).bookmarked ?? false).toBe(false);
 });
 

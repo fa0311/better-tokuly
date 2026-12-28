@@ -44,8 +44,9 @@
 //! same feed.
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use chrono::TimeDelta;
 use tokuly_core::prelude::*;
-use tokuly_proto::shorts::FeedReason;
+use tokuly_proto::{common::SubjectType, shorts::FeedReason};
 
 use crate::access::{self, Viewer};
 
@@ -80,6 +81,8 @@ pub const TRENDING_REASON_MIN: f64 = 5.0;
 const TASTE_HASHTAGS: i64 = 20;
 /// Days a like, a save or a "not interested" mark shapes the feed.
 const TASTE_DAYS: i32 = 90;
+/// The latest saved shorts that say something about it.
+const TASTE_SAVED: i64 = 500;
 /// "Not interested" marks considered.
 const TASTE_HIDDEN: i64 = 200;
 
@@ -200,19 +203,27 @@ impl Taste {
     /// Loads the taste of a signed-in viewer; an anonymous one has none.
     pub async fn load(core: &Core, viewer: &Viewer) -> AppResult<Self> {
         let Some(user_id) = viewer.user_id else { return Ok(Self::default()) };
+        let recent = now() - TimeDelta::days(TASTE_DAYS.into());
+        let saved: Vec<Uuid> = core
+            .saves
+            .latest(user_id, SubjectType::SUBJECT_TYPE_SHORT, TASTE_SAVED)
+            .await?
+            .into_iter()
+            .filter_map(|(saved_at, short_id)| (saved_at > recent).then_some(short_id))
+            .collect();
         let liked: Vec<(String, i64)> = sqlx::query_as(
             "SELECT tag, count(*) FROM (
                  SELECT unnest(s.hashtags) AS tag FROM short_likes l JOIN shorts s ON s.id = l.short_id
                  WHERE l.user_id = $1 AND l.liked AND l.created_at > now() - make_interval(days => $2)
                  UNION ALL
-                 SELECT unnest(s.hashtags) FROM short_saves v JOIN shorts s ON s.id = v.short_id
-                 WHERE v.user_id = $1 AND v.created_at > now() - make_interval(days => $2)
+                 SELECT unnest(hashtags) FROM shorts WHERE id = ANY($4)
              ) tags
              GROUP BY tag ORDER BY count(*) DESC, tag LIMIT $3",
         )
         .bind(user_id)
         .bind(TASTE_DAYS)
         .bind(TASTE_HASHTAGS)
+        .bind(&saved)
         .fetch_all(&core.db)
         .await?;
         let hidden: Vec<(Uuid, Vec<String>)> = sqlx::query_as(

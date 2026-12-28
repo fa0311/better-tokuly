@@ -352,8 +352,6 @@ export default {
   TOO_MANY_IDS: "一度にえらべる数をこえているよ",
   // clips
   CLIP_NOT_FOUND: "クリップが見つからないよ",
-  TOO_MANY_CLIPPED_NOTES: "1つのクリップに入れられるノートは1000個までだよ",
-  TOO_MANY_CLIPS: "クリップは100個までつくれるよ",
   // comments
   ATTACHMENT_CONFLICT: "スタンプと画像はいっしょにつけられないよ",
   BLOCKED_WORDS_INVALID: "言葉は1〜50文字、200個までで登録してね",
@@ -555,10 +553,9 @@ export default {
   CANNOT_REPORT_OWN: "じぶんの投稿は通報できないよ",
   COLLECTION_LIMIT: "コレクションはこれ以上つくれないよ",
   COLLECTION_NAME_INVALID: "コレクションの名前は1〜50文字で入力してね",
-  COLLECTION_NAME_TAKEN: "同じ名前のコレクションがもうあるよ",
   COLLECTION_NOT_FOUND: "コレクションが見つからないよ",
   CUSTOM_EMOJI_NOT_ALLOWED: "ここではカスタム絵文字は使えないよ",
-  DEFAULT_COLLECTION: "「ぜんぶ」は変更できないよ",
+  DEFAULT_COLLECTION: "「ぜんぶ」と「お気に入り」はなくせないし、名前も変えられないよ",
   EMOJI_NOT_ALLOWED: "コメントには絵文字リアクションできないよ",
   EMOJI_UNAVAILABLE: "この絵文字はもう使えないみたい",
   REACTION_EMOJI_LIMIT: "絵文字の種類がいっぱい！ いまある絵文字でリアクションしてね",
@@ -793,7 +790,6 @@ export default {
   GIFT_HOLD_EMPTY: "コインはもう見つけられちゃったみたい",
   NOT_A_GIFT_HOLD: "このギフトは見つからなかったよ",
   DROP_IS_ITS_PLACE: "ドロップは地図から外せないよ。いらなくなったら消してね",
-  TOO_MANY_SAVED: "お気に入りがいっぱいだよ",
   // plans
   ALREADY_CLAIMED: "もうほかの人が担当してるよ",
   ALREADY_IN_COUPLE: "カップル記念日はひとつだけだよ",
@@ -1018,7 +1014,6 @@ export default {
   REMIX_KIND_INVALID: "リミックスの種類をえらんでね",
   REMIX_NOT_ALLOWED: "このショートはリミックスできないよ",
   REMIX_NOT_FOUND: "リミックス元のショートが見つからないよ",
-  SAVE_LIMIT_REACHED: "保存がいっぱいだよ。いくつか整理してね",
   SHORT_NOT_FOUND: "ショートが見つからないよ",
   SHORT_NOT_PUBLISHED: "公開中のショートだけ固定できるよ",
   SHORT_NOT_VERTICAL: "横に長すぎるよ。たて動画 (16:9まで) をえらんでね",

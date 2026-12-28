@@ -2,7 +2,10 @@
 //! engagement), and the trending notes everyone can read.
 use chrono::{DateTime, Utc};
 use tokuly_core::prelude::*;
-use tokuly_proto::notes::{GetNoteAnalyticsResponse, HourlyCount, Note, NoteCounters};
+use tokuly_proto::{
+    common::SubjectType,
+    notes::{GetNoteAnalyticsResponse, HourlyCount, Note, NoteCounters},
+};
 
 use crate::{
     Notes,
@@ -38,12 +41,13 @@ impl Notes {
                 renote_count: note.renote_count,
                 reply_count: note.reply_count,
                 quote_count: note.quote_count,
-                clip_count: note.clip_count,
                 ..Default::default()
             },
             apart.get(&note.id),
         );
-        let engagements = here.like_count + here.renote_count + here.reply_count + here.quote_count + here.clip_count;
+        let collection_count =
+            self.core.saves.collections_with(user_id, SubjectType::SUBJECT_TYPE_NOTE, note.id).await?;
+        let engagements = here.like_count + here.renote_count + here.reply_count + here.quote_count + collection_count;
         let impressions = note.view_count;
         let hours = self
             .core
@@ -77,6 +81,7 @@ impl Notes {
             counters: counters.into(),
             impressions,
             engagements,
+            collection_count,
             engagement_rate: if impressions > 0 { engagements as f64 / impressions as f64 } else { 0.0 },
             impressions_by_hour,
             ..Default::default()

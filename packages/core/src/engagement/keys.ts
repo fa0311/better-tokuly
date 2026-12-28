@@ -14,8 +14,11 @@ export const engagementKeys = {
   collections: ["engagement", "collections"] as const,
   collectionsFor: (subject: Subject) =>
     ["engagement", "collections", "for", subject.type, subject.id] as const,
+  collection: (collectionId: string) => ["engagement", "collections", "one", collectionId] as const,
+  publicCollections: (userId: string) => ["engagement", "collections", "of", userId] as const,
   bookmarks: ["engagement", "bookmarks"] as const,
-  bookmarkList: (collectionId: string) => ["engagement", "bookmarks", collectionId] as const,
+  bookmarkList: (collectionId: string, kind = "") =>
+    ["engagement", "bookmarks", collectionId, kind] as const,
   reports: ["engagement", "reports"] as const,
   shareStats: (subject: Subject) =>
     ["engagement", "share-stats", subject.type, subject.id] as const,

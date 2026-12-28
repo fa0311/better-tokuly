@@ -32,6 +32,7 @@ use crate::{
     model_calls::ModelCalls,
     outings::Outings,
     realtime::{Realtime, TopicGuards},
+    saves::Saves,
     settings::{self, Settings},
     staff_changes::StaffChanges,
     staff_looks::StaffLooks,
@@ -96,6 +97,8 @@ pub struct CoreInner {
     pub wheres: Wheres,
     /// How many comments a subject has for one reader.
     pub comment_counts: CommentCounts,
+    /// What a person saved, for the domains whose content it is.
+    pub saves: Saves,
     /// Where plans lead and who is in them, for trips to one.
     pub outings: Outings,
     pub flags: Flags,
@@ -184,6 +187,7 @@ impl Core {
             exporters: Exporters::default(),
             wheres: Wheres::default(),
             comment_counts: CommentCounts::default(),
+            saves: Saves::default(),
             outings: Outings::default(),
             topic_guards: TopicGuards::default(),
             cfg,

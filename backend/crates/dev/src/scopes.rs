@@ -354,7 +354,7 @@ const SCOPES: &[Scope] = &[
         bots: Bots::Yes,
         words: (
             "コメント・リアクション・ブックマーク・リアクションの設定を見る",
-            "See comments, reactions, your bookmarks and your reaction settings",
+            "See comments, reactions, what you saved, your collections and your reaction settings",
         ),
     },
     Scope {
@@ -364,7 +364,7 @@ const SCOPES: &[Scope] = &[
         bots: Bots::Yes,
         words: (
             "あなたとしてコメント・リアクション・ブックマーク・通報をし、あなたの投稿へのリアクションの設定を変える",
-            "Comment, react, bookmark and report as you, and change which reactions your posts take",
+            "Comment, react, save and report as you, make collections, and change which reactions your posts take",
         ),
     },
     Scope {

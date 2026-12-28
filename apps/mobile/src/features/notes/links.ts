@@ -15,8 +15,9 @@ export default [
   { path: /^\/recap\/([^/]+)\/?$/, screen: (match) => `/recap?p=${match[1]}` },
   { path: /^\/notes\/compose$/, takesWords: true, screen: () => "/notes/compose" },
   { path: /^\/notes\/drafts$/, screen: () => "/notes/drafts" },
-  { path: /^\/notes\/clips$/, screen: () => "/notes/clips" },
-  { path: /^\/notes\/clips\/([^/]+)$/, screen: (match) => `/notes/clips/${match[1]}` },
+  // Earlier addresses: a clip became the collection with its ID.
+  { path: /^\/notes\/clips$/, screen: () => "/bookmarks" },
+  { path: /^\/notes\/clips\/([^/]+)$/, screen: (match) => `/collections/${match[1]}` },
   { path: /^\/notes\/tags\/([^/]+)$/, screen: (match) => `/notes/tag/${match[1]}` },
   { path: /^\/notes\/channels$/, screen: () => "/notes/channels" },
   { path: /^\/notes\/channels\/([^/]+)$/, screen: (match) => `/notes/channels/${match[1]}` },

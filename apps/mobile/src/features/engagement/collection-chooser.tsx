@@ -1,7 +1,13 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
-import { engagementKeys, type Subject } from "@tokuly/core/engagement";
+import {
+  collectionsToChoose,
+  engagementKeys,
+  holdsEverything,
+  isFavorites,
+  type Subject,
+} from "@tokuly/core/engagement";
 import {
   COLLECTION_FIELD_OF_REASON,
   COLLECTION_NAME_MAX,
@@ -22,11 +28,13 @@ import { asAccount } from "#/features/session/as-account";
 import { bookmarkClient, refreshBookmarks, useBookmark, useCollectionsFor } from "./bookmarks";
 import { useEngagement } from "./data";
 
-/** A collection's name as people see it: the default one is "ぜんぶ". */
+/** A collection's name as people see it: everything saved is "ぜんぶ", and お気に入り is everybody's. */
 export function useCollectionName() {
   const { t } = useTranslation("engagement");
-  return (collection: Pick<engagement.Collection, "name" | "isDefault">) =>
-    collection.isDefault ? t("bookmarks.defaultCollection") : collection.name;
+  return (collection: Pick<engagement.Collection, "name" | "kind">) => {
+    if (holdsEverything(collection)) return t("bookmarks.defaultCollection");
+    return isFavorites(collection) ? t("bookmarks.favorites") : collection.name;
+  };
 }
 
 /**
@@ -45,6 +53,7 @@ export function CollectionChooser({
 }) {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
+  const collectionName = useCollectionName();
   const collections = useCollectionsFor(subject, visible);
   // Unread is quiet: the collections say what is saved; this only offers to take it out of all of them.
   const { data: state } = useEngagement(subject, visible);
@@ -84,7 +93,7 @@ export function CollectionChooser({
       onClose();
     }
   };
-  const named = collections.data?.filter((collection) => !collection.isDefault) ?? [];
+  const named = collectionsToChoose(collections.data ?? [], subject);
 
   return (
     <Sheet visible={visible} onClose={onClose} testID="collection-chooser">
@@ -100,7 +109,7 @@ export function CollectionChooser({
             <SwitchRow
               key={collection.id}
               testID={`collection-${collection.id}`}
-              label={collection.name}
+              label={collectionName(collection)}
               hint={String(collection.itemCount)}
               value={collection.containsSubject}
               disabled={busy || creating}

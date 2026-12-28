@@ -1,6 +1,6 @@
 /**
- * Notes logic every app shares: query keys (notes, lists and antennas,
- * clips), the page of every timeline and how new rows go on top, the cache
+ * Notes logic every app shares: query keys (notes, lists and
+ * antennas), the page of every timeline and how new rows go on top, the cache
  * edits for one note wherever it is cached and for a note just posted or
  * deleted, realtime events, how a note's text is read (length, hashtags,
  * mentions, completion), audiences and the reply rule, polls.
@@ -64,7 +64,7 @@ export {
   storeChannel,
 } from "./channels";
 export { editChanges, editRequest, type NoteEdit, noteEditsQuery } from "./edit";
-export { clipKeys, listKeys, notesKeys, type TimelineSource } from "./keys";
+export { listKeys, notesKeys, type TimelineSource } from "./keys";
 export { LIST_LIMITS, listQueries, resetListTimeline, storeList } from "./lists";
 export {
   applyNotesEvent,

@@ -54,6 +54,7 @@ test("the primary item a page belongs to stays lit on nested pages", async ({ pa
     ["/notes", "ノート"],
     ["/tag/e2e", "ノート"],
     ["/bookmarks", "ノート"],
+    ["/collections?user=e2e", "ノート"],
     ["/activity", "ノート"],
     ["/stories/archive", "ノート"],
     ["/watch", "みる"],
@@ -113,7 +114,7 @@ test("ノート's tools are sub-pages, reachable on every screen", async ({ page
     ["アンテナ", "/notes/antennas"],
     ["下書き", "/notes/drafts"],
     ["ログ", "/activity"],
-    ["ブックマーク", "/bookmarks"],
+    ["保存したもの", "/bookmarks"],
     ["タイムライン", "/notes"],
   ]) {
     await notes.getByRole("link", { name, exact: true }).click();

@@ -1,5 +1,8 @@
-//! What viewers keep and say about shorts: the private saved list, the
-//! copy of their likes, "not interested" marks, and shares.
+//! What viewers keep and say about shorts: the shorts they saved, the copy of
+//! their likes, "not interested" marks, and shares.
+//!
+//! What is saved is kept by the engagement domain with everything else a person
+//! saves; `core.saves` says which shorts are among it.
 //!
 //! Likes themselves belong to the engagement domain. This domain keeps a
 //! copy of who liked which short (`short_likes`, from
@@ -14,20 +17,19 @@
 //! row (`liked = false`) for a week so that the like it undid cannot
 //! arrive late and resurrect it.
 //!
-//! What a save or a share adds to a short's ranking is counted once per
-//! account ([`Shorts::count_signal`]): saving and unsaving in a loop, or
-//! sharing a hundred times, moves nothing.
-use tokuly_core::{prelude::*, to_end};
-use tokuly_proto::common::PageInfo;
+//! What a share adds to a short's ranking is counted once per account
+//! ([`Shorts::count_signal`]): sharing a hundred times moves nothing.
+use tokuly_core::{prelude::*, saves::Shelf};
+use tokuly_proto::common::{PageInfo, SubjectType};
 
 use crate::{
     Shorts,
     access::{self, Viewer},
-    shorts::{ShortRow, short_columns},
+    shorts::{self, ShortRow, short_columns},
     signals::{self, Engagement},
 };
 
-/// A short with the moment the viewer saved or liked it.
+/// A short with the moment the viewer liked it.
 #[derive(sqlx::FromRow)]
 struct Kept {
     #[sqlx(flatten)]
@@ -36,130 +38,20 @@ struct Kept {
 }
 
 impl Shorts {
-    /// Adds `short` to the saved list of `user_id` and returns the short's
-    /// save count. Saving a saved short changes nothing.
-    pub async fn save(&self, user_id: Uuid, short: &ShortRow) -> AppResult<i64> {
-        let (shorts, short) = (self.clone(), short.clone());
-        to_end(async move { shorts.save_and_count(user_id, &short).await }).await
-    }
-
-    async fn save_and_count(&self, user_id: Uuid, short: &ShortRow) -> AppResult<i64> {
-        let core = &self.core;
-        // Read before the transaction: nothing below may wait for a second
-        // connection while it holds the lock on the saved list.
-        let weighs = user_id != short.owner_id && self.carries_weight(user_id).await?;
-        let mut tx = core.db.begin().await?;
-        // One change to a user's saved list at a time, so the limit holds
-        // when several saves arrive together. Everything up to the commit
-        // runs on this transaction.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(format!("shorts:saves:{}", user_id.simple()))
-            .execute(&mut *tx)
-            .await?;
-        let (kept, already): (i64, bool) = sqlx::query_as(
-            "SELECT count(*), COALESCE(bool_or(short_id = $2), false) FROM short_saves WHERE user_id = $1",
-        )
-        .bind(user_id)
-        .bind(short.id)
-        .fetch_one(&mut *tx)
-        .await?;
-        if already {
-            return Ok(short.save_count);
-        }
-        ensure!(
-            kept < self.cfg.max_saves,
-            precondition,
-            "SAVE_LIMIT_REACHED",
-            "you can keep at most {} shorts saved",
-            self.cfg.max_saves
-        );
-        sqlx::query("INSERT INTO short_saves (user_id, short_id) VALUES ($1, $2)")
-            .bind(user_id)
-            .bind(short.id)
-            .execute(&mut *tx)
-            .await?;
-        let save_count: i64 =
-            sqlx::query_scalar("UPDATE shorts SET save_count = save_count + 1 WHERE id = $1 RETURNING save_count")
-                .bind(short.id)
-                .fetch_one(&mut *tx)
-                .await?;
-        // The signal is claimed before the write it stands for; if that
-        // write does not happen, the claim is given back.
-        let counted = weighs && self.claim_signal(short, Engagement::Save, user_id).await?;
-        let written = async {
-            if counted {
-                signals::bump_hourly(&mut *tx, short.id, Engagement::Save, 1).await?;
-            }
-            tx.commit().await?;
-            AppResult::Ok(())
-        }
-        .await;
-        if let Err(error) = written {
-            if counted {
-                self.release_signal(short, Engagement::Save, user_id).await;
-            }
-            return Err(error);
-        }
-        signals::track(core, "short.save", short, Some(user_id), 1.0, serde_json::json!({})).await;
-        Ok(save_count)
-    }
-
-    /// Removes a short from the saved list of `user_id` and returns the
-    /// short as it is afterwards (`None` when it is gone). Whether the
-    /// caller may know its numbers is for the caller of this to decide.
-    pub async fn unsave(&self, user_id: Uuid, short_id: Uuid) -> AppResult<Option<ShortRow>> {
-        let core = &self.core;
-        let mut tx = core.db.begin().await?;
-        let removed = sqlx::query("DELETE FROM short_saves WHERE user_id = $1 AND short_id = $2")
-            .bind(user_id)
-            .bind(short_id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected()
-            == 1;
-        let short: Option<ShortRow> = if removed {
-            sqlx::query_as(concat!(
-                "UPDATE shorts s SET save_count = GREATEST(s.save_count - 1, 0) WHERE s.id = $1 RETURNING ",
-                short_columns!()
-            ))
-            .bind(short_id)
-            .fetch_optional(&mut *tx)
-            .await?
-        } else {
-            sqlx::query_as(concat!("SELECT ", short_columns!(), " FROM shorts s WHERE s.id = $1"))
-                .bind(short_id)
-                .fetch_optional(&mut *tx)
-                .await?
-        };
-        tx.commit().await?;
-        if let (true, Some(short)) = (removed, &short) {
-            signals::track(core, "short.save", short, Some(user_id), -1.0, serde_json::json!({})).await;
-        }
-        Ok(short)
-    }
-
-    /// The viewer's saved shorts, most recently saved first, as far as they
-    /// may still see them.
+    /// The shorts the viewer saved, most recently saved first, as far as they
+    /// may still see them: to play one after the other.
     pub async fn saved_page(&self, viewer: &Viewer, page: &Page) -> AppResult<(Vec<ShortRow>, PageInfo)> {
-        let before: Option<(Time, Uuid)> = page.decode()?;
-        let mut rows: Vec<Kept> = viewer
-            .query_as(concat!(
-                "SELECT ",
-                short_columns!(),
-                ", v.created_at AS kept_at FROM short_saves v JOIN shorts s ON s.id = v.short_id
-              WHERE v.user_id = $1 AND ",
-                access::watchable!(),
-                " AND ($7::timestamptz IS NULL OR (v.created_at, v.short_id) < ($7, $8))
-              ORDER BY v.created_at DESC, v.short_id DESC LIMIT $9"
-            ))
-            .bind(before.map(|(at, _)| at))
-            .bind(before.map(|(_, id)| id))
-            .bind(page.fetch())
-            .fetch_all(&self.core.db)
-            .await?;
-        let info = page.finish(&mut rows, |kept| (kept.kept_at, kept.short.id));
-        viewer.drop_locked(&self.core, &mut rows, |kept| kept.short.lock_facts()).await?;
-        Ok((rows.into_iter().map(|kept| kept.short).collect(), info))
+        let Some(user_id) = viewer.user_id else { return Ok((Vec::new(), PageInfo::default())) };
+        let clips = self.clip_directory();
+        let open = |ids: Vec<Uuid>| {
+            let clips = clips.clone();
+            async move {
+                let rows = shorts::find_many(&self.core, &ids).await?;
+                let rows = shorts::watchable_of(&self.core, clips.as_deref(), viewer, rows).await?;
+                Ok(rows.into_iter().map(|row| (row.id, row)).collect())
+            }
+        };
+        self.core.saves.page(user_id, Shelf::Saved, SubjectType::SUBJECT_TYPE_SHORT, page, open).await
     }
 
     /// The shorts the viewer liked, most recently liked first, as far as

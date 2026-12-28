@@ -17,8 +17,10 @@
 //!   `"reaction_count"` (emoji, Unicode and custom), `"bookmark_count"`, `"share_count"` and the
 //!   delta. `comment_count` counts the comments in public view.
 //! - **Follow what users do** through the events in [`events`]
-//!   (`engagement.reaction.changed`, `engagement.share.recorded`,
+//!   (`engagement.reaction.changed`, `engagement.bookmark.changed`, `engagement.share.recorded`,
 //!   `engagement.comment.published`, ...).
+//! - **Show what a person saved of your content** through `core.saves`; keep no
+//!   saved list of your own.
 //! - **Channel identities**: comments can be written as a channel. The video
 //!   domain owns channels and this crate may not depend on it, so the server
 //!   hands in a [`ChannelDirectory`] with [`Engagement::set_channel_directory`].
@@ -47,7 +49,8 @@
 //! - Counters move in the transaction that changes what they count; realtime
 //!   pushes and counter callbacks happen after the commit ([`effects`]).
 //! - Locks are taken in one order: comments (the top-level comment before
-//!   its replies), bookmark collections by ID, the rows being counted
+//!   its replies), bookmark collections (those with everything a person saved
+//!   first, then by ID), the rows being counted
 //!   (reactions — after the per-user-and-subject lock and, for an emoji, the
 //!   subject's emoji lock — bookmarks, per-emoji and per-target counts),
 //!   and last the
@@ -155,6 +158,7 @@ impl Engagement {
         subjects::register(&engagement);
         engagement.core.link_names.register(Arc::new(engagement.clone()));
         engagement.core.comment_counts.plug_in(Arc::new(engagement.clone()));
+        engagement.core.saves.plug_in(Arc::new(engagement.clone()));
         engagement.core.content_tables.register(&[
             ("comments", "comments"),
             ("reactions", "reactions"),
