@@ -108,9 +108,11 @@ export function DayMap({
             zone={zone}
             still={still}
             start={
-              <p className="truncate px-2 text-xs font-bold text-ink-soft">
-                {!track && t("replay.pathOnly")}
-              </p>
+              !track && (
+                <p className="truncate px-2 text-xs font-bold text-ink-soft">
+                  {t("replay.pathOnly")}
+                </p>
+              )
             }
           />
         </section>

@@ -31,8 +31,8 @@ export const clockAt = (ms: number, zone: string, language: string): string =>
 /**
  * The player of a day (`ReplayState` of `@tokuly/core/happenings`), wherever one is played: on the
  * map and on the day's page. It plays, pauses, goes to a time and changes the speed; the screen
- * draws what stands at the moment it is at, and puts its own controls at the `start` and the `end`
- * of the second line.
+ * draws what stands at the moment it is at. Its own controls go to the `start` and the `end` of a
+ * second line; without any there is one line.
  */
 export function DayPlayer({
   state,
@@ -53,7 +53,7 @@ export function DayPlayer({
   still: boolean;
   /** The day could not be read: this in the place of playing. */
   onRetry?(): void;
-  start: ReactNode;
+  start?: ReactNode;
   end?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("map");
@@ -77,9 +77,23 @@ export function DayPlayer({
           : Math.min(span.to, span.from + value * MINUTE),
       ),
     );
+  const below = Boolean(start || end);
+  const pace = (
+    <PlayerButton
+      label={t("replay.speed", { speed })}
+      testId="replay-speed"
+      className="w-12 text-sm tabular-nums"
+      onClick={() => {
+        const next = (REPLAY_SPEEDS.indexOf(speed) + 1) % REPLAY_SPEEDS.length;
+        onState((state) => ({ ...state, speed: REPLAY_SPEEDS[next] ?? 1 }));
+      }}
+    >
+      {speed}×
+    </PlayerButton>
+  );
   return (
     <>
-      <div className="flex items-center gap-2 pr-2">
+      <div className={cn("flex items-center gap-2", below && "pr-2")}>
         <button
           type="button"
           aria-label={t(onRetry ? "replay.retry" : playing ? "replay.pause" : "replay.play")}
@@ -118,23 +132,16 @@ export function DayPlayer({
         >
           {time}
         </span>
+        {!below && pace}
       </div>
-      <div className="flex items-center">
-        {start}
-        <span className="flex-1" />
-        <PlayerButton
-          label={t("replay.speed", { speed })}
-          testId="replay-speed"
-          className="w-14 text-sm tabular-nums"
-          onClick={() => {
-            const next = (REPLAY_SPEEDS.indexOf(speed) + 1) % REPLAY_SPEEDS.length;
-            onState((state) => ({ ...state, speed: REPLAY_SPEEDS[next] ?? 1 }));
-          }}
-        >
-          {speed}×
-        </PlayerButton>
-        {end}
-      </div>
+      {below && (
+        <div className="flex items-center">
+          {start}
+          <span className="flex-1" />
+          {pace}
+          {end}
+        </div>
+      )}
     </>
   );
 }

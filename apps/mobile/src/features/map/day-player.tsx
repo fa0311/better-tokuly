@@ -31,7 +31,8 @@ export const clockAt = (ms: number, zone: string, language: string): string =>
  * The player of a day (`ReplayState` of `@tokuly/core/happenings`), as the web's `DayPlayer`,
  * wherever one is played: on the map and on the day's page. It plays, pauses, goes to a time and
  * changes the speed; the screen draws what stands at the moment it is at, pauses it when nobody
- * looks, and puts its own controls at the `start` and the `end` of the second line.
+ * looks. Its own controls go to the `start` and the `end` of a second line; without any there is
+ * one line.
  */
 export function DayPlayer({
   state,
@@ -77,9 +78,26 @@ export function DayPlayer({
       ),
     );
   const Icon = onRetry ? RotateCcw : playing ? Pause : Play;
+  const below = Boolean(start || end);
+  const pace = (
+    <Pressable
+      testID="replay-speed"
+      accessibilityRole="button"
+      accessibilityLabel={t("replay.speed", { speed })}
+      onPress={() => {
+        const next = (REPLAY_SPEEDS.indexOf(speed) + 1) % REPLAY_SPEEDS.length;
+        onState((state) => ({ ...state, speed: REPLAY_SPEEDS[next] ?? 1 }));
+      }}
+      className="h-11 w-12 items-center justify-center rounded-full active:bg-surface-2"
+    >
+      <Text maxFontSizeMultiplier={1.2} className="text-sm font-black text-ink">
+        {speed}×
+      </Text>
+    </Pressable>
+  );
   return (
     <>
-      <View className="flex-row items-center gap-2 pr-2">
+      <View className={`flex-row items-center gap-2 ${below ? "pr-2" : ""}`}>
         <Pressable
           testID="replay-play"
           accessibilityRole="button"
@@ -118,26 +136,16 @@ export function DayPlayer({
         >
           {time}
         </Text>
+        {!below && pace}
       </View>
-      <View className="flex-row items-center">
-        {start}
-        <View className="flex-1" />
-        <Pressable
-          testID="replay-speed"
-          accessibilityRole="button"
-          accessibilityLabel={t("replay.speed", { speed })}
-          onPress={() => {
-            const next = (REPLAY_SPEEDS.indexOf(speed) + 1) % REPLAY_SPEEDS.length;
-            onState((state) => ({ ...state, speed: REPLAY_SPEEDS[next] ?? 1 }));
-          }}
-          className="h-11 w-14 items-center justify-center rounded-full active:bg-surface-2"
-        >
-          <Text maxFontSizeMultiplier={1.2} className="text-sm font-black text-ink">
-            {speed}×
-          </Text>
-        </Pressable>
-        {end}
-      </View>
+      {below && (
+        <View className="flex-row items-center">
+          {start}
+          <View className="flex-1" />
+          {pace}
+          {end}
+        </View>
+      )}
     </>
   );
 }
