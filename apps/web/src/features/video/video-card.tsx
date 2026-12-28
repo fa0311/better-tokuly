@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, toMillis, video } from "@tokuly/api";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { imageUrl } from "@tokuly/core/video";
 import type { TFunction } from "i18next";
 import { Clock3, ListPlus, MoreVertical, Radio } from "lucide-react";
@@ -17,7 +18,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
 import { playlistClient, useMyChannels, videoKeys } from "./api";
 import { formatAge, formatClock, formatCount } from "./format";
-import { visibilityOption } from "./labels";
 import { announceTrafficSource } from "./playback-session";
 import { openSaveDialog } from "./save-target";
 
@@ -336,7 +336,7 @@ export function VisibilityChip({
   className?: string;
 }) {
   const { t } = useTranslation("video");
-  const { key } = visibilityOption(visibility);
+  const key = audienceOf(PUBLISHED_FOR, visibility);
   return (
     <span
       className={cn(
@@ -344,7 +344,7 @@ export function VisibilityChip({
         className,
       )}
     >
-      {t(`visibility.${key}`)}
+      {t(`audience:who.${key}.label`)}
     </span>
   );
 }

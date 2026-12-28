@@ -1,7 +1,8 @@
 import { useStore } from "@tanstack/react-form";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type common, media } from "@tokuly/api";
+import { DROP_FOR } from "@tokuly/core/audience";
 import {
   DROP_FIELD_OF_REASON,
   DROP_PEOPLE_MAX,
@@ -14,23 +15,19 @@ import {
   dropTextRule,
   leaveDrop,
   mayLeave,
-  WHOM,
   type Whom,
 } from "@tokuly/core/drops";
-import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import { ImagePlus, Smile, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { InlineFriendPicker } from "#/components/friend-picker";
 import { buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { SelectField } from "#/components/ui/select";
-import { circleClient } from "#/features/friends/follow-data";
 import { useAddMedia } from "#/features/media";
 import { UploadTile, useUploads } from "#/features/notes";
 import { StampImage, StampPicker } from "#/features/stamps";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { dropClient } from "../data";
 import { useMapUi } from "../ui-store";
@@ -190,27 +187,22 @@ export function LeaveDropDialog({
         </div>
         {picker.node}
 
-        <SelectField<Whom>
-          label={t("drops.form.whom")}
+        <AudienceField
+          offer={DROP_FOR}
           value={whom}
-          onChange={(next) => form.setFieldValue("whom", next)}
-          options={WHOM.map(({ value, label }) => ({ value, label: t(label) }))}
+          onChange={(next: Whom) => form.setFieldValue("whom", next)}
+          note={t("drops.form.opens")}
+          circle={{ id: values.circleId, onChange: (id) => form.setFieldValue("circleId", id) }}
+          people={
+            <InlineFriendPicker
+              selected={peopleIds}
+              onChange={(ids) => form.setFieldValue("peopleIds", ids)}
+              search={t("drops.form.choose")}
+              empty={t("noFriendsBody")}
+              limit={DROP_PEOPLE_MAX}
+            />
+          }
         />
-        {whom === "circle" && (
-          <CirclePick
-            value={values.circleId}
-            onChange={(id) => form.setFieldValue("circleId", id)}
-          />
-        )}
-        {whom === "people" && (
-          <InlineFriendPicker
-            selected={peopleIds}
-            onChange={(ids) => form.setFieldValue("peopleIds", ids)}
-            search={t("drops.form.choose")}
-            empty={t("noFriendsBody")}
-            limit={DROP_PEOPLE_MAX}
-          />
-        )}
         <GiftFields
           coins={giftCoins}
           shares={giftShares}
@@ -221,28 +213,5 @@ export function LeaveDropDialog({
         <p className="text-xs leading-relaxed text-ink-soft">{t("drops.form.told")}</p>
       </FormDialog>
     </form.AppForm>
-  );
-}
-
-/** One of the person's circles; how to make one, to who has none. */
-function CirclePick({ value, onChange }: { value: string; onChange(id: string): void }) {
-  const { t } = useTranslation("map");
-  const circles = useQuery({
-    queryKey: circleKeys.list,
-    queryFn: async ({ signal }) => (await circleClient().listCircles({}, { signal })).circles,
-  });
-  const own = circles.data?.filter((circle) => !isCloseFriends(circle));
-  if (circles.isLoadingError)
-    return <p className="px-1 text-sm text-ink-soft">{errorMessage(circles.error)}</p>;
-  if (own?.length === 0)
-    return <p className="px-1 text-sm text-ink-soft">{t("drops.form.circleNone")}</p>;
-  return (
-    <SelectField
-      label={t("drops.form.circle")}
-      value={value}
-      onChange={onChange}
-      disabled={!own}
-      options={(own ?? []).map(({ id, emoji, name }) => ({ value: id, label: `${emoji} ${name}` }))}
-    />
   );
 }

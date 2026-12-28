@@ -113,7 +113,7 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
             <AudienceIcon
               size={14}
               color={colors["ink-soft"]}
-              accessibilityLabel={t(`rooms.audience.${audience}`)}
+              accessibilityLabel={t(`audience:who.${audience}.label`)}
             />
           </View>
         </View>

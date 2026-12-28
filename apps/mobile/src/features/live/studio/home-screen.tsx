@@ -1,7 +1,8 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { live, toMillis } from "@tokuly/api";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { compactCount } from "@tokuly/core/engagement";
-import { liveQueries, STREAM_VISIBILITIES } from "@tokuly/core/live";
+import { liveQueries } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Gift, Layers, Plus, Radio, ShieldCheck } from "lucide-react-native";
@@ -173,7 +174,7 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
   const { t, i18n } = useTranslation("live");
   const emojiText = useEmojiText();
   const picture = thumbnailOf(stream);
-  const visibility = STREAM_VISIBILITIES.find((entry) => entry.value === stream.visibility);
+  const visibility = audienceOf(PUBLISHED_FOR, stream.visibility);
   const small = "text-xs font-bold text-ink-soft";
   return (
     <Pressable
@@ -199,7 +200,7 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
           <StatusChip status={stream.status} />
           {visibility && (
             <Text className="overflow-hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs font-black text-ink-soft">
-              {t(`visibility.${visibility.key}`)}
+              {t(`audience:who.${visibility}.label`)}
             </Text>
           )}
         </View>

@@ -1,5 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { type common, plans } from "@tokuly/api";
+import { FREE_FOR } from "@tokuly/core/audience";
 import { addDays, combine, formatDay, formatTime, timeOf, todayYmd, ymd } from "@tokuly/core/plans";
 import {
   FREE_AREA_MAX,
@@ -20,19 +21,17 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { AudienceField, ChosenPeople } from "#/components/audience-field";
 import { Button } from "#/components/button";
-import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, submitForm, useAppForm, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { askPermission } from "#/components/permission";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field } from "#/components/text-field";
 import { useFriends } from "#/features/friends/data";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
-import { AvatarStack } from "../parts";
 import { DaySheet, TimeSheet } from "../when-sheets";
 import { type FreeChoice, rememberedAudience, useEndFree, useSetFree } from "./data";
 
@@ -153,45 +152,25 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
             />
           )}
         </form.AppField>
-        <Field
-          label={t("free.sheet.audience")}
-          error={needsPeople ? t("free.sheet.needPeople") : undefined}
-        >
-          <ChoiceChips<plans.FreeAudience>
+        <View className="overflow-hidden rounded-2xl bg-surface-2">
+          <AudienceField
             testID="free-audience"
-            label={t("free.sheet.audience")}
+            offer={FREE_FOR}
             value={audience}
             onChange={(value) => {
               form.setFieldValue("audience", value);
               if (value === plans.FreeAudience.CHOSEN && people.length === 0) setPicking(true);
             }}
-            options={[
-              { value: plans.FreeAudience.FRIENDS, label: t("free.audience.friends") },
-              { value: plans.FreeAudience.BEST_FRIENDS, label: t("free.audience.best") },
-              { value: plans.FreeAudience.CHOSEN, label: t("free.audience.chosen") },
-            ]}
+            people={
+              <ChosenPeople
+                testID="free-choose"
+                users={people}
+                error={needsPeople ? t("free.sheet.needPeople") : ""}
+                onPick={() => setPicking(true)}
+              />
+            }
           />
-        </Field>
-        {audience === plans.FreeAudience.CHOSEN && (
-          <View className="flex-row items-center gap-3">
-            {people.length > 0 && (
-              <>
-                <AvatarStack users={people} total={people.length} />
-                <Text className="shrink text-sm font-bold text-ink">
-                  {t("free.audience.chosenCount", { count: people.length })}
-                </Text>
-              </>
-            )}
-            <Button
-              testID="free-choose"
-              variant="secondary"
-              size="sm"
-              onPress={() => setPicking(true)}
-            >
-              {t("free.sheet.choose")}
-            </Button>
-          </View>
-        )}
+        </View>
         <Disclosure
           testID="free-place"
           label={t("free.sheet.place")}

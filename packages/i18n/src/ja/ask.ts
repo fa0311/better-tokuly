@@ -186,6 +186,7 @@ export default {
     },
   },
   answer: {
+    publicNote: "Q&Aページにのるよ",
     title: "質問に答える",
     editTitle: "回答を編集",
     placeholder: "回答を書いてね",
@@ -196,15 +197,6 @@ export default {
     stamp: "スタンプ",
     image: "画像",
     removeAttachment: "添付をはずす",
-    audience: "回答を見られる人",
-    audiences: {
-      public: "みんな",
-      publicHint: "Q&Aページにのるよ",
-      friends: "ともだち",
-      friendsHint: "ともだちだけに見えるよ",
-      private: "ひみつ",
-      privateHint: "質問した人だけに届くよ",
-    },
     edited: "編集済み",
     badge: { friends: "ともだち限定", private: "ひみつの回答" },
   },
@@ -379,7 +371,7 @@ export default {
     more: "もっと見る",
   },
   errors: {
-    AUDIENCE_INVALID: "えらべない公開範囲だよ",
+    AUDIENCE_INVALID: "その「見られる人」はえらべないよ",
     BLOCK_NOT_FOUND: "このブロックはもう解除されてるよ",
   },
 } as const;

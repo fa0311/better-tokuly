@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
+import { TIMETABLE_FOR } from "@tokuly/core/audience";
 import {
   clockInput,
   dayLabel,
@@ -32,6 +33,7 @@ import {
 import { Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { InlineFriendPicker } from "#/components/friend-picker";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
@@ -438,31 +440,23 @@ export function ShareDialog({
           disabled: audience === school.TimetableAudience.CHOSEN && chosen.length === 0,
         }}
       >
-        <Segmented
-          label={t("share.audience")}
-          className="w-full"
+        <AudienceField
+          offer={TIMETABLE_FOR}
           value={audience}
-          onChange={(next: school.TimetableAudience) => form.setFieldValue("audience", next)}
-          options={[
-            { value: school.TimetableAudience.NOBODY, label: t("share.nobody") },
-            { value: school.TimetableAudience.CHOSEN, label: t("share.chosen") },
-            { value: school.TimetableAudience.FRIENDS, label: t("share.friends") },
-          ]}
+          onChange={(next) => form.setFieldValue("audience", next)}
+          note={t(
+            audience === school.TimetableAudience.NOBODY
+              ? "share.nobodyHint"
+              : "share.freeTogether",
+          )}
+          people={
+            <InlineFriendPicker
+              selected={chosen}
+              onChange={(users) => form.setFieldValue("chosen", users)}
+              empty={t("friends.none")}
+            />
+          }
         />
-        <p className="px-1 text-sm text-ink-soft">
-          {audience === school.TimetableAudience.NOBODY
-            ? t("share.nobodyHint")
-            : audience === school.TimetableAudience.CHOSEN
-              ? t("share.chosenHint")
-              : t("share.friendsHint")}
-        </p>
-        {audience === school.TimetableAudience.CHOSEN && (
-          <InlineFriendPicker
-            selected={chosen}
-            onChange={(users) => form.setFieldValue("chosen", users)}
-            empty={t("friends.none")}
-          />
-        )}
       </FormDialog>
     </form.AppForm>
   );

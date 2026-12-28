@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, errorReason, live, toMillis } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import {
   audienceMissing,
   createStage,
@@ -42,6 +43,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { PermissionNote } from "#/components/permission";
@@ -62,7 +64,7 @@ import { errorMessage } from "#/lib/errors";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, liveKeys, refreshStream, storeStream, streamClient } from "../api";
-import { END_REASON_KEYS, visibilityOf } from "../labels";
+import { END_REASON_KEYS } from "../labels";
 import { imageUrl } from "../parts";
 import { LivePlayer } from "../player/live-player";
 import { IngestPanel } from "./ingest-panel";
@@ -257,9 +259,9 @@ export function Stage({
     picture: broadcast.media !== null,
     scheduled: form.scheduled,
   });
-  const audience = visibilityOf(form.visibility);
-  const AudienceIcon = audience.icon;
-  const audienceName = t(`visibility.${audience.key}`);
+  const audience = audienceOf(PUBLISHED_FOR, form.visibility);
+  const AudienceIcon = AUDIENCE_ICONS[audience];
+  const audienceName = t(`audience:who.${audience}.label`);
   const busy = go.isPending || prepare.isPending;
   const ready = view.ready && !busy && !audienceMissing(form) && (Boolean(stream) || fresh.ready);
   const press = () => {
@@ -419,7 +421,7 @@ export function Stage({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    aria-label={`${t("form.visibility")}：${audienceName}`}
+                    aria-label={`${t("audience:title")}：${audienceName}`}
                     onClick={() => setOpen("audience")}
                     className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25"
                     data-testid="stage-audience"

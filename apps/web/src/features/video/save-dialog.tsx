@@ -1,21 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
+import { PLAYLIST_FOR } from "@tokuly/core/audience";
 import { playlistTitle, TITLE_MAX } from "@tokuly/core/video";
 import { playlistTitleRule } from "@tokuly/core/video/rules";
 import { Check, Clock3, ListVideo, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
-import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, videoKeys } from "./api";
-import { PLAYLIST_VISIBILITIES } from "./labels";
 import { useSaveTarget } from "./save-target";
 
 const { PlaylistKind } = video;
@@ -185,15 +185,11 @@ function NewPlaylistForm({ videoId, onDone }: { videoId: string; onDone(): void 
         </form.AppField>
         <form.AppField name="visibility">
           {(field) => (
-            <SelectField
-              label={t("playlist.form.visibility")}
-              value={String(field.state.value)}
-              onChange={(value) => field.handleChange(Number(value))}
-              options={PLAYLIST_VISIBILITIES.map((option) => ({
-                value: String(option.value),
-                label: t(`visibility.${option.key}`),
-                hint: t(`visibility.${option.key}ListHint`),
-              }))}
+            <AudienceField
+              offer={PLAYLIST_FOR}
+              value={field.state.value}
+              onChange={field.handleChange}
+              locks
             />
           )}
         </form.AppField>

@@ -2,16 +2,17 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, maxItems, media, notes } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { STORY_FOR } from "@tokuly/core/audience";
 import { STORY_CAPTION_MAX, STORY_TITLE_MAX, storyTitleRule } from "@tokuly/core/notes/rules";
 import { GripVertical, ImagePlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { InlineFriendPicker } from "#/components/friend-picker";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Sortable } from "#/components/ui/sortable";
-import { Tabs } from "#/components/ui/tabs";
 import { LinkCard } from "#/features/engagement";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
@@ -252,28 +253,21 @@ export function CreateStoryDialog({
           </form.AppField>
 
           <div className="mt-4">
-            <p className="mb-1.5 px-1 text-sm font-bold text-ink-soft">{t("create.audience")}</p>
-            <Tabs<Audience>
+            <AudienceField
+              offer={STORY_FOR}
               value={audience}
               onChange={(next) => form.setFieldValue("audience", next)}
-              items={[
-                { value: "friends", label: t("create.everyFriend") },
-                {
-                  value: "chosen",
-                  label:
-                    chosen.length > 0
-                      ? t("create.chosenCount", { count: chosen.length })
-                      : t("create.chosen"),
-                },
-              ]}
+              people={
+                <FriendPicker
+                  chosen={chosen}
+                  onChange={(ids) => form.setFieldValue("chosen", ids)}
+                />
+              }
             />
             {shared && (
               <p className="mt-1.5 px-1 text-xs text-ink-soft" data-testid="story-thing-audience">
                 {t("create.thingAudience")}
               </p>
-            )}
-            {audience === "chosen" && (
-              <FriendPicker chosen={chosen} onChange={(ids) => form.setFieldValue("chosen", ids)} />
             )}
           </div>
           <form.AppField name="adultsOnly">

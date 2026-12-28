@@ -22,18 +22,6 @@ export const DEFAULT_SETTINGS: ShortSettings = {
   adultsOnly: false,
 };
 
-/** Every audience a short may have, with its name in the `shorts` strings (`visibility.<key>.label`). */
-export const VISIBILITIES = [
-  [common.Visibility.PUBLIC, "public"],
-  [common.Visibility.FOLLOWERS, "followers"],
-  [common.Visibility.FRIENDS, "friends"],
-  [common.Visibility.CLOSE_FRIENDS, "closeFriends"],
-  [common.Visibility.CIRCLE, "circle"],
-  [common.Visibility.NO_FEED, "noFeed"],
-  [common.Visibility.UNLISTED, "unlisted"],
-  [common.Visibility.PRIVATE, "private"],
-] as const;
-
 /** What a request sends as `circle_id` for these settings. */
 export function circleOf(settings: ShortSettings): string {
   return settings.visibility === common.Visibility.CIRCLE ? settings.circleId : "";
@@ -88,14 +76,6 @@ export function carryShortEdits(before: ShortForm, form: ShortForm, now: ShortFo
     // As it was typed: a space at its end is not taken away while the person writes on.
     caption: form.caption === before.caption ? now.caption : form.caption,
   };
-}
-
-/**
- * The name of a visibility in the `shorts` strings. An audience this client
- * does not know reads as the narrowest one, never as something wider.
- */
-export function visibilityKey(visibility: common.Visibility): string {
-  return VISIBILITIES.find(([value]) => value === visibility)?.[1] ?? "private";
 }
 
 /** What a new short's sound is set to. */

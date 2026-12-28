@@ -101,7 +101,7 @@ describe("the profile book editor", () => {
     await act(async () => setMe(meOf(server.extras)));
 
     await fireEvent.press(screen.getByTestId("book-audience-mbti"));
-    await fireEvent.press(await screen.findByTestId("book-audience-mbti-FRIENDS"));
+    await fireEvent.press(await screen.findByTestId("book-audience-mbti-friends"));
     await fireEvent.press(screen.getByTestId("book-about-save"));
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]?.visibility).toMatchObject({

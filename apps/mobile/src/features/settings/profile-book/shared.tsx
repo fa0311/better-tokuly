@@ -1,9 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, create, identity } from "@tokuly/api";
+import { PROFILE_PART_FOR } from "@tokuly/core/audience";
 import {
-  AUDIENCES,
-  type AudienceName,
-  audienceName,
   type ExtrasAudiences,
   type ExtrasPatch,
   profileKeys,
@@ -12,7 +10,7 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, View } from "react-native";
-import { SelectField } from "#/components/form-rows";
+import { AudienceField } from "#/components/audience-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useSessionStore } from "#/features/session/store";
@@ -72,19 +70,13 @@ export function AudienceRow({
   onChange(value: common.Visibility): void;
   testID: string;
 }) {
-  const { t } = useTranslation(NS);
-  const current = audienceName(value);
   return (
-    <SelectField<AudienceName>
+    <AudienceField
       testID={testID}
-      label={t("whoSees")}
-      hint={what}
-      value={current}
-      options={AUDIENCES.map((name) => ({
-        value: name,
-        label: t(`audience.${name}`),
-      }))}
-      onChange={(name) => onChange(common.Visibility[name])}
+      what={what}
+      offer={PROFILE_PART_FOR}
+      value={value || common.Visibility.PUBLIC}
+      onChange={onChange}
     />
   );
 }

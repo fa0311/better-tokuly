@@ -1,7 +1,8 @@
 import { common, type geo } from "@tokuly/api";
 import { type Offers, offers, type Surface } from "@tokuly/core/actions";
+import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { type MapPoint, wherePath } from "@tokuly/core/map";
-import { mayNamePlace, visibilityKey } from "@tokuly/core/places";
+import { mayNamePlace } from "@tokuly/core/places";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
@@ -54,7 +55,7 @@ export function usePlaceActions(
       {
         named: mayNamePlace(place, myId),
         mine: place.ownerId === myId,
-        shared: visibilityKey(place.visibility) !== "private",
+        shared: audienceOf(PLACE_FOR, place.visibility) !== "private",
         saved: place.saved,
         own,
       },

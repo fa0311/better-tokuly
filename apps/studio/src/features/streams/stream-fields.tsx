@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { common, media, type video } from "@tokuly/api";
+import { audienceOf, offeredAudiences, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { circleChoice, customCirclesQuery } from "@tokuly/core/friends";
-import { STREAM_CATEGORIES, STREAM_VISIBILITIES, type StreamForm } from "@tokuly/core/live";
+import { STREAM_CATEGORIES, type StreamForm } from "@tokuly/core/live";
 import { imageUrl } from "@tokuly/core/media";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -27,18 +28,19 @@ interface FieldsProps {
 
 /** Who may watch, with what the choice means, and the circle where one is needed. */
 export function AudienceFields({ form, onChange }: FieldsProps) {
-  const { t } = useTranslation("live");
-  const chosen = STREAM_VISIBILITIES.find(({ value }) => value === form.visibility);
+  const { t } = useTranslation("audience");
   return (
     <>
       <SelectInput
-        label={t("form.visibility")}
-        hint={chosen && t(`visibility.${chosen.key}Hint`)}
-        value={String(form.visibility)}
-        onChange={(value) => onChange({ visibility: Number(value) as common.Visibility })}
-        options={STREAM_VISIBILITIES.map(({ value, key }) => ({
-          value: String(value),
-          label: t(`visibility.${key}`),
+        label={t("title")}
+        hint={t(`who.${audienceOf(PUBLISHED_FOR, form.visibility)}.hint`)}
+        value={audienceOf(PUBLISHED_FOR, form.visibility)}
+        onChange={(key) =>
+          onChange({ visibility: PUBLISHED_FOR[key as keyof typeof PUBLISHED_FOR] })
+        }
+        options={offeredAudiences(PUBLISHED_FOR).map((key) => ({
+          value: key,
+          label: t(`who.${key}.label`),
         }))}
       />
       {form.visibility === common.Visibility.CIRCLE && (
@@ -49,7 +51,7 @@ export function AudienceFields({ form, onChange }: FieldsProps) {
 }
 
 function CircleField({ value, onChange }: { value: string; onChange(circleId: string): void }) {
-  const { t } = useTranslation("live");
+  const { t } = useTranslation("audience");
   const query = useQuery(customCirclesQuery(circleClient));
   const circles = query.data ?? [];
   const { autoPick, selected, missing } = circleChoice(
@@ -63,13 +65,13 @@ function CircleField({ value, onChange }: { value: string; onChange(circleId: st
   if (query.isSuccess && circles.length === 0)
     return (
       <p role="alert" className="text-sm text-danger">
-        {t("visibility.circleNone")}
+        {t("list.none")}
       </p>
     );
   return (
     <SelectInput
-      label={t("visibility.circlePick")}
-      hint={missing ? t("visibility.circleMissing") : undefined}
+      label={t("list.pick")}
+      hint={missing ? t("list.missing") : undefined}
       value={selected}
       onChange={onChange}
       options={[

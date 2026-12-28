@@ -23,6 +23,7 @@
     "./query": "./src/query/index.ts",
     "./query/keep": "./src/query/keep.ts",
     "./ask": "./src/ask/index.ts",
+    "./audience": "./src/audience/index.ts",
     "./chart": "./src/chart/index.ts",
     "./chat": "./src/chat/index.ts",
     "./chat/disappeared": "./src/chat/disappeared.ts",

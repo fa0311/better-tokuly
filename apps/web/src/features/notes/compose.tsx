@@ -48,6 +48,7 @@ import {
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { UserHandle, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { askPermission } from "#/components/permission";
@@ -79,7 +80,7 @@ import { discardDraft, draftKey, loadDraft, saveDraft } from "./drafts";
 import { NoteBody } from "./note-card";
 import { RulesAgreement, useNoteRules } from "./rules";
 import { UploadTile, useUploads } from "./uploads";
-import { AUDIENCE_ICONS, VisibilityChoices } from "./visibility";
+import { VisibilityChoices } from "./visibility";
 
 // The places somebody can choose from: with the first look at them.
 const PickPlaceDialog = onDemand(
@@ -769,12 +770,12 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
             {!inChannel && (
               <button
                 type="button"
-                aria-label={t("visibility.title")}
+                aria-label={t("audience:title")}
                 onClick={() => setAudienceOpen(true)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border-2 border-line px-3 text-sm font-black hover:border-ink-faint"
               >
                 <AudienceIcon className="size-4" />
-                {t(`visibility.${audience.key}.label`)}
+                {t(`audience:who.${audience.key}.label`)}
                 <ChevronDown className="size-4 text-ink-faint" />
               </button>
             )}
@@ -782,7 +783,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               <Dialog
                 open
                 onOpenChange={(open) => !open && setAudienceOpen(false)}
-                title={t("visibility.title")}
+                title={t("audience:title")}
                 description={context.replyTo ? t("visibility.replyHint") : undefined}
                 footer={
                   <Button onClick={() => setAudienceOpen(false)}>{t("visibility.done")}</Button>

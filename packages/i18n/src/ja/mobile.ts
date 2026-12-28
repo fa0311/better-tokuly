@@ -258,7 +258,7 @@ export default {
     record: "撮る",
   },
   notes: {
-    defaultAudience: "いつもの公開範囲",
+    defaultAudience: "いつもの設定",
     leaveTitle: "書きかけのノート、どうする？",
     keepWriting: "書きつづける",
   },

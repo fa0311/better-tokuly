@@ -53,18 +53,6 @@ export const FILTER_STATUS: Record<StudioFilter, video.VideoStatus> = {
   draft: VideoStatus.DRAFT,
 };
 
-/** Who can see a video, from widest to narrowest. `visibility.<key>` is its name, `visibility.<key>Hint` what it means. */
-export const VIDEO_VISIBILITIES: { value: common.Visibility; key: string }[] = [
-  { value: Visibility.PUBLIC, key: "public" },
-  { value: Visibility.NO_FEED, key: "noFeed" },
-  { value: Visibility.UNLISTED, key: "unlisted" },
-  { value: Visibility.FOLLOWERS, key: "followers" },
-  { value: Visibility.FRIENDS, key: "friends" },
-  { value: Visibility.CLOSE_FRIENDS, key: "closeFriends" },
-  { value: Visibility.CIRCLE, key: "circle" },
-  { value: Visibility.PRIVATE, key: "private" },
-];
-
 /** How far the server's clock may be ahead of the device's. */
 const CLOCKS_APART_MS = 60_000;
 

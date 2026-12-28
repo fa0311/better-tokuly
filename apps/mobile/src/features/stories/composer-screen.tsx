@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { common, maxItems, media, notes } from "@tokuly/api";
+import { STORY_FOR } from "@tokuly/core/audience";
 import { durationLimit } from "@tokuly/core/errors";
 import { friendQueries } from "@tokuly/core/friends";
 import { clock } from "@tokuly/core/shorts";
@@ -11,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
@@ -32,6 +34,7 @@ const MAX_TITLE = 140;
 const MAX_CAPTION = 200;
 /** As many close friends as a story may name. */
 const MAX_AUDIENCE = 150;
+type Audience = keyof typeof STORY_FOR;
 
 interface Item {
   /** Which one it is while the list is reordered. */
@@ -73,14 +76,14 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
     );
   }, []);
   const [title, setTitle] = useState("");
-  const [audience, setAudience] = useState<common.Visibility>(common.Visibility.FRIENDS);
+  const [audience, setAudience] = useState<Audience>("friends");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
   const friends = useQuery({
     ...friendQueries.list(friendClient, ""),
-    enabled: audience === common.Visibility.CHOSEN,
+    enabled: audience === "chosen",
   });
 
   // The camera, the library, the editor and the trimmer (a video over the limit is cut first).
@@ -111,7 +114,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
               caption: caption.trim(),
               ...("thingUrl" in content && content),
             })),
-            visibility: audience,
+            visibility: common.Visibility[audience === "chosen" ? "CHOSEN" : "FRIENDS"],
             chosenUserIds: picked,
             adultsOnly,
             onMap: map.onMap,
@@ -127,7 +130,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
     }
   };
 
-  const forChosen = audience === common.Visibility.CHOSEN;
+  const forChosen = audience === "chosen";
   const canPost = items.length > 0 && (!forChosen || picked.length > 0) && !busy;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="story-composer">
@@ -215,73 +218,49 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
           />
         </View>
         <View className="gap-2">
-          <Text className="px-1 text-xs font-black text-ink-soft">{t("create.audience")}</Text>
-          <View className="flex-row gap-2">
-            {[
-              {
-                value: common.Visibility.FRIENDS,
-                label: t("create.everyFriend"),
-                id: "story-audience-friends",
-              },
-              {
-                value: common.Visibility.CHOSEN,
-                label: picked.length
-                  ? t("create.chosenCount", { count: picked.length })
-                  : t("create.chosen"),
-                id: "story-audience-chosen",
-              },
-            ].map((option) => (
-              <Pressable
-                key={option.id}
-                testID={option.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: audience === option.value }}
-                onPress={() => setAudience(option.value)}
-                className={`rounded-full px-4 py-2 ${audience === option.value ? "bg-ink" : "bg-surface"}`}
-              >
-                <Text
-                  className={`font-black ${audience === option.value ? "text-surface" : "text-ink"}`}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            ))}
+          <View className="overflow-hidden rounded-card bg-surface">
+            <AudienceField<Audience>
+              testID="story-audience"
+              offer={STORY_FOR}
+              value={audience}
+              onChange={setAudience}
+              people={
+                <View className="-mx-4 -my-3">
+                  {(friends.data?.friends ?? []).map((friend) => {
+                    const id = friend.user?.id ?? "";
+                    const on = picked.includes(id);
+                    return (
+                      <UserRow
+                        key={id}
+                        user={friend.user}
+                        size="sm"
+                        choice="checkbox"
+                        selected={on}
+                        onPress={() =>
+                          setPicked((held) =>
+                            on
+                              ? held.filter((other) => other !== id)
+                              : held.length < MAX_AUDIENCE
+                                ? [...held, id]
+                                : held,
+                          )
+                        }
+                      >
+                        {on && <Check color={colors.brand} size={20} />}
+                      </UserRow>
+                    );
+                  })}
+                  {friends.data?.friends.length === 0 && (
+                    <Text className="px-4 py-3 text-sm text-ink-soft">{t("create.noFriends")}</Text>
+                  )}
+                </View>
+              }
+            />
           </View>
           {items.some(({ content }) => "thingUrl" in content) && (
             <Text testID="story-thing-audience" className="px-1 text-xs text-ink-soft">
               {t("create.thingAudience")}
             </Text>
-          )}
-          {forChosen && (
-            <View className="overflow-hidden rounded-card bg-surface">
-              {(friends.data?.friends ?? []).map((friend) => {
-                const id = friend.user?.id ?? "";
-                const on = picked.includes(id);
-                return (
-                  <UserRow
-                    key={id}
-                    user={friend.user}
-                    size="sm"
-                    choice="checkbox"
-                    selected={on}
-                    onPress={() =>
-                      setPicked((held) =>
-                        on
-                          ? held.filter((other) => other !== id)
-                          : held.length < MAX_AUDIENCE
-                            ? [...held, id]
-                            : held,
-                      )
-                    }
-                  >
-                    {on && <Check color={colors.brand} size={20} />}
-                  </UserRow>
-                );
-              })}
-              {friends.data?.friends.length === 0 && (
-                <Text className="px-4 py-3 text-sm text-ink-soft">{t("create.noFriends")}</Text>
-              )}
-            </View>
           )}
         </View>
         <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={busy} />

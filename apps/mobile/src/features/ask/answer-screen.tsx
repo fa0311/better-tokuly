@@ -1,29 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ask } from "@tokuly/api";
-import {
-  ANSWER_AUDIENCES,
-  ANSWER_MAX,
-  charCount,
-  dropFromInbox,
-  firstAnswerAudience,
-  refreshAnswers,
-} from "@tokuly/core/ask";
+import { ask } from "@tokuly/api";
+import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
+import { ANSWER_FOR } from "@tokuly/core/audience";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { Field } from "#/components/text-field";
+import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { notThere } from "#/lib/errors";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useQuestion } from "./data";
 import { Counter, Picture, Sender, showAskError } from "./parts";
-
-const AUDIENCE_EMOJI = { public: "🌏", friends: "👥", private: "🔒" } as const;
 
 /** `/ask/answer/<id>`: answering a question of one's own box, or editing that answer. */
 export function AnswerScreen({ questionId }: { questionId: string }) {
@@ -60,7 +52,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
   const queryClient = useQueryClient();
   const existing = question.answer;
   const [text, setText] = useState(existing?.text ?? "");
-  const [audience, setAudience] = useState(firstAnswerAudience(existing?.audience));
+  const [audience, setAudience] = useState(existing?.audience || ask.AnswerAudience.PUBLIC);
   const [sending, setSending] = useState(false);
   const map = useOnTheMap();
   const attached = Boolean(existing?.image || existing?.stamp);
@@ -74,7 +66,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
       text: text.trim(),
       // Unset keeps the picture that is there; the stamp is sent as it is.
       stampId: existing?.stamp?.id ?? "",
-      audience: ANSWER_AUDIENCES.find(({ key }) => key === audience)?.value,
+      audience,
     };
     setSending(true);
     try {
@@ -118,38 +110,15 @@ function AnswerForm({ question }: { question: ask.Question }) {
         </View>
       </View>
       {attached && <Text className="px-1 text-xs text-ink-soft">{tm("ask.keepsAttachment")}</Text>}
-      <Field label={t("answer.audience")}>
-        <View
-          accessibilityRole="radiogroup"
-          className="flex-row gap-1 rounded-full bg-surface-3 p-1"
-        >
-          {ANSWER_AUDIENCES.map(({ key }) => {
-            const active = key === audience;
-            return (
-              <Pressable
-                key={key}
-                testID={`ask-audience-${key}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: active }}
-                onPress={() => setAudience(key)}
-                className={`h-9 flex-1 flex-row items-center justify-center gap-1 rounded-full ${active ? "bg-surface" : ""}`}
-                style={
-                  active ? sticker(colors, "sm") : { borderWidth: 2, borderColor: "transparent" }
-                }
-              >
-                <Text className="text-sm">{AUDIENCE_EMOJI[key]}</Text>
-                <Text
-                  numberOfLines={1}
-                  className={`text-sm font-black ${active ? "text-ink" : "text-ink-soft"}`}
-                >
-                  {t(`answer.audiences.${key}`)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text className="px-2 text-xs text-ink-soft">{t(`answer.audiences.${audience}Hint`)}</Text>
-      </Field>
+      <Section>
+        <AudienceField
+          testID="ask-audience"
+          offer={ANSWER_FOR}
+          value={audience}
+          onChange={setAudience}
+          note={audience === ask.AnswerAudience.PUBLIC ? t("answer.publicNote") : undefined}
+        />
+      </Section>
       {/* Where it was given is where it is first given: an edit moves nothing. */}
       {!existing && <OnTheMapSwitch place={map} disabled={sending} />}
       <Button

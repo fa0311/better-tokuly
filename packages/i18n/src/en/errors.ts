@@ -1224,7 +1224,7 @@ export default {
   LIMIT_UNCOUNTED: "That didn't work right now. Try again in a moment",
   CANNOT_FRIEND_SELF: "You can't befriend yourself",
   CHECKSUM_MISMATCH: "The upload got corrupted. Please try again",
-  CIRCLE_REQUIRED: "Choose one of your circles",
+  CIRCLE_REQUIRED: "Choose one of your lists",
   CLIP_FILTER_REQUIRED: "Choose which clips to show",
   DEVICE_NAME_TOO_LONG: "The device name is too long",
   DRAFT_ALREADY_POSTED: "This draft has already been posted",

@@ -1,4 +1,5 @@
-import { common, media } from "@tokuly/api";
+import { media } from "@tokuly/api";
+import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { durationLimit } from "@tokuly/core/errors";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { beingChecked } from "@tokuly/core/media";
@@ -9,7 +10,6 @@ import {
   titleFromFile,
   uploadProblem,
   uploadStage,
-  VIDEO_VISIBILITIES,
 } from "@tokuly/core/video";
 import { router, useLocalSearchParams } from "expo-router";
 import { Camera, CircleCheck, Film, RotateCw, X } from "lucide-react-native";
@@ -18,9 +18,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, type TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
@@ -47,7 +47,6 @@ import { type OnTheMap, OnTheMapSwitch, useOnTheMap } from "#/features/settings/
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import { CircleField, LockedNote } from "../audience";
 import { useVideo } from "../data";
 import { ChannelPicker } from "./channel-picker";
 import { useStudioChannel } from "./data";
@@ -373,29 +372,17 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
                 </View>
               ) : null}
             </View>
-            <SelectField
+            <AudienceField
               testID="upload-audience"
-              label={t("studio.editor.audience")}
-              value={String(details.visibility)}
-              onChange={(value) =>
-                editVideoPost(id, {
-                  visibility: Number(value) as common.Visibility,
-                  audienceChosen: true,
-                })
-              }
-              options={VIDEO_VISIBILITIES.map((option) => ({
-                value: String(option.value),
-                label: t(`visibility.${option.key}`),
-                hint: t(`visibility.${option.key}Hint`),
-              }))}
+              offer={PUBLISHED_FOR}
+              value={details.visibility}
+              onChange={(visibility) => editVideoPost(id, { visibility, audienceChosen: true })}
+              circle={{
+                id: details.circleId,
+                onChange: (circleId) => editVideoPost(id, { circleId, audienceChosen: true }),
+              }}
+              locks
             />
-            {details.visibility === common.Visibility.CIRCLE && (
-              <CircleField
-                value={details.circleId}
-                onChange={(circleId) => editVideoPost(id, { circleId, audienceChosen: true })}
-              />
-            )}
-            <LockedNote text={t("visibility.lockedNote")} />
             <View className="p-4">
               <TextField
                 testID="upload-description"

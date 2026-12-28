@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { common, type video } from "@tokuly/api";
+import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import {
   CATEGORIES,
   chapterAtMoment,
@@ -10,7 +11,6 @@ import {
   MAX_TAGS,
   normalizeTag,
   TITLE_MAX,
-  VIDEO_VISIBILITIES,
   validateChapters,
   videoKeys,
 } from "@tokuly/core/video";
@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { ChipsField } from "#/components/chips-field";
 import { FormTextField, reasonOf, useFieldContext, withForm } from "#/components/form";
@@ -27,7 +28,6 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
-import { CircleField, LockedNote } from "../audience";
 import { videoClient } from "../data";
 
 const NO_CATEGORY = "0";
@@ -239,32 +239,18 @@ export const DetailsForm = withForm({
         </Section>
 
         <Section title={t("studio.editor.audience")} lead={t("studio.editor.audienceLead")}>
-          <View className="gap-2 p-3" accessibilityRole="radiogroup">
-            {VIDEO_VISIBILITIES.map((option) => {
-              const selected = draft.visibility === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  testID={`editor-visibility-${option.key}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: selected }}
-                  onPress={() => form.setFieldValue("visibility", option.value)}
-                  className={`rounded-2xl border-2 p-3 ${
-                    selected ? "border-ink bg-brand-soft" : "border-line bg-surface"
-                  }`}
-                >
-                  <Text className="font-black text-ink">{t(`visibility.${option.key}`)}</Text>
-                  <Text className="text-sm text-ink-soft">{t(`visibility.${option.key}Hint`)}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          {draft.visibility === common.Visibility.CIRCLE && (
-            <CircleField
-              value={draft.circleId}
-              onChange={(circleId) => form.setFieldValue("circleId", circleId)}
-            />
-          )}
+          <AudienceField
+            testID="editor-visibility"
+            open
+            offer={PUBLISHED_FOR}
+            value={draft.visibility}
+            onChange={(visibility) => form.setFieldValue("visibility", visibility)}
+            circle={{
+              id: draft.circleId,
+              onChange: (circleId) => form.setFieldValue("circleId", circleId),
+            }}
+            locks
+          />
           {draft.visibility === common.Visibility.FRIENDS && (
             <SwitchRow
               testID="editor-allow-link"
@@ -274,7 +260,6 @@ export const DetailsForm = withForm({
               onChange={(value) => form.setFieldValue("allowLink", value)}
             />
           )}
-          <LockedNote text={t("visibility.lockedNote")} />
         </Section>
 
         <Section title={t("studio.editor.options")}>

@@ -1,12 +1,13 @@
-import { type common, toMillis, video } from "@tokuly/api";
+import { toMillis, video } from "@tokuly/api";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { publishesWhenReady } from "@tokuly/core/video";
 import { CircleAlert, Clock3, Loader } from "lucide-react";
 import type { ReactNode } from "react";
+import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useTakesLong } from "#/lib/withheld";
-import { visibilityOption } from "../labels";
 
 const { ProcessingState, VideoStatus } = video;
 
@@ -55,8 +56,8 @@ export function VideoStateChips({
   className?: string;
 }) {
   const { t, i18n } = useTranslation(["video", "media"]);
-  const visibility = visibilityOption(summary.visibility as common.Visibility);
-  const VisibilityIcon = visibility.icon;
+  const audience = audienceOf(PUBLISHED_FOR, summary.visibility);
+  const VisibilityIcon = AUDIENCE_ICONS[audience];
   return (
     <span
       className={cn("flex flex-wrap items-center gap-1.5", className)}
@@ -96,7 +97,7 @@ export function VideoStateChips({
       )}
       {summary.status !== VideoStatus.DRAFT && (
         <Pill tone="plain" icon={<VisibilityIcon />}>
-          {t(`visibility.${visibility.key}`)}
+          {t(`audience:who.${audience}.label`)}
         </Pill>
       )}
     </span>

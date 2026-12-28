@@ -4,14 +4,6 @@ export default {
   tabs: { mine: "My places", saved: "Favourites", search: "Search" },
   actions: { checkInHere: "Check in here", checkIn: "Check in", add: "Add a place" },
   labels: { home: "Home", school: "School", work: "Work", custom: "Other" },
-  visibility: {
-    private: "Only me",
-    privateHint: "Nobody else sees it",
-    friends: "Friends",
-    friendsHint: "Friends see the name of the place",
-    public: "Everyone",
-    publicHint: "Shows up in search; anyone can see it",
-  },
   categories: {
     none: "None",
     cafe: "Café",
@@ -123,7 +115,6 @@ export default {
     moreEmoji: "More emoji",
     radius: "Size",
     radiusHint: "Staying inside this circle for a while counts as a visit",
-    visibility: "Who can see it",
     visibilityFixed: "Home, school and work are always “only me”. Friends only see a badge",
     category: "Category",
     photo: "Photo",

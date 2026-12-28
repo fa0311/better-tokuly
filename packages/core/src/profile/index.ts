@@ -9,6 +9,7 @@ export {
   cardAudienceValue,
   cardDraftOf,
   cardList,
+  chosenCardAudience,
   type ExtrasAudiences,
   type ExtrasField,
   hasProfileBook,

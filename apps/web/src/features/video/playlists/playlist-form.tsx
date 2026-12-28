@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, type video } from "@tokuly/api";
+import { PLAYLIST_FOR } from "@tokuly/core/audience";
 import { TITLE_MAX } from "@tokuly/core/video";
 import {
   PLAYLIST_DESCRIPTION_MAX,
@@ -7,13 +8,13 @@ import {
   playlistTitleRule,
 } from "@tokuly/core/video/rules";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, useMyChannels, videoKeys } from "../api";
-import { PLAYLIST_VISIBILITIES } from "../labels";
 
 const PERSONAL = "personal";
 
@@ -104,15 +105,11 @@ export function PlaylistFormDialog({
         </form.AppField>
         <form.AppField name="visibility">
           {(field) => (
-            <SelectField
-              label={t("playlist.form.visibility")}
-              value={String(field.state.value)}
-              onChange={(value) => field.handleChange(Number(value))}
-              options={PLAYLIST_VISIBILITIES.map((option) => ({
-                value: String(option.value),
-                label: t(`visibility.${option.key}`),
-                hint: t(`visibility.${option.key}ListHint`),
-              }))}
+            <AudienceField
+              offer={PLAYLIST_FOR}
+              value={field.state.value}
+              onChange={field.handleChange}
+              locks
             />
           )}
         </form.AppField>

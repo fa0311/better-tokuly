@@ -325,7 +325,7 @@ describe("ComposeScreen", () => {
     await fireEvent.press(screen.getByTestId("note-warning"));
     await fireEvent.changeText(screen.getByTestId("note-warning-text"), "ネタバレ");
     await fireEvent.press(screen.getByTestId("note-audience"));
-    await fireEvent.press(await screen.findByTestId("audience-direct"));
+    await fireEvent.press(await screen.findByTestId("audience-chosen"));
     await fireEvent.press(await screen.findByTestId("audience-person-bob"));
     await fireEvent.press(screen.getByTestId("audience-done"));
     await screen.unmount();
@@ -396,7 +396,7 @@ describe("ComposeScreen", () => {
     await open(<ComposeScreen />);
     await fireEvent.changeText(await screen.findByTestId("note-text"), "ないしょの話 #himitsu");
     await fireEvent.press(screen.getByTestId("note-audience"));
-    await fireEvent.press(await screen.findByTestId("audience-direct"));
+    await fireEvent.press(await screen.findByTestId("audience-chosen"));
     await fireEvent.press(await screen.findByTestId("audience-person-bob"));
     await fireEvent.press(screen.getByTestId("audience-done"));
     // Another account takes over while the note is on its way: it still goes out as the first.

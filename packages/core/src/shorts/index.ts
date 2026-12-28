@@ -21,8 +21,6 @@ export {
   shortForm,
   shortFormChanges,
   soundInput,
-  VISIBILITIES,
-  visibilityKey,
 } from "./compose";
 export { shortKeys } from "./keys";
 export {

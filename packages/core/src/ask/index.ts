@@ -19,14 +19,11 @@ export {
 export { flameQueries, hintOnOffer, hintShortfall, knownFlame, rememberFlame } from "./flames";
 export { askKeys } from "./keys";
 export {
-  ANSWER_AUDIENCES,
   ANSWER_MAX,
-  type AnswerAudienceKey,
   answerShareUrl,
   BOX_PROMPT_MAX,
   boxShareUrl,
   charCount,
-  firstAnswerAudience,
   hasEngagement,
   MUTED_WORD_MAX,
   MUTED_WORDS_MAX,

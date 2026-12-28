@@ -7,7 +7,7 @@ import {
   openDrop,
   seemsThere,
   takeBackDrop,
-  whomLabel,
+  whomKey,
 } from "@tokuly/core/drops";
 import { compactAge } from "@tokuly/core/format";
 import { Image } from "expo-image";
@@ -218,7 +218,7 @@ function Opened({
       <View className="items-center gap-2">
         {drop.mine && (
           <Text className="text-xs font-bold text-ink-soft">
-            {t("drops.for", { whom: t(whomLabel(drop)) })}
+            {t("drops.for", { whom: t(`audience:who.${whomKey(drop)}.label`) })}
           </Text>
         )}
         <Until drop={drop} />

@@ -1,13 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { ask } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import {
-  answerShareUrl,
-  boxShareUrl,
-  charCount,
-  firstAnswerAudience,
-  hasEngagement,
-} from "./model";
+import { answerShareUrl, boxShareUrl, charCount, hasEngagement } from "./model";
 
 describe("charCount", () => {
   it("counts characters the way the server does, not UTF-16 units", () => {
@@ -35,9 +29,4 @@ describe("hasEngagement", () => {
     expect(hasEngagement(answered(ask.AnswerAudience.PRIVATE))).toBe(false);
     expect(hasEngagement(create(ask.QuestionSchema, { id: "q2" }))).toBe(false);
   });
-});
-
-it("an answer starts from its own audience, a new one from everyone", () => {
-  expect(firstAnswerAudience()).toBe("public");
-  expect(firstAnswerAudience(ask.AnswerAudience.PRIVATE)).toBe("private");
 });

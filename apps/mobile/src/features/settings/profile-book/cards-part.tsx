@@ -1,8 +1,15 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
-import { identity, maxItems } from "@tokuly/api";
+import { common, identity, maxItems } from "@tokuly/api";
+import { PROFILE_CARD_FOR, PROFILE_PART_FOR } from "@tokuly/core/audience";
 import { isCloseFriends } from "@tokuly/core/friends";
-import { AUDIENCES, cardDraftOf, cardList, newCardDraft } from "@tokuly/core/profile";
+import {
+  cardAudienceRef,
+  cardDraftOf,
+  cardList,
+  chosenCardAudience,
+  newCardDraft,
+} from "@tokuly/core/profile";
 import {
   CARD_ANSWER_MAX,
   CARD_QUESTION_MAX,
@@ -13,6 +20,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
@@ -64,18 +72,7 @@ export function CardsPart({ extras }: PartProps) {
     return `${prompt.emoji} ${i18n.language.startsWith("en") ? question?.en : question?.ja}`;
   };
   const used = new Set(cards.map((card) => card.promptId));
-  const audiences = [
-    ...AUDIENCES.map((name) => ({
-      value: name as string,
-      label: t(`audience.${name}`),
-    })),
-    ...(circles.data ?? [])
-      .filter((circle) => !isCloseFriends(circle))
-      .map((circle) => ({
-        value: `circle:${circle.id}`,
-        label: t("audience.circle", { name: `${circle.emoji} ${circle.name}`.trim() }),
-      })),
-  ];
+  const hasLists = circles.data?.some((circle) => !isCloseFriends(circle));
   return (
     <Section title={t("cards.title")} lead={t("cards.lead")}>
       <SentFields sending={submitting} className="">
@@ -141,11 +138,26 @@ export function CardsPart({ extras }: PartProps) {
                 </View>
                 <form.AppField name={`cards[${index}].audience`}>
                   {(field) => (
-                    <field.Select<string>
-                      testID={`book-card-audience-${index}`}
-                      label={t("whoSees")}
-                      options={audiences}
-                    />
+                    <field.Control>
+                      {(audience: string, change) => {
+                        const { visibility, circleId } = cardAudienceRef(audience);
+                        const inList = visibility === common.Visibility.CIRCLE;
+                        return (
+                          <AudienceField<common.Visibility>
+                            testID={`book-card-audience-${index}`}
+                            // A list is offered to who has one.
+                            offer={hasLists || inList ? PROFILE_CARD_FOR : PROFILE_PART_FOR}
+                            value={visibility}
+                            onChange={(next) => change(chosenCardAudience(next, circleId))}
+                            circle={{
+                              id: circleId,
+                              onChange: (id) =>
+                                change(chosenCardAudience(common.Visibility.CIRCLE, id)),
+                            }}
+                          />
+                        );
+                      }}
+                    </field.Control>
                   )}
                 </form.AppField>
                 <form.AppField name={`cards[${index}].hidden`}>

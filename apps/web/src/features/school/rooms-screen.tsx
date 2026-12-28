@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
+import { STUDY_ROOM_FOR } from "@tokuly/core/audience";
 import {
   audienceKey,
   createRoomRequest,
@@ -24,6 +25,7 @@ import {
 } from "@tokuly/core/school/rules";
 import { Globe, Lock, Plus, Users } from "lucide-react";
 import { useState } from "react";
+import { AudienceField } from "#/components/audience-field";
 import { InlineFriendPicker } from "#/components/friend-picker";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -132,7 +134,7 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
               </span>
               <AudienceIcon
                 className="size-3.5 shrink-0"
-                aria-label={t(`rooms.audience.${audience}`)}
+                aria-label={t(`audience:who.${audience}.label`)}
               />
             </span>
           </span>
@@ -228,23 +230,12 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
           )}
         </form.AppField>
 
-        <div>
-          <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("rooms.audienceLabel")}</p>
-          <Segmented
-            label={t("rooms.audienceLabel")}
-            className="w-full"
-            value={audience}
-            onChange={(next) => form.setFieldValue("audience", next)}
-            options={[
-              { value: school.RoomAudience.FRIENDS, label: t("rooms.audience.friends") },
-              { value: school.RoomAudience.PUBLIC, label: t("rooms.audience.public") },
-              { value: school.RoomAudience.INVITED, label: t("rooms.audience.invited") },
-            ]}
-          />
-          <p className="px-1 pt-1.5 text-xs text-ink-faint">
-            {t(`rooms.audienceHint.${audienceKey(audience)}`)}
-          </p>
-        </div>
+        <AudienceField
+          offer={STUDY_ROOM_FOR}
+          value={audience}
+          onChange={(next) => form.setFieldValue("audience", next)}
+          note={t("rooms.audienceNote")}
+        />
         <div>
           <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("timer.mode")}</p>
           <Segmented
