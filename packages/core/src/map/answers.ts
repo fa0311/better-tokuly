@@ -12,7 +12,6 @@ export const MAP_ANSWERS = answers("map", {
   "drops.deleted": "done",
   "replay.sos": "told",
   "meet.sos": "told",
-  "turf.calm": "told",
   "sharing.turnedOn": "done",
   "sharing.stoppedToast": "done",
   "reactions.sent": { tone: "done", staysMs: 1500 },

@@ -635,7 +635,7 @@ test("every state of the map is named by one bar, in one place, and left there",
   for (const [entry, state] of [
     ["1日をリプレイ", "replay"],
     ["まんなかで集まる", "meet"],
-    ["みんなのなわばりを見る", "turf"],
+    ["みんなのなわばりを見る", "footprints"],
     ["しずかなマップにする", "calm"],
   ] as const) {
     await openMore(page, entry);

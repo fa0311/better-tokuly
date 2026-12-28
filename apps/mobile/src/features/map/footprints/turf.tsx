@@ -4,22 +4,19 @@ import { footprintQueries, TURF_FRESH_MS } from "@tokuly/core/footprints";
 import { type FootprintView, snappedFootprintView } from "@tokuly/core/footprints/hexes";
 import { turfAt, turfLayers, turfNote, turfShapes } from "@tokuly/core/footprints/turf";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useOnline } from "#/components/offline-note";
 import { footprintClient } from "#/features/footprints/data";
 import { useTheme } from "#/lib/theme";
-import { useTurf } from "./store";
-
-/** What the map shows when it comes to rest: west, south, east, north. */
-export interface TurfView {
-  bounds: readonly [number, number, number, number];
-  zoom: number;
-}
+import type { ViewAtRest } from "./layer";
+import { useLayerSays } from "./store";
 
 /**
  * The ground the viewer and their friends uncovered, in the colour of who knows it best, as the
  * web's. It is read as the layer opens and whenever the map comes to rest (a new `view`).
  */
-export function TurfLayer({ view }: { view: TurfView }) {
+export function TurfLayer({ view }: { view: ViewAtRest }) {
+  const { t } = useTranslation("map");
   const { colors } = useTheme();
   const online = useOnline();
   const [asked, setAsked] = useState<FootprintView>(() =>
@@ -45,8 +42,14 @@ export function TurfLayer({ view }: { view: TurfView }) {
   const note = turfNote(turf, { online, failed: query.error !== null });
   const { refetch } = query;
   useEffect(() => {
-    useTurf.setState({ note, find: (at) => turfAt(turf, at), retry: () => void refetch() });
-  }, [note, turf, refetch]);
+    useLayerSays.setState({
+      note,
+      // Without a connection the bar says so in the place of its note.
+      line: note === "offline" ? undefined : t(`turf.note.${note}`),
+      find: (at) => turfAt(turf, at),
+      retry: () => void refetch(),
+    });
+  }, [note, turf, refetch, t]);
 
   const shapes = useMemo(() => turfShapes(turf, colors), [turf, colors]);
   const layers = turfLayers("turf", turf?.resolution ?? 9, colors.ink, colors.surface);

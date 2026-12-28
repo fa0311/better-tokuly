@@ -134,7 +134,6 @@ describe("the features on the seams", () => {
       "emoji/submissions/[emojiId]",
       "emoji/submissions/index",
       "fediverse/[address]",
-      "footprints",
       "friends/follow-requests",
       "friends/index",
       "g/[handle]/e/[id]",

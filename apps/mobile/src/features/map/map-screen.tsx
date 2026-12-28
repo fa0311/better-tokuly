@@ -1,4 +1,5 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
+import { useQuery } from "@tanstack/react-query";
 import { create, type geo, social, toMillis } from "@tokuly/api";
 import type { TurfSpot } from "@tokuly/core/footprints/turf";
 import { compactDuration } from "@tokuly/core/format";
@@ -11,7 +12,9 @@ import {
   showsDay,
 } from "@tokuly/core/happenings";
 import {
+  type FootprintsOf,
   type FoundSubject,
+  footprintsOf,
   hereOnMap,
   isTurned,
   type MapPoint,
@@ -27,6 +30,7 @@ import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import type { Middle } from "@tokuly/core/meet";
 import { mapPanel } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
+import { personQuery } from "@tokuly/core/profile";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   ChevronRight,
@@ -45,12 +49,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { useCreateSubject } from "#/features/create/store";
+import { MyNumbers, type NumbersPart, PersonNumbers } from "#/features/footprints/numbers";
 import { useAccountTimeZone } from "#/features/history/data";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
 import { PlaceBubble } from "#/features/places/parts";
 import { nearParam } from "#/features/search/data";
 import { useMe } from "#/features/session/store";
+import { profileClient } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { sideOf, useLayout } from "#/lib/layout";
 import { useMapStyle } from "#/lib/map-style";
@@ -66,6 +72,9 @@ import {
 } from "./data";
 import { DropPanel, useDropHead } from "./drops/panel";
 import { FlagCard } from "./flag-card";
+import type { ViewAtRest } from "./footprints/layer";
+import { FootprintsBar, NumbersTabs, TurfPanel } from "./footprints/panel";
+import { useLayerSays } from "./footprints/store";
 import { FriendCard } from "./friend-card";
 import { FriendList } from "./friend-list";
 import { CrowdPin, FriendPin, GatheringPin, OwnPin } from "./friend-pin";
@@ -109,13 +118,10 @@ import { StatusLine, useStatusRoom } from "./status-line";
 import { StatusPill } from "./status-pill";
 import { useMapSubject } from "./subject";
 import { TripLayer } from "./trips";
-import type { TurfView } from "./turf/layer";
-import { TurfBar, TurfPanel } from "./turf/panel";
-import { setTurf, useTurf } from "./turf/store";
 
-/** Once it is switched on: h3-js, which comes with it, sets aside 32 MB. */
-const TurfLayer = lazy(() =>
-  import("./turf/layer").then((module) => ({ default: module.TurfLayer })),
+/** Once it is on: h3-js, which comes with it, sets aside 32 MB. */
+const FootprintsLayer = lazy(() =>
+  import("./footprints/layer").then((module) => ({ default: module.FootprintsLayer })),
 );
 
 /** Tokyo, until this device or a friend says where to look. */
@@ -161,7 +167,9 @@ type Panel =
   | { kind: "drop"; id: string }
   /** The places around the middle of the friends who were picked, as they stood then. */
   | { kind: "meet"; middle: Middle }
-  /** Who knows a cell of turf. */
+  /** The numbers of the あしあと the map shows: one's own at a tab, or the person's whose layer it is. */
+  | { kind: "footprints"; part: NumbersPart }
+  /** Who knows a cell of everyone's あしあと. */
   | { kind: "turf"; spot: TurfSpot }
   /** My own sheet, at the part of how I am seen that is asked for. */
   | { kind: "me"; part: MePart }
@@ -196,7 +204,14 @@ const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
 ]);
 
 /** Those whose content arrives late have their height from the start. */
-const TALL: ReadonlySet<Panel["kind"]> = new Set(["meet", "place", "point", "drop", "me"]);
+const TALL: ReadonlySet<Panel["kind"]> = new Set([
+  "meet",
+  "place",
+  "point",
+  "drop",
+  "me",
+  "footprints",
+]);
 
 /** Those with a text field in them make room for the keyboard. */
 const TYPED_IN: ReadonlySet<Panel["kind"]> = new Set(["list", "me"]);
@@ -246,6 +261,8 @@ export function MapScreen() {
   const pushPanel = (next: Panel) => setStack((open) => [...open, next]);
   /** Another part of my own sheet, in the place of the one that is open. */
   const turnMe = (part: MePart) => setStack((open) => [...open.slice(0, -1), { kind: "me", part }]);
+  const turnNumbers = (part: NumbersPart) =>
+    setStack((open) => [...open.slice(0, -1), { kind: "footprints", part }]);
   /** How far down each sheet of the stack was read: back leads to the same line of it. */
   const read = useRef(new WeakMap<Panel, number>()).current;
   const { data: gatherings = [] } = useGatherings();
@@ -268,8 +285,15 @@ export function MapScreen() {
   const [lineTop, setLineTop] = useState(0);
   const lineRoom = useStatusRoom();
   /** The ground on screen as the map gave it, once it came to rest. */
-  const [turfView, setTurfView] = useState<TurfView | null>(null);
-  const turfOn = useTurf((state) => state.on);
+  const [atRest, setAtRest] = useState<ViewAtRest | null>(null);
+  /** Whose あしあと the map shows: its address says so, as on the web. */
+  const address = useLocalSearchParams<Record<string, string>>();
+  const steps = footprintsOf(address);
+  const showSteps = (of: FootprintsOf | undefined) => {
+    // `panel` too: everyone's was asked for with it before.
+    router.setParams({ footprints: of, panel: undefined });
+    setStack((open) => open.filter(({ kind }) => kind !== "turf" && (of || kind !== "footprints")));
+  };
   const calm = useHappenings((state) => state.calm);
   const setCalm = useHappenings((state) => state.setCalm);
 
@@ -306,8 +330,10 @@ export function MapScreen() {
   /** Who is picked to meet halfway, while somebody is picking. */
   const picked = useMeet((state) => state.picked);
   const meeting = picked !== null;
-  const state = mapState({ replaying, meeting, calm, turf: turfOn });
-  const turf = state === "turf";
+  const state = mapState({ replaying, meeting, footprints: steps !== undefined, calm });
+  const footprints = state === "footprints" ? steps : undefined;
+  /** The person whose layer it is, when it is somebody else's. */
+  const stepsOf = steps === "me" || steps === "all" ? undefined : steps;
   const allPicked = (userIds: readonly string[]) =>
     picked !== null && userIds.length > 0 && userIds.every((id) => picked.includes(id));
   const meet = (userId?: string) => {
@@ -358,7 +384,7 @@ export function MapScreen() {
         if (panel) backPanel();
         else if (replaying) leaveReplay();
         else if (meeting) endMeet();
-        else setTurf(false);
+        else showSteps(undefined);
         return true;
       });
       return () => subscription.remove();
@@ -366,13 +392,12 @@ export function MapScreen() {
   );
 
   // An address can open a panel (`/map?panel=ghost`, as on the web), once.
-  const { panel: asked, day } = useLocalSearchParams<{ panel?: string; day?: string }>();
+  const { panel: asked, day } = address;
   useEffect(() => {
     const kind = mapPanel(asked);
     if (!kind) return;
     if (kind === "replay") startReplay(replayDayOf({ day }));
     else if (kind === "meet") meet();
-    else if (kind === "turf") setTurf(true);
     else if (kind === "calm") setCalm(true);
     else setStack([kind === "sos" ? { kind } : { kind: "me", part: kind }]);
     router.setParams({ panel: undefined, day: undefined });
@@ -665,6 +690,10 @@ export function MapScreen() {
       : undefined;
   const gathering =
     panel?.kind === "gathering" ? gatherings.find(({ id }) => id === panel.id) : undefined;
+  const walker = useQuery({
+    ...personQuery(profileClient, stepsOf ?? ""),
+    enabled: stepsOf !== undefined,
+  }).data?.profile?.user;
   const dropHead = useDropHead(panel?.kind === "drop" ? panel.id : undefined);
   const panelTitle = {
     drop: dropHead.title,
@@ -687,6 +716,9 @@ export function MapScreen() {
     me: nameOf({ user: me }) || t("you"),
     meet: t("meet.places"),
     turf: t("turf.knows"),
+    footprints: stepsOf
+      ? t("footprints:friend.title", { name: nameOf({ user: walker }) })
+      : t("footprints.title"),
     more: t("controls.more"),
   };
   const listMemberIds = panel?.kind === "list" ? panel.memberIds : undefined;
@@ -755,8 +787,8 @@ export function MapScreen() {
         onPress={({ nativeEvent: { lngLat } }) => {
           // A tap beside another sheet only closes that one.
           const spot =
-            turf && (!panel || panel.kind === "turf")
-              ? useTurf.getState().find?.({ lng: lngLat[0], lat: lngLat[1] })
+            footprints === "all" && (!panel || panel.kind === "turf")
+              ? useLayerSays.getState().find?.({ lng: lngLat[0], lat: lngLat[1] })
               : undefined;
           if (spot) setPanel({ kind: "turf", spot });
           else closePanel();
@@ -783,7 +815,7 @@ export function MapScreen() {
           if (mapLoaded.current) flying.current = false;
           arrived();
           setZoom(Math.round(view.zoom * 4) / 4);
-          setTurfView({ bounds: view.bounds as TurfView["bounds"], zoom: view.zoom });
+          setAtRest({ bounds: view.bounds as ViewAtRest["bounds"], zoom: view.zoom });
           setMapView({
             center: view.center,
             zoom: view.zoom,
@@ -800,9 +832,16 @@ export function MapScreen() {
         }}
       >
         <Camera ref={camera} initialViewState={{ center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }} />
-        {turf && turfView && (
+        {footprints && atRest && (
           <Suspense>
-            <TurfLayer view={turfView} />
+            <FootprintsLayer
+              of={footprints}
+              view={atRest}
+              onTop={({ lat, lng }) => {
+                flying.current = true;
+                camera.current?.easeTo({ center: [lng, lat], zoom: 8, duration: 600 });
+              }}
+            />
           </Suspense>
         )}
         {zoom >= PLACES_ZOOM && (
@@ -924,7 +963,7 @@ export function MapScreen() {
           </Text>
         </Pressable>
         {/* マップ's sub-pages, as on the web: あしあと, りれき, 場所. */}
-        <SectionSwitcher parent="map" path="/map" onMap />
+        <SectionSwitcher parent="map" path={steps ? "/footprints" : "/map"} onMap />
         <View
           pointerEvents="box-none"
           className="ml-4 gap-2"
@@ -1058,8 +1097,14 @@ export function MapScreen() {
           {(!panel || barBeside) &&
             (state === "meet" ? (
               <MeetBar onHeight={setBarHeight} onFind={openMeet} />
-            ) : state === "turf" ? (
-              <TurfBar onHeight={setBarHeight} />
+            ) : footprints ? (
+              <FootprintsBar
+                of={footprints}
+                onOf={showSteps}
+                onNumbers={() => setPanel({ kind: "footprints", part: "record" })}
+                onHeight={setBarHeight}
+                onLeave={() => showSteps(undefined)}
+              />
             ) : (
               state === "calm" && <CalmBar onHeight={setBarHeight} />
             ))}
@@ -1147,8 +1192,21 @@ export function MapScreen() {
               }
               peek={aside ? undefined : sheetPeek}
               tall={TALL.has(panel.kind)}
-              tabs={panel.kind === "me" && <MeTabs now={now} part={panel.part} onPart={turnMe} />}
-              view={panel.kind === "me" ? panel.part : undefined}
+              tabs={
+                panel.kind === "me" ? (
+                  <MeTabs now={now} part={panel.part} onPart={turnMe} />
+                ) : (
+                  panel.kind === "footprints" &&
+                  !stepsOf && <NumbersTabs part={panel.part} onPart={turnNumbers} />
+                )
+              }
+              view={
+                panel.kind === "me"
+                  ? panel.part
+                  : panel.kind === "footprints"
+                    ? (stepsOf ?? panel.part)
+                    : undefined
+              }
               startsAt={read.get(panel)}
               onScroll={(y) => read.set(panel, y)}
               onBack={stack.length > 1 ? backPanel : undefined}
@@ -1165,6 +1223,12 @@ export function MapScreen() {
                 <FlagCard key={panel.flag.id} flag={panel.flag} />
               ) : panel.kind === "meet" ? (
                 <MeetPanel middle={panel.middle} onGone={closePanel} />
+              ) : panel.kind === "footprints" ? (
+                stepsOf ? (
+                  <PersonNumbers key={stepsOf} userId={stepsOf} />
+                ) : (
+                  <MyNumbers part={panel.part} onPart={turnNumbers} onPerson={showSteps} />
+                )
               ) : panel.kind === "turf" ? (
                 <TurfPanel spot={panel.spot} />
               ) : panel.kind === "recap" ? (
@@ -1279,19 +1343,19 @@ export function MapScreen() {
                   </MoreRow>
                   <MoreRow
                     testID="map-turf"
-                    refused={calm ? t("turf.calm") : undefined}
                     onPress={() => {
-                      if (calm) return say(MAP_ANSWERS, "turf.calm");
                       closePanel();
-                      setTurf(!turfOn);
+                      showSteps(steps === "all" ? undefined : "all");
                     }}
                   >
-                    {t(turfOn && !calm ? "turf.hide" : "turf.show")}
+                    {t(steps === "all" ? "turf.hide" : "turf.show")}
                   </MoreRow>
                   <MoreRow
                     testID="map-calm"
                     onPress={() => {
                       closePanel();
+                      // It is what the map is without あしあと over it.
+                      if (!calm) showSteps(undefined);
                       setCalm(!calm);
                     }}
                   >
@@ -1312,23 +1376,19 @@ function MoreRow({
   children,
   onPress,
   danger = false,
-  refused,
   testID,
 }: {
   children: string;
   onPress(): void;
   danger?: boolean;
-  /** Why it is refused right now: it is dimmed and can still be pressed, to be told. */
-  refused?: string;
   testID: string;
 }) {
   const { colors } = useTheme();
   return (
     <Pressable
       testID={testID}
-      className={`min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2 ${refused ? "opacity-55" : ""}`}
+      className={`min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2`}
       accessibilityRole="button"
-      accessibilityHint={refused}
       onPress={onPress}
     >
       <Text className={`font-bold ${danger ? "text-danger" : "text-ink"}`}>{children}</Text>

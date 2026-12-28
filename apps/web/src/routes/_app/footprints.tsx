@@ -1,14 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { FootprintsScreen } from "#/features/footprints/footprints-screen";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// `/footprints`: my scratch map; `/footprints?user=<id>`: a friend's.
+/** `/footprints` and `/footprints?user=<id>`: the map with あしあと on, one's own or that person's. */
 export const Route = createFileRoute("/_app/footprints")({
   validateSearch: (search: Record<string, unknown>): { user?: string } =>
     typeof search.user === "string" && search.user ? { user: search.user } : {},
-  component: FootprintsPage,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/map", search: { footprints: search.user ?? "me" }, replace: true });
+  },
 });
-
-function FootprintsPage() {
-  const { user } = Route.useSearch();
-  return <FootprintsScreen userId={user} />;
-}

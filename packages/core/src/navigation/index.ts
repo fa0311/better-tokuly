@@ -10,6 +10,7 @@
  * screens.
  */
 
+import { footprintsPath } from "../map/address";
 import type { MePart } from "../map/me";
 import { type Destination, isShownTo, type Tint, type Viewer } from "./types";
 
@@ -740,9 +741,9 @@ export function subPagesOf(parent: SectionParent, viewer: Viewer = {}): SubPage[
 
 /**
  * What the map holds behind its buttons and a person looks for by name: the map opens with it
- * (`/map?panel=<id>`, in both apps).
+ * (`/map?panel=<id>`, in both apps; everyone's あしあと by the address of that layer).
  */
-export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
+export const MAP_PANELS: readonly (Destination & { id: MapPanelId | "turf" })[] = [
   {
     id: "ghost",
     path: "/map?panel=ghost",
@@ -842,7 +843,7 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
   },
   {
     id: "turf",
-    path: "/map?panel=turf",
+    path: footprintsPath("all"),
     label: "map:turf.title",
     icon: "Hexagon",
     keywords: {
@@ -871,11 +872,12 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
     },
   },
 ];
-export type MapPanelId = Exclude<MePart, "sharing"> | "replay" | "meet" | "turf" | "calm" | "sos";
+export type MapPanelId = Exclude<MePart, "sharing"> | "replay" | "meet" | "calm" | "sos";
 
 /** The panel an address of the map asks for, if it is one of them. */
 export function mapPanel(value: unknown): MapPanelId | undefined {
-  return MAP_PANELS.find((panel) => panel.id === value)?.id;
+  const id = MAP_PANELS.find((panel) => panel.id === value)?.id;
+  return id === "turf" ? undefined : id;
 }
 
 export {

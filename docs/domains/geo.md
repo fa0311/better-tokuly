@@ -548,10 +548,21 @@ walked on. Nothing notifies, and nothing runs in the background.
 **The device remembers what echoed and when** (IDs and times, for a week, until the account leaves the device). Which cells
 were asked is held in memory only: written down, it would be a record of where its owner was.
 
+### あしあと on the map
+
+**Footprints are drawn on the live map and nowhere else**, as one layer: one person's cells out of the fog
+(`GetCells`; one's own with what is new since the last look, `GetRecap`, and how much of the region under the middle of
+the map is known, `GetStats` and the reverse geocoder), or everyone's, the turf below. The layer is on for as long as the map's
+address says so (`footprintsPath` in `@tokuly/core/map`); nothing about it is stored, and a restart opens the plain map.
+`/footprints` and `/map?panel=turf`, its addresses before, lead to it. What the bar says of one person's cells is
+`fogNote` and `fogLine` of `@tokuly/core/footprints`, the same in both apps: a person who keeps their cells is
+said to, one whose cells could not be read is not. The numbers, regions and ranking are in the layer's sheet. A cell
+gained while the layer is on is told as anywhere else, only without the step that leads to where the person is.
+
 ### Turf
 
 The footprints of the viewer and their friends as one picture of the town: who knows which neighbourhood, and where
-nobody has been yet. It is a layer of the live map, switched on in もっと (off again after a restart), and
+nobody has been yet. It is みんな of the layer, which もっと puts on too, and
 `FootprintService.GetTurf` answers it: the part of the map on screen and its zoom in, cells out.
 
 **Whose footprints a viewer sees is one rule** (`showing_footprints` in `footprints.rs`): it is asked for one person by
@@ -562,7 +573,7 @@ conditions for whoever is no friend, each written once: the audience, which the 
 (`reach::footprints_open_to_strangers_sql`), and hiding from nobody (`hides_from_nobody_sql`), which `showing_footprints`
 and the visit counts of places use too. Both read what is stored now; what is kept for the ranking are counts.
 
-**Nothing is pushed.** Turf is read when the layer is switched on and when the map comes to rest, so nothing arrives that
+**Nothing is pushed.** Turf is read when the layer is turned to it and when the map comes to rest, so nothing arrives that
 could tell of a movement. A friend's new cell shows at the next read.
 
 **A cell** carries whether the viewer uncovered it, the three friends who know it best and how many more there are. Best
@@ -577,8 +588,8 @@ number.
 **On the map** (`@tokuly/core/footprints/turf`) a cell has the colour of the friend who knows it best, the one their face
 has without a picture, and the number of people when they are several; the viewer's own has the colour of their pin,
 fuller than anyone else's (a friend can have the same colour), and an edge in the colour of text. A tap names the people.
-The last answer stays while the next one loads or fails. On a calm map the layer is off, and there again
-once that is left.
+The last answer stays while the next one loads or fails. The layer lies over a calm map, which is there again once it is
+left.
 
 ### Drops
 

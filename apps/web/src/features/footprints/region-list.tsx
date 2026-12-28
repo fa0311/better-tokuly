@@ -36,21 +36,19 @@ export function RegionList({
 
   return (
     <section aria-label={t("regions.title")}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-black">{t("regions.title")}</h2>
-        {admin1.length > 0 && countries.length > 0 && (
-          <ChoiceChips<Kind>
-            label={t("common:choose.show")}
-            options={[
-              { value: "admin1", label: t("regions.admin1") },
-              { value: "country", label: t("regions.country") },
-            ]}
-            value={kind}
-            onChange={setKind}
-          />
-        )}
-      </div>
-      <ul className="mt-3 flex flex-col gap-3">
+      {admin1.length > 0 && countries.length > 0 && (
+        <ChoiceChips<Kind>
+          className="mb-3"
+          label={t("common:choose.show")}
+          options={[
+            { value: "admin1", label: t("regions.admin1") },
+            { value: "country", label: t("regions.country") },
+          ]}
+          value={kind}
+          onChange={setKind}
+        />
+      )}
+      <ul className="flex flex-col gap-3">
         {shown.map((stat) => {
           const region = stat.region!;
           const level = regionLevel(stat.percent);

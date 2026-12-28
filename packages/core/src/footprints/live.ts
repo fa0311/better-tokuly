@@ -16,17 +16,14 @@ export const LANDED_GLYPHS = ["🎉", "🚩", "✨", "🗺️"];
 /**
  * What a pushed `FootprintProgress` does, by one rule for every app: the numbers are read again,
  * regions entered for the first time are told, those entered at once in one message, and new cells
- * now and then. `stop` when the account leaves.
+ * now and then, wherever the person is: also while the map shows their あしあと. `stop` when the account leaves.
  */
 export function footprintMoments({
   i18n,
-  onFootprints,
   refresh,
   say,
 }: {
   i18n: I18n;
-  /** Whether the footprint page is in front: its map shows the new cells itself. */
-  onFootprints(): boolean;
   refresh(): void;
   say(line: "live.newRegion" | "live.newCells", values: Values): void;
 }): { apply(progress: geo.FootprintProgress): void; stop(): void } {
@@ -52,10 +49,6 @@ export function footprintMoments({
       if (progress.newRegion) {
         landed.push(regionName(progress.newRegion, i18n.language));
         landing ??= setTimeout(tellLanding, LANDED_TOGETHER_MS);
-      }
-      if (onFootprints()) {
-        pendingCells = 0;
-        return;
       }
       pendingCells += progress.newCells.length;
       if (pendingCells === 0 || progress.newRegion || Date.now() - lastCells < CELLS_EVERY_MS)

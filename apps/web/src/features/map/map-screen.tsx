@@ -25,8 +25,8 @@ import { mayNamePlace } from "@tokuly/core/places";
 import { readStorage } from "@tokuly/core/stored";
 import {
   Compass,
+  Footprints,
   Ghost,
-  Hexagon,
   History,
   LocateFixed,
   Minus,
@@ -72,6 +72,7 @@ import {
   useNow,
 } from "./data";
 import { EffectsLayer } from "./effects-layer";
+import { LeaveFootprints, useFootprints, useLeavingFootprints } from "./footprints-layer";
 import { MapFrame } from "./frame";
 import { FriendListPanel } from "./friend-list";
 import { FriendSheet } from "./friend-sheet";
@@ -101,7 +102,6 @@ import { StatusLine } from "./status-line";
 import { StoryPanel } from "./stories";
 import { OpenSubject } from "./subject";
 import { TripLayer } from "./trips";
-import { setTurf, useTurf } from "./turf-store";
 import { type Panel, useFocusedUserId, useMapUi } from "./ui-store";
 
 // What friends do in every feature: their own data and pictures, not in the map's first download.
@@ -156,10 +156,17 @@ const FlagSheet = onDemand(
   "toast",
   "nothing",
 );
-// Turf, with the hexagons' library behind it: once it is switched on.
-const TurfLayer = onDemand(() => import("./turf").then((module) => module.TurfLayer));
+// あしあと, with the hexagons' library behind it: once the layer is on.
+const FootprintsLayer = onDemand(() =>
+  import("./footprints").then((module) => module.FootprintsLayer),
+);
+const FootprintsSheet = onDemand(
+  () => import("./footprints").then((module) => module.FootprintsSheet),
+  "toast",
+  "nothing",
+);
 const TurfSheet = onDemand(
-  () => import("./turf").then((module) => module.TurfSheet),
+  () => import("./footprints").then((module) => module.TurfSheet),
   "toast",
   "nothing",
 );
@@ -250,44 +257,48 @@ export function MapScreen({
   const [seeking, setSeeking] = useState(subject !== null);
   const [named, setNamed] = useState(false);
 
+  const leaveFootprints = useLeavingFootprints();
+
   return (
     <div ref={setFrame} data-map-frame className="absolute inset-0 overflow-hidden">
-      <MapFrame value={frame}>
-        <MapView initialCenter={view.center} initialZoom={view.zoom} finding={!named}>
-          <Camera centerOnFirstFix={!view.remembered} />
-          <RememberView />
-          <ModesEnd asked={subject !== null} />
-          <CreateHere />
-          <Turf />
-          <LivePins />
-          <LinkedPointMarker />
-          <PressedPoint />
-          <Suspense>
-            <PlacesLayer />
-          </Suspense>
-          <Suspense>
-            <HappeningsLayer />
-          </Suspense>
-          <TopChrome
-            seeking={seeking}
-            centerOnFirstFix={!view.remembered}
-            onNamed={() => setNamed(true)}
-          />
-          <MapButtons />
-          <BottomChrome />
-          <StateBar />
-          {/* What was open when the map was left waits for what the address asks for, which takes its
+      <LeaveFootprints value={leaveFootprints}>
+        <MapFrame value={frame}>
+          <MapView initialCenter={view.center} initialZoom={view.zoom} finding={!named}>
+            <Camera centerOnFirstFix={!view.remembered} />
+            <RememberView />
+            <ModesEnd asked={subject !== null} />
+            <CreateHere />
+            <Footsteps />
+            <LivePins />
+            <LinkedPointMarker />
+            <PressedPoint />
+            <Suspense>
+              <PlacesLayer />
+            </Suspense>
+            <Suspense>
+              <HappeningsLayer />
+            </Suspense>
+            <TopChrome
+              seeking={seeking}
+              centerOnFirstFix={!view.remembered}
+              onNamed={() => setNamed(true)}
+            />
+            <MapButtons />
+            <BottomChrome />
+            <StateBar />
+            {/* What was open when the map was left waits for what the address asks for, which takes its
               place: a sheet over the address before it is taken would stay in the history. */}
-          {!subject && !panel && <PanelHost />}
-          <EffectsLayer />
-          <OpenSubject
-            subject={subject}
-            onTaken={onSubjectTaken}
-            onFound={() => setSeeking(false)}
-          />
-          {panel && <OpenPanel panel={panel} day={day} />}
-        </MapView>
-      </MapFrame>
+            {!subject && !panel && <PanelHost />}
+            <EffectsLayer />
+            <OpenSubject
+              subject={subject}
+              onTaken={onSubjectTaken}
+              onFound={() => setSeeking(false)}
+            />
+            {panel && <OpenPanel panel={panel} day={day} />}
+          </MapView>
+        </MapFrame>
+      </LeaveFootprints>
     </div>
   );
 }
@@ -452,16 +463,17 @@ function LivePins() {
   );
 }
 
-/** The ground everyone uncovered, while the viewer has it on. */
-function Turf() {
-  return useMapState() === "turf" ? (
+/** Where people have been, while the address has it on and nothing else has the map. */
+function Footsteps() {
+  const { of } = useFootprints();
+  return useMapState() === "footprints" && of ? (
     <Suspense>
-      <TurfLayer />
+      <FootprintsLayer of={of} />
     </Suspense>
   ) : null;
 }
 
-/** The bar of the map's state; the one of a replay and the one of turf come with what they draw. */
+/** The bar of the map's state; those of a replay and of あしあと come with what they draw. */
 function StateBar() {
   const state = useMapState();
   if (state === "meet") return <MeetBar />;
@@ -794,7 +806,6 @@ function OpenPanel({ panel, day }: { panel: MapPanelId; day?: string }) {
     }).then(() => {
       if (panel === "replay") startReplay(map, day);
       else if (panel === "meet") startMeet();
-      else if (panel === "turf") setTurf(true);
       else if (panel === "calm") useHappenings.getState().setCalm(true);
       else if (panel === "sos") useMapUi.getState().open({ kind: "sos" });
       else useMapUi.getState().open({ kind: "me", part: panel });
@@ -880,7 +891,7 @@ function TopChrome(opening: Opening) {
       <div ref={ref} className="fills-down flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
         <div ref={tabs} className="flex flex-col gap-2">
           <MapSearch />
-          <SectionSwitcher parent="map" onMap />
+          <MapSections />
         </div>
         <MapTitle {...opening} />
         <Suspense fallback={<Held />}>
@@ -891,6 +902,12 @@ function TopChrome(opening: Opening) {
       </div>
     </div>
   );
+}
+
+/** マップ's pages; while the map shows あしあと, that is the one on screen. */
+function MapSections() {
+  const { of } = useFootprints();
+  return <SectionSwitcher parent="map" path={of ? "/footprints" : undefined} onMap />;
 }
 
 /** Big place name of whatever the map is centred on; "World" when zoomed out. */
@@ -984,7 +1001,7 @@ function MapButtons() {
   const { open } = useMapUi();
   const { data: ghost } = useGhostSettings();
   const { calm, setCalm } = useHappenings();
-  const turf = useTurf((state) => state.on);
+  const footprints = useFootprints();
   const now = useNow(60_000);
   const rotated = useMapValue(
     (instance) => isTurned({ bearing: instance.getBearing(), pitch: instance.getPitch() }),
@@ -1060,16 +1077,19 @@ function MapButtons() {
           { label: t("meet.open"), icon: <Target />, onSelect: () => startMeet() },
           {
             id: "turf",
-            label: t(turf && !calm ? "turf.hide" : "turf.show"),
-            icon: <Hexagon />,
-            refused: calm ? t("turf.calm") : undefined,
-            onSelect: () => (calm ? say(MAP_ANSWERS, "turf.calm") : setTurf(!turf)),
+            label: t(footprints.of === "all" ? "turf.hide" : "turf.show"),
+            icon: <Footprints />,
+            onSelect: () => (footprints.of === "all" ? footprints.leave() : footprints.show("all")),
           },
           {
             id: "calm",
             label: t(calm ? "calm.end" : "calm.start"),
             icon: <Sparkles />,
-            onSelect: () => setCalm(!calm),
+            // It is what the map is without あしあと over it.
+            onSelect: () => {
+              setCalm(!calm);
+              if (!calm) footprints.leave();
+            },
           },
         ]}
       />
@@ -1120,7 +1140,8 @@ function BottomChrome() {
   // The next thing to do on a map without friends: toasts stop above it.
   const invitation = useStandsOnBottom(ref);
   if (!shown) return null;
-  const above = state ? "bottom-[9.75rem]" : "bottom-[5.5rem]";
+  const above =
+    state === "footprints" ? "bottom-[12.75rem]" : state ? "bottom-[9.75rem]" : "bottom-[5.5rem]";
 
   const entries = Object.values(locations)
     .filter((location) => location.position && friends[location.userId]?.user)
@@ -1186,11 +1207,16 @@ function BottomChrome() {
   );
 }
 
-/** Shows the open panel: a sheet on phones, the side panel on wide screens (where the friend list is always there). */
+/**
+ * Shows the open panel: a sheet on phones, the side panel on wide screens, where the friend list is
+ * always there, or the numbers of あしあと while the map shows it.
+ */
 function PanelHost() {
   const wide = useIsWide();
   const top = useMapUi((state) => state.stack.at(-1));
-  const panel: Panel | null = top ?? (wide ? { kind: "friends" } : null);
+  const footprints = useMapState() === "footprints";
+  const panel: Panel | null =
+    top ?? (wide ? { kind: footprints ? "footprints" : "friends" } : null);
   if (!panel) return null;
   switch (panel.kind) {
     case "friends":
@@ -1225,6 +1251,8 @@ function PanelHost() {
       return <MeetSheet middle={panel.middle} />;
     case "happenings":
       return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
+    case "footprints":
+      return <FootprintsSheet standing={!top} />;
     case "turf":
       return <TurfSheet spot={panel.spot} />;
     case "recap":

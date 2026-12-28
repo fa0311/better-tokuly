@@ -22,6 +22,15 @@ export {
 } from "./imports";
 export { footprintKeys, regionName } from "./keys";
 export {
+  type FogNote,
+  fogLine,
+  fogNote,
+  footprintsWithheld,
+  personGone,
+  regionSpot,
+  topRegion,
+} from "./layer";
+export {
   cellsForLevel,
   type ExplorerLevel,
   explorerLevel,
