@@ -234,15 +234,23 @@ function PickedChips({
   );
 }
 
-/** Somebody picked: a tap lets them go. */
-export function PersonChip({ user, onRemove }: { user: common.UserSummary; onRemove(): void }) {
+/** Somebody picked: a tap lets them go. `label` names the tap where it does more (「招待を取り消す」). */
+export function PersonChip({
+  user,
+  onRemove,
+  label,
+}: {
+  user: common.UserSummary;
+  onRemove(): void;
+  label?: string;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   return (
     <button
       type="button"
       onClick={onRemove}
-      aria-label={t("picker.remove", { name: nameOf({ user }) })}
+      aria-label={label ?? t("picker.remove", { name: nameOf({ user }) })}
       data-testid="picked-person"
       className="flex h-11 max-w-full items-center gap-1.5 rounded-full bg-brand-soft pr-3 pl-2 text-sm font-bold"
     >

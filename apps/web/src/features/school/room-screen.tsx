@@ -528,6 +528,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
 /** Host: invites friends and takes invitations back. */
 function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): void }) {
   const { t } = useTranslation("school");
+  const nameOf = useNameOf();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<common.UserSummary[]>([]);
   const done = () => void queryClient.invalidateQueries({ queryKey: schoolKeys.room(room.id) });
@@ -572,7 +573,11 @@ function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): vo
             <ul className="flex flex-wrap gap-1.5">
               {room.invitees.map((user) => (
                 <li key={user.id}>
-                  <PersonChip user={user} onRemove={() => uninvite.mutate(user.id)} />
+                  <PersonChip
+                    user={user}
+                    label={t("rooms.uninvite", { name: nameOf({ user }) })}
+                    onRemove={() => uninvite.mutate(user.id)}
+                  />
                 </li>
               ))}
             </ul>
