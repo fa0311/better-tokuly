@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { plans } from "@tokuly/api";
+import { plans, school } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import { planKeys, planQueries } from "@tokuly/core/plans";
+import { schoolQueries } from "@tokuly/core/school";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 
@@ -68,6 +69,11 @@ export function useCountdowns() {
     queryFn: async () =>
       (await anniversaryClient().listCountdowns({ page: { limit: 100, cursor: "" } })).countdowns,
   });
+}
+
+/** The viewer's exams, as あと◯日 counts to them: the school's own list, under its key. */
+export function useExams() {
+  return useQuery(schoolQueries.exams(() => api().service(school.ExamService)));
 }
 
 /** One countdown; `null` when the viewer may not see it (any more). */

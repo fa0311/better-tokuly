@@ -4,18 +4,17 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useNameOf } from "#/components/identity";
 import { hrefOf } from "#/features/navigation/destinations";
-import { INK_ON_BRIGHT } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { CheerButton } from "./studying-friends";
 
-const STYLE: Record<string, { emoji: string; className: string; bright?: boolean }> = {
+const STYLE: Record<string, { emoji: string; className: string }> = {
   "school.studying": { emoji: "📖", className: "bg-brand-soft" },
   "school.now": { emoji: "🏫", className: "bg-surface" },
-  "school.exam": { emoji: "📝", className: "bg-sun", bright: true },
 };
 
 /**
- * 勉強中 (with a cheer for friends), the class that is on or next, and テスト期間, as on the web.
+ * 勉強中 (with a cheer for friends) and the class that is on or next, as on the web; an exam is a
+ * line of あと◯日 (`plans`).
  * The server decides which of them the viewer may see; nothing is drawn when it sent none.
  */
 function SchoolCards({ profile, user, isSelf }: ProfileSectionProps) {
@@ -29,7 +28,6 @@ function SchoolCards({ profile, user, isSelf }: ProfileSectionProps) {
     <View testID="profile-school" className="gap-2">
       {cards.map((card) => {
         const style = STYLE[card.kind];
-        const color = style?.bright ? { color: INK_ON_BRIGHT } : undefined;
         const studying = card.kind === "school.studying";
         const leads = Boolean(card.path) && (isSelf || !studying || Boolean(card.data.room_id));
         return (
@@ -49,10 +47,10 @@ function SchoolCards({ profile, user, isSelf }: ProfileSectionProps) {
                 {studying && card.data.resting === "true" ? "☕" : style?.emoji}
               </Text>
               <View className="min-w-0 flex-1">
-                <Text className="text-xs font-black text-ink-soft" style={color}>
+                <Text className="text-xs font-black text-ink-soft">
                   {localized(card.title, i18n.language)}
                 </Text>
-                <Text numberOfLines={1} className="font-black text-ink" style={color}>
+                <Text numberOfLines={1} className="font-black text-ink">
                   {localized(card.text, i18n.language)}
                 </Text>
               </View>

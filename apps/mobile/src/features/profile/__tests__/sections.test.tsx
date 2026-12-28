@@ -22,7 +22,7 @@ const CARDS = [
     text: { ja: "数学", en: "Maths" },
     path: "/school/rooms/r1",
   },
-  { kind: "school.exam", title: { ja: "テスト期間" }, text: { ja: "あと3日" }, order: 1 },
+  { kind: "school.now", title: { ja: "授業中" }, text: { ja: "2限 数学" }, order: 1 },
   { kind: "social.follow" },
   { kind: "community.memberships", text: { ja: "ラーメン部 ほか1件" } },
   {
@@ -84,7 +84,7 @@ it("leads to the room a friend is in, and asks about nobody else", async () => {
 it("says what school sent, with a cheer for who studies", async () => {
   await show(schoolSections);
   expect(screen.getByText("数学")).toBeOnTheScreen();
-  expect(screen.getByText("テスト期間")).toBeOnTheScreen();
+  expect(screen.getByText("授業中")).toBeOnTheScreen();
   expect(screen.getByTestId("cheer-aoi")).toBeOnTheScreen();
   // Studying alone: there is no room to come to.
   expect(screen.getByTestId("profile-school.studying")).toBeDisabled();

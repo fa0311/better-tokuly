@@ -221,7 +221,7 @@ export function profileDayLines(
         const line = examLine(
           {
             id: "",
-            name: data.name ?? "",
+            name: data.name || localized(card.text, language),
             startDate: start,
             endDate: end,
             status: until > 0 ? school.ExamStatus.UPCOMING : school.ExamStatus.ONGOING,
