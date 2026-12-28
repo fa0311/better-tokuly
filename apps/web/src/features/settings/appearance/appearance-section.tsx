@@ -20,6 +20,7 @@ import {
 } from "@tokuly/core/theme";
 import { Check, ChevronRight, Paintbrush } from "lucide-react";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
@@ -44,7 +45,8 @@ import { ThemePicker } from "./theme-picker";
 export function AppearanceSection() {
   const { t } = useTranslation("settings");
   const { theme, level } = useAppearance();
-  const stored = useSettings().data;
+  const query = useSettings();
+  const stored = query.data;
   const settings = stored?.appearance;
   const change = useChangeSettings();
   const save = (fields: SettingsChange<"appearance">) => change("appearance", fields);
@@ -151,7 +153,7 @@ export function AppearanceSection() {
           </Group>
         </>
       ) : (
-        <Skeleton className="mt-7 h-64" />
+        <NotRead query={query} namespace="settings" loading={<Skeleton className="mt-7 h-64" />} />
       )}
     </SettingsPage>
   );

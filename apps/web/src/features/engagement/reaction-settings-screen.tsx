@@ -1,3 +1,4 @@
+import { NotRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
@@ -9,7 +10,8 @@ import { useChangeReactionSettings, useReactionSettings } from "./api";
  */
 export function ReactionSettingsScreen() {
   const { t } = useTranslation("engagement");
-  const { data: settings } = useReactionSettings();
+  const query = useReactionSettings();
+  const settings = query.data;
   const change = useChangeReactionSettings();
 
   return (
@@ -36,7 +38,11 @@ export function ReactionSettingsScreen() {
           />
         </div>
       ) : (
-        <Skeleton className="mt-4 h-36" />
+        <NotRead
+          query={query}
+          namespace="engagement"
+          loading={<Skeleton className="mt-4 h-36" />}
+        />
       )}
     </Page>
   );

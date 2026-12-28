@@ -6,14 +6,13 @@ import type { SettingsChange } from "@tokuly/core/settings";
 import { Ban, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
 import { LocationAppCard, SharingOffer } from "#/features/map";
 import { clientErrorsEnabled, setClientErrorsEnabled } from "#/lib/client-errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useChangeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
@@ -67,11 +66,10 @@ export function PrivacySection() {
   if (!privacy) {
     return (
       <SettingsPage title={t("sections.privacy.title")}>
-        {readFailed(settings) ? (
-          <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
-        ) : (
-          [0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48 first:mt-0" />)
-        )}
+        <NotRead
+          query={settings}
+          loading={[0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48 first:mt-0" />)}
+        />
       </SettingsPage>
     );
   }

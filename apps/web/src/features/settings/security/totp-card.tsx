@@ -14,12 +14,11 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { FormPasswordField } from "../account/password-field";
@@ -133,15 +132,8 @@ function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) 
       title={t("settings:security.totp.setupTitle")}
       description={t("settings:security.totp.setupLead")}
     >
-      {readFailed(setup) ? (
-        <div className="flex flex-col items-center gap-3 py-6 text-center">
-          <p className="text-sm font-bold text-danger">
-            {errorMessage(setup.error, { namespace: "settings" })}
-          </p>
-          <Button variant="secondary" size="sm" onClick={() => setup.refetch()}>
-            {t("common:actions.retry")}
-          </Button>
-        </div>
+      {setup.isLoadingError ? (
+        <NotRead compact query={setup} namespace="settings" />
       ) : (
         <form.AppForm>
           <form.Form className="flex flex-col gap-5">

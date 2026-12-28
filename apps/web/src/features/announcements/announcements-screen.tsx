@@ -1,11 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementClient, categoryKey } from "./api";
 import { ANNOUNCEMENT_CATEGORIES, type AnnouncementCategory } from "./categories";
@@ -68,14 +67,17 @@ export function AnnouncementsScreen({
             })),
           ]}
         />
-        {list.isPending ? (
-          <div className="grid gap-4 md:grid-cols-2" aria-busy>
-            <Skeleton className="h-44 md:col-span-2" />
-            <Skeleton className="h-44" />
-            <Skeleton className="h-44" />
-          </div>
-        ) : readFailed(list) ? (
-          <LoadFailed error={list.error} retry={() => void list.refetch()} />
+        {notRead(list) ? (
+          <NotRead
+            query={list}
+            loading={
+              <div className="grid gap-4 md:grid-cols-2" aria-busy>
+                <Skeleton className="h-44 md:col-span-2" />
+                <Skeleton className="h-44" />
+                <Skeleton className="h-44" />
+              </div>
+            }
+          />
         ) : announcements.length === 0 ? (
           <EmptyState
             emoji="📭"
