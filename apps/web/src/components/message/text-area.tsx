@@ -19,6 +19,25 @@ export interface Suggestion {
   user?: common.UserSummary;
 }
 
+/** The list of suggestions, at its full height, in pixels. */
+const LIST_HEIGHT = 256;
+
+/**
+ * How much of the page is free above and below the field: within the window, and within whatever
+ * scrolls or cuts off around it (a dialog's body).
+ */
+function roomAround(field: HTMLElement): { above: number; below: number } {
+  let [top, bottom] = [0, window.innerHeight];
+  for (let around = field.parentElement; around; around = around.parentElement) {
+    if (getComputedStyle(around).overflowY === "visible") continue;
+    const box = around.getBoundingClientRect();
+    top = Math.max(top, box.top);
+    bottom = Math.min(bottom, box.bottom);
+  }
+  const { top: from, bottom: to } = field.getBoundingClientRect();
+  return { above: from - top, below: bottom - to };
+}
+
 /**
  * A growing text field that completes what is typed: `:` an emoji, `@` and `#` what the room found
  * (`suggestions`). The one list of suggestions of every place where text is written.
@@ -46,7 +65,10 @@ export function SuggestingTextArea({
   label: string;
   placeholder?: string;
   suggestions?: Suggestion[];
-  /** Which side of the field the list opens on: above at the foot of a screen, below in a page. */
+  /**
+   * Which side of the field the list opens on: above at the foot of a screen, below in a page. Where
+   * that side is too short for it and the other has more room, it opens there.
+   */
   suggestAt?: "above" | "below";
   rows?: number;
   /** How high it grows, in pixels, before it scrolls. */
@@ -96,7 +118,18 @@ export function SuggestingTextArea({
     }
     onKeyDown?.(event);
   };
-  const side = suggestAt === "above" ? "bottom-full mb-2" : "top-full mt-1";
+  const offered = suggestions.length > 0;
+  const [place, setPlace] = useState({ at: suggestAt, height: LIST_HEIGHT });
+  // Before it is painted: the list is first seen where it stays.
+  useLayoutEffect(() => {
+    const element = input.current;
+    if (!offered || !element) return;
+    const room = roomAround(element);
+    const other = suggestAt === "above" ? "below" : "above";
+    const at = room[suggestAt] < LIST_HEIGHT && room[other] > room[suggestAt] ? other : suggestAt;
+    setPlace({ at, height: Math.min(LIST_HEIGHT, room[at] - 12) });
+  }, [offered, suggestAt, input]);
+  const sideOf = (at: "above" | "below") => (at === "above" ? "bottom-full mb-2" : "top-full mt-1");
 
   return (
     <>
@@ -104,16 +137,17 @@ export function SuggestingTextArea({
         text={text}
         caret={caret}
         onComplete={field.replace}
-        className={cn("absolute inset-x-3 z-30", side)}
+        className={cn("absolute inset-x-3 z-30", sideOf(suggestAt))}
       />
-      {suggestions.length > 0 && (
+      {offered && (
         <div
           role="listbox"
           aria-label={t("composer.suggestions")}
           className={cn(
-            "sticker absolute inset-x-3 z-30 flex max-h-64 flex-col overflow-y-auto rounded-2xl bg-surface p-1.5 sm:right-auto sm:w-72",
-            side,
+            "sticker absolute inset-x-3 z-30 flex flex-col overflow-y-auto rounded-2xl bg-surface p-1.5 sm:right-auto sm:w-72",
+            sideOf(place.at),
           )}
+          style={{ maxHeight: place.height }}
         >
           {suggestions.map((suggestion, index) => (
             <button
