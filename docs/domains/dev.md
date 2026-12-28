@@ -38,13 +38,14 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - **Either scope.** Leaving a space or a hangout takes `spaces:write` or `spaces:join`: whoever may enter may leave. The
   reference says that one is enough.
 - **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
-  personal or bot token with the scope can: having the host of a webhook proved, and what the next point says.
-- **A developer's own scripts** take `dev:apps`, one scope for all of it, which no bot's token holds. It reads their
-  applications, their bots and the review of their mini apps, changes a bot's profile, switches a bot off and on, and
-  changes and submits a manifest ([example](../develop/miniapps.md#from-a-script)). A changed manifest reaches other
-  people only through the review. Nothing stands between a changed redirect URI and the codes of everybody who uses the
-  application, so that stays with the session, as do creating, deleting and handing over, whatever answers with a secret,
-  and who uses an application (`ListAppUsers`).
+  personal or bot token with the scope can: having the host of a webhook proved.
+- **What a developer runs** takes `dev:apps`, one scope for all of it, for their own scripts and for an application they
+  allow it, such as a deploy tool or a CI service. It reads their applications, their bots and the review of their mini
+  apps, changes a bot's profile, switches a bot off and on, and changes and submits a manifest
+  ([example](../develop/miniapps.md#from-a-script)). A bot's token may hold it and finds nothing: a bot owns no application
+  and no bot. A changed manifest reaches other people only through the review. Nothing stands between a changed redirect
+  URI and the codes of everybody who uses the application, so that stays with the session, as do creating, deleting and
+  handing over, whatever answers with a secret, and who uses an application (`ListAppUsers`).
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
   obtaining or minting a credential (signing in, passwords, devices; the audio of a call is handed to a token with
   `chat:write`, that of a space or hangout to one with `spaces:join`, a stream key to one with `live:broadcast`, the

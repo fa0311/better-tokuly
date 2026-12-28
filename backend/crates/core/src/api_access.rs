@@ -36,7 +36,7 @@
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
 use Caller::{Anyone, Guest, SignedIn, Staff, StaffChange, StaffLook, Suspended};
-use Rule::{Any, Either, Own, OwnWith, Read, Session, With, Write};
+use Rule::{Any, Either, Own, Read, Session, With, Write};
 
 /// Who may call an RPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,8 +90,6 @@ enum Rule {
     Write,
     /// `<domain>:write`, and no application's token.
     Own,
-    /// All of the scopes named, and no application's token.
-    OwnWith(&'static [&'static str]),
     /// All of the scopes named.
     With(&'static [&'static str]),
     /// One of the scopes named.
@@ -112,7 +110,6 @@ pub fn access_for(path: &str) -> Option<Access> {
         Read => Access::Scopes(vec![format!("{domain}:read")]),
         Write => Access::Scopes(vec![format!("{domain}:write")]),
         Own => Access::OwnToken(vec![format!("{domain}:write")]),
-        OwnWith(scopes) => Access::OwnToken(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         With(scopes) => Access::Scopes(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         Either(scopes) => Access::AnyScope(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         Any => Access::AnyToken,
@@ -420,13 +417,14 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("RevokeToken", Session, SignedIn),
         ("GetCurrentToken", Any, SignedIn),
     ]),
-    // What a developer runs, for their own scripts. A redirect URI (UpdateApp) decides who receives the codes of everybody
-    // who uses the application, and nothing is reviewed in between: that stays with the session.
+    // What a developer runs, for their own scripts and the applications they allow it. A redirect URI (UpdateApp) decides
+    // who receives the codes of everybody who uses the application, and nothing is reviewed in between: that stays with
+    // the session.
     ("tokuly.dev.v1.AppService", &[
         ("CreateApp", Session, SignedIn),
         ("UpdateApp", Session, SignedIn),
-        ("GetApp", OwnWith(&["dev:apps"]), SignedIn),
-        ("ListApps", OwnWith(&["dev:apps"]), SignedIn),
+        ("GetApp", With(&["dev:apps"]), SignedIn),
+        ("ListApps", With(&["dev:apps"]), SignedIn),
         ("DeleteApp", Session, SignedIn),
         ("RotateClientSecret", Session, SignedIn),
         ("ListAppUsers", Session, SignedIn),
@@ -448,10 +446,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.dev.v1.BotService", &[
         ("CreateBot", Session, SignedIn),
-        ("GetBot", OwnWith(&["dev:apps"]), SignedIn),
-        ("ListBots", OwnWith(&["dev:apps"]), SignedIn),
-        ("UpdateBot", OwnWith(&["dev:apps"]), SignedIn),
-        ("SetBotDisabled", OwnWith(&["dev:apps"]), SignedIn),
+        ("GetBot", With(&["dev:apps"]), SignedIn),
+        ("ListBots", With(&["dev:apps"]), SignedIn),
+        ("UpdateBot", With(&["dev:apps"]), SignedIn),
+        ("SetBotDisabled", With(&["dev:apps"]), SignedIn),
         ("DeleteBot", Session, SignedIn),
         ("CreateBotToken", Session, SignedIn),
         ("ListBotTokens", Session, SignedIn),
@@ -483,9 +481,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListMiniAppScopes", Any, Anyone),
         ("GetDeveloperMode", Session, SignedIn),
         ("SetDeveloperMode", Session, SignedIn),
-        ("GetMiniAppReview", OwnWith(&["dev:apps"]), SignedIn),
-        ("SetMiniAppManifest", OwnWith(&["dev:apps"]), SignedIn),
-        ("SubmitMiniApp", OwnWith(&["dev:apps"]), SignedIn),
+        ("GetMiniAppReview", With(&["dev:apps"]), SignedIn),
+        ("SetMiniAppManifest", With(&["dev:apps"]), SignedIn),
+        ("SubmitMiniApp", With(&["dev:apps"]), SignedIn),
         ("DeleteMiniApp", Session, SignedIn),
         // The store, to a token without anything of its person (their grants, their use, their side of 18).
         ("GetMiniApp", Any, SignedIn),
@@ -2100,22 +2098,11 @@ mod tests {
 
     /// What an application cannot do for the person who allowed it, though their own token can.
     #[test]
-    fn only_a_persons_own_token_has_a_host_proved_and_runs_what_they_develop() {
+    fn only_a_persons_own_token_has_a_host_proved() {
         let own: Vec<_> = classified().filter(|(_, access)| matches!(access, Access::OwnToken(_))).collect();
-        let expected = [
-            ("AppService/GetApp", "dev:apps"),
-            ("AppService/ListApps", "dev:apps"),
-            ("AppService/ProveAppWebhookHost", "dev:write"),
-            ("BotService/GetBot", "dev:apps"),
-            ("BotService/ListBots", "dev:apps"),
-            ("BotService/UpdateBot", "dev:apps"),
-            ("BotService/SetBotDisabled", "dev:apps"),
-            ("WebhookService/ProveWebhookHost", "dev:write"),
-            ("MiniAppService/GetMiniAppReview", "dev:apps"),
-            ("MiniAppService/SetMiniAppManifest", "dev:apps"),
-            ("MiniAppService/SubmitMiniApp", "dev:apps"),
-        ]
-        .map(|(rpc, scope)| (format!("/tokuly.dev.v1.{rpc}"), Access::OwnToken(vec![scope.into()])));
+        let expected =
+            [("AppService/ProveAppWebhookHost", "dev:write"), ("WebhookService/ProveWebhookHost", "dev:write")]
+                .map(|(rpc, scope)| (format!("/tokuly.dev.v1.{rpc}"), Access::OwnToken(vec![scope.into()])));
         assert_eq!(own, expected);
     }
 
