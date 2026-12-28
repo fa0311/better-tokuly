@@ -67,7 +67,7 @@ export function ChoiceChips<T extends string | number>({
   testID,
   rail = false,
 }: {
-  options: readonly { value: T; label: string; badge?: number }[];
+  options: readonly { value: T; label: string; leading?: ReactNode; badge?: number }[];
   value: T | undefined;
   onChange(value: NoInfer<T>): void;
   /** What is being chosen, for assistive technology. */
@@ -99,6 +99,7 @@ export function ChoiceChips<T extends string | number>({
         accessibilityState={{ checked: option.value === value }}
         active={option.value === value}
         label={option.label}
+        leading={option.leading}
         badge={option.badge}
         onPress={() => {
           if (option.value !== value) onChange(option.value);

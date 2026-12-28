@@ -1,6 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
-import { yearAndMonth } from "@tokuly/core/format";
 import { vlogQueries } from "@tokuly/core/moments";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
@@ -27,11 +26,6 @@ export function useMyVlogs(date: string) {
 /** The caller's day as one video, once it was asked for. */
 export function useVlogDayVideo(date: string, enabled: boolean) {
   return useQuery({ ...vlogQueries.dayVideo(vlogClient, date), enabled });
-}
-
-export function useVlogCalendar(of: string) {
-  const { year, month } = yearAndMonth(of);
-  return useQuery(vlogQueries.calendar(vlogClient, year, month));
 }
 
 export function useVlog(vlogId: string) {

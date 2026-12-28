@@ -1,7 +1,7 @@
+import { Link } from "@tanstack/react-router";
 import type { moments } from "@tokuly/api";
-import { shiftDay } from "@tokuly/core/history";
-import { vlogDayLabel, vlogHours } from "@tokuly/core/moments";
-import { CalendarDays, ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { vlogHours } from "@tokuly/core/moments";
+import { ChevronRight, Play } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -13,36 +13,28 @@ import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { useFriendVlogs, useGroupVlogs, useMyVlogs, useVlogGroups } from "./api";
-import { DayVideoButton } from "./day-video";
-import { VlogCalendarDialog } from "./vlog-calendar";
+import { useFriendVlogs, useGroupVlogs, useVlogGroups } from "./api";
 import { VlogPlayer } from "./vlog-player";
 import { Hour, TILES } from "./vlog-tile";
 
-export type VlogTab = "friends" | "groups" | "mine";
+export type VlogTab = "friends" | "groups";
 
 /**
  * The 2-second vlog: friends' clips of the last 24 hours by the hour, a group chat's the same way,
- * the caller's own days as a log that plays through, and the way to film one.
+ * and the way to film one. The caller's own days are a kind of ふりかえり (`#/features/lookback`).
  */
 export function VlogsScreen({
   tab,
   onTabChange,
   group,
   onGroupChange,
-  day,
-  onDayChange,
 }: {
   tab: VlogTab;
   onTabChange(tab: VlogTab): void;
   /** The group chat shown; `undefined`: the one with the latest vlog. */
   group: string | undefined;
   onGroupChange(group: string): void;
-  day: string | undefined;
-  /** `undefined`: today. */
-  onDayChange(day: string | undefined): void;
 }) {
   const { t } = useTranslation("moments");
   return (
@@ -60,22 +52,29 @@ export function VlogsScreen({
         </NewLink>
       }
     >
-      <Tabs<VlogTab>
-        className="mb-4 self-start"
-        value={tab}
-        onChange={onTabChange}
-        items={[
-          { value: "friends", label: t("vlog.tabs.friends") },
-          { value: "groups", label: t("vlog.tabs.groups") },
-          { value: "mine", label: t("vlog.tabs.mine") },
-        ]}
-      />
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <Tabs<VlogTab>
+          value={tab}
+          onChange={onTabChange}
+          items={[
+            { value: "friends", label: t("vlog.tabs.friends") },
+            { value: "groups", label: t("vlog.tabs.groups") },
+          ]}
+        />
+        <Link
+          to="/lookback"
+          search={{ kind: "vlog" }}
+          className="flex min-h-11 items-center gap-0.5 font-bold text-brand-strong"
+          data-testid="vlog-own"
+        >
+          {t("vlog.tabs.mine")}
+          <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      </div>
       {tab === "friends" ? (
         <FriendVlogs />
-      ) : tab === "groups" ? (
-        <GroupVlogs group={group} onGroupChange={onGroupChange} />
       ) : (
-        <MyVlogs day={day} onDayChange={onDayChange} />
+        <GroupVlogs group={group} onGroupChange={onGroupChange} />
       )}
     </Page>
   );
@@ -167,96 +166,6 @@ function GroupHours({ conversationId }: { conversationId: string }) {
       )}
       <VlogPlayer vlogs={playing} onClose={() => setPlaying(undefined)} />
     </>
-  );
-}
-
-function MyVlogs({
-  day,
-  onDayChange,
-}: {
-  day: string | undefined;
-  onDayChange(day: string | undefined): void;
-}) {
-  const { t, i18n } = useTranslation("moments");
-  const today = useAccountToday();
-  // Never a day to come, whatever the address says.
-  const date = day && day < today ? day : today;
-  const show = (next: string) => onDayChange(next === today ? undefined : next);
-  const mine = useMyVlogs(date);
-  const vlogs = mine.data ?? [];
-  const [choosing, setChoosing] = useState(false);
-  const [playing, setPlaying] = useState<moments.Vlog[]>();
-
-  return (
-    <div className="flex flex-col gap-4" data-testid="my-vlogs">
-      <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("vlog.previousDay")}
-          onClick={() => show(shiftDay(date, -1))}
-        >
-          <ChevronLeft className="size-6" />
-        </Button>
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setChoosing(true)}
-          className="pressable min-w-0 flex-1 rounded-2xl px-2 py-1 text-center hover:bg-surface-2"
-          data-testid="vlog-day"
-        >
-          <span className="flex items-center justify-center gap-1.5 font-black">
-            <CalendarDays className="size-4 shrink-0" aria-hidden />
-            <span className="truncate">{vlogDayLabel(i18n, date, today)}</span>
-          </span>
-          {/* Its line is there while the day is still being read. */}
-          <span className={cn("block text-xs text-ink-soft", !mine.data && "invisible")}>
-            {t("vlog.dayCount", { count: vlogs.length })}
-          </span>
-        </button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("vlog.nextDay")}
-          disabled={date === today}
-          onClick={() => show(shiftDay(date, 1))}
-        >
-          <ChevronRight className="size-6" />
-        </Button>
-      </div>
-      <Button
-        variant="secondary"
-        block
-        icon={<Play className="size-4" />}
-        disabled={vlogs.length === 0}
-        onClick={() => setPlaying(vlogs)}
-      >
-        {t("vlog.playDay")}
-      </Button>
-      <DayVideoButton key={date} date={date} empty={vlogs.length === 0} />
-      {notRead(mine) ? (
-        <NotRead query={mine} namespace="moments" loading={<HoursSkeleton />} />
-      ) : vlogs.length === 0 ? (
-        <EmptyState emoji="🎞️" title={t("vlog.mineEmpty")} body={t("vlog.mineEmptyBody")} />
-      ) : (
-        <div className="flex flex-col gap-5">
-          {vlogHours(vlogs).map((hour) => (
-            <Hour key={hour.hour} hour={hour} />
-          ))}
-        </div>
-      )}
-      <VlogCalendarDialog
-        open={choosing}
-        onClose={() => setChoosing(false)}
-        date={date}
-        today={today}
-        onChoose={(next) => {
-          setChoosing(false);
-          show(next);
-        }}
-      />
-      <VlogPlayer vlogs={playing} onClose={() => setPlaying(undefined)} />
-    </div>
   );
 }
 

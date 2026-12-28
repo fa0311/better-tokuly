@@ -1,4 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { StoryArchiveScreen } from "#/features/stories/archive-screen";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/_app/stories/archive")({ component: StoryArchiveScreen });
+/** An earlier address of the stories one kept: a kind of ふりかえり. */
+export const Route = createFileRoute("/_app/stories/archive")({
+  beforeLoad: () => {
+    throw redirect({ to: "/lookback", search: { kind: "story" }, replace: true });
+  },
+});

@@ -37,7 +37,7 @@ describe("the features on the seams", () => {
   it("the hub and the settings", () => {
     expect(HUB.map((section) => [section.id, section.entries.map((entry) => entry.id)])).toEqual([
       ["connect", ["friends", "plans", "community", "spaces"]],
-      ["fun", ["quest", "ask", "school"]],
+      ["fun", ["quest", "ask", "lookback", "school"]],
       ["create", ["create", "stamps"]],
       ["account", ["wallet", "settings"]],
     ]);
@@ -156,10 +156,10 @@ describe("the features on the seams", () => {
       "live/gifts",
       "live/index",
       "lookback/[date]",
+      "lookback/index",
       "miniapps/[id]",
       "miniapps/[id]/about",
       "miniapps/index",
-      "moments/calendar",
       "moments/friends/[momentId]",
       "moments/friends/index",
       "moments/index",
@@ -295,7 +295,6 @@ describe("the features on the seams", () => {
       "stamps/studio/index",
       "stories/[storyId]",
       "stories/archive/[storyId]",
-      "stories/archive/index",
       "stories/highlight/[highlightId]",
       "stories/highlights/edit",
       "stories/highlights/index",

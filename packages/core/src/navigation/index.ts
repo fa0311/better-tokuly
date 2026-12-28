@@ -115,6 +115,22 @@ export interface HubEntry extends Destination {
 /** The most entries the hub may hold. */
 export const MAX_HUB_ENTRIES = 12;
 
+const LOOKBACK_WORDS = {
+  ja: [
+    "ふりかえり",
+    "思い出",
+    "日記",
+    "にっき",
+    "カレンダー",
+    "アーカイブ",
+    "記憶のアーカイブ",
+    "瞬間カレンダー",
+    "過去",
+    "きろく",
+  ],
+  en: ["look back", "memories", "diary", "archive", "past", "calendar", "on this day"],
+};
+
 /** Every hub entry, in display order (by section, then as listed). */
 export const HUB_ENTRIES: readonly HubEntry[] = [
   {
@@ -194,6 +210,15 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
       ja: ["質問", "しつもん", "しつもんばこ", "ほめ", "投票", "匿名"],
       en: ["questions", "question box", "ask me", "anonymous", "polls", "compliments"],
     },
+  },
+  {
+    id: "lookback",
+    section: "fun",
+    path: "/lookback",
+    label: "common:nav.lookback",
+    icon: "BookHeart",
+    tint: "pink",
+    keywords: LOOKBACK_WORDS,
   },
   {
     id: "school",
@@ -476,6 +501,25 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
       keywords: {
         ja: ["予定", "よてい", "ひま", "遊ぶ", "カレンダー", "約束"],
         en: ["plans", "hang out", "calendar", "free now", "meet up"],
+      },
+    },
+  ],
+  lookback: [
+    {
+      id: "lookback",
+      path: "/lookback",
+      label: "common:nav.lookback",
+      icon: "BookHeart",
+      keywords: LOOKBACK_WORDS,
+    },
+    {
+      id: "recap",
+      path: "/recap",
+      label: "common:nav.recap",
+      icon: "Sparkles",
+      keywords: {
+        ja: ["まとめ", "月のまとめ", "年まとめ", "1年", "ランキング"],
+        en: ["recap", "month in review", "year in review", "wrapped"],
       },
     },
   ],
@@ -921,7 +965,7 @@ const PRIMARY_PATHS: Readonly<Record<PrimaryId, readonly string[]>> = {
   map: ["/map"],
   // Mini apps are opened from the chats: a card, the ＋, and the button of the list.
   chat: ["/chat", "/miniapps"],
-  notes: ["/notes", "/tag", "/recap", "/stories", "/collections"],
+  notes: ["/notes", "/tag", "/stories", "/collections"],
   watch: ["/watch", "/c", "/playlist", "/party", "/clip", "/sound"],
   // つくる is an entry of the hub for every kind of thing made, shorts too.
   me: ["/me", "/studio", "/shorts/studio"],

@@ -22,7 +22,7 @@ import {
   useOuting,
 } from "#/features/history";
 import { useMomentCalendar, useMyVlogs } from "#/features/moments/api";
-import { DayMoment, DayVlogs } from "#/features/moments/day";
+import { DayVlogs, OwnMoments } from "#/features/moments/day";
 import { activityClient } from "#/features/notes/feed/api";
 import { LogRows } from "#/features/notes/feed/log-rows";
 import { calendarClient } from "#/features/plans/api";
@@ -39,7 +39,7 @@ export function LookbackDayScreen({ date }: { date: string }) {
   return parseDay(date) ? (
     <Day date={date} />
   ) : (
-    <Page title={t("lookback:title")} back="/history">
+    <Page title={t("lookback:title")} back="/lookback">
       <EmptyState emoji="🗓️" title={t("day.invalid")} />
     </Page>
   );
@@ -85,7 +85,7 @@ function Day({ date }: { date: string }) {
   return (
     <Page
       title={title}
-      back="/history"
+      back="/lookback"
       wide
       actions={
         <div className="flex items-center gap-1">
@@ -181,7 +181,7 @@ function Day({ date }: { date: string }) {
               <LoadMore query={stories} />
             </Part>
             <Part of="moment" read={moments} show={Boolean(moment)}>
-              {moment && <DayMoment day={moment} />}
+              {moment && <OwnMoments days={[moment]} />}
             </Part>
             <Part of="vlog" read={vlogs} show={Boolean(vlogs.data?.length)}>
               <DayVlogs date={date} vlogs={vlogs.data ?? []} />

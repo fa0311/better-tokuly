@@ -101,7 +101,6 @@ describe("the lit item", () => {
   it("is the one the page belongs to, whatever is below it", () => {
     expect(primaryOf("/notes")).toBe("notes");
     expect(primaryOf("/tag/散歩")).toBe("notes");
-    expect(primaryOf("/stories/archive")).toBe("notes");
     expect(primaryOf("/bookmarks")).toBe("notes");
     expect(primaryOf("/c/tokuly/videos")).toBe("watch");
     expect(primaryOf("/party/abc")).toBe("watch");
@@ -113,6 +112,8 @@ describe("the lit item", () => {
 
   it("is the hub's for everything else, and for what is made", () => {
     expect(primaryOf("/wallet/buy")).toBe("me");
+    expect(primaryOf("/lookback/2026-10-01")).toBe("me");
+    expect(primaryOf("/recap")).toBe("me");
     expect(primaryOf("/tags")).toBe("me");
     expect(primaryOf("/chats")).toBe("me");
     expect(primaryOf("/shorts/studio/abc")).toBe("me");
