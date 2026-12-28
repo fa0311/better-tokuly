@@ -158,7 +158,7 @@ test("a day with two visits shows both in order, the way between them and the ro
   const calendar = page.getByTestId("history-calendar");
   await expect(calendar.locator("[data-active]")).toHaveCount(1);
   await calendar.locator("[data-active]").click();
-  await expect(page).toHaveURL(new RegExp(`/history/${today()}$`));
+  await expect(page).toHaveURL(new RegExp(`/lookback/${today()}$`));
 
   // Both visits in the order of the day, with the walk between them.
   const items = page.getByTestId("day-timeline").getByRole("listitem");
@@ -192,13 +192,13 @@ test("a day with two visits shows both in order, the way between them and the ro
     timeout: MAP_TIMEOUT,
   });
   await page.getByTestId("replay-date").click();
-  await expect(page).toHaveURL(new RegExp(`/history/${today()}$`));
+  await expect(page).toHaveURL(new RegExp(`/lookback/${today()}$`));
   await expect(route).toBeVisible({ timeout: MAP_TIMEOUT });
 });
 
 test("a memo is saved with the day and marks it on the calendar", async ({ page, request, me }) => {
   await dayAtCafeAndPark(request, me);
-  await page.goto(`/history/${today()}`);
+  await page.goto(`/lookback/${today()}`);
 
   const memo = page.getByRole("region", { name: "この日のメモ" });
   await memo.getByRole("textbox", { name: "この日のメモ" }).fill("カフェで新作を飲んだ！");
@@ -218,11 +218,11 @@ test("a memo is saved with the day and marks it on the calendar", async ({ page,
 
 test("deleting a day's history empties the day", async ({ page, request, me }) => {
   await dayAtCafeAndPark(request, me);
-  await page.goto(`/history/${today()}`);
+  await page.goto(`/lookback/${today()}`);
   await expect(page.getByTestId("day-timeline").getByRole("listitem")).toHaveCount(3);
 
   await page.getByRole("button", { name: "メニュー" }).click();
-  await page.getByRole("menuitem", { name: "この日の履歴を削除" }).click();
+  await page.getByRole("menuitem", { name: "この日の移動と訪問を削除…" }).click();
   const confirm = page.getByRole("dialog", { name: "この日の履歴を削除する？" });
   await expect(confirm.getByText("削除すると元にもどせないよ")).toBeVisible();
   await confirm.getByRole("button", { name: "削除する" }).click();
@@ -353,7 +353,7 @@ test("a new account is told how the history fills up, on every tab", async ({ pa
   await expect(page.getByText("この期間のきろくはまだないよ")).toBeVisible();
 
   // A day without anything still takes a memo.
-  await page.goto(`/history/${today()}`);
+  await page.goto(`/lookback/${today()}`);
   await expect(page.getByText(/今日はまだどこにも行ってないみたい/)).toBeVisible();
   await expect(page.getByRole("region", { name: "この日のメモ" })).toBeVisible();
 });

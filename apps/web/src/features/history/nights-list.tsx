@@ -59,7 +59,7 @@ export function NightsList() {
                 return (
                   <li key={night.date}>
                     <Link
-                      to="/history/$date"
+                      to="/lookback/$date"
                       params={{ date: night.date }}
                       className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
                     >

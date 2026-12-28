@@ -48,7 +48,7 @@ export function HistoryCalendar() {
               day: "numeric",
             });
             return {
-              link: { to: "/history/$date", params: { date } },
+              link: { to: "/lookback/$date", params: { date } },
               label: day
                 ? t("calendar.activeDay", {
                     date: name,
@@ -135,7 +135,7 @@ function DayRow({ day }: { day: geo.DaySummary }) {
   const date = parseDay(day.date);
   return (
     <Link
-      to="/history/$date"
+      to="/lookback/$date"
       params={{ date: day.date }}
       className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
     >

@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { Skeleton } from "#/components/page";
+import { NotRead, Skeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useDayRow } from "./day";
@@ -57,7 +57,8 @@ function Ring({ reel, mine }: { reel: DayReel; mine: boolean }) {
 export function DayRow() {
   const { t } = useTranslation("stories");
   const me = useMe();
-  const { reels, isPending, failed } = useDayRow();
+  const day = useDayRow();
+  const { reels, isPending } = day;
   const own = reels.find((reel) => reel.user.id === me?.user?.id);
   const others = isPending ? [] : reels.filter((reel) => reel !== own);
   return (
@@ -102,9 +103,14 @@ export function DayRow() {
       {others.map((reel) => (
         <Ring key={reel.user.id} reel={reel} mine={false} />
       ))}
-      {!isPending && others.length === 0 && (
+      {!isPending && day.unread.length > 0 && (
+        <View className="min-w-56">
+          <NotRead compact query={day.unread} namespace="stories" />
+        </View>
+      )}
+      {!isPending && day.unread.length === 0 && others.length === 0 && (
         <Text className="self-center px-2 pb-4 text-sm font-bold text-ink-faint">
-          {t(failed ? "tray.failed" : "tray.empty")}
+          {t("tray.empty")}
         </Text>
       )}
     </ScrollView>

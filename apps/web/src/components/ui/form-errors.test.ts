@@ -26,9 +26,6 @@ function counted(pattern: string): Record<string, number> {
 const NO_FORM: Record<string, number> = {
   "components/ui/form.tsx": 1, // the words in `FormError`, whose room is always there
   // In the place of what could not be shown.
-  "features/chat/bot-instructions.tsx": 1,
-  "features/community/event-screen.tsx": 1,
-  "features/community/mod-dialogs.tsx": 1,
   "features/federation/federation-screen.tsx": 1,
   "features/media/editor/trim-tool.tsx": 1,
   // The state of a row or a card, there when it is.

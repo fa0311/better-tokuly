@@ -10,7 +10,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { DayScreen } from "../day-screen";
+import { LookbackDayScreen } from "../../lookback/day-screen";
 import { DeleteHistoryScreen } from "../delete-screen";
 import { HistoryScreen } from "../history-screen";
 
@@ -126,6 +126,11 @@ function historyOf({
       listNights: async () => ({ nights: [], page: { nextCursor: "" } }),
       getStats: async () => create(geo.GetStatsResponseSchema, {}),
       listMyPlaces: async () => ({ places: [] }),
+      // The other kinds a day can hold.
+      listArchivedStories: async () => ({ stories: [], page: { nextCursor: "" } }),
+      getCalendar: async () => ({ days: [], entries: [] }),
+      listMyVlogs: async () => ({ vlogs: [] }),
+      listMyActivity: async () => ({ activities: [], page: { nextCursor: "" } }),
       setDayMemo: (request: unknown) =>
         write("memo", request, { memo: { text: "あめだった", photos: [{ assetId: "p1" }] } }),
       deleteHistory: (request: Deletion) => write("delete", request, {}),
@@ -176,7 +181,7 @@ describe("the history screen", () => {
     await show(<HistoryScreen />);
     expect(await screen.findByTestId("history-month-totals")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("history-calendar-2026-11-21"));
-    expect(router.push).toHaveBeenCalledWith("/history/2026-11-21");
+    expect(router.push).toHaveBeenCalledWith("/lookback/2026-11-21");
     expect(screen.queryByTestId("history-recording-off")).toBeNull();
   });
 
@@ -202,14 +207,14 @@ describe("the history screen", () => {
     await show(<HistoryScreen />);
     await fireEvent.press(screen.getByTestId("history-tab-visits"));
     await fireEvent.press(await screen.findByTestId("visit-open-day-v1"));
-    expect(router.push).toHaveBeenCalledWith("/history/2026-11-22");
+    expect(router.push).toHaveBeenCalledWith("/lookback/2026-11-22");
   });
 });
 
 describe("a day", () => {
   it("tells the day in order on the account's clock: the visits, the move between them, who was met", async () => {
     historyOf();
-    await show(<DayScreen date="2026-11-22" />);
+    await show(<LookbackDayScreen date="2026-11-22" />);
     expect(await screen.findByTestId("history-day-map")).toBeTruthy();
     expect(screen.getByText("がっこう")).toBeTruthy();
     // 08:00 to 09:30 Tokyo time, then the café.
@@ -226,7 +231,7 @@ describe("a day", () => {
       }),
     );
     historyOf({ points });
-    await show(<DayScreen date="2026-11-22" />);
+    await show(<LookbackDayScreen date="2026-11-22" />);
     const time = await screen.findByTestId("replay-time");
     // All of today so far, at rest.
     expect(time).toHaveTextContent(/11:59|12:00/);
@@ -236,13 +241,13 @@ describe("a day", () => {
     expect(screen.getByTestId("history-day-me")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("再生"));
     expect(screen.getByLabelText("一時停止")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("history-day-on-map"));
+    await fireEvent.press(screen.getByTestId("lookback-day-on-map"));
     expect(jest.mocked(openHref)).toHaveBeenCalledWith("/map?panel=replay&day=2026-11-22");
   });
 
   it("saves the memo as the account, keeping its photos", async () => {
     const written = historyOf();
-    await show(<DayScreen date="2026-11-22" />);
+    await show(<LookbackDayScreen date="2026-11-22" />);
     await fireEvent.changeText(await screen.findByTestId("history-memo"), "あめだった");
     await fireEvent.press(screen.getByTestId("history-memo-save"));
     await waitFor(() => expect(written).toHaveLength(1));
@@ -257,11 +262,11 @@ describe("a day", () => {
 describe("a day, when the account's settings change", () => {
   it("reads the route again for the day of the account's new time zone", async () => {
     const { routes } = historyOf();
-    const { again } = await show(<DayScreen date="2026-11-22" />);
+    const { again } = await show(<LookbackDayScreen date="2026-11-22" />);
     await screen.findByTestId("history-day-map");
     expect(toDate(routes[0]?.from)?.toISOString()).toBe("2026-11-21T15:00:00.000Z");
     mockTimeZone = "America/Los_Angeles";
-    await again(<DayScreen date="2026-11-22" />);
+    await again(<LookbackDayScreen date="2026-11-22" />);
     await waitFor(() => expect(routes).toHaveLength(2));
     expect(toDate(routes[1]?.from)?.toISOString()).toBe("2026-11-22T08:00:00.000Z");
     expect(toDate(routes[1]?.to)?.toISOString()).toBe("2026-11-23T08:00:00.000Z");
@@ -270,7 +275,7 @@ describe("a day, when the account's settings change", () => {
   it("does not promise that today will be kept while the account keeps no history", async () => {
     mockRecordHistory = false;
     historyOf({ emptyDays: true });
-    await show(<DayScreen date="2026-11-22" />);
+    await show(<LookbackDayScreen date="2026-11-22" />);
     expect(await screen.findByTestId("history-recording-off")).toBeTruthy();
     expect(screen.queryByText(/ここに残るよ/)).toBeNull();
   });

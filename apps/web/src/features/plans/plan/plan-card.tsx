@@ -1,26 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
-import { planDay, planTimeText, rsvpKey, untilText } from "@tokuly/core/plans";
+import { planDay, planTimeText, untilText } from "@tokuly/core/plans";
 import { CheckSquare, MapPin, MessageCircle, Receipt } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
-import { AvatarStack, PlanEmoji } from "../parts";
+import { AvatarStack, PlanEmoji, RsvpChip } from "../parts";
 import { PlanActionRow } from "./actions";
 
-const RSVP_TONE: Record<number, string> = {
-  [plans.Rsvp.GOING]: "bg-lime text-[#17122b]",
-  [plans.Rsvp.MAYBE]: "bg-sun text-[#17122b]",
-  [plans.Rsvp.DECLINED]: "bg-surface-3 text-ink-soft",
-  [plans.Rsvp.INVITED]: "bg-pink text-white",
-  [plans.Rsvp.WAITLISTED]: "bg-sky text-[#17122b]",
-};
-
-export function RsvpChip({ rsvp, className }: { rsvp: plans.Rsvp; className?: string }) {
-  const { t } = useTranslation("plans");
-  return <Chip className={cn(RSVP_TONE[rsvp], className)}>{t(`rsvp.short.${rsvpKey(rsvp)}`)}</Chip>;
-}
+export { RsvpChip };
 
 /** A plan in a list: when, what, where, who, the caller's own answer, and what can be done with it. */
 export function PlanCard({ plan }: { plan: plans.Plan }) {

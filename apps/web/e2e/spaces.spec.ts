@@ -820,7 +820,7 @@ test("a hangout the person is taken out of while its page loads does not come ba
   await expect.poll(aboutTheHangout).toBeGreaterThan(0);
 
   await read.release();
-  await expect(page.getByText("このたまり場は見つからないよ")).toBeVisible();
+  await expect(page.getByTestId("gone")).toBeVisible();
   await expect(page.getByTestId("hangout-members")).toHaveCount(0);
 });
 

@@ -1,4 +1,5 @@
 import { monthOf } from "@tokuly/core/format";
+import { lookbackDay } from "@tokuly/core/lookback";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,7 +50,7 @@ export function HistoryCalendar() {
                     count: day.visitCount,
                   })
                 : name,
-              onPress: () => router.push(`/history/${date}`),
+              onPress: () => router.push(lookbackDay(date)),
               active: Boolean(day),
               picture: pictureUrl(day?.thumbnail, 64),
               paper: day && (day.newCellCount > 0 ? colors.lime : colors["brand-soft"]),

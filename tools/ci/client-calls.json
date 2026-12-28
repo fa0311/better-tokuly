@@ -97,7 +97,6 @@
         "emoji.EmojiService.listPopularEmoji",
         "emoji.EmojiService.resetDeck",
         "emoji.EmojiService.searchEmoji",
-        "identity.ProfileService.recordProfileView",
         "notes.NoteChannelService.addChannelModerator",
         "notes.NoteChannelService.archiveChannel",
         "notes.NoteChannelService.pinChannelNote",
@@ -106,8 +105,7 @@
         "notes.NoteChannelService.unpinChannelNote",
         "notes.NoteChannelService.updateChannel",
         "notes.NoteService.listNoteQuotes",
-        "quest.StreakService.getStreak",
-        "social.FriendService.discoverNearby"
+        "quest.StreakService.getStreak"
       ]
     }
   ],

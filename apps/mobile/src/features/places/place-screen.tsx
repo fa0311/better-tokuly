@@ -4,6 +4,7 @@ import { common, geo, toDate, toMillis } from "@tokuly/api";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
+import { lookbackDay } from "@tokuly/core/lookback";
 import { wherePath } from "@tokuly/core/map";
 import { friendsAt, type LatLng, labelMeta, placeKeys, toLatLng } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
@@ -188,7 +189,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 <Pressable
                   key={visit.id}
                   accessibilityRole="button"
-                  onPress={() => router.push(`/history/${zonedDate(arrived.getTime(), zone)}`)}
+                  onPress={() => router.push(lookbackDay(zonedDate(arrived.getTime(), zone)))}
                   className="flex-row items-center gap-3 rounded-2xl px-2 py-2 active:bg-surface-2"
                 >
                   <Text>{visit.checkIn ? "✅" : "👣"}</Text>

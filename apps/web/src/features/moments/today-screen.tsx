@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -62,20 +63,32 @@ export function MomentsTodayScreen() {
         </div>
       }
     >
-      {today.isPending ? (
-        <Held>
-          <Skeleton className="h-40" />
-        </Held>
+      {notRead(today) ? (
+        <NotRead
+          query={today}
+          namespace="moments"
+          loading={
+            <Held>
+              <Skeleton className="h-40" />
+            </Held>
+          }
+        />
       ) : (
         <DayCard today={today.data} />
       )}
 
       <h2 className="mt-6 mb-3 text-lg font-black">{t("today.friends")}</h2>
-      {friends.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Skeleton className="aspect-[3/4]" />
-          <Skeleton className="aspect-[3/4]" />
-        </div>
+      {notRead(friends) ? (
+        <NotRead
+          query={friends}
+          namespace="moments"
+          loading={
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Skeleton className="aspect-[3/4]" />
+              <Skeleton className="aspect-[3/4]" />
+            </div>
+          }
+        />
       ) : list.length === 0 ? (
         <Nothing of="friendsMoments" />
       ) : (
