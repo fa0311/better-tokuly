@@ -1,4 +1,5 @@
 import type { Browser, Page, TestInfo } from "@playwright/test";
+import { createCommunity } from "./communities";
 import { holdAnswers, pushes } from "./races";
 import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
@@ -40,7 +41,7 @@ test("the plan form says what is wrong under each field before sending", async (
   await page.getByRole("button", { name: "この予定でさそう！" }).click();
   await expect(page.getByText("タイトルを書いてね")).toBeVisible();
   await expect(page.getByText("日にちをえらんでね")).toBeVisible();
-  await expect(page.getByText("定員は1〜10,000人にしてね")).toBeVisible();
+  await expect(page.getByText("定員は1〜100,000人にしてね")).toBeVisible();
   await expect(page).toHaveURL(/\/plans\/new$/);
 
   // Fixed, the words go.
@@ -48,7 +49,7 @@ test("the plan form says what is wrong under each field before sending", async (
   await page.getByLabel("日にち").fill(tokyoDay(3));
   await page.getByLabel("定員").fill("8");
   await expect(page.getByText("日にちをえらんでね")).toBeHidden();
-  await expect(page.getByText("定員は1〜10,000人にしてね")).toBeHidden();
+  await expect(page.getByText("定員は1〜100,000人にしてね")).toBeHidden();
 });
 
 test("ひま: two taps set it, a friend sees it live and answers in one tap", async ({
@@ -161,6 +162,115 @@ test("a plan: created with a friend invited, the friend answers, the checklist a
   );
   expect(split.settlements.map((settlement) => settlement.amount)).toEqual(["1500"]);
   await friendPage.context().close();
+});
+
+test("a plan of a community: its four answers, checking in, a bill split, and the address its event had", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  const member = await createAccount(request, "Sora");
+  const community = await createCommunity(request, me);
+  await rpc(
+    request,
+    "tokuly.community.v1.CommunityService/JoinCommunity",
+    { communityId: community.id },
+    member,
+  );
+  // It is on, so people can check in.
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    `${PLAN}/CreatePlan`,
+    {
+      communityId: community.id,
+      title: "部室でたこやき",
+      time: {
+        startAt: new Date(Date.now() - 600_000).toISOString(),
+        endAt: new Date(Date.now() + 7_200_000).toISOString(),
+      },
+      place: { name: "部室" },
+      onlineUrl: "https://meet.example.com/tako",
+    },
+    me,
+  );
+
+  // The address the event had leads to the plan, without an entry of its own on the way back.
+  const memberPage = await browserOf(browser, testInfo, member);
+  await memberPage.goto(`/g/${community.handle}/events/${plan.id}`);
+  await expect(memberPage).toHaveURL(new RegExp(`/plans/${plan.id}$`));
+  await expect(memberPage.getByRole("heading", { name: "部室でたこやき", level: 2 })).toBeVisible();
+  await expect(memberPage.getByRole("link", { name: community.name }).first()).toBeVisible();
+
+  await page.goto(`/plans/${plan.id}`);
+  // Each of the four answers, seen by the host without a reload.
+  for (const [answer, group] of [
+    ["気になる", "気になる 1"],
+    ["たぶん", "たぶん 1"],
+    // Who said no is not listed for the members, as it was for an event.
+    ["行けない", "たぶん 0"],
+    ["行く！", "行く 2"],
+  ] as const) {
+    const choice = memberPage
+      .getByRole("radiogroup", { name: "あなたの返事" })
+      .getByRole("radio", { name: answer });
+    await choice.click();
+    await expect(choice).toBeChecked();
+    await expect(page.getByText(group, { exact: true })).toBeVisible();
+  }
+
+  // The host shows the code, the member types it.
+  await page.getByRole("button", { name: "チェックインコードを表示" }).click();
+  const shown = page.getByRole("dialog").getByRole("status");
+  await expect(shown).toHaveText(/^\d{6}$/);
+  const code = (await shown.textContent()) as string;
+  await page.keyboard.press("Escape");
+  const checkIn = memberPage.getByTestId("plan-check-in");
+  await checkIn.getByLabel("チェックインコード").fill(code);
+  await checkIn.getByRole("button", { name: "チェックイン" }).click();
+  await expect(memberPage.getByText("チェックインしたよ！たのしんでね")).toBeVisible();
+  await expect(checkIn).toBeHidden();
+
+  // A bill of it is split as one among friends is.
+  await page.getByRole("button", { name: "支払いを追加" }).click();
+  await page.getByLabel("なに代？").fill("たこやき粉");
+  await page.getByLabel(/^金額/).fill("1000");
+  await page.getByRole("button", { name: "追加する" }).click();
+  await expect(page.getByTestId("my-balance")).toHaveText("あと500円 もらえるよ");
+  await expect(memberPage.getByTestId("my-balance")).toHaveText("あと500円 払ってね");
+  await memberPage.context().close();
+});
+
+test("a full plan among friends has a waiting list and 気になる, as a community's has", async ({
+  page,
+  request,
+  me,
+}) => {
+  const [host, going] = [await createAccount(request, "Ren"), await createAccount(request, "Mio")];
+  await befriend(request, me, host);
+  await befriend(request, going, host);
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    `${PLAN}/CreatePlan`,
+    {
+      title: "車で海",
+      time: { startAt: new Date(Date.now() + 2 * 86_400_000).toISOString() },
+      capacity: 2,
+      inviteeIds: [me.userId, going.userId],
+    },
+    host,
+  );
+  await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_GOING" }, going);
+
+  await page.goto(`/plans/${plan.id}`);
+  const answers = page.getByRole("radiogroup", { name: "あなたの返事" });
+  await answers.getByRole("radio", { name: "気になる" }).click();
+  await expect(page.getByText("「気になる」にしたよ")).toBeVisible();
+  await page.getByRole("radio", { name: "キャンセル待ちする" }).click();
+  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeVisible();
+  await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_DECLINED" }, going);
+  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeHidden();
+  await expect(page.getByRole("radio", { name: "行く！" })).toBeChecked();
 });
 
 test("a date poll: three days, two people answer, the best one is highlighted and becomes a plan", async ({
@@ -365,7 +475,7 @@ test("the calendar shows plans, poll deadlines, countdowns and friends' birthday
   await expect(page.getByRole("heading", { name: "みんなでごはん", level: 2 })).toBeVisible();
 });
 
-test("the calendar has events, exams, assignments, rooms and streams, each a chip to filter by", async ({
+test("the calendar has plans, exams, assignments, rooms and streams, each a chip to filter by", async ({
   page,
   request,
   me,
@@ -398,8 +508,13 @@ test("the calendar has events, exams, assignments, rooms and streams, each a chi
       { title: "合宿", time: { startDate: tokyoDay(2), endDate: tokyoDay(4) } },
     ],
     [
-      "tokuly.community.v1.CommunityEventService/CreateEvent",
-      { communityId: community.id, title: "撮影会", startsAt: at(10), place: { name: "公園" } },
+      `${PLAN}/CreatePlan`,
+      {
+        communityId: community.id,
+        title: "撮影会",
+        time: { startAt: at(10) },
+        place: { name: "公園" },
+      },
     ],
     [
       "tokuly.school.v1.ExamService/CreateExam",
@@ -430,7 +545,7 @@ test("the calendar has events, exams, assignments, rooms and streams, each a chi
   await expect(entries).toHaveText([
     /合宿.*予定.*まで/,
     /期末テスト.*テスト.*まで/,
-    /撮影会.*イベント.*10:00/,
+    /撮影会.*予定.*10:00/,
     /英語のプリント.*課題.*17:00/,
     /夜のラジオ.*音声ルーム.*20:00/,
     /現像ライブ.*ライブ配信.*21:00/,
@@ -443,18 +558,18 @@ test("the calendar has events, exams, assignments, rooms and streams, each a chi
   // A chip leaves its kind, a second one adds another; none pressed shows them all.
   await page.getByTestId("calendar-kind-exam").click();
   await expect(entries).toHaveText([/期末テスト/]);
-  await page.getByTestId("calendar-kind-event").click();
-  await expect(entries).toHaveText([/期末テスト/, /撮影会/]);
+  await page.getByTestId("calendar-kind-plan").click();
+  await expect(entries).toHaveText([/合宿/, /期末テスト/, /撮影会/]);
   await page.screenshot({ path: testInfo.outputPath("calendar-chips.png"), fullPage: true });
   await page.getByTestId("calendar-kind-exam").click();
-  await page.getByTestId("calendar-kind-event").click();
+  await page.getByTestId("calendar-kind-plan").click();
   await expect(entries).toHaveCount(6);
 
   // Each opens the thing itself.
   for (const [title, address] of [
     ["合宿", /\/plans\/[^/]+$/],
     ["期末テスト", /\/school\/exams\/[^/]+$/],
-    ["撮影会", new RegExp(`/g/${handle}/events/[^/]+$`)],
+    ["撮影会", /\/plans\/[^/]+$/],
     ["夜のラジオ", /\/spaces\/[^/]+$/],
     ["現像ライブ", /\/live\/.+$/],
     ["英語のプリント", /\/school\/assignments\?assignment=/],

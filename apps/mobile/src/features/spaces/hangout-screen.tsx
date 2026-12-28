@@ -37,6 +37,7 @@ import { InviteSheet } from "#/features/invites/sheet";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
@@ -44,21 +45,14 @@ import { sticker, useTheme } from "#/lib/theme";
 import { hangoutClient, useHangout, useSpacesConfig } from "./data";
 import { HangoutForm } from "./hangout-form";
 import { ExitNotice } from "./room-states";
-import {
-  enterHangout,
-  leaveVenue,
-  toggleMicrophone,
-  useAudioSession,
-  useIsInside,
-  useVoices,
-} from "./session";
+import { enterHangout } from "./session";
 
 const Member = spaces.HangoutMemberState;
 
 /** `/spaces/hangouts/<id>`: a hangout, its voice room and its members. */
 export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
   const query = useHangout(hangoutId);
-  const exit = useAudioSession((state) =>
+  const exit = useVoice((state) =>
     state.exit?.kind === "hangout" && state.exit.id === hangoutId ? state.exit : null,
   );
   const hangout = query.data;
@@ -134,10 +128,10 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const inside = useIsInside("hangout", hangout.id);
-  const active = useAudioSession((state) =>
+  const active = useVoice((state) =>
     state.active?.kind === "hangout" && state.active.id === hangout.id ? state.active : null,
   );
+  const inside = active !== null;
   const voices = useVoices("hangout", hangout.id);
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const [entering, setEntering] = useState(false);
@@ -173,7 +167,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const part = async (kind: "quit" | "delete") => {
     const owner = currentAccount();
     try {
-      if (inside) await leaveVenue(queryClient);
+      if (inside) await voice.leave();
       const done = await asAccount<unknown>(
         () =>
           kind === "quit"
@@ -428,7 +422,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
               testID="hangout-leave"
               variant="ghost"
               icon={<LogOut size={16} color={colors.ink} />}
-              onPress={() => void leaveVenue(queryClient)}
+              onPress={() => void voice.leave()}
             >
               {t("hangout.leave")}
             </Button>
@@ -446,7 +440,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
               accessibilityRole="button"
               accessibilityLabel={t(active?.micOn ? "room.mute" : "room.unmute")}
               accessibilityState={{ selected: Boolean(active?.micOn) }}
-              onPress={() => void toggleMicrophone(queryClient)}
+              onPress={() => void voice.toggleMicrophone()}
               className={`size-14 items-center justify-center rounded-full ${active?.micOn ? "bg-brand" : "bg-surface-2"}`}
               style={sticker(colors, "sm")}
             >

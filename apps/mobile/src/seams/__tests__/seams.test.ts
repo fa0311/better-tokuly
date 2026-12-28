@@ -134,15 +134,12 @@ describe("the features on the seams", () => {
       "fediverse/[address]",
       "friends/follow-requests",
       "friends/index",
-      "g/[handle]/e/[id]",
-      "g/[handle]/edit-event/[id]",
       "g/[handle]/events",
       "g/[handle]/index",
       "g/[handle]/manage/[section]",
       "g/[handle]/manage/index",
       "g/[handle]/members",
       "g/[handle]/new",
-      "g/[handle]/new-event",
       "g/[handle]/t/[id]",
       "g/join/[code]",
       "here",
@@ -277,7 +274,6 @@ describe("the features on the seams", () => {
       "shorts/shared/[id]",
       "shorts/sound/[id]",
       "shorts/studio/[id]",
-      "shorts/studio/analytics",
       "shorts/tag/[tag]",
       "shorts/tags",
       "shorts/watch",
@@ -385,8 +381,8 @@ describe("the features on the seams", () => {
     expect(screenFor("/shorts/new?tag=ramen")).toBe("/shorts/new?tag=ramen");
     expect(screenFor("/shorts/studio")).toBe("/shorts/mine");
     expect(screenFor("/shorts/studio/s1")).toBe("/shorts/studio/s1");
-    expect(screenFor("/shorts/studio/analytics?short=s1")).toBe(
-      "/shorts/studio/analytics?short=s1",
+    expect(screenFor("/shorts/studio/analytics?short=s1&days=7")).toBe(
+      "/studio/analytics?kind=shorts&short=s1&span=7d",
     );
     expect(screenFor("/live")).toBe("/live");
     expect(screenFor("/live/abc123")).toBe("/live/abc123");

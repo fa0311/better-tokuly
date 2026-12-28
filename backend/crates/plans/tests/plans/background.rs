@@ -775,6 +775,27 @@ async fn an_ended_friendship_or_a_block_separates_two_people() {
     );
 }
 
+/// The same mark is taken off a plan among friends when its takedown is reversed.
+#[tokio::test]
+async fn a_plan_among_friends_comes_back_when_its_takedown_is_reversed() {
+    let ctx = start().await;
+    let users = ctx.group(&["Mika", "Yui"]).await;
+    let (mika, yui) = (&users[0], &users[1]);
+    let plan = ctx.create_plan(mika, plan_at("カラオケ", in_days(3), &[yui])).await;
+    ctx.rsvp(yui, &plan.id, Rsvp::RSVP_GOING).await;
+    let rows = async || ctx.app.rows_naming(&plan.id, &["plans.updated_at"]).await;
+    let before = rows().await;
+    let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_PLAN, &plan.id).await;
+    ctx.plans.handle_event(&event("admin.content.removed", mika.id, takedown.removed.clone())).await.unwrap();
+    assert_ne!(rows().await, before);
+    ctx.app.reverse_takedown(&takedown).await;
+    for _ in 0..2 {
+        ctx.plans.handle_event(&event("admin.content.restored", mika.id, takedown.restored.clone())).await.unwrap();
+    }
+    assert_eq!(rows().await, before);
+    assert_eq!(ctx.get_plan(yui, &plan.id).await.my_rsvp, Rsvp::RSVP_GOING);
+}
+
 #[tokio::test]
 async fn a_plan_taken_down_by_a_moderator_is_gone_for_everyone() {
     let ctx = start().await;

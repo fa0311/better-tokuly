@@ -8,15 +8,13 @@ import { ActionTiles, ReportDialog, useShareEntries } from "#/features/engagemen
 import { InviteSheet } from "#/features/invites";
 import { useChannels } from "./api";
 import { ThreadComposer } from "./composer";
-import { EventFormDialog } from "./events";
 import { useCommunityRoom } from "./invites";
 
 /** The form open over the community's page, from its tiles or from an empty tab. */
-const useForm = create<{ open?: "thread" | "event" | "report" | "invite" }>(() => ({}));
-const openForm = (open: "thread" | "event" | "report" | "invite") => () =>
-  useForm.setState({ open });
+const useForm = create<{ open?: "thread" | "report" | "invite" }>(() => ({}));
+const openForm = (open: "thread" | "report" | "invite") => () => useForm.setState({ open });
 
-const NEW = { thread: openForm("thread"), event: openForm("event") };
+const NEW = { thread: openForm("thread") };
 
 function useCommunityOffers(c: community.Community) {
   const channels = useChannels(c.id, isMember(c)).data;
@@ -38,14 +36,17 @@ function useCommunityOffers(c: community.Community) {
  * What fills an empty tab of the community's page, for whoever may make it there right now;
  * `undefined` for the rest, who are told what will be here.
  */
-export function useMakeHere(c: community.Community, id: Extract<ActionId, "thread" | "event">) {
+export function useMakeHere(
+  c: community.Community,
+  id: Extract<ActionId, "thread" | "communityPlan">,
+) {
   const { front, more } = useCommunityOffers(c).shown;
   const may = [...front, ...more].some((slot) => slot.id === id && !slot.dimmed);
   return may ? { things: { community: { handle: c.handle } }, runs: NEW } : undefined;
 }
 
 /**
- * What the viewer can do in this community, on its page: asking it (a thread), an event, a plan
+ * What the viewer can do in this community, on its page: asking it (a thread), a plan of its own, a plan
  * with the friends in it, inviting, sharing, reporting. `channelId` is the channel its board
  * shows, where a thread starts.
  */
@@ -103,7 +104,6 @@ export function CommunityActions({
         open={open === "invite"}
         onOpenChange={(next) => !next && done()}
       />
-      {open === "event" && <EventFormDialog community={c} onClose={done} />}
     </>
   );
 }

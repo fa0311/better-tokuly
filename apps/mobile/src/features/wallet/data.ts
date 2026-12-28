@@ -5,7 +5,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
-import { type EarningsRange, uniqueById, walletKeys, walletQueries } from "@tokuly/core/wallet";
+import type { SpanOfAYear } from "@tokuly/core/span";
+import { uniqueById, walletKeys, walletQueries } from "@tokuly/core/wallet";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
@@ -54,9 +55,9 @@ export const usePurchase = (purchaseId: string) =>
 export const earningsClient = () => api().service(wallet.EarningsService);
 
 /** The creator's totals over a period; the last ones stay while another period is read. */
-export const useEarnings = (range: EarningsRange) =>
+export const useEarnings = (span: SpanOfAYear) =>
   useQuery({
-    ...walletQueries.earnings(earningsClient, range),
+    ...walletQueries.earnings(earningsClient, span),
     placeholderData: keepPreviousData,
   });
 

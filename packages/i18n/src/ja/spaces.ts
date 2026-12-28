@@ -100,8 +100,6 @@ export default {
     remove: "{{name}}をはずす",
   },
   room: {
-    pausedForCall:
-      "通話中だから、ルームの音声を止めてるよ。マイクもオフにしたよ。通話がおわったら戻るよ",
     back: "ルーム一覧へ",
     minimize: "ルームを小さくして一覧へ",
     more: "その他",
@@ -178,14 +176,6 @@ export default {
     title: "BANした人",
     empty: "BANした人はいないよ",
     unban: "解除する",
-  },
-  devices: {
-    title: "マイクとスピーカー",
-    body: "えらんだものは、次のルームでもそのまま使うよ。",
-    microphone: "マイク",
-    speaker: "スピーカー",
-    noMicrophone: "マイクが見つからないよ。つないでから開きなおしてね",
-    systemSpeaker: "このブラウザでは、音は端末で決めたスピーカーから出るよ。",
   },
   hostLeave: {
     title: "ルームはどうする？",
@@ -290,16 +280,10 @@ export default {
     pickInvitees: "だれをさそう？",
     create: "つくる！",
   },
-  callFocus: {
-    title: "通話を終了して参加する？",
-    body: "通話とルームはいっしょに使えないよ。参加すると、今の通話はおわるよ。",
-    confirm: "通話を終了して参加する",
-  },
   presence: {
     label: "{{name}}は「{{title}}」にいるよ",
   },
   mini: {
-    paused: "通話中・一時停止",
     open: "「{{title}}」を開く",
     listening: "聴いてるよ",
     talking: "だれか話してるよ",
@@ -324,9 +308,6 @@ export default {
     hangoutTransferBody: "あなたはふつうのメンバーになるよ。",
   },
   toast: {
-    pausedForCall: "通話に出たから、ルームはいったん止めてるよ",
-    resumedAfterCall: "通話がおわったから、ルームの音声を戻したよ",
-    micDuringCall: "通話中はルームのマイクを使えないよ",
     open: "見る",
     saved: "保存したよ",
     scheduled: "ルームを予約したよ！",
@@ -335,8 +316,6 @@ export default {
     ended: "ルームを終了したよ。おつかれさま！",
     endFailed: "終了できなかったよ。もう一度ためしてね",
     connectFailed: "音声につなげなかったよ。ルームのページからもう一度入ってね",
-    noMicrophone: "マイクが使えないみたい。ブラウザの許可を確認してね",
-    deviceFailed: "切りかえられなかったよ",
     reminderOn: "はじまったらお知らせするね！",
     reminderOff: "リマインドをやめたよ",
     pinned: "ピン留めしたよ",

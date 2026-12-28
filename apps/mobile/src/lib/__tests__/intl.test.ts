@@ -14,8 +14,8 @@ describe("what Hermes lacks of Intl", () => {
     ];
     expect(segments).toHaveLength(3);
     expect(reasonOf(planTitleRule, "")).toBe("TITLE_REQUIRED");
-    expect(reasonOf(planTitleRule, "👨‍👩‍👧".repeat(80))).toBeUndefined();
-    expect(reasonOf(planTitleRule, "あ".repeat(81))).toBe("TITLE_TOO_LONG");
+    expect(reasonOf(planTitleRule, "👨‍👩‍👧".repeat(100))).toBeUndefined();
+    expect(reasonOf(planTitleRule, "あ".repeat(101))).toBe("TITLE_TOO_LONG");
   });
 });
 

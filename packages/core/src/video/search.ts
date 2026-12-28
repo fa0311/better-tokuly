@@ -49,7 +49,3 @@ export function validateWatchSearch(search: Record<string, unknown>): WatchSearc
   if (list) result.list = list;
   return result;
 }
-
-/** The periods a creator can look at, in days up to today. */
-export const ANALYTICS_RANGES = [7, 28, 90] as const;
-export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];

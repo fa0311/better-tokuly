@@ -55,6 +55,7 @@ describe("what a new plan starts from", () => {
       spot: undefined,
       group: undefined,
       community: undefined,
+      ofCommunity: false,
       day: undefined,
     });
   });

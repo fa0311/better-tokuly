@@ -103,7 +103,7 @@ fn tokuly(url: &Url) -> Option<Embed> {
         SubjectType::SUBJECT_TYPE_STAMP_PACK => "stamps",
         SubjectType::SUBJECT_TYPE_COMMUNITY => "community",
         SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => "community_thread",
-        SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => "community_event",
+        SubjectType::SUBJECT_TYPE_PLAN => "plan",
         _ => return None,
     };
     Some(Embed::new(OWN, format!("{kind}/{id}")))
@@ -193,7 +193,11 @@ mod tests {
         );
         assert_eq!(
             embed("https://tokuly.example/g/neko/events/0190a1b2-0000-7000-8000-000000000001"),
-            Some(("tokuly", "community_event/0190a1b2-0000-7000-8000-000000000001".into()))
+            Some(("tokuly", "plan/0190a1b2-0000-7000-8000-000000000001".into()))
+        );
+        assert_eq!(
+            embed("https://tokuly.example/plans/0190a1b2-0000-7000-8000-000000000001"),
+            Some(("tokuly", "plan/0190a1b2-0000-7000-8000-000000000001".into()))
         );
         assert_eq!(embed("https://tokuly.example/g/"), None);
         assert_eq!(embed("https://tokuly.example/settings"), None);

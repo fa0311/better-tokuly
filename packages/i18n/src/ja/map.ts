@@ -523,8 +523,8 @@ export default {
     firedLeft: "{{name}}が{{place}}を出たよ！",
   },
   subject: { gone: "いまはマップで見られないよ" },
-  // The card of a plan or an event whose flag stands on the map.
-  flag: { plan: "予定のページを見る", event: "イベントのページを見る" },
+  // The card of a plan whose flag stands on the map.
+  flag: { plan: "予定のページを見る" },
   // A place or a point of the map, and what is known of it.
   spot: {
     title: "この場所",

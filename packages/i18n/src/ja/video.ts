@@ -677,7 +677,6 @@ export default {
     analytics: {
       title: "アナリティクス",
       needChannel: "チャンネルを作ると、ここで数字を見られるよ",
-      lastDays: "過去{{count}}日",
       views: "視聴回数",
       uniqueViewers: "{{formatted}}人が視聴",
       watchTime: "総再生時間",

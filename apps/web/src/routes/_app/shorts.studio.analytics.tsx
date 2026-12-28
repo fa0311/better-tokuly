@@ -1,20 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AnalyticsScreen } from "#/features/shorts/studio/analytics-screen";
-import { validateAnalyticsSearch } from "#/features/shorts/studio/analytics-search";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { parseShortNumbers } from "@tokuly/core/video/numbers";
 
-/** Creator numbers: the channel's shorts, or one short with `?short=<id>`; `?days=7|90` for the range. */
+/** Where the shorts' numbers were: they are a tab of the channel's (`/studio/analytics`). */
 export const Route = createFileRoute("/_app/shorts/studio/analytics")({
-  validateSearch: validateAnalyticsSearch,
-  component: AnalyticsPage,
+  validateSearch: (search: { short?: unknown; days?: unknown }) => search,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/studio/analytics", search: parseShortNumbers(search), replace: true });
+  },
 });
-
-function AnalyticsPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  return (
-    <AnalyticsScreen
-      search={search}
-      onSearchChange={(next) => navigate({ search: next, replace: true })}
-    />
-  );
-}

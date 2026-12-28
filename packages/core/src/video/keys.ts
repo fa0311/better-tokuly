@@ -33,10 +33,10 @@ export const videoKeys = {
     ["video", "studio", "videos", channelId, status] as const,
   games: (query: string) => ["video", "studio", "games", query] as const,
   subtitles: (videoId: string) => ["video", "studio", "subtitles", videoId] as const,
-  channelAnalytics: (channelId: string, days: number) =>
-    ["video", "studio", "analytics", "channel", channelId, days] as const,
-  videoAnalytics: (videoId: string, days: number) =>
-    ["video", "studio", "analytics", "video", videoId, days] as const,
+  channelAnalytics: (channelId: string, start: string, end: string) =>
+    ["video", "studio", "analytics", "channel", channelId, start, end] as const,
+  videoAnalytics: (videoId: string, start: string, end: string) =>
+    ["video", "studio", "analytics", "video", videoId, start, end] as const,
   realtimeAnalytics: (kind: "channel" | "video", id: string) =>
     ["video", "studio", "analytics", "realtime", kind, id] as const,
   party: (code: string) => ["video", "party", code] as const,

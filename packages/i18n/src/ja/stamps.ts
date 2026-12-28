@@ -286,7 +286,6 @@ export default {
     sales: "販売",
     earnings: "収益",
     likes: "いいね",
-    days: "{{count}}日",
     chartTitle: "日ごとの{{metric}}",
     periodTotal: "{{count}}日間の合計",
     chartEmpty: "この期間のデータはまだないよ",

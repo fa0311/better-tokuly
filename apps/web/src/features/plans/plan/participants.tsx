@@ -17,17 +17,19 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPlan, planClient } from "../api";
 import { SectionTitle } from "../parts";
+import { CheckedIn } from "./checked-in";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
 
 const ORDER = [
   plans.Rsvp.GOING,
   plans.Rsvp.MAYBE,
   plans.Rsvp.WAITLISTED,
+  plans.Rsvp.INTERESTED,
   plans.Rsvp.INVITED,
   plans.Rsvp.DECLINED,
 ];
 
-/** Everyone in the plan by answer, with what a host can do about each of them. */
+/** Everyone in a plan among friends by answer, with what a host can do about each of them. */
 export function Participants({ plan }: { plan: plans.Plan }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("plans");
@@ -175,7 +177,9 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                       }
                       menu={actionsFor(participant)}
                       className="rounded-2xl px-1 py-1.5"
-                    />
+                    >
+                      <CheckedIn plan={plan} participant={participant} />
+                    </UserRow>
                   </li>
                 );
               })}

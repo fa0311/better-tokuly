@@ -46,7 +46,10 @@ export function GiftsPane({ channelId, streamId = "" }: { channelId: string; str
           <span className="text-sm font-bold text-ink-soft">{t("giftHistory.total")}</span>
           <span className="text-lg font-black tabular-nums">🪙 {count(first.totalCoins)}</span>
           <span className="text-xs font-bold text-ink-soft">
-            {t("giftHistory.totalNet", { coins: count(first.totalNetCoins) })}
+            {t("giftHistory.totalNet", {
+              count: Number(first.totalNetCoins),
+              coins: count(first.totalNetCoins),
+            })}
           </span>
         </p>
       )}

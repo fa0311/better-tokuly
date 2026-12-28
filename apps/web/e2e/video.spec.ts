@@ -1133,6 +1133,7 @@ test("studio analytics show a channel's and a video's numbers", async ({ page, m
   );
 
   await page.goto("/studio/analytics");
+  await expect(page.getByRole("tab", { name: "動画" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "アナリティクス" })).toBeVisible();
   await expect(page.getByTestId("realtime-analytics")).toBeVisible();
   await expect(page.getByTestId("stat-tile")).toHaveCount(4);
@@ -1140,11 +1141,8 @@ test("studio analytics show a channel's and a video's numbers", async ({ page, m
   await expect(page.getByTestId("trend-chart")).toBeVisible();
   await expect(page.getByRole("region", { name: "どこから見に来た？" })).toBeVisible();
   // The period is the one filter: it scopes every number below it.
-  await page.getByRole("radio", { name: "過去7日" }).click();
-  await expect(page.getByRole("radio", { name: "過去7日" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await page.getByRole("radio", { name: "7日間" }).click();
+  await expect(page.getByRole("radio", { name: "7日間" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("trend-chart")).toBeVisible();
   // The chart can be read with the keyboard: its value text names a day and a number.
   const readout = page.getByTestId("trend-chart").getByRole("slider");

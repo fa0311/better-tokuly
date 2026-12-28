@@ -43,7 +43,7 @@ test("a plan started from a group asks its friends, names the others and is offe
   await page.screenshot({ path: testInfo.outputPath("group-chat.png") });
 });
 
-test("a member starts a thread, an event and a plan from the community's page", async ({
+test("a member starts a thread, a plan of the community and one with friends from its page", async ({
   page,
   me,
   request,
@@ -58,10 +58,14 @@ test("a member starts a thread, an event and a plan from the community's page", 
   const actions = page.getByTestId("action-tiles");
   await expect(actions.getByRole("button", { name: "スレッド作成" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("community.png"), fullPage: true });
-  await actions.getByRole("button", { name: "イベント作成" }).click();
-  await expect(page.getByRole("dialog").getByLabel("イベント名")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await actions.getByRole("link", { name: "予定をつくる" }).click();
+  await actions.getByRole("link", { name: "みんなの予定" }).click();
+  // Whose plan it is: the community's, or another choice away, that of the friends in it.
+  const circle = page.getByRole("radiogroup", { name: "だれの予定？" });
+  await expect(circle.getByRole("radio", { name: community.name })).toBeChecked();
+  await expect(page.getByText(friend.displayName)).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("of-community.png"), fullPage: true });
+  await page.goto(`/g/${community.handle}`);
+  await actions.getByRole("link", { name: "予定をつくる", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/plans/new\\?community=${community.handle}`));
   await expect(page.getByText(friend.displayName).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("from-community.png"), fullPage: true });

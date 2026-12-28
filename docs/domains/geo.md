@@ -415,8 +415,8 @@ lists those things, and leaves the whole way in view beside or above it. `along`
 of the list opens its card over the recap. **From whatever sheet something was opened, back leads to that sheet, at the
 line it was read to**; what is tapped on the map itself takes the place of what is open.
 
-**A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
-plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so
+**A plan's flag is nobody's position.** It stands at the place the plans domain gave the viewer (their
+plans, and those of a community that they answered), from 72 hours before it starts until it ends, names no person and so
 waits for no pin; who comes and where they are is not on it.
 
 **A place and a point have one sheet** (`features/map/spot` of each client), opened by a tap on a place (the viewer's own

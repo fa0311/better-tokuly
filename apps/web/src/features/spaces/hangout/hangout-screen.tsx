@@ -37,6 +37,7 @@ import { useSubjectMenu } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { InviteSheet } from "#/features/invites";
 import { roomInviteClient } from "#/features/invites/client";
+import { DevicesDialog, unblockAudio, useVoice, useVoices, voice } from "#/features/voice";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
@@ -44,17 +45,8 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { hangoutClient, useHangout } from "../api";
-import { DevicesDialog } from "../devices-dialog";
 import { ExitNotice } from "../exit-notice";
-import {
-  acknowledgeExit,
-  enterHangout,
-  leaveVenue,
-  toggleMicrophone,
-  unblockAudio,
-  useAudioSession,
-  useVoices,
-} from "../session";
+import { enterHangout } from "../session";
 import { HangoutForm } from "./hangout-form";
 import { useRespondToInvite } from "./hangouts-tab";
 
@@ -69,7 +61,7 @@ export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
   const queryClient = useQueryClient();
   const query = useHangout(hangoutId);
   const hangout = query.data;
-  const exit = useAudioSession((state) =>
+  const exit = useVoice((state) =>
     state.exit?.kind === "hangout" && state.exit.id === hangoutId ? state.exit : null,
   );
 
@@ -83,7 +75,7 @@ export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
           exit.reason !== "closed" && (
             <Button
               onClick={() => {
-                acknowledgeExit();
+                voice.acknowledgeExit();
                 void enterHangout(queryClient, hangout);
               }}
             >
@@ -113,7 +105,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
   const viewer = hangout.viewer;
   const owner = Boolean(viewer?.owner);
   const invited = viewer?.state === State.INVITED;
-  const active = useAudioSession((state) =>
+  const active = useVoice((state) =>
     state.active?.kind === "hangout" && state.active.id === hangoutId ? state.active : null,
   );
   const voices = useVoices("hangout", hangoutId);
@@ -155,7 +147,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
   /** Leaving the group for good, one way or the other. */
   const part = useMutation({
     mutationFn: async (kind: "quit" | "delete") => {
-      if (active) await leaveVenue(queryClient);
+      if (active) await voice.leave();
       if (kind === "quit") await hangoutClient().quitHangout({ hangoutId });
       else await hangoutClient().deleteHangout({ hangoutId });
     },
@@ -321,16 +313,6 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
               {t("room.reconnecting")}
             </p>
           )}
-          {active?.paused && (
-            <p
-              role="status"
-              className="flex items-center gap-2 rounded-2xl bg-sky px-4 py-3 text-sm font-bold text-[#17122b]"
-              data-testid="room-paused"
-            >
-              <span aria-hidden>📞</span>
-              {t("room.pausedForCall")}
-            </p>
-          )}
           {active?.audioBlocked && (
             <button
               type="button"
@@ -348,8 +330,8 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                   type="button"
                   aria-pressed={active.micOn}
                   aria-label={t(active.micOn ? "room.mute" : "room.unmute")}
-                  disabled={active.phase !== "connected" || active.paused}
-                  onClick={() => void toggleMicrophone(queryClient)}
+                  disabled={active.phase !== "connected"}
+                  onClick={() => void voice.toggleMicrophone()}
                   className={cn(
                     "pressable sticker inline-flex h-12 items-center gap-2 rounded-full px-5 font-black disabled:opacity-50",
                     active.micOn ? "bg-brand text-on-brand" : "bg-surface text-ink",
@@ -362,7 +344,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                 <Button
                   variant="secondary"
                   icon={<LogOut className="size-4" />}
-                  onClick={() => void leaveVenue(queryClient)}
+                  onClick={() => void voice.leave()}
                   data-testid="leave-hangout"
                 >
                   {t("hangout.leave")}

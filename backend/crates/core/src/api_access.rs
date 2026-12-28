@@ -98,6 +98,12 @@ enum Rule {
     Session,
 }
 
+/// A plan is one of friends or one of a community (`tokuly_plans::circle`): a
+/// token with the scope of either calls what both have, and reaches the plans
+/// of the scopes it has.
+const PLANS_READ: Rule = Either(&["plans:read", "community:read"]);
+const PLANS_WRITE: Rule = Either(&["plans:write", "community:write"]);
+
 /// What a token needs in order to call the RPC at `path`
 /// (`/tokuly.<domain>.v1.<Service>/<Method>`, with or without the leading
 /// slash). `None` when the path is not a listed RPC: tokens are refused there.
@@ -1515,20 +1521,6 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetContentHistory", Read, SignedIn),
         ("ListModerationLog", Read, SignedIn),
     ]),
-    ("tokuly.community.v1.CommunityEventService", &[
-        ("CreateEvent", Write, SignedIn),
-        ("UpdateEvent", Write, SignedIn),
-        ("CancelEvent", Write, SignedIn),
-        ("DeleteEvent", Write, SignedIn),
-        ("GetEvent", Read, Guest),
-        ("ListEvents", Read, Guest),
-        ("ListMyEvents", Read, SignedIn),
-        ("Rsvp", Write, SignedIn),
-        ("ListAttendees", Read, SignedIn),
-        ("GetCheckInCode", Write, SignedIn),
-        ("CheckIn", Write, SignedIn),
-        ("CheckInAttendee", Write, SignedIn),
-    ]),
     ("tokuly.community.v1.CommunityDiscoveryService", &[
         ("ListDirectory", Read, Guest),
         ("ListTrending", Read, Guest),
@@ -1547,26 +1539,32 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListFreeAlerts", Read, SignedIn),
     ]),
     ("tokuly.plans.v1.PlanService", &[
-        ("CreatePlan", Write, SignedIn),
-        ("GetPlan", Read, SignedIn),
-        ("UpdatePlan", Write, SignedIn),
-        ("CancelPlan", Write, SignedIn),
-        ("ListPlans", Read, SignedIn),
+        ("CreatePlan", PLANS_WRITE, SignedIn),
+        ("GetPlan", PLANS_READ, Guest),
+        ("UpdatePlan", PLANS_WRITE, SignedIn),
+        ("CancelPlan", PLANS_WRITE, SignedIn),
+        ("DeletePlan", With(&["community:write"]), SignedIn),
+        ("ListPlans", PLANS_READ, SignedIn),
+        ("ListCommunityPlans", With(&["community:read"]), Guest),
+        ("ListPlanParticipants", PLANS_READ, SignedIn),
         ("InviteToPlan", Write, SignedIn),
         ("RemovePlanParticipant", Write, SignedIn),
         ("LeavePlan", Write, SignedIn),
         ("SetPlanRole", Write, SignedIn),
-        ("RespondToPlan", Write, SignedIn),
-        ("AddChecklistItem", Write, SignedIn),
-        ("UpdateChecklistItem", Write, SignedIn),
-        ("RemoveChecklistItem", Write, SignedIn),
-        ("AddExpense", Write, SignedIn),
-        ("UpdateExpense", Write, SignedIn),
-        ("RemoveExpense", Write, SignedIn),
-        ("ListExpenses", Read, SignedIn),
-        ("GetSplit", Read, SignedIn),
-        ("SettleTransfer", Write, SignedIn),
-        ("RemoveSettlement", Write, SignedIn),
+        ("RespondToPlan", PLANS_WRITE, SignedIn),
+        ("GetCheckInCode", PLANS_WRITE, SignedIn),
+        ("CheckIn", PLANS_WRITE, SignedIn),
+        ("CheckInParticipant", PLANS_WRITE, SignedIn),
+        ("AddChecklistItem", PLANS_WRITE, SignedIn),
+        ("UpdateChecklistItem", PLANS_WRITE, SignedIn),
+        ("RemoveChecklistItem", PLANS_WRITE, SignedIn),
+        ("AddExpense", PLANS_WRITE, SignedIn),
+        ("UpdateExpense", PLANS_WRITE, SignedIn),
+        ("RemoveExpense", PLANS_WRITE, SignedIn),
+        ("ListExpenses", PLANS_READ, SignedIn),
+        ("GetSplit", PLANS_READ, SignedIn),
+        ("SettleTransfer", PLANS_WRITE, SignedIn),
+        ("RemoveSettlement", PLANS_WRITE, SignedIn),
     ]),
     ("tokuly.plans.v1.PollService", &[
         ("CreatePoll", Write, SignedIn),
@@ -2119,7 +2117,8 @@ mod tests {
         // A round's own reward is not spending.
         assert_eq!(scopes("/tokuly.ask.v1.ComplimentService/Vote"), ["ask:write"]);
         // Splitting costs among friends moves no coins.
-        assert_eq!(scopes("/tokuly.plans.v1.PlanService/SettleTransfer"), ["plans:write"]);
+        let settle = access_for("/tokuly.plans.v1.PlanService/SettleTransfer");
+        assert_eq!(settle, Some(Access::AnyScope(vec!["plans:write".into(), "community:write".into()])));
     }
 
     #[test]

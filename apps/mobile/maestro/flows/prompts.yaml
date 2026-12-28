@@ -33,6 +33,10 @@ env:
 - runFlow: ../subflows/back.yaml
 
 # A prompt of my own; the friend's answer arrives, and I publish it.
+# The toast lies over the header, and with it over the button, until it goes by itself.
+- extendedWaitUntil:
+    notVisible: "(回答を送ったよ！|Response sent!)"
+    timeout: 10000
 - tapOn: { id: "prompts-create" }
 - tapOn: { id: "prompt-text" }
 - inputText: "What animal am I like?"

@@ -1308,7 +1308,6 @@ export default {
       COMMUNITY: "コミュニティ",
       COMMUNITY_THREAD: "コミュニティのスレッド",
       COMMUNITY_REPLY: "スレッドへの返信",
-      COMMUNITY_EVENT: "コミュニティのイベント",
       STUDY_ROOM: "勉強ルーム",
       APP: "アプリ",
       MOMENT: "いまの瞬間",

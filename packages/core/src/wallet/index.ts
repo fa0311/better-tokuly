@@ -43,8 +43,6 @@ export {
   payoutNoteRule,
 } from "./payout-rules";
 export {
-  EARNINGS_RANGES,
-  type EarningsRange,
   isOpenPayout,
   knownPayoutTerms,
   PAYOUT_FIELDS,

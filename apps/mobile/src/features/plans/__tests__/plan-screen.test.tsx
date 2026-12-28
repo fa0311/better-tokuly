@@ -20,6 +20,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-file-system", () => require("#/testing/files").fileSystem);
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({}),
+  useFocusEffect: () => undefined,
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
@@ -296,7 +297,7 @@ describe("PlanScreen", () => {
 describe("PlanNewScreen", () => {
   it("starts with the friend it was opened for and creates the plan on the account's clock", async () => {
     const { sent } = signIn();
-    await show(<PlanNewScreen start={{ inviteeIds: ["yui"] }} />);
+    await show(<PlanNewScreen start={{ inviteeIds: ["yui"], ofCommunity: false }} />);
     expect(await screen.findByText("ゆい")).toBeOnTheScreen();
 
     // Nothing is sent before the plan has a name.
@@ -334,13 +335,13 @@ describe("PlanNewScreen", () => {
     >;
     service.listFriends = async ({ page }: { page: { cursor: string } }) =>
       page.cursor ? { friends: [{ user: YUI }] } : { friends: [], page: { nextCursor: "2" } };
-    await show(<PlanNewScreen start={{ inviteeIds: ["yui"] }} />);
+    await show(<PlanNewScreen start={{ inviteeIds: ["yui"], ofCommunity: false }} />);
     expect(await screen.findByText("ゆい")).toBeOnTheScreen();
   });
 
   it("ends a night out after midnight on the next day", async () => {
     const { sent } = signIn();
-    await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
+    await show(<PlanNewScreen start={{ inviteeIds: [], ofCommunity: false }} />);
     await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "カウントダウン"));
     await act(() => fireEvent.press(screen.getByTestId("plan-when-time")));
     const day = addDays(todayYmd("Asia/Tokyo"), 1);
@@ -363,17 +364,16 @@ describe("PlanNewScreen", () => {
     signIn();
     const zone = "Asia/Tokyo";
     const today = todayYmd(zone);
-    const { min, max } = planStartRange(today);
+    const { min } = planStartRange(today);
     const day = addDays(today, 1);
 
-    await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
+    await show(<PlanNewScreen start={{ inviteeIds: [], ofCommunity: false }} />);
     await act(() => fireEvent.press(screen.getByTestId("plan-when-date")));
     await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
     const startPicker = screen.getByTestId("plan-date-picker");
     expect(JSON.parse(startPicker.props.accessibilityLabel)).toEqual({
       timeZoneName: zone,
       minimumDate: combine(min, "00:00", zone)?.toISOString(),
-      maximumDate: combine(max, "23:59", zone)?.toISOString(),
       minuteInterval: 5,
     });
     await chooseDay(day);
@@ -392,13 +392,13 @@ describe("PlanNewScreen", () => {
   it("opens Android's native date dialog with the same account-calendar bounds", async () => {
     const zone = "Asia/Tokyo";
     const today = todayYmd(zone);
-    const { min, max } = planStartRange(today);
+    const { min } = planStartRange(today);
     jest.mocked(DateTimePickerAndroid.open).mockClear();
     const keyboardAway = jest.spyOn(Keyboard, "dismiss");
 
     await withPlatform("android", async () => {
       signIn();
-      await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
+      await show(<PlanNewScreen start={{ inviteeIds: [], ofCommunity: false }} />);
       await act(() => fireEvent.press(screen.getByTestId("plan-when-date")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
       await waitFor(() => expect(DateTimePickerAndroid.open).toHaveBeenCalledTimes(1));
@@ -410,7 +410,6 @@ describe("PlanNewScreen", () => {
         mode: "date",
         timeZoneName: zone,
         minimumDate: combine(min, "00:00", zone),
-        maximumDate: combine(max, "23:59", zone),
         testID: "plan-date-picker",
       });
     });
@@ -421,7 +420,7 @@ describe("PlanNewScreen", () => {
     const today = todayYmd("Asia/Tokyo");
 
     await withPlatform("ios", async () => {
-      await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
+      await show(<PlanNewScreen start={{ inviteeIds: [], ofCommunity: false }} />);
       await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "きょうの予定"));
       await act(() => fireEvent.press(screen.getByTestId("plan-when-date")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
@@ -441,7 +440,7 @@ describe("PlanNewScreen", () => {
     jest.mocked(DateTimePickerAndroid.open).mockClear();
 
     await withPlatform("android", async () => {
-      await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
+      await show(<PlanNewScreen start={{ inviteeIds: [], ofCommunity: false }} />);
       await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "あしたの予定"));
       await act(() => fireEvent.press(screen.getByTestId("plan-when-time")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));

@@ -5,11 +5,11 @@ import { applySpacesEvent, onStage } from "@tokuly/core/spaces";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
+import lifecycle from "#/features/voice/lifecycle";
+import { useVoice } from "#/features/voice/session";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import lifecycle from "../lifecycle";
 import { SpaceScreen } from "../room-screen";
-import { useAudioSession } from "../session";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
@@ -41,6 +41,7 @@ jest.mock("#/lib/livekit", () => ({
         permissions: { canPublish: false },
         isMicrophoneEnabled: false,
         isSpeaking: false,
+        audioTrackPublications: new Map(),
       },
       remoteParticipants: new Map(),
     };
@@ -126,7 +127,7 @@ async function open() {
 describe("SpaceScreen", () => {
   beforeEach(() => {
     mockRooms.length = 0;
-    useAudioSession.setState({ active: null, exit: null });
+    useVoice.setState({ active: null, exit: null });
   });
 
   it("shows the stage outside, enters with the account's API and raises a hand inside", async () => {
@@ -158,12 +159,12 @@ describe("SpaceScreen", () => {
     const next = account();
     signIn(next, "other");
     await act(async () => {
-      await lifecycle.beforeLeave?.(leaving);
+      await lifecycle.beforeLeave();
     });
     expect(first.calls).toContain("leaveSpace");
     expect(next.calls).not.toContain("leaveSpace");
     expect(mockRooms[0]?.disconnect).toHaveBeenCalled();
-    expect(useAudioSession.getState().active).toBeNull();
+    expect(useVoice.getState().active).toBeNull();
   });
 
   it("follows the server when the host hands the room over", async () => {

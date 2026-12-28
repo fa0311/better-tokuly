@@ -12,7 +12,7 @@ import {
   test,
 } from "./support";
 
-// What friends plan and do together, from the map: the card of a plan's and of an event's flag, a
+// What friends plan and do together, from the map: the card of a plan's flag, of friends or of a community, a
 // gathering, and the friends in a group chat.
 
 /** Where the browser is (the Playwright config's geolocation). */
@@ -161,7 +161,7 @@ test("a friend on their way to a plan is on its flag and its page, and leads to 
   await expect(page.getByTestId("friend-sheet")).toBeVisible({ timeout: 30_000 });
 });
 
-test("an event's flag opens its card, with the member's answer", async ({
+test("a community's plan has a flag, whose card has the member's answer", async ({
   page,
   me,
   request,
@@ -169,21 +169,21 @@ test("an event's flag opens its card, with the member's answer", async ({
   const owner = await createAccount(request, "owner");
   const community = await createCommunity(request, owner);
   await join(request, community, owner, me);
-  const { event } = await rpc<{ event: { id: string } }>(
+  const { plan } = await rpc<{ plan: { id: string } }>(
     request,
-    "tokuly.community.v1.CommunityEventService/CreateEvent",
+    "tokuly.plans.v1.PlanService/CreatePlan",
     {
       communityId: community.id,
       title: "テスト前の勉強会",
-      startsAt: new Date(Date.now() + 5 * 3_600_000).toISOString(),
+      time: { startAt: new Date(Date.now() + 5 * 3_600_000).toISOString() },
       place: { name: "図書室", location: THERE },
     },
     owner,
   );
   await rpc(
     request,
-    "tokuly.community.v1.CommunityEventService/Rsvp",
-    { eventId: event.id, answer: "RSVP_ANSWER_INTERESTED" },
+    "tokuly.plans.v1.PlanService/RespondToPlan",
+    { planId: plan.id, rsvp: "RSVP_INTERESTED" },
     me,
   );
   await signInAs(page, me);
@@ -193,13 +193,13 @@ test("an event's flag opens its card, with the member's answer", async ({
   const sheet = page.getByTestId("flag-sheet");
   const tiles = sheet.getByTestId("action-tiles").getByRole("button");
   await expect(tiles).toHaveText(["参加", "向かう", "コメント", "シェアする"]);
-  await page.screenshot({ path: testInfo.outputPath("event-flag.png") });
+  await page.screenshot({ path: testInfo.outputPath("community-flag.png") });
   await tiles.first().click();
   await page.getByRole("menuitem", { name: "行く！" }).click();
   await expect(sheet.getByRole("link").getByText("行く", { exact: true })).toBeVisible();
-  await expect(sheet.getByRole("link", { name: /イベントのページを見る/ })).toHaveAttribute(
+  await expect(sheet.getByRole("link", { name: /予定のページを見る/ })).toHaveAttribute(
     "href",
-    `/g/${community.handle}/events/${event.id}`,
+    `/plans/${plan.id}`,
   );
 });
 

@@ -5,11 +5,12 @@ import { spacesKeys } from "@tokuly/core/spaces";
 import { Button } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { useVoice, voice } from "#/features/voice";
 import { useTranslation } from "#/lib/use-translation";
 import { useSpace } from "../api";
 import { ExitNotice } from "../exit-notice";
 import { useSpaceTopic } from "../live";
-import { acknowledgeExit, enterSpace, useAudioSession } from "../session";
+import { enterSpace } from "../session";
 import { LiveRoom } from "./live-room";
 import { EndedRoom, ScheduledRoom } from "./other-states";
 
@@ -21,7 +22,7 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
   const space = query.data;
   // The topic is only open to people who may see the room.
   useSpaceTopic(space ? space.id : undefined);
-  const exit = useAudioSession((state) =>
+  const exit = useVoice((state) =>
     state.exit?.kind === "space" && state.exit.id === spaceId ? state.exit : null,
   );
 
@@ -35,7 +36,7 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
           comeBack && (
             <Button
               onClick={() => {
-                acknowledgeExit();
+                voice.acknowledgeExit();
                 void queryClient.invalidateQueries({ queryKey: spacesKeys.space(spaceId) });
                 void enterSpace(queryClient, space);
               }}

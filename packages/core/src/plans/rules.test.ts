@@ -4,9 +4,11 @@ import {
   answerCommentRule,
   cancelReasonRule,
   capacityRule,
+  checkInCodeRule,
   checklistTextRule,
   expenseTitleRule,
   freeNoteRule,
+  onlineUrlRule,
   placeAddressRule,
   placeNameRule,
   planDescriptionRule,
@@ -49,17 +51,25 @@ describe("the plan rules", () => {
   it("want a title, and keep the texts within their lengths as stored", () => {
     expect(reason(planTitleRule, " カラオケ ")).toBeUndefined();
     expect(reason(planTitleRule, "\n")).toBe("TITLE_REQUIRED");
-    expect(reason(planTitleRule, "あ".repeat(81))).toBe("TITLE_TOO_LONG");
-    expect(reason(planDescriptionRule, "あ".repeat(2001))).toBe("DESCRIPTION_TOO_LONG");
+    expect(reason(planTitleRule, "あ".repeat(101))).toBe("TITLE_TOO_LONG");
+    expect(reason(planDescriptionRule, "あ".repeat(3001))).toBe("DESCRIPTION_TOO_LONG");
     expect(reason(placeNameRule, "")).toBeUndefined();
-    expect(reason(placeNameRule, "あ".repeat(81))).toBe("PLACE_INVALID");
+    expect(reason(placeNameRule, "あ".repeat(101))).toBe("PLACE_INVALID");
     expect(reason(placeAddressRule, "あ".repeat(201))).toBe("PLACE_INVALID");
   });
 
-  it("take no limit or 1–10,000 people", () => {
-    for (const ok of ["", " 12 ", "10000"]) expect(reason(capacityRule, ok), ok).toBeUndefined();
-    for (const bad of ["0", "10001", "1.5", "-3", "abc"])
+  it("take no limit or 1–100,000 people", () => {
+    for (const ok of ["", " 12 ", "100000"]) expect(reason(capacityRule, ok), ok).toBeUndefined();
+    for (const bad of ["0", "100001", "1.5", "-3", "abc"])
       expect(reason(capacityRule, bad), bad).toBe("CAPACITY_INVALID");
+  });
+
+  it("check where an online plan is, which may be said later, and the door's code", () => {
+    expect(reason(onlineUrlRule, "")).toBeUndefined();
+    expect(reason(onlineUrlRule, "https://example.com/room")).toBeUndefined();
+    expect(reason(onlineUrlRule, "example.com")).toBe("URL_INVALID");
+    expect(reason(checkInCodeRule, "123456")).toBeUndefined();
+    expect(reason(checkInCodeRule, "12345")).toBe("CODE_INVALID");
   });
 });
 
@@ -75,7 +85,7 @@ describe("the rules of what people write around a plan", () => {
     expect(refusal(answerCommentRule, "あ".repeat(141))).toBe("COMMENT_TOO_LONG");
     expect(refusal(freeNoteRule, "あ".repeat(61))).toBe("NOTE_TOO_LONG");
     expect(refusal(cancelReasonRule, "")).toBeUndefined();
-    expect(refusal(cancelReasonRule, "あ".repeat(201))).toBe("REASON_TOO_LONG");
+    expect(refusal(cancelReasonRule, "あ".repeat(301))).toBe("REASON_TOO_LONG");
   });
 
   it("take a day up to today", () => {

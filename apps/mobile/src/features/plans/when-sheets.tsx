@@ -19,7 +19,8 @@ export function DaySheet({
   value: string;
   today: string;
   minDay: string;
-  maxDay: string;
+  /** No last day without it. */
+  maxDay: string | undefined;
   zone: string;
   confirmLabel: string;
   onChange(day: string): void;
@@ -28,7 +29,7 @@ export function DaySheet({
   const selectedDay = value || today;
   const pickerValue = combine(selectedDay, "12:00", zone) ?? new Date();
   const minimumDate = combine(minDay, "00:00", zone) ?? undefined;
-  const maximumDate = combine(maxDay, "23:59", zone) ?? undefined;
+  const maximumDate = maxDay ? (combine(maxDay, "23:59", zone) ?? undefined) : undefined;
 
   return (
     <PickerSheet

@@ -4,7 +4,7 @@ use crate::common;
 
 use common::*;
 use tokuly_media::testing::Reported;
-use tokuly_proto::{common::SubjectType, community::*, media::AssetPurpose};
+use tokuly_proto::{common::SubjectType, community::*, media::AssetPurpose, plans};
 
 #[tokio::test]
 async fn threads_and_replies_come_back_unless_they_were_deleted_before() {
@@ -249,4 +249,103 @@ async fn a_thread_and_its_reply_are_as_decided_in_every_order_however_late_it_is
             assert_eq!(ctx.get_thread(Some(&owner), &thread.id).await.unwrap().reply_count, 2, "{case}");
         }
     }
+}
+
+/// A community's plan is on its calendar again with all it had: who answered, the cover, the checklist, the bill, and
+/// the reminders that are still ahead.
+#[tokio::test]
+async fn a_community_s_plan_comes_back_whole_unless_it_was_deleted_before() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let (host, guest) = (ctx.moderator(&owner, &community).await, ctx.member(&owner, &community, "Guest").await);
+    let cover = ctx.image(&host, AssetPurpose::ASSET_PURPOSE_BANNER).await;
+    let new = plans::CreatePlanRequest { cover_asset_id: cover.clone(), capacity: 2, ..ctx.new_plan(&community) };
+    let plan = ctx.try_plan(&host, &new).await.unwrap();
+    ctx.answer(&guest, &plan, plans::Rsvp::RSVP_GOING).await;
+    ctx.answer(&owner, &plan, plans::Rsvp::RSVP_GOING).await;
+    let item = plans::AddChecklistItemRequest { plan_id: plan.id.clone(), text: "お茶".into(), ..Default::default() };
+    let _: serde_json::Value = ctx.plans("AddChecklistItem", Some(&guest), &item).await.unwrap();
+    let expense = serde_json::json!({ "planId": plan.id, "expense": {
+        "title": "場所代", "amount": "900", "method": "SPLIT_METHOD_EQUAL", "shares": [{ "userId": guest.id }, { "userId": host.id }],
+    } });
+    let _: serde_json::Value = ctx.plans("AddExpense", Some(&guest), &expense).await.unwrap();
+    let kind = SubjectType::SUBJECT_TYPE_PLAN;
+    let id: uuid::Uuid = plan.id.parse().unwrap();
+    let shown = Reported::new(&ctx.app.core, kind, id, &[cover.parse().unwrap()]).await;
+    let rows = async || ctx.app.rows_naming(&plan.id, &["community_moderation_log", "plans.updated_at"]).await;
+    let before = rows().await;
+
+    let takedown = ctx.app.take_down(kind, &plan.id).await;
+    ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+    assert_eq!(ctx.get_plan(Some(&guest), &plan.id).await.unwrap_err().reason, "PLAN_NOT_FOUND");
+    assert!(!shown.is_public().await);
+    // It is kept for as long as that can be reversed, whatever the community's retention.
+    sqlx::query("UPDATE plans SET removed_at = now() - interval '900 days' WHERE id = $1")
+        .bind(id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.community.purge_removed().await.unwrap();
+    ctx.app.reverse_takedown(&takedown).await;
+    for _ in 0..2 {
+        ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+    }
+    assert_eq!(rows().await, before);
+    assert!(shown.is_public().await);
+    let back = ctx.get_plan(Some(&guest), &plan.id).await.unwrap();
+    assert_eq!((back.counts.going, back.counts.waitlisted, back.expense_count), (2, 1, 1));
+    assert_eq!(back.my_rsvp, plans::Rsvp::RSVP_GOING);
+    let actions = async || -> Vec<ModerationAction> {
+        let log = ctx.moderation_log(&owner, &community).await;
+        log.iter().filter_map(|entry| entry.action.as_known()).collect()
+    };
+    let restored = ModerationAction::MODERATION_ACTION_CONTENT_RESTORED;
+    assert_eq!(actions().await.iter().filter(|action| **action == restored).count(), 1);
+
+    // A reminder whose moment passed while it was away is not sent late.
+    let takedown = ctx.app.take_down(kind, &plan.id).await;
+    ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+    sqlx::query(
+        "UPDATE content_takedown_rows SET data = data || jsonb_build_object('day_before_due_at', now() - interval '1 hour')
+         WHERE action_id = $1",
+    )
+    .bind(takedown.action_id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    ctx.app.reverse_takedown(&takedown).await;
+    ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+    let due: (bool, bool) =
+        sqlx::query_as("SELECT day_before_due_at IS NOT NULL, before_due_at IS NOT NULL FROM plans WHERE id = $1")
+            .bind(id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(due, (false, true));
+
+    // Deleted by its host before the takedown, or of a community that closed since: it stays away.
+    let own = ctx.plan(&host, &community).await;
+    let delete = plans::DeletePlanRequest { plan_id: own.id.clone(), ..Default::default() };
+    let _: plans::DeletePlanResponse = ctx.plans("DeletePlan", Some(&host), &delete).await.unwrap();
+    let late = ctx.app.take_down(kind, &own.id).await;
+    let last = ctx.app.take_down(kind, &plan.id).await;
+    for takedown in [&late, &last] {
+        ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+    }
+    ctx.app.reverse_takedown(&late).await;
+    ctx.deliver("admin.content.restored", None, late.restored.clone()).await;
+    assert_eq!(ctx.get_plan(Some(&host), &own.id).await.unwrap_err().reason, "PLAN_NOT_FOUND");
+    let close = DeleteCommunityRequest { community_id: community.id.clone(), ..Default::default() };
+    let _: DeleteCommunityResponse =
+        ctx.call("CommunityService", "DeleteCommunity", Some(&owner), &close).await.unwrap();
+    ctx.app.reverse_takedown(&last).await;
+    ctx.deliver("admin.content.restored", None, last.restored.clone()).await;
+    assert_eq!(ctx.get_plan(Some(&host), &plan.id).await.unwrap_err().reason, "PLAN_NOT_FOUND");
+    let away: bool = sqlx::query_scalar("SELECT removed_at IS NOT NULL FROM plans WHERE id = $1")
+        .bind(id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(away, "it goes with its community");
 }

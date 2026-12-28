@@ -357,16 +357,6 @@ export const APP_SCREENS: Record<string, Entry> = {
         }),
       },
     ),
-    "(app)/(pages)/g/[handle]/e/[id].tsx": member(
-      (variant) => `_app/g.$handle.events.$eventId.tsx${variant && `#${variant}`}`,
-      {
-        variants: ["", "links"],
-        params: (w, variant) => ({
-          handle: w.community.handle,
-          id: variant ? w.community.linkEvent : w.community.event,
-        }),
-      },
-    ),
     "(app)/(pages)/g/[handle]/events.tsx": member(undefined, {
       params: (w) => ({ handle: w.community.handle }),
     }),
@@ -374,12 +364,6 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ handle: w.community.handle }),
     }),
     "(app)/g/[handle]/new.tsx": member(undefined, {
-      params: (w) => ({ handle: w.community.handle }),
-    }),
-    "(app)/g/[handle]/edit-event/[id].tsx": owner(undefined, {
-      params: (w) => ({ handle: w.community.handle, id: w.community.event }),
-    }),
-    "(app)/g/[handle]/new-event.tsx": owner(undefined, {
       params: (w) => ({ handle: w.community.handle }),
     }),
     "(app)/(pages)/g/[handle]/manage/index.tsx": owner("_app/g.$handle.manage.index.tsx", {
@@ -405,8 +389,15 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/plans/[id]/index.tsx": owner(
       (variant) => `_app/plans.$planId.tsx${variant && `#${variant}`}`,
       {
-        variants: ["", "links"],
-        params: (w, variant) => ({ id: variant ? w.plans.linkPlan : w.plans.plan }),
+        variants: ["", "links", "community", "community-links"],
+        params: (w, variant) => ({
+          id: {
+            "": w.plans.plan,
+            links: w.plans.linkPlan,
+            community: w.community.plan,
+            "community-links": w.community.linkPlan,
+          }[variant as "" | "links" | "community" | "community-links"],
+        }),
       },
     ),
     "(app)/plans/[id]/edit.tsx": owner(undefined, { params: (w) => ({ id: w.plans.plan }) }),
@@ -512,7 +503,6 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/shorts/new.tsx": member("_app/shorts.new.tsx"),
     "(app)/(pages)/shorts/saved.tsx": owner("_app/shorts.saved.tsx"),
     "(app)/(pages)/shorts/mine.tsx": owner("_app/shorts.studio.index.tsx"),
-    "(app)/(pages)/shorts/studio/analytics.tsx": owner("_app/shorts.studio.analytics.tsx"),
     "(app)/(pages)/shorts/studio/[id].tsx": owner("_app/shorts.studio.$shortId.tsx", {
       params: (w) => ({ id: w.shorts.short }),
     }),

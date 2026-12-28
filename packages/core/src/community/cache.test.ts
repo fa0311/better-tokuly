@@ -1,9 +1,11 @@
 import { create } from "@bufbuild/protobuf";
 import { QueryClient } from "@tanstack/query-core";
-import { community } from "@tokuly/api";
+import { community, plans } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
+import { planKeys } from "../plans/keys";
 import {
   applyCommunityEvent,
+  communityLeft,
   dropClosedCommunity,
   dropFromList,
   dropMember,
@@ -260,6 +262,18 @@ describe("reads on their way", () => {
     replies[1]?.([reply("r2")]);
     await reading;
     expect(ids(queryClient)).toEqual(["r2"]);
+  });
+
+  it("a plan open as its community closes to the reader is read again, one of another is not", async () => {
+    const queryClient = new QueryClient();
+    const plan = (id: string, communityId: string) =>
+      create(plans.PlanSchema, { id, community: { id: communityId } });
+    for (const each of [plan("p1", "c1"), plan("p2", "c2")])
+      queryClient.setQueryData(planKeys.plan(each.id), each);
+    communityLeft(queryClient, { id: "c1", handle: "neko" });
+    const stale = (id: string) => queryClient.getQueryState(planKeys.plan(id))?.isInvalidated;
+    await vi.waitFor(() => expect(stale("p1")).toBe(true));
+    expect(stale("p2")).toBe(false);
   });
 
   it("a thread removed while its page and the board are read stays gone", async () => {

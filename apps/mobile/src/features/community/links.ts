@@ -2,8 +2,8 @@ import { webScreenHref } from "#/features/web/handoff";
 import type { LinkTarget } from "#/seams/links";
 
 /**
- * Communities open here: the list, making one, a community, a thread, an
- * event, its members, the staff's pages and an invite (`/join/<code>`; `/join/party/…` and `/join/group/…` are other areas'). The
+ * Communities open here: the list, making one, a community, a thread,
+ * its members, the staff's pages and an invite (`/join/<code>`; `/join/party/…` and `/join/group/…` are other areas'). The
  * server publishes these addresses.
  */
 export default [
@@ -13,7 +13,8 @@ export default [
   { path: /^\/g\/([^/]+)\/?$/, screen: (match) => `/g/${match[1]}` },
   { path: /^\/g\/([^/]+)\/t\/([^/]+)$/, screen: (match) => `/g/${match[1]}/t/${match[2]}` },
   { path: /^\/g\/([^/]+)\/members$/, screen: (match) => `/g/${match[1]}/members` },
-  { path: /^\/g\/([^/]+)\/events\/([^/]+)$/, screen: (match) => `/g/${match[1]}/e/${match[2]}` },
+  // Where a community's plan was when it was an event: it kept its ID.
+  { path: /^\/g\/[^/]+\/events\/([^/]+)$/, screen: (match) => `/plans/${match[1]}` },
   { path: /^\/g\/([^/]+)\/manage\/?$/, screen: (match) => `/g/${match[1]}/manage` },
   {
     path: /^\/g\/([^/]+)\/manage\/([^/]+)$/,

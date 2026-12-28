@@ -1,81 +1,148 @@
 //! Plans as a subject (`SUBJECT_TYPE_PLAN`), so that comments, reactions and
 //! reports of the engagement domain can attach to a plan.
 //!
-//! A plan resolves for the people in it: to everyone else it does not exist,
+//! A plan resolves for whoever sees it: to everyone else it does not exist,
 //! exactly as in this domain's own RPCs. One exception keeps reporting
-//! possible: someone who *was* in the plan — removed, uninvited when a
-//! friendship ended or a block was set, or gone by their own choice — still
-//! resolves it, as they last saw it and with interactions off. Otherwise an
-//! abusive invitation could be made unreportable by withdrawing it, and
-//! blocking its sender would do the same.
+//! possible: what somebody could read stays there for them to report, with
+//! interactions off. Among friends that is whoever *was* in the plan (removed,
+//! uninvited when a friendship ended or a block was set, or gone by their own
+//! choice), as they last saw it: otherwise an abusive invitation could be made
+//! unreportable by withdrawing it, and blocking its sender would do the same.
+//! In a community it is whoever could read the plan before it was deleted, or
+//! before the community was closed, for as long as it is kept.
 use async_trait::async_trait;
 use chrono::Utc;
 use tokuly_core::{
+    pages,
     prelude::*,
+    staff_looks::SiteRole,
     subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
+use tokuly_media::assets::image_from_json;
 
-use crate::{Plans, plan::plan_path};
+use crate::{
+    Plans,
+    circle::Asker,
+    plan::{Access, plan_path},
+};
+
+/// What a plan is called where its own title would show what was taken back.
+const REMOVED_PLAN_TITLE: &str = "削除された予定 (deleted plan)";
+
+fn info_of(access: &Access) -> SubjectInfo {
+    let plan = &access.plan;
+    SubjectInfo {
+        id: plan.id,
+        owner_id: plan.host_id,
+        title: plan.name(),
+        path: plan_path(plan.id),
+        image_url: image_from_json(plan.cover.as_ref()).map(|image| image.url).filter(|url| !url.is_empty()),
+        // A cancelled plan stays readable, but the conversation is over. In a
+        // community it is for whoever may answer the plan.
+        interactions_enabled: plan.is_active() && access.circle.ensure_takes_part().is_ok(),
+        own_replies: false,
+    }
+}
+
+/// Whether an error says that a plan is not there for the asker, whatever the reason.
+fn is_out_of_sight(error: &AppError) -> bool {
+    error.is_not_found() || error.code == connectrpc::ErrorCode::PermissionDenied
+}
+
+impl Plans {
+    async fn resolve_as(&self, asker: &Asker, id: &str) -> AppResult<Option<SubjectInfo>> {
+        let Ok(plan_id) = Uuid::parse_str(id.trim()) else { return Ok(None) };
+        match self.plan_access(plan_id, asker).await {
+            Ok(access) => Ok(Some(info_of(&access))),
+            Err(error) if is_out_of_sight(&error) => match self.retained_plan(plan_id).await? {
+                Some(plan) => self.removed_from_community(asker, plan.0).await,
+                None => self.former_plan(asker, plan_id).await,
+            },
+            Err(error) => Err(error),
+        }
+    }
+
+    /// A community's plan that was deleted, or whose community was closed, for
+    /// somebody who could read it.
+    async fn removed_from_community(
+        &self,
+        asker: &Asker,
+        plan: crate::plan::PlanRow,
+    ) -> AppResult<Option<SubjectInfo>> {
+        let Some(community_id) = plan.community_id else { return Ok(None) };
+        let Some(kept) = self.communities()?.kept(asker, community_id).await? else { return Ok(None) };
+        // What is still there was for the community to refuse.
+        if !kept.could_read || (plan.removed_at.is_none() && !kept.closed) {
+            return Ok(None);
+        }
+        Ok(Some(SubjectInfo {
+            id: plan.id,
+            owner_id: plan.host_id,
+            title: REMOVED_PLAN_TITLE.to_owned(),
+            path: pages::community::home(&kept.standing.community().handle),
+            image_url: None,
+            interactions_enabled: false,
+            own_replies: false,
+        }))
+    }
+
+    /// A plan among friends that the asker is not in any more. The title is
+    /// the one they saw when they left: later changes are none of their business.
+    async fn former_plan(&self, asker: &Asker, plan_id: Uuid) -> AppResult<Option<SubjectInfo>> {
+        let past: Option<(Uuid, String)> = sqlx::query_as(
+            "SELECT p.host_id, f.title FROM plan_past_participants f JOIN plans p ON p.id = f.plan_id
+             WHERE f.plan_id = $1 AND f.user_id = $2 AND p.removed_at IS NULL",
+        )
+        .bind(plan_id)
+        .bind(asker.user_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        Ok(past.map(|(host_id, title)| SubjectInfo {
+            id: plan_id,
+            owner_id: host_id,
+            title,
+            path: plan_path(plan_id),
+            image_url: None,
+            interactions_enabled: false,
+            own_replies: false,
+        }))
+    }
+}
 
 #[async_trait]
 impl SubjectResolver for Plans {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        let (Ok(plan_id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
-        match self.plan_access(plan_id, viewer).await {
-            Ok(access) => Ok(Some(SubjectInfo {
-                id: plan_id,
-                owner_id: access.plan.host_id,
-                title: access.plan.name(),
-                path: plan_path(plan_id),
-                image_url: None,
-                // A cancelled plan stays readable, but the conversation is over.
-                interactions_enabled: access.plan.is_active(),
-                own_replies: false,
-            })),
-            Err(e) if e.is_not_found() => {
-                // Not in the plan (any more). The title is the one they saw
-                // when they left: later changes are none of their business.
-                let past: Option<(Uuid, String)> = sqlx::query_as(
-                    "SELECT p.host_id, f.title FROM plan_past_participants f JOIN plans p ON p.id = f.plan_id
-                     WHERE f.plan_id = $1 AND f.user_id = $2 AND p.removed_at IS NULL",
-                )
-                .bind(plan_id)
-                .bind(viewer)
-                .fetch_optional(&self.core.db)
-                .await?;
-                Ok(past.map(|(host_id, title)| SubjectInfo {
-                    id: plan_id,
-                    owner_id: host_id,
-                    title,
-                    path: plan_path(plan_id),
-                    image_url: None,
-                    interactions_enabled: false,
-                    own_replies: false,
-                }))
-            }
-            Err(e) => Err(e),
-        }
+        self.resolve_as(&Asker::viewer(viewer), id).await
     }
 
-    /// Only for the people in it: a plan someone was in goes on without them.
+    /// Site moderation reads every community, with the look on record. A plan
+    /// among friends is for the people in it.
+    async fn resolve_for_staff(
+        &self,
+        id: &str,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Option<SubjectInfo>> {
+        self.resolve_as(&Asker::viewer(viewer).reading_with(role.clone()), id).await
+    }
+
+    /// Only for whoever sees it now: a plan someone was in goes on without them.
     async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
-        let Some(viewer) = viewer else { return Ok(SubjectState::Removed) };
-        match self.plan_access(id, viewer).await {
+        match self.plan_access(id, &Asker::viewer(viewer)).await {
             Ok(access) if !access.plan.is_active() => Ok(SubjectState::Ended),
             Ok(access) => Ok(SubjectState::at(Utc::now(), access.plan.sort_at, access.plan.over_at)),
-            Err(e) if e.is_not_found() => Ok(SubjectState::Removed),
-            Err(e) => Err(e),
+            Err(error) if is_out_of_sight(&error) => Ok(SubjectState::Removed),
+            Err(error) => Err(error),
         }
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
-        if counter == "comment_count" {
-            sqlx::query("UPDATE plans SET comment_count = GREATEST(comment_count + $2, 0) WHERE id = $1")
-                .bind(id)
-                .bind(delta as i32)
-                .execute(&self.core.db)
-                .await?;
-        }
+        let update = match counter {
+            "comment_count" => "UPDATE plans SET comment_count = GREATEST(comment_count + $2::int, 0) WHERE id = $1",
+            "like_count" => "UPDATE plans SET like_count = GREATEST(like_count + $2, 0) WHERE id = $1",
+            _ => return Ok(()),
+        };
+        sqlx::query(update).bind(id).bind(delta).execute(&self.core.db).await?;
         Ok(())
     }
 }

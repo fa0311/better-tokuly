@@ -3,7 +3,9 @@
 # behind them, it keeps old versions in the lock file and every crate builds its own set again.
 # Needs cargo; takes cargo-hakari as its project releases it, for x86-64 and ARM Linux and for a Mac.
 set -euo pipefail
-cd "$(dirname "$0")/../../backend/crates/unify"
+cd "$(dirname "$0")/../.."
+. tools/lib/sha256.sh
+cd backend/crates/unify
 version=0.9.39
 case "$(uname -s) $(uname -m)" in
   "Linux x86_64") target=x86_64-unknown-linux-musl sha256=6437e3dede815ff68b7671c15ad65240a7c80118e5a6a07d68ff85d29e78d017 ;;
@@ -15,9 +17,7 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 archive="cargo-hakari-$version-$target.tar.gz"
 curl -fsSL --retry 3 -o "$dir/$archive" "https://github.com/guppy-rs/guppy/releases/download/cargo-hakari-$version/$archive"
-# A Mac's sha256sum has no --check --quiet, and an older one has only shasum.
-got=$({ sha256sum "$dir/$archive" 2>/dev/null || shasum -a 256 "$dir/$archive"; } | cut -d ' ' -f 1)
-[ "$got" = "$sha256" ] || { echo "$archive is not what was released: $got" >&2; exit 1; }
+verify_sha256 "$sha256" "$dir/$archive"
 mkdir "$dir/hakari"
 tar -xzf "$dir/$archive" -C "$dir/hakari"
 PATH="$(dirname "$(find "$dir/hakari" -name cargo-hakari -type f)"):$PATH"

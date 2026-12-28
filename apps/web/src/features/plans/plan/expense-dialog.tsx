@@ -1,5 +1,5 @@
 import { useStore } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, plans } from "@tokuly/api";
 import {
   type ExpenseDraft,
@@ -9,11 +9,13 @@ import {
   formatMoney,
   hasRemainder,
   parseMoney,
+  planQueries,
   readExpense,
   type SplitMethodKey,
   sharePreview,
   splitProblem,
   toExpenseInput,
+  withEveryoneGoing,
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
@@ -43,18 +45,27 @@ type Method = SplitMethodKey;
  * Records who paid what and how it is divided: equally, by exact amounts, or
  * by weights (2 : 1 : 1). Only people who are going can pay or hold a share.
  */
-export function ExpenseDialog({
-  plan,
-  expense,
-  open,
-  onOpenChange,
-}: {
+export function ExpenseDialog(props: ExpenseDialogProps) {
+  const { plan, open } = props;
+  // A community's plan carries the first few going; the expense is split among everyone who is.
+  const going = useQuery({
+    ...planQueries.going(planClient, plan.id),
+    enabled: open && Boolean(plan.community),
+  });
+  if (!plan.community) return <LoadedExpenseDialog {...props} />;
+  if (!open || !going.data) return null;
+  return <LoadedExpenseDialog {...props} plan={withEveryoneGoing(plan, going.data)} />;
+}
+
+interface ExpenseDialogProps {
   plan: plans.Plan;
   /** The expense being changed; unset for a new one. */
   expense?: plans.Expense;
   open: boolean;
   onOpenChange(open: boolean): void;
-}) {
+}
+
+function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialogProps) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const me = useMe();

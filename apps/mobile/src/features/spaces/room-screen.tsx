@@ -36,6 +36,7 @@ import { LoadMore } from "#/components/load-more";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
@@ -45,16 +46,7 @@ import { LiveMark } from "./parts";
 import { AudienceTile, PersonSheet, StageTile, useRoomAction } from "./people";
 import { BansSheet, InvitesSheet, PinSheet } from "./room-sheets";
 import { EndedRoom, ExitNotice, SpaceShare, UpcomingRoom } from "./room-states";
-import {
-  enterSpace,
-  expectEnd,
-  leaveVenue,
-  roleChanged,
-  toggleMicrophone,
-  useAudioSession,
-  useIsInside,
-  useVoices,
-} from "./session";
+import { enterSpace, expectEnd, roleChanged } from "./session";
 import { SpaceForm } from "./space-form";
 import { useSpaceTopic } from "./topic";
 
@@ -65,7 +57,7 @@ const Filter = spaces.ParticipantFilter;
 export function SpaceScreen({ spaceId }: { spaceId: string }) {
   const query = useSpace(spaceId);
   useSpaceTopic(spaceId);
-  const exit = useAudioSession((state) =>
+  const exit = useVoice((state) =>
     state.exit?.kind === "space" && state.exit.id === spaceId ? state.exit : null,
   );
   const space = query.data;
@@ -144,10 +136,10 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const spaceId = space.id;
-  const inside = useIsInside("space", spaceId);
-  const active = useAudioSession((state) =>
+  const active = useVoice((state) =>
     state.active?.kind === "space" && state.active.id === spaceId ? state.active : null,
   );
+  const inside = active !== null;
   const voices = useVoices("space", spaceId);
   const config = useSpacesConfig().data;
   const audioOff = config?.audioEnabled === false;
@@ -176,7 +168,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   };
   useJoinAsked(spaceId, !inside, () => void enter());
   const leave = async () => {
-    await leaveVenue(queryClient);
+    await voice.leave();
     router.back();
   };
   const end = async () => {
@@ -184,7 +176,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
     await run(
       async () => {
         await answerSpace(queryClient, spaceId, spaceClient().endSpace({ spaceId }));
-        await leaveVenue(queryClient);
+        await voice.leave();
       },
       () => say(SPACES_ANSWERS, "toast.ended"),
     );
@@ -217,7 +209,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
               }
             : loaded,
         );
-        if (me && onStage(me.role)) roleChanged(queryClient, spaceId, me.role);
+        if (me && onStage(me.role)) roleChanged(spaceId, me.role);
       },
       accept
         ? () => say(SPACES_ANSWERS, "toast.youAreOnStage", {}, { id: STAGE_TOAST })
@@ -230,7 +222,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         patchSpace(queryClient, spaceId, (loaded) =>
           loaded.viewer ? { ...loaded, viewer: { ...loaded.viewer, role: Role.LISTENER } } : loaded,
         );
-        roleChanged(queryClient, spaceId, Role.LISTENER);
+        roleChanged(spaceId, Role.LISTENER);
       },
       () => say(SPACES_ANSWERS, "toast.backToAudience", {}, { id: STAGE_TOAST }),
     );
@@ -468,7 +460,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
                 testID="space-mic"
                 label={t(active?.micOn ? "room.mute" : "room.unmute")}
                 on={Boolean(active?.micOn)}
-                onPress={() => void toggleMicrophone(queryClient)}
+                onPress={() => void voice.toggleMicrophone()}
                 icon={
                   active?.micOn ? (
                     <Mic size={22} color={colors["on-brand"]} />

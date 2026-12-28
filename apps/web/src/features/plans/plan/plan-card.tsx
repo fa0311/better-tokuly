@@ -1,18 +1,24 @@
 import { Link } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
 import { planDay, planTimeText, untilText } from "@tokuly/core/plans";
-import { CheckSquare, MapPin, MessageCircle, Receipt } from "lucide-react";
+import { CheckSquare, MapPin, MessageCircle, Receipt, Video } from "lucide-react";
 import { Chip } from "#/components/ui/card";
+import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
-import { AvatarStack, PlanEmoji, RsvpChip } from "../parts";
+import { AvatarStack, MyAnswerChip, PlanEmoji } from "../parts";
 import { PlanActionRow } from "./actions";
 
-export { RsvpChip };
-
 /** A plan in a list: when, what, where, who, the caller's own answer, and what can be done with it. */
-export function PlanCard({ plan }: { plan: plans.Plan }) {
+export function PlanCard({
+  plan,
+  named = true,
+}: {
+  plan: plans.Plan;
+  /** Says which community's it is; not on that community's own page. */
+  named?: boolean;
+}) {
   const { t, i18n } = useTranslation("plans");
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const until = !cancelled && !plan.over ? untilText(i18n, plan.time, planTimeZone()) : undefined;
@@ -33,6 +39,11 @@ export function PlanCard({ plan }: { plan: plans.Plan }) {
       >
         <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, planTimeZone())} size="md" />
         <span className="min-w-0 flex-1">
+          {named && plan.community && (
+            <span className="block truncate text-xs font-black text-brand">
+              <EmojiText text={plan.community.name} />
+            </span>
+          )}
           <span className="flex items-center gap-2">
             <span
               className={cn(
@@ -40,12 +51,12 @@ export function PlanCard({ plan }: { plan: plans.Plan }) {
                 cancelled && "line-through",
               )}
             >
-              {plan.title}
+              <EmojiText text={plan.title} />
             </span>
             {cancelled ? (
               <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>
             ) : (
-              <RsvpChip rsvp={plan.myRsvp} />
+              <MyAnswerChip plan={plan} />
             )}
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm font-bold text-ink-soft">
@@ -56,6 +67,12 @@ export function PlanCard({ plan }: { plan: plans.Plan }) {
               </span>
             )}
           </span>
+          {plan.online && (
+            <span className="mt-0.5 flex items-center gap-1 text-sm text-ink-soft">
+              <Video className="size-3.5 shrink-0" />
+              {t("plan.online")}
+            </span>
+          )}
           {plan.place?.name && (
             <span className="mt-0.5 flex items-center gap-1 truncate text-sm text-ink-soft">
               <MapPin className="size-3.5 shrink-0" />
@@ -65,6 +82,13 @@ export function PlanCard({ plan }: { plan: plans.Plan }) {
           <span className="mt-2 flex items-center gap-3 text-xs font-bold text-ink-soft">
             <AvatarStack users={people} total={plan.counts?.going ?? people.length} />
             <span>{t("plan.goingCount", { count: plan.counts?.going ?? 0 })}</span>
+            {plan.placesLeft !== undefined && !cancelled && !plan.over && (
+              <span>
+                {plan.placesLeft > 0
+                  ? t("plan.placesLeft", { count: plan.placesLeft })
+                  : t("plan.full")}
+              </span>
+            )}
             {plan.checklistCount > 0 && (
               <span className="flex items-center gap-0.5">
                 <CheckSquare className="size-3.5" />

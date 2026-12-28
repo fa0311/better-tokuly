@@ -20,13 +20,26 @@ import {
 /** What a new plan starts from: the fields of a `CreatePlanRequest` that are known already. */
 export type PlanDraft = Partial<
   Pick<plans.CreatePlanRequest, "title" | "emoji" | "description" | "time" | "place" | "inviteeIds">
->;
+> & {
+  /** Whose plan it is; friends without one. */
+  circle?: PlanCircle;
+};
+
+/** The community whose plan it is, as the editor names it. */
+export type PlanCircle = Pick<plans.PlanCommunity, "id" | "handle" | "name">;
+
+interface Spot {
+  lat: number;
+  lng: number;
+}
 
 /** How the time of a plan is given: not yet, a day, or a day and a time. */
 export type WhenKind = "tbd" | "date" | "time";
 
 /** What the plan form holds while it is being filled in. */
 export interface PlanFormValue {
+  /** Whose plan it is: a community's, or without one that of the friends asked. */
+  circle?: PlanCircle;
   title: string;
   emoji: string;
   description: string;
@@ -36,10 +49,16 @@ export interface PlanFormValue {
   hasEnd: boolean;
   endDate: string;
   endTime: string;
+  /** Online plans have an address to join at instead of a place. */
+  online: boolean;
+  onlineUrl: string;
   placeName: string;
   address: string;
-  /** Kept from a place chosen elsewhere (the map, a friend's rough area) while its name stays. */
-  placeExtra?: { name: string; location?: { lat: number; lng: number }; placeId: string };
+  /** Kept from a place chosen by itself, while its name and its pin stay. */
+  picked?: { name: string; placeId: string; location?: Spot };
+  /** Where its pin is, while it has one (`pinning`). */
+  pin?: Spot;
+  pinning: boolean;
   invitees: common.UserSummary[];
   guestsCanInvite: boolean;
   /** Empty = no limit. */
@@ -47,10 +66,16 @@ export interface PlanFormValue {
   remindDayBefore: boolean;
   remindMinutesBefore: number;
   currency: string;
+  /** `null`: taken off; not there: as it was. */
+  cover?: { assetId: string; preview: string } | null;
 }
 
-/** Whether who is on their way to it can be asked: it has a place, goes on, and the viewer is in it. */
+/**
+ * Whether who is on their way to it can be asked: it has a place, goes on, and the viewer is in it.
+ * Among friends only: who sets off to a community's plan tells their friends, not the community.
+ */
 export const isGoneTo = (plan: plans.Plan): boolean =>
+  !plan.community &&
   Boolean(plan.place?.location) &&
   plan.status === plans.PlanStatus.ACTIVE &&
   plan.myRsvp !== plans.Rsvp.UNSPECIFIED &&
@@ -79,8 +104,11 @@ export const EMPTY_FORM: PlanFormValue = {
   hasEnd: false,
   endDate: "",
   endTime: "",
+  online: false,
+  onlineUrl: "",
   placeName: "",
   address: "",
+  pinning: false,
   invitees: [],
   guestsCanInvite: true,
   capacity: "",
@@ -97,18 +125,15 @@ export const reminderChoices = (current: number): number[] => [
   ...new Set([...REMINDER_MINUTES, current]),
 ];
 
-/** The server's accepted range for a plan start. */
-export const PLAN_START_RANGE_DAYS = { past: 31, future: 3 * 366 } as const;
+/** How far back the server takes the start of a plan. */
+export const PLAN_START_PAST_DAYS = 31;
 /** Longest interval the server accepts between a plan's start and end. */
 export const PLAN_MAX_LENGTH_DAYS = 31;
 
 /** Calendar days shown by a plan start picker, relative to the plan's time zone. */
-export function planStartRange(today: string): { min: string; max: string } {
-  return {
-    min: addDays(today, -PLAN_START_RANGE_DAYS.past),
-    max: addDays(today, PLAN_START_RANGE_DAYS.future),
-  };
-}
+export const planStartRange = (today: string): { min: string } => ({
+  min: addDays(today, -PLAN_START_PAST_DAYS),
+});
 
 /** The time part of the form from a plan's (or a draft's) time. */
 function timeFields(
@@ -143,18 +168,31 @@ function timeFields(
   return none;
 }
 
+/** The place part of the form from a plan's (or a draft's) place. */
+function placeFields(
+  place: Pick<plans.PlanPlace, "name" | "address" | "placeId" | "location"> | undefined,
+): Pick<PlanFormValue, "placeName" | "address" | "picked" | "pin" | "pinning"> {
+  const pin = place?.location && { lat: place.location.lat, lng: place.location.lng };
+  return {
+    placeName: place?.name ?? "",
+    address: place?.address ?? "",
+    picked: place && { name: place.name, placeId: place.placeId, location: pin },
+    pin,
+    pinning: Boolean(pin),
+  };
+}
+
 export function formFromPlan(plan: plans.Plan, zone: string): PlanFormValue {
   return {
     ...EMPTY_FORM,
+    circle: plan.community,
     title: plan.title,
     emoji: plan.emoji,
     description: plan.description,
     ...timeFields(plan.time, zone),
-    placeName: plan.place?.name ?? "",
-    address: plan.place?.address ?? "",
-    placeExtra: plan.place
-      ? { name: plan.place.name, location: plan.place.location, placeId: plan.place.placeId }
-      : undefined,
+    online: plan.online,
+    onlineUrl: plan.onlineUrl,
+    ...placeFields(plan.place),
     guestsCanInvite: plan.guestsCanInvite,
     capacity: plan.capacity > 0 ? String(plan.capacity) : "",
     remindDayBefore: plan.remindDayBefore,
@@ -173,15 +211,12 @@ export function formFromDraft(
   const wanted = new Set(draft.inviteeIds ?? []);
   return {
     ...EMPTY_FORM,
+    circle: draft.circle,
     title: draft.title ?? "",
     emoji: draft.emoji ?? "",
     description: draft.description ?? "",
     ...timeFields(draft.time, zone),
-    placeName: draft.place?.name ?? "",
-    address: draft.place?.address ?? "",
-    placeExtra: draft.place
-      ? { name: draft.place.name, location: draft.place.location, placeId: draft.place.placeId }
-      : undefined,
+    ...placeFields(draft.place),
     invitees: friends.filter((friend) => wanted.has(friend.id)),
   };
 }
@@ -260,31 +295,46 @@ export function toPlanTime(
 /** The form's place; an empty name removes the place. */
 export function toPlanPlace(value: PlanFormValue): MessageInitShape<typeof plans.PlanPlaceSchema> {
   const name = value.placeName.trim();
-  const kept = value.placeExtra && value.placeExtra.name === name ? value.placeExtra : undefined;
+  const location = name && value.pinning ? value.pin : undefined;
+  // The place is where its pin is: moved, or taken off, it is a spot of its own.
+  const kept = value.picked?.name === name && samePoint(location, value.picked.location);
   return {
     name,
     address: name ? value.address.trim() : "",
-    location: kept?.location,
-    placeId: kept?.placeId ?? "",
+    location,
+    placeId: kept ? (value.picked?.placeId ?? "") : "",
   };
 }
+
+const samePoint = (a: Spot | undefined, b: Spot | undefined) =>
+  a?.lat === b?.lat && a?.lng === b?.lng;
+
+/** What both sending a new plan and changing one say of it. */
+const shared = (form: PlanFormValue) => ({
+  title: form.title.trim(),
+  emoji: form.emoji,
+  description: form.description.trim(),
+  online: form.online,
+  onlineUrl: form.online ? form.onlineUrl.trim() : "",
+  guestsCanInvite: form.guestsCanInvite,
+  capacity: form.capacity ? Number(form.capacity) : 0,
+  remindDayBefore: form.remindDayBefore,
+  remindMinutesBefore: form.remindMinutesBefore,
+  currency: form.currency,
+});
 
 export function toCreateRequest(
   value: PlanFormValue,
   zone: string,
 ): MessageInitShape<typeof plans.CreatePlanRequestSchema> {
   return {
-    title: value.title.trim(),
-    emoji: value.emoji,
-    description: value.description.trim(),
+    ...shared(value),
+    communityId: value.circle?.id ?? "",
+    // Nobody is invited to a community's plan: its members answer it.
+    inviteeIds: value.circle ? [] : value.invitees.map((user) => user.id),
     time: value.when === "tbd" ? undefined : toPlanTime(value, zone),
-    place: value.placeName.trim() ? toPlanPlace(value) : undefined,
-    inviteeIds: value.invitees.map((user) => user.id),
-    guestsCanInvite: value.guestsCanInvite,
-    capacity: value.capacity ? Number(value.capacity) : 0,
-    remindDayBefore: value.remindDayBefore,
-    remindMinutesBefore: value.remindMinutesBefore,
-    currency: value.currency,
+    place: !value.online && value.placeName.trim() ? toPlanPlace(value) : undefined,
+    coverAssetId: value.cover?.assetId ?? "",
   };
 }
 
@@ -303,22 +353,20 @@ export function toUpdateRequest(
     JSON.stringify(a, (_key, item) => (typeof item === "bigint" ? item.toString() : item)) ===
     JSON.stringify(b, (_key, item) => (typeof item === "bigint" ? item.toString() : item));
   const fields = (form: PlanFormValue) => ({
-    title: form.title.trim(),
-    emoji: form.emoji,
-    description: form.description.trim(),
+    ...shared(form),
     time: toPlanTime(form, zone),
-    place: toPlanPlace(form),
-    guestsCanInvite: form.guestsCanInvite,
-    capacity: form.capacity ? Number(form.capacity) : 0,
-    remindDayBefore: form.remindDayBefore,
-    remindMinutesBefore: form.remindMinutesBefore,
-    currency: form.currency,
+    // An online plan has none, and one that is no longer online says where it is, if anywhere.
+    place: form.online ? undefined : toPlanPlace(form),
   });
   const [was, now] = [fields(before), fields(value)];
   const changed = Object.fromEntries(
     Object.entries(now).filter(([key, item]) => !same(was[key as keyof typeof was], item)),
   );
-  return { planId, ...changed };
+  return {
+    planId,
+    ...changed,
+    coverAssetId: value.cover === undefined ? undefined : (value.cover?.assetId ?? ""),
+  };
 }
 
 /** "12月24日(火) 18:00〜21:00", "12月24日(火)", or "日にち未定", in the language of `i18n`. */
@@ -376,24 +424,75 @@ export function untilText(
       : t("plan.inDays", { count: days });
 }
 
-/** The caller edits the plan, invites and removes people. */
-export function isHostLike(plan: plans.Plan): boolean {
-  return plan.myRole === plans.PlanRole.HOST || plan.myRole === plans.PlanRole.CO_HOST;
+/**
+ * Where a plan is in its time; nothing while it is to be decided. One on a day runs that day.
+ * `plan.over` is the server's, which knows the end of one that gave none.
+ */
+export function planPhase(
+  plan: Pick<plans.Plan, "time" | "over">,
+  zone: string,
+  now: Date = new Date(),
+): "upcoming" | "running" | "over" | undefined {
+  const { start } = plan.time ?? {};
+  if (!start?.case) return undefined;
+  if (plan.over) return "over";
+  const begun =
+    start.case === "startAt"
+      ? toDate(start.value)! <= now
+      : daysBetween(start.value, todayYmd(zone, now)) >= 0;
+  return begun ? "running" : "upcoming";
 }
+
+const HOUR_MS = 3_600_000;
+/** What a plan at a time lasts when it gives no end, for the server too. */
+const UNSAID_LENGTH_MS = 3 * HOUR_MS;
+
+/** Check-in opens an hour before the start and closes six hours after the end; it needs a time. */
+export function checkInOpen(
+  plan: Pick<plans.Plan, "time" | "status">,
+  zone: string,
+  now: Date = new Date(),
+): boolean {
+  const { start, end } = plan.time ?? {};
+  if (plan.status !== plans.PlanStatus.ACTIVE || !start?.case) return false;
+  const [from, to] =
+    start.case === "startAt"
+      ? [
+          toDate(start.value)!.getTime(),
+          end?.case === "endAt"
+            ? toDate(end.value)!.getTime()
+            : toDate(start.value)!.getTime() + UNSAID_LENGTH_MS,
+        ]
+      : [
+          combine(start.value, "00:00", zone)?.getTime() ?? Number.NaN,
+          combine(
+            addDays(end?.case === "endDate" ? end.value : start.value, 1),
+            "00:00",
+            zone,
+          )?.getTime() ?? Number.NaN,
+        ];
+  return now.getTime() >= from - HOUR_MS && now.getTime() <= to + 6 * HOUR_MS;
+}
+
+/** The caller edits the plan and checks people in; among friends also invites and removes them. */
+export const runsPlan = (plan: plans.Plan): boolean => Boolean(plan.myRights?.run);
 
 /** "Anyone going" works on the checklist and the expenses. */
 export function canWork(plan: plans.Plan): boolean {
   return (
-    plan.status === plans.PlanStatus.ACTIVE &&
-    (isHostLike(plan) || plan.myRsvp === plans.Rsvp.GOING)
+    plan.status === plans.PlanStatus.ACTIVE && (runsPlan(plan) || plan.myRsvp === plans.Rsvp.GOING)
   );
 }
 
-/** The hosts invite; guests too when the plan lets them, unless they said they are not coming. */
+/**
+ * The hosts invite; guests too when the plan lets them, unless they said they are not coming. A
+ * community's plan has nobody to invite: its members answer it.
+ */
 export function canInvite(plan: plans.Plan): boolean {
   return (
+    !plan.community &&
     plan.status === plans.PlanStatus.ACTIVE &&
-    (isHostLike(plan) || (plan.guestsCanInvite && plan.myRsvp !== plans.Rsvp.DECLINED))
+    (runsPlan(plan) || (plan.guestsCanInvite && plan.myRsvp !== plans.Rsvp.DECLINED))
   );
 }
 
@@ -410,6 +509,7 @@ export function participantActions(
 ): ParticipantAction[] {
   const { HOST, CO_HOST, GUEST } = plans.PlanRole;
   if (
+    plan.community ||
     plan.status !== plans.PlanStatus.ACTIVE ||
     participant.user?.id === viewerId ||
     participant.role === HOST
@@ -423,7 +523,7 @@ export function participantActions(
 /** The key of the short label for an answer under `rsvp.short` ("行く", "たぶん", ...). */
 export function rsvpKey(
   rsvp: plans.Rsvp,
-): "going" | "maybe" | "declined" | "invited" | "waitlisted" {
+): "going" | "maybe" | "declined" | "interested" | "invited" | "waitlisted" | "none" {
   switch (rsvp) {
     case plans.Rsvp.GOING:
       return "going";
@@ -433,14 +533,19 @@ export function rsvpKey(
       return "declined";
     case plans.Rsvp.WAITLISTED:
       return "waitlisted";
-    default:
+    case plans.Rsvp.INTERESTED:
+      return "interested";
+    case plans.Rsvp.INVITED:
       return "invited";
+    default:
+      return "none";
   }
 }
 
 /** What is said once someone has answered a plan: a full one puts "going" on its waitlist. */
 export function rsvpAnswer(asked: plans.Rsvp, made: plans.Rsvp) {
   if (asked === plans.Rsvp.MAYBE) return "rsvp.toast.maybe";
+  if (asked === plans.Rsvp.INTERESTED) return "rsvp.toast.interested";
   if (asked !== plans.Rsvp.GOING) return "rsvp.toast.declined";
   return made === plans.Rsvp.WAITLISTED ? "rsvp.waitlistedToast" : "rsvp.toast.going";
 }
