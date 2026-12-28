@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
+import { yearAndMonth } from "@tokuly/core/format";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { applyStoryEvent, storyKeys, storyQueries } from "@tokuly/core/stories";
 import { useEffect } from "react";
@@ -52,7 +53,8 @@ export function useStoryViewers(storyId: string, enabled: boolean) {
 }
 
 /** The days of a month on which the viewer left stories. */
-export function useStoryCalendar(year: number, month: number) {
+export function useStoryCalendar(of: string) {
+  const { year, month } = yearAndMonth(of);
   return useQuery(storyQueries.calendar(storyClient, year, month));
 }
 

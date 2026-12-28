@@ -66,8 +66,6 @@ export default {
     title: "記憶のアーカイブ",
     add: "のこす",
     calendar: "記憶のカレンダー",
-    previousMonth: "前の月",
-    nextMonth: "次の月",
     day: "{{date}} の記憶 {{count}}件",
     all: "ぜんぶの記憶",
     showAll: "ぜんぶ見る",

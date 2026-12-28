@@ -1,10 +1,8 @@
-import type { Month } from "./dates";
-
 /** Query keys: everything of the history starts with `["geo", "history"]`. */
 export const historyKeys = {
   all: ["geo", "history"] as const,
-  month: (month: Month, timeZone: string) =>
-    ["geo", "history", "month", month.year, month.month, timeZone] as const,
+  /** `month`: `YYYY-MM`. */
+  month: (month: string, timeZone: string) => ["geo", "history", "month", month, timeZone] as const,
   day: (date: string, timeZone: string) => ["geo", "history", "day", date, timeZone] as const,
   route: (date: string, timeZone: string) => ["geo", "history", "route", date, timeZone] as const,
   visits: (from: number | null, to: number | null, placeId: string) =>

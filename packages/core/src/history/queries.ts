@@ -1,6 +1,7 @@
 import { fromDate, type geo } from "@tokuly/api";
+import { yearAndMonth } from "../format";
 import { type ClientSource, nextCursor } from "../query";
-import { dayRange, type Month } from "./dates";
+import { dayRange } from "./dates";
 import { historyKeys as keys } from "./keys";
 
 type History = ClientSource<typeof geo.HistoryService>;
@@ -11,10 +12,10 @@ type History = ClientSource<typeof geo.HistoryService>;
  * adds `enabled` and its hooks around them.
  */
 export const historyQueries = {
-  /** Which days of a month have something. */
-  month: (client: History, month: Month, timeZone: string) => ({
+  /** Which days of a month (`YYYY-MM`) have something. */
+  month: (client: History, month: string, timeZone: string) => ({
     queryKey: keys.month(month, timeZone),
-    queryFn: () => client().listActiveDays({ year: month.year, month: month.month, timeZone }),
+    queryFn: () => client().listActiveDays({ ...yearAndMonth(month), timeZone }),
   }),
   day: (client: History, date: string, timeZone: string) => ({
     queryKey: keys.day(date, timeZone),
