@@ -1,7 +1,7 @@
 import type { common } from "@tokuly/api";
 import { create, identity } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { findPeople, friendListView, peopleQuery, idsAfterPick } from "./find";
+import { findPeople, friendListView, idsAfterPick, peopleQuery } from "./find";
 
 describe("peopleQuery", () => {
   it("takes a handle with its @, the full-width one too, and a name as it is", () => {
@@ -46,9 +46,9 @@ describe("friendListView", () => {
 describe("idsAfterPick", () => {
   const person = (id: string) => ({ id }) as common.UserSummary;
   it("takes out who was let go and adds who was picked", () => {
-    expect(idsAfterPick(["a", "b"], [person("a"), person("b")], [person("b"), person("c")])).toEqual(
-      ["b", "c"],
-    );
+    expect(
+      idsAfterPick(["a", "b"], [person("a"), person("b")], [person("b"), person("c")]),
+    ).toEqual(["b", "c"]);
   });
   it("keeps who is named and has no name to show", () => {
     expect(idsAfterPick(["gone", "a"], [person("a")], [])).toEqual(["gone"]);
