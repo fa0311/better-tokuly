@@ -67,6 +67,9 @@ const FOLLOW_CARD = {
   },
 };
 
+/** The visits the server was told of. */
+let visits: unknown[] = [];
+
 function profileOf(
   relationship: identity.Relationship,
   reach: { messages: boolean; calls: boolean } | undefined = undefined,
@@ -99,9 +102,11 @@ function serve(
       if (switchFirst) switched = true;
       return Promise.resolve(answer);
     };
+  visits = [];
   const client = {
     service: () => ({
       getProfile: async () => ({ profile }),
+      recordProfileView: async (request: unknown) => void visits.push(request),
       getFollowSummary: async () => ({
         summary:
           summary ??
@@ -143,6 +148,17 @@ const sheetLabels = () =>
   within(screen.getByTestId("action-sheet"))
     .getAllByRole("button")
     .map((button) => within(button).queryByText(/./)?.props.children);
+
+it("counts a visit to somebody, and none to oneself", async () => {
+  serve(profileOf(identity.Relationship.NONE));
+  await show(<ProfileScreen handle="hana" />);
+  await waitFor(() => expect(visits).toEqual([{ userId: "u2" }]));
+  await screen.unmount();
+  serve(profileOf(identity.Relationship.SELF));
+  await show(<ProfileScreen handle="hana" />);
+  await screen.findByTestId("profile-friends");
+  expect(visits).toEqual([]);
+});
 
 describe("the profile's follows", () => {
   afterEach(() => jest.clearAllMocks());

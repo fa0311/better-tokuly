@@ -1,16 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { errorReason, identity, social } from "@tokuly/api";
+import { identity, social } from "@tokuly/api";
 import {
   findPeople,
   friendKeys,
   friendListView,
   friendQueries,
+  nearbySpot,
   peopleQuery,
   requestNote,
+  searchNearby,
 } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
-import { type ClaimProblem, claimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/core/map";
+import { type ClaimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/core/map";
 import { Check, Radar, ScanQrCode, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -414,43 +416,24 @@ function Nearby() {
   /** The server could not confirm we are where we said. */
   const unverified = (problem: ClaimProblem) => offerRetry(te(problem));
 
-  const lat = own?.lat;
-  const lng = own?.lng;
-  const accuracy = own?.accuracyMeters;
+  const spot = nearbySpot(own);
   useEffect(() => {
-    if (!active || lat === undefined || lng === undefined) return;
-    const abort = new AbortController();
-    void (async () => {
-      try {
-        const stream = friendClient().discoverNearby(
-          { location: { lat, lng }, accuracyMeters: accuracy ?? 0 },
-          { signal: abort.signal },
-        );
-        for await (const update of stream) setUsers(update.users);
-        // The server ended it: it ran its time, or another tab or device of ours searches now.
-        if (!abort.signal.aborted) setActive(false);
-      } catch (error) {
-        if (abort.signal.aborted) return;
-        // Whatever the reason, nobody is looked for any more.
-        setActive(false);
-        const reason = errorReason(error);
-        const problem = claimProblem(reason);
-        if (reason === "NEARBY_DISCOVERY_DISABLED") setTurnedOff(true);
-        else if (problem) unverified(problem);
-        else offerRetry(errorMessage(error));
-      }
-    })();
+    if (!active || !own) return;
+    const stop = new AbortController();
+    void searchNearby(friendClient(), own, stop.signal, setUsers).then((end) => {
+      if (!end) return;
+      // However it ended, nobody is looked for any more.
+      setActive(false);
+      if (end.kind === "turnedOff") setTurnedOff(true);
+      if (end.kind === "unverified") unverified(end.problem);
+      if (end.kind === "failed") offerRetry(errorMessage(end.error));
+    });
     return () => {
-      abort.abort();
+      stop.abort();
       setUsers([]);
     };
-    // Coordinates are rounded so tiny GPS jitter does not restart the stream.
-  }, [
-    active,
-    lat !== undefined && Math.round(lat * 2000),
-    lng !== undefined && Math.round(lng * 2000),
-    accuracy !== undefined && Math.round(accuracy / 25),
-  ]);
+    // `spot` stands for `own`: see `nearbySpot`.
+  }, [active, spot]);
 
   const off = te("NEARBY_DISCOVERY_DISABLED");
   const line = (
