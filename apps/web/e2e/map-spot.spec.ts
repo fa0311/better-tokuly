@@ -167,7 +167,7 @@ test("a place on the map opens its sheet: what friends did there, and what can b
     /予定/,
     "向かう",
     "経路",
-    "保存する",
+    "お気に入り",
     "シェアする",
   ]);
   for (const tile of await tiles.all()) await expect(tile).toBeInViewport({ ratio: 1 });

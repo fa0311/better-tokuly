@@ -45,7 +45,7 @@ export function usePlaceActions(
   const own = useLocations((state) => state.own);
   const wayThere = useWayThere({ placeId: id, name, lat: center.lat, lng: center.lng });
   const share = useShareEntries({ type: common.SubjectType.PLACE, id }, { title: name });
-  const save = useFavorPlace(id);
+  const favor = useFavorPlace(id);
   const [checkIn, setCheckIn] = useState(false);
   const [dropping, setDropping] = useState(false);
   return {
@@ -56,7 +56,7 @@ export function usePlaceActions(
         named: mayNamePlace(place, myId),
         mine: place.ownerId === myId,
         shared: audienceOf(PLACE_FOR, place.visibility) !== "private",
-        saved: place.favorite,
+        favorite: place.favorite,
         own,
       },
       { surface, client: "web" },
@@ -67,7 +67,7 @@ export function usePlaceActions(
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
       directions: () => openInMaps({ location: center }),
-      save: () => save.mutate(!place.favorite),
+      favorite: () => favor.mutate(!place.favorite),
       share: share.actions,
     },
     dialogs: (

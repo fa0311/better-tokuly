@@ -158,7 +158,7 @@ describe("a place on the map", () => {
       "plan",
       "wayThere",
       "directions",
-      "save",
+      "favorite",
       "share",
     ]);
     await fireEvent.press(screen.getByTestId("place-p1"));
@@ -185,7 +185,7 @@ describe("a place on the map", () => {
     expect(router.push).toHaveBeenLastCalledWith(
       `/notes/compose?place=p1&placeName=${encodeURIComponent("たまり場")}&at=${encodeURIComponent("35.1,139.2")}`,
     );
-    await fireEvent.press(screen.getByTestId("action-save"));
+    await fireEvent.press(screen.getByTestId("action-favorite"));
     await waitFor(() =>
       expect(mockSave).toHaveBeenCalledWith({
         subject: { type: common.SubjectType.PLACE, id: "p1" },

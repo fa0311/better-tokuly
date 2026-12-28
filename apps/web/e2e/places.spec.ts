@@ -312,7 +312,7 @@ test("a search result opens the map at the place, its page is one tap further, a
   });
 
   // Add it to my favourites: it shows up on that tab.
-  const save = page.getByTestId("action-tiles").getByRole("button", { name: "保存する" });
+  const save = page.getByTestId("action-tiles").getByRole("button", { name: "お気に入り" });
   await save.click();
   await expect(save).toHaveAttribute("aria-pressed", "true");
 

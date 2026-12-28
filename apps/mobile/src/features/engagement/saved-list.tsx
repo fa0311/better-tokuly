@@ -1,5 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
-import { type engagement, toDate } from "@tokuly/api";
+import { common, type engagement, toDate } from "@tokuly/api";
 import { SAVED_KINDS, type SavedKind, type Subject } from "@tokuly/core/engagement";
 import { BookmarkX, FolderPlus } from "lucide-react-native";
 import { type ReactElement, type ReactNode, useState } from "react";
@@ -11,6 +11,7 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
+import { NoteSubjectCard } from "#/features/notes/subject-card";
 import { useTheme } from "#/lib/theme";
 import { useBookmark, useBookmarks } from "./bookmarks";
 import { CollectionChooser } from "./collection-chooser";
@@ -124,7 +125,11 @@ function Row({
   if (!bookmark.subject || !subject) return null;
   return (
     <View testID={`bookmark-${subject.id}`} className="gap-1.5">
-      <SubjectCard preview={bookmark.subject} />
+      {bookmark.subject.available && subject.type === common.SubjectType.NOTE ? (
+        <NoteSubjectCard preview={bookmark.subject} noteId={subject.id} />
+      ) : (
+        <SubjectCard preview={bookmark.subject} />
+      )}
       {onFile && (
         <OwnRow
           subject={subject}

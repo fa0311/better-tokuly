@@ -1,7 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, common, create, engagement } from "@tokuly/api";
+import { Code, ConnectError, common, create, engagement, notes } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -64,6 +64,15 @@ function serve({ switchFirst = false, refused = false } = {}) {
         else saved = saved.filter((entry) => entry.subject?.id !== request.subject.id);
         return { bookmarked: false, bookmarkCount: 0n };
       },
+      // A saved note is drawn whole, with what can be done with it.
+      batchGetNotes: async ({ noteIds }: { noteIds: string[] }) => ({
+        notes: noteIds.map((id) =>
+          create(notes.NoteSchema, {
+            id,
+            text: id === "n1" ? "朝のノート、全文" : "夜のノート、全文",
+          }),
+        ),
+      }),
       listMyReactions: async () => ({
         subjects: [
           create(engagement.ReactedSubjectSchema, {
@@ -105,7 +114,7 @@ describe("bookmarks", () => {
   it("lists what was saved with the collections, and unsaves one", async () => {
     const sent = serve();
     await show();
-    expect(await screen.findByTestId("bookmark-n1")).toHaveTextContent(/朝のノート/);
+    expect(await screen.findByText("朝のノート、全文")).toBeOnTheScreen();
     expect(await screen.findByText("あとで読む 1")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("bookmark-remove-n1"));
     await waitFor(() => expect(screen.queryByTestId("bookmark-n1")).toBeNull());

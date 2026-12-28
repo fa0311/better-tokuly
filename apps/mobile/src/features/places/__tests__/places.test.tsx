@@ -272,7 +272,7 @@ describe("a place", () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await show(<PlaceScreen placeId="p1" />);
     await screen.findByTestId("action-tiles");
-    for (const id of ["checkIn", "drop", "note", "plan", "wayThere", "save", "share"])
+    for (const id of ["checkIn", "drop", "note", "plan", "wayThere", "favorite", "share"])
       expect(screen.getByTestId(`action-${id}`)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("action-directions"));
     expect(open).toHaveBeenCalledWith(expect.stringContaining("35.66,139.7"));
@@ -296,10 +296,10 @@ describe("a place", () => {
   it("is saved by someone it does not belong to", async () => {
     const written = placesOf();
     await show(<PlaceScreen placeId="p1" />);
-    await fireEvent.press(await screen.findByTestId("action-save"));
+    await fireEvent.press(await screen.findByTestId("action-favorite"));
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["favor"]));
     await waitFor(() =>
-      expect(screen.getByTestId("action-save").props.accessibilityState).toEqual({
+      expect(screen.getByTestId("action-favorite").props.accessibilityState).toEqual({
         selected: true,
       }),
     );
@@ -332,7 +332,7 @@ describe("a place", () => {
     confirm();
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["delete"]));
     expect(router.back).toHaveBeenCalled();
-    expect(screen.queryByTestId("action-save")).toBeNull();
+    expect(screen.queryByTestId("action-favorite")).toBeNull();
   });
 
   it("is deleted once, however often it is confirmed", async () => {
@@ -443,7 +443,7 @@ describe("a place write answered after an account switch", () => {
   it("does not mark the place a favorite of the next account", async () => {
     const written = placesOf({ switchOnWrite: true });
     await show(<PlaceScreen placeId="p1" />);
-    await fireEvent.press(await screen.findByTestId("action-save"));
+    await fireEvent.press(await screen.findByTestId("action-favorite"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(screen.queryByText("お気に入り済み")).toBeNull();
   });

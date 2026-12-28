@@ -48,7 +48,7 @@ export function usePlaceActions(
         named: mayNamePlace(place, myId),
         mine: place.ownerId === myId,
         shared: audienceOf(PLACE_FOR, place.visibility) !== "private",
-        saved: place.favorite,
+        favorite: place.favorite,
         own,
       },
       { surface, client: "app" },
@@ -59,7 +59,7 @@ export function usePlaceActions(
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
       directions: () => openInMaps({ name, location: center }),
-      save: () => {
+      favorite: () => {
         if (!favor.isPending) favor.mutate(!place.favorite);
       },
       share: share.open,
