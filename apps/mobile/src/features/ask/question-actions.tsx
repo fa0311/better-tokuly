@@ -22,6 +22,8 @@ const { QuestionFolder } = ask;
 export interface QuestionActions {
   /** Opens the answer screen (the editor, once answered). */
   answer(): void;
+  /** Sets the question aside, or back into the inbox. */
+  toggleArchive(): void;
   /** Opens the sheet of everything the owner can do with the question. */
   openMenu(): void;
   /** The sheet and the report reasons; render once next to the question. */
@@ -185,5 +187,5 @@ export function useQuestionActions(
     </>
   );
 
-  return { answer, openMenu: () => setMenu(true), sheets };
+  return { answer, toggleArchive, openMenu: () => setMenu(true), sheets };
 }

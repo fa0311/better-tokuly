@@ -23,6 +23,8 @@ jest.mock("../recap/picture", () => ({
     ref.current = { toDataURL: jest.fn() };
     return null;
   },
+}));
+jest.mock("#/components/picture-file", () => ({
   pictureFile: jest.fn(async (_picture: unknown, name: string) => `file:///cache/${name}`),
 }));
 
