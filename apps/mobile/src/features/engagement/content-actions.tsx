@@ -3,6 +3,7 @@ import { compactCount, type Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import {
   Bookmark,
+  Flag,
   Heart,
   type LucideIcon,
   MessageCircle,
@@ -360,6 +361,7 @@ export function MoreAction({
   testID?: string;
 }) {
   const { t } = useTranslation("engagement");
+  const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const onMap = useShowOnMap(subject);
@@ -367,7 +369,14 @@ export function MoreAction({
     ...actions,
     ...onMap,
     ...(report
-      ? [{ key: "report", label: t("report.action"), onPress: () => setReporting(true) }]
+      ? [
+          {
+            key: "report",
+            label: t("report.action"),
+            icon: <Flag size={20} color={colors.ink} />,
+            onPress: () => setReporting(true),
+          },
+        ]
       : []),
   ];
   if (all.length === 0) return null;

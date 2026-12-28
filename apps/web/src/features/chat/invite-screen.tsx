@@ -108,6 +108,7 @@ export function GroupInviteScreen({ code }: { code: string }) {
               👥
             </div>
           ),
+          inviter: group.inviter && { user: group.inviter },
           name: group.name,
           facts: t("invite.members", { count: group.memberCount }),
           about: group.anonymous && group.standing !== Standing.MEMBER && <AnonymousNotice />,

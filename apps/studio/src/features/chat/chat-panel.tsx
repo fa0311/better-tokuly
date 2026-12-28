@@ -220,6 +220,7 @@ function ChatLine({
     return (
       <li className="px-3 py-1.5 text-sm font-bold text-brand-strong" data-testid="chat-notice">
         {t("chat.raidNotice", {
+          count: Number(notice.viewerCount),
           name: notice.channel?.name ?? "",
           formatted: formatCount(i18n.language, notice.viewerCount),
         })}

@@ -100,7 +100,7 @@ export function GiftBubble({
         <View className="min-w-0 flex-1">
           <UserName author={message.author} size="sm" color={colors.text} />
           <Text
-            accessibilityLabel={t("gift.coinsLabel", { coins })}
+            accessibilityLabel={t("gift.coinsLabel", { count: Number(gift?.coins ?? 0n), coins })}
             className="text-base font-black"
             style={{ color: colors.text }}
           >
@@ -171,6 +171,7 @@ export function ChatLine({
           <Swords size={16} color="#5f3df0" />
           <Text className="shrink text-center text-sm font-black text-brand-strong">
             {t("chat.raidNotice", {
+              count: Number(notice.viewerCount),
               name: nameOf({ channel: notice.channel }),
               formatted: compactCount(Number(notice.viewerCount), i18n.language),
             })}

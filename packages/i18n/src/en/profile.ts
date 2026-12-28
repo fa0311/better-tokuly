@@ -1,9 +1,11 @@
 export default {
   bot: "Bot",
   botOwner: "A bot by @{{handle}}",
-  joined: "{{name}} joined {{count}} days ago",
+  joined_one: "{{name}} joined {{count}} day ago",
+  joined_other: "{{name}} joined {{count}} days ago",
   distance: "Hey friend! Waiting for you {{distance}} away.",
-  mutual: "{{count}} mutual friends",
+  mutual_one: "{{count}} mutual friend",
+  mutual_other: "{{count}} mutual friends",
   friendsSince: "Friends since {{date}}",
   bestFriend: "Best friend",
   stats: {

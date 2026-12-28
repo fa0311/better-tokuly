@@ -57,6 +57,7 @@ export function groupLinks(client: Invites, conversation: chat.Conversation): Ro
     invite && linkOf(invite, anonymous);
   return {
     key: chatKeys.invites(conversationId),
+    namespace: "chat",
     list: async () => ({
       items: (await client().listGroupInvites({ conversationId })).invites.map((invite) =>
         linkOf(invite, anonymous),

@@ -79,7 +79,8 @@ export default {
     file: "Choose a file",
     submit: "Import",
     done: "Theme imported",
-    skipped: "{{count}} colours this version of Tokuly does not have were skipped.",
+    skipped_one: "{{count}} colour this version of Tokuly does not have was skipped.",
+    skipped_other: "{{count}} colours this version of Tokuly does not have were skipped.",
     errors: {
       notJson: "This is not valid JSON. Check that nothing was cut off.",
       notTheme: "This does not look like a Tokuly theme file.",

@@ -595,6 +595,8 @@ export default {
   INVALID_TIME_ZONE: "Could not read the time zone",
   LOCATION_BUSY: "Your location is being processed. Try again in a moment",
   TOO_MANY_PHOTOS: "A memo has at most 10 photos",
+  // invites
+  INVALID_ROOM_KIND: "You can't invite people to that",
   // live
   ALREADY_VOTED: "You already voted",
   BANNED_WORDS_INVALID: "Up to 200 banned words of at most 30 characters",

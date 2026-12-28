@@ -1,0 +1,31 @@
+[package]
+name = "tokuly-invites"
+description = "Links that invite to a room, whatever the room is: making, ending and counting them, and the page they open."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tokuly-core.workspace = true
+tokuly-proto = { workspace = true, features = ["common", "invites"] }
+tokuly-identity.workspace = true
+tokuly-social.workspace = true
+async-trait.workspace = true
+connectrpc.workspace = true
+buffa.workspace = true
+protovalidate-buffa.workspace = true
+parking_lot.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tokuly-testkit.workspace = true
+tokio.workspace = true

@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
-import { compactCount } from "@tokuly/core/engagement";
 import type { FeedContext } from "@tokuly/core/shorts";
-import { shortKeys } from "@tokuly/core/shorts";
+import { hashtagCounts, shortKeys } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,10 +35,7 @@ export function HashtagScreen({ tag }: { tag: string }) {
             <Text className="text-2xl font-black text-ink">#{tag}</Text>
             {hashtag.data && (
               <Text className="text-sm text-ink-soft">
-                {t("hashtag.counts", {
-                  shorts: compactCount(Number(hashtag.data.shortCount), i18n.language),
-                  views: compactCount(Number(hashtag.data.viewCount), i18n.language),
-                })}
+                {hashtagCounts(t, i18n.language, hashtag.data)}
                 {hashtag.data.trendingRank > 0
                   ? ` · ${t("hashtag.trending", { rank: hashtag.data.trendingRank })}`
                   : ""}
@@ -120,12 +116,7 @@ export function TrendingTagsScreen() {
             <Text numberOfLines={1} className="font-black text-ink">
               #{item.tag}
             </Text>
-            <Text className="text-sm text-ink-soft">
-              {t("hashtag.counts", {
-                shorts: compactCount(Number(item.shortCount), i18n.language),
-                views: compactCount(Number(item.viewCount), i18n.language),
-              })}
-            </Text>
+            <Text className="text-sm text-ink-soft">{hashtagCounts(t, i18n.language, item)}</Text>
           </View>
         </Pressable>
       )}

@@ -142,3 +142,99 @@ test("a hangout, a space and a study room open the same sheet, with who was aske
     await expect(sheetOf(page).getByTestId("invited-people")).toHaveCount(0);
   }
 });
+
+test("a hangout, a space and a study room have links: a friend comes in by one, nobody else, and none once it ended", async ({
+  page,
+  me,
+  request,
+  browser,
+}, testInfo) => {
+  test.slow();
+  const friend = await friendOf(request, me, "Haruto");
+  const stranger = await createAccount(request, "Ren");
+  const make = async (method: string, body: object) =>
+    Object.values(await rpc<Record<string, { id: string }>>(request, method, body, me))[0]?.id;
+  const rooms = [
+    {
+      name: "いつメン",
+      kind: "たまり場",
+      path: `/spaces/hangouts/${await make("tokuly.spaces.v1.HangoutService/CreateHangout", { name: "いつメン", emoji: "🛋️" })}`,
+      menu: /^(その他|メニュー)/,
+      item: "ともだちをさそう",
+    },
+    {
+      name: "放課後ラジオ",
+      kind: "音声ルーム",
+      path: `/spaces/${await make("tokuly.spaces.v1.SpaceService/CreateSpace", { title: "放課後ラジオ", audience: "SPACE_AUDIENCE_INVITED" })}`,
+      menu: /^(その他|メニュー)/,
+      item: "ともだちをさそう",
+    },
+    {
+      name: "テスト前",
+      kind: "もくもく部屋",
+      path: `/school/rooms/${await make("tokuly.school.v1.StudyRoomService/CreateStudyRoom", { title: "テスト前", audience: "ROOM_AUDIENCE_INVITED" })}`,
+      menu: "部屋のメニュー",
+      item: "ともだちを招待",
+    },
+  ];
+  const open = async (account?: Account) => {
+    const context = await browser.newContext({
+      baseURL: testInfo.project.use.baseURL,
+      locale: "ja-JP",
+      viewport: testInfo.project.use.viewport,
+    });
+    const other = await context.newPage();
+    if (account) await signInAs(other, account);
+    return other;
+  };
+  const [visitor, theirs, others] = [await open(), await open(friend), await open(stranger)];
+  for (const [index, { name, kind, path, menu, item }] of rooms.entries()) {
+    await page.goto(path);
+    await page.getByRole("button", { name: menu }).last().click();
+    await page.getByRole("menuitem", { name: item }).click();
+    const sheet = sheetOf(page);
+    await sheet.getByRole("button", { name: "リンクをつくる" }).click();
+    await expect(sheet.getByRole("img", { name: "招待のQRコード" })).toBeVisible();
+    const link = new URL((await sheet.getByTestId("invite-url").textContent()) ?? "").pathname;
+    expect(link).toMatch(/^\/join\/room\/\w{16}$/);
+    await atRest(sheet);
+    await page.screenshot({ path: testInfo.outputPath(`link-${index}.png`) });
+
+    // Without an account: what kind of room and who invites, not which.
+    await visitor.goto(link);
+    const card = visitor.getByTestId("invitation");
+    await expect(card.getByRole("heading", { name: kind })).toBeVisible();
+    await expect(card.getByTestId("invitation-from")).toContainText(me.displayName);
+    await expect(card).not.toContainText(name);
+    await expect(card.getByRole("button", { name: "アカウントをつくって参加" })).toBeVisible();
+    await visitor.screenshot({ path: testInfo.outputPath(`visitor-${index}.png`) });
+
+    // Whom its maker could not have invited is told what the room tells them without it.
+    await others.goto(link);
+    await expect(others.getByText(/見つからないよ/)).toBeVisible();
+
+    await theirs.goto(link);
+    await expect(theirs.getByRole("heading", { name })).toBeVisible();
+    await theirs.screenshot({ path: testInfo.outputPath(`landing-${index}.png`) });
+    await theirs.getByRole("button", { name: "参加する！" }).click();
+    await expect(theirs).toHaveURL(new RegExp(`${path}$`));
+    await expect(theirs.getByText(name).first()).toBeVisible();
+
+    // Who came by it, and its end.
+    await page.reload();
+    await page.getByRole("button", { name: menu }).last().click();
+    await page.getByRole("menuitem", { name: item }).click();
+    await sheet.getByRole("button", { name: "期限や人数をえらぶ・リンクの一覧" }).click();
+    await page
+      .getByTestId("invite-links")
+      .getByRole("button", { name: /1人が使用/ })
+      .click();
+    await expect(page.getByTestId("invite-joined")).toContainText(friend.displayName);
+    await page.getByRole("button", { name: "リンクを無効にする" }).click();
+    await page.getByRole("button", { name: "無効にする", exact: true }).click();
+    await expect(page.getByText("リンクを無効にしたよ").first()).toBeVisible();
+    await visitor.goto(link);
+    await expect(visitor.getByText("この招待は使えないみたい")).toBeVisible();
+  }
+  for (const other of [visitor, theirs, others]) await other.context().close();
+});

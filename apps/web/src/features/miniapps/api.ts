@@ -19,7 +19,7 @@ export const conversationClient = () => api().service(chat.ConversationService);
 
 /**
  * The conversation a mini app was opened from, as far as the caller may see
- * it: where a card would go. Never retried: one that is not there stays so.
+ * it: where a card would go.
  */
 export function useConversation(conversationId: string) {
   return useQuery({
@@ -27,7 +27,6 @@ export function useConversation(conversationId: string) {
     queryFn: async () =>
       (await conversationClient().getConversation({ conversationId })).conversation,
     enabled: Boolean(conversationId),
-    retry: false,
   });
 }
 

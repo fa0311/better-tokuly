@@ -43,7 +43,7 @@ export function GiftFields({
   const words = (amount: number) =>
     amount === 0
       ? t("drops.gift.none")
-      : t("drops.gift.coins", { coins: formatCoins(BigInt(amount)) });
+      : t("drops.gift.coins", { count: amount, coins: formatCoins(BigInt(amount)) });
   return (
     <View testID="drop-gift" className="gap-2">
       <View className="flex-row items-center justify-between gap-2 px-1">
@@ -108,7 +108,7 @@ export function GiftNote({ drop }: { drop: geo.Drop }) {
       className="w-full items-center rounded-2xl border-2 border-ink bg-sun px-4 py-3 active:opacity-80"
     >
       <Text className="text-center text-base font-black" style={{ color: INK_ON_BRIGHT }}>
-        🎉 {t(line.key, { coins: formatCoins(line.coins) })}
+        🎉 {t(line.key, { count: Number(line.coins), coins: formatCoins(line.coins) })}
       </Text>
       <Text className="text-xs font-bold underline" style={{ color: INK_ON_BRIGHT }}>
         {t("drops.gift.yoursIn")}
@@ -124,7 +124,7 @@ export function OwnGift({ gift }: { gift: geo.DropGift }) {
   return (
     <View testID="drop-gift-own" className="rounded-2xl bg-surface-2 px-4 py-3">
       <Text className="text-sm font-black text-ink">
-        🎁 {t("drops.gift.mine", { coins: formatCoins(gift.coins) })}
+        🎁 {t("drops.gift.mine", { count: Number(gift.coins), coins: formatCoins(gift.coins) })}
       </Text>
       <Text className="text-xs font-bold text-ink-soft">
         {t(key, count)}・

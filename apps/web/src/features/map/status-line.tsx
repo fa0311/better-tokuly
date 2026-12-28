@@ -11,10 +11,11 @@ import { SosStatus } from "./safety";
 import { STATUS_CARD } from "./status-chip";
 import { TripStatus } from "./trips";
 import { useMapUi } from "./ui-store";
+import { UnreadStatus } from "./unread-status";
 
 /**
  * What is going on right now, in one line that scrolls sideways: an SOS first, always, then that
- * friends still see where this device was, ghost mode, the trips that concern me, and why my own pin
+ * friends still see where this device was, what of the map was not read, ghost mode, the trips that concern me, and why my own pin
  * is missing. What stands below the line never moves for it: it has its room then, whatever is in it.
  */
 export function StatusLine() {
@@ -36,6 +37,7 @@ export function StatusLine() {
     >
       <SosStatus />
       {stopFailed && <SharingNotice />}
+      <UnreadStatus />
       <GhostStatus />
       <TripStatus />
       {!stopFailed && <SharingNotice />}

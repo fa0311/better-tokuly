@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
+import { NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -27,12 +28,12 @@ import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import {
   locationClient,
+  useAllFriends,
   useFriendName,
   useFriendsById,
-  useFriendsKnown,
   useGhostSettings,
 } from "./data";
-import { PanelSection } from "./panel-parts";
+import { PanelLoading, PanelSection } from "./panel-parts";
 
 /** Sets ghost mode for everyone (`userIds` empty) or for some friends. */
 export function useSetGhost() {
@@ -92,14 +93,17 @@ export function GhostPick({
 export function GhostPanel({ now }: { now: number }) {
   const friendName = useFriendName();
   const { t, i18n } = useTranslation("map");
-  const { data: settings } = useGhostSettings();
+  const read = useGhostSettings();
+  const settings = read.data;
+  const friendsRead = useAllFriends();
   const friends = Object.values(useFriendsById());
-  const friendsKnown = useFriendsKnown();
   const setGhost = useSetGhost();
   const [timer, setTimer] = useState(0);
   const [search, setSearch] = useState("");
   const { mode: everyone, until } = ghostForEveryone(settings, now);
   const rows = ghostRows(friends, settings, now, search, friendName);
+  if (notRead(read))
+    return <NotRead compact query={read} namespace="map" loading={<PanelLoading />} />;
   return (
     <View className="gap-4" testID="ghost-panel">
       <PanelSection title={t("ghost.everyone")}>
@@ -137,10 +141,14 @@ export function GhostPanel({ now }: { now: number }) {
             placeholder={t("list.search")}
           />
         )}
-        {friendsKnown && rows.length === 0 && (
-          <Text className="py-4 text-center text-sm text-ink-soft">
-            {t(friends.length ? "list.noMatch" : "ghost.noFriends")}
-          </Text>
+        {notRead(friendsRead) ? (
+          <NotRead compact query={friendsRead} namespace="map" loading={null} />
+        ) : (
+          rows.length === 0 && (
+            <Text className="py-4 text-center text-sm text-ink-soft">
+              {t(friends.length ? "list.noMatch" : "ghost.noFriends")}
+            </Text>
+          )
         )}
         {rows.map((row) => (
           <FriendRow

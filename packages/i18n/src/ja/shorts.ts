@@ -101,7 +101,9 @@ export default {
     pinned: "固定",
   },
   hashtag: {
-    counts: "ショート {{shorts}}本 · {{views}}回再生",
+    counts: "{{shorts}} · {{views}}",
+    shorts: "ショート {{formatted}}本",
+    views: "{{formatted}}回再生",
     trending: "人気 {{rank}}位",
     sortLabel: "ならび順",
     sort: {

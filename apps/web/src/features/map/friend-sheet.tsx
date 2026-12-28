@@ -19,12 +19,14 @@ import {
   travelTime,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
+import { unreadBecause } from "@tokuly/core/query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { ActionIcon, ActionTiles, useReason } from "#/features/engagement";
@@ -44,8 +46,8 @@ import {
   tripClient,
   useFriendName,
   useFriendPositions,
+  useFriends,
   useFriendsById,
-  useFriendsKnown,
   useGhostSettings,
   useNow,
 } from "./data";
@@ -69,13 +71,14 @@ export function FriendSheet({ userId }: { userId: string }) {
   const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("map");
   const friend = useFriendsById()[userId];
-  const friendsKnown = useFriendsKnown();
+  const friends = useFriends();
   const location = useLocations((state) => state.friends[userId]);
   // Opened before the map has read where friends are (a link): where they are, or that it is not known,
   // comes with the answer.
   const positions = useFriendPositions(!location);
   const online = useLocations((state) => state.online[userId]);
   const own = useLocations((state) => state.own);
+  // Unread is quiet: only a distance hangs on it, and what they see of me says it below.
   const { data: ghost } = useGhostSettings();
   const now = useNow(10_000);
   const whereabouts = usePlaceText();
@@ -98,10 +101,13 @@ export function FriendSheet({ userId }: { userId: string }) {
     enabled: mutual && Boolean(own),
   });
 
-  if (!user && !friendsKnown) {
+  if (!user && notRead(friends)) {
     return (
-      <MapSheet title={<Skeleton className="h-6 w-32" />} onClose={close}>
-        <Skeleton className="h-40" />
+      <MapSheet
+        title={friends.isPending ? <Skeleton className="h-6 w-32" /> : t("list.title")}
+        onClose={close}
+      >
+        <NotRead compact query={friends} namespace="map" loading={<Skeleton className="h-40" />} />
       </MapSheet>
     );
   }
@@ -145,94 +151,106 @@ export function FriendSheet({ userId }: { userId: string }) {
         </p>
       )}
 
-      {positions.isLoading && (
-        <Held>
-          <Skeleton className="mt-2 h-24" />
-        </Held>
-      )}
       {/* Where they are. */}
-      <div className="mt-2 rounded-2xl bg-surface-2 px-4 py-3" data-testid="friend-where">
-        {!location?.position ? (
-          <p className="text-sm font-bold text-ink-soft">{t("friend.noLocation")}</p>
-        ) : (
-          <>
-            <p className="flex items-center gap-2 text-sm font-black">
-              <span className="min-w-0 flex-1 truncate">📍 {place || t("friend.somewhere")}</span>
-              {distance !== null && (
-                <span className="shrink-0 text-ink-soft">
-                  {t("distanceAway", { distance: formatDistance(distance) })}
-                </span>
+      {!location && notRead(positions) ? (
+        <NotRead
+          compact
+          query={positions}
+          namespace="map"
+          loading={
+            <Held>
+              <Skeleton className="mt-2 h-24" />
+            </Held>
+          }
+        />
+      ) : (
+        <div className="mt-2 rounded-2xl bg-surface-2 px-4 py-3" data-testid="friend-where">
+          {!location?.position ? (
+            <p className="text-sm font-bold text-ink-soft">{t("friend.noLocation")}</p>
+          ) : (
+            <>
+              <p className="flex items-center gap-2 text-sm font-black">
+                <span className="min-w-0 flex-1 truncate">📍 {place || t("friend.somewhere")}</span>
+                {distance !== null && (
+                  <span className="shrink-0 text-ink-soft">
+                    {t("distanceAway", { distance: formatDistance(distance) })}
+                  </span>
+                )}
+              </p>
+              {blurred && (
+                <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
+                  {t("friend.blurred")}
+                </p>
               )}
-            </p>
-            {blurred && (
-              <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
-                {t("friend.blurred")}
-              </p>
-            )}
-            {state === "stale" && (
-              <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
-                {t("friend.stale", { age: compactAge(toMillis(location.recordedAt), now) })}
-              </p>
-            )}
-            {state === "paused" && (
-              <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
-                {t("friend.paused")}
-              </p>
-            )}
-            {mutual && own && (
-              <div className="mt-2 flex items-center gap-2">
-                <ChoiceGroup
-                  label={t("travel.mode")}
-                  value={mode}
-                  onChange={setMode}
-                  className="flex gap-1"
-                >
-                  {TRAVEL_MODES.map(({ mode: option, key }) => {
-                    const Icon = TRAVEL_ICONS[key];
-                    return (
-                      <Choice
-                        key={key}
-                        value={option}
-                        aria-label={t(`travel.${key}`)}
-                        title={t(`travel.${key}`)}
-                        className={cn(
-                          "grid size-8 place-items-center rounded-full",
-                          mode === option
-                            ? "sticker-sm bg-brand text-on-brand"
-                            : "text-ink-soft hover:bg-surface-3",
-                        )}
-                      >
-                        <Icon className="size-4" />
-                      </Choice>
-                    );
-                  })}
-                </ChoiceGroup>
-                <div
-                  className="min-w-0 flex-1 truncate text-right text-sm font-black"
-                  data-testid="travel-time"
-                >
-                  {directions.isPending ? (
-                    <Skeleton className="ml-auto h-5 w-24" />
-                  ) : directions.data ? (
-                    <>
-                      {directions.data.provider === "estimate"
-                        ? t("travel.about", {
-                            time: travelTime(directions.data.durationSeconds, i18n.language),
-                          })
-                        : travelTime(directions.data.durationSeconds, i18n.language)}
-                      <span className="ml-1.5 font-bold text-ink-soft">
-                        {formatDistance(directions.data.distanceMeters)}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-ink-soft">{t("travel.unknown")}</span>
-                  )}
+              {state === "stale" && (
+                <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
+                  {t("friend.stale", { age: compactAge(toMillis(location.recordedAt), now) })}
+                </p>
+              )}
+              {state === "paused" && (
+                <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
+                  {t("friend.paused")}
+                </p>
+              )}
+              {mutual && own && (
+                <div className="mt-2 flex items-center gap-2">
+                  <ChoiceGroup
+                    label={t("travel.mode")}
+                    value={mode}
+                    onChange={setMode}
+                    className="flex gap-1"
+                  >
+                    {TRAVEL_MODES.map(({ mode: option, key }) => {
+                      const Icon = TRAVEL_ICONS[key];
+                      return (
+                        <Choice
+                          key={key}
+                          value={option}
+                          aria-label={t(`travel.${key}`)}
+                          title={t(`travel.${key}`)}
+                          className={cn(
+                            "grid size-8 place-items-center rounded-full",
+                            mode === option
+                              ? "sticker-sm bg-brand text-on-brand"
+                              : "text-ink-soft hover:bg-surface-3",
+                          )}
+                        >
+                          <Icon className="size-4" />
+                        </Choice>
+                      );
+                    })}
+                  </ChoiceGroup>
+                  <div
+                    className="min-w-0 flex-1 truncate text-right text-sm font-black"
+                    data-testid="travel-time"
+                  >
+                    {directions.isPending ? (
+                      <Skeleton className="ml-auto h-5 w-24" />
+                    ) : unreadBecause(directions) === "failed" ? (
+                      <TextButton onClick={() => void directions.refetch()}>
+                        {t("common:actions.retry")}
+                      </TextButton>
+                    ) : directions.data ? (
+                      <>
+                        {directions.data.provider === "estimate"
+                          ? t("travel.about", {
+                              time: travelTime(directions.data.durationSeconds, i18n.language),
+                            })
+                          : travelTime(directions.data.durationSeconds, i18n.language)}
+                        <span className="ml-1.5 font-bold text-ink-soft">
+                          {formatDistance(directions.data.distanceMeters)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-ink-soft">{t("travel.unknown")}</span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {facts.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5" data-testid="friend-facts">
@@ -269,7 +287,7 @@ export function FriendSheet({ userId }: { userId: string }) {
           </TextButton>
         }
       >
-        <GhostQuickPick userIds={[userId]} current={myRule} />
+        <GhostForFriend userId={userId} />
       </SheetSection>
     </MapSheet>
   );
@@ -439,8 +457,10 @@ function NudgeTile({
 
 function BumpHistory({ userId }: { userId: string }) {
   const { t } = useTranslation("map");
-  const { data } = useQuery(bumpsQuery(interactionClient, userId));
-  if (!data?.length) return null;
+  const bumps = useQuery(bumpsQuery(interactionClient, userId));
+  if (notRead(bumps)) return <NotRead compact query={bumps} namespace="map" loading={null} />;
+  const { data } = bumps;
+  if (data.length === 0) return null;
   return (
     <SheetSection title={t("bump.history", { count: data[0]?.pairCount ?? data.length })}>
       <ul className="space-y-1">
@@ -457,6 +477,17 @@ function BumpHistory({ userId }: { userId: string }) {
       </ul>
     </SheetSection>
   );
+}
+
+/** How one friend sees me, and the three ways to choose from. */
+export function GhostForFriend({ userId }: { userId: string }) {
+  const ghost = useGhostSettings();
+  const now = useNow(10_000);
+  if (notRead(ghost))
+    return (
+      <NotRead compact query={ghost} namespace="map" loading={<Skeleton className="h-20" />} />
+    );
+  return <GhostQuickPick userIds={[userId]} current={ghostRuleFor(ghost.data, userId, now)} />;
 }
 
 /** One tap sets how precisely the given friends (or, with none, everyone) see me. */

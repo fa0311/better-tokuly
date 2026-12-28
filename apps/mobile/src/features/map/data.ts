@@ -7,14 +7,14 @@ import {
   friendsTold,
   gatheringsQuery,
   geoEventTold,
-  keepSnapshots,
+  keepPositions,
   liveSharesQuery,
   type MapWords,
   mapFriendsQuery,
   mapKeys,
   nextGhostEnd,
   placeAlertsQuery,
-  readPositions,
+  positionsQuery,
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
@@ -44,12 +44,30 @@ export const words: MapWords = {
   nameOf: (user) => nameAsGiven({ user }),
 };
 
+/** That where friends are was read; they are the store's, kept current by {@link useMapSync}. */
+export const useFriendPositions = () =>
+  useQuery(positionsQuery(locationClient, useLocations.getState));
+
 /** Every friend of the account, as the map reads them. */
 export const useAllFriends = (enabled = true) =>
   useQuery({ ...mapFriendsQuery(friendClient), enabled });
 
 /** Whether the friends have been read: until then nobody is known not to be one. */
 export const useFriendsKnown = (): boolean => useAllFriends().data !== undefined;
+
+/**
+ * What the map itself draws from: friends, where they are, how they see me, who needs help, who is together, who is on
+ * the way. A pin that is not there says nothing by itself, so its layers leave it to the status line to
+ * say what was not read (`UnreadStatus`).
+ */
+export const useMapReads = () => [
+  useAllFriends(),
+  useFriendPositions(),
+  useGhostSettings(),
+  useActiveSos(),
+  useGatherings(),
+  useActiveTrips(),
+];
 
 /** The caller's friends by user ID (every page of them). */
 export function useFriendsById(): Record<string, social.Friend> {
@@ -142,6 +160,8 @@ export function useMapSync(): void {
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
   useGhostExpiryRefetch();
+  // Unread is quiet: the map says it (`UnreadStatus`), and a friend's card.
+  useFriendPositions();
   useEffect(() => {
     const client = realtime();
 
@@ -158,6 +178,7 @@ export function useMapSync(): void {
     // The ghost settings may have changed on another device before the connection was up, or while it was
     // down; an SOS sent then must not wait for a refetch.
     const offWelcome = rereadOnWelcome(queryClient, client, [
+      mapKeys.positions,
       mapKeys.ghost,
       mapKeys.sos,
       mapKeys.gatherings,
@@ -172,16 +193,14 @@ export function useMapSync(): void {
       if (news) tell(news);
     });
     client.start();
-    const offSnapshots = keepSnapshots(client, (cancelled) =>
-      readPositions(locationClient, useLocations.getState(), cancelled),
-    );
+    const offPositions = keepPositions(queryClient, client);
     return () => {
       // First: emptying the map for the next account is not what the device keeps of this one.
       offPins();
       offFrame();
       offWelcome();
-      offSnapshots();
       useLocations.getState().clear();
+      offPositions();
     };
   }, [queryClient, myId]);
 }

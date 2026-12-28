@@ -13,11 +13,13 @@ const PLACES_ZOOM = 12.5;
 /** The viewer's own places and お気に入り, small and under every person's pin. A tap opens the place's sheet. */
 export function PlacesLayer() {
   const near = useMapValue((map) => map.getZoom() >= PLACES_ZOOM, "zoom");
+  // Unread is quiet: they are marks on the ground, and their own pages say what was not read.
   const mine = useQuery({
     ...placeQueries.mine(placeClient),
     enabled: near,
     staleTime: 5 * 60_000,
   });
+  // Unread is quiet: as for one's own.
   const favorites = useInfiniteQuery({
     ...placeQueries.favorites(placeClient),
     enabled: near,

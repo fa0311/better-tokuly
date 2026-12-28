@@ -119,7 +119,8 @@ export default {
     title: "Moments calendar",
     open: "See your calendar",
     emptyDay: "{{date}}, no Moment",
-    summary: "Shared on {{posted}} days · {{onTime}} on time",
+    summary_one: "Shared on {{posted}} day · {{onTime}} on time",
+    summary_other: "Shared on {{posted}} days · {{onTime}} on time",
     day: "Moment of {{date}}",
     emptyState: {
       title: "No Moments this month",

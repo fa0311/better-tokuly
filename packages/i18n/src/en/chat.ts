@@ -89,7 +89,8 @@ export default {
     removedNone: "Nobody was removed",
     allow: "Allow links again",
     allowed: "{{name}} can join by a link again",
-    members: "{{count}} members",
+    members_one: "{{count}} member",
+    members_other: "{{count}} members",
     needsApproval: "The owner or an admin lets people into this group",
     history: "You'll see messages sent after you join",
     open: "Open the chat",
@@ -306,15 +307,18 @@ export default {
     stamp: "Sent a stamp",
     media: "Sent media",
     photo: "📷 Photo",
-    photos: "📷 {{count}} photos",
+    photos_one: "📷 {{count}} photo",
+    photos_other: "📷 {{count}} photos",
     video: "🎬 Video",
-    videos: "🎬 {{count}} videos",
+    videos_one: "🎬 {{count}} video",
+    videos_other: "🎬 {{count}} videos",
     oncePhoto: "📷 One-time photo",
     onceVideo: "🎬 One-time video",
     once: "One-time photo or video",
     voice: "🎤 Voice message",
     file: "📎 File",
-    files: "📎 {{count}} files",
+    files_one: "📎 {{count}} file",
+    files_other: "📎 {{count}} files",
     location: "📍 Location",
     poll: "📊 Poll",
     pollAsks: "📊 {{question}}",
@@ -402,7 +406,8 @@ export default {
     everyone: "Everyone",
     readOnly: "You can't send messages in this chat",
     onlyManagers: "Only the owner and admins can post in this group",
-    requestLeft: "{{count}} more messages until they accept (text and stamps only)",
+    requestLeft_one: "{{count}} more message until they accept (text and stamps only)",
+    requestLeft_other: "{{count}} more messages until they accept (text and stamps only)",
     requestWaiting: "Waiting for them to accept. You can keep going once they do!",
     requestTextOnly: "Only text and stamps until they accept",
     dropHere: "Drop here to send!",
@@ -504,9 +509,13 @@ export default {
   },
   pov: {
     requestTitle: "Ask for a POV",
-    requestLead:
+    requestLead_one:
+      "Ask {{name}} for a photo or video of what they see right now! They have {{hours}} hour to answer.",
+    requestLead_other:
       "Ask {{name}} for a photo or video of what they see right now! They have {{hours}} hours to answer.",
-    requestLeadGroup:
+    requestLeadGroup_one:
+      "Ask everyone in the group for a photo or video of what they see right now! Anyone can answer within {{hours}} hour.",
+    requestLeadGroup_other:
       "Ask everyone in the group for a photo or video of what they see right now! Anyone can answer within {{hours}} hours.",
     request: "Send request",
     note: "Note (optional)",

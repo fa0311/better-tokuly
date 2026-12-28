@@ -84,6 +84,7 @@ function PollResult({ poll, canEnd }: { poll: live.Poll; canEnd: boolean }) {
   // A stream's poll runs half an hour at most: what is left is always a clock.
   const facts = pollFacts(view, now).map((fact) =>
     t(`facts.${fact.key}`, {
+      count: "count" in fact ? fact.count : undefined,
       formatted: "count" in fact ? formatted(fact.count) : undefined,
       clock: "seconds" in fact ? durationClock(fact.seconds) : undefined,
     }),

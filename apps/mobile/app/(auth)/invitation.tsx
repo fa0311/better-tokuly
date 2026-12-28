@@ -1,6 +1,7 @@
 import { Redirect } from "expo-router";
 import { GroupInviteScreen } from "#/features/chat/join-screen";
 import { InviteScreen } from "#/features/community/invite-screen";
+import { RoomInviteScreen } from "#/features/invites/room-screen";
 import { inviteIn, SIGNED_OUT_HOME, usePendingLink } from "#/features/session/routing";
 import { PartyScreen } from "#/features/video/party/party-screen";
 
@@ -15,6 +16,8 @@ export default function Invitation() {
       return <InviteScreen code={invite.code} />;
     case "party":
       return <PartyScreen code={invite.code} />;
+    case "room":
+      return <RoomInviteScreen code={invite.code} />;
     default:
       return <Redirect href={SIGNED_OUT_HOME} />;
   }

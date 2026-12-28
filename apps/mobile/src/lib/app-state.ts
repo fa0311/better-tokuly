@@ -1,44 +1,45 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
+import { isOnScreen, watchOnScreen } from "#/platform/on-screen";
+import { keepTimers } from "#/platform/timers";
 
-let fullScreenVideo = false;
-const watching = new Set<() => void>();
-
-/**
- * A video is shown full screen, or no longer. Android does it in a window of its own over the app's
- * and says the app is in the background meanwhile; it still is what the person looks at.
- */
-export function setFullScreenVideo(shown: boolean): void {
-  fullScreenVideo = shown;
-  for (const changed of watching) changed();
+/** Calls `changed` whenever the app comes to the front, leaves it, comes on screen or leaves it. */
+export function watchApp(changed: () => void): () => void {
+  const subscription = AppState.addEventListener("change", changed);
+  const stop = watchOnScreen(changed);
+  return () => {
+    subscription.remove();
+    stop();
+  };
 }
 
-const subscribe = (changed: () => void) => {
-  watching.add(changed);
-  const subscription = AppState.addEventListener("change", changed);
-  return () => {
-    watching.delete(changed);
-    subscription.remove();
-  };
-};
+/**
+ * Android pauses the app's own window under a full-screen video, a small window or a question of the
+ * system, and every timer with it. As long as the app is seen, its timers go on: the watching of a
+ * video or a stream is reported by them.
+ */
+let release: (() => void) | undefined;
+watchApp(() => {
+  const paused = AppState.currentState === "background" && isOnScreen();
+  if (paused === Boolean(release)) return;
+  release?.();
+  release = paused ? keepTimers() : undefined;
+});
 
 /**
  * Whether the app is the one being used ("active"): what is read, seen or marked as seen needs
  * this. Under the notification shade or the app switcher (iOS "inactive") it is false.
  */
 export function useAppActive(): boolean {
-  return useSyncExternalStore(subscribe, () => AppState.currentState === "active");
+  return useSyncExternalStore(watchApp, () => AppState.currentState === "active");
 }
 
 /**
- * Whether the app is still on screen (not in the background): what plays goes on under the
- * notification shade or a system dialog, and stops once the app is left.
+ * Whether the app is still on screen: what plays goes on under the notification shade, a system
+ * dialog, full screen and in a small window, and stops once the app is left.
  */
 export function useAppInFront(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => fullScreenVideo || AppState.currentState !== "background",
-  );
+  return useSyncExternalStore(watchApp, isOnScreen);
 }
 
 /**

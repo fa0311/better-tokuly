@@ -6,6 +6,8 @@ import type { ComponentType } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -87,8 +89,8 @@ function SharingPart() {
   const myId = useMe()?.user?.id ?? "";
   const { push, turn } = useMapUi();
   const ghost = useGhostText();
-  const { data: views } = useMapViews();
-  const { data: reel } = useQuery({
+  const views = useMapViews();
+  const reel = useQuery({
     ...reelQuery(mapStoryClient, myId, myId),
     enabled: Boolean(myId),
   });
@@ -110,35 +112,46 @@ function SharingPart() {
       )}
 
       <SheetSection title={t("me.views")}>
-        <div
-          className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3"
-          data-testid="map-views"
-        >
-          <span className="text-2xl" aria-hidden>
-            👀
-          </span>
-          <p className="min-w-0 flex-1 text-sm font-bold">
-            {views?.viewerCount ? t("me.viewers", { count: views.viewerCount }) : t("me.noViewers")}
-          </p>
-          <span className="flex -space-x-2">
-            {views?.viewers.slice(0, 5).map((viewer) => (
-              <Avatar key={viewer.id} user={viewer} size="xs" outlined />
-            ))}
-          </span>
-        </div>
+        {notRead(views) ? (
+          <NotRead compact query={views} namespace="map" loading={<Skeleton className="h-14" />} />
+        ) : (
+          <div
+            className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3"
+            data-testid="map-views"
+          >
+            <span className="text-2xl" aria-hidden>
+              👀
+            </span>
+            <p className="min-w-0 flex-1 text-sm font-bold">
+              {views.data.viewerCount
+                ? t("me.viewers", { count: views.data.viewerCount })
+                : t("me.noViewers")}
+            </p>
+            <span className="flex -space-x-2">
+              {views.data.viewers.slice(0, 5).map((viewer) => (
+                <Avatar key={viewer.id} user={viewer} size="xs" outlined />
+              ))}
+            </span>
+          </div>
+        )}
       </SheetSection>
 
-      {reel && reel.items.length > 0 && (
-        <SheetSection title={t("stories.mine")}>
-          <Button
-            block
-            variant="secondary"
-            icon={<Play className="size-4" />}
-            onClick={() => push({ kind: "story", userId: myId })}
-          >
-            {t("stories.playMine", { count: reel.items.length })}
-          </Button>
-        </SheetSection>
+      {notRead(reel) ? (
+        <NotRead compact query={reel} namespace="map" loading={null} />
+      ) : (
+        reel.data &&
+        reel.data.items.length > 0 && (
+          <SheetSection title={t("stories.mine")}>
+            <Button
+              block
+              variant="secondary"
+              icon={<Play className="size-4" />}
+              onClick={() => push({ kind: "story", userId: myId })}
+            >
+              {t("stories.playMine", { count: reel.data.items.length })}
+            </Button>
+          </SheetSection>
+        )
       )}
     </div>
   );

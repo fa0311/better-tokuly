@@ -17,7 +17,8 @@ export default {
   },
   facts: {
     voters: "{{formatted}} voted",
-    votes: "{{formatted}} votes",
+    votes_one: "{{formatted}} vote",
+    votes_other: "{{formatted}} votes",
     hiddenUntilVoting: "Vote to see the results",
     hiddenUntilEnd: "Results come when it ends",
     several: "Several choices",
@@ -25,7 +26,8 @@ export default {
     ended: "Closed",
     clockLeft: "{{clock}} left",
     hoursLeft: "{{formatted}} h left",
-    daysLeft: "{{formatted}} days left",
+    daysLeft_one: "{{formatted}} day left",
+    daysLeft_other: "{{formatted}} days left",
     until: "Until {{time}}",
   },
   editor: {

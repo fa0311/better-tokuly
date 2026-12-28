@@ -254,6 +254,7 @@ function Choice({
 
 /** On the map while the places are read: everybody's way to the middle, and the places. */
 export function MeetLayer({ middle }: { middle: Middle }) {
+  // Unread is quiet: the sheet over the map says it (`MeetPanel`).
   const { places } = usePlaces(middle);
   return (
     <>
