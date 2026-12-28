@@ -275,15 +275,16 @@ def main() -> None:
     half_life = data.DEFAULT_AFFINITY_HALF_LIFE_DAYS
 
     evaluations: dict[str, Slates] = {}
-    # What #845 was measured on first: 200 readers, 49 other articles. Then all readers, against everything they could get.
+    # The slates of `train.py` with its defaults: 200 readers, 49 other articles (what it trains on is drawn first, from the same
+    # seed). Then all readers, against everything they could get.
     for name, readers, negatives in (("200_readers_50_articles", 200, 49), ("all_readers_whole_pool", 0, data.SERVING_POOL_SIZE)):
         _, examples, split = data.build_examples(
             sequences,
             articles,
             max_history=RECENT_HISTORY,
-            max_train_positives=1,
+            max_train_positives=3000,
             max_valid_users=readers,
-            negatives_per_positive=1,
+            negatives_per_positive=4,
             validation_negatives=negatives,
             validation_fraction=args.validation_fraction,
             seed=args.seed,
