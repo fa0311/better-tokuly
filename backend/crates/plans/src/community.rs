@@ -183,13 +183,17 @@ impl Plans {
     /// Empties the plans of communities that were removed more than `days`
     /// ago: what they said, their cover, answers, checklist and split go, and
     /// the row stays until the community does. What fails keeps no other from
-    /// its turn. Returns how many it emptied.
+    /// its turn. What site moderation took down waits until that can no longer
+    /// be reversed. Returns how many it emptied.
     pub async fn purge_removed(&self, days: i32) -> AppResult<u64> {
         let plans: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM plans WHERE community_id IS NOT NULL AND purged_at IS NULL
-                AND removed_at < now() - make_interval(days => $1) ORDER BY removed_at",
+            "SELECT id FROM plans p WHERE community_id IS NOT NULL AND purged_at IS NULL
+                AND removed_at < now() - make_interval(days => $1)
+                AND NOT EXISTS (SELECT 1 FROM content_takedowns k WHERE k.subject_type = $2 AND k.subject_id = p.id)
+             ORDER BY removed_at",
         )
         .bind(days)
+        .bind(SubjectType::SUBJECT_TYPE_PLAN as i32)
         .fetch_all(&self.core.db)
         .await?;
         let mut purged = 0;

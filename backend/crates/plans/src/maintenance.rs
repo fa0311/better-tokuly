@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{
     events::{self as bus, ConsumeOptions, Event},
@@ -11,8 +12,10 @@ use tokuly_core::{
     jobs::{JobKind, Kind, Tick, Turns},
     outbound::{self, ActivityAudience, ActivityEntry, ActivityKind},
     prelude::*,
+    takedown::{self, Kept, RESTORED_TOPIC, Restored},
 };
 use tokuly_identity::maintenance::UserRef;
+use tokuly_media::assets;
 use tokuly_proto::{
     common::SubjectType,
     plans::{PlanChange, PlanRole, Rsvp},
@@ -29,14 +32,18 @@ use crate::{
     copy,
     notices::{self, Reminder},
     outing,
-    participants::{in_split, release_claims},
-    plan::{PlanRow, plan_changed, plan_columns, plan_path, remove_plan},
+    participants::{in_split, plans_with, release_claims},
+    plan::{PlanRow, cover_holder, participant_ids, plan_changed, plan_columns, plan_path, remove_plan},
     polls::poll_deleted,
 };
 
 const USER_DELETED: &str = "identity.user.deleted";
 const CONTENT_REMOVED: &str = "admin.content.removed";
 const ASSET_DELETED: &str = "media.asset.deleted";
+
+/// A takedown only marks a plan (`removed_at`): its people, checklist and split stay.
+pub(crate) const KEPT: &[Kept] =
+    &[Kept { marked: true, ..Kept::content("plans", "plans", SubjectType::SUBJECT_TYPE_PLAN) }];
 
 /// Payload of `media.asset.deleted`, as far as this domain reads it.
 #[derive(Debug, serde::Deserialize)]
@@ -90,7 +97,7 @@ impl Plans {
         bus::consume(
             self.core.bus.clone(),
             "plans",
-            &[USER_DELETED, FRIEND_REMOVED, USER_BLOCKED, CONTENT_REMOVED, ASSET_DELETED],
+            &[USER_DELETED, FRIEND_REMOVED, USER_BLOCKED, CONTENT_REMOVED, RESTORED_TOPIC, ASSET_DELETED],
             ConsumeOptions::default(),
             self.core.shutdown.clone(),
             move |event| {
@@ -118,7 +125,15 @@ impl Plans {
             CONTENT_REMOVED => {
                 let removed: ContentRemoved = event.data()?;
                 if removed.subject_type == SubjectType::SUBJECT_TYPE_PLAN as i32 {
-                    self.take_down_plan(&removed).await
+                    self.take_down_plan(&removed, event.committed_at()).await
+                } else {
+                    Ok(())
+                }
+            }
+            RESTORED_TOPIC => {
+                let restored: Restored = event.data()?;
+                if restored.subject_type == SubjectType::SUBJECT_TYPE_PLAN as i32 {
+                    self.give_plan_back(&restored).await
                 } else {
                     Ok(())
                 }
@@ -336,7 +351,9 @@ impl Plans {
         let plans: Vec<PlanRow> = sqlx::query_as(concat!(
             "SELECT ",
             plan_columns!(),
-            " FROM plans p JOIN plan_participants me ON me.plan_id = p.id AND me.user_id = $1 ORDER BY p.id FOR UPDATE OF p"
+            " FROM plans p WHERE p.id IN (",
+            plans_with!(),
+            ") ORDER BY p.id FOR UPDATE"
         ))
         .bind(user_id)
         .fetch_all(&mut *tx)
@@ -430,7 +447,7 @@ impl Plans {
     /// history: the answer is counted from then on, and nobody's.
     async fn forget_in_community(&self, conn: &mut PgConnection, plan: &PlanRow, user_id: Uuid) -> AppResult<()> {
         let checked_in: bool = sqlx::query_scalar(
-            "SELECT checked_in_at IS NOT NULL FROM plan_participants WHERE plan_id = $1 AND user_id = $2",
+            "SELECT EXISTS (SELECT 1 FROM plan_participants WHERE plan_id = $1 AND user_id = $2 AND checked_in_at IS NOT NULL)",
         )
         .bind(plan.id)
         .bind(user_id)
@@ -564,7 +581,7 @@ impl Plans {
 
     /// A moderator removed a plan: it disappears for everyone in it, and a
     /// community reads in its log what happened to its own.
-    async fn take_down_plan(&self, removed: &ContentRemoved) -> AppResult<()> {
+    async fn take_down_plan(&self, removed: &ContentRemoved, at: DateTime<Utc>) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let plan: Option<PlanRow> = sqlx::query_as(concat!(
             "SELECT ",
@@ -575,6 +592,10 @@ impl Plans {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(plan) = plan else { return Ok(()) };
+        // Handled only after its reversal: the plan is back.
+        if takedown::was_restored_after(&mut *tx, removed.subject_type, plan.id, at).await? {
+            return Ok(());
+        }
         remove_plan(&mut tx, plan.id).await?;
         if let Some(community_id) = plan.community_id {
             let act = StaffAct {
@@ -593,6 +614,66 @@ impl Plans {
             .await?;
         tx.commit().await?;
         self.tell(&plan, everyone, plan_changed(plan.id, PlanChange::PLAN_CHANGE_REMOVED)).await;
+        Ok(())
+    }
+
+    /// The takedown of a plan was reversed: it is where it was, with its
+    /// people, cover, checklist and split, unless it had been deleted before the
+    /// takedown or its community has closed since. A reminder whose moment has
+    /// passed meanwhile is not sent.
+    async fn give_plan_back(&self, restored: &Restored) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let Some(before) = takedown::claim_marked(&mut tx, restored.action_id, "plans").await? else {
+            return Ok(());
+        };
+        let plan: Option<PlanRow> = match before["removed_at"].is_null() {
+            false => None,
+            true => {
+                sqlx::query_as(concat!(
+                    "SELECT ",
+                    plan_columns!(),
+                    " FROM plans p WHERE p.id = $1 AND p.removed_at IS NOT NULL AND p.purged_at IS NULL FOR UPDATE"
+                ))
+                .bind(restored.subject_id)
+                .fetch_optional(&mut *tx)
+                .await?
+            }
+        };
+        let closed = match plan.as_ref().and_then(|plan| plan.community_id) {
+            Some(community_id) => self.communities()?.name_on(&mut tx, community_id).await?.is_none(),
+            None => false,
+        };
+        let Some(plan) = plan.filter(|_| !closed) else {
+            tx.commit().await?;
+            return Ok(());
+        };
+        sqlx::query(
+            "UPDATE plans p SET removed_at = NULL,
+                 day_before_due_at = CASE WHEN k.day_before_due_at > now() THEN k.day_before_due_at END,
+                 before_due_at = CASE WHEN k.before_due_at > now() THEN k.before_due_at END,
+                 attended_due_at = k.attended_due_at
+             FROM jsonb_populate_record(NULL::plans, $2) k WHERE p.id = $1",
+        )
+        .bind(plan.id)
+        .bind(&before)
+        .execute(&mut *tx)
+        .await?;
+        assets::show_again(&mut tx, &[cover_holder(plan.id)]).await?;
+        outing::people_changed(&mut tx, plan.id).await?;
+        if let Some(community_id) = plan.community_id {
+            let act = StaffAct {
+                plan_id: plan.id,
+                host_id: plan.host_id,
+                title: &plan.name(),
+                reason: "",
+                how: StaffActKind::GivenBack,
+                by: None,
+            };
+            self.communities()?.log(&mut tx, community_id, &act).await?;
+        }
+        let everyone = participant_ids(&mut tx, plan.id).await?;
+        tx.commit().await?;
+        self.tell(&plan, everyone, plan_changed(plan.id, PlanChange::PLAN_CHANGE_UPDATED)).await;
         Ok(())
     }
 

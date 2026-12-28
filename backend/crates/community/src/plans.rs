@@ -148,10 +148,12 @@ impl Communities for Community {
     }
 
     async fn log(&self, conn: &mut PgConnection, community_id: Uuid, act: &StaffAct<'_>) -> AppResult<()> {
-        let by_site = act.how == StaffActKind::TakenDown;
-        let action = match by_site {
-            true => ModerationAction::MODERATION_ACTION_CONTENT_TAKEN_DOWN,
-            false => ModerationAction::MODERATION_ACTION_EVENT_REMOVED,
+        let (action, by_site) = match act.how {
+            StaffActKind::TakenDown => (ModerationAction::MODERATION_ACTION_CONTENT_TAKEN_DOWN, true),
+            StaffActKind::GivenBack => (ModerationAction::MODERATION_ACTION_CONTENT_RESTORED, true),
+            StaffActKind::Cancelled | StaffActKind::Deleted => {
+                (ModerationAction::MODERATION_ACTION_EVENT_REMOVED, false)
+            }
         };
         let mut entry = LogEntry::new(community_id, action)
             .site(by_site)
@@ -165,7 +167,7 @@ impl Communities for Community {
         let entry = match act.how {
             StaffActKind::Cancelled => entry.detail("how", "cancelled"),
             StaffActKind::Deleted => entry.detail("how", "deleted"),
-            StaffActKind::TakenDown => entry,
+            StaffActKind::TakenDown | StaffActKind::GivenBack => entry,
         };
         modlog::record(conn, &entry).await
     }

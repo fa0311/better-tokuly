@@ -33,6 +33,17 @@ use crate::{
     },
 };
 
+/// The plans somebody (`$1`) answered or is in, and those where they said they
+/// would bring or do something: the host of a community's plan and its
+/// moderators run it without an answer of their own.
+macro_rules! plans_with {
+    () => {
+        "SELECT plan_id FROM plan_participants WHERE user_id = $1
+         UNION SELECT plan_id FROM plan_checklist_items WHERE claimed_by = $1 AND NOT done"
+    };
+}
+pub(crate) use plans_with;
+
 const MAX_COMMENT: usize = 140;
 /// Calls to `InviteToPlan` one account may make in an hour (each friend is
 /// also limited on their own, see [`people::limit_invitations`]).
@@ -519,10 +530,12 @@ impl Plans {
         let plans: Vec<PlanRow> = sqlx::query_as(concat!(
             "SELECT ",
             plan_columns!(),
-            " FROM plans p JOIN plan_participants m ON m.plan_id = p.id AND m.user_id = $1
-              WHERE p.community_id = $2 AND p.removed_at IS NULL AND (p.over_at IS NULL OR p.over_at > now())
-                AND m.checked_in_at IS NULL
-              ORDER BY p.id FOR UPDATE OF p"
+            " FROM plans p WHERE p.id IN (",
+            plans_with!(),
+            ") AND p.community_id = $2 AND p.removed_at IS NULL AND (p.over_at IS NULL OR p.over_at > now())
+               AND NOT EXISTS (SELECT 1 FROM plan_participants m
+                               WHERE m.plan_id = p.id AND m.user_id = $1 AND m.checked_in_at IS NOT NULL)
+             ORDER BY p.id FOR UPDATE"
         ))
         .bind(user_id)
         .bind(community_id)
@@ -534,14 +547,23 @@ impl Plans {
         Ok(plans.into_iter().map(|plan| plan.id).collect())
     }
 
-    /// Takes back what `user_id` answered a community's plan, which is locked.
+    /// Takes back what `user_id` answered a community's plan, which is locked,
+    /// and what they said they would bring: whoever runs it may do that
+    /// without an answer.
     pub(crate) async fn withdraw_answer(
         &self,
         conn: &mut PgConnection,
         plan: &PlanRow,
         user_id: Uuid,
     ) -> AppResult<()> {
-        let answer = find_participant(&mut *conn, plan.id, user_id).await?.rsvp();
+        let going: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM plan_participants WHERE plan_id = $1 AND user_id = $2 AND rsvp = $3)",
+        )
+        .bind(plan.id)
+        .bind(user_id)
+        .bind(code(Rsvp::RSVP_GOING))
+        .fetch_one(&mut *conn)
+        .await?;
         if in_split(&mut *conn, plan.id, user_id).await? {
             sqlx::query(
                 "UPDATE plan_participants SET rsvp = $3, comment = '', waitlisted_at = NULL
@@ -560,7 +582,7 @@ impl Plans {
                 .await?;
         }
         release_claims(&mut *conn, plan.id, user_id).await?;
-        if answer == Rsvp::RSVP_GOING && plan.is_active() {
+        if going && plan.is_active() {
             self.promote_waitlisted(conn, plan).await?;
         }
         Ok(())

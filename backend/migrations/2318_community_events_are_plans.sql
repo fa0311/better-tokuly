@@ -62,6 +62,35 @@ SELECT a.event_id, a.user_id, CASE WHEN a.user_id = e.organizer_id THEN 1 ELSE 3
        a.checked_in_at, a.checked_in_by, a.responded_at
 FROM community_event_attendees a JOIN community_events e ON e.id = a.event_id;
 
+-- A takedown of a plan keeps the plan as it was, and its reversal takes the mark off (crates/plans/src/maintenance.rs).
+-- An event had only the mark: what was taken down and not given back yet is kept as it was before.
+DO
+$$
+BEGIN
+    IF to_regclass('moderation_actions') IS NULL THEN
+        RETURN;
+    END IF;
+    INSERT INTO content_takedowns (action_id, subject_type, subject_id, owner_id, taken_at)
+    SELECT m.id, 19, e.id, m.target_user_id, m.created_at
+    FROM moderation_actions m JOIN community_events e ON e.id = m.subject_id
+    -- REMOVE_CONTENT of an event that was there until then.
+    WHERE m.kind = 2 AND m.subject_type = 24 AND m.undone_at IS NULL AND e.purged_at IS NULL
+      AND e.deleted_at >= (SELECT min(f.created_at) FROM moderation_actions f
+                           WHERE f.kind = 2 AND f.subject_type = 24 AND f.subject_id = e.id)
+    ON CONFLICT (action_id) DO NOTHING;
+    INSERT INTO content_takedown_rows (action_id, domain, depth, table_name, row_key, is_link, data)
+    SELECT k.action_id, 'plans', 1, 'plans', jsonb_build_array(p.id)::text, false,
+           to_jsonb(p) || jsonb_build_object(
+               'removed_at', NULL,
+               'day_before_due_at', CASE WHEN p.status = 1 AND p.day_before_sent_for IS NULL AND p.before_sent_for IS NULL
+                                         THEN p.start_at - interval '1 day' END,
+               'before_due_at', CASE WHEN p.status = 1 AND p.before_sent_for IS NULL
+                                     THEN p.start_at - interval '1 hour' END)
+    FROM content_takedowns k JOIN plans p ON p.id = k.subject_id AND p.community_id IS NOT NULL
+    WHERE k.subject_type = 19;
+END
+$$;
+
 -- The cover is held by the plan. A new row beside the old one, so that nothing sees an upload that nobody holds.
 INSERT INTO media_asset_holders
 SELECT (jsonb_populate_record(h, jsonb_build_object('holder', 'plans:plan:' || substr(h.holder, 17)))).*

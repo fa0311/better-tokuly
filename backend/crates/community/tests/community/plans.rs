@@ -7,9 +7,9 @@ use common::*;
 use tokuly_proto::{
     community::{community_event::Event as Pushed, *},
     plans::{
-        AddChecklistItemRequest, AddExpenseRequest, ChecklistKind, ExpenseInput, ExpenseShare, GetSplitRequest,
-        GetSplitResponse, InviteToPlanRequest, LeavePlanRequest, ListPlansRequest, ListPlansResponse, PlanStatus,
-        SplitMethod,
+        AddChecklistItemRequest, AddChecklistItemResponse, AddExpenseRequest, ChecklistKind, ExpenseInput,
+        ExpenseShare, GetSplitRequest, GetSplitResponse, InviteToPlanRequest, LeavePlanRequest, ListPlansRequest,
+        ListPlansResponse, PlanStatus, SplitMethod, UpdateChecklistItemRequest, UpdateChecklistItemResponse,
     },
 };
 use tokuly_testkit::TestUser;
@@ -626,4 +626,25 @@ async fn nobody_is_invited_to_a_community_s_plan() {
     assert_eq!(ctx.plans_reason("InviteToPlan", Some(&owner), &invite).await, "OF_A_COMMUNITY");
     let leave = LeavePlanRequest { plan_id: plan.id.clone(), ..Default::default() };
     assert_eq!(ctx.plans_reason("LeavePlan", Some(&member), &leave).await, "OF_A_COMMUNITY");
+}
+
+/// Whoever runs a plan may say that they bring something without answering it; that ends when they leave.
+#[tokio::test]
+async fn what_somebody_without_an_answer_would_bring_is_anybody_s_once_they_left() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let moderator = ctx.moderator(&owner, &community).await;
+    let plan = ctx.plan(&owner, &community).await;
+    let item = AddChecklistItemRequest { plan_id: plan.id.clone(), text: "お茶".into(), ..Default::default() };
+    let added: AddChecklistItemResponse = ctx.plans("AddChecklistItem", Some(&moderator), &item).await.unwrap();
+    let claim =
+        UpdateChecklistItemRequest { item_id: added.item.id.clone(), claimed: Some(true), ..Default::default() };
+    let _: UpdateChecklistItemResponse = ctx.plans("UpdateChecklistItem", Some(&moderator), &claim).await.unwrap();
+    let leave =
+        tokuly_proto::community::LeaveCommunityRequest { community_id: community.id.clone(), ..Default::default() };
+    let _: tokuly_proto::community::LeaveCommunityResponse =
+        ctx.call("CommunityService", "LeaveCommunity", Some(&moderator), &leave).await.unwrap();
+    let left = ctx.get_plan(Some(&owner), &plan.id).await.unwrap();
+    assert_eq!((left.checklist[0].claimed_by_user_id.as_str(), left.counts.going), ("", 1));
 }

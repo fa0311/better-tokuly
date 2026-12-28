@@ -151,6 +151,8 @@ pub enum StaffActKind {
     Deleted,
     /// By site moderation.
     TakenDown,
+    /// The takedown was reversed.
+    GivenBack,
 }
 
 /// A community that is there, or was closed and is still kept.

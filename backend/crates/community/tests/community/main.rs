@@ -6,6 +6,7 @@ mod common;
 mod communities;
 mod concurrency;
 mod discovery;
+mod events_migration;
 mod failing_account;
 mod membership;
 mod moderation;

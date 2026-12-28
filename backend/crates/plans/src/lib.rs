@@ -117,6 +117,7 @@ impl Plans {
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLAN, Arc::new(plans.clone()));
         core.outings.plug_in(Arc::new(plans.clone()));
         core.exporters.register(Arc::new(maintenance::PlansExporter::new(core.clone())));
+        core.takedowns.register(maintenance::KEPT);
         plans.core.text_tables.register(plan::TEXTS);
         plans.core.text_tables.register(polls::TEXTS);
         core.copies.register(&[Copied::json("plans", plan::COVER_HOLDER, &["cover"])]);

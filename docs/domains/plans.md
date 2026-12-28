@@ -37,6 +37,10 @@ circle is chosen when the plan is made and never changes.
   asks nothing else to decide which buttons it has.
 - **`Plan.participants` of a community's plan** has the host, the caller, the first few who are going, and whoever its
   checklist and split bill name. The whole list is `ListPlanParticipants`, page by page, for who may read it.
+- **A community's plan may have a host who never answered it** (events that became plans kept the answers there were).
+  They are its host by `plans.host_id`: `participants` has them with `RSVP_UNSPECIFIED`, they run it, and are neither
+  counted, listed, reminded nor checked in until they answer. Whoever runs a plan may claim things of its checklist
+  without an answer; the claims end when they leave or their account is erased.
 - **`ListPlans`** has a person's own plans and those of the communities they are in; `ListCommunityPlans` has one
   community's.
 - **The waiting list** is in the order people joined it. A place that comes free goes to the first in it, who is told.
@@ -150,7 +154,11 @@ friendship, one about a missing row is not an error):
   answers; counters and couple invitations end. Plans they both answered keep both.
 - `social.user.blocked` — exactly the same, so nothing tells a blocked person from an unfriended one.
 - `admin.content.removed` — `SUBJECT_TYPE_PLAN`: the plan disappears for everyone in it (`PLAN_NOT_FOUND`), its
-  reminders are dropped. A community's plan is kept for the retention, and the takedown is in the community's log.
+  reminders are dropped. A community's plan is kept for the retention, and for as long as the takedown can be reversed;
+  the takedown is in the community's log.
+- `admin.content.restored` — `SUBJECT_TYPE_PLAN`: the plan is back with its people, cover, checklist, split and the
+  reminders still ahead, unless it had been deleted before the takedown or its community has closed since. A
+  community's log says so (`CONTENT_RESTORED`).
 - `media.asset.deleted` — the cover is cleared.
 
 ## Realtime
