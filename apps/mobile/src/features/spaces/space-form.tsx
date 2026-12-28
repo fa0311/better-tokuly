@@ -42,37 +42,38 @@ function suggestedStart(now: number): Date {
   return new Date(Math.ceil((now + HOUR / 2) / HOUR) * HOUR);
 }
 
-/**
- * Opens a room on the spot, plans one ahead (`schedule`), or changes one (`space`), as the web's
- * `SpaceForm`: title, tags, who may come in, the language, the time and friends to invite right
- * away. Who may come in and when can only change while the room is still ahead.
- */
+/** Changes a room, as the web's `SpaceForm`. Who may come in and when can only change while it is still ahead. */
 export function SpaceForm({
   visible,
   onClose,
   space,
-  schedule,
 }: {
   visible: boolean;
   onClose(): void;
-  space?: spaces.Space;
-  schedule?: boolean;
+  space: spaces.Space;
 }) {
   return (
     <Sheet visible={visible} onClose={onClose} testID="space-form-sheet">
       {/* Mounted on every opening, so it starts from the room as it is now. */}
-      {visible && <Fields space={space} schedule={schedule} onDone={onClose} />}
+      {visible && <SpaceFields space={space} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Fields({
+/**
+ * Opens a room on the spot, plans one ahead (`schedule`), or changes one (`space`): title, tags, who
+ * may come in, the language, the time and friends to invite right away.
+ */
+export function SpaceFields({
   space,
   schedule,
+  invited = [],
   onDone,
 }: {
   space?: spaces.Space;
   schedule?: boolean;
+  /** Who a new one is started with: chosen already, and still to change. */
+  invited?: common.UserSummary[];
   onDone(): void;
 }) {
   const { t, i18n } = useTranslation("spaces");
@@ -99,7 +100,7 @@ function Fields({
         : "none") as Language,
       date: ymd(start, zone),
       clock: timeOf(start, zone),
-      invitees: [] as common.UserSummary[],
+      invitees: invited,
     };
   });
 
@@ -161,9 +162,7 @@ function Fields({
 
   return (
     <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
-      <Text className="text-xl font-black text-ink">
-        {t(space ? "form.editTitle" : "form.createTitle")}
-      </Text>
+      {space && <Text className="text-xl font-black text-ink">{t("form.editTitle")}</Text>}
       <SentFields sending={submitting}>
         {!space && (
           <form.AppField name="mode">

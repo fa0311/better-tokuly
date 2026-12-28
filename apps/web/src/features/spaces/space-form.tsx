@@ -29,45 +29,46 @@ import { inputsOf, minuteOf, suggestedStart } from "./when";
 
 type Language = "none" | "ja" | "en";
 
-export interface SpaceFormProps {
+/** Changes a room: its title, tags and language, and while it is ahead also who may come and when. */
+export function SpaceForm({
+  open,
+  onOpenChange,
+  space,
+}: {
   open: boolean;
   onOpenChange(open: boolean): void;
-  /** The room being changed; without it the form creates one. */
-  space?: spaces.Space;
-  /** Opens on "schedule" rather than "start now" (creating only). */
-  schedule?: boolean;
-}
-
-/**
- * Opens a room on the spot, plans one, or changes one: title, tags, who may
- * come, the language, the time and friends to invite right away.
- */
-export function SpaceForm({ open, onOpenChange, space, schedule }: SpaceFormProps) {
+  space: spaces.Space;
+}) {
+  const { t } = useTranslation("spaces");
   // The fields start from the room each time the sheet opens.
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={<FormTitle space={space} />}
+      title={t("form.editTitle")}
       className="sm:w-[min(34rem,calc(100vw-2rem))]"
     >
-      {open && <Fields space={space} schedule={schedule} onDone={() => onOpenChange(false)} />}
+      {open && <SpaceFields space={space} onDone={() => onOpenChange(false)} />}
     </Dialog>
   );
 }
 
-function FormTitle({ space }: { space?: spaces.Space }) {
-  const { t } = useTranslation("spaces");
-  return space ? t("form.editTitle") : t("form.createTitle");
-}
-
-function Fields({
+/**
+ * Opens a room on the spot, plans one, or changes one (`space`): title, tags, who may
+ * come, the language, the time and friends to invite right away.
+ */
+export function SpaceFields({
   space,
   schedule,
+  invited = [],
   onDone,
 }: {
+  /** The room being changed; without it the form creates one. */
   space?: spaces.Space;
+  /** Opens on "schedule" rather than "start now" (creating only). */
   schedule?: boolean;
+  /** Who a new one is started with: chosen already, and still to change. */
+  invited?: common.UserSummary[];
   onDone(): void;
 }) {
   const { t } = useTranslation("spaces");
@@ -99,7 +100,7 @@ function Fields({
       mode: (schedule || upcoming ? "later" : "now") as "now" | "later",
       date: initialStart.date,
       clock: initialStart.clock,
-      invitees: [] as common.UserSummary[],
+      invitees: invited,
     },
     onSubmit: async ({ value, formApi }) => {
       try {

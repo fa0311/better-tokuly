@@ -2,6 +2,7 @@ import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query
 import { useNavigate } from "@tanstack/react-router";
 import { spaces } from "@tokuly/api";
 import type { SpacePage } from "@tokuly/core/spaces";
+import { startOf } from "@tokuly/core/spaces/kinds";
 import { CalendarPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -13,6 +14,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { startTogether } from "#/features/create/start";
 import { useTranslation } from "#/lib/use-translation";
 import { useBadge } from "#/stores/badges";
 import { useLiveSpaces, useMySpaces, usePopularTags, useUpcomingSpaces } from "./api";
@@ -20,7 +22,6 @@ import { HangoutsTab } from "./hangout/hangouts-tab";
 import { MySpaceActions } from "./my-space-actions";
 import { ReminderButton } from "./reminder-button";
 import { SpaceCard } from "./space-card";
-import { SpaceForm } from "./space-form";
 import type { SpacesSearch, SpacesTab } from "./spaces-search";
 import { TogetherList } from "./together";
 
@@ -37,8 +38,6 @@ export function SpacesScreen({
   const { t } = useTranslation("spaces");
   const navigate = useNavigate();
   const invitations = useBadge("spaces");
-  const [creating, setCreating] = useState<"now" | "later" | null>(null);
-  const [hangingOut, setHangingOut] = useState(false);
 
   return (
     <Page
@@ -47,10 +46,12 @@ export function SpacesScreen({
       wide
       actions={
         tab === "hangouts" ? (
-          <NewButton onClick={() => setHangingOut(true)}>{t("hangouts.create")}</NewButton>
+          <NewButton onClick={() => startTogether({ kind: "hangout" })}>
+            {t("hangouts.create")}
+          </NewButton>
         ) : (
-          <NewButton onClick={() => setCreating("now")} data-testid="open-room">
-            {t("create")}
+          <NewButton onClick={() => startTogether({ kind: startOf(kind) })} data-testid="open-room">
+            {t("start.action")}
           </NewButton>
         )
       }
@@ -82,17 +83,12 @@ export function SpacesScreen({
                 replace: true,
               })
             }
-            onCreate={() => setCreating("now")}
+            onCreate={() => startTogether({ kind: "room" })}
           />
         )}
-        {tab === "hangouts" && <HangoutsTab creating={hangingOut} onCreating={setHangingOut} />}
-        {tab === "mine" && <Mine onSchedule={() => setCreating("later")} />}
+        {tab === "hangouts" && <HangoutsTab />}
+        {tab === "mine" && <Mine onSchedule={() => startTogether({ kind: "room", later: true })} />}
       </div>
-      <SpaceForm
-        open={creating !== null}
-        onOpenChange={(open) => !open && setCreating(null)}
-        schedule={creating === "later"}
-      />
     </Page>
   );
 }

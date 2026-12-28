@@ -13,6 +13,7 @@ import { useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { startCall, useCallSession } from "#/features/chat/calls/session";
 import { useOpenDirect } from "#/features/chat/open-direct";
+import { startTogether } from "#/features/create/store";
 import { ActionButtons, type ActionRuns, useSlotActions } from "#/features/engagement/action-tiles";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
@@ -24,7 +25,6 @@ import { ReactionBar } from "#/features/map/nudge-row";
 import { buzz, knock, tryBump } from "#/features/map/nudges";
 import { TripSheet } from "#/features/map/trip-sheet";
 import { useMe } from "#/features/session/store";
-import { HangoutForm } from "#/features/spaces/hangout-form";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
 import { messageFriend } from "./message";
@@ -98,7 +98,7 @@ export function useFriendActions(
       bump: () => void tryBump(myId),
       buzz: () => void buzz({ user, name }),
       knock: () => void knock({ user, name }),
-      hangout: ask("hangout"),
+      hangout: () => startTogether({ kind: "hangout", invited: [user] }),
       reel: () => router.navigate(reelPath(user.id) as Href),
       share: share.open,
       alert: ask("alert"),
@@ -115,7 +115,6 @@ export function useFriendActions(
           mode={mode}
         />
         <AlertSheet visible={asked === "alert"} onClose={close} subject={{ id: user.id, name }} />
-        <HangoutForm visible={asked === "hangout"} onClose={close} invited={[user]} />
         <TitledSheet visible={asked === "react"} onClose={close} title="reactions.title">
           <ReactionBar userIds={[user.id]} />
         </TitledSheet>

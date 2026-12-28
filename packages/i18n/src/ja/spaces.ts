@@ -14,6 +14,17 @@ export default {
     friendInside: "{{name}}がいるよ",
     friendsInside: "{{name}}たち{{count}}人がいるよ",
   },
+  start: {
+    title: "いっしょに何する？",
+    kind: "何する？",
+    action: "はじめる",
+    kinds: {
+      room: "話す",
+      hangout: "たまる",
+      study: "勉強する",
+      party: "見る",
+    },
+  },
   together: {
     title: "今みんながいるところ",
     filter: "どんなところ？",

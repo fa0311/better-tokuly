@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { toast } from "#/components/toast";
 import { hereHref } from "#/features/here/here-href";
 import { type ComposeParams, composeHref } from "#/features/notes/compose-href";
+import type { Starting } from "./start-together";
 
 /** What the page on screen is about, for what is made from it: at most one of these. */
 export interface PageSubject extends Pick<MeNow, "here" | "community"> {
@@ -20,8 +21,8 @@ type Read = () => PageSubject;
 interface CreateStore {
   read: Read | undefined;
   open: boolean;
-  /** The form without a screen of its own that is open. */
-  form: "hangout" | undefined;
+  /** The form that starts being together is open, with this chosen. */
+  starting: Starting | undefined;
   /** What the page was about when the button was pressed. */
   subject: PageSubject;
 }
@@ -29,9 +30,12 @@ interface CreateStore {
 export const useCreate = create<CreateStore>(() => ({
   read: undefined,
   open: false,
-  form: undefined,
+  starting: undefined,
   subject: {},
 }));
+
+/** Opens the form that starts being together over the page, wherever that is. */
+export const startTogether = (starting: Starting) => useCreate.setState({ starting });
 
 /** What the page on screen is about right now. */
 const subjectNow = (): PageSubject => useCreate.getState().read?.() ?? {};
@@ -60,7 +64,10 @@ export const making = (about: () => PageSubject) =>
     // Where one is, not what the page is about: the form asks the phone.
     checkIn: () => router.push(hereHref({ kind: "checkIn" })),
     drop: () => router.push(hereHref({ kind: "drop", spot: about().here })),
-    hangout: () => useCreate.setState({ form: "hangout", subject: about() }),
+    hangout: () => {
+      const { friend } = about();
+      startTogether({ kind: "hangout", invited: friend && [friend] });
+    },
   }) satisfies Partial<Record<ActionId, () => void>>;
 
 /** The same from an empty page, with what the page on screen is about. */

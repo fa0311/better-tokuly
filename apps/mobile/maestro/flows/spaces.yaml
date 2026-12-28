@@ -27,11 +27,11 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: 23-spaces
 
-# The sheet to open one's own room: its title field above the keyboard; a tap above
+# The form that starts any kind, with talking chosen: its title field above the keyboard; a tap above
 # the sheet asks before it drops what was written, then closes it without starting anything.
 - tapOn: { id: "spaces-create" }
 - extendedWaitUntil:
-    visible: { id: "space-form-sheet" }
+    visible: { id: "start-together" }
     timeout: 10000
 - tapOn: { id: "space-form-title" }
 - inputText: "study room"
@@ -40,7 +40,7 @@ env:
     point: 50%, 10%
 - tapOn: { id: "confirm-ok" }
 - waitForAnimationToEnd
-- assertNotVisible: { id: "space-form-sheet" }
+- assertNotVisible: { id: "start-together" }
 - tapOn: ${output.title}
 
 # Its screen. Entering connects the audio (LiveKit) as a listener. No headset is connected, so

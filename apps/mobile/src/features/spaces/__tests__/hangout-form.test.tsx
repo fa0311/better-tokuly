@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { testQueryClient } from "#/testing/query";
-import { HangoutForm } from "../hangout-form";
+import { HangoutForm, NewHangoutFields } from "../hangout-form";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
@@ -34,9 +34,8 @@ it("makes a hangout with its name, who is invited and who may invite, then opens
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <HangoutForm
-          visible
-          onClose={onClose}
+        <NewHangoutFields
+          onDone={onClose}
           invited={[create(common.UserSummarySchema, { id: "u2", handle: "aoi" })]}
         />
       </QueryClientProvider>

@@ -49,7 +49,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { roomClient, toastError } from "./api";
 import { Block, SchoolPage, SubjectPill, useNow } from "./parts";
-import { RoomDialog } from "./rooms-screen";
+import { RoomDialog } from "./room-form";
 import { setActiveSession, useActiveSession } from "./session-store";
 import { SubjectSelect } from "./subject-select";
 import { studiedSecondsAt, syncClock, timerAt } from "./timer";

@@ -231,7 +231,6 @@ describe("the features on the seams", () => {
       "school/friends",
       "school/index",
       "school/new-assignment",
-      "school/new-room",
       "school/room",
       "school/rooms",
       "school/settings",

@@ -1,47 +1,28 @@
-import { useStore } from "@tanstack/react-form";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { type common, school } from "@tokuly/api";
-import { STUDY_ROOM_FOR } from "@tokuly/core/audience/school";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { school } from "@tokuly/api";
 import {
   audienceKey,
-  createRoomRequest,
-  newRoomForm,
   otherRooms,
   phaseKey,
-  refreshSchool,
-  roomFormOf,
   roomTimerSeconds,
   schoolQueries,
   timerText,
-  updateRoomRequest,
 } from "@tokuly/core/school";
-import {
-  ROOM_CAP,
-  ROOM_FIELD_OF_REASON,
-  roomCapRule,
-  roomTitleRule,
-  SCHOOL_NAME_MAX,
-} from "@tokuly/core/school/rules";
 import { Globe, Lock, Users } from "lucide-react";
 import { useState } from "react";
-import { AudienceField } from "#/components/audience-field";
 import { UserName } from "#/components/identity";
-import { PeoplePicker } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { showRefusal, useAppForm } from "#/components/ui/form";
-import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
+import { startTogether } from "#/features/create/start";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { roomClient } from "./api";
-import { Block, RowsSkeleton, SchoolPage, Segmented, useNow } from "./parts";
-import { setActiveSession } from "./session-store";
-import { SubjectSelect } from "./subject-select";
+import { Block, RowsSkeleton, SchoolPage, useNow } from "./parts";
 import { syncClock, timerAt } from "./timer";
 
 type RoomTab = "friends" | "public";
@@ -50,7 +31,6 @@ type RoomTab = "friends" | "public";
 export function RoomsScreen() {
   const { t } = useTranslation("school");
   const [tab, setTab] = useState<RoomTab>("friends");
-  const [creating, setCreating] = useState(false);
   const scope = tab === "friends" ? school.RoomScope.FRIENDS : school.RoomScope.PUBLIC;
   const mine = useQuery(schoolQueries.rooms(roomClient, school.RoomScope.MINE, syncClock));
   const rooms = useQuery(schoolQueries.rooms(roomClient, scope, syncClock));
@@ -59,7 +39,9 @@ export function RoomsScreen() {
   return (
     <SchoolPage
       section="rooms"
-      actions={<NewButton onClick={() => setCreating(true)}>{t("rooms.create")}</NewButton>}
+      actions={
+        <NewButton onClick={() => startTogether({ kind: "study" })}>{t("rooms.create")}</NewButton>
+      }
     >
       <p className="mb-4 rounded-card bg-surface-2 px-4 py-3 text-sm text-ink-soft">
         {t("rooms.lead")}
@@ -97,7 +79,7 @@ export function RoomsScreen() {
         ) : others.length === 0 ? (
           <Nothing
             of={tab === "friends" ? "studyRooms" : "studyRoomsPublic"}
-            runs={{ studyRoom: () => setCreating(true) }}
+            runs={{ studyRoom: () => startTogether({ kind: "study" }) }}
           />
         ) : (
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -107,7 +89,6 @@ export function RoomsScreen() {
           </ul>
         )}
       </Block>
-      {creating && <RoomDialog onClose={() => setCreating(false)} />}
     </SchoolPage>
   );
 }
@@ -176,137 +157,5 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
         </span>
       </Link>
     </li>
-  );
-}
-
-/** Opens a room, or changes one (`room`, its host): title, who may enter, the kind of timer, how many fit. */
-export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose(): void }) {
-  const { t } = useTranslation("school");
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const form = useAppForm({
-    defaultValues: {
-      ...(room ? roomFormOf(room) : newRoomForm()),
-      subjectId: "",
-      invitees: [] as common.UserSummary[],
-    },
-    onSubmit: async ({ value, formApi }) => {
-      try {
-        if (room) {
-          await roomClient().updateStudyRoom(updateRoomRequest(room, value));
-          refreshSchool(queryClient, "rooms");
-          onClose();
-          return;
-        }
-        const response = await roomClient().createStudyRoom(
-          createRoomRequest(
-            value,
-            value.subjectId,
-            value.invitees.map((user) => user.id),
-          ),
-        );
-        setActiveSession(response.session, response.heartbeatIntervalSeconds);
-        refreshSchool(queryClient, "rooms", "study");
-        onClose();
-        if (response.room)
-          void navigate({ to: "/school/rooms/$roomId", params: { roomId: response.room.id } });
-      } catch (error) {
-        showRefusal(formApi, error, ROOM_FIELD_OF_REASON, "school");
-      }
-    },
-  });
-  const { audience, mode } = useStore(form.store, (state) => state.values);
-  return (
-    <form.AppForm>
-      <FormDialog
-        open
-        onOpenChange={(open) => !open && onClose()}
-        title={room ? t("rooms.settings") : t("rooms.createTitle")}
-        description={room ? undefined : t("rooms.createLead")}
-        submitLabel={room ? t("common:actions.save") : t("rooms.createAction")}
-      >
-        <form.AppField name="title" validators={{ onChange: roomTitleRule }}>
-          {(field) => (
-            <field.TextField
-              namespace="school"
-              label={t("rooms.titleField")}
-              maxLength={SCHOOL_NAME_MAX}
-              placeholder={t("rooms.titlePlaceholder")}
-            />
-          )}
-        </form.AppField>
-
-        <AudienceField
-          offer={STUDY_ROOM_FOR}
-          value={audience}
-          onChange={(next) => form.setFieldValue("audience", next)}
-          note={t("rooms.audienceNote")}
-        />
-        <div>
-          <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("timer.mode")}</p>
-          <Segmented
-            label={t("timer.mode")}
-            className="w-full"
-            value={mode}
-            onChange={(next) => form.setFieldValue("mode", next)}
-            options={[
-              { value: school.StudyMode.POMODORO, label: t("timer.pomodoro") },
-              { value: school.StudyMode.STOPWATCH, label: t("timer.stopwatch") },
-            ]}
-          />
-        </div>
-        <form.AppField name="memberCap" validators={{ onChange: roomCapRule }}>
-          {(field) => (
-            <field.TextField
-              namespace="school"
-              label={t("rooms.cap")}
-              hint={t("rooms.capHint")}
-              type="number"
-              inputMode="numeric"
-              min={ROOM_CAP.min}
-              max={ROOM_CAP.max}
-            />
-          )}
-        </form.AppField>
-
-        {room && mode !== roomFormOf(room).mode && (
-          <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-            {t("rooms.modeChangeNote")}
-          </p>
-        )}
-        {!room && (
-          <>
-            <form.AppField name="subjectId">
-              {(field) => (
-                <field.Control>
-                  {(value: string, change) => (
-                    <SubjectSelect label={t("rooms.mySubject")} value={value} onChange={change} />
-                  )}
-                </field.Control>
-              )}
-            </form.AppField>
-
-            <div>
-              <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">
-                {t("rooms.inviteFriends")}
-              </p>
-              <form.AppField name="invitees">
-                {(field) => (
-                  <field.Control>
-                    {(value: common.UserSummary[], change) => (
-                      <PeoplePicker
-                        picked={value}
-                        onChange={change}
-                        className="max-h-64 overflow-y-auto"
-                      />
-                    )}
-                  </field.Control>
-                )}
-              </form.AppField>
-            </div>
-          </>
-        )}
-      </FormDialog>
-    </form.AppForm>
   );
 }

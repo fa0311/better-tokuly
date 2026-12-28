@@ -1,12 +1,12 @@
 import type { common, geo } from "@tokuly/api";
 import { ghostRuleFor } from "@tokuly/core/map";
 import { Dialog } from "#/components/ui/dialog";
+import { StartTogether } from "#/features/create/start-together";
 import { CreateAlertDialog } from "#/features/map/create-alert";
 import { useGhostSettings, useNow } from "#/features/map/data";
 import { GhostQuickPick } from "#/features/map/friend-sheet";
 import { ReactionBar } from "#/features/map/reaction-bar";
 import { StartTripDialog } from "#/features/map/trips";
-import { HangoutForm } from "#/features/spaces/hangout/hangout-form";
 import { useTranslation } from "#/lib/use-translation";
 
 /** The actions on a friend that ask something first, in a dialog over the page. */
@@ -47,7 +47,12 @@ export default function FriendDialog({
         />
       );
     case "hangout":
-      return <HangoutForm {...dialog} invited={[user]} />;
+      return (
+        <StartTogether
+          starting={open ? { kind: "hangout", invited: [user] } : undefined}
+          onOpenChange={onOpenChange}
+        />
+      );
     case "alert":
       return <CreateAlertDialog {...dialog} subjectId={user.id} />;
     case "react":

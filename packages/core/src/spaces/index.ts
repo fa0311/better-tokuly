@@ -34,7 +34,13 @@ export {
   whyOutsideSpace,
 } from "./exit";
 export { spacesKeys } from "./keys";
-export { isTogetherKind, type TogetherKindId } from "./kinds";
+export {
+  isTogetherKind,
+  START_IDS,
+  type StartKind,
+  startOf,
+  type TogetherKindId,
+} from "./kinds";
 export {
   insideOf,
   isModerator,

@@ -1,6 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import { answerHangout, forgetHangout, isTogetherKind, spacesKeys } from "@tokuly/core/spaces";
+import {
+  answerHangout,
+  forgetHangout,
+  isTogetherKind,
+  spacesKeys,
+  startOf,
+  type TogetherKindId,
+} from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +20,7 @@ import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
+import { startTogether } from "#/features/create/store";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -27,11 +35,9 @@ import {
   useSpacesConfig,
   useUpcomingSpaces,
 } from "./data";
-import { HangoutForm } from "./hangout-form";
 import { MySpaceActions } from "./my-space-actions";
 import { HangoutCard, SpaceCard } from "./parts";
 import { ReminderButton } from "./reminder-button";
-import { SpaceForm } from "./space-form";
 import { TogetherList } from "./together";
 
 const TABS = ["discover", "hangouts", "mine"] as const;
@@ -101,7 +107,7 @@ function Filter({
 export function BrowseSpacesScreen({
   tab: asked,
   tag = "",
-  kind,
+  kind: linkedKind,
 }: {
   tab?: string;
   tag?: string;
@@ -109,22 +115,24 @@ export function BrowseSpacesScreen({
 }) {
   const { t } = useTranslation("spaces");
   const [tab, setTab] = useState<Tab>(TABS.find((known) => known === asked) ?? "discover");
-  const [creating, setCreating] = useState<"now" | "later" | null>(null);
-  const [hangingOut, setHangingOut] = useState(false);
+  const [kind, setKind] = useState(isTogetherKind(linkedKind) ? linkedKind : undefined);
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const invitations = useHangouts().data?.invitations.length ?? 0;
   return (
     <View className="flex-1 bg-bg" testID="spaces-browse">
       {tab === "discover" ? (
-        <NewButton testID="spaces-create" disabled={audioOff} onPress={() => setCreating("now")}>
-          {t("create")}
+        <NewButton testID="spaces-create" onPress={() => startTogether({ kind: startOf(kind) })}>
+          {t("start.action")}
         </NewButton>
       ) : tab === "hangouts" ? (
-        <NewButton testID="hangouts-create" onPress={() => setHangingOut(true)}>
+        <NewButton testID="hangouts-create" onPress={() => startTogether({ kind: "hangout" })}>
           {t("hangouts.create")}
         </NewButton>
       ) : (
-        <NewButton testID="spaces-schedule" onPress={() => setCreating("later")}>
+        <NewButton
+          testID="spaces-schedule"
+          onPress={() => startTogether({ kind: "room", later: true })}
+        >
           {t("mine.schedule")}
         </NewButton>
       )}
@@ -145,35 +153,32 @@ export function BrowseSpacesScreen({
           page === "discover" ? (
             <Discover
               linkedTag={tag}
-              linkedKind={kind}
               audioOff={audioOff}
-              onCreate={() => setCreating("now")}
+              kind={kind}
+              onKind={setKind}
+              onCreate={() => startTogether({ kind: "room" })}
             />
           ) : page === "hangouts" ? (
             <Hangouts />
           ) : (
-            <Mine onSchedule={() => setCreating("later")} />
+            <Mine onSchedule={() => startTogether({ kind: "room", later: true })} />
           )
         }
       </TabPages>
-      <SpaceForm
-        visible={creating !== null}
-        schedule={creating === "later"}
-        onClose={() => setCreating(null)}
-      />
-      <HangoutForm visible={hangingOut} onClose={() => setHangingOut(false)} />
     </View>
   );
 }
 
 function Discover({
   linkedTag,
-  linkedKind,
+  kind,
+  onKind,
   audioOff,
   onCreate,
 }: {
   linkedTag: string;
-  linkedKind: string | undefined;
+  kind: TogetherKindId | undefined;
+  onKind(kind: TogetherKindId | undefined): void;
   audioOff: boolean;
   onCreate(): void;
 }) {
@@ -182,7 +187,6 @@ function Discover({
   const [tag, setTag] = useState(linkedTag);
   const [language, setLanguage] = useState<(typeof LANGUAGES)[number]>("");
   const [remindersOnly, setRemindersOnly] = useState(false);
-  const [kind, setKind] = useState(isTogetherKind(linkedKind) ? linkedKind : undefined);
   const trending = useLiveSpaces(spaces.LiveScope.PUBLIC, tag, language);
   const upcoming = useUpcomingSpaces(tag, language, remindersOnly);
   // Unread is quiet: the tags only narrow the rooms, which are all listed without them.
@@ -214,7 +218,7 @@ function Discover({
           {t("audioOff")}
         </Text>
       )}
-      <TogetherList kind={kind} onKind={setKind} />
+      <TogetherList kind={kind} onKind={onKind} />
       <Shelf
         title={t("discover.trending")}
         testID="spaces-trending"

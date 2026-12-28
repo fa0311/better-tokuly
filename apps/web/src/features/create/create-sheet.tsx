@@ -16,8 +16,8 @@ const CreateStoryDialog = onDemand(
   "toast",
   "nothing",
 );
-const HangoutForm = onDemand(
-  () => import("#/features/spaces/hangout/hangout-form").then((module) => module.HangoutForm),
+const StartTogether = onDemand(
+  () => import("./start-together").then((module) => module.StartTogether),
   "toast",
   "nothing",
 );
@@ -76,10 +76,9 @@ function NewHangout({
   const people = useQuery(startPeople(api, { group }, useMe()?.user?.id));
   if (group && people.isPending) return null;
   return (
-    <HangoutForm
-      open
+    <StartTogether
+      starting={{ kind: "hangout", invited: friend ? [friend] : (people.data?.friends ?? []) }}
       onOpenChange={onClose}
-      invited={friend ? [friend] : (people.data?.friends ?? [])}
     />
   );
 }

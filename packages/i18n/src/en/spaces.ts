@@ -14,6 +14,17 @@ export default {
     friendInside: "{{name}} is in here",
     friendsInside: "{{name}} and friends are in here ({{count}})",
   },
+  start: {
+    title: "What will you do together?",
+    kind: "What will you do?",
+    action: "Start",
+    kinds: {
+      room: "Talk",
+      hangout: "Hang out",
+      study: "Study",
+      party: "Watch",
+    },
+  },
   together: {
     title: "Where everyone is now",
     filter: "What kind of place?",
