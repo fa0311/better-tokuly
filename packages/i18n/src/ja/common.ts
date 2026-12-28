@@ -111,6 +111,10 @@ export default {
     leave: "やめる",
     keep: "つづける",
   },
+  month: {
+    previous: "前の月",
+    next: "次の月",
+  },
   actions: {
     clearText: "入力を消す",
     create: "つくる",

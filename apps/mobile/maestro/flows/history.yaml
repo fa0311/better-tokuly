@@ -19,7 +19,7 @@ env:
     visible: { id: "history-month-totals" }
     timeout: 15000
 - takeScreenshot: 45-history
-- tapOn: { id: "${'history-day-' + output.today}" }
+- tapOn: { id: "${'history-calendar-' + output.today}" }
 
 # The day: the café, the walk, the park, on the map and in order.
 - extendedWaitUntil:

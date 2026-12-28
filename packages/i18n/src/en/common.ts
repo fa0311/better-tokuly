@@ -109,6 +109,10 @@ export default {
     leave: "Leave",
     keep: "Keep editing",
   },
+  month: {
+    previous: "Previous month",
+    next: "Next month",
+  },
   actions: {
     clearText: "Clear",
     create: "Create",

@@ -1,15 +1,16 @@
 import type { notes } from "@tokuly/api";
 import { toMillis } from "@tokuly/api";
+import { monthOf, parseDay } from "@tokuly/core/format";
 import { storyPosts } from "@tokuly/core/stories";
-import { lightFormat } from "date-fns";
-import { ChevronLeft, ChevronRight, Eye, Images, Sparkles, X } from "lucide-react";
+import { Eye, Images, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
+import { MonthGrid } from "#/components/ui/month-grid";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
-import { cn } from "#/lib/cn";
+import { useAccountToday } from "#/lib/account-time";
 import { pictureUrl } from "#/lib/picture";
 import { hasShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
@@ -27,123 +28,56 @@ import { openStoryViewer } from "./viewer-store";
 export function StoryArchiveScreen() {
   const { t, i18n } = useTranslation("stories");
   const me = useMe();
-  const today = new Date();
-  const [month, setMonth] = useState({ year: today.getFullYear(), month: today.getMonth() + 1 });
+  const today = useAccountToday();
+  const [month, setMonth] = useState(() => monthOf(today));
   const [date, setDate] = useState("");
   // Opened from the share page with what another app shared: the new story starts with it.
   const [creating, setCreating] = useState(() => hasShared("story"));
-  const calendar = useStoryCalendar(month.year, month.month);
+  const calendar = useStoryCalendar(month);
   const archive = useArchivedStories(date);
   const stories = archive.data?.pages.flatMap((page) => page.stories) ?? [];
 
   const days = new Map(calendar.data?.map((day) => [day.date, day]));
-  const first = new Date(month.year, month.month - 1, 1);
-  const dayCount = new Date(month.year, month.month, 0).getDate();
-  const isCurrentMonth = month.year === today.getFullYear() && month.month === today.getMonth() + 1;
-  const move = (delta: number) => {
-    const index = month.year * 12 + (month.month - 1) + delta;
-    setMonth({ year: Math.floor(index / 12), month: (index % 12) + 1 });
-    setDate("");
-  };
-  // Weekday names starting on Sunday, in the viewer's language.
-  const weekdays = Array.from({ length: 7 }, (_, index) =>
-    new Date(2023, 0, 1 + index).toLocaleDateString(i18n.language, { weekday: "narrow" }),
-  );
   const play = (story: notes.Story) =>
     me?.user &&
     openStoryViewer([{ user: me.user, posts: storyPosts(stories) }], { postId: story.id });
 
   return (
     <Page title={t("archive.title")} back="/me">
-      <section
-        className="sticker rounded-card bg-surface p-4"
-        aria-label={t("archive.calendar")}
-        data-testid="story-calendar"
-      >
-        <div className="flex items-center gap-2">
-          <h2 className="flex-1 text-lg font-black">
-            {first.toLocaleDateString(i18n.language, { year: "numeric", month: "long" })}
-          </h2>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("archive.previousMonth")}
-            onClick={() => move(-1)}
-          >
-            <ChevronLeft className="size-5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("archive.nextMonth")}
-            disabled={isCurrentMonth}
-            onClick={() => move(1)}
-          >
-            <ChevronRight className="size-5" />
-          </Button>
-        </div>
-        <div className="mt-3 grid grid-cols-7 gap-1 text-center">
-          {weekdays.map((weekday, index) => (
-            <span key={index} className="pb-1 text-xs font-black text-ink-faint">
-              {weekday}
-            </span>
-          ))}
-          {Array.from({ length: first.getDay() }, (_, index) => (
-            <span key={`pad:${index}`} />
-          ))}
-          {Array.from({ length: dayCount }, (_, index) => {
-            const key = lightFormat(new Date(month.year, month.month - 1, index + 1), "yyyy-MM-dd");
+      <section className="sticker rounded-card bg-surface p-4" aria-label={t("archive.calendar")}>
+        <MonthGrid
+          month={month}
+          onMonthChange={(next) => {
+            setMonth(next);
+            setDate("");
+          }}
+          today={today}
+          lastMonth={monthOf(today)}
+          testId="story-calendar"
+          day={(key) => {
             const day = days.get(key);
-            const selected = date === key;
-            if (!day) {
-              return (
-                <span
-                  key={key}
-                  className="grid aspect-square place-items-center rounded-xl text-sm font-bold text-ink-faint"
-                >
-                  {index + 1}
+            if (!day) return undefined;
+            return {
+              label: t("archive.day", {
+                date: parseDay(key)!.toLocaleDateString(i18n.language, {
+                  month: "long",
+                  day: "numeric",
+                }),
+                count: day.storyCount,
+              }),
+              onPick: () => setDate(date === key ? "" : key),
+              chosen: date === key,
+              active: true,
+              picture: pictureUrl(day.cover, 56),
+              color: day.cover?.dominantColor,
+              corner: day.storyCount > 1 && (
+                <span className="rounded-full bg-pink px-1 text-[10px] leading-4 text-white">
+                  {day.storyCount}
                 </span>
-              );
-            }
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={selected}
-                aria-label={t("archive.day", {
-                  date: new Date(month.year, month.month - 1, index + 1).toLocaleDateString(
-                    i18n.language,
-                    { month: "long", day: "numeric" },
-                  ),
-                  count: day.storyCount,
-                })}
-                onClick={() => setDate(selected ? "" : key)}
-                className={cn(
-                  "relative aspect-square overflow-hidden rounded-xl border-2 bg-surface-3 text-sm font-black text-white",
-                  selected ? "border-ink shadow-pop-sm" : "border-transparent",
-                )}
-                data-testid="story-day"
-              >
-                {day.cover?.url && (
-                  <img
-                    src={pictureUrl(day.cover, 56)}
-                    alt=""
-                    loading="lazy"
-                    className="absolute inset-0 size-full object-cover"
-                  />
-                )}
-                <span className="absolute inset-0 grid place-items-center bg-black/30">
-                  {index + 1}
-                </span>
-                {day.storyCount > 1 && (
-                  <span className="absolute top-0.5 right-0.5 rounded-full bg-pink px-1 text-[10px] leading-4">
-                    {day.storyCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+              ),
+            };
+          }}
+        />
       </section>
 
       <div className="mt-5 mb-2.5 flex items-center gap-2">

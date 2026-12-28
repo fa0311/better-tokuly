@@ -92,7 +92,7 @@ describe("the stories archive", () => {
   it("narrows to the day picked on the calendar, and back to all", async () => {
     const asked = serve([story("a"), story("b")]);
     await show();
-    await fireEvent.press(await screen.findByTestId(`story-day-${day(1)}`));
+    await fireEvent.press(await screen.findByTestId(`story-calendar-${day(1)}`));
     await waitFor(() => expect(asked).toContain(`archive ${day(1)}`));
     await fireEvent.press(screen.getByTestId("story-archive-all"));
     expect(screen.getByText("ぜんぶの記憶")).toBeOnTheScreen();

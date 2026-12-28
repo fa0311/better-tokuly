@@ -116,8 +116,8 @@ describe("making a date poll", () => {
   it("asks for a title, then sends the picked days and the friends asked", async () => {
     const { sent } = server();
     await show(<PollNewScreen />);
-    await act(() => fireEvent.press(screen.getByTestId("poll-day-picker.day_2026-12-06")));
-    await act(() => fireEvent.press(screen.getByTestId("poll-day-picker.day_2026-12-05")));
+    await act(() => fireEvent.press(screen.getByTestId("poll-day-picker-2026-12-06")));
+    await act(() => fireEvent.press(screen.getByTestId("poll-day-picker-2026-12-05")));
     expect(screen.getByTestId("poll-form-slot-count")).toHaveTextContent("候補 2コ");
 
     await act(() => fireEvent.press(screen.getByTestId("poll-create")));
