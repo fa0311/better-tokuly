@@ -437,8 +437,8 @@ importers:
         specifier: 5.6.1
         version: 5.6.1
       '@formatjs/intl-pluralrules':
-        specifier: 7.2.1
-        version: 7.2.1
+        specifier: 8.0.0
+        version: 8.0.0
       '@formatjs/intl-relativetimeformat':
         specifier: 13.0.7
         version: 13.0.7
@@ -2843,8 +2843,8 @@ packages:
   '@formatjs/intl-localematcher@0.10.4':
     resolution: {integrity: sha512-G8uaHxciSKWiKRuBsB/kXd1401ZFXn9OB6N6wXH831b5ffJAnTUOH0dNOvPbMojAntwzvIohGoB8Av+D/yiB+A==}
 
-  '@formatjs/intl-pluralrules@7.2.1':
-    resolution: {integrity: sha512-/SXm39m5lNf72aAOvvLVI47jqYIOGbLFIWRsferH+9gdM3DUPvrGAoHioPNmIcMNNmOIq9VhTAWMYukwMJvdGw==}
+  '@formatjs/intl-pluralrules@8.0.0':
+    resolution: {integrity: sha512-RlFkoGCjgD3QNb9KaTAH2hkmUYBTUUBnqG3bgFrJwqocS4Pcu9RQoeQ+Yho2ZLIJZ+VI2YHz+GCalO9VYUZuYw==}
 
   '@formatjs/intl-relativetimeformat@13.0.7':
     resolution: {integrity: sha512-swWfUhZ+uTyqJ7I1B6bk/hQek98Ty3uxMabMDOW7wfL/SpCePj4a6XNsPJmVobzXXzX7vUy0GjmOojThVhy3/g==}
@@ -11770,7 +11770,7 @@ snapshots:
     dependencies:
       '@formatjs/fast-memoize': 3.1.8
 
-  '@formatjs/intl-pluralrules@7.2.1':
+  '@formatjs/intl-pluralrules@8.0.0':
     dependencies:
       '@formatjs/bigdecimal': 0.2.12
       '@formatjs/intl-localematcher': 0.10.4
