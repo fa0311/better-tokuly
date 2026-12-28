@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, isNotFound, live } from "@tokuly/api";
+import { common, live } from "@tokuly/api";
 import { CLIP_TITLE_LENGTH, liveQueries, storeClip } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
@@ -13,8 +13,8 @@ import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page } from "#/components/ui/page";
+import { NotRead } from "#/components/ui/not-read";
+import { Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
@@ -47,10 +47,8 @@ export function ClipScreen({ clipId }: { clipId: string }) {
     <Page title={t("clip.pageTitle")} back="/live">
       {query.data ? (
         <ClipView clip={query.data} readAgain={playbackAgain(query)} />
-      ) : query.error && !isNotFound(query.error) ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
       ) : (
-        <EmptyState emoji="✂️" title={t("clip.notFoundTitle")} body={t("clip.notFoundBody")} />
+        <NotRead query={query} namespace="live" />
       )}
     </Page>
   );

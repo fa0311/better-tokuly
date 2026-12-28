@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, search } from "@tokuly/api";
+import { common, create, notes, search, social } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -16,9 +16,11 @@ const K = search.SearchKind;
 const hit = (kind: search.SearchKind, id: string, title: string, fields: object = {}) =>
   create(search.SearchHitSchema, { kind, id, title, extraJson: "{}", ...fields });
 
+const user = create(common.UserSummarySchema, { id: "u2", handle: "momo", displayName: "もも" });
+
 /** The search API as the server answers it, with what the screen asked. */
 function server() {
-  const asked: { query: string; kind: search.SearchKind; skipHistory: boolean }[] = [];
+  const asked: search.SearchRequest[] = [];
   const forgotten: string[] = [];
   const places: { query: string }[] = [];
   const history = { cleared: false };
@@ -45,8 +47,15 @@ function server() {
         return { results: [{ place: { id: "p1", name: "カフェ" }, name: "カフェ", address: "" }] };
       },
       suggest: async () => ({ completions: [], hits: [] }),
-      search: async (request: { query: string; kind: search.SearchKind; skipHistory: boolean }) => {
+      listTrendingHashtags: async () => ({
+        hashtags: [create(notes.TrendingHashtagSchema, { hashtag: { tag: "さんぽ" } })],
+      }),
+      listSuggestions: async () => ({
+        suggestions: [create(social.SuggestionSchema, { user, mutualFriendCount: 2 })],
+      }),
+      search: async (request: search.SearchRequest) => {
         asked.push(request);
+        if (request.query === "なにもない") return { hits: [], counts: [] };
         const hits =
           request.kind === K.NOTE
             ? [hit(K.NOTE, "n1", "さくらのノート")]
@@ -146,6 +155,44 @@ describe("SearchScreen", () => {
     await fireEvent.press(await screen.findByTestId("search-place-p1"));
     expect(places[0]).toMatchObject({ query: "カフェ", near: { lat: 35.66, lng: 139.7 } });
     expect(router.push).toHaveBeenLastCalledWith("/map?place=p1");
+  });
+
+  it("offers hot tags and people one may know before typing", async () => {
+    server();
+    await show();
+    expect(await screen.findByTestId("explore-person-momo")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("explore-tag-さんぽ"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/notes/tag/[tag]",
+      params: { tag: "さんぽ" },
+    });
+  });
+
+  it("orders the results, keeps to one person's and to tags, and lifts each again", async () => {
+    const { asked } = server();
+    await show({ query: "さくら", owner: "u9" });
+    await fireEvent.press(await screen.findByTestId("search-sort-newest"));
+    await waitFor(() =>
+      expect(asked.at(-1)).toMatchObject({ sort: search.SearchSort.NEWEST, ownerId: "u9" }),
+    );
+    await fireEvent.press(screen.getByTestId("search-tags-only"));
+    await waitFor(() =>
+      expect(asked.at(-1)).toMatchObject({
+        query: "#さくら",
+        sort: search.SearchSort.NEWEST,
+        ownerId: "u9",
+        skipHistory: true,
+      }),
+    );
+    await fireEvent.press(screen.getByTestId("search-owner-clear"));
+    await waitFor(() => expect(asked.at(-1)).toMatchObject({ query: "#さくら", ownerId: "" }));
+  });
+
+  it("offers other searches when nothing is found", async () => {
+    const { asked } = server();
+    await show({ query: "なにもない" });
+    await fireEvent.press(await screen.findByTestId("search-idea-テスト"));
+    await waitFor(() => expect(asked.at(-1)).toMatchObject({ query: "テスト" }));
   });
 
   it("does not remember a search opened from a link", async () => {

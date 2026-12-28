@@ -42,7 +42,7 @@ export function vlogTime({ postedAt }: Pick<moments.Vlog, "postedAt">, language:
 }
 
 /** The day of vlogs as a heading: きょう, きのう, else its date. `today` is the account's. */
-export function vlogDayLabel(i18n: I18n, date: string, today: string): string {
+function vlogDayLabel(i18n: I18n, date: string, today: string): string {
   if (date === today) return i18n.t("moments:vlog.today");
   if (date === shiftDay(today, -1)) return i18n.t("moments:vlog.yesterday");
   return momentDayLabel(date, i18n.language);

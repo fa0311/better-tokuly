@@ -39,7 +39,7 @@ import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/componen
 import { SelectField } from "#/components/form-rows";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FormError } from "#/components/text-field";
@@ -67,16 +67,7 @@ const ICONS: Record<OverlayKindKey, LucideIcon> = {
 export function OverlaysScreen() {
   const { query, channels, channel, select } = useStudioChannel();
   const channelId = channel?.summary?.id;
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
-    return (
-      <LoadFailed
-        testID="overlays-error"
-        error={query.error}
-        namespace="live"
-        retry={() => void query.refetch()}
-      />
-    );
+  if (notRead(query)) return <NotRead query={query} namespace="live" testID="overlays-error" />;
   if (!channelId)
     return (
       <Page>
@@ -125,20 +116,8 @@ function Overlays({ channelId, picker }: { channelId: string; picker: React.Reac
     else go();
   };
 
-  if (overlays.isPending || presets.isPending) return <Spinner />;
-  const failed = overlays.isLoadingError ? overlays : presets.isLoadingError ? presets : null;
-  if (failed)
-    return (
-      <LoadFailed
-        testID="overlays-error"
-        error={failed.error}
-        namespace="live"
-        retry={() => {
-          void overlays.refetch();
-          void presets.refetch();
-        }}
-      />
-    );
+  if (notRead(overlays) || notRead(presets))
+    return <NotRead testID="overlays-error" query={[overlays, presets]} namespace="live" />;
   const list = overlays.data ?? [];
   return (
     <Page testID="live-overlays" refresh={() => overlays.refetch()}>

@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: See the own footprints after a walk — level, regions, ranking — and the recap, then mark it seen
+name: Put あしあと on the map after a walk — level, recap, regions, ranking — turn it to everyone's, leave it by its bar
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -12,25 +12,79 @@ env:
     env:
       ACCOUNT: ${output.me}
 
-# Footprints are under the own profile.
+# あしあと is a layer of the map: its place in the switcher puts it on, its bar says so.
 - runFlow:
     file: ../subflows/open-section.yaml
     env: { TAB: tab-map, SECTION: footprints }
 - extendedWaitUntil:
+    visible: { id: "footprints-bar" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: { id: "footprints-(shown|empty|far)" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 50-footprints-map
+
+# A cell gained while the layer is on is told over it.
+- runScript: ../scripts/walk-on.js
+- extendedWaitUntil:
+    visible: "(You uncovered \\d+ new cells?!|新しく \\d+ マス開拓したよ！).*"
+    timeout: 15000
+- takeScreenshot: 50-footprints-gained
+
+# Its numbers stand in its sheet.
+- tapOn: { id: "footprints-numbers" }
+- extendedWaitUntil:
     visible: { id: "footprints-hero" }
     timeout: 15000
 - assertVisible: { id: "footprints-level" }
-- takeScreenshot: 50-footprints
-- scrollUntilVisible:
-    element: { id: "${'footprints-rank-' + output.meId}" }
-    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 51-footprints-numbers
 
 # What is new since the last look, marked seen.
 - scrollUntilVisible:
     element: { id: "footprints-recap-seen" }
-    direction: UP
-    centerElement: true
 - tapOn: { id: "footprints-recap-seen" }
 - extendedWaitUntil:
     notVisible: { id: "footprints-recap" }
     timeout: 15000
+
+# A region leads to its ranking.
+- tapOn: { id: "footprints-part-regions" }
+- extendedWaitUntil:
+    visible: { id: "footprints-region-JP-13" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 52-footprints-regions
+- tapOn: { id: "footprints-region-JP-13" }
+- scrollUntilVisible:
+    element: { id: "${'footprints-rank-' + output.meId}" }
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 53-footprints-ranking
+
+# Everyone's is the same layer turned; its ✕ leaves it.
+- back
+- tapOn: { id: "footprints-of-all" }
+- extendedWaitUntil:
+    visible: { id: "footprints-(shown|empty)" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 54-footprints-all
+- tapOn: { id: "footprints-close" }
+- extendedWaitUntil:
+    notVisible: { id: "footprints-bar" }
+    timeout: 10000
+- assertVisible: { id: "map-screen" }
+
+# The address from before the map had it.
+- openLink: "tokuly:///footprints"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "footprints-bar" }
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    notVisible: { id: "footprints-bar" }
+    timeout: 10000
+- assertVisible: { id: "map-screen" }

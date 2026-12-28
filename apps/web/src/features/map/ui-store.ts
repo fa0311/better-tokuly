@@ -29,7 +29,9 @@ export type Panel =
   | { kind: "flag"; flag: FlagSubject }
   /** The places around the middle of the friends who were picked, as they stood then. */
   | { kind: "meet"; middle: Middle }
-  /** Who knows a cell of turf. */
+  /** The numbers of the あしあと the map shows. */
+  | { kind: "footprints" }
+  /** Who knows a cell of everyone's あしあと. */
   | { kind: "turf"; spot: TurfSpot }
   /** The things at one pin or place of the happenings layer. */
   | { kind: "happenings"; ids: string[] };

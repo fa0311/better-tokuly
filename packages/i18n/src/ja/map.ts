@@ -192,11 +192,17 @@ export default {
     withoutPlaceHint: "えらんだともだちと、予定だけ先につくるよ",
     sos: "SOSが出てるから、そっちを先に見てね！",
   },
+  footprints: {
+    title: "あしあと",
+    hide: "あしあとをかくす",
+    me: "じぶん",
+    all: "みんな",
+    numbers: "きろく",
+  },
   turf: {
     show: "みんなのなわばりを見る",
     hide: "なわばりをかくす",
     title: "みんなのなわばり",
-    calm: "しずかなマップのあいだは、なわばりはお休みだよ",
     note: {
       shown: "色は、いちばんくわしい人！",
       empty: "まだだれも来てないよ！",

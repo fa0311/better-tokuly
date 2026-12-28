@@ -8,9 +8,8 @@ import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
-import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -79,14 +78,8 @@ export function RaidDialog({
         </Button>
       }
     >
-      {candidates.isPending ? (
-        <PaneSpinner />
-      ) : candidates.isLoadingError ? (
-        <LoadFailed
-          error={candidates.error}
-          retry={() => void candidates.refetch()}
-          namespace="live"
-        />
+      {notRead(candidates) ? (
+        <NotRead query={candidates} namespace="live" />
       ) : candidates.data?.length ? (
         <ul className="flex flex-col gap-2">
           {candidates.data.map((candidate) => (

@@ -39,12 +39,10 @@ test("two seconds are filmed in the browser, posted with a word, and play as one
   await page.getByRole("textbox", { name: "ひとこと" }).fill("帰り道");
   await page.getByRole("button", { name: "のせる", exact: true }).click();
 
-  await expect(page).toHaveURL(/\/vlog\?tab=mine$/, { timeout: 90_000 });
-  const mine = page.getByTestId("my-vlogs");
+  await expect(page).toHaveURL(/\/lookback\/\d{4}-\d\d-\d\d$/, { timeout: 90_000 });
+  const mine = page.getByTestId("day-vlog-part");
   await expect(mine.getByTestId("vlog-tile")).toHaveCount(1);
   await expect(mine.getByText("帰り道")).toBeVisible();
-  await expect(page.getByTestId("vlog-day")).toContainText("きょう");
-  await expect(page.getByTestId("vlog-day")).toContainText("1本");
 
   const { year, month } = todayInTokyo();
   const { days } = await rpc<{ days: { count: number }[] }>(
@@ -101,7 +99,7 @@ test("a filter and a drawing become part of the clip", async ({ page, me, reques
   await expect(lines).toHaveCount(1);
 
   await page.getByRole("button", { name: "のせる", exact: true }).click();
-  await expect(page).toHaveURL(/\/vlog\?tab=mine$/, { timeout: 90_000 });
+  await expect(page).toHaveURL(/\/lookback\/\d{4}-\d\d-\d\d$/, { timeout: 90_000 });
   const { year, month, day } = todayInTokyo();
   const date = [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
   const { vlogs } = await rpc<{ vlogs: { video: { poster: { url: string } } }[] }>(
@@ -204,35 +202,26 @@ test("a group chat's vlogs stack by the hour, are filmed for it, and play in ord
   await expect(list.getByTestId("vlog-tile")).toHaveCount(3);
 });
 
-test("the calendar leads to a day of one's own, and back", async ({ page, me, request }) => {
+test("the month leads to a day of one's own vlogs", async ({ page, me, request }) => {
   await postVlog(request, me, { caption: "あさ" });
-  // Opened by its address: the words made outside a component are there too.
+  // The earlier address of one's own arrives at the month with the kind chosen.
   await page.goto("/vlog?tab=mine");
-  await expect(page.getByTestId("vlog-day")).toHaveText(/^きょう/);
-  await expect(page.getByTestId("vlog-hour").getByRole("heading")).toHaveText(/^\d+時$/);
-  await expect(page.getByTestId("vlog-tile")).toHaveCount(1);
-  await page.getByRole("button", { name: "前の日" }).click();
-  await expect(page).toHaveURL(/day=\d{4}-\d\d-\d\d$/);
-  await expect(page.getByText("この日はまだ撮ってないよ")).toBeVisible();
-  await expect(page.getByRole("button", { name: "つづけて再生" })).toBeDisabled();
-
-  await page.getByTestId("vlog-day").click();
-  const { year, month, day } = todayInTokyo();
-  const calendar = page.getByTestId("vlog-calendar");
-  // Yesterday may be in the month before.
-  const today = calendar.getByTestId(
-    `vlog-calendar-${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-  );
-  if (day === 1) await calendar.getByRole("button", { name: "次の月" }).click();
-  await today.click();
-  await expect(page).toHaveURL(/\/vlog\?tab=mine$/);
-  await expect(page.getByTestId("vlog-tile")).toHaveCount(1);
+  await expect(page).toHaveURL(/\/lookback\?kind=vlog$/);
+  await expect(page.getByRole("radio", { name: "Vlog" })).toBeChecked();
+  await page.getByTestId("lookback-month").locator("[data-active]").click();
+  await expect(page).toHaveURL(/\/lookback\/\d{4}-\d\d-\d\d$/);
+  const vlogs = page.getByTestId("day-vlog-part");
+  await expect(vlogs.getByTestId("vlog-tile")).toHaveCount(1);
+  await expect(vlogs.getByRole("button", { name: "つづけて再生" })).toBeEnabled();
 });
 
 test("a day is made into one video and saved", async ({ page, me, request }) => {
   await postVlog(request, me, { caption: "あさ" });
   await postVlog(request, me, { caption: "ひる" });
-  await page.goto("/vlog?tab=mine");
+  const { year, month, day } = todayInTokyo();
+  const date = [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
+  await page.goto(`/vlog?tab=mine&day=${date}`);
+  await expect(page).toHaveURL(new RegExp(`/lookback/${date}$`));
   await page.getByRole("button", { name: "1日を1本の動画にする" }).click();
   const save = page.getByRole("button", { name: "1日の動画を保存" });
   await expect(save).toBeVisible({ timeout: 60_000 });

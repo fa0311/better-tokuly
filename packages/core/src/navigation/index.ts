@@ -10,6 +10,7 @@
  * screens.
  */
 
+import { footprintsPath } from "../map/address";
 import type { MePart } from "../map/me";
 import { type Destination, isShownTo, type Tint, type Viewer } from "./types";
 
@@ -114,6 +115,22 @@ export interface HubEntry extends Destination {
 /** The most entries the hub may hold. */
 export const MAX_HUB_ENTRIES = 12;
 
+const LOOKBACK_WORDS = {
+  ja: [
+    "ふりかえり",
+    "思い出",
+    "日記",
+    "にっき",
+    "カレンダー",
+    "アーカイブ",
+    "記憶のアーカイブ",
+    "瞬間カレンダー",
+    "過去",
+    "きろく",
+  ],
+  en: ["look back", "memories", "diary", "archive", "past", "calendar", "on this day"],
+};
+
 /** Every hub entry, in display order (by section, then as listed). */
 export const HUB_ENTRIES: readonly HubEntry[] = [
   {
@@ -193,6 +210,15 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
       ja: ["質問", "しつもん", "しつもんばこ", "ほめ", "投票", "匿名"],
       en: ["questions", "question box", "ask me", "anonymous", "polls", "compliments"],
     },
+  },
+  {
+    id: "lookback",
+    section: "fun",
+    path: "/lookback",
+    label: "common:nav.lookback",
+    icon: "BookHeart",
+    tint: "pink",
+    keywords: LOOKBACK_WORDS,
   },
   {
     id: "school",
@@ -478,6 +504,25 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
       },
     },
   ],
+  lookback: [
+    {
+      id: "lookback",
+      path: "/lookback",
+      label: "common:nav.lookback",
+      icon: "BookHeart",
+      keywords: LOOKBACK_WORDS,
+    },
+    {
+      id: "recap",
+      path: "/recap",
+      label: "common:nav.recap",
+      icon: "Sparkles",
+      keywords: {
+        ja: ["まとめ", "月のまとめ", "年まとめ", "1年", "ランキング"],
+        en: ["recap", "month in review", "year in review", "wrapped"],
+      },
+    },
+  ],
   quest: [
     {
       id: "quest",
@@ -740,9 +785,9 @@ export function subPagesOf(parent: SectionParent, viewer: Viewer = {}): SubPage[
 
 /**
  * What the map holds behind its buttons and a person looks for by name: the map opens with it
- * (`/map?panel=<id>`, in both apps).
+ * (`/map?panel=<id>`, in both apps; everyone's あしあと by the address of that layer).
  */
-export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
+export const MAP_PANELS: readonly (Destination & { id: MapPanelId | "turf" })[] = [
   {
     id: "ghost",
     path: "/map?panel=ghost",
@@ -842,7 +887,7 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
   },
   {
     id: "turf",
-    path: "/map?panel=turf",
+    path: footprintsPath("all"),
     label: "map:turf.title",
     icon: "Hexagon",
     keywords: {
@@ -871,11 +916,12 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
     },
   },
 ];
-export type MapPanelId = Exclude<MePart, "sharing"> | "replay" | "meet" | "turf" | "calm" | "sos";
+export type MapPanelId = Exclude<MePart, "sharing"> | "replay" | "meet" | "calm" | "sos";
 
 /** The panel an address of the map asks for, if it is one of them. */
 export function mapPanel(value: unknown): MapPanelId | undefined {
-  return MAP_PANELS.find((panel) => panel.id === value)?.id;
+  const id = MAP_PANELS.find((panel) => panel.id === value)?.id;
+  return id === "turf" ? undefined : id;
 }
 
 export {
@@ -919,7 +965,7 @@ const PRIMARY_PATHS: Readonly<Record<PrimaryId, readonly string[]>> = {
   map: ["/map"],
   // Mini apps are opened from the chats: a card, the ＋, and the button of the list.
   chat: ["/chat", "/miniapps"],
-  notes: ["/notes", "/tag", "/recap", "/stories", "/collections"],
+  notes: ["/notes", "/tag", "/stories", "/collections"],
   watch: ["/watch", "/c", "/playlist", "/party", "/clip", "/sound"],
   // つくる is an entry of the hub for every kind of thing made, shorts too.
   me: ["/me", "/studio", "/shorts/studio"],

@@ -21,10 +21,10 @@ import { toast } from "sonner";
 import { CountBadge } from "#/components/ui/badge";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useHeldCount } from "#/features/comments";
 import { Nothing } from "#/features/create/nothing";
@@ -35,7 +35,6 @@ import { StudioPage } from "#/features/creator-studio/studio-page";
 import { StudioWelcome } from "#/features/creator-studio/studio-welcome";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useWatchedAsset } from "#/lib/withheld";
@@ -65,21 +64,19 @@ export function StudioHome() {
   const { query, channels, channel, maxChannels } = useStudioChannel();
   const held = useHeldCount(channels.length > 0);
 
-  if (query.isPending) {
+  if (notRead(query))
     return (
-      <StudioPage>
-        <Skeleton className="h-28 rounded-card" />
-        <Skeleton className="mt-4 h-64 rounded-card" />
-      </StudioPage>
+      <NotRead
+        query={query}
+        namespace="video"
+        loading={
+          <StudioPage>
+            <Skeleton className="h-28 rounded-card" />
+            <Skeleton className="mt-4 h-64 rounded-card" />
+          </StudioPage>
+        }
+      />
     );
-  }
-  if (readFailed(query)) {
-    return (
-      <StudioPage>
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
-      </StudioPage>
-    );
-  }
   const summary = channel?.summary;
   if (!channel || !summary) return <StudioWelcome />;
 
@@ -287,14 +284,18 @@ function VideoList({ channelId }: { channelId: string }) {
         />
       </div>
       <div className="mt-4">
-        {list.isPending ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2].map((row) => (
-              <Skeleton key={row} className="h-24 rounded-card" />
-            ))}
-          </div>
-        ) : readFailed(list) ? (
-          <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="video" />
+        {notRead(list) ? (
+          <NotRead
+            query={list}
+            namespace="video"
+            loading={
+              <div className="flex flex-col gap-3">
+                {[0, 1, 2].map((row) => (
+                  <Skeleton key={row} className="h-24 rounded-card" />
+                ))}
+              </div>
+            }
+          />
         ) : videos.length === 0 && !uploading ? (
           filter === "all" ? (
             <Nothing of="ownVideos" />

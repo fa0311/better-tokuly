@@ -561,7 +561,7 @@ test("a friends-only stream: a stranger cannot play it, and a friend who is unfr
   baseExpect(await reasonOf(getStream(request, stream.id, stranger))).toBe("STREAM_NOT_FOUND");
   const outsider = await browserOf(browser, testInfo, stranger);
   await outsider.goto(`/live/${stream.shortId}`);
-  await expect(outsider.getByText("この配信は見つからないよ")).toBeVisible();
+  await expect(outsider.getByTestId("gone")).toBeVisible();
   await expect(outsider.getByTestId("live-player")).toHaveCount(0);
   await outsider.context().close();
 
@@ -573,7 +573,7 @@ test("a friends-only stream: a stranger cannot play it, and a friend who is unfr
 
   // The friendship ends: the media server cuts the session and the page lands where a stranger's does.
   await rpc(request, "tokuly.social.v1.FriendService/RemoveFriend", { userId: friend.userId }, me);
-  await expect(viewer.getByText("この配信は見つからないよ")).toBeVisible({ timeout: 40_000 });
+  await expect(viewer.getByTestId("gone")).toBeVisible({ timeout: 40_000 });
   await expect(viewer.getByTestId("live-player")).toHaveCount(0);
   await viewer.context().close();
 });

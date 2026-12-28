@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, videoKeys } from "../api";
 import { PlaylistCard } from "./playlist-card";
@@ -28,14 +27,18 @@ export function PlaylistLibraryScreen() {
       back="/watch"
       actions={<NewButton onClick={() => setCreating(true)}>{t("playlist.new")}</NewButton>}
     >
-      {lists.isPending ? (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((card) => (
-            <Skeleton key={card} className="aspect-video" />
-          ))}
-        </div>
-      ) : readFailed(lists) ? (
-        <LoadFailed error={lists.error} retry={() => void lists.refetch()} namespace="video" />
+      {notRead(lists) ? (
+        <NotRead
+          query={lists}
+          namespace="video"
+          loading={
+            <div className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((card) => (
+                <Skeleton key={card} className="aspect-video" />
+              ))}
+            </div>
+          }
+        />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-4">

@@ -24,7 +24,7 @@ import { refuseField, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
+import { LoadFailed, NotRead, notRead, Page, Section, Skeleton, Spinner } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
@@ -143,15 +143,14 @@ function Waiting({
   testID: string;
   empty: string;
 }) {
-  if (query.isPending) return <Skeleton className="h-14 w-full" />;
-  if (query.isLoadingError)
+  if (notRead(query))
     return (
-      <LoadFailed
-        compact
-        testID={`${testID}-error`}
-        error={query.error}
+      <NotRead
+        query={query}
         namespace="live"
-        retry={() => void query.refetch()}
+        testID={`${testID}-error`}
+        compact
+        loading={<Skeleton className="h-14 w-full" />}
       />
     );
   return (

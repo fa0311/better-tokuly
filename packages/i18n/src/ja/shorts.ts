@@ -80,8 +80,6 @@ export default {
     empty: "まだリミックスはないよ",
   },
   feed: {
-    gone: "このショートは見られないよ",
-    goneBody: "削除されたか、見られる人が変わったみたい。",
     toForYou: "おすすめを見る",
     retry: "もう一度ためす",
     watch: "ショートを見る",
@@ -282,7 +280,6 @@ export default {
   },
   edit: {
     title: "ショートを編集",
-    missing: "このショートは編集できないよ",
     live: "公開中だよ！",
     liveBody: "変更は保存するとすぐ反映されるよ。",
     coverPending: "新しいカバーを作ってるよ。できたら入れかわるよ。",

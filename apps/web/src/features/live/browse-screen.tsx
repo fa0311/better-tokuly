@@ -4,6 +4,7 @@ import { rereadOnWelcome } from "@tokuly/core/query";
 import { type ReactNode, useEffect, useState } from "react";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
@@ -80,13 +81,19 @@ function StreamResults({
   empty: ReactNode;
 }) {
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <StreamGrid>
-        {Array.from({ length: 6 }, (_, index) => (
-          <StreamCardSkeleton key={index} />
-        ))}
-      </StreamGrid>
+      <NotRead
+        query={query}
+        namespace="live"
+        loading={
+          <StreamGrid>
+            {Array.from({ length: 6 }, (_, index) => (
+              <StreamCardSkeleton key={index} />
+            ))}
+          </StreamGrid>
+        }
+      />
     );
   if (streams.length === 0) return empty;
   return (

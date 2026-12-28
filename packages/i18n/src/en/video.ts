@@ -102,8 +102,6 @@ export default {
     timeUnknown: "Not loaded yet",
   },
   watch: {
-    notFound: "This video is not available",
-    notFoundBody: "It was deleted or made private.",
     backToFeeds: "Find other videos",
     dislike: "Dislike",
     undislike: "Remove dislike",
@@ -175,8 +173,6 @@ export default {
     reorderHint: "Drag the handle to change the order",
     empty: "No videos in here yet",
     emptyOwnerBody: "Add some with “Save” on a video!",
-    notFound: "This playlist is not available",
-    notFoundBody: "It was deleted or made private.",
     confirmDelete: "Delete “{{name}}”?",
     confirmDeleteBody: "Only the playlist goes. The videos in it stay.",
     form: {
@@ -303,8 +299,6 @@ export default {
     confirmEnd: "End the party?",
     confirmEndBody: "Playback stops for everyone and nobody can come back to this party.",
     keepWatching: "Go to the video",
-    notFound: "This party could not be found",
-    notFoundBody: "The link may be wrong, or the party is over.",
     preview: { host: "Hosted by {{name}}", join: "Join", hiddenVideo: "Join to see the video" },
     guest: {
       name: "Your name",
@@ -395,7 +389,6 @@ export default {
       empty: "Your work will appear here",
       emptyBody: "Your videos, shorts and streams gather here!",
       emptyFiltered: "No items match this filter",
-      error: "Some recent work could not be loaded",
     },
     title: "Studio",
     shortcuts: "Studio shortcuts",
@@ -507,8 +500,6 @@ export default {
     },
     editor: {
       pageTitle: "Edit video",
-      notFound: "This video cannot be edited",
-      notFoundBody: "It was deleted, or it is not yours.",
       tabs: { details: "Details", subtitles: "Subtitles", analytics: "Analytics" },
       basics: "Basics",
       title: "Title",

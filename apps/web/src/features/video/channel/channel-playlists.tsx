@@ -1,9 +1,8 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playlistClient, videoKeys } from "../api";
 import { PlaylistCard } from "../playlists/playlist-card";
@@ -25,17 +24,20 @@ export function ChannelPlaylists({ channel }: { channel: video.Channel }) {
   const playlists = query.data?.pages.flatMap((page) => page.playlists) ?? [];
   const grid = "grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-4";
 
-  if (query.isPending) {
+  if (notRead(query))
     return (
-      <div className={grid}>
-        {[0, 1, 2, 3].map((card) => (
-          <Skeleton key={card} className="aspect-video" />
-        ))}
-      </div>
+      <NotRead
+        query={query}
+        namespace="video"
+        loading={
+          <div className={grid}>
+            {[0, 1, 2, 3].map((card) => (
+              <Skeleton key={card} className="aspect-video" />
+            ))}
+          </div>
+        }
+      />
     );
-  }
-  if (readFailed(query))
-    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />;
   if (playlists.length === 0)
     return (
       <EmptyState

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -16,8 +17,12 @@ export function AnalyticsScreen() {
 
   return (
     <Page title={t("studio.analytics.title")} back="/studio/videos" wide>
-      {query.isPending ? (
-        <Skeleton className="h-96 rounded-card" />
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="video"
+          loading={<Skeleton className="h-96 rounded-card" />}
+        />
       ) : !channelId ? (
         <EmptyState
           emoji="📊"

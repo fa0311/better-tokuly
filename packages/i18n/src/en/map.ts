@@ -192,11 +192,17 @@ export default {
     withoutPlaceHint: "Make the plan with the friends you picked for now",
     sos: "Someone sent an SOS. Look at that first!",
   },
+  footprints: {
+    title: "Footprints",
+    hide: "Hide footprints",
+    me: "Me",
+    all: "Everyone",
+    numbers: "Numbers",
+  },
   turf: {
     show: "Show everyone's turf",
     hide: "Hide turf",
     title: "Everyone's turf",
-    calm: "Turf takes a break while the map is calm",
     note: {
       shown: "Colored by who knows it best!",
       empty: "No friends have been here yet!",

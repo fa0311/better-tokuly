@@ -1,13 +1,13 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, fromDate, geo, identity } from "@tokuly/api";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api, profileClient } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { FootprintsScreen } from "../footprints-screen";
 import links from "../links";
+import { MyNumbers, type NumbersPart, PersonNumbers } from "../numbers";
 
 jest.mock("#/lib/api", () => ({
   api: jest.fn(),
@@ -21,21 +21,7 @@ jest.mock("#/features/session/store", () => ({
 }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn() },
-  Stack: { Screen: () => null },
 }));
-
-// The map is the device's.
-jest.mock("@maplibre/maplibre-react-native", () => {
-  const { View } = require("react-native");
-  const Stub = ({ children }: { children?: ReactNode }) =>
-    require("react").createElement(View, null, children);
-  return {
-    Map: Stub,
-    Camera: require("react").forwardRef(() => null),
-    GeoJSONSource: Stub,
-    Layer: () => null,
-  };
-});
 
 const tokyo = create(geo.RegionSchema, {
   id: "JP-13",
@@ -47,13 +33,12 @@ const tokyo = create(geo.RegionSchema, {
 /**
  * One account's footprint service; `switchOnSeen` lets another account take
  * over while the recap is marked seen, `boardDown` fails the ranking,
- * `cellsWithheld` keeps the cells from this viewer, `statsWithheld` the numbers too.
+ * `statsWithheld` keeps the numbers from this viewer.
  */
 function footprintsOf({
   cells = 125,
   switchOnSeen = false,
   boardDown = false,
-  cellsWithheld = false,
   statsWithheld = false,
 } = {}) {
   let switched = false;
@@ -73,18 +58,14 @@ function footprintsOf({
             : [],
         });
       },
-      getCells: async (request: unknown) => {
-        asked.push({ cells: request });
-        if (cellsWithheld) throw new ConnectError("footprints are private", Code.PermissionDenied);
-        return create(geo.GetCellsResponseSchema, { cells: [], resolution: 9 });
-      },
       getProfile: async (request: unknown) => {
         asked.push({ profile: request });
         return create(identity.GetProfileResponseSchema, {
           profile: { user: { id: "u2", handle: "mio", displayName: "みお" } },
         });
       },
-      getLeaderboard: async () => {
+      getLeaderboard: async (request: unknown) => {
+        asked.push({ board: request });
         if (boardDown) throw new ConnectError("no network", Code.Unavailable);
         return create(geo.GetLeaderboardResponseSchema, {
           entries: [
@@ -143,37 +124,52 @@ async function show(children: ReactNode) {
   );
 }
 
+const onPerson = jest.fn();
+/** One's own numbers, turned as the sheet of the map turns them. */
+function Mine({ first = "record" }: { first?: NumbersPart }) {
+  const [part, setPart] = useState(first);
+  return <MyNumbers part={part} onPart={setPart} onPerson={onPerson} />;
+}
+
 afterEach(() => jest.clearAllMocks());
 
-describe("the footprints screen", () => {
-  it("shows the account's own level, regions and ranking", async () => {
+describe("one's own footprints in numbers", () => {
+  it("shows the level and the region known best", async () => {
     const asked = footprintsOf();
-    await show(<FootprintsScreen />);
+    await show(<Mine />);
     // 125 cells: Lv.6 (5·25 = 125), a townie.
     expect(await screen.findByText("6")).toBeTruthy();
     expect(screen.getByText("まちの探検家")).toBeTruthy();
     expect(screen.getByText("東京都を 0.24% 開拓した！")).toBeTruthy();
-    expect(await screen.findByTestId("footprints-rank-u2")).toBeTruthy();
     // Only the account's own numbers are asked for.
     expect(asked).toContainEqual({ userId: "" });
   });
 
+  it("leads from a region to its ranking, and from a person there to their footprints", async () => {
+    const asked = footprintsOf();
+    await show(<Mine first="regions" />);
+    await fireEvent.press(await screen.findByTestId("footprints-region-JP-13"));
+    await fireEvent.press(await screen.findByTestId("footprints-rank-u2"));
+    expect(asked).toContainEqual({ board: expect.objectContaining({ regionId: "JP-13" }) });
+    expect(onPerson).toHaveBeenCalledWith("u2");
+  });
+
   it("starts in the fog before anything is uncovered", async () => {
     footprintsOf({ cells: 0 });
-    await show(<FootprintsScreen />);
+    await show(<Mine />);
     expect(await screen.findByText("まだ霧の中…!")).toBeTruthy();
   });
 
   it("dates the recap on the account's calendar, not the phone's", async () => {
     footprintsOf();
-    await show(<FootprintsScreen />);
+    await show(<Mine />);
     await screen.findByTestId("footprints-recap");
     expect(screen.getByText(/5月2日 から/)).toBeTruthy();
   });
 
   it("says when the ranking cannot be read, instead of calling the account alone", async () => {
     footprintsOf({ boardDown: true });
-    await show(<FootprintsScreen />);
+    await show(<Mine first="ranking" />);
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.queryByText("まだ誰もいないよ")).toBeNull();
     expect(screen.queryByText("ともだちを追加")).toBeNull();
@@ -181,7 +177,7 @@ describe("the footprints screen", () => {
 
   it("marks the recap seen when the person says so", async () => {
     const asked = footprintsOf();
-    await show(<FootprintsScreen />);
+    await show(<Mine />);
     await fireEvent.press(await screen.findByTestId("footprints-recap-seen"));
     await waitFor(() => expect(screen.queryByTestId("footprints-recap")).toBeNull());
     expect(asked).toContainEqual({ markSeen: true });
@@ -189,52 +185,38 @@ describe("the footprints screen", () => {
 
   it("leaves the recap alone when another account took over meanwhile", async () => {
     footprintsOf({ switchOnSeen: true });
-    await show(<FootprintsScreen />);
+    await show(<Mine />);
     await fireEvent.press(await screen.findByTestId("footprints-recap-seen"));
     await waitFor(() => expect(currentAccount).toHaveBeenCalled());
     expect(screen.getByTestId("footprints-recap")).toBeTruthy();
   });
-
-  it("shows the fog and a friend's numbers on their footprints", async () => {
-    const asked = footprintsOf();
-    await show(<FootprintsScreen userId="u2" />);
-    expect(await screen.findByText("みおのあしあと")).toBeTruthy();
-    expect(screen.getByText("125 マス開拓中！")).toBeTruthy();
-    expect(await screen.findByTestId("footprint-map")).toBeTruthy();
-    expect(asked).toContainEqual({ userId: "u2" });
-    expect(
-      asked.some(
-        (request) => typeof request === "object" && request !== null && "cells" in request,
-      ),
-    ).toBe(true);
-  });
 });
 
-describe("a friend who keeps their cells", () => {
-  it("shows their numbers without a map", async () => {
-    footprintsOf({ cellsWithheld: true });
-    await show(<FootprintsScreen userId="u2" />);
+describe("a friend's footprints in numbers", () => {
+  it("are theirs", async () => {
+    const asked = footprintsOf();
+    await show(<PersonNumbers userId="u2" />);
     expect(await screen.findByText("125 マス開拓中！")).toBeTruthy();
-    await waitFor(() => expect(screen.queryByTestId("footprint-map")).toBeNull());
+    expect(screen.getByTestId("footprints-regions")).toBeTruthy();
+    expect(asked).toContainEqual({ userId: "u2" });
   });
 });
 
 describe("a friend who keeps their footprints", () => {
   it("says they are secret, not that there are none", async () => {
     footprintsOf({ statsWithheld: true });
-    await show(<FootprintsScreen userId="u2" />);
+    await show(<PersonNumbers userId="u2" />);
     expect(await screen.findByText("みおのあしあとはひみつ")).toBeTruthy();
     expect(screen.queryByText("みおのあしあとはまだないみたい")).toBeNull();
-    expect(screen.queryByTestId("footprint-map")).toBeNull();
   });
 });
 
 describe("footprint links", () => {
-  it("open the own and a friend's footprints here", () => {
+  it("open the own and a friend's footprints on the map", () => {
     const [own] = links;
-    expect(own?.screen("/footprints".match(own.path)!, "/footprints")).toBe("/footprints");
+    expect(own?.screen("/footprints".match(own.path)!, "/footprints")).toBe("/map?footprints=me");
     expect(own?.screen("/footprints".match(own.path)!, "/footprints?user=u2")).toBe(
-      "/footprints?user=u2",
+      "/map?footprints=u2",
     );
   });
 });

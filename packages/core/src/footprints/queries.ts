@@ -1,4 +1,4 @@
-import type { geo } from "@tokuly/api";
+import { geo } from "@tokuly/api";
 import type { ClientSource } from "../query";
 import { footprintKeys as keys } from "./keys";
 
@@ -18,6 +18,33 @@ export const footprintQueries = {
     queryKey: keys.stats(userId),
     queryFn: () => client().getStats({ userId }),
     ...(userId ? { retry: false } : {}),
+  }),
+  /** How much of the region a point lies in the caller has uncovered (`regionSpot` says which point). */
+  here: (client: Footprints, at: { lat: number; lng: number }) => ({
+    queryKey: keys.here(at),
+    queryFn: async () =>
+      (await client().getStats({ kind: geo.RegionKind.ADMIN1, at })).regions[0] ?? null,
+    staleTime: 60_000,
+    retry: false,
+  }),
+  /** The uncovered cells in one map view. Someone else's may be kept from the caller: not asked twice. */
+  cells: (
+    client: Footprints,
+    userId: string,
+    { box, zoom }: { box: readonly number[]; zoom: number },
+  ) => ({
+    queryKey: keys.cells(userId, box, zoom),
+    queryFn: () =>
+      client().getCells({
+        userId,
+        bounds: {
+          southWest: { lat: box[0], lng: box[1] },
+          northEast: { lat: box[2], lng: box[3] },
+        },
+        zoom,
+      }),
+    staleTime: 60_000,
+    retry: false,
   }),
   /**
    * The cells of the viewer and their friends in one map view. Whose they are is decided anew with

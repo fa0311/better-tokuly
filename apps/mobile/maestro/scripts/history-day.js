@@ -84,3 +84,6 @@ const local = new Date(Date.now() + offset * 3600000);
 output.me = me.handle;
 output.meId = me.id;
 output.today = `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`;
+// For walk-on.js: whose walk goes on, and from where.
+output.meToken = me.token;
+output.walkedTo = JSON.stringify(east(second, 126));

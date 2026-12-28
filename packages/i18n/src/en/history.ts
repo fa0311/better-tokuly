@@ -9,15 +9,9 @@ export default {
     action: "Open the map",
   },
   calendar: {
-    days: "This month",
-    activeDay: "{{date}}: {{distance}}, {{count}} places",
-    legendNew: "Uncovered somewhere new",
-    legendActive: "Went out",
     legendMemo: "Has a memo",
-    emptyMonth: "Nothing recorded this month",
     totals: "{{days}} days out · {{distance}} · {{visits}} places",
     totalsCells: "✨ {{count}} new cells!",
-    somewhere: "Out and about",
   },
   day: {
     onMap: "See it on the map",

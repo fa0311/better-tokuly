@@ -218,7 +218,7 @@ test("the edge of a row of tabs fades where more of them follow", async ({
   await expect.poll(() => fadesOf(names)).toEqual(["left"]);
 
   // Where they all fit, there is no fade.
-  await page.goto("/activity");
+  await page.goto("/activity?tab=friends");
   await expect(page.getByRole("tab").first()).toBeVisible();
   await expect.poll(fades).toEqual([]);
 });

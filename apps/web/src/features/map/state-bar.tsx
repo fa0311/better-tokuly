@@ -1,10 +1,11 @@
 import { MAP_STATES, type MapState } from "@tokuly/core/map";
-import { Hexagon, History, type LucideIcon, Sparkles, Target, X } from "lucide-react";
+import { Footprints, History, type LucideIcon, Sparkles, Target, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { cn } from "#/lib/cn";
 import { useBackToClose } from "#/lib/overlay-history";
 import { useStandsOnBottom } from "#/lib/toast-room";
+import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
 import { useHappenings } from "./happenings-store";
 import { useCoveredInset, useIsWide } from "./sheet";
@@ -13,14 +14,15 @@ import { useMapUi } from "./ui-store";
 const ICONS: Record<MapState, LucideIcon> = {
   replay: History,
   meet: Target,
+  footprints: Footprints,
   calm: Sparkles,
-  turf: Hexagon,
 };
 
 /**
  * The one bar for a state of the map, in one place: what the map shows, one line about it, and the ✕
- * that leaves it; below that, what works the state, where it has something. Back leaves it too,
- * except the calm map, which is how the map is kept and there again on the next visit.
+ * that leaves it; below that, what works the state, where it has something. Back leaves it too:
+ * あしあと because it is in the address, the others by an entry of their own; except the calm map,
+ * which is how the map is kept and there again on the next visit.
  */
 export function MapStateBar({
   state,
@@ -50,7 +52,8 @@ export function MapStateBar({
   const ref = useCoveredInset<HTMLElement>("bottom", !covered);
   // Toasts stop above it: it is how the state is left.
   const stands = useStandsOnBottom(ref);
-  useBackToClose(state !== "calm", onLeave);
+  useBackToClose(state === "replay" || state === "meet", onLeave);
+  useAttention(state === "footprints");
   const Icon = ICONS[state];
   const name = t(MAP_STATES[state].name);
   const leave = t(MAP_STATES[state].leave);

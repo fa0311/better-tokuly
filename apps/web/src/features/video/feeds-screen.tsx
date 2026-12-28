@@ -17,15 +17,14 @@ import { toast } from "sonner";
 import { UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Button, buttonLook } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { channelClient, feedClient, videoClient, videoKeys } from "./api";
@@ -140,14 +139,18 @@ export function FeedsScreen({
       {feed === "subscriptions" && <SubscribedStrip />}
 
       <div className="mt-5">
-        {query.isPending ? (
-          <VideoGrid>
-            {Array.from({ length: 8 }, (_, index) => (
-              <VideoCardSkeleton key={index} />
-            ))}
-          </VideoGrid>
-        ) : readFailed(query) ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
+        {notRead(query) ? (
+          <NotRead
+            query={query}
+            namespace="video"
+            loading={
+              <VideoGrid>
+                {Array.from({ length: 8 }, (_, index) => (
+                  <VideoCardSkeleton key={index} />
+                ))}
+              </VideoGrid>
+            }
+          />
         ) : videos.length === 0 && !query.hasNextPage ? (
           <FeedEmpty feed={feed} filtered={category !== VideoCategory.UNSPECIFIED} />
         ) : (
@@ -232,6 +235,7 @@ function Dismissed({
 /** The channels the viewer subscribes to, as a row of faces above their feed. */
 function SubscribedStrip() {
   const { t } = useTranslation("video");
+  // Unread is quiet: a way to the channels over the feed, which says itself when it was not read.
   const subscriptions = useQuery({
     queryKey: [...videoKeys.subscriptions, "strip"],
     queryFn: () => channelClient().listSubscriptions({ page: { limit: 30 } }),
@@ -307,6 +311,7 @@ function FeedEmpty({ feed, filtered }: { feed: Feed; filtered: boolean }) {
 /** Popular channels the viewer does not subscribe to yet. */
 export function RecommendedChannels({ limit = 12 }: { limit?: number }) {
   const { t } = useTranslation("video");
+  // Unread is quiet: channels to find are an extra under the page.
   const recommended = useQuery({
     queryKey: [...videoKeys.recommendedChannels, limit],
     queryFn: () => channelClient().listRecommendedChannels({ limit }),

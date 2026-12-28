@@ -13,14 +13,27 @@ import { DayVideo } from "./vlog/day-video";
 import { VlogPlayer } from "./vlog/player";
 import { VlogTile } from "./vlog/tile";
 
+/** The caller's own moments as tiles, a day each. */
+export function OwnMoments({ days }: { days: readonly moments.CalendarDay[] }) {
+  return (
+    <View testID="own-moments" className="-m-1 flex-row flex-wrap">
+      {days.map((day) => (
+        <View key={day.date} className="w-1/3 p-1">
+          <DayMoment day={day} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** The caller's own moment of a day as a tile that opens it: there it is shared or deleted. */
-export function DayMoment({ day }: { day: moments.CalendarDay }) {
+function DayMoment({ day }: { day: moments.CalendarDay }) {
   const { t, i18n } = useTranslation("moments");
   const { colors } = useTheme();
   const late = latenessText(i18n, day.lateSeconds);
   return (
     <Pressable
-      testID="day-moment"
+      testID={`day-moment-${day.date}`}
       accessibilityRole="button"
       accessibilityLabel={`${t("calendar.day", { date: momentDayLabel(day.date, i18n.language) })} (${late})`}
       onPress={() =>
@@ -29,7 +42,7 @@ export function DayMoment({ day }: { day: moments.CalendarDay }) {
           params: { momentId: day.momentId },
         })
       }
-      className="aspect-[3/4] w-1/3 overflow-hidden rounded-control active:opacity-80"
+      className="aspect-[3/4] overflow-hidden rounded-control active:opacity-80"
       style={{ backgroundColor: day.back?.dominantColor || colors["surface-2"] }}
     >
       <Image

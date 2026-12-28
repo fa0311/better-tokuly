@@ -345,7 +345,7 @@ describe("the video editor", () => {
   it("says a video that is not the person's cannot be edited, and offers a retry when the read fails", async () => {
     serve({ getVideo: () => ({ video: aVideo({}, { viewer: { isOwner: false } }) }) });
     const first = await show();
-    expect(await screen.findByTestId("video-editor-missing")).toBeOnTheScreen();
+    expect(await screen.findByTestId("gone")).toBeOnTheScreen();
     first.unmount();
 
     serve({

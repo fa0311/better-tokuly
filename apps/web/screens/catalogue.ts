@@ -166,6 +166,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
         "meet-places",
         "meet-empty",
         "meet-failed",
+        "footprints",
+        "footprints-all",
       ],
       search: (w, variant) =>
         variant === "friend"
@@ -178,7 +180,11 @@ export const WEB_SCREENS: Record<string, Entry> = {
                 ? "panel=replay"
                 : variant.startsWith("meet")
                   ? "panel=meet"
-                  : undefined,
+                  : variant === "footprints"
+                    ? "footprints=me"
+                    : variant === "footprints-all"
+                      ? "footprints=all"
+                      : undefined,
       act: async (page, variant) => {
         if (variant.startsWith("replay")) return replayIs(page, variant);
         if (variant.startsWith("meet")) return meetIs(page, variant);
@@ -192,8 +198,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
       },
     }),
     "share.$token.tsx": guest({ params: (w) => ({ token: w.liveShareToken }) }),
-    "_app/footprints.tsx": member(),
-    "_app/history.index.tsx": member(),
+    "_app/footprints.tsx": redirect("/map?footprints=me"),
+    "_app/history.index.tsx": member({ search: () => "tab=stats" }),
     "_app/history.$date.tsx": redirect("/lookback/<date>"),
     "_app/places.index.tsx": member(),
     "_app/places.new.tsx": member(),
@@ -204,6 +210,15 @@ export const WEB_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("lookback", {
+    "_app/lookback.index.tsx": member({
+      variants: ["all", "story", "moment", "vlog", "route", "visit", "nights", "plan", "log"],
+      search: (_, variant) =>
+        variant === "all"
+          ? undefined
+          : variant === "nights"
+            ? "kind=visit&nights=1"
+            : `kind=${variant}`,
+    }),
     "_app/lookback.$date.tsx": member({ params: (w) => ({ date: w.historyDate }) }),
   }),
 
@@ -271,19 +286,19 @@ export const WEB_SCREENS: Record<string, Entry> = {
         } else if (variant) await page.getByTestId("link-card").waitFor({ timeout: 15_000 });
       },
     }),
-    "_app/stories.archive.tsx": owner(),
+    "_app/stories.archive.tsx": redirect("/lookback?kind=story"),
   }),
 
   ...area("moments", {
     "_app/moments.index.tsx": member(),
     "_app/moments.$momentId.tsx": member({ params: (w) => ({ momentId: w.moment }) }),
     "_app/vlog.index.tsx": owner({
-      variants: ["friends", "groups", "mine"],
+      variants: ["friends", "groups"],
       search: (_, variant) => (variant === "friends" ? undefined : `tab=${variant}`),
     }),
     "_app/vlog.new.tsx": owner(),
     "_app/vlog.$vlogId.tsx": owner({ params: (w) => ({ vlogId: w.vlog }) }),
-    "_app/moments.calendar.tsx": owner(),
+    "_app/moments.calendar.tsx": redirect("/lookback?kind=moment"),
     "_app/moments.year.tsx": owner(),
     "_app/moments.camera.tsx": owner(),
   }),
@@ -304,7 +319,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/u_.$handle.mutuals.tsx": member({ params: (w) => ({ handle: w.friend.handle }) }),
     "_app/friends.tsx": member(),
     "_app/friends_.follow-requests.tsx": owner(),
-    "_app/activity.tsx": member(),
+    "_app/activity.tsx": member({ search: () => "tab=friends" }),
     "_app/search.tsx": member({ search: () => "q=%E3%81%95%E3%81%8F%E3%82%89" }),
     "_app/bookmarks.index.tsx": owner(),
     "_app/collections.index.tsx": member({ search: (w) => `user=${w.me.handle}` }),

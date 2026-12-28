@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserName, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { useEmojiText } from "#/features/emoji/emoji-text";
@@ -63,16 +63,8 @@ export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): 
           </Text>
           <Text className="text-center text-sm text-ink-soft">{t("raid.lead")}</Text>
         </View>
-        {targets.isPending ? (
-          <Spinner />
-        ) : targets.isLoadingError ? (
-          <LoadFailed
-            compact
-            testID="raid-error-read"
-            error={targets.error}
-            namespace="live"
-            retry={() => void targets.refetch()}
-          />
+        {notRead(targets) ? (
+          <NotRead query={targets} namespace="live" testID="raid-error-read" compact />
         ) : targets.data?.length ? (
           <ScrollView
             pointerEvents={raid.isPending ? "none" : "auto"}

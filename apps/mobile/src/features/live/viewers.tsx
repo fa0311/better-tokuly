@@ -9,7 +9,7 @@ import { Text, useWindowDimensions, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -113,15 +113,8 @@ function ViewerList({
         )
       }
       ListEmptyComponent={
-        query.isPending ? (
-          <Spinner />
-        ) : query.isLoadingError ? (
-          <LoadFailed
-            testID="viewers-error"
-            error={query.error}
-            namespace="live"
-            retry={() => void query.refetch()}
-          />
+        notRead(query) ? (
+          <NotRead query={query} namespace="live" testID="viewers-error" />
         ) : (
           <EmptyState
             emoji="👀"

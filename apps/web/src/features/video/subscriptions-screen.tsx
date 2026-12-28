@@ -1,10 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, nextCursor, videoKeys } from "./api";
 import { ChannelRow } from "./channel/channel-row";
@@ -24,18 +23,19 @@ export function SubscriptionsScreen() {
 
   return (
     <Page title={t("subscriptions.title")} back="/watch">
-      {subscriptions.isPending ? (
-        <Held>
-          <div className="flex flex-col gap-2">
-            {[0, 1, 2].map((row) => (
-              <Skeleton key={row} className="h-16" />
-            ))}
-          </div>
-        </Held>
-      ) : readFailed(subscriptions) ? (
-        <EmptyState
-          emoji="😵‍💫"
-          title={errorMessage(subscriptions.error, { namespace: "video" })}
+      {notRead(subscriptions) ? (
+        <NotRead
+          query={subscriptions}
+          namespace="video"
+          loading={
+            <Held>
+              <div className="flex flex-col gap-2">
+                {[0, 1, 2].map((row) => (
+                  <Skeleton key={row} className="h-16" />
+                ))}
+              </div>
+            </Held>
+          }
         />
       ) : rows.length === 0 ? (
         <Nothing of="subscriptions" />

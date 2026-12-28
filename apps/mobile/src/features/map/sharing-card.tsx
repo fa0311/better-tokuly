@@ -59,13 +59,13 @@ export function SharingCard() {
       )}
       {state === "needsConsent" && (
         <>
-          <Title title={t("sharing.explain.title")} body={t("sharing.explain.body")} />
+          <Title title={tm("sharing.needsConsent.title")} body={tm("sharing.needsConsent.body")} />
           <Text className="text-xs font-bold text-ink-soft">
             ① {t("sharing.explain.whileUsing")}
           </Text>
           <Text className="text-xs font-bold text-ink-soft">② {t("sharing.explain.always")}</Text>
           <Button testID="sharing-turn-on" block onPress={() => turnOn(queryClient)}>
-            {t("sharing.turnOn")}
+            {tm("sharing.turnOn")}
           </Button>
         </>
       )}
@@ -82,9 +82,9 @@ export function SharingCard() {
       )}
       {state === "stopped" && (
         <>
-          <Title title={t("sharing.stopped.title")} body={t("sharing.stopped.body")} />
+          <Title title={tm("sharing.stopped.title")} body={tm("sharing.stopped.body")} />
           <Button testID="sharing-resume" block onPress={() => turnOn(queryClient)}>
-            {t("sharing.resume")}
+            {tm("sharing.resume")}
           </Button>
         </>
       )}
@@ -95,13 +95,9 @@ export function SharingCard() {
           ) : (
             <Title
               title={
-                state === "sharing" ? t("sharing.sharing.title") : tm("sharing.starting.title")
+                state === "sharing" ? tm("sharing.sharing.title") : tm("sharing.starting.title")
               }
-              body={
-                access?.background
-                  ? t("sharing.sharing.background")
-                  : t("sharing.sharing.foreground")
-              }
+              body={access?.background ? t("sharing.background") : tm("sharing.sharing.body")}
             />
           )}
           {access?.approximate && (
@@ -120,7 +116,7 @@ export function SharingCard() {
             </View>
           )}
           <Button testID="sharing-stop" variant="ghost" block onPress={stopSharing}>
-            {t("sharing.stop")}
+            {tm("sharing.stop")}
           </Button>
         </>
       )}

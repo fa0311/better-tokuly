@@ -1,5 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import type { search } from "@tokuly/api";
+import { isRemoteAddress, normalizeAddress } from "@tokuly/core/federation";
+import { shownAccount } from "@tokuly/core/hosts";
 import { wherePath } from "@tokuly/core/map";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
 import {
@@ -11,15 +13,16 @@ import {
   MAX_QUERY_LENGTH,
   resultSections,
   type SearchSuggestion,
+  type Sort,
 } from "@tokuly/core/search";
 import { type Href, router } from "expo-router";
-import { Clock, Search, TrendingUp, X } from "lucide-react-native";
+import { Clock, Globe, Search, TrendingUp, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { NAV_ICONS, TINT_CLASS } from "#/features/navigation/nav-icon";
@@ -33,20 +36,26 @@ import {
   useTrending,
   useTypeahead,
 } from "./data";
+import { Explore } from "./explore";
+import { Filters, type Narrowed } from "./filters";
 import { HitRow } from "./hit-row";
 import { type InAppEntry, useInApp } from "./in-app";
+import { NoResults } from "./no-results";
 import { openHit } from "./open";
 
 /** What a search started with: a link's query and tab (not remembered), or nothing. */
 export interface SearchStart {
   query?: string;
   kind?: Kind;
+  sort?: Sort;
+  /** Only what this account posted. */
+  owner?: string;
   /** Where the map looks, when it was opened from there. */
   near?: Near;
 }
 
 /**
- * Search: recent searches and trends before typing; while typing, areas, settings and what the
+ * Search: recent searches, trends and what there is to explore before typing; while typing, areas, settings and what the
  * server finds, each in its own section, the same as on the web; and the results by kind once a query is asked for. What the server returns
  * is all there is: blocked people and content the viewer may not see never
  * reach the phone.
@@ -57,6 +66,8 @@ export function SearchScreen({ start }: { start: SearchStart }) {
   const [asked, setAsked] = useState<Asked & { kind?: Kind }>({
     query: start.query ?? "",
     kind: start.kind,
+    sort: start.sort,
+    owner: start.owner,
     remember: false,
     at: 0,
   });
@@ -64,7 +75,13 @@ export function SearchScreen({ start }: { start: SearchStart }) {
     const trimmed = query.trim();
     if (!trimmed) return;
     setText(trimmed);
-    setAsked({ query: trimmed, kind: undefined, remember: true, at: Date.now() });
+    // Whose posts are searched stays; the order starts from the best match again.
+    setAsked({ query: trimmed, owner: asked.owner, remember: true, at: Date.now() });
+  };
+  const narrow = (next: Narrowed) => {
+    setText(next.query);
+    // The same search seen another way is not a search of its own to remember.
+    setAsked({ ...next, kind: asked.kind, remember: false, at: asked.at });
   };
   const typing = text.trim() !== asked.query;
   return (
@@ -90,7 +107,9 @@ export function SearchScreen({ start }: { start: SearchStart }) {
           asked={asked}
           kind={asked.kind}
           onKind={(kind) => setAsked({ ...asked, kind })}
+          onNarrow={narrow}
           onSearch={submit}
+          onExplore={() => setText("")}
         />
       )}
     </View>
@@ -244,7 +263,7 @@ function SuggestionLine({
   );
 }
 
-/** Before typing: the person's own recent searches (with what they can do with them), then trends. */
+/** Before typing: the person's own recent searches (with what they can do with them), trends, then `Explore`. */
 function Idle({ onSearch }: { onSearch(query: string): void }) {
   const { t } = useTranslation("search");
   const recent = useRecentSearches();
@@ -319,6 +338,7 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
       ) : (
         <Text className="px-4 py-3 text-sm text-ink-soft">{t("trending.empty")}</Text>
       )}
+      <Explore />
     </ScrollView>
   );
 }
@@ -378,6 +398,20 @@ type ResultRow =
 const hitRows = (hits: readonly search.SearchHit[]): ResultRow[] =>
   hits.map((hit) => ({ type: "hit", id: `${hit.kind}:${hit.id}`, hit }));
 
+/** A query that is an address of the fediverse leads to that account on its server. */
+function RemoteAddressLine({ address }: { address: string }) {
+  const { t } = useTranslation("federation");
+  const { colors } = useTheme();
+  return (
+    <Line
+      testID="search-remote-address"
+      icon={<Globe size={18} color={colors.brand} />}
+      label={t("following.openAddress", { address: shownAccount(address) })}
+      onPress={() => router.push({ pathname: "/fediverse/[address]", params: { address } })}
+    />
+  );
+}
+
 type Tab = "all" | string;
 
 /** The results of an asked query, one tab per kind that has any. */
@@ -385,12 +419,16 @@ function Results({
   asked,
   kind,
   onKind,
+  onNarrow,
   onSearch,
+  onExplore,
 }: {
   asked: Asked;
   kind: Kind | undefined;
   onKind(kind: Kind | undefined): void;
+  onNarrow(next: Narrowed): void;
   onSearch(query: string): void;
+  onExplore(): void;
 }) {
   const { t } = useTranslation("search");
   // The counts come with the first page of every kind; a tab keeps the ones it was chosen from.
@@ -431,6 +469,9 @@ function Results({
         ];
   return (
     <View className="flex-1">
+      {isRemoteAddress(asked.query) && (
+        <RemoteAddressLine address={normalizeAddress(asked.query)} />
+      )}
       {tabs.length > 0 && (
         <View className="px-4 pb-2">
           <Tabs<Tab>
@@ -464,6 +505,13 @@ function Results({
           keyExtractor={(row) => row.id}
           getItemType={(row) => row.type}
           keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={
+            <Filters
+              asked={asked}
+              total={results.data?.pages[0] ? Number(results.data.pages[0].total) : undefined}
+              onChange={onNarrow}
+            />
+          }
           renderItem={({ item: row }) =>
             row.type === "hit" ? (
               <HitRow hit={row.hit} onPress={() => openHit(row.hit, onSearch)} />
@@ -500,10 +548,11 @@ function Results({
             notRead(results) ? (
               <NotRead query={results} loading={null} />
             ) : (
-              <EmptyState
-                emoji="🔍"
-                title={t("empty.title", { query: asked.query })}
-                body={`${t("empty.tipSpelling")}\n${t("empty.tipFewer")}`}
+              <NoResults
+                asked={asked}
+                onChange={onNarrow}
+                onSearch={onSearch}
+                onExplore={onExplore}
               />
             )
           }

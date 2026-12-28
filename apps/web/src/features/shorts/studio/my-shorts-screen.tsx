@@ -24,10 +24,10 @@ import { BeingChecked } from "#/components/being-checked";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { Nothing } from "#/features/create/nothing";
@@ -38,7 +38,6 @@ import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
@@ -125,10 +124,16 @@ export function MyShortsScreen() {
 
   return (
     <StudioPage actions={actions}>
-      {channelsQuery.isPending ? (
-        <Held>
-          <Skeleton className="h-40 rounded-card" />
-        </Held>
+      {notRead(channelsQuery) ? (
+        <NotRead
+          query={channelsQuery}
+          namespace="shorts"
+          loading={
+            <Held>
+              <Skeleton className="h-40 rounded-card" />
+            </Held>
+          }
+        />
       ) : channels.length === 0 ? (
         <EmptyState
           emoji="📡"
@@ -168,16 +173,20 @@ export function MyShortsScreen() {
               ]}
             />
           </div>
-          {query.isPending ? (
-            <Held>
-              <div className="flex flex-col gap-3">
-                {Array.from({ length: 3 }, (_, index) => (
-                  <Skeleton key={index} className="h-28 rounded-card" />
-                ))}
-              </div>
-            </Held>
-          ) : readFailed(query) ? (
-            <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
+          {notRead(query) ? (
+            <NotRead
+              query={query}
+              namespace="shorts"
+              loading={
+                <Held>
+                  <div className="flex flex-col gap-3">
+                    {Array.from({ length: 3 }, (_, index) => (
+                      <Skeleton key={index} className="h-28 rounded-card" />
+                    ))}
+                  </div>
+                </Held>
+              }
+            />
           ) : list.length === 0 ? (
             status === ShortStatus.UNSPECIFIED ? (
               <Nothing of="ownShorts" />

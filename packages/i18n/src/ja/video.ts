@@ -102,8 +102,6 @@ export default {
     timeUnknown: "まだ読み込んでいるよ",
   },
   watch: {
-    notFound: "この動画は見られないよ",
-    notFoundBody: "削除されたか、非公開になっているみたい。",
     backToFeeds: "ほかの動画をさがす",
     dislike: "低評価",
     undislike: "低評価を取り消す",
@@ -175,8 +173,6 @@ export default {
     reorderHint: "つまみをドラッグすると並べかえられるよ",
     empty: "まだ動画が入っていないよ",
     emptyOwnerBody: "動画の「保存」から追加してみよう！",
-    notFound: "この再生リストは見られないよ",
-    notFoundBody: "削除されたか、非公開になっているみたい。",
     confirmDelete: "「{{name}}」を削除する？",
     confirmDeleteBody: "再生リストだけが消えるよ。入っている動画はそのままだよ。",
     form: {
@@ -303,8 +299,6 @@ export default {
     confirmEnd: "パーティーを終了する？",
     confirmEndBody: "参加している全員の再生が止まり、このパーティーには戻れなくなるよ。",
     keepWatching: "動画のページへ",
-    notFound: "このパーティーは見つからないよ",
-    notFoundBody: "リンクがちがうか、もう終わったのかも。",
     preview: {
       host: "{{name}}さんがホスト",
       join: "参加する",
@@ -400,7 +394,6 @@ export default {
       empty: "まだ制作したコンテンツはないよ",
       emptyBody: "動画、ショート、ライブを出すと、ここにまとまるよ！",
       emptyFiltered: "条件に合うコンテンツはないよ",
-      error: "一部の制作状況を読み込めなかったよ",
     },
     title: "スタジオ",
     shortcuts: "スタジオのショートカット",
@@ -512,8 +505,6 @@ export default {
     },
     editor: {
       pageTitle: "動画の編集",
-      notFound: "この動画は編集できないよ",
-      notFoundBody: "削除されたか、あなたの動画ではないみたい。",
       tabs: { details: "詳細", subtitles: "字幕", analytics: "アナリティクス" },
       basics: "基本情報",
       title: "タイトル",
