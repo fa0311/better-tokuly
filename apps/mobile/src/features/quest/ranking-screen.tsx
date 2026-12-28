@@ -18,9 +18,11 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
+import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
 import { sticker, useTheme } from "#/lib/theme";
@@ -36,7 +38,6 @@ import { BadgeMedal, LevelPill, TitlePill, useBadgeName, useRemainingText } from
  */
 export function RankingScreen() {
   const { t } = useTranslation("quest");
-  const { colors } = useTheme();
   const text = useLocalized();
   const queryClient = useQueryClient();
   const boards = useQuery(rankingQueries.boards(leaderboardClient));
@@ -53,8 +54,6 @@ export function RankingScreen() {
     );
     setRefreshing(false);
   };
-  const chip = (on: boolean) =>
-    `h-9 justify-center rounded-full px-4 ${on ? "bg-ink" : "bg-surface"}`;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView
@@ -71,55 +70,29 @@ export function RankingScreen() {
             <EmptyState emoji="🏝️" title={t("ranking.noBoards")} />
           ) : (
             <>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2"
-              >
-                {(boards.data ?? []).map((item) => {
-                  const on = item.key === chosen.board.key;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      testID={`ranking-board-${item.key}`}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: on }}
-                      onPress={() => {
-                        setBoardKey(item.key);
-                        setPeriodKey(undefined);
-                      }}
-                      className={chip(on)}
-                      style={on ? sticker(colors, "sm") : undefined}
-                    >
-                      <Text className={`font-black ${on ? "text-surface" : "text-ink"}`}>
-                        {`${item.emoji} ${text(item.name)}`}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+              <Tabs
+                testID="ranking-board"
+                items={(boards.data ?? []).map((item) => ({
+                  value: item.key,
+                  label: `${item.emoji} ${text(item.name)}`,
+                }))}
+                value={chosen.board.key}
+                onChange={(key) => {
+                  setBoardKey(key);
+                  setPeriodKey(undefined);
+                }}
+              />
               {chosen.board.periods.length > 1 && (
-                <View className="flex-row gap-2">
-                  {chosen.board.periods.map((item) => {
-                    const on = item === chosen.period;
-                    return (
-                      <Pressable
-                        key={item}
-                        testID={`ranking-period-${PERIOD_KEY[item]}`}
-                        accessibilityRole="tab"
-                        accessibilityState={{ selected: on }}
-                        onPress={() => setPeriodKey(PERIOD_KEY[item])}
-                        className={chip(on)}
-                      >
-                        <Text
-                          className={`text-sm font-bold ${on ? "text-surface" : "text-ink-soft"}`}
-                        >
-                          {t(`ranking.periods.${PERIOD_KEY[item]}`)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <ChoiceChips
+                  testID="ranking-period"
+                  label={t("common:choose.period")}
+                  options={chosen.board.periods.map((item) => ({
+                    value: PERIOD_KEY[item],
+                    label: t(`ranking.periods.${PERIOD_KEY[item]}`),
+                  }))}
+                  value={PERIOD_KEY[chosen.period]}
+                  onChange={setPeriodKey}
+                />
               )}
               <Board board={chosen.board} period={chosen.period} />
             </>

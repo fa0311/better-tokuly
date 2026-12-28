@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -383,10 +384,11 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Tabs<RecentOrder>
+        <ChoiceChips<RecentOrder>
+          label={t("common:choose.order")}
           value={order}
           onChange={setOrder}
-          items={[
+          options={[
             { value: "last", label: t("library.recentOrder.last") },
             { value: "most", label: t("library.recentOrder.most") },
           ]}

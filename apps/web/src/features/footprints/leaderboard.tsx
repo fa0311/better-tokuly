@@ -4,9 +4,9 @@ import { geo } from "@tokuly/api";
 import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
-import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -58,8 +58,9 @@ export function Leaderboard({
             ...regions.map((region) => ({ value: region.id, label: regionName(region) })),
           ]}
         />
-        <Tabs
-          items={[
+        <ChoiceChips
+          label={t("common:choose.show")}
+          options={[
             { value: "friends", label: t("leaderboard.friends") },
             { value: "global", label: t("leaderboard.global") },
           ]}

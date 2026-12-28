@@ -16,10 +16,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PostsPill } from "#/features/media/posts-pill";
 import { useTheme } from "#/lib/theme";
@@ -281,11 +281,13 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
             {header}
             <Text className="px-4 text-xl font-black text-ink">{t("studio.videos.title")}</Text>
             <View className="px-4">
-              <Tabs<StudioFilter>
+              <ChoiceChips<StudioFilter>
+                label={t("common:choose.show")}
+                rail
                 testID="studio-filter"
                 value={filter}
                 onChange={setFilter}
-                items={STUDIO_FILTERS.map((value) => ({
+                options={STUDIO_FILTERS.map((value) => ({
                   value,
                   label: t(value === "all" ? "studio.videos.all" : `studio.state.${value}`),
                 }))}

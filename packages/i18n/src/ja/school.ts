@@ -136,6 +136,7 @@ export default {
     archivedToast: "記録があるので、非表示にしたよ",
   },
   terms: {
+    choose: "学期",
     create: "新しい学期",
     first: "時間割をつくる",
     createAction: "つくる",

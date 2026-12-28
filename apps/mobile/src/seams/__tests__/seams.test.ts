@@ -342,7 +342,7 @@ describe("the features on the seams", () => {
   });
 
   it("a page of the navigation is titled by the navigation, never by its own string", () => {
-    // The hub's entry, the section's pill and the page's title are one word (#1452): あそぶ opens
+    // The hub's entry, the section's switcher and the page's title are one word (#1452): あそぶ opens
     // あそぶ, not 予定.
     expect(navLabelOf("plans/index")).toBe("common:nav.plans");
     expect(navLabelOf("notes/lists/index")).toBe("common:nav.noteLists");

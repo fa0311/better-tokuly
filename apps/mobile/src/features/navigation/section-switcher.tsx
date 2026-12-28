@@ -6,15 +6,16 @@ import {
   subPagesOf,
 } from "@tokuly/core/navigation";
 import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
+import { sticker, useTheme } from "#/lib/theme";
 import { hrefOf, isNative, tabOf } from "./destinations";
 import { openTab } from "./tabs-under";
 import { useViewer } from "./viewer";
 
 /**
- * The sub-pages of a section (`SUB_PAGES` of `@tokuly/core/navigation`) as one row of pills at
+ * The sub-pages of a section (`SUB_PAGES` of `@tokuly/core/navigation`) as one row of names at
  * the top of each, as on the web: マップ's あしあと, りれき and 場所; ノート's lists and drafts.
  * Moving between them replaces the page instead of stacking it, so back leaves the section; a
  * tab is gone back to; a page the app does not have opens on the web.
@@ -22,12 +23,13 @@ import { useViewer } from "./viewer";
 export function SectionSwitcher({
   parent,
   path,
-  className,
+  onMap,
 }: {
   parent: SectionParent;
   /** The web's path of the page on screen. */
   path: string;
-  className?: string;
+  /** Over the map, which it needs a ground on. */
+  onMap?: boolean;
 }) {
   const { t } = useTranslation();
   const pages = subPagesOf(parent, useViewer());
@@ -41,10 +43,10 @@ export function SectionSwitcher({
     else router.push(href as never);
   };
   return (
-    <SectionPills
+    <SectionRail
       label={t("common:nav.sections", { name: t(parentLabel(parent)) })}
       testID={`section-switcher-${parent}`}
-      className={className}
+      onMap={onMap}
       items={pages.map((page) => ({ id: page.id, label: t(page.label) }))}
       value={current?.id}
       onChange={(id) => {
@@ -56,33 +58,54 @@ export function SectionSwitcher({
 }
 
 /**
- * The row of pills itself, for a tab screen that shows a section's sub-pages in place (みる's
- * tab). Not for the views of one screen: those are `Tabs` (`components/tabs.tsx`).
+ * The row of names itself, for a tab screen that shows a section's sub-pages in place (みる's
+ * tab): the open one inked with a bar under it, on no tray, so it is never taken for the views of
+ * one screen (`Tabs`) or for a filter (`ChoiceChips`). What does not fit scrolls sideways, the
+ * open name in view. `onMap` gives it a ground over the map.
  */
-export function SectionPills({
+export function SectionRail({
   label,
   testID,
-  className,
+  onMap = false,
   items,
   value,
   onChange,
 }: {
   label: string;
   testID?: string;
-  className?: string;
+  onMap?: boolean;
   items: readonly { id: string; label: string }[];
   value: string | undefined;
   onChange(id: string): void;
 }) {
+  const { colors } = useTheme();
+  const rail = useRef<ScrollViewInstance>(null);
+  const width = useRef(0);
+  const places = useRef(new Map<string, { x: number; width: number }>());
+  // The open name in the middle of the row, once both have been measured and when another opens.
+  const centre = () => {
+    const place = value === undefined ? undefined : places.current.get(value);
+    if (!place || width.current === 0) return;
+    const x = place.x - (width.current - place.width) / 2;
+    rail.current?.scrollTo({ x: Math.max(0, x), animated: false });
+  };
+  useEffect(centre, [value]);
   return (
     <ScrollView
+      ref={rail}
       horizontal
       showsHorizontalScrollIndicator={false}
       accessibilityRole="tablist"
       accessibilityLabel={label}
       testID={testID}
-      className={`grow-0 ${className ?? ""}`}
-      contentContainerClassName="gap-2 px-4 py-2"
+      className={onMap ? "ml-4 grow-0 self-start rounded-full bg-surface/85" : "grow-0"}
+      style={onMap ? sticker(colors, "sm") : undefined}
+      contentContainerClassName={onMap ? "px-2" : "border-b-2 border-line px-1.5"}
+      contentContainerStyle={onMap ? undefined : { minWidth: "100%" }}
+      onLayout={({ nativeEvent }) => {
+        width.current = nativeEvent.layout.width;
+        centre();
+      }}
     >
       {items.map((item) => {
         const active = item.id === value;
@@ -93,11 +116,18 @@ export function SectionPills({
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(item.id)}
-            className={`min-h-10 justify-center rounded-full border-2 px-4 ${
-              active ? "border-ink bg-ink" : "border-line bg-surface active:bg-surface-2"
-            }`}
+            onLayout={({ nativeEvent: { layout } }) => {
+              places.current.set(item.id, { x: layout.x, width: layout.width });
+              if (active) centre();
+            }}
+            className="h-11 justify-center px-2.5 active:opacity-60"
           >
-            <Text className={`font-bold ${active ? "text-bg" : "text-ink"}`}>{item.label}</Text>
+            <Text className={`font-bold ${active ? "text-ink" : "text-ink-soft"}`}>
+              {item.label}
+            </Text>
+            {active && (
+              <View className="absolute right-2.5 bottom-0 left-2.5 h-1 rounded-full bg-brand" />
+            )}
           </Pressable>
         );
       })}

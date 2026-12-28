@@ -148,12 +148,12 @@ logTest("categories narrow the list", async ({ page, updateLog, me: _me }) => {
   await expect(page.getByRole("link", { name: event })).toBeVisible();
   await expect(page.getByRole("link", { name: maintenance })).toBeVisible();
 
-  await page.getByRole("tab", { name: "メンテナンス" }).click();
+  await page.getByRole("radio", { name: "メンテナンス" }).click();
   await expect(page).toHaveURL(/category=2/);
   await expect(page.getByRole("link", { name: maintenance })).toBeVisible();
   await expect(page.getByRole("link", { name: event })).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "すべて" }).click();
+  await page.getByRole("radio", { name: "すべて" }).click();
   await expect(page.getByRole("link", { name: event })).toBeVisible();
 });
 
@@ -165,7 +165,7 @@ logTest(
 
     await page.goto("/announcements");
     await expect(page.getByRole("link", { name: "アップデート情報", exact: true })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "すべて" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "すべて" })).toBeVisible();
     await expect(page.getByText(draft)).toHaveCount(0);
 
     await page.goto(`/announcements/${id}`);

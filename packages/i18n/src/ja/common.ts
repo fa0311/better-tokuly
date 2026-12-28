@@ -85,6 +85,8 @@ export default {
     developers: "デベロッパー",
     sections: "{{name}}のメニュー",
   },
+  /** What a row of chips chooses, for assistive technology. */
+  choose: { order: "並び順", show: "しぼりこみ", period: "期間" },
   hub: {
     search: "ひと、タグ、機能をさがす",
     sections: { connect: "つながる", fun: "たのしむ", create: "クリエイト", account: "アカウント" },

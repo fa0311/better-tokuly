@@ -5,10 +5,10 @@ import { ChevronRight, Clapperboard, Plus, Radio, Zap } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -142,11 +142,12 @@ function RecentWork({ channelId }: { channelId: string }) {
           {t("studio.overview.scope", { count: RECENT_PER_FORMAT })}
         </p>
       </div>
-      <Tabs<WorkFilter>
+      <ChoiceChips<WorkFilter>
+        label={t("common:choose.show")}
         className="mb-4"
         value={filter}
         onChange={setFilter}
-        items={[
+        options={[
           { value: "all", label: t("studio.overview.filters.all") },
           { value: "attention", label: t("studio.overview.filters.attention") },
           { value: "upcoming", label: t("studio.overview.filters.upcoming") },

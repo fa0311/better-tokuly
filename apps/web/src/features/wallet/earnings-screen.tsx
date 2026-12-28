@@ -16,13 +16,13 @@ import { ChevronRight, Send } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -98,10 +98,11 @@ export function EarningsScreen() {
         <section className="beside-lg min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="px-1 text-sm font-black text-ink-soft">{t("earnings.period")}</h2>
-            <Tabs<EarningsRange>
+            <ChoiceChips<EarningsRange>
+              label={t("common:choose.period")}
               value={range}
               onChange={setRange}
-              items={EARNINGS_RANGES.map((value) => ({
+              options={EARNINGS_RANGES.map((value) => ({
                 value,
                 label: t(`earnings.ranges.${value}`),
               }))}

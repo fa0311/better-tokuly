@@ -763,7 +763,7 @@ test("the recap turns the month into cards", async ({ page, me, request }) => {
   await expect(recap.getByRole("button", { name: "画像で保存" })).toBeVisible();
 
   // A year instead of a month.
-  await page.getByRole("tab", { name: "年" }).click();
+  await page.getByRole("radio", { name: "年" }).click();
   await expect(page).toHaveURL(/p=\d{4}$/);
   await expect(page.getByTestId("recap")).toBeVisible();
 });
@@ -966,7 +966,7 @@ test("a scheduled note waits in the drafts and can be posted now", async ({
   await expect(page.getByText("予約したよ！")).toBeVisible();
 
   await page.goto("/notes/drafts");
-  await page.getByRole("tab", { name: "予約" }).click();
+  await page.getByRole("radio", { name: "予約" }).click();
   const row = page.getByTestId("draft").filter({ hasText: text });
   await expect(row).toContainText("投稿予定");
   await row.getByRole("button", { name: "投稿する" }).click();

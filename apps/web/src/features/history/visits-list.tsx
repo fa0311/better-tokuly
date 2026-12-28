@@ -4,11 +4,11 @@ import { toDate } from "@tokuly/api";
 import { dayRange, formatDay, historyQueries } from "@tokuly/core/history";
 import { placeEmoji, placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow, TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit, placeClient } from "#/features/places";
 import {
@@ -60,8 +60,10 @@ export function VisitsList() {
   return (
     <div className="mx-auto max-w-2xl">
       <div className="flex flex-col gap-3">
-        <Tabs<Period>
-          items={[
+        <ChoiceChips<Period>
+          label={t("common:choose.period")}
+          rail
+          options={[
             { value: "all", label: t("visits.all") },
             { value: "week", label: t("visits.week") },
             { value: "month", label: t("visits.month") },

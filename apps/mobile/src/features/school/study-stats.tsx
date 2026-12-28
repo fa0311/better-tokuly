@@ -12,8 +12,8 @@ import {
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { LoadFailed, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, studyClient, useAccountNow } from "./data";
@@ -37,11 +37,12 @@ export function Summary() {
 
   return (
     <View testID="school-summary" className="gap-4 rounded-card bg-surface p-4">
-      <Tabs
+      <ChoiceChips
+        label={t("common:choose.period")}
         testID="summary-period"
         value={tab}
         onChange={setTab}
-        items={[
+        options={[
           { value: "day", label: t("study.period.day") },
           { value: "week", label: t("study.period.week") },
           { value: "month", label: t("study.period.month") },

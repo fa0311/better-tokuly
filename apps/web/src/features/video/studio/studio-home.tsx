@@ -19,12 +19,12 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { CountBadge } from "#/components/ui/badge";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { useHeldCount } from "#/features/comments";
 import { Nothing } from "#/features/create/nothing";
 import { ChannelHeading } from "#/features/creator-studio/channel-heading";
@@ -279,10 +279,12 @@ function VideoList({ channelId }: { channelId: string }) {
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-xl font-black">{t("studio.videos.title")}</h2>
         <span className="flex-1" />
-        <Tabs<Filter>
+        <ChoiceChips<Filter>
+          label={t("common:choose.show")}
+          rail
           value={filter}
           onChange={setFilter}
-          items={[
+          options={[
             { value: "all", label: t("studio.videos.all") },
             { value: "published", label: t("studio.state.published") },
             { value: "scheduled", label: t("studio.state.scheduled") },

@@ -572,7 +572,7 @@ test.describe("earnings", () => {
     await expect(available.getByText("あと600コインで出金できるよ！")).toBeVisible();
     // The period view is there even before the first transfer.
     await expect(page.getByRole("heading", { name: "収益の推移" })).toBeVisible();
-    await page.getByRole("tab", { name: "12か月" }).click();
+    await page.getByRole("radio", { name: "12か月" }).click();
     await expect(page.getByText("この期間の収益はまだないよ", { exact: true })).toBeVisible();
   });
 

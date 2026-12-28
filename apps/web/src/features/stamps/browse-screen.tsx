@@ -4,10 +4,10 @@ import { stamp } from "@tokuly/api";
 import { stampQueries } from "@tokuly/core/stamps";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
@@ -89,16 +89,18 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
         />
         <div className="flex flex-wrap items-center gap-2">
           {!query && (
-            <Tabs<Section>
+            <ChoiceChips<Section>
+              label={t("common:choose.show")}
               value={section}
               onChange={(next) => update({ section: next })}
-              items={SECTIONS.map((value) => ({ value, label: t(`browse.sections.${value}`) }))}
+              options={SECTIONS.map((value) => ({ value, label: t(`browse.sections.${value}`) }))}
             />
           )}
-          <Tabs<Price>
+          <ChoiceChips<Price>
+            label={t("common:choose.show")}
             value={price}
             onChange={(next) => update({ price: next === "all" ? undefined : next })}
-            items={PRICES.map((value) => ({ value, label: t(`browse.prices.${value}`) }))}
+            options={PRICES.map((value) => ({ value, label: t(`browse.prices.${value}`) }))}
           />
           {tag && !query && (
             <button

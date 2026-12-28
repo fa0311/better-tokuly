@@ -20,7 +20,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { chipClass } from "#/components/ui/choice-chips";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -255,15 +255,13 @@ function Received({ queue }: { queue?: boolean }) {
           <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
             <legend className="sr-only">{t("moderation.filter.label")}</legend>
             {STATUS_FILTERS.map((option) => (
-              <button
+              <FilterChip
                 key={option.value}
-                type="button"
-                aria-pressed={status === option.value}
-                className={chipClass(status === option.value)}
+                active={status === option.value}
                 onClick={() => setStatus(option.value)}
               >
                 {t(option.key)}
-              </button>
+              </FilterChip>
             ))}
           </fieldset>
         </>

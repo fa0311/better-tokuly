@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { OfflineLine } from "#/components/offline-note";
 import { BrowseLiveScreen } from "#/features/live/browse-screen";
-import { SectionPills } from "#/features/navigation/section-switcher";
+import { SectionRail } from "#/features/navigation/section-switcher";
 import { NewsScreen, useNewsParams } from "#/features/news/news-screen";
 import { ShortsTabScreen } from "#/features/shorts/feed-screen";
 import { FeedsScreen } from "#/features/video/feeds-screen";
@@ -15,7 +15,7 @@ type Section = "video" | "shorts" | "live" | "news";
 
 /**
  * みる: its sub-pages of `@tokuly/core/navigation` (動画, ショート, ライブ, ニュース) switched in
- * place, under one row of pills as on the web. It opens on the shorts feed.
+ * place, under one row of names as on the web. It opens on the shorts feed.
  */
 export function WatchTabScreen() {
   const { t } = useTranslation();
@@ -27,7 +27,7 @@ export function WatchTabScreen() {
       <View className="h-5 justify-end px-4">
         <OfflineLine />
       </View>
-      <SectionPills
+      <SectionRail
         label={t("common:nav.sections", { name: t(parentLabel("watch")) })}
         testID="section-switcher-watch"
         items={(SUB_PAGES.watch ?? []).map((page) => ({ id: page.id, label: t(page.label) }))}

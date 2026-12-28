@@ -11,10 +11,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Share, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { openPath } from "#/features/history/open";
 import { api } from "#/lib/api";
@@ -57,11 +57,12 @@ export function RecapScreen({ p }: { p?: string }) {
   return (
     <Page testID="recap" refresh={() => recap.refetch()}>
       <View className="flex-row items-center gap-2">
-        <Tabs<"month" | "year">
+        <ChoiceChips<"month" | "year">
+          label={t("common:choose.period")}
           testID="recap-kind"
           value={period.month ? "month" : "year"}
           onChange={(kind) => go(toKind(period, kind))}
-          items={[
+          options={[
             { value: "month", label: t("recap.month") },
             { value: "year", label: t("recap.year") },
           ]}

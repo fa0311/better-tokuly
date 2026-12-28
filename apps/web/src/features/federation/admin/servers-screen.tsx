@@ -10,13 +10,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -95,10 +95,12 @@ function Servers() {
     <div className="flex max-w-4xl flex-col gap-4">
       <p className="text-sm text-ink-soft">{t("staff.lead")}</p>
       <div className="flex flex-wrap items-end gap-2">
-        <Tabs<Filter>
+        <ChoiceChips<Filter>
+          label={t("common:choose.show")}
+          rail
           value={filter}
           onChange={setFilter}
-          items={FILTERS.map((name) => ({ value: name, label: t(`staff.filters.${name}`) }))}
+          options={FILTERS.map((name) => ({ value: name, label: t(`staff.filters.${name}`) }))}
         />
         <TextField
           className="min-w-48 flex-1"

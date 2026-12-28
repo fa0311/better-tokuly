@@ -87,7 +87,7 @@ test("a walk lifts the fog: cells on the map, a percentage and a level", async (
   const regions = page.getByRole("region", { name: "エリアごとの開拓率" });
   await expect(regions.getByText("東京都")).toBeVisible();
   await expect(regions.getByRole("progressbar")).toBeVisible();
-  await regions.getByRole("tab", { name: "国" }).click();
+  await regions.getByRole("radio", { name: "国" }).click();
   await expect(regions.getByText("日本")).toBeVisible();
 
   // The map shows the uncovered cells around where the walk ended.
@@ -114,9 +114,9 @@ test("the ranking lists a friend, and leads to their footprints", async ({ page,
   await expect(rows.nth(1)).toContainText("じぶん");
 
   // Everyone: only people who show their footprints publicly, so the friend is not there.
-  await board.getByRole("tab", { name: "みんな" }).click();
+  await board.getByRole("radio", { name: "みんな" }).click();
   await expect(board.getByRole("link", { name: "Renのあしあとを見る" })).toHaveCount(0);
-  await board.getByRole("tab", { name: "ともだち" }).click();
+  await board.getByRole("radio", { name: "ともだち" }).click();
 
   await board.getByRole("link", { name: "Renのあしあとを見る" }).click();
   await expect(page).toHaveURL(new RegExp(`/footprints\\?user=${friend.userId}`));

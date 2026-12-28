@@ -194,12 +194,8 @@ export function PageHeader({
           </div>
         )}
         {rows && (
-          <div className={cn(!bar && "pt-2.5")}>
-            {section && (
-              <PageHeaderRow width={width}>
-                <SectionSwitcher parent={section} />
-              </PageHeaderRow>
-            )}
+          <div className={cn(!bar && !section && "pt-2.5")}>
+            {section && <SectionRow width={width} parent={section} />}
             {children}
           </div>
         )}
@@ -228,13 +224,18 @@ export function PageHeader({
         )}
         {actions}
       </div>
-      {section && (
-        <PageHeaderRow width={width}>
-          <SectionSwitcher parent={section} />
-        </PageHeaderRow>
-      )}
+      {section && <SectionRow width={width} parent={section} />}
       {children}
     </header>
+  );
+}
+
+/** The section's sub-pages, the open one's bar on the header's own edge. */
+function SectionRow({ width, parent }: { width: PageWidth; parent: SectionParent }) {
+  return (
+    <div data-section-row="" className={cn("mx-auto px-4", WIDTH[width])}>
+      <SectionSwitcher parent={parent} />
+    </div>
   );
 }
 
@@ -246,7 +247,12 @@ export function PageHeaderRow({
   width?: PageWidth;
   children: ReactNode;
 }) {
-  return <div className={cn("mx-auto px-4 pb-2.5", WIDTH[width])}>{children}</div>;
+  // Under the section's names a row has the same air above it as below.
+  return (
+    <div className={cn("mx-auto px-4 pb-2.5 [[data-section-row]+&]:pt-2.5", WIDTH[width])}>
+      {children}
+    </div>
+  );
 }
 
 /**

@@ -65,7 +65,7 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
       <Stack.Screen name={first} options={{ headerShown: false, title: t("appName") }} />
       {SCREENS.filter((screen) => coversTabBar(screen) === covering).map((screen) => {
         // A destination of the navigation is titled by the navigation: the word its hub
-        // entry and its section's pill show, the same as on the web.
+        // entry and its section's switcher show, the same as on the web.
         const label = navLabelOf(screen.name);
         const options = {
           ...screen.options?.(),

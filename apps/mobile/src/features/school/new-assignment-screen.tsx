@@ -9,11 +9,10 @@ import {
 } from "@tokuly/core/school/rules";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Section } from "#/components/page";
-import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, assignmentClient, NS, useAccountNow } from "./data";
 
 /** How many days from the account's today an assignment is due, by the chip that says so. */
@@ -27,7 +26,6 @@ type DueDay = keyof typeof DUE_DAYS;
  */
 export function NewAssignmentScreen() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { date: today, zone } = useAccountNow(60_000);
   const form = useAppForm({
@@ -74,26 +72,16 @@ export function NewAssignmentScreen() {
           >
             {(due: DueDay, change) => (
               <>
-                <View className="flex-row flex-wrap gap-2">
-                  {(Object.keys(DUE_DAYS) as DueDay[]).map((key) => {
-                    const chosen = key === due;
-                    return (
-                      <Pressable
-                        key={key}
-                        testID={`assignment-due-${key}`}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: chosen }}
-                        onPress={() => change(key)}
-                        className={`h-10 justify-center rounded-full px-4 ${chosen ? "bg-ink" : "bg-surface"}`}
-                        style={chosen ? sticker(colors, "sm") : undefined}
-                      >
-                        <Text className={`font-black ${chosen ? "text-surface" : "text-ink"}`}>
-                          {t(`mobile:school.dueDays.${key}`)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <ChoiceChips
+                  testID="assignment-due"
+                  label={t("mobile:school.dueOn")}
+                  options={(Object.keys(DUE_DAYS) as DueDay[]).map((key) => ({
+                    value: key,
+                    label: t(`mobile:school.dueDays.${key}`),
+                  }))}
+                  value={due}
+                  onChange={change}
+                />
               </>
             )}
           </field.Field>

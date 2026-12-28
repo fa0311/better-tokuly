@@ -1,9 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
@@ -52,13 +52,15 @@ export function AnnouncementsScreen({
     <Page title={t("common:nav.notifications")} section="notifications" wide>
       <div className="mx-auto max-w-4xl">
         <p className="mb-4 text-sm font-bold text-ink-soft">{t("lead")}</p>
-        <Tabs<string>
+        <ChoiceChips<string>
+          label={t("common:choose.show")}
+          rail
           className="mb-5"
           value={String(category ?? "")}
           onChange={(value) =>
             onCategoryChange(value ? (Number(value) as AnnouncementCategory) : undefined)
           }
-          items={[
+          options={[
             { value: "", label: t("all") },
             ...ANNOUNCEMENT_CATEGORIES.map((option) => ({
               value: String(option),

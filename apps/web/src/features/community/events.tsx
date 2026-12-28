@@ -33,12 +33,12 @@ import { onDemand } from "#/components/on-demand";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { noteMade } from "#/features/engagement/next-step";
@@ -187,8 +187,9 @@ export function EventsTab({ community: c }: { community: community.Community }) 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <Tabs
-          items={[
+        <ChoiceChips
+          label={t("common:choose.show")}
+          options={[
             { value: "upcoming", label: t("event.upcoming") },
             { value: "past", label: t("event.past") },
           ]}

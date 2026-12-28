@@ -6,8 +6,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Card } from "#/components/card";
+import { ChoiceChips } from "#/components/choice-chips";
 import { LoadFailed, Row, Section, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
@@ -62,9 +62,10 @@ export function StatsPanel() {
 
   return (
     <View className="gap-4">
-      <Tabs<Period>
+      <ChoiceChips<Period>
+        label={t("common:choose.period")}
         testID="history-stats-period"
-        items={[
+        options={[
           { value: "week", label: t("stats.week") },
           { value: "month", label: t("stats.month") },
           { value: "year", label: t("stats.year") },

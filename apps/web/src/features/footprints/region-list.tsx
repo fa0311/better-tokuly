@@ -3,7 +3,7 @@ import { formatPercent, regionLevel } from "@tokuly/core/footprints";
 import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { Chip } from "#/components/ui/card";
-import { Tabs } from "#/components/ui/tabs";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { regionName } from "./api";
@@ -39,8 +39,9 @@ export function RegionList({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-black">{t("regions.title")}</h2>
         {admin1.length > 0 && countries.length > 0 && (
-          <Tabs<Kind>
-            items={[
+          <ChoiceChips<Kind>
+            label={t("common:choose.show")}
+            options={[
               { value: "admin1", label: t("regions.admin1") },
               { value: "country", label: t("regions.country") },
             ]}

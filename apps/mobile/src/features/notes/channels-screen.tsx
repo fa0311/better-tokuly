@@ -28,6 +28,7 @@ import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
+import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
@@ -97,26 +98,12 @@ export function ChannelsScreen() {
           )}
         </View>
         {tabs.length > 1 && (
-          <View className="flex-row gap-2">
-            {tabs.map((value) => {
-              const on = value === tab;
-              return (
-                <Pressable
-                  key={value}
-                  testID={`channels-tab-${value}`}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: on }}
-                  onPress={() => setTab(value)}
-                  className={`h-9 justify-center rounded-full px-4 ${on ? "bg-ink" : "bg-surface"}`}
-                  style={on ? sticker(colors, "sm") : undefined}
-                >
-                  <Text className={`font-bold ${on ? "text-surface" : "text-ink"}`}>
-                    {t(`tabs.${value}`)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Tabs
+            testID="channels-tab"
+            items={tabs.map((value) => ({ value, label: t(`tabs.${value}`) }))}
+            value={tab}
+            onChange={setTab}
+          />
         )}
         {list.isPending ? (
           <Spinner />

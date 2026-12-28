@@ -127,33 +127,6 @@ export function SearchBox({
   );
 }
 
-/** A pill that filters a list; `aria-pressed` says whether it is the chosen one. */
-export function FilterPill({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick(): void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "flex h-9 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-bold transition-colors",
-        active
-          ? "border-ink bg-brand text-on-brand"
-          : "border-line bg-surface text-ink-soft hover:border-ink-faint",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
 /**
  * The surface colours of both themes, from the design tokens. The theme is
  * an attribute of <html>, so a tile cannot ask for "the other theme": the

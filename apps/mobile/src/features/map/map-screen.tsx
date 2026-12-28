@@ -944,7 +944,7 @@ export function MapScreen() {
           </Text>
         </Pressable>
         {/* マップ's sub-pages, as on the web: あしあと, りれき, 場所. */}
-        <SectionSwitcher parent="map" path="/map" className="-mt-2" />
+        <SectionSwitcher parent="map" path="/map" onMap />
         <View
           pointerEvents="box-none"
           className="ml-4 gap-2"
