@@ -1,17 +1,19 @@
 import { studyTime } from "@tokuly/core/school";
+import { router } from "expo-router";
 import { Flame, Target } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
-import { Page, Spinner } from "#/components/page";
+import { Pressable, Text, View } from "react-native";
+import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useProgress } from "./data";
 import { Block } from "./parts";
+import { Ranking } from "./ranking";
 import { StudyLog } from "./study-log";
 import { Heatmap, Summary } from "./study-stats";
 import { StudyingFriends } from "./studying-friends";
 import { TimerCard } from "./timer-card";
 
-/** `/school/study`: the timer, today against the goal, the friends who are studying, the totals, the year and the log. */
+/** `/school/study`: the timer, today against the goal, the friends who are studying, their ranking, the totals, the year and the log. */
 export function TimerScreen() {
   const { t } = useTranslation(NS);
   return (
@@ -20,6 +22,9 @@ export function TimerScreen() {
       <ProgressCard />
       <Block title={t("study.friendsTitle")}>
         <StudyingFriends />
+      </Block>
+      <Block title={t("ranking.title")}>
+        <Ranking />
       </Block>
       <Block title={t("study.totals")}>
         <Summary />
@@ -32,12 +37,22 @@ export function TimerScreen() {
   );
 }
 
-/** Today against the daily goal, the streak and the week. */
+/** Today against the daily goal, the streak, the week and everything so far; the way to set a goal. */
 function ProgressCard() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
-  const { data, isPending } = useProgress();
-  if (isPending) return <Spinner />;
+  const progress = useProgress();
+  if (notRead(progress))
+    return (
+      <NotRead
+        query={progress}
+        compact
+        namespace={NS}
+        testID="school-progress-failed"
+        loading={<Skeleton className="h-44 w-full" />}
+      />
+    );
+  const { data } = progress;
   if (!data) return null;
   const goalSeconds = data.goalMinutes * 60;
   const fraction = goalSeconds > 0 ? Math.min(1, data.todaySeconds / goalSeconds) : 0;
@@ -49,7 +64,6 @@ function ProgressCard() {
     >
       <View className="flex-row items-end gap-4">
         <Figure value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
-        <Figure value={studyTime(data.weekSeconds, i18n.language)} label={t("study.thisWeek")} />
         <View className="items-end">
           <View className="flex-row items-center gap-1">
             <Flame size={18} color={data.streakDays > 0 ? colors.coral : colors["ink-faint"]} />
@@ -62,7 +76,7 @@ function ProgressCard() {
           </Text>
         </View>
       </View>
-      {goalSeconds > 0 && (
+      {goalSeconds > 0 ? (
         <View className="gap-1.5">
           <View
             accessibilityRole="progressbar"
@@ -87,7 +101,24 @@ function ProgressCard() {
             </Text>
           </View>
         </View>
+      ) : (
+        <Pressable
+          testID="school-set-goal"
+          accessibilityRole="link"
+          onPress={() => router.push("/school/settings")}
+          className="min-h-11 flex-row items-center gap-1"
+        >
+          <Target size={16} color={colors.brand} />
+          <Text className="text-sm font-bold text-brand">{t("study.setGoal")}</Text>
+        </Pressable>
       )}
+      <View className="flex-row gap-3 border-t-2 border-line pt-3">
+        <Figure value={studyTime(data.weekSeconds, i18n.language)} label={t("study.thisWeek")} />
+        <Figure
+          value={studyTime(Number(data.totalSeconds), i18n.language)}
+          label={t("study.allTime")}
+        />
+      </View>
     </View>
   );
 }
