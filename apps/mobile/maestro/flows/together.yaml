@@ -12,12 +12,18 @@ env:
       ACCOUNT: ${output.me}
       PASSWORD: ${PASSWORD}
 
-# The friend studies in their own room and listens in a stranger's: a chip for each over the chats.
+# The friend studies in their own room, then listens in a stranger's too: a chip for each over the
+# chats, once they are looked at again.
+- openLink: "tokuly://chat"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "now-study" }
+    timeout: 20000
+- tapOn: { id: "tab-notes" }
 - runScript:
     file: ../scripts/together-room.js
     env: { HIDE: "no" }
-- openLink: "tokuly://chat"
-- runFlow: ../subflows/confirm-open-link.yaml
+- tapOn: { id: "tab-chat" }
 - extendedWaitUntil:
     visible: { id: "now-room" }
     timeout: 20000
