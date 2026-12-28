@@ -9,7 +9,7 @@ import {
   ROLE_KEYS,
   refreshMembership,
 } from "@tokuly/core/community";
-import { KeyRound, Plus, Search, X } from "lucide-react";
+import { KeyRound, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RoleChip } from "#/components/identity";
@@ -17,12 +17,12 @@ import { PersonFilter } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
-import { TextField } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -317,27 +317,11 @@ function Directory({
 
   return (
     <div>
-      <TextField
-        aria-label={t("discover.search")}
+      <SearchField
         placeholder={t("discover.search")}
-        type="search"
         value={text}
         maxLength={64}
-        onChange={(event) => setText(event.target.value)}
-        trailing={
-          text ? (
-            <button
-              type="button"
-              aria-label={t("discover.clear")}
-              onClick={() => setText("")}
-              className="mr-1 grid size-9 place-items-center rounded-full hover:bg-surface-2"
-            >
-              <X className="size-4" />
-            </button>
-          ) : (
-            <Search className="mr-2.5 size-5 text-ink-faint" />
-          )
-        }
+        onChange={setText}
       />
       <div className="scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
         {CATEGORIES.map((each) => {

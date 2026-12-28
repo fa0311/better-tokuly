@@ -8,11 +8,12 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
 import { type BrowseSearch, PRICES, type Price, SECTIONS, type Section } from "./browse-search";
-import { PackCard, PackGridSkeleton, SearchField, TagPill } from "./parts";
+import { PackCard, PackGridSkeleton, TagPill } from "./parts";
 
 const SECTION_VALUE: Record<Section, stamp.StoreSection> = {
   popular: stamp.StoreSection.POPULAR,

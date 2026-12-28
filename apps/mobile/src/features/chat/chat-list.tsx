@@ -90,7 +90,7 @@ export function ChatList() {
   return (
     <View className="flex-1 bg-bg" testID="chat-list-screen">
       <View className="gap-3 px-4 pt-3 pb-2">
-        <View className="flex-row">
+        <View>
           <SearchField
             testID="chat-search"
             value={query}

@@ -8,10 +8,11 @@ import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "
 import { onDemand } from "#/components/on-demand";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Popover } from "#/components/ui/popover";
+import { SearchField } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient, useLibrary, usePack } from "./api";
-import { PackCover, SearchField } from "./parts";
+import { PackCover } from "./parts";
 import { StampImage } from "./stamp-image";
 import { StampSheet } from "./stamp-sheet";
 
@@ -111,7 +112,7 @@ function PickerPanel({
     <>
       <div className="flex shrink-0 items-center gap-2 px-3 pt-3">
         <SearchField
-          className="h-10 min-w-0 flex-1 px-3"
+          className="min-w-0 flex-1"
           value={text}
           onChange={setText}
           placeholder={t("picker.search")}

@@ -16,10 +16,11 @@ import { type Href, router } from "expo-router";
 import { Clock, Search, TrendingUp, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { NAV_ICONS, TINT_CLASS } from "#/features/navigation/nav-icon";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -52,7 +53,6 @@ export interface SearchStart {
  */
 export function SearchScreen({ start }: { start: SearchStart }) {
   const { t } = useTranslation("search");
-  const { colors } = useTheme();
   const [text, setText] = useState(start.query ?? "");
   const [asked, setAsked] = useState<Asked & { kind?: Kind }>({
     query: start.query ?? "",
@@ -69,34 +69,17 @@ export function SearchScreen({ start }: { start: SearchStart }) {
   const typing = text.trim() !== asked.query;
   return (
     <View className="flex-1 bg-bg" testID="search-screen">
-      <View className="mx-4 mt-3 mb-2 h-11 flex-row items-center gap-2 rounded-full bg-surface px-4">
-        <Search size={18} color={colors["ink-faint"]} />
-        <TextInput
+      <View className="mx-4 mt-3 mb-2">
+        <SearchField
           testID="search-input"
-          accessibilityLabel={t("box.label")}
-          placeholder={t("box.placeholder")}
-          placeholderTextColor={colors["ink-faint"]}
           value={text}
-          onChangeText={setText}
-          onSubmitEditing={() => submit(text)}
+          onChange={setText}
+          placeholder={t("box.placeholder")}
+          label={t("box.label")}
+          onSubmit={() => submit(text)}
           maxLength={MAX_QUERY_LENGTH}
-          returnKeyType="search"
-          autoCapitalize="none"
-          autoCorrect={false}
           autoFocus={!start.query}
-          className="h-11 py-0 flex-1 text-base text-ink"
         />
-        {text ? (
-          <Pressable
-            testID="search-clear"
-            accessibilityRole="button"
-            accessibilityLabel={t("box.clear")}
-            hitSlop={8}
-            onPress={() => setText("")}
-          >
-            <X size={18} color={colors["ink-soft"]} />
-          </Pressable>
-        ) : null}
       </View>
       {!text.trim() ? (
         <Idle onSearch={submit} />

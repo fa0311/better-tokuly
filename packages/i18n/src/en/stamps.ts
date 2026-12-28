@@ -21,7 +21,7 @@ export default {
     map: "the map",
     unknown: "somewhere",
   },
-  search: { placeholder: "Search stamps", clear: "Clear" },
+  search: { placeholder: "Search stamps" },
   shortcuts: {
     library: "My stamps",
     libraryHint: "Everything you have",

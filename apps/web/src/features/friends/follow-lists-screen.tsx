@@ -18,6 +18,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
@@ -27,7 +28,7 @@ import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { FollowButton } from "./follow-button";
 import { followClient, followKeys, refreshFollows } from "./follow-data";
-import { RowsSkeleton, SearchInput, Tag } from "./parts";
+import { RowsSkeleton, Tag } from "./parts";
 
 /** The four lists of someone's follows, each at its own address under `/u/<handle>/`. */
 export type FollowListTab = "followers" | "following" | "mutuals" | "known-followers";
@@ -149,7 +150,7 @@ function FollowList({
 
   return (
     <div className="flex flex-col gap-2">
-      <SearchInput value={filter} onChange={setFilter} placeholder={t("list.filter")} />
+      <SearchField value={filter} onChange={setFilter} placeholder={t("list.filter")} />
       {notRead(list) ? (
         <NotRead query={list} loading={<RowsSkeleton />} namespace="follows" />
       ) : entries.length === 0 ? (

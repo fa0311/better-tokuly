@@ -7,19 +7,12 @@ import {
   type UnicodeTable,
   unicodeChoice,
 } from "@tokuly/core/emoji";
-import { Search, Star, X } from "lucide-react-native";
+import { Star } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  FlatList,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { FlatList, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { EmptyState, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
@@ -243,29 +236,13 @@ export function EmojiPanel({
 
   return (
     <View className="flex-1">
-      <View className="mx-3 mb-2 h-10 flex-row items-center gap-2 rounded-full bg-surface-2 px-3">
-        <Search size={16} color={colors["ink-faint"]} />
-        <TextInput
+      <View className="mx-3 mb-2">
+        <SearchField
           testID="emoji-search"
           value={query}
-          onChangeText={setQuery}
+          onChange={setQuery}
           placeholder={t("picker.search")}
-          placeholderTextColor={colors["ink-faint"]}
-          accessibilityLabel={t("picker.search")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          className="flex-1 text-base text-ink"
         />
-        {query !== "" && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("picker.clear")}
-            hitSlop={8}
-            onPress={() => setQuery("")}
-          >
-            <X size={16} color={colors["ink-soft"]} />
-          </Pressable>
-        )}
       </View>
       {!searching && rail.length > 1 && (
         <ScrollView

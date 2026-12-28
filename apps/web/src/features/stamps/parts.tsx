@@ -1,15 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { stamp } from "@tokuly/api";
 import { statusKey } from "@tokuly/core/stamps";
-import { BadgeCheck, Check, Clapperboard, Heart, Search, Sparkles, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { BadgeCheck, Check, Clapperboard, Heart, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
 import { UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { StampImage } from "./stamp-image";
 
@@ -240,66 +239,6 @@ export function SectionHeading({
       <h2 className="text-lg font-black">{title}</h2>
       {action}
     </div>
-  );
-}
-
-/** A search box with a clear button. */
-export function SearchField({
-  value,
-  onChange,
-  onSubmit,
-  placeholder,
-  autoFocus,
-  className,
-}: {
-  value: string;
-  onChange(value: string): void;
-  onSubmit?(): void;
-  placeholder: string;
-  autoFocus?: boolean;
-  className?: string;
-}) {
-  const { t } = useTranslation("stamps");
-  const input = useRef<HTMLInputElement>(null);
-  // Arriving with a search already typed, the cursor is in the box to keep typing.
-  useEffect(() => {
-    if (autoFocus) focusOnOpen(input.current);
-  }, [autoFocus]);
-  return (
-    <form
-      method="post"
-      className={cn(
-        "flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand",
-        className,
-      )}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit?.();
-      }}
-    >
-      <Search className="size-5 shrink-0 text-ink-faint" />
-      <input
-        type="search"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        ref={input}
-        maxLength={64}
-        enterKeyHint="search"
-        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint [&::-webkit-search-cancel-button]:hidden"
-      />
-      {value && (
-        <button
-          type="button"
-          aria-label={t("search.clear")}
-          onClick={() => onChange("")}
-          className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-2 text-ink-soft hover:bg-surface-3"
-        >
-          <X className="size-4" />
-        </button>
-      )}
-    </form>
   );
 }
 

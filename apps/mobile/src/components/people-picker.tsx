@@ -130,14 +130,12 @@ export function usePeoplePicker({
   return {
     head: (
       <View className="gap-2">
-        <View className="flex-row">
-          <SearchField
-            testID={`${testID}-search`}
-            value={typed}
-            onChange={setTyped}
-            placeholder={t("search.placeholder")}
-          />
-        </View>
+        <SearchField
+          testID={`${testID}-search`}
+          value={typed}
+          onChange={setTyped}
+          placeholder={t("search.placeholder")}
+        />
         {!single && <PickedChips testID={testID} picked={picked} onRemove={tap} />}
       </View>
     ),

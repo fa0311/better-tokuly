@@ -20,7 +20,6 @@ export default {
     title: "絵文字をえらぶ",
     open: "絵文字をえらぶ",
     search: "絵文字をさがす（ねこ / cat）",
-    clear: "クリア",
     home: "デッキとさいきん",
     deck: "マイデッキ",
     recent: "さいきん使った",

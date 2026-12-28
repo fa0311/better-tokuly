@@ -1,14 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { OwnBackdrop } from "#/components/being-checked";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { pictureUrl } from "#/lib/picture";
@@ -65,14 +65,7 @@ export function ChannelsScreen({
       }
     >
       <p className="mb-3 text-sm font-bold text-ink-soft">{t("lead")}</p>
-      <TextField
-        type="search"
-        aria-label={t("search")}
-        placeholder={t("search")}
-        value={typed}
-        onChange={(event) => setTyped(event.target.value)}
-        trailing={<Search className="mr-2 size-4 text-ink-faint" />}
-      />
+      <SearchField placeholder={t("search")} value={typed} onChange={setTyped} />
       {signedIn && (
         <Tabs
           className="mt-3"

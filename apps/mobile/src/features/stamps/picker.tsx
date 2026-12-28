@@ -88,12 +88,14 @@ function Picker({ visible, onPick, onClose }: StampPickerProps) {
       <Sheet visible={visible} onClose={onClose} testID="stamp-picker">
         <View className="-mx-2 flex-shrink" style={{ height: Math.round(height * 0.55) }}>
           <View className="flex-row items-center gap-2 px-3 pb-2">
-            <SearchField
-              testID="stamp-picker-search"
-              value={text}
-              onChange={setText}
-              placeholder={t("picker.search")}
-            />
+            <View className="flex-1">
+              <SearchField
+                testID="stamp-picker-search"
+                value={text}
+                onChange={setText}
+                placeholder={t("picker.search")}
+              />
+            </View>
             <Pressable
               testID="stamp-picker-store"
               accessibilityRole="button"

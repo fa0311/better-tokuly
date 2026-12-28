@@ -9,13 +9,13 @@ import {
   ghostRows,
   ghostSummary,
 } from "@tokuly/core/map";
-import { Ghost, Search } from "lucide-react";
+import { Ghost } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
-import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
@@ -140,13 +140,11 @@ export function GhostPart() {
 
           <SheetSection title={t("ghost.perFriend")}>
             {Object.keys(friends).length >= GHOST_SEARCH_FROM && (
-              <TextField
+              <SearchField
                 className="mb-2"
-                aria-label={t("list.search")}
                 placeholder={t("list.search")}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                trailing={<Search className="mr-3 size-4 text-ink-faint" />}
+                onChange={setSearch}
               />
             )}
             {!friendsKnown ? null : rows.length === 0 ? (

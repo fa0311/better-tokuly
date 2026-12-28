@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { admin } from "@tokuly/api";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
@@ -12,7 +13,7 @@ import { accountStateKey, roleKey } from "../labels";
 import { STAFF_ROLES, type StaffRole } from "../roles";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
-import { FilterSelect, SearchBox } from "../ui/filters";
+import { FilterSelect } from "../ui/filters";
 import { useSearchText } from "../ui/hooks";
 import { ErrorState, RowsSkeleton } from "../ui/states";
 import { UserCell } from "../ui/user";
@@ -76,7 +77,7 @@ export function UsersScreen({ search }: { search: UsersSearch }) {
   return (
     <ConsolePage title={t("users.title")}>
       <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_10rem_10rem_10rem] md:items-end">
-        <SearchBox
+        <SearchField
           className="col-span-2 md:col-span-1"
           label={t("users.search")}
           placeholder={t("users.searchPlaceholder")}
