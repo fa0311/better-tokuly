@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
@@ -110,23 +111,23 @@ export function PushCard() {
             variant="secondary"
             size="sm"
             icon={<Send className="size-4" />}
-            disabled={push.devices.length === 0}
+            disabled={!push.devices.data?.length}
             loading={push.sendTest.isPending}
             onClick={() => push.sendTest.mutate()}
           >
             {t("devices.test")}
           </Button>
         </div>
-        {push.devicesPending ? (
-          <Skeleton className="mt-2 h-14" />
-        ) : push.devices.length === 0 ? (
+        {notRead(push.devices) ? (
+          <NotRead compact query={push.devices} loading={<Skeleton className="mt-2 h-14" />} />
+        ) : push.devices.data.length === 0 ? (
           // As tall as a device's row, which is what the loading state stood for.
           <p className="mt-2 flex min-h-14 items-center text-sm text-ink-faint">
             {t("devices.empty")}
           </p>
         ) : (
           <ul className="mt-2 flex flex-col">
-            {push.devices.map((device) => {
+            {push.devices.data.map((device) => {
               const Icon =
                 device.platform === common.Platform.IOS ||
                 device.platform === common.Platform.ANDROID

@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementClient } from "./api";
 import { AnnouncementArticle } from "./article";
@@ -20,18 +19,16 @@ export function AnnouncementScreen({ announcementId }: { announcementId: string 
 
   return (
     <Page title={t("title")} back="/announcements">
-      {detail.isPending ? (
-        <div className="flex flex-col gap-4" aria-busy>
-          <Skeleton className="h-48" />
-          <Skeleton className="h-72" />
-        </div>
-      ) : !announcement ? (
-        <EmptyState
-          emoji="🧭"
-          title={
-            readFailed(detail) ? errorMessage(detail.error) : t("errors:ANNOUNCEMENT_NOT_FOUND")
+      {notRead(detail) || !announcement ? (
+        <NotRead
+          query={detail}
+          loading={
+            <div className="flex flex-col gap-4" aria-busy>
+              <Skeleton className="h-48" />
+              <Skeleton className="h-72" />
+            </div>
           }
-          action={
+          gone={
             <Link
               to="/announcements"
               className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"

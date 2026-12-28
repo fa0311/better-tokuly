@@ -10,7 +10,6 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -87,7 +86,7 @@ export function ConnectionCallbackScreen({
         />
       ) : state && errorReason(finish.error) === "CONNECTION_OF_ANOTHER_ACCOUNT" ? (
         <OthersConnection state={state} />
-      ) : readFailed(finish) ? (
+      ) : finish.isLoadingError ? (
         <EmptyState
           emoji="😢"
           title={t("connections.callback.failed")}
