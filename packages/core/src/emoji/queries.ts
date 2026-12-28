@@ -1,5 +1,6 @@
 import type { emoji } from "@tokuly/api";
 import { type ClientSource, nextCursor } from "../query";
+import { toCatalogEmoji } from "./catalog";
 import { emojiKeys } from "./keys";
 
 type Emoji = ClientSource<typeof emoji.EmojiService>;
@@ -25,6 +26,29 @@ export const emojiQueries = {
     queryKey: emojiKeys.recent,
     queryFn: async () => (await client().listRecentEmoji({})).items,
     refetchOnMount: "always" as const,
+  }),
+
+  /** The server's search of the catalogue: equal matches by popularity. The empty category is "without one". */
+  search: (client: Emoji, query: string, category: string | undefined) => ({
+    queryKey: emojiKeys.search(query, category),
+    queryFn: async () =>
+      (await client().searchEmoji({ query, category, limit: 100 })).emojis.map(toCatalogEmoji),
+  }),
+
+  /** What everyone uses the most. */
+  popular: (client: Emoji) => ({
+    queryKey: emojiKeys.popular,
+    queryFn: async () =>
+      (await client().listPopularEmoji({ limit: 100 })).emojis.map(toCatalogEmoji),
+  }),
+
+  /** The catalogue, newest first. */
+  newest: (client: Emoji) => ({
+    queryKey: emojiKeys.newest,
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      client().listNewestEmoji({ page: { limit: 60, cursor: pageParam } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
   }),
 
   /** The emoji in the catalogue one person made, newest first. */

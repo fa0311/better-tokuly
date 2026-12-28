@@ -37,6 +37,7 @@ export default {
     sort: { all: "ぜんぶ", popular: "にんき", new: "しんちゃく" },
     count: "{{count}}個",
     categories: "カテゴリ",
+    sortLabel: "ならびかた",
     allCategories: "すべて",
     uncategorized: "未分類",
     empty: "まだ絵文字がないよ",

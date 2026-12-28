@@ -88,15 +88,6 @@ export const questQueries = {
     retry: false,
   }),
 
-  /**
-   * The first page of the caller's streaks (longest first, then the ones
-   * lost within a day), with what a restore costs.
-   */
-  streakList: (client: Streaks) => ({
-    queryKey: keys.streakList,
-    queryFn: () => client().listStreaks({ page: { limit: STREAK_PAGE_SIZE } }),
-  }),
-
   /** Every streak of the caller, in pages; the first page also says what a restore costs. */
   streaks: (client: Streaks) => ({
     queryKey: [...keys.streaks, "pages"] as const,
