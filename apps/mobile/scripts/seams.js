@@ -21,7 +21,6 @@ const SEAMS = [
   "profile",
   "relation-changed",
   "screens",
-  "settings-card",
   "settings-rows",
   "tabs",
 ];

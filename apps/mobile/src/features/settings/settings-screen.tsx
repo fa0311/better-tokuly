@@ -1,5 +1,6 @@
 import { ownAddress } from "@tokuly/core/hosts";
-import { SETTINGS_GROUPS } from "@tokuly/core/navigation";
+import { SETTINGS_GROUPS, type SettingsGroup } from "@tokuly/core/navigation";
+import { router } from "expo-router";
 import { LogOut } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,36 +8,37 @@ import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
-import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { signOut } from "#/features/session/session";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { appVersion } from "#/platform/device";
-import { rowsOf, SETTINGS_CARDS, type SettingsEntry } from "#/seams/settings";
+import { rowsOf, useGroupAttention } from "#/seams/settings";
+import { SettingIcon } from "./setting-icon";
 
-const nothingWaits = () => undefined;
-
-function SettingRow({ row }: { row: SettingsEntry }) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  const Icon = NAV_ICONS[row.icon];
-  const useAttention = row.useAttention ?? nothingWaits;
-  const attention = useAttention();
+/** One group: its page, or the one page of a group of one. What waits in one of them is said here too. */
+function GroupRow({ group }: { group: SettingsGroup }) {
+  const { t } = useTranslation("common");
+  const attention = useGroupAttention(group.id);
+  const rows = rowsOf(group.id);
   return (
     <Row
-      testID={`settings-${row.id}`}
-      icon={<Icon size={20} color={attention ? colors.pink : colors.ink} />}
-      label={t(row.label)}
-      hint={attention ?? t(row.hint)}
-      onPress={row.onPress}
+      testID={`settings-group-${group.id}`}
+      icon={<SettingIcon icon={group.icon} tint={group.tint} />}
+      label={t(group.label)}
+      hint={attention ?? t(group.hint)}
+      attention={Boolean(attention)}
+      onPress={() => {
+        const [only, ...more] = rows;
+        if (only && more.length === 0) only.onPress();
+        else router.push(`/settings/group/${group.id}`);
+      }}
     />
   );
 }
 
 /**
- * The settings in the eight groups of `@tokuly/core/navigation`, as on the web, each a titled
- * section of the features' rows (`#/seams/settings`); what the app does not have yet opens on
- * the web, signed in. Then the cards, signing out (only here) and the version.
+ * The settings: the eight groups of `@tokuly/core/navigation`, as on the web. Then signing out
+ * (only here) and the version.
  */
 export function SettingsScreen() {
   const { t } = useTranslation("mobile");
@@ -51,23 +53,11 @@ export function SettingsScreen() {
   const confirmSignOut = () => setAskingSignOut(true);
   return (
     <Page testID="settings-screen">
-      {SETTINGS_GROUPS.map((group) => {
-        const rows = rowsOf(group.id);
-        if (rows.length === 0) return null;
-        return (
-          <View key={group.id} testID={`settings-group-${group.id}`}>
-            <Section title={tc(group.label)}>
-              {rows.map((row) => (
-                <SettingRow key={row.id} row={row} />
-              ))}
-            </Section>
-          </View>
-        );
-      })}
-      <Text className="px-1 text-xs text-ink-soft">{t("settings.webNote")}</Text>
-      {SETTINGS_CARDS.map((card) => (
-        <card.Component key={card.id} />
-      ))}
+      <Section>
+        {SETTINGS_GROUPS.map((group) => (
+          <GroupRow key={group.id} group={group} />
+        ))}
+      </Section>
       <Section>
         <Row
           testID="settings-sign-out"

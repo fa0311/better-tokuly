@@ -32,8 +32,6 @@ import { namespacesOf } from "#/lib/i18n";
 export interface SettingsSection {
   id: SettingId;
   to: NonNullable<LinkProps["to"]>;
-  /** Opened from inside another page: found by the search, but no row of its group. */
-  unlisted?: boolean;
   /** A hook returning a short note when the section wants attention (shown instead of the hint, with a dot). */
   useAttention?(): string | undefined;
 }
@@ -50,7 +48,7 @@ export const SETTINGS_SECTIONS: SettingsRow[] = withSettings(
   Object.values(modules).flatMap((module) => module.default),
 );
 
-const LISTED = SETTINGS_SECTIONS.filter((section) => !section.unlisted);
+const LISTED = SETTINGS_SECTIONS.filter((section) => !section.inside);
 
 /** What `useTranslation` loads before the rows' titles show. */
 export const SETTINGS_NAMESPACES = namespacesOf(
@@ -85,4 +83,14 @@ export function rowAt(pathname: string): SettingsRow | undefined {
 export function groupPath(group: SettingsGroupId): string {
   const rows = LISTED.filter((section) => section.group === group);
   return rows.length === 1 ? String(rows[0]!.to) : `/settings/group/${group}`;
+}
+
+const nothingWaits = () => undefined;
+
+/** What waits in a page of the group for its reader, the first of its pages that says so. */
+export function useGroupAttention(group: SettingsGroupId): string | undefined {
+  // The rows are fixed when the app is built, so the hooks run in one order.
+  return LISTED.filter((section) => section.group === group)
+    .map((section) => (section.useAttention ?? nothingWaits)())
+    .find(Boolean);
 }

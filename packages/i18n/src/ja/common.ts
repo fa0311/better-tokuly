@@ -99,11 +99,11 @@ export default {
       hint: "公開範囲、フォロー、ブロック、ミュート、コメント",
     },
     notifications: { title: "お知らせ", hint: "通知の種類、プッシュ、メール" },
-    appearance: { title: "見た目", hint: "テーマ、リアクション、デッキ" },
+    appearance: { title: "見た目", hint: "テーマ、色、リアクション" },
     features: { title: "機能ごとの設定", hint: "AIアシスト、クエスト、質問箱、スクール" },
     connections: { title: "連携", hint: "連携アプリ、サービス、ほかのサーバー、インポート" },
     data: { title: "あなたのデータ", hint: "ダウンロード、アカウントの削除" },
-    about: { title: "このアプリについて", hint: "インストール、開発者、ライセンス" },
+    about: { title: "このアプリについて", hint: "運営からの判断、規約、ライセンス" },
   },
   unsaved: {
     title: "保存していない変更があるよ",

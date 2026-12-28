@@ -11,6 +11,7 @@ import {
   PRIMARY_ITEMS,
   SETTINGS_GROUPS,
   SUB_PAGES,
+  settingsOf,
 } from "@tokuly/core/navigation";
 import { describe, expect, it } from "vitest";
 import { addressOf, routeTree } from "./route-tree";
@@ -142,6 +143,10 @@ describe("every signed-in page has a way in", () => {
     expect(PRIMARY_ITEMS.length).toBeLessThanOrEqual(MAX_PRIMARY_ITEMS);
     expect(HUB_ENTRIES.length).toBeLessThanOrEqual(MAX_HUB_ENTRIES);
     expect(SETTINGS_GROUPS.length).toBeLessThanOrEqual(MAX_SETTINGS_GROUPS);
+  });
+
+  it("has every setting there is, but for those that only the app can have", () => {
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(settingsOf("web"));
   });
 
   it("puts every settings group to use", () => {
