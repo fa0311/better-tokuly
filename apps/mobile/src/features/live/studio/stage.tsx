@@ -2,6 +2,7 @@ import { RTCView } from "@livekit/react-native-webrtc";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, live } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
   audienceMissing,
@@ -14,7 +15,6 @@ import {
   plannedAt,
   refreshStream,
   STREAM_END_REASON_KEYS,
-  STREAM_VISIBILITIES,
   type StageEdits,
   type StageSource,
   saveStage,
@@ -349,9 +349,7 @@ export function Stage({
       router.push(`/studio/live/${summary?.shortId}/analytics` as never);
     else router.replace("/studio/live/new");
   };
-  const audience = t(
-    `visibility.${(STREAM_VISIBILITIES.find(({ value }) => value === form.visibility) ?? STREAM_VISIBILITIES.at(-1))?.key}`,
-  );
+  const audience = t(`audience:who.${audienceOf(PUBLISHED_FOR, form.visibility)}.label`);
   const endReason = stream?.studio && STREAM_END_REASON_KEYS[stream.studio.endReason];
   // While the answer is on its way the line says so, whatever step it is at.
   const noteKey =
@@ -486,7 +484,7 @@ export function Stage({
           <Pressable
             testID="stage-audience"
             accessibilityRole="button"
-            accessibilityLabel={`${t("form.visibility")}：${audience}`}
+            accessibilityLabel={`${t("audience:title")}：${audience}`}
             onPress={() => setOpen("audience")}
             className={`h-11 flex-1 flex-row items-center gap-2 rounded-full px-4 active:opacity-70 ${GLASS}`}
           >

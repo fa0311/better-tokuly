@@ -2,16 +2,17 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, maxItems, media, notes } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { STORY_FOR } from "@tokuly/core/audience";
 import { STORY_CAPTION_MAX, STORY_TITLE_MAX, storyTitleRule } from "@tokuly/core/notes/rules";
 import { GripVertical, ImagePlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { PeoplePicker } from "#/components/people-picker";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Sortable } from "#/components/ui/sortable";
-import { Tabs } from "#/components/ui/tabs";
 import { LinkCard } from "#/features/engagement";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
@@ -25,8 +26,6 @@ import { addStory, storyClient } from "./api";
 const MAX_ITEMS = maxItems(notes.CreateStoryRequestSchema, "items") ?? Infinity;
 /** A story for chosen friends can be shown to at most this many friends. */
 const MAX_AUDIENCE = 150;
-
-type Audience = "friends" | "chosen";
 
 /** The key of the shared thing among the items; an upload has its own. */
 const THING = "thing";
@@ -85,12 +84,12 @@ export function CreateStoryDialog({
       title: "",
       captions: {} as Record<string, string>,
       order: [] as string[],
-      audience: "friends" as Audience,
+      audience: common.Visibility.FRIENDS as common.Visibility,
       chosen: [] as common.UserSummary[],
       adultsOnly: false,
     },
     onSubmit: async ({ value, formApi }) => {
-      const chosen = value.audience === "chosen";
+      const chosen = value.audience === common.Visibility.CHOSEN;
       try {
         const { story } = await storyClient().createStory({
           title: value.title.trim(),
@@ -100,7 +99,7 @@ export function CreateStoryDialog({
               : { case: "thingUrl", value: shared ?? "" },
             caption: (value.captions[key] ?? "").trim(),
           })),
-          visibility: chosen ? common.Visibility.CHOSEN : common.Visibility.FRIENDS,
+          visibility: value.audience,
           chosenUserIds: chosen ? value.chosen.map((user) => user.id) : [],
           adultsOnly: value.adultsOnly,
           onMap: map.onMap,
@@ -125,7 +124,10 @@ export function CreateStoryDialog({
     ],
     order,
   );
-  const ready = items.length > 0 && !uploads.busy && (audience === "friends" || chosen.length > 0);
+  const ready =
+    items.length > 0 &&
+    !uploads.busy &&
+    (audience === common.Visibility.FRIENDS || chosen.length > 0);
 
   return (
     <form.AppForm>
@@ -252,35 +254,23 @@ export function CreateStoryDialog({
           </form.AppField>
 
           <div className="mt-4">
-            <p className="mb-1.5 px-1 text-sm font-bold text-ink-soft">{t("create.audience")}</p>
-            <Tabs<Audience>
+            <AudienceField
+              offer={STORY_FOR}
               value={audience}
               onChange={(next) => form.setFieldValue("audience", next)}
-              items={[
-                { value: "friends", label: t("create.everyFriend") },
-                {
-                  value: "chosen",
-                  label:
-                    chosen.length > 0
-                      ? t("create.chosenCount", { count: chosen.length })
-                      : t("create.chosen"),
-                },
-              ]}
-            />
-            {shared && (
-              <p className="mt-1.5 px-1 text-xs text-ink-soft" data-testid="story-thing-audience">
-                {t("create.thingAudience")}
-              </p>
-            )}
-            {audience === "chosen" && (
-              <div className="mt-2 rounded-2xl bg-surface-2 p-2">
+              people={
                 <PeoplePicker
                   picked={chosen}
                   onChange={(people) => form.setFieldValue("chosen", people)}
                   limit={MAX_AUDIENCE}
                   className="mx-0 max-h-56 overflow-y-auto"
                 />
-              </div>
+              }
+            />
+            {shared && (
+              <p className="mt-1.5 px-1 text-xs text-ink-soft" data-testid="story-thing-audience">
+                {t("create.thingAudience")}
+              </p>
             )}
           </div>
           <form.AppField name="adultsOnly">

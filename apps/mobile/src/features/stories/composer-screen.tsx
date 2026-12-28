@@ -1,4 +1,5 @@
 import { common, maxItems, media, notes } from "@tokuly/api";
+import { STORY_FOR } from "@tokuly/core/audience";
 import { durationLimit } from "@tokuly/core/errors";
 import { clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
@@ -9,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { PeoplePicker } from "#/components/people-picker";
@@ -208,53 +210,27 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
           />
         </View>
         <View className="gap-2">
-          <Text className="px-1 text-xs font-black text-ink-soft">{t("create.audience")}</Text>
-          <View className="flex-row gap-2">
-            {[
-              {
-                value: common.Visibility.FRIENDS,
-                label: t("create.everyFriend"),
-                id: "story-audience-friends",
-              },
-              {
-                value: common.Visibility.CHOSEN,
-                label: picked.length
-                  ? t("create.chosenCount", { count: picked.length })
-                  : t("create.chosen"),
-                id: "story-audience-chosen",
-              },
-            ].map((option) => (
-              <Pressable
-                key={option.id}
-                testID={option.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: audience === option.value }}
-                onPress={() => setAudience(option.value)}
-                className={`rounded-full px-4 py-2 ${audience === option.value ? "bg-ink" : "bg-surface"}`}
-              >
-                <Text
-                  className={`font-black ${audience === option.value ? "text-surface" : "text-ink"}`}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            ))}
+          <View className="overflow-hidden rounded-card bg-surface">
+            <AudienceField<common.Visibility>
+              testID="story-audience"
+              offer={STORY_FOR}
+              value={audience}
+              onChange={setAudience}
+              people={
+                <PeoplePicker
+                  testID="story-friend"
+                  picked={picked}
+                  onChange={setPicked}
+                  limit={MAX_AUDIENCE}
+                  className="h-56"
+                />
+              }
+            />
           </View>
           {items.some(({ content }) => "thingUrl" in content) && (
             <Text testID="story-thing-audience" className="px-1 text-xs text-ink-soft">
               {t("create.thingAudience")}
             </Text>
-          )}
-          {forChosen && (
-            <View className="gap-2 rounded-card bg-surface p-2">
-              <PeoplePicker
-                testID="story-friend"
-                picked={picked}
-                onChange={setPicked}
-                limit={MAX_AUDIENCE}
-                className="h-56"
-              />
-            </View>
           )}
         </View>
         <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={busy} />

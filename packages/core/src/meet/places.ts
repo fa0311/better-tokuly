@@ -1,8 +1,9 @@
 import { common, type geo } from "@tokuly/api";
 import { distanceMeters } from "../format";
 import type { MapPoint } from "../map/address";
+import { askedAt, foundPlaces } from "../places/finder";
 import { placeKeys } from "../places/keys";
-import { type PickedPlace, placeChoices } from "../places/naming";
+import type { PickedPlace } from "../places/naming";
 import type { ClientSource } from "../query";
 import { furthest, type Middle } from "./middle";
 
@@ -11,12 +12,6 @@ const READ = 50;
 const PROPOSED = 12;
 /** Places this much further from the middle or less are as near to it as another. */
 const STEP_METERS = 100;
-
-/** Asked to about ten metres: the server is asked for places at a spot, and told of nobody. */
-const askedAt = ({ lat, lng }: MapPoint): MapPoint => ({
-  lat: Number(lat.toFixed(4)),
-  lng: Number(lng.toFixed(4)),
-});
 
 /** The places around the middle, by the search the map and the check-in ask. */
 export const placesAround = (
@@ -49,7 +44,7 @@ export function proposals(
   viewerId: string | undefined,
 ): Proposal[] {
   const open = found.filter(({ place }) => place?.visibility !== common.Visibility.PRIVATE);
-  return placeChoices(open, viewerId)
+  return foundPlaces(open, viewerId, { forOthers: true })
     .flatMap((place) => {
       const { location } = place;
       // Without a place of its own there is nothing a plan could name (`placeId`).
@@ -65,7 +60,10 @@ export function proposals(
         a.placeId.localeCompare(b.placeId),
     )
     .slice(0, PROPOSED)
-    .map(({ way: _way, ...proposal }) => proposal);
+    .map(
+      ({ way: _way, mine: _mine, distanceMeters: _far, friendsVisited: _who, ...proposal }) =>
+        proposal,
+    );
 }
 
 /**

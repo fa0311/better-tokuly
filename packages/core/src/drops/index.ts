@@ -13,9 +13,8 @@ export {
   leaveDrop,
   mayLeave,
   takeBackDrop,
-  WHOM,
   type Whom,
-  whomLabel,
+  whomKey,
 } from "./leave";
 export { openDrop, seemsThere } from "./open";
 export {

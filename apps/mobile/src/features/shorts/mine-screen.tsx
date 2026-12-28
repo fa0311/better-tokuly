@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { compactCount } from "@tokuly/core/engagement";
 import { AssetFailedError } from "@tokuly/core/errors";
 import { beingChecked } from "@tokuly/core/media";
-import { MAX_SECONDS, patchShortEverywhere, shortKeys, visibilityKey } from "@tokuly/core/shorts";
+import { MAX_SECONDS, patchShortEverywhere, shortKeys } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import {
   ChartNoAxesColumn,
@@ -264,7 +265,7 @@ function ShortRow({
               </SteadyText>
             </View>
             <Text className="overflow-hidden rounded-full bg-surface-2 px-2 py-0.5 text-xs font-black text-ink-soft">
-              {t(`visibility.${visibilityKey(short.visibility)}.label`)}
+              {t(`audience:who.${audienceOf(PUBLISHED_FOR, short.visibility)}.label`)}
             </Text>
             {short.pinned && (
               <View className="flex-row items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">

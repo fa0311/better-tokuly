@@ -466,13 +466,13 @@ test("a new stream opens on the camera's picture and is made when it goes on air
 
   // Who may watch, then a setting of the sheet: both are what the stream is made with.
   await page.getByTestId("stage-audience").click();
-  await page.getByRole("radio", { name: /^ともだち限定/ }).click();
+  await page.getByRole("radio", { name: /^ともだち ともだちみんな/ }).click();
   await page.getByRole("button", { name: "これにする" }).click();
   await page.getByRole("button", { name: "設定", exact: true }).click();
   await page.getByText("アーカイブを残す").click();
   await page.getByRole("button", { name: "これにする" }).click();
   const action = page.getByTestId("stage-action");
-  await expect(action).toHaveText(/配信をはじめる.*見られる人：ともだち限定/);
+  await expect(action).toHaveText(/配信をはじめる.*見られる人：ともだち/);
   // The button itself rises a pixel under the pointer: the one beside it tells whether they moved.
   const beside = page.getByRole("button", { name: "マイクをミュート" });
   const place = await beside.boundingBox();
@@ -496,7 +496,7 @@ test("a new stream opens on the camera's picture and is made when it goes on air
   await endStream(page);
   // The next one starts with these settings, and with the usual audience.
   await page.goto("/studio/live/new");
-  await expect(page.getByTestId("stage-audience")).toHaveText("公開");
+  await expect(page.getByTestId("stage-audience")).toHaveText("みんな");
   await page.getByRole("button", { name: "設定", exact: true }).click();
   await expect(page.getByRole("switch", { name: /アーカイブを残す/ })).not.toBeChecked();
 });

@@ -174,13 +174,13 @@ export function AudienceBadge({ audience }: { audience: ask.AnswerAudience }) {
   if (audience === ask.AnswerAudience.FRIENDS)
     return (
       <span className="rounded-full bg-sky px-2 py-0.5 text-[11px] font-black text-[#17122b]">
-        👥 {t("answer.badge.friends")}
+        👥 {t("audience:who.friends.label")}
       </span>
     );
   if (audience === ask.AnswerAudience.PRIVATE)
     return (
       <span className="rounded-full bg-sun px-2 py-0.5 text-[11px] font-black text-[#17122b]">
-        🔒 {t("answer.badge.private")}
+        🔒 {t("audience:who.asker.label")}
       </span>
     );
   return null;

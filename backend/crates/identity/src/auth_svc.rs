@@ -600,6 +600,7 @@ impl AuthService for Identity {
             registration: self.registration().into(),
             guest_viewing: self.cfg.guests_may_view(),
             password_min_score: crate::password::MIN_SCORE.into(),
+            passkey_app_platforms: self.passkey_apps.iter().map(|&platform| platform.into()).collect(),
             ..Default::default()
         };
         handle(async { ok(GetAuthCapabilitiesResponse { capabilities: capabilities.into(), ..Default::default() }) })

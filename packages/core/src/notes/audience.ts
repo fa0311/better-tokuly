@@ -1,4 +1,5 @@
 import { common } from "@tokuly/api";
+import type { NOTE_FOR } from "../audience";
 
 /** Who a note is shared with: a visibility, the circle of a CIRCLE note, the people of a direct note. */
 export interface Audience {
@@ -10,8 +11,7 @@ export interface Audience {
   direct?: boolean;
 }
 
-export type AudienceKey =
-  "public" | "followers" | "friends" | "closeFriends" | "circle" | "direct" | "private";
+export type AudienceKey = keyof typeof NOTE_FOR;
 
 export interface AudienceOption {
   key: AudienceKey;
@@ -27,7 +27,7 @@ export const AUDIENCE_OPTIONS: readonly AudienceOption[] = [
   { key: "friends", value: common.Visibility.FRIENDS, rank: 2 },
   { key: "closeFriends", value: common.Visibility.CLOSE_FRIENDS, rank: 3 },
   { key: "circle", value: common.Visibility.CIRCLE, rank: 3 },
-  { key: "direct", value: common.Visibility.PRIVATE, rank: 3 },
+  { key: "chosen", value: common.Visibility.PRIVATE, rank: 3 },
   { key: "private", value: common.Visibility.PRIVATE, rank: 4 },
 ];
 
@@ -49,7 +49,7 @@ function option(key: AudienceKey): AudienceOption {
 /** The option an audience is shown as. A value this app does not know reads as the narrowest, never as public. */
 export function audienceOption(audience: Audience): AudienceOption {
   if (audience.visibility === common.Visibility.PRIVATE)
-    return option(audience.direct || audience.directUserIds?.length ? "direct" : "private");
+    return option(audience.direct || audience.directUserIds?.length ? "chosen" : "private");
   return (
     AUDIENCE_OPTIONS.find((candidate) => candidate.value === audience.visibility) ??
     option("private")
@@ -72,6 +72,15 @@ export function noteAudience(note: {
 /** Whether people the author did not choose see it: anyone, or whoever follows. */
 export function isOpenAudience(option: AudienceOption): boolean {
   return option.key === "public" || option.key === "followers";
+}
+
+/** The audience once `key` is chosen instead of `wanted`: its people or its list if it had them. */
+export function chosenAudience(key: AudienceKey, wanted: Audience): Audience {
+  const { value: visibility } = option(key);
+  if (key === "circle") return { visibility, circleId: wanted.circleId };
+  if (key === "chosen")
+    return { visibility, directUserIds: wanted.directUserIds ?? [], direct: true };
+  return { visibility };
 }
 
 export function visibilityOption(visibility: common.Visibility): AudienceOption {
@@ -97,7 +106,7 @@ export function replyAudience(wanted: Audience, replyTo: Audience | undefined): 
   if (!replyTo) return chosen;
   const ceiling = audienceOption(replyTo);
   if (ceiling.rank <= chosen.rank) return chosen;
-  return ceiling.rank >= 3 ? option("direct") : ceiling;
+  return ceiling.rank >= 3 ? option("chosen") : ceiling;
 }
 
 /** What CreateNote / SaveDraft take for an audience. `undefined` leaves it to the account's default. */

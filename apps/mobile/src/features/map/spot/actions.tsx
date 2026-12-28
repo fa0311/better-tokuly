@@ -1,13 +1,15 @@
 import { common, type geo } from "@tokuly/api";
 import { type Offers, offers, type Surface } from "@tokuly/core/actions";
+import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { type MapPoint, wherePath } from "@tokuly/core/map";
 import type { PlaceStart } from "@tokuly/core/notes";
-import { mayNamePlace, visibilityKey } from "@tokuly/core/places";
+import { mayNamePlace } from "@tokuly/core/places";
 import { type Href, router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareLink, useShareSheet } from "#/features/engagement/share-sheet";
 import { composeHref, placeParams } from "#/features/notes/compose-href";
+import { checkInPath } from "#/features/places/check-in-path";
 import { useSavePlace } from "#/features/places/data";
 import { useMe } from "#/features/session/store";
 import { openInMaps } from "#/lib/maps";
@@ -45,7 +47,7 @@ export function usePlaceActions(
       {
         named: mayNamePlace(place, myId),
         mine: place.ownerId === myId,
-        shared: visibilityKey(place.visibility) !== "private",
+        shared: audienceOf(PLACE_FOR, place.visibility) !== "private",
         saved: place.saved,
         own,
       },
@@ -89,6 +91,7 @@ export function usePointActions(
   return {
     offers: offers("point", { ...point, name }, { own }, { surface: "mapCard", client: "app" }),
     runs: {
+      checkIn: () => router.push(checkInPath({ ...point, name: title }) as Href),
       drop: () => setDropping(true),
       note: writeNote({ ...point, name: title }),
       wayThere: wayThere.open,

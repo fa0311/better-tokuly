@@ -53,10 +53,19 @@ export function audiencesOf(extras: identity.ProfileExtras | undefined): ExtrasA
 }
 
 /** A question card's audience as one value of a select: an audience name, or `circle:<id>`. */
-export function cardAudienceValue(audience: common.AudienceRef | undefined): string {
+export function cardAudienceValue(
+  audience: Pick<common.AudienceRef, "visibility" | "circleId"> | undefined,
+): string {
   return audience?.visibility === common.Visibility.CIRCLE && audience.circleId
     ? `circle:${audience.circleId}`
     : audienceName(audience?.visibility ?? PUBLIC);
+}
+
+/** The same once `visibility` is chosen in the form: a list that is still to be picked included. */
+export function chosenCardAudience(visibility: common.Visibility, circleId: string): string {
+  return visibility === common.Visibility.CIRCLE
+    ? `circle:${circleId}`
+    : cardAudienceValue({ visibility, circleId });
 }
 
 export function cardAudienceRef(value: string): common.AudienceRef {

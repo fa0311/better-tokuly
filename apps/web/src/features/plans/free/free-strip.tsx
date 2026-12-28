@@ -4,6 +4,7 @@ import { freeBadge, freeExpiry, hasFreeEnded, isFreeRunning } from "@tokuly/core
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
+import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
@@ -16,14 +17,21 @@ import type { PlanDraft } from "../draft";
 import { useNow } from "../parts";
 import { useAnswerFree } from "./answer";
 import { FreeFriendSheet } from "./friend-sheet";
-import { SetFreeSheet } from "./set-free-sheet";
+
+// The map and the chats draw the strip: its form comes with the first time somebody says so.
+const SetFreeSheet = onDemand(
+  () => import("./set-free-sheet").then((module) => module.SetFreeSheet),
+  "toast",
+  "nothing",
+);
 
 /** Who is free, the person's own status, and what a tap does: shared by the strip and the row. */
 function useFreeNow() {
   const now = useNow(15_000);
   const board = useFreeBoard();
   const answer = useAnswerFree();
-  const [setting, setSetting] = useState(false);
+  // Not there before it is asked for; closed, it stays, with what was typed.
+  const [setting, setSetting] = useState<boolean>();
   const [opened, setOpened] = useState<{ userId: string; draft?: PlanDraft }>();
   const statuses = (board.data?.statuses ?? []).filter(
     (status) => status.user && !hasFreeEnded(status, now),
@@ -53,7 +61,9 @@ function useFreeNow() {
     asobo,
     sheets: (
       <>
-        <SetFreeSheet open={setting} onOpenChange={setSetting} current={mine} />
+        {setting !== undefined && (
+          <SetFreeSheet open={setting} onOpenChange={setSetting} current={mine} />
+        )}
         <FreeFriendSheet
           status={openedStatus}
           draft={opened?.draft}

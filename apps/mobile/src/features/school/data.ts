@@ -42,6 +42,10 @@ export function useAccountNow(everyMs = 30_000) {
   return { ms, zone, ...zonedTime(ms, zone) };
 }
 
+export function useSchoolSettings() {
+  return useQuery(schoolQueries.settings(settingsClient));
+}
+
 export function useClassNow() {
   return useQuery(schoolQueries.now(timetableClient));
 }
@@ -59,7 +63,6 @@ export function useExams() {
   return useQuery(schoolQueries.exams(examClient));
 }
 
-/** The caller's assignments as far as they are loaded, with the open counts; `paging` reads on. */
 /** One exam period with its subjects and results; refreshed with the list (`refreshSchool(…, "exams")`). */
 export function useExam(examId: string) {
   return useQuery({
@@ -69,6 +72,7 @@ export function useExam(examId: string) {
   });
 }
 
+/** The caller's assignments as far as they are loaded, with the open counts; `paging` reads on. */
 export function useAssignments(filter: school.AssignmentFilter) {
   const query = useInfiniteQuery(schoolQueries.assignments(assignmentClient, filter));
   return { ...query, data: loadedAssignments(query.data?.pages), paging: query };

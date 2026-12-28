@@ -136,8 +136,12 @@ export default {
     shareCodes: "Share to save them",
     noCapture: "To keep them safe, this screen can't be captured. Save them with the button below",
   },
-  security: {
-    onWeb: "Opens on the web",
+  passkeys: {
+    browserLead:
+      "This app cannot add passkeys for this server. You can add one after signing in with the browser",
+    browser: "Add in the browser",
+    noPlace:
+      "This device has nowhere to keep passkeys. Choose where passwords are saved in the device's settings",
   },
   web: {
     loading: "Opening…",
@@ -337,7 +341,6 @@ export default {
         OTHER: "Something else",
       },
     },
-    timerStart: "Start it and track your study time!",
     subject: "Subject",
     noSubject: "None",
     timerNote:
@@ -366,7 +369,6 @@ export default {
     saveClass: "Save",
     onWeb: "Opens on the web",
     free: "Free periods (web)",
-    settings: "School settings (web)",
     changeHint: "Tap a period to add a change for that day only (cancelled, another room…)",
     dueOn: "When is it due?",
     dueDays: { today: "Today", tomorrow: "Tomorrow", dayAfter: "In 2 days", nextWeek: "In a week" },

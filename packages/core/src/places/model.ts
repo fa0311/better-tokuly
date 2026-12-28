@@ -1,4 +1,4 @@
-import { common, geo } from "@tokuly/api";
+import { type common, geo } from "@tokuly/api";
 
 export interface LatLng {
   lat: number;
@@ -65,13 +65,3 @@ export const CATEGORIES = [
   "sports",
   "other",
 ] as const;
-
-/** Who a place can be shown to (`visibility.<key>` in the strings). */
-export const VISIBILITIES = [
-  { value: common.Visibility.PRIVATE, key: "private" },
-  { value: common.Visibility.FRIENDS, key: "friends" },
-  { value: common.Visibility.PUBLIC, key: "public" },
-] as const;
-
-export const visibilityKey = (visibility: common.Visibility): string =>
-  VISIBILITIES.find((entry) => entry.value === visibility)?.key ?? "private";

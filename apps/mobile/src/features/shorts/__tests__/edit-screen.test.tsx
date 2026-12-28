@@ -125,7 +125,7 @@ it("follows an audience changed on another device, under what is being typed", a
   await act(() => queryClient.invalidateQueries());
   await waitFor(() =>
     expect(screen.getByTestId("short-visibility")).toHaveTextContent(
-      new RegExp(i18n.t("shorts:visibility.private.label")),
+      new RegExp(i18n.t("audience:who.private.label")),
     ),
   );
   await press("edit-save");

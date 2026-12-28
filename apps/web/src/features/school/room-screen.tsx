@@ -294,7 +294,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
           className="sticker relative flex flex-col gap-4 overflow-hidden rounded-card bg-surface p-5"
         >
           <p className="flex flex-wrap items-center justify-center gap-1.5">
-            <Chip>{t(`rooms.audience.${audience}`)}</Chip>
+            <Chip>{t(`audience:who.${audience}.label`)}</Chip>
             <Chip>{t("rooms.memberCount", { count: room.memberCount, cap: room.memberCap })}</Chip>
             {!room.hostPresent && <Chip>{t("rooms.hostAway")}</Chip>}
           </p>

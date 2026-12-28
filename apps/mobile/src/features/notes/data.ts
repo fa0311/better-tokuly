@@ -220,21 +220,6 @@ export function useCustomCircles(enabled: boolean) {
   });
 }
 
-/** The viewer's friends, to address a direct note to. */
-export function useDirectCandidates(enabled: boolean) {
-  return useQuery({
-    queryKey: notesKeys.directCandidates,
-    queryFn: async () =>
-      (
-        await api()
-          .service(social.FriendService)
-          .listFriends({ page: { limit: 100 } })
-      ).friends.flatMap((friend) => (friend.user ? [friend.user] : [])),
-    enabled,
-    staleTime: 60_000,
-  });
-}
-
 // ───────────────────────────── Deleted notes ─────────────────────────────
 
 /**

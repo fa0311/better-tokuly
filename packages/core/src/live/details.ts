@@ -48,18 +48,6 @@ export const DELIVERY_DEFAULTS = {
   giftsEnabled: true,
 } as const;
 
-/** Who can watch a stream, from widest to narrowest. `visibility.<key>` is its name, `visibility.<key>Hint` what it means. */
-export const STREAM_VISIBILITIES: { value: common.Visibility; key: string }[] = [
-  { value: common.Visibility.PUBLIC, key: "public" },
-  { value: common.Visibility.NO_FEED, key: "noFeed" },
-  { value: common.Visibility.UNLISTED, key: "unlisted" },
-  { value: common.Visibility.FOLLOWERS, key: "followers" },
-  { value: common.Visibility.FRIENDS, key: "friends" },
-  { value: common.Visibility.CLOSE_FRIENDS, key: "closeFriends" },
-  { value: common.Visibility.CIRCLE, key: "circle" },
-  { value: common.Visibility.PRIVATE, key: "private" },
-];
-
 /** Whether anyone with the link may watch (what a clip can be cut from). */
 export function isOpenStreamVisibility(visibility: common.Visibility): boolean {
   return (

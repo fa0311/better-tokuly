@@ -1,5 +1,6 @@
-import { type common, toMillis, video } from "@tokuly/api";
-import { publishesWhenReady, VIDEO_VISIBILITIES } from "@tokuly/core/video";
+import { toMillis, video } from "@tokuly/api";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
+import { publishesWhenReady } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { SteadyText } from "#/components/steady-text";
@@ -31,12 +32,6 @@ function Pill({
       </SteadyText>
     </View>
   );
-}
-
-/** The `visibility.<key>` of an audience (the narrowest when it is none we know). */
-function visibilityKey(visibility: common.Visibility): string {
-  return (VIDEO_VISIBILITIES.find((option) => option.value === visibility) ??
-    VIDEO_VISIBILITIES.at(-1))!.key;
 }
 
 /**
@@ -85,7 +80,7 @@ export function VideoStateChips({
       )}
       {summary.status !== VideoStatus.DRAFT && (
         <Pill tone="plain">
-          {t(`visibility.${visibilityKey(summary.visibility as common.Visibility)}`)}
+          {t(`audience:who.${audienceOf(PUBLISHED_FOR, summary.visibility)}.label`)}
         </Pill>
       )}
     </View>

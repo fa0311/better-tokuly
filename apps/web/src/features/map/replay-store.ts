@@ -1,4 +1,4 @@
-import { NO_REPLAY, type ReplayState, replayOpened } from "@tokuly/core/happenings";
+import { dayToPlay, NO_REPLAY, type ReplayState, replayOpened } from "@tokuly/core/happenings";
 import { serverNow } from "@tokuly/core/server/clock";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { flushSync } from "react-dom";
@@ -35,13 +35,17 @@ const LIVE: ReadonlySet<Panel["kind"]> = new Set([
 ]);
 export const isLivePanel = ({ kind }: Panel): boolean => LIVE.has(kind);
 
-/** Plays today on the map; `map` is remembered as it is. */
-export function startReplay(map: MapLibreMap): void {
+/** Plays a day on the map, today unless one is asked for; `map` is remembered as it is. */
+export function startReplay(map: MapLibreMap, asked?: string): void {
   endMeet();
   const { stack, close } = useMapUi.getState();
-  // Asked for again while one plays: that one goes on.
+  // One clock says which day it is and how far that day has come.
+  const now = serverNow();
+  const date = dayToPlay(asked, accountToday(now));
+  // Asked for again while one plays: that one goes on, unless it is another day's turn.
   if (isReplaying()) {
     close();
+    if (asked !== undefined && date !== useReplay.getState().date) replayDay(date);
     return;
   }
   const before = {
@@ -55,9 +59,7 @@ export function startReplay(map: MapLibreMap): void {
     stack,
   };
   close();
-  // One clock says which day it is and how far that day has come.
-  const now = serverNow();
-  useReplay.setState((state) => ({ ...replayOpened(state, accountToday(now), now), before }));
+  useReplay.setState((state) => ({ ...replayOpened(state, date, now), before }));
 }
 
 /** Another day of the same replay. */

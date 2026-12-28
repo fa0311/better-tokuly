@@ -41,9 +41,6 @@ export default {
       weekend: "土曜と日曜",
     },
     audience: {
-      friends: "ともだち全員",
-      best: "親友だけ",
-      chosen: "えらぶ",
       chosenCount: "えらんだ{{count}}人",
     },
     strip: {
@@ -62,7 +59,6 @@ export default {
       lead: "いつひまかをタップするだけで、ともだちに知らせるよ。",
       note: "ひとこと（なくてもOK）",
       notePlaceholder: "カラオケ行きたい〜",
-      audience: "だれに見せる？",
       choose: "ともだちをえらぶ",
       chooseTitle: "見せるともだち",
       needPeople: "見せるともだちをえらんでね",
@@ -502,7 +498,6 @@ export default {
       trip: "旅行",
       graduation: "卒業式",
     },
-    sharing: { private: "じぶんだけ", chosen: "えらんだ人", profile: "プロフィールにピン留め" },
     form: {
       title: "なんの日？",
       titlePlaceholder: "期末テスト",
@@ -510,7 +505,6 @@ export default {
       past: "もうすぎた日だよ。毎年くり返すならOK！",
       yearly: "毎年くり返す",
       yearlyHint: "誕生日や記念日に",
-      sharing: "だれに見せる？",
       choose: "ともだちをえらぶ",
       chooseTitle: "共有するともだち",
       profileHint: "プロフィールにピン留めできるのは3つまで。ともだちみんなが見られるよ",

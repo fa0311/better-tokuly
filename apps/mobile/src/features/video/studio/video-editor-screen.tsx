@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, fromDate, isNotFound, type media, toMillis, video } from "@tokuly/api";
+import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { shownProblem } from "@tokuly/core/form";
 import { beingChecked } from "@tokuly/core/media";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
@@ -13,7 +14,6 @@ import {
   publishesWhenReady,
   removeVideoEverywhere,
   storeVideo,
-  VIDEO_VISIBILITIES,
   videoKeys,
 } from "@tokuly/core/video";
 import { DETAILS_FIELD_OF_REASON, PUBLISH_FIELD_OF_REASON } from "@tokuly/core/video/rules";
@@ -24,11 +24,11 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AudienceField } from "#/components/audience-field";
 import { BeingChecked } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
 import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
@@ -48,7 +48,6 @@ import { errorMessage } from "#/lib/errors";
 import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { useBeingChecked } from "#/lib/withheld";
-import { CircleField, LockedNote } from "../audience";
 import { useVideo, videoClient } from "../data";
 import { VideoAnalytics } from "./analytics";
 import { DetailsForm } from "./details-form";
@@ -513,7 +512,9 @@ function PublishSheet({
   const form = useAppForm({
     defaultValues: {
       // "Publish" on a video that is still private means: show it to people.
-      visibility: visibility === common.Visibility.PRIVATE ? common.Visibility.PUBLIC : visibility,
+      visibility: (visibility === common.Visibility.PRIVATE
+        ? common.Visibility.PUBLIC
+        : visibility) as common.Visibility,
       circleId,
       when: (summary.scheduledAt && !publishesWhenReady(summary) ? "later" : "now") as
         | "now"
@@ -553,7 +554,11 @@ function PublishSheet({
       }
     },
   });
-  const { visibility: chosen, when } = useStore(form.store, (state) => state.values);
+  const {
+    visibility: chosen,
+    circleId: list,
+    when,
+  } = useStore(form.store, (state) => state.values);
   const { submitting } = useSubmitting(form);
 
   return (
@@ -568,27 +573,14 @@ function PublishSheet({
             : t("studio.publish.lead")}
         </Text>
         <Section>
-          <SelectField
+          <AudienceField
             testID="publish-audience"
-            label={t("studio.editor.audience")}
-            value={String(chosen)}
-            onChange={(value) => form.setFieldValue("visibility", Number(value))}
-            options={VIDEO_VISIBILITIES.map((option) => ({
-              value: String(option.value),
-              label: t(`visibility.${option.key}`),
-              hint: t(`visibility.${option.key}Hint`),
-            }))}
+            offer={PUBLISHED_FOR}
+            value={chosen}
+            onChange={(visibility) => form.setFieldValue("visibility", visibility)}
+            circle={{ id: list, onChange: (id) => form.setFieldValue("circleId", id) }}
+            locks
           />
-          {chosen === common.Visibility.CIRCLE && (
-            <form.AppField name="circleId">
-              {(field) => (
-                <field.Control>
-                  {(circle: string, change) => <CircleField value={circle} onChange={change} />}
-                </field.Control>
-              )}
-            </form.AppField>
-          )}
-          <LockedNote text={t("visibility.lockedNote")} />
         </Section>
         <Tabs<"now" | "later">
           testID="publish-when"

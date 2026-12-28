@@ -33,7 +33,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/birthdate` | `settings/birthdate` (opened from `settings/profile`; also from the notice of an account that is too young) | same |
 | `/settings/accounts` | `accounts` | same |
 | `/settings/account` | `settings/account` | same |
-| `/settings/security` | `settings/security`, `settings/totp` | partial |
+| `/settings/security` | `settings/security` (a passkey is made in the app where the server names it, `TOKULY_ANDROID_CERT_SHA256` and `TOKULY_IOS_APP_ID`; else the browser opens for it), `settings/totp` | same |
 | `/settings/security/log` | `settings/security-log` | same |
 | `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
@@ -220,6 +220,8 @@ These areas have not been compared line by line; the rows are the pages known to
 | web route | app screen | status |
 |---|---|---|
 | `/ask/settings` | `ask/settings` | unchecked |
+| `/school/study` | `school/study` (the timer with a last note and who cheered, the goal, the friends who study and their rooms, the ranking, the totals, the calendar, the log) | same |
+| `/school/settings` | `school/settings` (from the settings, and from the goal and the pomodoro on `school/study`) | same |
 | `/school/assignments` | `school/assignments`, `school/new-assignment`; thinner than the web (#1763) | partial |
 | `/school/exams`, `/school/exams/$examId` | `school/exams`, `school/exam` | unchecked |
 | `/plans/$planId` (the plan's menu) | `plans/[id]` (edit, add to the calendar: the web's `.ics` file through the share sheet, report, leave, cancel) | same |

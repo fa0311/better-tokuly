@@ -99,7 +99,8 @@ test("opening a room from the hub: a friend finds it, listens in and sees the ho
   await page.getByTestId("open-room").click();
   await page.getByLabel("なにを話す？").fill(title);
   await page.getByLabel("タグ").fill("#放課後 雑談");
-  await page.getByText("だれでも見つけて入れるよ").click();
+  await page.getByRole("combobox", { name: "見られる人" }).click();
+  await page.getByRole("option", { name: /^みんな/ }).click();
   await page.getByRole("button", { name: "ルームを開く！" }).click();
 
   // The host is in their room, on stage, with the microphone still off.

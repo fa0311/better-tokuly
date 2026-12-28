@@ -72,7 +72,8 @@ it("plans a room for later with its tags and opens it", async () => {
   expect(screen.getByTestId("spaces-create-day")).toBeTruthy();
   await fireEvent.changeText(screen.getByTestId("spaces-create-title"), "文化祭の作戦会議");
   await fireEvent.changeText(screen.getByTestId("spaces-create-tags"), "#文化祭 雑談");
-  await fireEvent.press(screen.getByTestId("spaces-audience-public"));
+  await fireEvent.press(screen.getByTestId("spaces-audience"));
+  await fireEvent.press(await screen.findByTestId("spaces-audience-public"));
   await fireEvent.press(screen.getByTestId("spaces-create-start"));
 
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/spaces/s9"));

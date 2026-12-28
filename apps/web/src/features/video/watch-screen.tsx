@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, toMillis, video } from "@tokuly/api";
+import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import {
   blockKind,
   patchReplacedCards,
@@ -34,7 +35,6 @@ import { useBeingChecked } from "#/lib/withheld";
 import { feedClient, playbackAgain, playlistClient, useVideo, videoClient, videoKeys } from "./api";
 import { audienceNote, Description } from "./description";
 import { formatCount } from "./format";
-import { visibilityOption } from "./labels";
 import { StartPartyDialog } from "./party/start-party";
 import { takeTrafficSource, usePlaybackSession } from "./playback-session";
 import { type PlayerHandle, VideoPlayer } from "./player/player";
@@ -431,7 +431,7 @@ function OwnerNotice({ item }: { item: video.Video }) {
               minute: "2-digit",
             }),
           })
-        : visibilityOption(summary.visibility).value === common.Visibility.PRIVATE
+        : audienceOf(PUBLISHED_FOR, summary.visibility) === "private"
           ? t("watch.owner.private")
           : "";
   if (!text) return null;

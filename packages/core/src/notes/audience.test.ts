@@ -17,9 +17,9 @@ describe("audienceOption", () => {
   it("tells a direct note from one only the author sees", () => {
     expect(audienceOption({ visibility: Visibility.PRIVATE }).key).toBe("private");
     expect(audienceOption({ visibility: Visibility.PRIVATE, directUserIds: ["u"] }).key).toBe(
-      "direct",
+      "chosen",
     );
-    expect(audienceOption({ visibility: Visibility.PRIVATE, direct: true }).key).toBe("direct");
+    expect(audienceOption({ visibility: Visibility.PRIVATE, direct: true }).key).toBe("chosen");
   });
 
   it("reads a value it does not know as the narrowest, never as public", () => {
@@ -51,12 +51,12 @@ describe("replyAudience", () => {
 
   it("answers close friends, a circle or named people directly", () => {
     for (const visibility of [Visibility.CLOSE_FRIENDS, Visibility.CIRCLE])
-      expect(replyAudience({ visibility: Visibility.PUBLIC }, { visibility }).key).toBe("direct");
+      expect(replyAudience({ visibility: Visibility.PUBLIC }, { visibility }).key).toBe("chosen");
     const direct = noteAudience({
       visibility: Visibility.PRIVATE,
       directRecipients: [{ id: "u" }],
     });
-    expect(replyAudience({ visibility: Visibility.FRIENDS }, direct).key).toBe("direct");
+    expect(replyAudience({ visibility: Visibility.FRIENDS }, direct).key).toBe("chosen");
   });
 });
 

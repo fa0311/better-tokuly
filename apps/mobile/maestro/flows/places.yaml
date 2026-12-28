@@ -42,13 +42,13 @@ env:
 
 # Found by its name.
 - tapOn: { id: "places-tab-search" }
-- tapOn: { id: "places-search" }
+- tapOn: { id: "place-finder-search" }
 - inputText: ${output.name}
 - runFlow: ../subflows/done-typing.yaml
 - extendedWaitUntil:
-    visible: { id: "${'place-' + output.place}" }
+    visible: { id: "${'found-' + output.place}" }
     timeout: 15000
-- tapOn: { id: "${'place-' + output.place}" }
+- tapOn: { id: "${'found-' + output.place}" }
 
 # On the map, with its sheet; its own page is one tap further.
 - extendedWaitUntil:

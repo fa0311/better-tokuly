@@ -1,8 +1,6 @@
-import { common } from "@tokuly/api";
-import { SelectField } from "#/components/ui/select";
-import { useTranslation } from "#/lib/use-translation";
-import { CircleField, LockedNote } from "../audience";
-import { VIDEO_VISIBILITIES } from "../labels";
+import type { common } from "@tokuly/api";
+import { PUBLISHED_FOR } from "@tokuly/core/audience";
+import { AudienceField } from "#/components/audience-field";
 
 /** Who a video is published for. */
 export interface Audience {
@@ -19,29 +17,13 @@ export function AudienceFields({
   value: Audience;
   onChange(next: Audience): void;
 }) {
-  const { t } = useTranslation("video");
   return (
-    <>
-      <SelectField
-        label={t("studio.editor.audience")}
-        value={String(value.visibility)}
-        onChange={(next) => onChange({ ...value, visibility: Number(next) as common.Visibility })}
-        options={VIDEO_VISIBILITIES.map((option) => ({
-          value: String(option.value),
-          label: t(`visibility.${option.key}`),
-          hint: t(`visibility.${option.key}Hint`),
-        }))}
-      />
-      {value.visibility === common.Visibility.CIRCLE && (
-        <CircleField
-          label={t("visibility.circlePick")}
-          emptyText={t("visibility.circleNone")}
-          missingText={t("visibility.circleMissing")}
-          value={value.circleId}
-          onChange={(circleId) => onChange({ ...value, circleId })}
-        />
-      )}
-      <LockedNote text={t("visibility.lockedNote")} />
-    </>
+    <AudienceField
+      offer={PUBLISHED_FOR}
+      value={value.visibility}
+      onChange={(visibility) => onChange({ ...value, visibility })}
+      circle={{ id: value.circleId, onChange: (circleId) => onChange({ ...value, circleId }) }}
+      locks
+    />
   );
 }

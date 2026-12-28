@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { common, engagement, type notes } from "@tokuly/api";
-import { type Audience, noteAudience, notesKeys, sameAudience } from "@tokuly/core/notes";
+import { notesKeys } from "@tokuly/core/notes";
 import {
   BarChart3,
   BellOff,
@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { UserRow, useNameOf, useNewest } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { onDemand } from "#/components/on-demand";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -46,7 +46,7 @@ import {
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { useDeleteNote, useLike, usePin, useRenote, useSetVisibility } from "./actions";
+import { useDeleteNote, useLike, usePin, useRenote } from "./actions";
 import { noteClient } from "./api";
 import { AddToClipSheet } from "./clips-sheet";
 import { openCompose } from "./compose-store";
@@ -58,7 +58,13 @@ import {
   useMuteThread,
   useRedraft,
 } from "./note-extras";
-import { VisibilityChoices } from "./visibility";
+
+// Every note's card has the menu; the choices come with the first time somebody changes them.
+const VisibilityDialog = onDemand(
+  () => import("./visibility-dialog").then((module) => module.VisibilityDialog),
+  "toast",
+  "nothing",
+);
 
 export const noteSubject = (noteId: string): Subject => ({
   type: common.SubjectType.NOTE,
@@ -285,42 +291,6 @@ export function NoteMenu({
         label={t("report.label", { handle: newest({ user: note.author }).user?.handle ?? "" })}
       />
     </>
-  );
-}
-
-function VisibilityDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
-  const { t } = useTranslation("notes");
-  const setVisibility = useSetVisibility();
-  const [value, setValue] = useState<Audience>(() => noteAudience(note));
-  const [saving, setSaving] = useState(false);
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("visibility.changeTitle")}
-      description={note.replyTo ? t("visibility.replyHint") : undefined}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
-            {t("visibility.cancel")}
-          </Button>
-          <Button
-            disabled={sameAudience(value, noteAudience(note))}
-            loading={saving}
-            onClick={async () => {
-              setSaving(true);
-              const changed = await setVisibility(note, value);
-              setSaving(false);
-              if (changed) onClose();
-            }}
-          >
-            {t("visibility.save")}
-          </Button>
-        </>
-      }
-    >
-      <VisibilityChoices value={value} onChange={setValue} disabled={saving} />
-    </Dialog>
   );
 }
 

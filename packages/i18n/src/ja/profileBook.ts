@@ -1,17 +1,8 @@
 export default {
   title: "プロフ帳",
-  lead: "MBTIも推しも好きなものも、ぜんぶここに！項目ごとに「だれに見せるか」を選べるよ。鍵アカのときの「だれでも」は、フォロワーとともだちだけに見えるよ。",
+  lead: "MBTIも推しも好きなものも、ぜんぶここに！項目ごとに「見られる人」を選べるよ。鍵アカのときの「だれでも」は、フォロワーとともだちだけに見えるよ。",
   saved: "プロフ帳を保存したよ！",
   save: "保存する",
-  whoSees: "見せる相手",
-  audience: {
-    PUBLIC: "だれでも",
-    FOLLOWERS: "フォロワー",
-    FRIENDS: "ともだち",
-    CLOSE_FRIENDS: "親しいともだち",
-    PRIVATE: "自分だけ",
-    circle: "サークル: {{name}}",
-  },
   about: {
     title: "わたしのこと",
     lead: "MBTI・血液型・星座・呼ばれ方・長めの自己紹介",
@@ -123,7 +114,7 @@ export default {
     birthdayDay: "{{month}}月{{day}}日",
   },
   errors: {
-    VISIBILITY_INVALID: "見せる相手をえらんでね",
+    VISIBILITY_INVALID: "見られる人をえらんでね",
     TOO_MANY_TAGS: "好きなものは30個までだよ",
     TAG_INVALID: "好きなものは24文字まで、# や , は使えないよ",
     PROMPT_NOT_FOUND: "この質問は見つからなかったよ",

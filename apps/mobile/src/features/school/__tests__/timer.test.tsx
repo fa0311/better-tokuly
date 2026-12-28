@@ -85,8 +85,8 @@ function accountOf(sessionId: string, { heartbeatEnds = false } = {}) {
       calls.push("pause");
       return { session: session(PAUSED, Date.now()) };
     },
-    stopStudySession: async () => {
-      calls.push("stop");
+    stopStudySession: async ({ memo }: { memo?: string }) => {
+      calls.push(memo ? `stop:${memo}` : "stop");
       return { session: session(ENDED, Date.now(), { studiedSeconds: 1500 }) };
     },
     heartbeatStudySession: async () => {
@@ -293,7 +293,7 @@ describe("the timer card", () => {
     screen.unmount();
   }, 60_000);
 
-  it("starts a pomodoro, pauses it and stops it after asking", async () => {
+  it("starts a pomodoro, pauses it and stops it with a last note", async () => {
     const { account, calls } = accountOf("s1");
     signIn(account);
     takeSession(undefined);
@@ -307,9 +307,10 @@ describe("the timer card", () => {
     expect(await screen.findByTestId("timer-resume")).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("timer-stop"));
-    await answerNextConfirm(true);
+    await fireEvent.changeText(await screen.findByTestId("timer-stop-memo"), "p.42〜58");
+    await fireEvent.press(screen.getByTestId("timer-finish"));
     expect(await screen.findByTestId("timer-start")).toBeTruthy();
-    expect(calls).toEqual([`start:${school.StudyMode.POMODORO}`, "pause", "stop"]);
+    expect(calls).toEqual([`start:${school.StudyMode.POMODORO}`, "pause", "stop:p.42〜58"]);
     await waitFor(() => expect(said).toHaveBeenLastCalledWith("25分 勉強したよ！ おつかれさま！"));
   });
 });

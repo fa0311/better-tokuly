@@ -74,8 +74,8 @@ function PlaceSpot({
   );
 }
 
-/** A point of the map somebody pressed, or a link led to. */
-export function PointSheet({ point }: { point: MapPoint }) {
+/** A point of the map somebody pressed, or a link led to; `called` is the name a search found it by. */
+export function PointSheet({ point, called }: { point: MapPoint; called?: string }) {
   const { t, i18n } = useTranslation("map");
   const { data } = useQuery({
     queryKey: placeKeys.reverse(point, i18n.language),
@@ -84,11 +84,11 @@ export function PointSheet({ point }: { point: MapPoint }) {
     retry: false,
   });
   const area = data?.result;
-  const name = area?.name || undefined;
+  const name = called ?? (area?.name || undefined);
   return (
     <SpotSheet
       testId="point-sheet"
-      title={t("spot.title")}
+      title={called ?? t("spot.title")}
       leading={
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
           <MapPinned className="size-6" aria-hidden />
@@ -99,7 +99,7 @@ export function PointSheet({ point }: { point: MapPoint }) {
       about={
         <p className="flex h-11 items-center gap-2 text-sm font-bold text-ink-soft">
           <span className="min-w-0 flex-1 truncate" data-testid="point-area">
-            {[name, area?.region]
+            {[area?.name, area?.region]
               .filter((part, at, all) => part && all.indexOf(part) === at)
               .join("・")}
           </span>

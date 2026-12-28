@@ -3,6 +3,7 @@ import type { ClientSource } from "../query";
 import { schoolKeys as keys } from "./keys";
 
 type Timetable = ClientSource<typeof school.TimetableService>;
+type Settings = ClientSource<typeof school.SchoolService>;
 type Study = ClientSource<typeof school.StudyService>;
 type Rooms = ClientSource<typeof school.StudyRoomService>;
 type Exams = ClientSource<typeof school.ExamService>;
@@ -43,6 +44,11 @@ export function loadedAssignments(pages: readonly AssignmentPage[] | undefined) 
  * Each app adds `enabled` and its hooks around them.
  */
 export const schoolQueries = {
+  /** The caller's school settings; nothing is shown as "off" while they are not known. */
+  settings: (client: Settings) => ({
+    queryKey: keys.settings,
+    queryFn: async () => (await client().getSchoolSettings({})).settings ?? null,
+  }),
   /** The caller's terms, the one in use marked. */
   terms: (client: Timetable) => ({
     queryKey: keys.terms,
@@ -127,6 +133,17 @@ export const schoolQueries = {
       page.page?.nextCursor || undefined,
   }),
   /** Friends studying right now, as the server lets the caller see them. */
+  /** The week's ranking among friends who joined it: the week of `anchor`, this one when empty. */
+  ranking: (client: Study, anchor = "") => ({
+    queryKey: keys.ranking(anchor),
+    queryFn: () => client().getStudyRanking({ anchorDate: anchor }),
+  }),
+  /** Who cheered during a session of the caller's. */
+  cheers: (client: Study, sessionId: string) => ({
+    queryKey: keys.cheers(sessionId),
+    queryFn: async () =>
+      (await client().listStudyCheers({ sessionId, page: { limit: 100 } })).cheers,
+  }),
   studying: (client: Study) => ({
     queryKey: keys.studying,
     queryFn: async () => (await client().listStudyingFriends({})).friends,

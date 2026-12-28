@@ -1,80 +1,34 @@
 import { Link } from "@tanstack/react-router";
 import type { chat } from "@tokuly/api";
 import { LOCATION_NAME_MAX, locationNameRule } from "@tokuly/core/chat/rules";
+import { distanceMeters } from "@tokuly/core/format";
+import type { FoundPlace, LatLng } from "@tokuly/core/places";
 import { ExternalLink, LocateFixed, MapPinned, Send } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
-import { askPermission } from "#/components/permission";
+import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { PaneSpinner } from "#/components/ui/spinner";
-import { currentPosition, permissionState } from "#/lib/permissions";
+import { PickPlaceDialog } from "#/features/places/find-place";
+import { useKnownPosition } from "#/features/places/known-position";
 import { useTranslation } from "#/lib/use-translation";
-import { useLocations } from "#/stores/locations";
 
 const LocationMap = onDemand(
   () => import("./location-map").then((module) => module.default),
   "notice",
 );
 
+/** A pin this near to the place that was looked for still stands on it. */
+const SAME_SPOT_M = 10;
+
 /** Shibuya crossing: where the map opens when the device will not say where it is. */
 const FALLBACK = { lat: 35.6595, lng: 139.7005 };
 
-interface Position {
-  lat: number;
-  lng: number;
-}
-
-/**
- * The device's position (the app's own tracker may know it already): read when the dialog opens
- * only where the browser already allows it; otherwise `locate` asks, from the tap on the button.
- */
-function useDevicePosition(
-  enabled: boolean,
-  reason: string,
-): { position: Position | null; denied: boolean; locate(): void } {
-  const tracked = useLocations((state) => state.own);
-  const [asked, setAsked] = useState<Position | null>(null);
-  const [denied, setDenied] = useState(false);
-  const known = Boolean(tracked);
-  const read = async (cancelled: () => boolean) => {
-    try {
-      const result = await currentPosition({
-        enableHighAccuracy: true,
-        timeout: 10_000,
-        maximumAge: 60_000,
-      });
-      if (!cancelled()) setAsked({ lat: result.coords.latitude, lng: result.coords.longitude });
-    } catch {
-      if (!cancelled()) setDenied(true);
-    }
-  };
-  useEffect(() => {
-    if (!enabled || known) return;
-    let cancelled = false;
-    void permissionState("location").then((state) => {
-      if (cancelled) return;
-      if (state === "granted") void read(() => cancelled);
-      else setDenied(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, known]);
-  return {
-    position: tracked ? { lat: tracked.lat, lng: tracked.lng } : asked,
-    denied: denied && !tracked && !asked,
-    locate: () =>
-      void askPermission("location", { reason }).then((granted) => {
-        if (granted) void read(() => false);
-      }),
-  };
-}
-
 /**
  * "Share a place": the map opens on where the person is; dragging it moves
- * the pin somewhere else (a meeting point), and a name can be added.
+ * the pin somewhere else (a meeting point), a place can be looked for, and a name can be added.
  */
 export function LocationShareDialog({
   open,
@@ -85,19 +39,27 @@ export function LocationShareDialog({
   onOpenChange(open: boolean): void;
   onShare(location: { lat: number; lng: number; name: string; address: string }): void;
 }) {
-  const { t } = useTranslation("chat");
-  const device = useDevicePosition(open, t("location.why"));
-  const [chosen, setChosen] = useState<Position | null>(null);
+  const { t } = useTranslation(["chat", "places"]);
+  const device = useKnownPosition(open, t("location.why"));
+  const [chosen, setChosen] = useState<LatLng | null>(null);
+  const [finding, setFinding] = useState(false);
+  /** The place that was looked for: its address goes along while the pin and the name are its own. */
+  const [found, setFound] = useState<FoundPlace>();
   // Each opening starts from the device's position again.
   useEffect(() => {
-    if (!open) setChosen(null);
+    if (open) return;
+    setChosen(null);
+    setFound(undefined);
   }, [open]);
   const start = device.position ?? FALLBACK;
   const { lat, lng } = chosen ?? start;
   const form = useAppForm({
     defaultValues: { name: "" },
     onSubmit: ({ value }) => {
-      onShare({ lat, lng, name: value.name.trim(), address: "" });
+      const name = value.name.trim();
+      const same =
+        found && distanceMeters({ lat, lng }, found.location) < SAME_SPOT_M && name === found.name;
+      onShare({ lat, lng, name, address: same ? found.address : "" });
       onOpenChange(false);
     },
   });
@@ -108,7 +70,11 @@ export function LocationShareDialog({
         open={open}
         onOpenChange={onOpenChange}
         title={t("location.shareTitle")}
-        description={device.denied ? t("location.denied") : t("location.shareLead")}
+        description={
+          !device.position && !device.reading && !chosen
+            ? t("location.denied")
+            : t("location.shareLead")
+        }
         cancelLabel={false}
         submitLabel={t("location.send")}
         submitProps={{ icon: <Send className="size-4" /> }}
@@ -137,6 +103,15 @@ export function LocationShareDialog({
             </button>
           )}
         </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          icon={<MapPinned className="size-4" />}
+          onClick={() => setFinding(true)}
+        >
+          {t("places:search.label")}
+        </Button>
         <form.AppField name="name" validators={{ onChange: locationNameRule }}>
           {(field) => (
             <field.TextField
@@ -147,6 +122,17 @@ export function LocationShareDialog({
           )}
         </form.AppField>
       </FormDialog>
+      {finding && (
+        <PickPlaceDialog
+          forOthers
+          onClose={() => setFinding(false)}
+          onPick={(place) => {
+            setFound(place);
+            setChosen(place.location);
+            form.setFieldValue("name", place.name);
+          }}
+        />
+      )}
     </form.AppForm>
   );
 }
