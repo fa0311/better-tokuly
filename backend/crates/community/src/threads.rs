@@ -1,6 +1,9 @@
 //! Threads: writing, editing and deleting them, the three list orders,
 //! pins, locks, announcements, follows and read markers.
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder, Transaction};
@@ -11,6 +14,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions},
     outbound::{self, SearchDoc},
     prelude::*,
+    subject::Numbers,
 };
 use tokuly_media::{assets, text_links};
 use tokuly_proto::{
@@ -30,6 +34,7 @@ use crate::{
     modlog::{self, LogEntry},
     notices::{self, PostNotice, Speaker},
     posting::{self, thread_holder},
+    push::Away,
     render::View,
     retention::{show_uploads_of_thread, withdraw_uploads_of_threads},
     validate,
@@ -66,7 +71,6 @@ pub fn search_doc(community: &CommunityRow, thread: &ThreadRow) -> SearchDoc {
             "community_name": community.name,
             "channel_id": thread.channel_id,
             "anonymous": thread.anonymous,
-            "reply_count": thread.reply_count,
         }),
     }
 }
@@ -189,6 +193,31 @@ impl Community {
         Ok(visible)
     }
 
+    /// The number of replies the caller has in each of these threads, of any
+    /// communities, by its name in search.
+    pub(crate) async fn reply_counts(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Numbers>> {
+        let rows: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
+            "SELECT id, community_id, reply_count FROM community_threads WHERE id = ANY($1) AND deleted_at IS NULL",
+        )
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        let communities: Vec<Uuid> =
+            rows.iter().map(|(_, community, _)| *community).collect::<HashSet<_>>().into_iter().collect();
+        let (standing, blocked) =
+            tokio::try_join!(self.standing_in(caller, &communities), self.blocked(caller.user_id))?;
+        let threads: Vec<_> =
+            rows.iter().filter_map(|(id, community, _)| Some((*id, standing.get(community)?))).collect();
+        let apart = self.replies_apart(caller.user_id, &blocked, &threads).await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, _, stored)| {
+                let replies = (stored + apart.get(&id).copied().unwrap_or_default()).max(0);
+                (id, Numbers::from_iter([("reply_count".to_owned(), replies.into())]))
+            })
+            .collect())
+    }
+
     /// A thread by UUID or short ID, a removed one included for as long as
     /// it is retained. For moderation and for reports only: everything
     /// members read goes through [`Self::thread_by_ref`].
@@ -235,7 +264,7 @@ impl Community {
     /// push to everyone (pins, locks, announcements, channel and safety
     /// settings): generous for moderating, too small for flooding.
     pub(crate) async fn staff_limit(&self, actor: Uuid) -> AppResult<()> {
-        self.limit("staff", actor, 240, Duration::from_secs(3600)).await
+        self.limit(limits::COMMUNITY_STAFF, actor, 240, Duration::from_secs(3600)).await
     }
 
     /// Who wrote a thread, as notifications may name them.
@@ -424,62 +453,50 @@ impl Community {
         Ok(())
     }
 
-    /// Announces a thread on the community's topic. The thread itself is
-    /// left out when its author has a block with anyone: followers of the
-    /// topic then fetch it, and the fetch applies their blocks.
+    /// Announces a thread on the community's topic.
     pub(crate) async fn push_thread_created(&self, community: &CommunityRow, thread: &ThreadRow) {
-        let payload = match self.pushable(community, thread.author_id, thread.anonymous).await {
-            true => self.render_thread(community, None, thread).await.ok(),
-            false => None,
-        };
+        let away = self.away_from(&[thread.author_id], thread.anonymous).await;
         let event = pb::ThreadCreated {
             community_id: community.id.to_string(),
             channel_id: thread.channel_id.to_string(),
             thread_id: thread.id.to_string(),
-            thread: payload.into(),
+            thread: self.pushed_thread(community, thread, &away).await.into(),
             ..Default::default()
         };
-        self.push_topic(community.id, event).await;
+        self.push_topic_except(community.id, event, away.known()).await;
     }
 
-    /// Whether a post may travel on the topic as it is: anonymous posts
-    /// always (nobody's blocks apply to them), others unless their author
-    /// has a block with anyone.
-    pub(crate) async fn pushable(&self, community: &CommunityRow, author_id: Uuid, anonymous: bool) -> bool {
-        // The topic is guarded when it is subscribed to, not afterwards:
-        // someone removed from a restricted or hidden community (or
-        // subscribed while it was still public) keeps listening. So only
-        // a public community's content travels on its topic; everywhere
-        // else the topic carries IDs, and the fetch checks who is asking.
-        community.is_public()
-            && (anonymous || self.blocked(Some(author_id)).await.is_ok_and(|blocked| blocked.is_empty()))
+    /// The thread as a push carries it, if it may ([`Away`]).
+    async fn pushed_thread(&self, community: &CommunityRow, thread: &ThreadRow, away: &Away) -> Option<pb::Thread> {
+        if !away.carries_posts_of(community) {
+            return None;
+        }
+        self.render_thread(community, None, thread).await.ok()
     }
 
     pub(crate) async fn push_thread_updated(&self, community: &CommunityRow, thread: &ThreadRow) {
         if !thread.is_visible() {
             return;
         }
-        let payload = match self.pushable(community, thread.author_id, thread.anonymous).await {
-            true => self.render_thread(community, None, thread).await.ok(),
-            false => None,
-        };
+        let away = self.away_from(&[thread.author_id], thread.anonymous).await;
         let event = pb::ThreadUpdated {
             community_id: community.id.to_string(),
             thread_id: thread.id.to_string(),
-            thread: payload.into(),
+            thread: self.pushed_thread(community, thread, &away).await.into(),
             ..Default::default()
         };
-        self.push_topic(community.id, event).await;
+        self.push_topic_except(community.id, event, away.known()).await;
     }
 
     pub(crate) async fn push_thread_removed(&self, thread: &ThreadRow) {
+        let away = self.away_from(&[thread.author_id], thread.anonymous).await;
         let event = pb::ThreadRemoved {
             community_id: thread.community_id.to_string(),
             channel_id: thread.channel_id.to_string(),
             thread_id: thread.id.to_string(),
             ..Default::default()
         };
-        self.push_topic(thread.community_id, event).await;
+        self.push_topic_except(thread.community_id, event, away.known()).await;
     }
 
     /// Edits title, body and tags of the caller's own thread.
@@ -510,7 +527,7 @@ impl Community {
             "TOO_MANY_EDITS",
             "a thread can be edited {MAX_EDITS} times"
         );
-        self.limit("edit", member.user_id, 30, Duration::from_secs(60)).await?;
+        self.limit(limits::COMMUNITY_EDIT, member.user_id, 30, Duration::from_secs(60)).await?;
         let has_poll: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM community_polls WHERE thread_id = $1)")
             .bind(thread.id)
             .fetch_one(&core.db)
@@ -972,7 +989,8 @@ impl Community {
             self.core
                 .cache
                 .rate_limit(
-                    &format!("community:announce:{}", thread.community_id),
+                    limits::COMMUNITY_ANNOUNCE,
+                    thread.community_id,
                     ANNOUNCEMENTS_PER_HOUR,
                     Duration::from_secs(3600),
                 )

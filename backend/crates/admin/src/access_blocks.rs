@@ -139,7 +139,8 @@ impl Admin {
         self.core
             .cache
             .rate_limit(
-                &format!("admin-addresses:{}", staff.id),
+                limits::ADMIN_ADDRESSES,
+                staff.id,
                 self.cfg.moderator_reveals_per_hour,
                 Duration::from_secs(3600),
             )

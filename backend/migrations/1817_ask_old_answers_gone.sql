@@ -1,6 +1,8 @@
 -- A question answered a second time kept the likes, comments, saves and shares of the answer taken back before it,
 -- because both have the question's ID (#2926; since then `subject.emptied` takes them away). This takes away what is
 -- left from before: whatever is older than the answer a question has now, or anything at all where it has none.
+-- An answer a moderator took down is not taken back: while its copy is kept, also on its way back, its question may
+-- look unanswered and still have the rows of that answer. Such a question and all copies are left as they are.
 -- As the domains do it themselves: threads that began by then go whole and stay reportable for 30 days, pictures are
 -- let go of, every number is counted again. Shares have no time, so those of such a question start over.
 -- (Tests build this domain without the others.)
@@ -14,6 +16,8 @@ BEGIN
     SELECT q.id, a.since
     FROM ask_questions q CROSS JOIN LATERAL (SELECT COALESCE(q.answered_at, now()) AS since) a
     WHERE q.removed_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM content_takedowns k JOIN content_takedown_rows r ON r.action_id = k.action_id
+                      WHERE k.subject_type = 18 AND k.subject_id = q.id AND r.table_name = 'ask_questions')
       AND (EXISTS (SELECT 1 FROM comments c WHERE c.subject_type = 18 AND c.subject_id = q.id AND c.created_at < a.since)
         OR EXISTS (SELECT 1 FROM reactions r WHERE r.subject_type = 18 AND r.subject_id = q.id AND r.created_at < a.since)
         OR EXISTS (SELECT 1 FROM bookmarks b WHERE b.subject_type = 18 AND b.subject_id = q.id AND b.created_at < a.since)

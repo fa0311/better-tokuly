@@ -5,6 +5,8 @@ import { decisionKeys } from "./keys";
 
 export { decisionKeys } from "./keys";
 export {
+  type ContentReturnKey,
+  contentReturnKey,
   type DecisionState,
   decisionState,
   decisionTitleKey,

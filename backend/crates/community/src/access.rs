@@ -112,11 +112,12 @@ pub struct Access {
 
 impl Access {
     /// Somebody who has nothing to do with the community and no account.
+    #[cfg(test)]
     pub fn outsider(community: CommunityRow) -> Self {
         Self { community, user_id: None, role: SiteRole::default(), member: None, ban: None, requested: false }
     }
 
-    /// The same, now that their membership is `member`.
+    /// The same person, now that their membership is `member`.
     pub fn as_member(&self, member: MemberRow) -> Self {
         Self { member: Some(member), ..self.clone() }
     }
@@ -418,6 +419,18 @@ impl Community {
     /// about ([`Self::access_by_id`] for many), as far as reading goes: a ban
     /// or a pending request is left out, neither decides who reads.
     pub(crate) async fn readable(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Access>> {
+        let mut readable = HashMap::new();
+        for (id, access) in self.standing_in(caller, ids).await? {
+            if access.knows_of_it().await? {
+                readable.insert(id, access);
+            }
+        }
+        Ok(readable)
+    }
+
+    /// What the caller is in each of these communities, whether or not they may
+    /// know of it. Nothing is opened by the site-wide role.
+    pub(crate) async fn standing_in(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Access>> {
         let communities: Vec<CommunityRow> = sqlx::query_as(concat!(
             "SELECT ",
             community_columns!(),
@@ -437,21 +450,20 @@ impl Community {
         .await?;
         let mut members: HashMap<Uuid, MemberRow> =
             members.into_iter().map(|member| (member.community_id, member)).collect();
-        let mut readable = HashMap::new();
-        for community in communities {
-            let access = Access {
-                member: members.remove(&community.id),
-                community,
-                user_id: caller.user_id,
-                role: caller.role.clone(),
-                ban: None,
-                requested: false,
-            };
-            if access.knows_of_it().await? {
-                readable.insert(access.community.id, access);
-            }
-        }
-        Ok(readable)
+        Ok(communities
+            .into_iter()
+            .map(|community| {
+                let access = Access {
+                    member: members.remove(&community.id),
+                    community,
+                    user_id: caller.user_id,
+                    role: caller.role.clone(),
+                    ban: None,
+                    requested: false,
+                };
+                (access.community.id, access)
+            })
+            .collect())
     }
 
     /// Everyone hidden from `user_id` by a block, in either direction.
@@ -523,6 +535,7 @@ impl Community {
         community: &CommunityRow,
         owner: tokuly_proto::common::UserSummary,
         viewer: Option<pb::CommunityViewer>,
+        threads_apart: i32,
     ) -> pb::Community {
         pb::Community {
             id: community.id.to_string(),
@@ -539,7 +552,7 @@ impl Community {
             visibility: community.visibility.into(),
             school_name: community.school_name.clone(),
             member_count: community.member_count,
-            thread_count: community.thread_count,
+            thread_count: (community.thread_count + threads_apart).max(0),
             owner: owner.into(),
             join_questions: community.join_questions.clone(),
             settings: pb::CommunitySettings {
@@ -571,7 +584,9 @@ impl Community {
                 viewer.review_queue_count = self.review_queue_count(community.id).await?;
             }
         }
-        Ok(self.community_proto(community, owner, viewer))
+        let blocked = self.blocked(access.user_id).await?;
+        let threads = self.threads_apart(access.user_id, &blocked, &[community.id]).await?;
+        Ok(self.community_proto(community, owner, viewer, threads.in_community(community.id)))
     }
 
     /// Communities for a list, each with the caller's relation to it. The
@@ -588,6 +603,9 @@ impl Community {
         let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
         let owner_ids: Vec<Uuid> = rows.iter().map(|row| row.owner_id).collect();
         let owners = tokuly_identity::summaries(core, &owner_ids).await?;
+
+        let blocked = self.blocked(caller.user_id).await?;
+        let threads = self.threads_apart(caller.user_id, &blocked, &ids).await?;
 
         let mut members: HashMap<Uuid, MemberRow> = HashMap::new();
         let mut bans: HashMap<Uuid, BanRow> = HashMap::new();
@@ -640,7 +658,8 @@ impl Community {
                 if let Some(viewer) = viewer.as_mut() {
                     viewer.has_unread = unread.contains(&row.id);
                 }
-                self.community_proto(row, tokuly_identity::users::pick(&owners, row.owner_id), viewer)
+                let owner = tokuly_identity::users::pick(&owners, row.owner_id);
+                self.community_proto(row, owner, viewer, threads.in_community(row.id))
             })
             .collect())
     }

@@ -208,6 +208,19 @@ async fn locking_applies_at_once_and_unlocking_lists_the_notes_again() {
     assert_eq!(changes.len(), 2);
     assert_eq!(changes[1].data["visibility"], 1);
     assert!(changes[1].data["visible_to"].is_null());
+    // Asked for public again before a later unlock was heard of: it was public all along.
+    ctx.set_locked(&author, true).await;
+    ctx.deliver_lock_change(&author).await;
+    ctx.set_locked(&author, false).await;
+    let public = SetNoteVisibilityRequest {
+        note_id: note.id.clone(),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        ..Default::default()
+    };
+    let _: SetNoteVisibilityResponse = ctx.note("SetNoteVisibility", Some(&author), &public).await.unwrap();
+    let changes = ctx.app.events_by("notes.note.visibility_changed", author.id).await;
+    assert_eq!(changes.len(), 4);
+    assert!(changes.iter().all(|change| change.data["by_lock"] == true), "nobody touched the note");
 }
 
 /// Suspends `user`'s account or ends that, and tells the notes domain unless `missed`.

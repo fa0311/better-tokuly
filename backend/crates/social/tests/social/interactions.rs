@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use common::*;
-use tokuly_core::geoindex;
+use tokuly_core::{geoindex, limits};
 use tokuly_proto::{
     common::PageRequest,
     identity::{GetProfileRequest, GetProfileResponse, Relationship, get_profile_request},
@@ -779,7 +779,7 @@ async fn knocks_reactions_and_views_have_limits_per_sender_and_recipient() {
     let refused = ctx.interact::<_, SendMapReactionResponse>("SendMapReaction", &alice, &gathering).await.unwrap_err();
     assert_eq!(refused.reason, "RATE_LIMITED");
     let counted: Option<i64> = redis::cmd("GET")
-        .arg(format!("rl:map-reaction:{}:{}", alice.id, friends[1].id))
+        .arg(limits::MAP_REACTION_PAIR.key(format!("{}:{}", alice.id, friends[1].id)))
         .query_async(&mut ctx.app.core.cache.conn())
         .await
         .unwrap();

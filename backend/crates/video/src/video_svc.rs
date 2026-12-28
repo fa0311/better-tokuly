@@ -108,7 +108,7 @@ impl VideoService for Video {
                 chapters: req.chapters,
                 ..NewVideo::new(channel.id, asset_id, String::new())
             };
-            core.cache.rate_limit(&format!("video-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::VIDEO_CREATE, user_id, 30, Duration::from_secs(3600)).await?;
             let video_id = videos::create_from_asset(core, new).await?;
             ok(CreateVideoResponse {
                 video: self.video_response(user_id, video_id).await?.into(),
@@ -359,11 +359,7 @@ impl VideoService for Video {
                 "finish the upload first"
             );
             core.cache
-                .rate_limit(
-                    &format!("video-replace:{user_id}"),
-                    replace::REPLACEMENTS_PER_DAY,
-                    Duration::from_secs(86_400),
-                )
+                .rate_limit(limits::VIDEO_REPLACE, user_id, replace::REPLACEMENTS_PER_DAY, Duration::from_secs(86_400))
                 .await?;
             replace::request(core, &video, &asset).await?;
             ok(ReplaceVideoFileResponse {
@@ -509,7 +505,7 @@ impl VideoService for Video {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let video = videos::find_watchable(core, &viewer, request.video_id).await?;
             ensure!(video.is_published() || viewer.is(video.owner_id), not_found, "VIDEO_NOT_FOUND", "video not found");
-            core.cache.rate_limit(&format!("video-rate:{user_id}"), 60, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_RATE, user_id, 60, Duration::from_secs(60)).await?;
             let rated = videos::rate(core, user_id, &video, rating).await?;
             if let Some(rating) = rating.filter(|rating| rated.previous != Some(*rating) && user_id != video.owner_id) {
                 analytics::track_rating(core, &video, user_id, rating == videos::LIKE).await;
@@ -530,7 +526,7 @@ impl VideoService for Video {
     ) -> ServiceResult<SuggestGamesResponse> {
         handle(async {
             let limiter = ctx.maybe_user_id()?.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-            self.core.cache.rate_limit(&format!("video-games:{limiter}"), 240, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::VIDEO_GAMES, limiter, 240, Duration::from_secs(60)).await?;
             ensure!(
                 request.query.chars().count() <= validate::MAX_GAME,
                 invalid,
@@ -561,7 +557,7 @@ impl VideoService for Video {
                 Some(Source::Content(content)) => subtitles::Source::Content(content),
                 None => bail!(invalid, "SUBTITLE_SOURCE_REQUIRED", "an uploaded file or its text is required"),
             };
-            self.core.cache.rate_limit(&format!("video-subtitle:{user_id}"), 120, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::VIDEO_SUBTITLE, user_id, 120, Duration::from_secs(3600)).await?;
             let subtitle =
                 subtitles::add(&self.core, &video, source, &req.language, &req.label, req.is_default).await?;
             ok(AddSubtitleResponse { subtitle: subtitle.into(), ..Default::default() })
@@ -585,10 +581,7 @@ impl VideoService for Video {
                 None => None,
             };
             if source.is_some() {
-                self.core
-                    .cache
-                    .rate_limit(&format!("video-subtitle:{user_id}"), 120, Duration::from_secs(3600))
-                    .await?;
+                self.core.cache.rate_limit(limits::VIDEO_SUBTITLE, user_id, 120, Duration::from_secs(3600)).await?;
             }
             let edit = SubtitleEdit { language: req.language, label: req.label, is_default: req.is_default, source };
             let subtitle = subtitles::update(&self.core, user_id, &track, edit).await?;

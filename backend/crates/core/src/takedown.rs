@@ -27,6 +27,41 @@
 //! ([`Takedowns::can_restore`]): its owner is told so, and so is the moderator
 //! before they answer.
 //!
+//! # What goes with it
+//!
+//! Content that cannot stand without other content of the same ID (the answer
+//! to a question) is a part of its takedown ([`Takedowns::register_part`]): it
+//! goes with an `admin.content.removed` of its own, is kept under an ID of its
+//! own ([`Taken`]), and comes back with it. Nothing is decided about whose it is.
+//!
+//! # Taken down apart
+//!
+//! What hangs on content can be taken down by itself (a comment on a video, a
+//! reply to a comment), before the content is, while it is, or in the same
+//! moment. Of all takedowns, the rows of such a thing, with what hangs on it,
+//! are kept by one: its own while that stands, and otherwise by the one that
+//! took what it hangs on. So content that comes back brings only what nothing
+//! else keeps away, and a thing whose own takedown is reversed while what it
+//! hangs on is down waits for that:
+//!
+//! ```text
+//! taken down itself:  its rows go   content's takedown ──▶ its own       (keep)
+//! reversed itself:    its rows go   its own ──▶ content's takedown       (reverse)
+//! ```
+//!
+//! Both happen on the transaction that decides, one decision at a time, and
+//! media hands the uploads over with them ([`HandedOver`]). What a takedown only
+//! marks ([`Kept::marked`]) has a mark of its own on every row and needs none
+//! of this. A reference to something that is away (the reply that a reply
+//! answers) is kept with both, and is there again when both are.
+//!
+//! # Taken down twice
+//!
+//! Two decisions can be about the same content: two moderators at once, or one
+//! about an answer and one about its question. Each keeps all of it. Reversing
+//! one leaves the content where the other put it, and hands what it kept to the
+//! other, which gives it back when it is reversed itself ([`reverse`]).
+//!
 //! The copies are personal data: they are erased with the account of the owner
 //! and lose the rows of everyone else whose account is deleted
 //! ([`erase_user`]).
@@ -61,13 +96,20 @@ pub(crate) const COPIED: Copied = Copied {
 };
 
 /// Payload of [`RESTORED_TOPIC`] and [`EXPUNGED_TOPIC`].
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Restored {
-    /// The takedown (`moderation_actions.id`).
+    /// The takedown: `moderation_actions.id`, or the ID of a part of one ([`Taken`]).
     pub action_id: Uuid,
     /// `tokuly.common.v1.SubjectType`.
     pub subject_type: i32,
     pub subject_id: Uuid,
+    /// What comes back with it after a takedown of its own ([`Reversal::handed_over`]):
+    /// its removal was announced, and nothing else says that it is back.
+    #[serde(default)]
+    pub with: Vec<Uuid>,
+    /// It went with other content, and comes back or goes for good with that.
+    #[serde(default)]
+    pub part: bool,
 }
 
 /// Which rows of a table belong to a subject.
@@ -99,6 +141,43 @@ pub struct Kept {
     /// domain: it is not put back, its domain takes the mark off
     /// ([`claim_marked`]).
     pub marked: bool,
+    /// Columns that a takedown of the row itself empties for good: the pin of a
+    /// comment, whose place another one may take.
+    pub ends: &'static [&'static str],
+    /// The column with whose a row is, where a takedown may be about one that is
+    /// kept with other content by then ([`owner_kept`]).
+    pub owner: Option<&'static str>,
+    /// Columns that are not copied: who sent something without their name. (A
+    /// copy goes with the account of everybody it names.)
+    pub without: &'static [&'static str],
+    /// The content is something the row holds for a while, not the row.
+    pub within: Option<Within>,
+    /// The content is shown on other content, with an ID and takedowns of its own.
+    pub stands_on: Option<StandsOn>,
+}
+
+/// Content that is shown on other content without being a part of it: a
+/// response on its prompt. Each comes back to its row by itself; what a person
+/// is told of the one also says how it is with the other.
+#[derive(Debug, Clone, Copy)]
+pub struct StandsOn {
+    pub subject_type: SubjectType,
+    /// The column with its ID.
+    pub column: &'static str,
+    /// SQL condition on the row `t`: what it stands on is there, or can come back.
+    pub there: &'static str,
+}
+
+/// One row holds one thing after another under its ID: the answers to a
+/// question. Each is content of its own for a takedown.
+#[derive(Debug, Clone, Copy)]
+pub struct Within {
+    /// The column that tells them apart; NULL while there is none.
+    pub version: &'static str,
+    /// SQL condition on the row `t`: it can take back what it held. Something
+    /// newer in its place, or a row for which this does not hold, and what was
+    /// taken down stays away.
+    pub takes_back: &'static str,
 }
 
 impl Kept {
@@ -112,6 +191,11 @@ impl Kept {
             needs: &[],
             except: &[],
             marked: false,
+            ends: &[],
+            owner: None,
+            without: &[],
+            within: None,
+            stands_on: None,
         }
     }
 
@@ -125,6 +209,11 @@ impl Kept {
             needs: &[],
             except: &[],
             marked: false,
+            ends: &[],
+            owner: None,
+            without: &[],
+            within: None,
+            stands_on: None,
         }
     }
 }
@@ -138,6 +227,16 @@ struct Registered {
     tables: Vec<Kept>,
     /// Subject types whose domain keeps what it needs itself.
     kept_by_domain: BTreeSet<i32>,
+    parts: Vec<Part>,
+}
+
+/// Content that goes with other content of the same ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Part {
+    of: SubjectType,
+    is: SubjectType,
+    /// The column of its row that says whose it is: a part goes with their account.
+    owner: &'static str,
 }
 
 impl Takedowns {
@@ -151,6 +250,23 @@ impl Takedowns {
         self.0.write().kept_by_domain.insert(subject_type as i32);
     }
 
+    /// Content of the type `is` cannot stand without that of the type `of` with
+    /// the same ID, and goes with its takedown. `owner`: the column of its row
+    /// that says whose it is.
+    pub fn register_part(&self, of: SubjectType, is: SubjectType, owner: &'static str) {
+        self.0.write().parts.push(Part { of, is, owner });
+    }
+
+    /// The types of what goes with content of this type. Each is told with an
+    /// `admin.content.removed` of its own, also where nothing is kept.
+    pub fn parts_of(&self, subject_type: i32) -> Vec<i32> {
+        self.parts(subject_type).into_iter().map(|part| part.is as i32).collect()
+    }
+
+    fn parts(&self, of: i32) -> Vec<Part> {
+        self.0.read().parts.iter().filter(|part| part.of as i32 == of).copied().collect()
+    }
+
     /// Whether content of this type comes back when its takedown is reversed.
     pub fn can_restore(&self, subject_type: i32) -> bool {
         let registered = self.0.read();
@@ -160,6 +276,29 @@ impl Takedowns {
 
     fn tables(&self) -> Vec<Kept> {
         self.0.read().tables.clone()
+    }
+}
+
+/// The tables whose rows are subjects that a takedown can be about, each with
+/// the type. Not those that are only marked: they never change hands.
+struct Subjects(Vec<(&'static str, i32)>);
+
+impl Subjects {
+    fn of(tables: &[Kept]) -> Self {
+        let pairs = tables.iter().filter(|kept| !kept.marked).filter_map(|kept| match kept.belongs {
+            Belongs::Is(kind) => Some((kept.table, kind as i32)),
+            Belongs::HangsOnAny => kept.rows_are.map(|kind| (kept.table, kind as i32)),
+        });
+        Self(pairs.collect::<BTreeSet<_>>().into_iter().collect())
+    }
+
+    fn tables(&self, kind: i32) -> Vec<&'static str> {
+        self.0.iter().filter(|(_, is)| *is == kind).map(|(table, _)| *table).collect()
+    }
+
+    /// For `unnest($n::text[], $m::int[])`.
+    fn columns(&self) -> (Vec<&'static str>, Vec<i32>) {
+        self.0.iter().copied().unzip()
     }
 }
 
@@ -230,35 +369,276 @@ fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
+/// What a takedown keeps of one piece of content.
+#[derive(Debug, Clone)]
+pub struct Taken {
+    /// Under which it is kept, by media too: the takedown's ID, or that of a part of it.
+    pub id: Uuid,
+    pub subject: (i32, Uuid),
+    /// The holders of the uploads that go with it, for media to keep.
+    pub holders: Vec<String>,
+    /// What changed hands with it, for media to follow first.
+    pub handed_over: Vec<HandedOver>,
+}
+
+/// Rows that the takedown `from` had kept are kept by `to` from now on, and so
+/// are the uploads that `holders` show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandedOver {
+    pub from: Uuid,
+    pub to: Uuid,
+    pub holders: Vec<String>,
+    /// Both are about the same content: every upload of `from` is `to`'s, which
+    /// had its holders before, and whatever waited for `from` waits for `to`.
+    pub same: bool,
+    /// The reversed takedowns whose content is among the rows: it waits for `to`.
+    pub waiting: Vec<Uuid>,
+}
+
+/// One decision at a time, for the rest of the transaction: each looks at what
+/// the others keep. ([`keep`], [`reverse`] and [`forget`] do so themselves.)
+pub async fn one_at_a_time(conn: &mut PgConnection) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('core:takedowns', 0))").execute(conn).await?;
+    Ok(())
+}
+
+/// Waits for a domain that is putting back what this takedown kept, and has the
+/// next one wait. What is read of the rows after this stays true.
+async fn hold(conn: &mut PgConnection, action_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT 1 FROM content_takedowns WHERE action_id = $1 FOR UPDATE")
+        .bind(action_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Copies what the takedown `action_id` is about to delete, on the transaction
-/// that decides it and before any domain hears of it. Returns the holders of
-/// the uploads that go with it, for media to keep; `None` when content of this
-/// type cannot come back or it was gone already, and then nothing is kept.
+/// that decides it and before any domain hears of it. What another takedown had
+/// kept of it, with content it hangs on, goes over to this one. Returns the
+/// content itself first, then what goes with it; empty when content of this type
+/// cannot come back or it was gone already, and then nothing is kept.
 pub async fn keep(
     takedowns: &Takedowns,
     conn: &mut PgConnection,
     action_id: Uuid,
     subject: (i32, Uuid),
     owner_id: Option<Uuid>,
-) -> AppResult<Option<Vec<String>>> {
+) -> AppResult<Vec<Taken>> {
     if !takedowns.can_restore(subject.0) {
-        return Ok(None);
+        return Ok(Vec::new());
     }
+    one_at_a_time(&mut *conn).await?;
+    let schema = Schema::load(&mut *conn).await?;
+    let Some(itself) = keep_one(takedowns, &mut *conn, &schema, (action_id, None), subject, owner_id).await? else {
+        return Ok(Vec::new());
+    };
+    let mut taken = vec![itself];
+    for part in takedowns.parts(subject.0) {
+        let (id, content) = (Uuid::now_v7(), (part.is as i32, subject.1));
+        let kept = keep_one(takedowns, &mut *conn, &schema, (id, Some(action_id)), content, None).await?;
+        let Some(kept) = kept else { continue };
+        sqlx::query(
+            "UPDATE content_takedowns SET owner_id =
+                 (SELECT (data ->> $3)::uuid FROM content_takedown_rows
+                  WHERE action_id = $1 AND NOT is_link AND data ->> 'id' = $2::text AND data ? $3 LIMIT 1)
+             WHERE action_id = $1",
+        )
+        .bind(id)
+        .bind(subject.1)
+        .bind(part.owner)
+        .execute(&mut *conn)
+        .await?;
+        taken.push(kept);
+    }
+    Ok(taken)
+}
+
+/// Keeps one piece of content under `id`; `None` when there is nothing of it.
+async fn keep_one(
+    takedowns: &Takedowns,
+    conn: &mut PgConnection,
+    schema: &Schema,
+    (id, part_of): (Uuid, Option<Uuid>),
+    subject: (i32, Uuid),
+    owner_id: Option<Uuid>,
+) -> AppResult<Option<Taken>> {
+    let tables = takedowns.tables();
+    let subjects = Subjects::of(&tables);
+    let holding = holding(&mut *conn, &subjects, subject).await?;
+    for from in &holding {
+        hold(&mut *conn, *from).await?;
+    }
+    let held = held_now(&mut *conn, &tables, subject).await?;
     sqlx::query(
-        "INSERT INTO content_takedowns (action_id, subject_type, subject_id, owner_id) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO content_takedowns (action_id, subject_type, subject_id, owner_id, part_of, version)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
-    .bind(action_id)
+    .bind(id)
     .bind(subject.0)
     .bind(subject.1)
     .bind(owner_id)
+    .bind(part_of)
+    .bind(held.clone().flatten())
     .execute(&mut *conn)
     .await?;
-    let schema = Schema::load(&mut *conn).await?;
-    let tables = takedowns.tables();
+    let hands = Hands { schema, tables: &tables, subjects: &subjects };
+    if held != Some(None) {
+        let coming_back = hands.coming_back(&mut *conn).await?;
+        copy(&mut *conn, schema, &tables, id, subject).await?;
+        if hands.came_back(&mut *conn, id, subject.1, &coming_back).await? {
+            copy(&mut *conn, schema, &tables, id, subject).await?;
+        }
+    }
+
+    let mut handed_over = Vec::new();
+    for from in holding {
+        let rows = hands.rows_under(&mut *conn, from, subject).await?;
+        handed_over.extend(hands.over(&mut *conn, from, id, &rows).await?);
+    }
+    handed_over.extend(hands.over_to_their_own(&mut *conn, id, subject).await?);
+    handed_over.extend(hands.over_from_reversed(&mut *conn, id).await?);
+    // Gone before the takedown reached it: another one of the same content may have what there was.
+    if !takedowns.0.read().kept_by_domain.contains(&subject.0)
+        && !has_rows(&mut *conn, id).await?
+        && !share(&mut *conn, id, subject).await?
+    {
+        sqlx::query("DELETE FROM content_takedowns WHERE action_id = $1").bind(id).execute(&mut *conn).await?;
+        return Ok(None);
+    }
+    keep_references(&mut *conn, schema, id).await?;
+    for kept in of_type(&tables, subject.0).filter(|kept| !kept.ends.is_empty()) {
+        sqlx::query(
+            "UPDATE content_takedown_rows SET data = data || (SELECT jsonb_object_agg(name, NULL) FROM unnest($4::text[]) AS e(name))
+             WHERE action_id = $1 AND table_name = $2 AND NOT is_link AND data ->> 'id' = $3::text",
+        )
+        .bind(id)
+        .bind(kept.table)
+        .bind(subject.1)
+        .bind(kept.ends)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(Some(Taken { id, subject, holders: hands.holders(&mut *conn, id, None).await?, handed_over }))
+}
+
+/// The version of the content its row holds now ([`Within`]): `Some(None)` when
+/// it holds none, `None` when the content is no such thing.
+async fn held_now(conn: &mut PgConnection, tables: &[Kept], subject: (i32, Uuid)) -> AppResult<Option<Option<String>>> {
+    for (kept, within) in of_type(tables, subject.0).filter_map(|kept| Some((kept, kept.within?))) {
+        let sql =
+            format!("SELECT to_jsonb(t.{}) #>> '{{}}' FROM {} t WHERE t.id = $1", quoted(within.version), kept.table);
+        let held: Option<Option<String>> =
+            sqlx::query_scalar(AssertSqlSafe(sql)).bind(subject.1).fetch_optional(&mut *conn).await?;
+        if held.is_some() {
+            return Ok(held);
+        }
+    }
+    Ok(None)
+}
+
+fn of_type(tables: &[Kept], subject_type: i32) -> impl Iterator<Item = &Kept> {
+    tables.iter().filter(move |kept| matches!(kept.belongs, Belongs::Is(kind) if kind as i32 == subject_type))
+}
+
+async fn has_rows(conn: &mut PgConnection, action_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM content_takedown_rows WHERE action_id = $1 AND NOT is_link)")
+        .bind(action_id)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// Keeps what the newest other takedown of the same content does, for when that
+/// is reversed first. `false` when there is none.
+async fn share(conn: &mut PgConnection, id: Uuid, subject: (i32, Uuid)) -> AppResult<bool> {
+    let other: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE content_takedowns t SET version = o.version
+         FROM (SELECT action_id, version FROM content_takedowns
+               WHERE subject_type = $2 AND subject_id = $3 AND restored_at IS NULL AND action_id <> $1
+               ORDER BY taken_at DESC, action_id DESC LIMIT 1) o
+         WHERE t.action_id = $1 RETURNING o.action_id",
+    )
+    .bind(id)
+    .bind(subject.0)
+    .bind(subject.1)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(other) = other else { return Ok(false) };
+    sqlx::query(
+        "INSERT INTO content_takedown_rows (action_id, domain, depth, table_name, row_key, is_link, data, visited)
+         SELECT $1, domain, depth, table_name, row_key, is_link, data, visited FROM content_takedown_rows
+         WHERE action_id = $2 ORDER BY id",
+    )
+    .bind(id)
+    .bind(other)
+    .execute(&mut *conn)
+    .await?;
+    has_rows(conn, id).await
+}
+
+/// The takedowns of other content that have this among what they kept, also
+/// reversed ones whose domain has yet to put it back.
+async fn holding(conn: &mut PgConnection, subjects: &Subjects, subject: (i32, Uuid)) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT t.action_id FROM content_takedown_rows r JOIN content_takedowns t ON t.action_id = r.action_id
+         WHERE r.table_name = ANY($1) AND r.data ->> 'id' = $3::text AND NOT r.is_link
+           AND (t.subject_type, t.subject_id) <> ($2, $3) ORDER BY t.action_id",
+    )
+    .bind(subjects.tables(subject.0))
+    .bind(subject.0)
+    .bind(subject.1)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Whose this is, as the row says that a takedown of other content keeps: its
+/// domain does not know it while it is away with that content.
+pub async fn owner_kept(
+    takedowns: &Takedowns,
+    conn: &mut PgConnection,
+    subject: (i32, Uuid),
+) -> AppResult<Option<Uuid>> {
+    for kept in of_type(&takedowns.tables(), subject.0) {
+        let Some(column) = kept.owner else { continue };
+        let owner: Option<Uuid> = sqlx::query_scalar(
+            "SELECT (r.data ->> $4)::uuid FROM content_takedown_rows r JOIN content_takedowns t ON t.action_id = r.action_id
+             WHERE r.table_name = $1 AND r.data ->> 'id' = $3::text AND NOT r.is_link AND r.data ->> $4 IS NOT NULL
+               AND (t.subject_type, t.subject_id) <> ($2, $3) LIMIT 1",
+        )
+        .bind(kept.table)
+        .bind(subject.0)
+        .bind(subject.1)
+        .bind(column)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if owner.is_some() {
+            return Ok(owner);
+        }
+    }
+    Ok(None)
+}
+
+/// Whether a takedown of other content has this among what it kept, and would
+/// bring it back ([`keep`] takes it over).
+pub async fn is_held_by_another(
+    takedowns: &Takedowns,
+    conn: &mut PgConnection,
+    subject: (i32, Uuid),
+) -> AppResult<bool> {
+    Ok(!holding(conn, &Subjects::of(&takedowns.tables()), subject).await?.is_empty())
+}
+
+/// Copies the rows of the content and of all that hangs on it.
+async fn copy(
+    conn: &mut PgConnection,
+    schema: &Schema,
+    tables: &[Kept],
+    action_id: Uuid,
+    subject: (i32, Uuid),
+) -> AppResult<()> {
     let mut subjects = vec![(subject.0, vec![subject.1])];
     let mut depth = 0;
     while let Some((kind, ids)) = subjects.pop() {
-        for kept in &tables {
+        for kept in tables {
             let condition = match kept.belongs {
                 Belongs::Is(is) if is as i32 == kind => "id = ANY($4) AND $5::int IS NOT NULL",
                 Belongs::Is(_) => continue,
@@ -267,24 +647,25 @@ pub async fn keep(
             for (table, column) in kept.needs {
                 let sql = format!(
                     "{} WHERE t.id IN (SELECT r.{} FROM (SELECT * FROM {} WHERE {condition}) r) ON CONFLICT DO NOTHING",
-                    copy_from(&schema, table),
+                    copy_from(schema, table, &[]),
                     quoted(column),
                     kept.table,
                 );
                 insert(&mut *conn, &sql, action_id, kept.domain, depth, &ids, kind).await?;
             }
             depth += 1;
-            let sql = format!("{} WHERE t.{condition} ON CONFLICT DO NOTHING", copy_from(&schema, kept.table));
+            let sql =
+                format!("{} WHERE t.{condition} ON CONFLICT DO NOTHING", copy_from(schema, kept.table, kept.without));
             if insert(&mut *conn, &sql, action_id, kept.domain, depth, &ids, kind).await? == 0 {
                 continue;
             }
             if kept.marked {
                 continue;
             }
-            depth = descend(&mut *conn, &schema, action_id, kept, depth).await?;
+            depth = descend(&mut *conn, schema, action_id, kept, depth).await?;
         }
         // Subjects found on the way, once each: those whose own turn has not come.
-        for kept in &tables {
+        for kept in tables {
             let Some(is) = kept.rows_are else { continue };
             let found: Vec<Uuid> = sqlx::query_scalar(
                 "UPDATE content_takedown_rows SET visited = true
@@ -301,43 +682,505 @@ pub async fn keep(
             }
         }
     }
-    // Gone before the takedown reached it: there is nothing to put back.
-    if !takedowns.0.read().kept_by_domain.contains(&subject.0) {
-        let found: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM content_takedown_rows WHERE action_id = $1 AND NOT is_link)",
-        )
-        .bind(action_id)
-        .fetch_one(&mut *conn)
-        .await?;
-        if !found {
-            sqlx::query("DELETE FROM content_takedowns WHERE action_id = $1")
-                .bind(action_id)
-                .execute(&mut *conn)
-                .await?;
-            return Ok(None);
-        }
-    }
-    let mut holders = Vec::new();
-    for kept in tables.iter().filter(|kept| !kept.holders.is_empty()) {
-        let ids: Vec<String> = sqlx::query_scalar(
-            "SELECT data ->> 'id' FROM content_takedown_rows WHERE action_id = $1 AND table_name = $2 AND NOT is_link ORDER BY id",
-        )
-        .bind(action_id)
-        .bind(kept.table)
-        .fetch_all(&mut *conn)
-        .await?;
-        for prefix in kept.holders {
-            holders.extend(ids.iter().map(|id| format!("{prefix}{id}")));
-        }
-    }
-    Ok(Some(holders))
+    Ok(())
 }
 
-/// `INSERT … SELECT` of whole rows of `table` (aliased `t`), up to the condition.
-fn copy_from(schema: &Schema, table: &str) -> String {
+/// Moves what is kept from one takedown to another (module docs, "Taken down
+/// apart"). The caller decides alone ([`one_at_a_time`]).
+struct Hands<'a> {
+    schema: &'a Schema,
+    tables: &'a [Kept],
+    subjects: &'a Subjects,
+}
+
+impl Hands<'_> {
+    /// The rows (`content_takedown_rows.id`) that `action_id` keeps of this
+    /// subject and of all that hangs on it, found as [`copy`] and [`descend`]
+    /// find them where they live.
+    async fn rows_under(&self, conn: &mut PgConnection, action_id: Uuid, subject: (i32, Uuid)) -> AppResult<Vec<i64>> {
+        let mut new: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM content_takedown_rows
+             WHERE action_id = $1 AND table_name = ANY($2) AND data ->> 'id' = $3::text AND NOT is_link",
+        )
+        .bind(action_id)
+        .bind(self.subjects.tables(subject.0))
+        .bind(subject.1)
+        .fetch_all(&mut *conn)
+        .await?;
+        let mut found = BTreeSet::new();
+        while !new.is_empty() {
+            found.extend(new.iter().copied());
+            let next = self.directly_under(&mut *conn, action_id, &new).await?;
+            new = next.into_iter().filter(|id| !found.contains(id)).collect();
+        }
+        Ok(found.into_iter().collect())
+    }
+
+    /// The rows that refer to one of `rows`, hang on it as on any subject, or
+    /// are needed by it.
+    async fn directly_under(&self, conn: &mut PgConnection, action_id: Uuid, rows: &[i64]) -> AppResult<BTreeSet<i64>> {
+        const UNDER: &str =
+            "SELECT c.id FROM content_takedown_rows p JOIN content_takedown_rows c ON c.action_id = p.action_id
+             WHERE p.action_id = $1 AND p.id = ANY($2) AND NOT p.is_link";
+        let tables: BTreeSet<String> = sqlx::query_scalar(
+            "SELECT DISTINCT table_name FROM content_takedown_rows WHERE id = ANY($1) AND NOT is_link",
+        )
+        .bind(rows)
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect();
+        let mut under = BTreeSet::new();
+        for key in self.schema.keys.iter().filter(|key| tables.contains(&key.parent)) {
+            let is_link = match key.on_delete.as_str() {
+                "c" => false,
+                "n" => true,
+                _ => continue,
+            };
+            let sql = format!(
+                "{UNDER} AND p.table_name = $3 AND c.table_name = $4 AND c.is_link = $5 AND c.data ->> $6 = p.data ->> $7"
+            );
+            let found: Vec<i64> = sqlx::query_scalar(AssertSqlSafe(sql))
+                .bind(action_id)
+                .bind(rows)
+                .bind(&key.parent)
+                .bind(&key.child)
+                .bind(is_link)
+                .bind(&key.column)
+                .bind(&key.parent_column)
+                .fetch_all(&mut *conn)
+                .await?;
+            under.extend(found);
+        }
+        let hanging: Vec<&str> =
+            self.tables.iter().filter(|kept| kept.belongs == Belongs::HangsOnAny).map(|kept| kept.table).collect();
+        let (of_table, of_kind) = self.subjects.columns();
+        let sql = format!(
+            "{UNDER} AND c.table_name = ANY($3) AND NOT c.is_link AND c.data ->> 'subject_id' = p.data ->> 'id'
+               AND EXISTS (SELECT 1 FROM unnest($4::text[], $5::int[]) AS s(of_table, kind)
+                           WHERE s.of_table = p.table_name AND s.kind = (c.data ->> 'subject_type')::int)"
+        );
+        let found: Vec<i64> = sqlx::query_scalar(AssertSqlSafe(sql))
+            .bind(action_id)
+            .bind(rows)
+            .bind(hanging)
+            .bind(of_table)
+            .bind(of_kind)
+            .fetch_all(&mut *conn)
+            .await?;
+        under.extend(found);
+        for kept in self.tables {
+            for (table, column) in kept.needs {
+                let sql = format!(
+                    "{UNDER} AND p.table_name = $3 AND c.table_name = $4 AND NOT c.is_link AND c.data ->> 'id' = p.data ->> $5"
+                );
+                let found: Vec<i64> = sqlx::query_scalar(AssertSqlSafe(sql))
+                    .bind(action_id)
+                    .bind(rows)
+                    .bind(kept.table)
+                    .bind(table)
+                    .bind(column)
+                    .fetch_all(&mut *conn)
+                    .await?;
+                under.extend(found);
+            }
+        }
+        Ok(under)
+    }
+
+    /// [`move_rows`], for media to follow. `None` when there are none.
+    async fn over(&self, conn: &mut PgConnection, from: Uuid, to: Uuid, rows: &[i64]) -> AppResult<Option<HandedOver>> {
+        if rows.is_empty() {
+            return Ok(None);
+        }
+        let holders = self.holders(&mut *conn, from, Some(rows)).await?;
+        let waiting = self.reversed_among(&mut *conn, from, rows).await?;
+        move_rows(conn, from, to, rows).await?;
+        Ok(Some(HandedOver { from, to, holders, same: false, waiting }))
+    }
+
+    /// The reversed takedowns whose content is among these rows of `from`.
+    async fn reversed_among(&self, conn: &mut PgConnection, from: Uuid, rows: &[i64]) -> AppResult<Vec<Uuid>> {
+        let (of_table, of_kind) = self.subjects.columns();
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT t.action_id FROM content_takedown_rows r
+             JOIN unnest($3::text[], $4::int[]) AS s(of_table, kind) ON s.of_table = r.table_name
+             JOIN content_takedowns t ON t.subject_type = s.kind AND t.subject_id::text = r.data ->> 'id'
+             WHERE r.action_id = $1 AND r.id = ANY($2) AND NOT r.is_link AND t.action_id <> $1
+               AND t.restored_at IS NOT NULL
+             ORDER BY t.action_id",
+        )
+        .bind(from)
+        .bind(rows)
+        .bind(of_table)
+        .bind(of_kind)
+        .fetch_all(conn)
+        .await?)
+    }
+
+    /// The takedown in force that took what this one's subject hangs on, with
+    /// the type of what that is about.
+    async fn above(&self, conn: &mut PgConnection, action_id: Uuid, kind: i32) -> AppResult<Option<(Uuid, i32)>> {
+        for kept in of_type(self.tables, kind).filter(|kept| !kept.marked) {
+            let above = above_standing(&mut *conn, self.schema, action_id, kept.table).await?;
+            if above.is_some() {
+                return Ok(above);
+            }
+        }
+        Ok(None)
+    }
+
+    /// What was copied for this takedown although it is down by itself: its own
+    /// takedown keeps it.
+    async fn over_to_their_own(
+        &self,
+        conn: &mut PgConnection,
+        action_id: Uuid,
+        subject: (i32, Uuid),
+    ) -> AppResult<Vec<HandedOver>> {
+        let (of_table, of_kind) = self.subjects.columns();
+        let apart: Vec<(Uuid, i32, Uuid)> = sqlx::query_as(
+            "SELECT DISTINCT t.action_id, t.subject_type, t.subject_id
+             FROM content_takedown_rows r
+             JOIN unnest($2::text[], $3::int[]) AS s(of_table, kind) ON s.of_table = r.table_name
+             JOIN content_takedowns t ON t.subject_type = s.kind AND t.subject_id::text = r.data ->> 'id'
+             WHERE r.action_id = $1 AND NOT r.is_link AND t.restored_at IS NULL AND t.action_id <> $1
+               AND (t.subject_type, t.subject_id) <> ($4, $5)",
+        )
+        .bind(action_id)
+        .bind(of_table)
+        .bind(of_kind)
+        .bind(subject.0)
+        .bind(subject.1)
+        .fetch_all(&mut *conn)
+        .await?;
+        let mut theirs = Vec::new();
+        for (own, kind, id) in apart {
+            theirs.push((own, self.rows_under(&mut *conn, action_id, (kind, id)).await?));
+        }
+        // One may hang on another: the inner one first, which has fewer rows.
+        theirs.sort_by_key(|(own, rows)| (rows.len(), *own));
+        let mut handed_over = Vec::new();
+        for (own, rows) in theirs {
+            handed_over.extend(self.over(&mut *conn, action_id, own, &rows).await?);
+        }
+        Ok(handed_over)
+    }
+
+    /// What reversed takedowns have yet to put back that hangs on something.
+    async fn coming_back(&self, conn: &mut PgConnection) -> AppResult<Vec<ComingBack>> {
+        let mut coming = Vec::new();
+        for (from, kind) in reversed(&mut *conn).await? {
+            for kept in of_type(self.tables, kind).filter(|kept| !kept.marked) {
+                let on = hangs_on(&mut *conn, self.schema, from, kept.table).await?;
+                if !on.is_empty() {
+                    coming.push(ComingBack { from, table: kept.table, on });
+                }
+            }
+        }
+        Ok(coming)
+    }
+
+    /// Whether some of that came back while this takedown copied what it hangs
+    /// on, unseen by the copy. Waits for the domains that are at it.
+    async fn came_back(
+        &self,
+        conn: &mut PgConnection,
+        action_id: Uuid,
+        subject_id: Uuid,
+        coming_back: &[ComingBack],
+    ) -> AppResult<bool> {
+        let mut came = false;
+        for ComingBack { from, table, on } in coming_back {
+            let is_ours: bool = sqlx::query_scalar(
+                "SELECT $2 = ANY($3) OR EXISTS (SELECT 1 FROM content_takedown_rows
+                                               WHERE action_id = $1 AND NOT is_link AND data ->> 'id' = ANY($3::uuid[]::text[]))",
+            )
+            .bind(action_id)
+            .bind(subject_id)
+            .bind(on)
+            .fetch_one(&mut *conn)
+            .await?;
+            if is_ours {
+                hold(&mut *conn, *from).await?;
+                came |= hangs_on(&mut *conn, self.schema, *from, table).await?.is_empty();
+            }
+        }
+        Ok(came)
+    }
+
+    /// What hangs on what this takedown takes and is on its way back from one of
+    /// its own, which was reversed a moment ago: it waits for this one now.
+    async fn over_from_reversed(&self, conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<HandedOver>> {
+        let mut handed_over = Vec::new();
+        for (from, kind) in reversed(&mut *conn).await? {
+            for kept in of_type(self.tables, kind).filter(|kept| !kept.marked) {
+                if above_standing(&mut *conn, self.schema, from, kept.table).await?.map(|(above, _)| above)
+                    == Some(action_id)
+                {
+                    // Its domain may be putting it back this moment.
+                    hold(&mut *conn, from).await?;
+                    let rows = rows_of(&mut *conn, from, Some(kept.domain)).await?;
+                    handed_over.extend(self.over(&mut *conn, from, action_id, &rows).await?);
+                }
+            }
+        }
+        Ok(handed_over)
+    }
+
+    /// What `action_id` keeps that had a takedown of its own, which was reversed
+    /// while this one stood ([`Restored::with`]).
+    async fn back_with(&self, conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<Uuid>> {
+        let (of_table, of_kind) = self.subjects.columns();
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT t.subject_id FROM content_takedown_rows r
+             JOIN unnest($2::text[], $3::int[]) AS s(of_table, kind) ON s.of_table = r.table_name
+             JOIN content_takedowns t ON t.subject_type = s.kind AND t.subject_id::text = r.data ->> 'id'
+             WHERE r.action_id = $1 AND NOT r.is_link AND t.action_id <> $1 AND t.restored_at IS NOT NULL
+               AND t.subject_id <> (SELECT subject_id FROM content_takedowns WHERE action_id = $1)
+             ORDER BY t.subject_id",
+        )
+        .bind(action_id)
+        .bind(of_table)
+        .bind(of_kind)
+        .fetch_all(conn)
+        .await?)
+    }
+
+    /// The holders of the uploads of what `action_id` keeps, or of these rows of it.
+    async fn holders(&self, conn: &mut PgConnection, action_id: Uuid, rows: Option<&[i64]>) -> AppResult<Vec<String>> {
+        let mut holders = Vec::new();
+        for kept in self.tables.iter().filter(|kept| !kept.holders.is_empty()) {
+            // The row of an answer is that of its question: only what the takedown is about goes.
+            let kind = if let Belongs::Is(kind) = kept.belongs { Some(kind as i32) } else { None };
+            let ids: Vec<String> = sqlx::query_scalar(
+                "SELECT r.data ->> 'id' FROM content_takedown_rows r JOIN content_takedowns t ON t.action_id = r.action_id
+                 WHERE r.action_id = $1 AND r.table_name = $2 AND NOT r.is_link AND ($3::bigint[] IS NULL OR r.id = ANY($3))
+                   AND ($4::int IS NULL OR t.subject_type = $4 OR r.data ->> 'id' <> t.subject_id::text)
+                 ORDER BY r.id",
+            )
+            .bind(action_id)
+            .bind(kept.table)
+            .bind(rows)
+            .bind(kind)
+            .fetch_all(&mut *conn)
+            .await?;
+            for prefix in kept.holders {
+                holders.extend(ids.iter().map(|id| format!("{prefix}{id}")));
+            }
+        }
+        Ok(holders)
+    }
+}
+
+/// The subject of a reversed takedown that its domain has yet to put back.
+struct ComingBack {
+    from: Uuid,
+    table: &'static str,
+    /// What it hangs on ([`hangs_on`]).
+    on: Vec<Uuid>,
+}
+
+/// The reversed takedowns that still keep something, each with the type of its subject.
+async fn reversed(conn: &mut PgConnection) -> AppResult<Vec<(Uuid, i32)>> {
+    Ok(sqlx::query_as(
+        "SELECT action_id, subject_type FROM content_takedowns t
+         WHERE restored_at IS NOT NULL AND EXISTS (SELECT 1 FROM content_takedown_rows r WHERE r.action_id = t.action_id)
+         ORDER BY action_id",
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Has `to` keep these rows of `from`; what it has already stays as it has it.
+async fn move_rows(conn: &mut PgConnection, from: Uuid, to: Uuid, rows: &[i64]) -> AppResult<()> {
+    // Below everything that is there, which is mostly what they hang on.
+    sqlx::query(
+        "UPDATE content_takedown_rows r
+         SET action_id = $2, depth = r.depth + (SELECT COALESCE(max(depth), 0) FROM content_takedown_rows WHERE action_id = $2)
+         WHERE r.action_id = $1 AND r.id = ANY($3)
+           AND NOT EXISTS (SELECT 1 FROM content_takedown_rows o
+                           WHERE o.action_id = $2 AND o.table_name = r.table_name AND o.is_link = r.is_link
+                             AND o.row_key = r.row_key)",
+    )
+    .bind(from)
+    .bind(to)
+    .bind(rows)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("DELETE FROM content_takedown_rows WHERE action_id = $1 AND id = ANY($2)")
+        .bind(from)
+        .bind(rows)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// What the row that the takedown `action_id` is about, in `table`, refers to
+/// and is not without: nearest first, the comment that a reply answers, then
+/// the content of both.
+async fn hangs_on(conn: &mut PgConnection, schema: &Schema, action_id: Uuid, table: &str) -> AppResult<Vec<Uuid>> {
+    let row: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT r.data FROM content_takedowns t JOIN content_takedown_rows r ON r.action_id = t.action_id
+         WHERE t.action_id = $1 AND r.table_name = $2 AND NOT r.is_link AND r.data ->> 'id' = t.subject_id::text",
+    )
+    .bind(action_id)
+    .bind(table)
+    .fetch_optional(conn)
+    .await?;
+    let Some(row) = row else { return Ok(Vec::new()) };
+    let refers =
+        schema.keys.iter().filter(|key| key.child == table && key.on_delete == "c").map(|key| key.column.as_str());
+    Ok(refers.chain(["subject_id"]).filter_map(|column| Uuid::parse_str(row[column].as_str()?).ok()).collect())
+}
+
+/// The takedown in force that took what the subject of `action_id` hangs on.
+async fn above_standing(
+    conn: &mut PgConnection,
+    schema: &Schema,
+    action_id: Uuid,
+    table: &str,
+) -> AppResult<Option<(Uuid, i32)>> {
+    for id in hangs_on(&mut *conn, schema, action_id, table).await? {
+        // A question and its answer have one ID: the comments are under the answer.
+        let above: Option<(Uuid, i32)> = sqlx::query_as(
+            "SELECT action_id, subject_type FROM content_takedowns
+             WHERE action_id <> $1 AND restored_at IS NULL
+               AND (subject_id = $2
+                    OR action_id IN (SELECT action_id FROM content_takedown_rows
+                                     WHERE data ->> 'id' = $2::text AND NOT is_link))
+             ORDER BY subject_id = $2 AND NOT EXISTS (SELECT 1 FROM content_takedown_rows r
+                                                      WHERE r.action_id = $1 AND r.table_name = $3 AND NOT r.is_link
+                                                        AND r.data ->> 'subject_type' = subject_type::text),
+                      taken_at, action_id LIMIT 1",
+        )
+        .bind(action_id)
+        .bind(id)
+        .bind(table)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if above.is_some() {
+            return Ok(above);
+        }
+    }
+    Ok(None)
+}
+
+/// The rows of `domain` that a reversed takedown kept wait for those of another
+/// reversed one, which have what they hang on, and are put back with them: the
+/// domain hears of the two in any order. `false` when there is nothing to wait
+/// for.
+async fn joins_above(conn: &mut PgConnection, schema: &Schema, action_id: Uuid, domain: &str) -> AppResult<bool> {
+    let table: Option<String> = sqlx::query_scalar(
+        "SELECT r.table_name FROM content_takedowns t JOIN content_takedown_rows r ON r.action_id = t.action_id
+         WHERE t.action_id = $1 AND r.domain = $2 AND NOT r.is_link AND r.data ->> 'id' = t.subject_id::text LIMIT 1",
+    )
+    .bind(action_id)
+    .bind(domain)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(table) = table else { return Ok(false) };
+    for id in hangs_on(&mut *conn, schema, action_id, &table).await? {
+        const ABOVE: &str = "FROM content_takedowns t
+             WHERE t.action_id <> $1 AND t.restored_at IS NOT NULL
+               AND EXISTS (SELECT 1 FROM content_takedown_rows r WHERE r.action_id = t.action_id AND r.domain = $3)
+               AND (t.subject_id = $2
+                    OR t.action_id IN (SELECT action_id FROM content_takedown_rows
+                                       WHERE data ->> 'id' = $2::text AND NOT is_link))";
+        let find = |lock: &str| AssertSqlSafe(format!("SELECT t.action_id {ABOVE} ORDER BY t.action_id LIMIT 1{lock}"));
+        let above: Option<Uuid> =
+            sqlx::query_scalar(find("")).bind(action_id).bind(id).bind(domain).fetch_optional(&mut *conn).await?;
+        if above.is_none() {
+            continue;
+        }
+        // Somebody at it is putting it back, or deciding about it. Waiting here could be waiting for each other.
+        let ours: Option<Uuid> = sqlx::query_scalar(find(" FOR UPDATE OF t SKIP LOCKED"))
+            .bind(action_id)
+            .bind(id)
+            .bind(domain)
+            .fetch_optional(&mut *conn)
+            .await?;
+        let Some(to) = ours else {
+            // The event is tried again.
+            return Err(AppError::internal(anyhow::anyhow!("what this hangs on is being put back or decided about")));
+        };
+        let rows = rows_of(&mut *conn, action_id, Some(domain)).await?;
+        move_rows(&mut *conn, action_id, to, &rows).await?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+async fn rows_of(conn: &mut PgConnection, action_id: Uuid, domain: Option<&str>) -> AppResult<Vec<i64>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM content_takedown_rows WHERE action_id = $1 AND ($2::text IS NULL OR domain = $2)",
+    )
+    .bind(action_id)
+    .bind(domain)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// References that are emptied where the content goes (the reply that a reply
+/// answers), between what this takedown took and what others keep: each side has
+/// them, so they are there again whichever comes back last.
+async fn keep_references(conn: &mut PgConnection, schema: &Schema, action_id: Uuid) -> AppResult<()> {
+    let tables: BTreeSet<String> = sqlx::query_scalar(
+        "SELECT DISTINCT table_name FROM content_takedown_rows WHERE action_id = $1 AND NOT is_link",
+    )
+    .bind(action_id)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
+    for key in schema.keys.iter().filter(|key| key.on_delete == "n") {
+        let ForeignKey { child, column, parent, parent_column, .. } = key;
+        let Some(primary) = schema.primary.get(child) else { continue };
+        // Emptied before this one came, by a takedown that has the reference.
+        if tables.contains(child) {
+            let same: Vec<String> = primary.iter().map(|c| format!("l.data -> '{c}' = r.data -> '{c}'")).collect();
+            let sql = format!(
+                "UPDATE content_takedown_rows r SET data = r.data || jsonb_build_object($3, l.data -> $3)
+                 FROM content_takedown_rows l
+                 WHERE r.action_id = $1 AND r.table_name = $2 AND NOT r.is_link AND r.data ->> $3 IS NULL
+                   AND l.action_id <> $1 AND l.table_name = $2 AND l.is_link AND l.data ->> $3 IS NOT NULL AND {}",
+                same.join(" AND "),
+            );
+            sqlx::query(AssertSqlSafe(sql)).bind(action_id).bind(child).bind(column).execute(&mut *conn).await?;
+        }
+        // From what is away already, which would come back without it.
+        if tables.contains(parent) {
+            let columns: BTreeSet<&str> = primary.iter().chain([column]).map(String::as_str).collect();
+            let pairs: Vec<String> = columns.iter().map(|column| format!("'{column}', r.data -> '{column}'")).collect();
+            let sql = format!(
+                "INSERT INTO content_takedown_rows (action_id, domain, depth, table_name, row_key, is_link, data)
+                 SELECT DISTINCT ON (r.row_key) $1, p.domain, p.depth, $2, $3 || r.row_key, true, jsonb_build_object({})
+                 FROM content_takedown_rows p JOIN content_takedown_rows r ON r.data ->> $3 = p.data ->> $5
+                 WHERE p.action_id = $1 AND p.table_name = $4 AND NOT p.is_link
+                   AND r.action_id <> $1 AND r.table_name = $2 AND NOT r.is_link
+                 ORDER BY r.row_key ON CONFLICT DO NOTHING",
+                pairs.join(", "),
+            );
+            sqlx::query(AssertSqlSafe(sql))
+                .bind(action_id)
+                .bind(child)
+                .bind(column)
+                .bind(parent)
+                .bind(parent_column)
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// `INSERT … SELECT` of the rows of `table` (aliased `t`) but for the columns
+/// `without`, up to the condition.
+fn copy_from(schema: &Schema, table: &str, without: &[&str]) -> String {
+    let without: String = without.iter().map(|column| format!(" - '{column}'")).collect();
     format!(
         "INSERT INTO content_takedown_rows (action_id, domain, depth, table_name, row_key, is_link, data)
-         SELECT $1, $2, $3, '{table}', {}, false, to_jsonb(t) FROM {table} t",
+         SELECT $1, $2, $3, '{table}', {}, false, to_jsonb(t){without} FROM {table} t",
         schema.row_key(table)
     )
 }
@@ -387,7 +1230,7 @@ async fn descend(
                 parent_column = quoted(&key.parent_column),
             );
             let sql = match key.on_delete.as_str() {
-                "c" => format!("{} WHERE {refers} ON CONFLICT DO NOTHING", copy_from(schema, child)),
+                "c" => format!("{} WHERE {refers} ON CONFLICT DO NOTHING", copy_from(schema, child, &[])),
                 "n" => {
                     let columns: BTreeSet<&str> =
                         schema.primary(child)?.iter().map(String::as_str).chain([key.column.as_str()]).collect();
@@ -423,16 +1266,281 @@ async fn descend(
     Ok(depth)
 }
 
-/// Marks the takedown as reversed, on the transaction that decides it. `false`
-/// when nothing was kept (any more), and then nothing comes back.
-pub async fn reverse(conn: &mut PgConnection, action_id: Uuid) -> AppResult<bool> {
-    let reversed: Option<Uuid> = sqlx::query_scalar(
-        "UPDATE content_takedowns SET restored_at = now() WHERE action_id = $1 AND restored_at IS NULL RETURNING action_id",
+/// What a reversed takedown comes to for the content it was about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Return {
+    /// It comes back now.
+    Now,
+    /// Another takedown stands, of it or of what it hangs or stands on, and it is
+    /// shown again when that is reversed.
+    Waits(Waits),
+    /// It cannot be brought back.
+    Never,
+}
+
+/// What content waits for whose own takedown was reversed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waits {
+    /// The takedown, or the part of one, that keeps it from being shown.
+    pub on: Uuid,
+    /// The type of what it hangs or stands on, which is down; `None` when it is the
+    /// content itself that somebody else took down as well.
+    pub stands_on: Option<i32>,
+}
+
+/// What reversing a takedown comes to, for the content itself and for each part.
+#[derive(Debug, Default)]
+pub struct Reversal {
+    /// Of the takedown itself and of each part, what it comes to for whoever wrote it.
+    comes_to: Vec<(Uuid, Return)>,
+    /// It comes back: [`RESTORED_TOPIC`] tells of each, in this order.
+    pub given_back: Vec<Restored>,
+    /// Another takedown of the same content stands, or one of what it hangs on:
+    /// that has what this one kept from now on, and gives it back. No domain is
+    /// told anything now.
+    pub handed_over: Vec<HandedOver>,
+    /// Its place is taken, or gone: it does not come back, and
+    /// [`EXPUNGED_TOPIC`] tells of each.
+    pub lost: Vec<Restored>,
+}
+
+impl Reversal {
+    /// What it comes to for the content the takedown was about.
+    pub fn itself(&self) -> Return {
+        self.comes_to.first().map_or(Return::Never, |(_, comes_to)| *comes_to)
+    }
+
+    /// The same for one of [`Self::given_back`]: it is in its place again, and
+    /// what it stands on may be down or gone.
+    pub fn comes_to(&self, action_id: Uuid) -> Return {
+        self.comes_to.iter().find(|(id, _)| *id == action_id).map_or(Return::Never, |(_, comes_to)| *comes_to)
+    }
+}
+
+/// Reverses the takedown, on the transaction that decides it. Nothing comes
+/// back when nothing was kept (any more).
+pub async fn reverse(takedowns: &Takedowns, conn: &mut PgConnection, action_id: Uuid) -> AppResult<Reversal> {
+    one_at_a_time(&mut *conn).await?;
+    let mut reversal = Reversal::default();
+    let standing = standing(&mut *conn, action_id).await?;
+    if standing.is_empty() {
+        return Ok(reversal);
+    }
+    let schema = Schema::load(&mut *conn).await?;
+    let tables = takedowns.tables();
+    let hands = Hands { schema: &schema, tables: &tables, subjects: &Subjects::of(&tables) };
+    for standing in standing {
+        let from = standing.action_id;
+        let fate = fate(takedowns, &mut *conn, &hands, &standing).await?;
+        reversal.comes_to.push((from, shown(&tables, &mut *conn, &standing, fate).await?));
+        if !matches!(fate, Fate::Lost) {
+            // Also where it is handed over: who hears of the takedown only now has nothing to delete
+            // ([`was_restored_after`]).
+            sqlx::query("UPDATE content_takedowns SET restored_at = now() WHERE action_id = $1")
+                .bind(from)
+                .execute(&mut *conn)
+                .await?;
+        }
+        match fate {
+            Fate::ToSame(Waits { on: to, .. }) => {
+                hand_all_over(&mut *conn, from, to).await?;
+                let handed = HandedOver { from, to, holders: Vec::new(), same: true, waiting: Vec::new() };
+                reversal.handed_over.push(handed);
+            }
+            Fate::ToAbove(Waits { on: to, .. }) => {
+                let rows = rows_of(&mut *conn, from, None).await?;
+                reversal.handed_over.extend(hands.over(&mut *conn, from, to, &rows).await?);
+            }
+            Fate::Lost => reversal.lost.push(standing.content()),
+            Fate::Back => {
+                let with = hands.back_with(&mut *conn, from).await?;
+                reversal.given_back.push(Restored { with, ..standing.content() });
+            }
+        }
+    }
+    let lost: Vec<Uuid> = reversal.lost.iter().map(|content| content.action_id).collect();
+    sqlx::query("DELETE FROM content_takedowns WHERE action_id = ANY($1)").bind(&lost).execute(&mut *conn).await?;
+    Ok(reversal)
+}
+
+/// What reversing this takedown now would come to for its content.
+pub async fn outlook(takedowns: &Takedowns, conn: &mut PgConnection, action_id: Uuid) -> AppResult<Return> {
+    let standing = standing(&mut *conn, action_id).await?;
+    let Some(standing) = standing.first() else { return Ok(Return::Never) };
+    let schema = Schema::load(&mut *conn).await?;
+    let tables = takedowns.tables();
+    let hands = Hands { schema: &schema, tables: &tables, subjects: &Subjects::of(&tables) };
+    let fate = fate(takedowns, &mut *conn, &hands, standing).await?;
+    shown(&tables, conn, standing, fate).await
+}
+
+/// A takedown, or a part of one, that nobody has reversed.
+#[derive(Debug, sqlx::FromRow)]
+struct Standing {
+    action_id: Uuid,
+    subject_type: i32,
+    subject_id: Uuid,
+    version: Option<String>,
+    part: bool,
+}
+
+impl Standing {
+    fn content(&self) -> Restored {
+        let Self { action_id, subject_type, subject_id, part, .. } = *self;
+        Restored { action_id, subject_type, subject_id, with: Vec::new(), part }
+    }
+}
+
+/// The takedown and its parts, itself first.
+async fn standing(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<Standing>> {
+    Ok(sqlx::query_as(
+        "SELECT action_id, subject_type, subject_id, version, part_of IS NOT NULL AS part FROM content_takedowns
+         WHERE (action_id = $1 OR part_of = $1) AND restored_at IS NULL ORDER BY part_of IS NOT NULL, action_id",
     )
     .bind(action_id)
-    .fetch_optional(conn)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Where the content goes when the takedown is reversed now.
+#[derive(Debug, Clone, Copy)]
+enum Fate {
+    Back,
+    /// To another takedown of the same content.
+    ToSame(Waits),
+    /// To the takedown of what it hangs on.
+    ToAbove(Waits),
+    Lost,
+}
+
+impl Fate {
+    fn comes_to(self) -> Return {
+        match self {
+            Self::Back => Return::Now,
+            Self::ToSame(waits) | Self::ToAbove(waits) => Return::Waits(waits),
+            Self::Lost => Return::Never,
+        }
+    }
+}
+
+async fn fate(takedowns: &Takedowns, conn: &mut PgConnection, hands: &Hands<'_>, taken: &Standing) -> AppResult<Fate> {
+    if taken.version.is_some() && !has_its_place(takedowns, &mut *conn, taken).await? {
+        return Ok(Fate::Lost);
+    }
+    // Its rows went with the account of somebody else: whose box a question was in.
+    if !takedowns.0.read().kept_by_domain.contains(&taken.subject_type)
+        && !has_rows(&mut *conn, taken.action_id).await?
+    {
+        return Ok(Fate::Lost);
+    }
+    // Of several, one that was decided about it comes before one it only went with.
+    let other: Option<(Uuid, Option<i32>)> = sqlx::query_as(
+        "SELECT o.action_id, w.subject_type
+         FROM content_takedowns t JOIN content_takedowns o ON o.subject_type = t.subject_type AND o.subject_id = t.subject_id
+              LEFT JOIN content_takedowns w ON w.action_id = o.part_of
+         WHERE t.action_id = $1 AND o.action_id <> t.action_id AND o.restored_at IS NULL
+           AND o.version IS NOT DISTINCT FROM t.version
+         ORDER BY o.part_of IS NOT NULL, o.taken_at, o.action_id LIMIT 1",
+    )
+    .bind(taken.action_id)
+    .fetch_optional(&mut *conn)
     .await?;
-    Ok(reversed.is_some())
+    if let Some((on, stands_on)) = other {
+        return Ok(Fate::ToSame(Waits { on, stands_on }));
+    }
+    let above = hands.above(conn, taken.action_id, taken.subject_type).await?;
+    Ok(above.map_or(Fate::Back, |(on, kind)| Fate::ToAbove(Waits { on, stands_on: Some(kind) })))
+}
+
+/// What `fate` comes to for whoever wrote the content: back in its place it is
+/// shown only where what it stands on is.
+async fn shown(tables: &[Kept], conn: &mut PgConnection, taken: &Standing, fate: Fate) -> AppResult<Return> {
+    let comes_to = fate.comes_to();
+    if comes_to != Return::Now {
+        return Ok(comes_to);
+    }
+    for (kept, on) in of_type(tables, taken.subject_type).filter_map(|kept| Some((kept, kept.stands_on?))) {
+        let sql = format!(
+            "SELECT ({}), (SELECT o.action_id FROM content_takedowns o
+                           WHERE o.subject_type = $2 AND o.subject_id = t.{} AND o.restored_at IS NULL
+                           ORDER BY o.taken_at, o.action_id LIMIT 1)
+             FROM {} t WHERE t.id = $1",
+            on.there,
+            quoted(on.column),
+            kept.table,
+        );
+        let below: Option<(bool, Option<Uuid>)> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(taken.subject_id)
+            .bind(on.subject_type as i32)
+            .fetch_optional(&mut *conn)
+            .await?;
+        match below {
+            Some((false, _)) => return Ok(Return::Never),
+            Some((true, Some(down))) => {
+                return Ok(Return::Waits(Waits { on: down, stands_on: Some(on.subject_type as i32) }));
+            }
+            Some((true, None)) | None => {}
+        }
+    }
+    Ok(Return::Now)
+}
+
+/// Whether the row that held the content can take it back, now or once the row
+/// is back itself, and nothing newer came in its place ([`Within`]).
+async fn has_its_place(takedowns: &Takedowns, conn: &mut PgConnection, taken: &Standing) -> AppResult<bool> {
+    // What came later may be down as well.
+    let newer: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM content_takedowns t JOIN content_takedowns o
+                            ON o.subject_type = t.subject_type AND o.subject_id = t.subject_id
+                        WHERE t.action_id = $1 AND o.restored_at IS NULL
+                          AND o.version IS DISTINCT FROM t.version AND o.taken_at > t.taken_at)",
+    )
+    .bind(taken.action_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if newer {
+        return Ok(false);
+    }
+    for (kept, within) in of_type(&takedowns.tables(), taken.subject_type).filter_map(|kept| Some((kept, kept.within?)))
+    {
+        // (Its own version: its domain has yet to hear of the takedown.)
+        let sql = format!(
+            "SELECT (t.{version} IS NULL OR to_jsonb(t.{version}) #>> '{{}}' = $2) AND ({}) FROM {} t WHERE t.id = $1",
+            within.takes_back,
+            kept.table,
+            version = quoted(within.version),
+        );
+        let free: Option<Option<bool>> = sqlx::query_scalar(AssertSqlSafe(sql))
+            .bind(taken.subject_id)
+            .bind(&taken.version)
+            .fetch_optional(&mut *conn)
+            .await?;
+        if let Some(free) = free {
+            return Ok(free == Some(true));
+        }
+    }
+    Ok(false)
+}
+
+/// What the takedown `from` kept belongs to `to` now. Of what both kept, the
+/// older copy counts: the domains may have deleted some of it since.
+async fn hand_all_over(conn: &mut PgConnection, from: Uuid, to: Uuid) -> AppResult<()> {
+    const SAME: &str = "a.table_name = b.table_name AND a.is_link = b.is_link AND a.row_key = b.row_key";
+    let sql = format!(
+        "DELETE FROM content_takedown_rows b USING content_takedown_rows a, content_takedowns f, content_takedowns t
+         WHERE b.action_id = $2 AND a.action_id = $1 AND {SAME}
+           AND f.action_id = $1 AND t.action_id = $2 AND f.taken_at < t.taken_at"
+    );
+    sqlx::query(AssertSqlSafe(sql)).bind(from).bind(to).execute(&mut *conn).await?;
+    let sql = format!(
+        "UPDATE content_takedown_rows a SET action_id = $2
+         WHERE a.action_id = $1
+           AND NOT EXISTS (SELECT 1 FROM content_takedown_rows b WHERE b.action_id = $2 AND {SAME})"
+    );
+    sqlx::query(AssertSqlSafe(sql)).bind(from).bind(to).execute(&mut *conn).await?;
+    // The takedown itself is remembered, its copies are not.
+    sqlx::query("DELETE FROM content_takedown_rows WHERE action_id = $1").bind(from).execute(&mut *conn).await?;
+    Ok(())
 }
 
 /// Whether what this takedown took is still kept, and [`reverse`] gives it back.
@@ -480,10 +1588,27 @@ pub async fn was_restored_after<'e, E: sqlx::PgExecutor<'e>>(
     .await?)
 }
 
+/// Which of these rows of `table` a reversed takedown keeps and has yet to put
+/// back. What they hold elsewhere (their uploads) is theirs again already, or
+/// is any moment: whoever deletes the rows only now leaves it.
+pub async fn on_their_way_back(conn: &mut PgConnection, table: &str, ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT (r.data ->> 'id')::uuid FROM content_takedown_rows r
+         JOIN content_takedowns t ON t.action_id = r.action_id AND t.restored_at IS NOT NULL
+         WHERE r.table_name = $1 AND NOT r.is_link AND r.data ->> 'id' = ANY($2::uuid[]::text[])",
+    )
+    .bind(table)
+    .bind(ids)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Puts back the rows of `domain` that a reversed takedown deleted, on the
 /// transaction the domain handles [`RESTORED_TOPIC`] in. Returns how many came
-/// back: 0 when the event was handled before, or everything it was about is
-/// gone (an erased account). `with` overrides columns of a table's rows.
+/// back: 0 when the event was handled before, everything it was about is gone
+/// (an erased account), or the rows wait for another takedown that is on its
+/// way back. The transaction is committed in each case. `with` overrides
+/// columns of a table's rows.
 ///
 /// A row whose place was taken meanwhile, or that belongs to something that no
 /// longer exists, stays away; a reference to something that is gone and may
@@ -516,8 +1641,8 @@ pub async fn put_back(
         .execute(&mut *conn)
         .await?;
     }
-    let groups: Vec<(String, i32, bool)> = sqlx::query_as(
-        "SELECT table_name, depth, is_link FROM content_takedown_rows WHERE action_id = $1 AND domain = $2
+    let groups: Vec<(String, i32, bool, i64)> = sqlx::query_as(
+        "SELECT table_name, depth, is_link, count(*) FROM content_takedown_rows WHERE action_id = $1 AND domain = $2
          GROUP BY 1, 2, 3 ORDER BY is_link, depth, min(id)",
     )
     .bind(action_id)
@@ -528,13 +1653,25 @@ pub async fn put_back(
         return Ok(0);
     }
     let schema = Schema::load(&mut *conn).await?;
+    if joins_above(&mut *conn, &schema, action_id, domain).await? {
+        return Ok(0);
+    }
+    let (links, rows): (Vec<_>, Vec<_>) = groups.into_iter().partition(|(_, _, is_link, _)| *is_link);
+    let kept: i64 = rows.iter().map(|(_, _, _, count)| count).sum();
     let mut back = 0;
-    for (table, depth, is_link) in groups {
-        if is_link {
-            relink(&mut *conn, &schema, action_id, domain, &table).await?;
-        } else {
-            back += put_back_rows(&mut *conn, &schema, action_id, domain, &table, depth).await?;
+    // Rows that were handed over may lie above what they hang on, which came after them: once more, while that
+    // brings more back.
+    loop {
+        let before = back;
+        for (table, depth, ..) in &rows {
+            back += put_back_rows(&mut *conn, &schema, action_id, domain, table, *depth).await?;
         }
+        if back == before || back >= kept.unsigned_abs() {
+            break;
+        }
+    }
+    for (table, ..) in &links {
+        relink(&mut *conn, &schema, action_id, domain, table).await?;
     }
     sqlx::query("DELETE FROM content_takedown_rows WHERE action_id = $1 AND domain = $2")
         .bind(action_id)
@@ -546,6 +1683,7 @@ pub async fn put_back(
 
 /// The distinct values of a UUID column among the rows kept of `table`.
 pub async fn values(conn: &mut PgConnection, action_id: Uuid, table: &str, column: &str) -> AppResult<Vec<Uuid>> {
+    hold(&mut *conn, action_id).await?;
     Ok(sqlx::query_scalar(
         "SELECT DISTINCT (data ->> $3)::uuid AS value FROM content_takedown_rows
          WHERE action_id = $1 AND table_name = $2 AND NOT is_link AND data ->> $3 IS NOT NULL ORDER BY value",
@@ -559,6 +1697,7 @@ pub async fn values(conn: &mut PgConnection, action_id: Uuid, table: &str, colum
 
 /// The rows kept of `table`, as they were when they were taken down.
 pub async fn kept_rows(conn: &mut PgConnection, action_id: Uuid, table: &str) -> AppResult<Vec<serde_json::Value>> {
+    hold(&mut *conn, action_id).await?;
     Ok(sqlx::query_scalar(
         "SELECT data FROM content_takedown_rows WHERE action_id = $1 AND table_name = $2 AND NOT is_link ORDER BY id",
     )
@@ -735,16 +1874,36 @@ async fn point_again(
     Ok(())
 }
 
-/// Forgets what was kept: nobody can reverse the takedown any more. Returns
-/// what it was about, or `None` when it was reversed or forgotten before.
-pub async fn forget(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Option<Restored>> {
-    let gone: Option<(i32, Uuid)> = sqlx::query_as(
-        "DELETE FROM content_takedowns WHERE action_id = $1 AND restored_at IS NULL RETURNING subject_type, subject_id",
+/// Forgets what was kept: nobody can reverse the takedown any more, and what it
+/// removed is gone for good, whatever else had taken it down as well. Returns
+/// every takedown and part that ends with it; nothing when it was reversed or
+/// forgotten before.
+pub async fn forget(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<Restored>> {
+    one_at_a_time(&mut *conn).await?;
+    let gone: Vec<(Uuid, i32, Uuid, bool)> = sqlx::query_as(
+        "WITH over AS (
+             SELECT * FROM content_takedowns WHERE (action_id = $1 OR part_of = $1) AND restored_at IS NULL
+         ), same AS (
+             SELECT o.action_id FROM content_takedowns o JOIN over t USING (subject_type, subject_id)
+             WHERE o.restored_at IS NULL AND o.version IS NOT DISTINCT FROM t.version
+         )
+         DELETE FROM content_takedowns
+         WHERE restored_at IS NULL AND (action_id IN (SELECT action_id FROM same) OR part_of IN (SELECT action_id FROM same))
+         RETURNING action_id, subject_type, subject_id, part_of IS NOT NULL",
     )
     .bind(action_id)
-    .fetch_optional(conn)
+    .fetch_all(conn)
     .await?;
-    Ok(gone.map(|(subject_type, subject_id)| Restored { action_id, subject_type, subject_id }))
+    Ok(gone
+        .into_iter()
+        .map(|(action_id, subject_type, subject_id, part)| Restored {
+            action_id,
+            subject_type,
+            subject_id,
+            with: Vec::new(),
+            part,
+        })
+        .collect())
 }
 
 /// Something ended that a takedown may keep a copy of (a person deleted their
@@ -775,8 +1934,12 @@ pub async fn forget_restored<'e, E: sqlx::PgExecutor<'e>>(executor: E, days: i32
 /// row of it among what was kept of other people's (its likes and comments).
 /// Returns the takedowns that went.
 pub async fn erase_user(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<Restored>> {
-    let gone: Vec<(Uuid, i32, Uuid)> = sqlx::query_as(
-        "DELETE FROM content_takedowns WHERE owner_id = $1 RETURNING action_id, subject_type, subject_id",
+    one_at_a_time(&mut *conn).await?;
+    // Their own, also as a part of what somebody else's takedown took, and what went with theirs.
+    let gone: Vec<(Uuid, i32, Uuid, bool)> = sqlx::query_as(
+        "DELETE FROM content_takedowns
+         WHERE owner_id = $1 OR part_of IN (SELECT action_id FROM content_takedowns WHERE owner_id = $1)
+         RETURNING action_id, subject_type, subject_id, part_of IS NOT NULL",
     )
     .bind(user_id)
     .fetch_all(&mut *conn)
@@ -803,6 +1966,12 @@ pub async fn erase_user(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec
     .await?;
     Ok(gone
         .into_iter()
-        .map(|(action_id, subject_type, subject_id)| Restored { action_id, subject_type, subject_id })
+        .map(|(action_id, subject_type, subject_id, part)| Restored {
+            action_id,
+            subject_type,
+            subject_id,
+            with: Vec::new(),
+            part,
+        })
         .collect())
 }

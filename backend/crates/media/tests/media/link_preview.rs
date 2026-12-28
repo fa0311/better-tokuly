@@ -14,7 +14,7 @@ use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::TcpListener,
 };
-use tokuly_core::{Core, egress::pauses, jobs::Kind as _, text_tables::TextTable};
+use tokuly_core::{Core, egress::pauses, jobs::Kind as _, limits, text_tables::TextTable};
 use tokuly_media::{
     Looked, Looks, MediaConfig,
     link_preview::{
@@ -425,7 +425,7 @@ async fn links_over_a_servers_allowance_wait_for_their_turn() {
 
     // The minute is over.
     let server = site.origin.strip_prefix("http://").unwrap();
-    core.cache.del(&format!("rl:media:preview-host:{server}")).await.unwrap();
+    core.cache.del(&limits::MEDIA_PREVIEW_HOST.key(server)).await.unwrap();
     let found = previews.look(core, &url).await.unwrap();
     assert_eq!((found.preview.expect("a preview").title.as_str(), found.later), ("今日のおでかけ & ごはん", None));
 }
@@ -655,7 +655,7 @@ async fn endpoints_are_limited_per_server() {
     let server = victim.origin.strip_prefix("http://").unwrap();
     for _ in 0..30 {
         let minute = std::time::Duration::from_secs(60);
-        core.cache.rate_limit(&format!("media:preview-host:{server}"), 30, minute).await.unwrap();
+        core.cache.rate_limit(limits::MEDIA_PREVIEW_HOST, server, 30, minute).await.unwrap();
     }
     let alice = h.app.user("alice").await;
     let found = preview(&h, &alice, &site.url(&format!("/names/{}", victim.origin))).await.expect("a preview");
@@ -682,12 +682,13 @@ async fn a_server_has_one_allowance_however_it_is_spelled() {
         ascii.to_uppercase(),
         format!("とくりー.{label}.invalid."),
     ];
-    let limits = [("preview-host", 30), ("link-image-host", 60), ("remote-av-host", 1200)];
-    let key = |name: &str| format!("media:{name}:{ascii}:443");
+    let limited =
+        [(limits::MEDIA_PREVIEW_HOST, 30), (limits::MEDIA_LINK_IMAGE_HOST, 60), (limits::MEDIA_REMOTE_AV_HOST, 1200)];
+    let server = format!("{ascii}:443");
     // All but four of each allowance are spent, then each spelling asks once.
-    for (name, most) in limits {
+    for (limit, most) in limited {
         for _ in 4..most {
-            core.cache.rate_limit(&key(name), most, minute).await.unwrap();
+            core.cache.rate_limit(limit, &server, most, minute).await.unwrap();
         }
     }
     for (n, host) in (1..).zip(&spellings) {
@@ -701,8 +702,11 @@ async fn a_server_has_one_allowance_however_it_is_spelled() {
         let sound = sound[sound.find("/media/remote/").unwrap()..].to_owned();
         assert_eq!(proxy.get(sound, client(n)).await.0, 504, "{host}");
     }
-    for (name, most) in limits {
-        assert!(core.cache.rate_limit(&key(name), most, minute).await.is_err(), "{name}: four spellings, one server");
+    for (limit, most) in limited {
+        assert!(
+            core.cache.rate_limit(limit, &server, most, minute).await.is_err(),
+            "{limit:?}: four spellings, one server"
+        );
     }
 }
 
@@ -1010,7 +1014,8 @@ async fn misses_are_limited_per_client_through_the_auth_layer() {
         let _ = core
             .cache
             .rate_limit(
-                &format!("media:link-image-client:2001:db8:{net:x}:7::/64"),
+                limits::MEDIA_LINK_IMAGE_CLIENT,
+                format!("2001:db8:{net:x}:7::/64"),
                 120,
                 std::time::Duration::from_secs(60),
             )
@@ -1107,7 +1112,7 @@ async fn texts_written_earlier_are_looked_at_once() {
     text_links::walk(core, &previews).await.unwrap();
     assert_eq!(busy.hits(), 15);
     let server = busy.origin.strip_prefix("http://").unwrap();
-    core.cache.del(&format!("rl:media:text-walk:{server}")).await.unwrap();
+    core.cache.del(&limits::MEDIA_TEXT_WALK.key(server)).await.unwrap();
     text_links::walk(core, &previews).await.unwrap();
     assert_eq!(busy.hits(), 18, "each once");
     assert_eq!(link_of(core, TABLE, *ids.last().unwrap()).await.1.expect("a card").title, "今日のおでかけ & ごはん");

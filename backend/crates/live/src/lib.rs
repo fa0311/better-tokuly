@@ -22,6 +22,7 @@
 //! |---|---|
 //! | [`access`] | who may see a stream, as code and as SQL predicates; chat standing |
 //! | [`streams`] | stream rows, lookups, create / update / delete, stream keys |
+//! | [`stream_keys`] | the keys of a stream, one per access, and who publishes with which |
 //! | [`lifecycle`] | going on air, ending, following the media server, viewer samples, the media timeline |
 //! | [`media_server`], [`hooks`] | MediaMTX: URLs handed to clients, its control API, the auth hook it calls |
 //! | [`ladder`], `hls` | the lower qualities of a stream on air, and the HLS playback that offers them |
@@ -49,6 +50,7 @@ pub mod audience;
 pub mod chat;
 pub mod clips;
 pub mod config;
+mod dvr;
 pub mod events;
 pub mod gifts;
 mod hls;
@@ -57,12 +59,14 @@ pub mod hooks;
 pub mod ladder;
 pub mod lifecycle;
 pub mod media_server;
+pub mod overlay_addresses;
 pub mod overlays;
 mod place;
 pub mod polls;
 pub mod raids;
 pub mod recordings;
 pub mod search;
+pub mod stream_keys;
 pub mod streams;
 pub mod subjects;
 pub mod tiers;
@@ -80,7 +84,7 @@ mod stream_svc;
 pub use config::LiveConfig;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
-pub const SEALED: &[tokuly_core::rekey::Sealed] = &[streams::SEALED, overlays::SEALED];
+pub const SEALED: &[tokuly_core::rekey::Sealed] = &[stream_keys::SEALED, overlay_addresses::SEALED];
 
 pub struct LiveInner {
     pub core: Core,
@@ -91,9 +95,11 @@ pub struct LiveInner {
     /// For archives and clips: the server's ffmpeg, and what a video is cut from.
     pub(crate) media: Media,
     /// The widgets of the channels that were recently pushed to.
-    pub(crate) overlay_topics: overlays::TopicCache,
+    pub(crate) overlay_widgets: overlay_addresses::WidgetCache,
     /// Passing the media server's HLS on to players.
     pub(crate) hls: hls::Passing,
+    /// Where the fragments of the recordings are.
+    pub(crate) recorded: dvr::Recorded,
     /// How often this process has looked at the media server.
     pub(crate) reconcile_runs: std::sync::atomic::AtomicU64,
 }
@@ -125,6 +131,8 @@ impl Live {
             Copied::json("live_clips", "live:clip:", &["thumbnail"]),
         ]);
         overlays::register_guards(&core);
+        core.api_tokens.when_access_ends(Arc::new(stream_keys::AccessKeys));
+        core.api_tokens.when_access_ends(Arc::new(overlay_addresses::AccessAddresses));
         if !cfg.media_server_configured() {
             tracing::info!(
                 "no media server configured (TOKULY_MEDIAMTX_API_URL): streams can be managed but not go on air"
@@ -137,8 +145,9 @@ impl Live {
             cfg,
             wallet,
             media,
-            overlay_topics: Default::default(),
+            overlay_widgets: Default::default(),
             hls,
+            recorded: dvr::Recorded::new(),
             reconcile_runs: Default::default(),
         }));
         live.register_jobs();

@@ -29,7 +29,6 @@ chrono.workspace = true
 chrono-tz.workspace = true
 url.workspace = true
 ipnet.workspace = true
-psl.workspace = true
 cookie.workspace = true
 clap.workspace = true
 tracing.workspace = true

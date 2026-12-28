@@ -80,6 +80,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped`. What is remembered of an answer is only what the site said; a site that could not be asked is left alone for a while with `egress::pauses` |
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
+| How many comments your content has, for the reader | your copy of the number, moved by `core.comment_counts.apart(reader, kind, ids)`, asked once for a page ([below](#content-only-some-may-see)) |
 | Personal data export | a `DataExporter` in `core.exporters` |
 | A number on the staff dashboard for something you have | `core.content_tables.register(…)`, and its name in the web's `dashboard.content.names` |
 | The card of the first link in a text of yours | `core.text_tables.register(…)` and `tokuly_media::text_links` ([media](../../domains/media.md#links-in-texts)) |
@@ -272,14 +273,16 @@ fit their order; "new" is an entity the transaction creates.
 | `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
+| `live.overlay_address.ended` | `overlay` | the access that ended, then its addresses |
 | `live.owner.suspended` | `user` | the streams of the account |
 | `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
+| `live.stream_key.ended` | `stream` | the access that ended, then its keys |
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.put_away`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
 | `moments.vlog.deleted`, `moments.vlog.expired`, `moments.vlog.posted` | `vlog` | the vlog |
 | `moments.vlogs.hidden` | `user` | nothing: a hint to read again |
-| `notes.note.created`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
+| `notes.note.created`, `notes.note.asked`, `notes.note.answer_removed`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |
 | `notify.requested` | `user` | nothing in general: the key is the recipient |
@@ -322,7 +325,8 @@ stands here with its reason:
 <!-- unread-events:end -->
 
 Product analytics and location samples travel on streams of their own (`ANALYTICS`, `LOCATIONS`)
-and have no keys and no order.
+and have no keys and no order. An analytics event is deleted two years after it happened (the `TTL` of `events` in
+[`0001_events.sql`](../../../backend/clickhouse/0001_events.sql)).
 
 ### Guards
 
@@ -399,7 +403,8 @@ ID: redriving it is how a consumer that failed still erases its part.
 Each worker reports the backlog as OTLP metrics (`tokuly.outbox.oldest_age`, `tokuly.consumer.pending`,
 `tokuly.consumer.unacknowledged`, `tokuly.consumer.oldest_age`, `tokuly.consumer.blocked_age`,
 `tokuly.dead_letters`; `tokuly_core::backlog`) and is healthy while its
-outbox relay runs (`TOKULY_WORKER_HEALTH_LISTEN`, `/healthz`).
+outbox relay runs: it got through a round, or stood by for another worker's, in the last 30 seconds
+(`TOKULY_WORKER_HEALTH_LISTEN`, `/healthz`).
 
 ## Changing a payload
 
@@ -495,7 +500,9 @@ core.rt.to_user(user_id, &event).await?;              // the same, but a failure
 ```
 
 The `notify_*` methods log a failed publish instead of returning it: a push is an optimization on top of
-committed state. A domain's first event message is added in three places that tests keep in step: the list
+committed state. Where nobody comes back to a change whose telling failed (what a sweep ends is found once), the
+transaction owes the telling as a [job](jobs.md) that goes by what is on file; `backend/crates/geo/src/owed.rs` is an
+example. A domain's first event message is added in three places that tests keep in step: the list
 at `Event` in `realtime.proto`, `backend/crates/proto/src/events.rs` and `packages/realtime/src/`
 (`events.ts`, `schemas.ts`, `schemas.native.ts`).
 

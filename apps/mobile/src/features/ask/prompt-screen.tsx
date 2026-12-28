@@ -329,6 +329,10 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
           >
             {t("prompts.page.release")}
           </Button>
+        ) : response.keptOffPage ? (
+          <Text className="shrink text-sm font-bold text-ink-soft">
+            {t("prompts.page.keptOff")}
+          </Text>
         ) : (
           <Button
             testID="response-publish"

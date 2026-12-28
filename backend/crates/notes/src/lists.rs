@@ -254,7 +254,7 @@ impl Notes {
     pub(crate) async fn create_list(&self, owner: Uuid, input: ListInput) -> AppResult<ListRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:list-create:{owner}"), CREATES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::NOTES_LIST_CREATE, owner, CREATES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         let mut tx = self.core.db.begin().await?;
         lock_owner_lists(&mut tx, owner).await?;
@@ -285,7 +285,7 @@ impl Notes {
     pub(crate) async fn update_list(&self, owner: Uuid, list_id: Uuid, input: ListInput) -> AppResult<ListRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:list-change:{owner}"), CHANGES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_LIST_CHANGE, owner, CHANGES_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let before = self.require_own_list(owner, list_id).await?;
         // Read before the transaction: the social domain's helpers use the pool.
@@ -445,7 +445,7 @@ impl Notes {
     pub(crate) async fn add_list_members(&self, owner: Uuid, list_id: Uuid, user_ids: &[Uuid]) -> AppResult<ListRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:list-change:{owner}"), CHANGES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_LIST_CHANGE, owner, CHANGES_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let list = self.require_own_list(owner, list_id).await?;
         if user_ids.is_empty() {
@@ -535,7 +535,8 @@ impl Notes {
                 .core
                 .cache
                 .rate_limit(
-                    &format!("notes:list-notices:{}", list.owner_id),
+                    limits::NOTES_LIST_NOTICES,
+                    list.owner_id,
                     ADDED_NOTICES_PER_HOUR,
                     Duration::from_secs(3600),
                 )
@@ -608,7 +609,7 @@ impl Notes {
     pub(crate) async fn follow_list(&self, viewer: &Viewer, user_id: Uuid, list_id: Uuid) -> AppResult<ListRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:list-follow:{user_id}"), FOLLOWS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_LIST_FOLLOW, user_id, FOLLOWS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let list = self.require_list(viewer, list_id).await?;
         ensure!(list.owner_id != user_id, invalid, "CANNOT_FOLLOW_OWN_LIST", "that is your own list");

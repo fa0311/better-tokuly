@@ -21,7 +21,8 @@
 //!
 //! Whoever changes who sees a person (a ghost rule, an SOS) holds that person
 //! alone ([`hold_alone`]). So one of the two comes first: told before the
-//! change, or by it. A friendship or a block is the social domain's and is not
+//! change, or by it. A ban is the identity domain's row; the consumer that hears of
+//! it waits for whoever is still telling ([`Geo::told_before`]). A friendship or a block is the social domain's and is not
 //! held: one that ended before the question is seen.
 use std::collections::{HashMap, HashSet};
 
@@ -110,6 +111,14 @@ impl Onlookers {
         seeing
     }
 
+    /// All friends of `person`, whatever they see of them.
+    pub fn friends(&self, person: Uuid) -> Vec<Uuid> {
+        let mut friends: Vec<Uuid> =
+            self.people.get(&person).into_iter().flat_map(|(_, friends)| friends).copied().collect();
+        friends.sort_unstable();
+        friends
+    }
+
     /// Hands out what is known of one of the people.
     pub fn take(&mut self, person: Uuid) -> (OwnerCtx, HashSet<Uuid>) {
         self.people.remove(&person).unwrap_or_default()
@@ -117,6 +126,16 @@ impl Onlookers {
 }
 
 impl Geo {
+    /// Returns when nobody is telling anything about `person` any more by rows
+    /// older than this call. For a change of who sees them that another
+    /// domain has stored: what is pushed after this is not overtaken.
+    pub(crate) async fn told_before(&self, person: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        hold_alone(&mut tx, person).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Who sees `people`, from the caches.
     pub(crate) async fn onlookers(&self, people: &[Uuid]) -> AppResult<Onlookers> {
         let contexts = self.ctx_many(people).await?;

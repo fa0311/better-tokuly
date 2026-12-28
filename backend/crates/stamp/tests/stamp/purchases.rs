@@ -205,6 +205,33 @@ async fn a_tap_whose_order_was_just_settled_by_another_gets_the_pack() {
     assert_eq!(ctx.balance(&buyer).await.coins, 500);
 }
 
+/// Another device of the buyer placed its order first, at the price it was shown: this one is not
+/// charged by that order.
+#[tokio::test]
+async fn a_tap_is_not_charged_by_an_order_at_another_price() {
+    let ctx = start().await;
+    let (creator, buyer) = (ctx.app.user("creator").await, ctx.app.user("buyer").await);
+    let id = id_of(&ctx.published(&creator, "にだい", 100, &[], 1).await);
+    ctx.grant_coins(&buyer, 500).await;
+    let mut other = ctx.app.core.db.begin().await.unwrap();
+    let device: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *other).await.unwrap();
+    sqlx::query("INSERT INTO stamp_purchase_intents (user_id, pack_id, price, payment_key) VALUES ($1, $2, 300, $3)")
+        .bind(buyer.id)
+        .bind(id.parse::<uuid::Uuid>().unwrap())
+        .bind(format!("stamp-pack:{id}:{}:other", buyer.id))
+        .execute(&mut *other)
+        .await
+        .unwrap();
+
+    let placed = async {
+        ctx.app.once_blocked(&[device], 1).await;
+        other.commit().await.unwrap();
+    };
+    let (bought, ()) = tokio::join!(ctx.buy(&buyer, &id, 100), placed);
+    assert_eq!((bought.charged, recorded_price(&ctx, &buyer, &id).await), (100, Some(100)));
+    assert_eq!(ctx.balance(&buyer).await.coins, 400);
+}
+
 #[tokio::test]
 async fn official_paid_packs_are_paid_to_the_platform() {
     let ctx = start().await;

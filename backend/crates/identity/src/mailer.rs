@@ -364,8 +364,7 @@ impl Identity {
         if offered {
             return Ok(());
         }
-        let limit = format!("reset:user:{}", user.id);
-        match self.core.cache.rate_limit(&limit, 3, Duration::from_secs(3600)).await {
+        match self.core.cache.rate_limit(limits::RESET_USER, user.id, 3, Duration::from_secs(3600)).await {
             Err(e) if e.code == ErrorCode::ResourceExhausted => return Ok(()),
             limited => limited?,
         }

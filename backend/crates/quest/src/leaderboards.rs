@@ -174,7 +174,7 @@ impl LeaderboardService for Quest {
         handle(async {
             let user_id = ctx.user_id()?;
             // Each call reads the numbers of every friend.
-            self.core.cache.rate_limit(&format!("quest:board:{user_id}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::QUEST_BOARD, user_id, 120, Duration::from_secs(60)).await?;
             let board = BOARDS
                 .iter()
                 .find(|board| board.key == request.board)
@@ -247,7 +247,7 @@ impl LeaderboardService for Quest {
         handle(async {
             let user_id = ctx.user_id()?;
             // Like a board: it reads the month of every friend.
-            self.core.cache.rate_limit(&format!("quest:board:{user_id}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::QUEST_BOARD, user_id, 120, Duration::from_secs(60)).await?;
             let zone = self.caller_zone(user_id).await?;
             self.flush_user(user_id).await?;
             ok(GetSeasonResponse {

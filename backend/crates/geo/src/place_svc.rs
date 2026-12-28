@@ -18,7 +18,7 @@ use tokuly_social::graph;
 
 use crate::{
     Geo,
-    fanout::VisitNews,
+    fanout::{VisitAudience, VisitNews},
     geocode::Gazetteer,
     imports,
     math::{self, Point},
@@ -111,12 +111,21 @@ pub(crate) fn suggestion_name(label: PlaceLabel, locality: &str, ja: bool) -> St
 }
 
 impl Geo {
-    /// Asks the external geocoder (when configured). `None` on any failure:
-    /// callers fall back to the bundled gazetteer.
-    async fn photon(&self, path: &str, query: &[(&str, String)], ja: bool) -> Option<Vec<PhotonHit>> {
+    /// Asks the external geocoder (when configured) for `user_id`, who may ask
+    /// it `per_minute` times by `limit`. `None` on any failure: callers fall
+    /// back to the bundled gazetteer.
+    async fn photon(
+        &self,
+        user_id: Uuid,
+        (limit, per_minute): (limits::Limit, u32),
+        path: &str,
+        query: &[(&str, String)],
+        ja: bool,
+    ) -> AppResult<Option<Vec<PhotonHit>>> {
         if self.cfg.geocoder_url.is_empty() {
-            return None;
+            return Ok(None);
         }
+        self.core.cache.rate_limit(limit, user_id, per_minute, Duration::from_secs(60)).await?;
         let url = format!("{}/{path}", self.cfg.geocoder_url.trim_end_matches('/'));
         let mut request = self.core.http.get(url).query(query).timeout(Duration::from_secs(4));
         // Photon's default language is the local one, which is what Japanese users want in Japan.
@@ -125,13 +134,13 @@ impl Geo {
         }
         let answer: Result<serde_json::Value, reqwest::Error> =
             async { request.send().await?.error_for_status()?.json().await }.await;
-        match answer {
+        Ok(match answer {
             Ok(body) => Some(parse_photon(&body)),
             Err(e) => {
                 tracing::warn!(error = %e, "external geocoder failed; using the bundled gazetteer");
                 None
             }
-        }
+        })
     }
 
     /// The caller's suggestions: frequent stays without a place.
@@ -266,7 +275,6 @@ impl Geo {
         near: Option<Point>,
         limit: usize,
     ) -> AppResult<FoundPlaces> {
-        self.core.cache.rate_limit(&format!("geo-place-search:{viewer}"), 120, Duration::from_secs(60)).await?;
         let friends = graph::friend_ids(&self.core, viewer).await?;
         let hidden = graph::blocked_ids_either(&self.core, viewer).await?;
         let visible = known_to_sql("$2");
@@ -302,7 +310,7 @@ impl Geo {
             params.push(("lat", lat.to_string()));
             params.push(("lon", lng.to_string()));
         }
-        let elsewhere = match self.photon("api", &params, ja).await {
+        let elsewhere = match self.photon(viewer, (limits::GEO_PLACE_SEARCH, 120), "api", &params, ja).await? {
             Some(hits) => hits
                 .into_iter()
                 .take(wanted)
@@ -353,7 +361,7 @@ impl PlaceService for Geo {
             let visibility = places::clean_visibility(req.visibility, label)?;
             let category = places::clean_category(&req.category)?;
             let photo = self.place_photo(owner, &req.photo_asset_id).await?;
-            self.core.cache.rate_limit(&format!("geo-place:{owner}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::GEO_PLACE, owner, 60, Duration::from_secs(3600)).await?;
             let count: i64 = sqlx::query_scalar("SELECT count(*) FROM geo_places WHERE owner_id = $1").bind(owner).fetch_one(&self.core.db).await?;
             ensure!(count < MAX_PLACES, precondition, "TOO_MANY_PLACES", "at most {MAX_PLACES} places per account");
 
@@ -740,15 +748,20 @@ impl PlaceService for Geo {
             let user_id = ctx.user_id()?;
             let req = request.to_owned_message();
             let (lat, lng) = places::clean_point(req.position.as_option())?;
-            self.core.cache.rate_limit(&format!("geo-geocode:{user_id}"), 240, Duration::from_secs(60)).await?;
             let ja = match req.language.trim() {
                 "" => self.speaks_japanese(user_id).await?,
                 language => language.to_ascii_lowercase().starts_with("ja"),
             };
             let gazetteer = Gazetteer::shared();
             let external = self
-                .photon("reverse", &[("lat", lat.to_string()), ("lon", lng.to_string())], ja)
-                .await
+                .photon(
+                    user_id,
+                    (limits::GEO_GEOCODE, 240),
+                    "reverse",
+                    &[("lat", lat.to_string()), ("lon", lng.to_string())],
+                    ja,
+                )
+                .await?
                 .and_then(|hits| hits.into_iter().next());
             let result = match external {
                 Some(hit) => GeocodeResult {
@@ -794,7 +807,7 @@ impl PlaceService for Geo {
                 }
                 None => bail!(invalid, "MISSING_TARGET", "say where you are: a place or a position"),
             };
-            self.core.cache.rate_limit(&format!("geo-checkin:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::GEO_CHECKIN, user_id, 30, Duration::from_secs(3600)).await?;
             let area = Gazetteer::shared().area(center.0, center.1);
             let ja = owner_ctx.ja;
             let checked_in_at = Utc::now();
@@ -938,8 +951,8 @@ impl PlaceService for Geo {
             }
             outbound::activity(&mut *tx, &entry).await?;
             tx.commit().await?;
-            let friends: Vec<Uuid> = friends.into_iter().collect();
-            self.tell_visit_news(user_id, &owner_ctx, &[VisitNews { arrived: true, at: checked_in_at, place }], &friends).await?;
+            let news = VisitNews { arrived: true, at: checked_in_at, place };
+            self.tell_visit_news(user_id, &[news], VisitAudience::Friends).await?;
             let visit = self.visits_for(user_id, std::slice::from_ref(&row), ja).await?.pop();
             ok(CheckInResponse { visit: visit.into(), ..Default::default() })
         })

@@ -186,10 +186,7 @@ fn poll_not_current() -> AppError {
 
 impl Ask {
     async fn limit_round_calls(&self, user: Uuid) -> AppResult<()> {
-        self.core
-            .cache
-            .rate_limit(&format!("ask:round:{user}"), ROUND_CALLS_PER_MINUTE, StdDuration::from_secs(60))
-            .await
+        self.core.cache.rate_limit(limits::ASK_ROUND, user, ROUND_CALLS_PER_MINUTE, StdDuration::from_secs(60)).await
     }
 
     /// The friends of `user` who can be shown in their polls: active
@@ -676,7 +673,7 @@ impl Ask {
                 Ok(_) => {}
                 // A bot plays for nothing, and an erased account has no wallet
                 // to pay into: the round is settled without coins.
-                Err(e) if e.reason == ledger::NOT_FOR_BOTS || e.reason == ledger::ACCOUNT_CLOSED => unpaid = true,
+                Err(e) if ledger::has_no_wallet(&e) => unpaid = true,
                 Err(e) => return Err(e),
             }
         }

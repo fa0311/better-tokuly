@@ -32,10 +32,13 @@ use crate::{
 const HOLD: ModerationActionKind = ModerationActionKind::MODERATION_ACTION_KIND_HOLD;
 const UPLOAD: i32 = SubjectType::SUBJECT_TYPE_UPLOAD as i32;
 
+/// The report category of what is on the list of known hashes.
+pub(crate) const KNOWN: &str = "ILLEGAL";
+
 /// The report category a finding is filed under.
 fn category(flagged: &AssetFlagged) -> &'static str {
     if flagged.matched {
-        "ILLEGAL"
+        KNOWN
     } else if flagged.violence > flagged.sexual {
         "VIOLENCE"
     } else {
@@ -49,20 +52,17 @@ impl Admin {
     pub(crate) async fn on_asset_flagged(&self, event: &Event) -> AppResult<()> {
         debug_assert_eq!(event.topic, ASSET_FLAGGED);
         let flagged: AssetFlagged = event.data()?;
-        let (owner_id, owner_hidden) = match flagged.owner_id {
-            Some(owner_id) => (Some(owner_id), false),
-            None => {
-                let hidden = self.hidden_owner(UPLOAD, flagged.asset_id).await?;
-                (hidden, hidden.is_some())
-            }
-        };
+        if flagged.evidence {
+            return self.known_evidence(flagged.asset_id).await;
+        }
+        let author = self.authorship(flagged.owner_id, UPLOAD, flagged.asset_id).await?;
         let mut tx = self.core.db.begin().await?;
         // The event is the case's ID, so a delivery that comes twice, also
         // after the case was decided, opens nothing. One that is open keeps its
         // owner, and whether it hides them.
         let case: Option<(Uuid, Option<Uuid>, bool)> = sqlx::query_as(
             "INSERT INTO moderation_cases (id, subject_type, subject_id, subject_owner_id, owner_hidden, categories, last_reported_at, automatic, urgent, upload_held, upload_refused)
-             SELECT $1, $2, $3, (SELECT id FROM users WHERE id = $4 AND deleted_at IS NULL), $5, ARRAY[$6], $7, true, $8, $9, $10
+             SELECT $1, $2, $3, existing_account($4), $5, ARRAY[$6], $7, true, $8, $9, $10
              WHERE NOT EXISTS (SELECT 1 FROM moderation_cases WHERE id = $1)
              ON CONFLICT (subject_type, subject_id) WHERE status = 'open' DO UPDATE SET
                  urgent      = moderation_cases.urgent OR EXCLUDED.urgent,
@@ -75,8 +75,8 @@ impl Admin {
         .bind(event.id)
         .bind(UPLOAD)
         .bind(flagged.asset_id)
-        .bind(owner_id)
-        .bind(owner_hidden)
+        .bind(author.account)
+        .bind(author.hidden)
         .bind(category(&flagged))
         .bind(event.occurred_at)
         .bind(flagged.matched)
@@ -126,7 +126,7 @@ impl Admin {
             .target(Some(owner_id))
             .hidden_target(owner_hidden)
             .case(Some(case_id))
-            .subject(UPLOAD, asset_id, "")
+            .subject(Some((UPLOAD, asset_id)), "")
             .appealable(self.cfg.moderation_appeal_days)
             .insert(conn)
             .await?;
@@ -165,7 +165,7 @@ impl Admin {
             },
             answer: &resolution.reason,
             note: &resolution.note,
-            content_lost: false,
+            content: None,
             replacement: None,
         };
         self.record_answer(conn, staff, &hold, answer).await
@@ -181,10 +181,8 @@ impl Admin {
         case: &CaseRow,
         tell: bool,
     ) -> AppResult<()> {
-        if case.subject_type != UPLOAD {
-            return Ok(());
-        }
-        let released = ContentReleased { subject_type: UPLOAD, subject_id: case.subject_id };
+        let Some(subject @ (UPLOAD, subject_id)) = case.subject() else { return Ok(()) };
+        let released = ContentReleased { subject_type: UPLOAD, subject_id };
         core_events::emit(
             &mut *conn,
             CONTENT_RELEASED,
@@ -193,8 +191,12 @@ impl Admin {
             &released,
         )
         .await?;
-        let subject = (UPLOAD, case.subject_id);
-        let notice = match case.subject_owner_id.filter(|_| tell) {
+        // Not the one the case was read with: they may be erased since.
+        let owner_id = match case.subject_owner_id.filter(|_| tell) {
+            Some(owner_id) => tokuly_identity::existing::account(&mut *conn, owner_id).await?,
+            None => None,
+        };
+        let notice = match owner_id {
             Some(owner_id) if case.upload_held => Some(notices::content_released(owner_id, subject)),
             Some(owner_id) if case.upload_refused => Some(notices::content_open_now(owner_id, subject)),
             _ => None,
@@ -218,6 +220,7 @@ mod tests {
             matched,
             held: true,
             refused: false,
+            evidence: false,
             sexual,
             violence,
         };

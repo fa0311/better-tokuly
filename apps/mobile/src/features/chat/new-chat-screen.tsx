@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { router } from "expo-router";
-import { ChevronRight, type LucideIcon, UsersRound, VenetianMask } from "lucide-react-native";
+import { ChevronRight, Lock, type LucideIcon, UsersRound, VenetianMask } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -11,12 +11,14 @@ import { UserRow } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
+import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useFriends } from "#/features/friends/data";
 import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { TalkToBotCard } from "./bot";
+import { useFeature } from "./data";
 import { Heading } from "./heading";
 import { useOpenDirect } from "./open-direct";
 
@@ -36,11 +38,12 @@ function usePeople(query: string) {
 /**
  * A new chat: a tap on a friend, or on anyone found by their handle, opens the direct conversation
  * with them at once. A group is a step of its own (`/new-group`,
- * `/new-anonymous-group`).
+ * `/new-anonymous-group`, `/new-secret-group`).
  */
 export function NewChatScreen() {
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id;
+  const { has: secretTalks, reading } = useFeature("secretTalkEnabled");
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -103,6 +106,18 @@ export function NewChatScreen() {
                 lead={t("anonymous.createLead")}
                 onPress={() => router.push("/new-anonymous-group")}
               />
+              {secretTalks && (
+                <KindCard
+                  testID="new-secret-group-open"
+                  icon={Lock}
+                  tint="bg-sun"
+                  title={t("secret.group.createTitle")}
+                  lead={t("secret.group.createLead")}
+                  reading={reading}
+                  refused={secretTalks === "unknown" ? t("toast.featureUnknown") : undefined}
+                  onPress={() => router.push("/new-secret-group")}
+                />
+              )}
               <TalkToBotCard />
             </>
           )}
@@ -138,6 +153,8 @@ function KindCard({
   tint,
   title,
   lead,
+  reading = false,
+  refused,
   onPress,
   testID,
 }: {
@@ -145,6 +162,10 @@ function KindCard({
   tint: string;
   title: string;
   lead: string;
+  /** The server has not said yet whether it has them: the room is kept, unseen. */
+  reading?: boolean;
+  /** Why it cannot be made now, said when it is tapped. */
+  refused?: string;
   onPress(): void;
   testID: string;
 }) {
@@ -153,8 +174,13 @@ function KindCard({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      onPress={onPress}
-      className="mx-4 my-2 flex-row items-center gap-3 rounded-2xl border-2 border-ink bg-surface px-4 py-3 active:bg-surface-2"
+      accessibilityState={{ disabled: refused !== undefined }}
+      accessibilityHint={refused}
+      accessibilityElementsHidden={reading}
+      importantForAccessibility={reading ? "no-hide-descendants" : "auto"}
+      pointerEvents={reading ? "none" : "auto"}
+      onPress={() => (refused ? toast(refused) : onPress())}
+      className={`mx-4 my-2 flex-row items-center gap-3 rounded-2xl border-2 border-ink bg-surface px-4 py-3 active:bg-surface-2 ${reading ? "opacity-0" : refused ? "opacity-55" : ""}`}
     >
       <View className={`size-11 items-center justify-center rounded-2xl ${tint}`}>
         <Icon size={22} color={INK_ON_BRIGHT} />

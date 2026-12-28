@@ -87,7 +87,7 @@ impl UsageService for Dev {
             let user_id = ctx.user_id()?;
             let req = request.to_owned_message();
             // Each call is two aggregations over the analytics store.
-            self.core.cache.rate_limit(&format!("dev-usage:{user_id}"), 60, std::time::Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::DEV_USAGE, user_id, 60, std::time::Duration::from_secs(60)).await?;
             let days = match req.days {
                 0 => 30,
                 days => days.clamp(1, 90),

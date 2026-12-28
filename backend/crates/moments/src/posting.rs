@@ -24,7 +24,7 @@ impl Moments {
     /// prompt has not reached them yet).
     pub(crate) async fn post(&self, user_id: Uuid, request: PostMomentRequest) -> AppResult<MomentRow> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("moments-post:{user_id}"), 10, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::MOMENTS_POST, user_id, 10, Duration::from_secs(3600)).await?;
         let caption = rules::caption(&request.caption)?;
         let retakes = rules::retakes(request.retakes)?;
         let back_id = parse_id(&request.back_asset_id)?;
@@ -97,7 +97,7 @@ impl Moments {
     /// The owner deletes one of their moments. Deleting one that is gone
     /// already succeeds.
     pub(crate) async fn delete(&self, user_id: Uuid, moment_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("moments-delete:{user_id}"), 30, Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::MOMENTS_DELETE, user_id, 30, Duration::from_secs(3600)).await?;
         let owner: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM moments WHERE id = $1")
             .bind(moment_id)
             .fetch_optional(&self.core.db)

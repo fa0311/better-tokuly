@@ -158,7 +158,7 @@ impl WatchPartyService for Video {
                 "PLAYBACK_INVALID",
                 "the start position is outside the video"
             );
-            core.cache.rate_limit(&format!("video-party-create:{user_id}"), 20, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::VIDEO_PARTY_CREATE, user_id, 20, Duration::from_secs(3600)).await?;
             let allow_guests = req.allow_guests.unwrap_or(true);
 
             let mut tx = core.db.begin().await?;
@@ -225,7 +225,7 @@ impl WatchPartyService for Video {
             let core = &self.core;
             let viewer = Viewer::load(core, ctx.maybe_user_id()?).await?;
             let limiter = viewer.user_id.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-            core.cache.rate_limit(&format!("video-party-preview:{limiter}"), 60, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_PARTY_PREVIEW, limiter, 60, Duration::from_secs(60)).await?;
             let row = party::find_by_code(core, request.code.trim())
                 .await?
                 .filter(PartyRow::is_open)
@@ -261,7 +261,7 @@ impl WatchPartyService for Video {
             let viewer = Viewer::load(core, user_id).await?;
             let req = request.to_owned_message();
             let limiter = user_id.map(|id| id.to_string()).unwrap_or_else(|| client.ip.clone());
-            core.cache.rate_limit(&format!("video-party-join:{limiter}"), 30, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_PARTY_JOIN, limiter, 30, Duration::from_secs(60)).await?;
             let found = party::find_by_code(core, req.code.trim()).await?.filter(PartyRow::is_open).ok_or_else(party::not_found)?;
             // Whether the caller may watch what is playing is settled before
             // the party is locked (it needs lookups of its own) and applied
@@ -459,7 +459,7 @@ impl WatchPartyService for Video {
                 "PLAYBACK_INVALID",
                 "the position is outside the video or the speed is not between 0.25 and 2"
             );
-            core.cache.rate_limit(&format!("video-party-control:{}", seat.id), 240, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_PARTY_CONTROL, seat.id, 240, Duration::from_secs(60)).await?;
             let updated: PartyRow = sqlx::query_as(concat!(
                 "UPDATE watch_parties p SET playing = $2, position_seconds = $3, rate = $4, state_at = now(),
                         state_seq = p.state_seq + 1, state_by = $5
@@ -713,7 +713,7 @@ impl WatchPartyService for Video {
                 id => Some(Uuid::parse_str(id).map_err(|_| AppError::precondition("STAMP_NOT_USABLE", "you cannot send this stamp"))?),
             };
             ensure!(!text.is_empty() || stamp_id.is_some(), invalid, "MESSAGE_EMPTY", "write something or pick a stamp");
-            core.cache.rate_limit(&format!("video-party-chat:{}", seat.id), 20, Duration::from_secs(10)).await?;
+            core.cache.rate_limit(limits::VIDEO_PARTY_CHAT, seat.id, 20, Duration::from_secs(10)).await?;
             let stamp = match (stamp_id, user_id, self.party_stamps()) {
                 (None, _, _) => None,
                 // Checks the sender may use the stamp and records the send.
@@ -769,7 +769,7 @@ impl WatchPartyService for Video {
                 "NOT_FRIENDS",
                 "you can only invite friends"
             );
-            core.cache.rate_limit(&format!("video-party-invite:{user_id}"), 100, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::VIDEO_PARTY_INVITE, user_id, 100, Duration::from_secs(3600)).await?;
 
             let me = tokuly_identity::summary(core, user_id).await?;
             let video = videos::find_by_id(core, row.video_id).await?;

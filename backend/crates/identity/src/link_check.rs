@@ -164,7 +164,8 @@ impl Identity {
                     .core
                     .cache
                     .rate_limit(
-                        &format!("link-check-new:{user_id}"),
+                        limits::LINK_CHECK_NEW,
+                        user_id,
                         NEW_LINK_CHECKS_PER_DAY,
                         Duration::from_secs(24 * 3600),
                     )

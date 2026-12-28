@@ -1358,14 +1358,19 @@
 # (TOKULY_CHAT_POV_REPLY_SECONDS; console; restart: api, worker)
 # pov_reply_seconds = 86400
 
-# Secret talks: end-to-end encrypted conversations of two friends on MLS. Off until the remaining
-# product decisions (minors, reports, key backup) are made.
+# Secret talks: end-to-end encrypted conversations of friends, two or a group, on MLS. Off until the
+# remaining product decisions (minors, reports, key backup) are made.
 # (TOKULY_CHAT_E2EE_ENABLED; restart: api, worker)
 # e2ee_enabled = false
 
 # Devices one account may have in secret talks at once (each signed-in session is one).
 # (TOKULY_CHAT_E2EE_MAX_DEVICES; restart: api, worker)
 # e2ee_max_devices = 10
+
+# Members a secret talk of a group may have, 2 to 50. Every device of a member is one more to
+# encrypt to: with 200 devices a phone needs a good second or more to join.
+# (TOKULY_CHAT_E2EE_MAX_GROUP_MEMBERS; console; restart: api, worker)
+# e2ee_max_group_members = 20
 
 [notes]
 
@@ -1776,10 +1781,6 @@
 # (TOKULY_LIVE_HLS_URL; restart: api, worker, media)
 # hls_url = "http://localhost:8888"
 
-# The media server's playback server (rewinding a stream on air).
-# (TOKULY_LIVE_PLAYBACK_URL; restart: api, worker, media)
-# playback_url = "http://localhost:9996"
-
 # Where this server reaches the media server's RTMP and HLS itself, to make and pass on lower
 # qualities, e.g. `rtmp://mediamtx:1935` and `http://mediamtx:8888`. Empty: where encoders and
 # players do.
@@ -2167,11 +2168,18 @@
 # (TOKULY_DEV_WEBHOOK_DISABLE_AFTER_HOURS; console; restart: api, worker)
 # webhook_disable_after_hours = 48
 
-# Deliveries per minute that one person's webhooks (their bots' included) may send to one host;
-# events beyond that are dropped. Bounds what a webhook can be made to throw at somebody else's
-# server. 0 = unlimited.
+# Requests per minute that one person's webhooks (their bots' and those of the applications they use
+# included) may send to one host, all names under a registered one together. What is beyond is sent
+# later. 0 = unlimited.
 # (TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE; console; restart: api, worker)
 # webhook_rate_per_minute = 120
+
+# Deliveries per minute that all webhooks of this server together may send to one host that has not
+# proved that it wants them, all names under a registered one together. Bounds what webhooks can be
+# made to throw at somebody else's server. What is beyond is sent later. The requests by which a
+# host proves itself have limits of their own. 0 = unlimited.
+# (TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE; console; restart: api, worker)
+# webhook_host_rate_per_minute = 120
 
 # Days the record of who owned a deleted bot is kept, counted from the deletion.
 # (TOKULY_DEV_BOT_RECORD_DAYS; console; restart: api, worker)

@@ -249,6 +249,11 @@ function ImportCard({ item }: { item: geo.Import }) {
               .filter(Boolean)
               .join(" ・ ")}
           </p>
+          {item.broughtInBy && (
+            <p className="text-xs text-ink-faint">
+              {t("import.broughtInBy", { name: item.broughtInBy.name })}
+            </p>
+          )}
         </div>
         <span className="shrink-0 rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-black">
           {t(`import.status.${importStatusKey(item.status)}`)}

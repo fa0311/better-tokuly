@@ -53,7 +53,8 @@ service ModerationService {
   // with the audiences, but not what the owner keeps to themself ("only me"
   // fields, hidden cards). For an open case about an account. Written to the
   // audit log (`case.profile_viewed`). Role: `moderator`. Errors:
-  // CASE_NOT_FOUND, CASE_CLOSED, NOT_AN_ACCOUNT (the case is about content),
+  // CASE_NOT_FOUND, CASE_CLOSED, CASE_ACCOUNT_DELETED (as ReopenCase),
+  // NOT_AN_ACCOUNT (the case is about content),
   // CONFLICT_OF_INTEREST (the case is about the caller, or the caller
   // reported it).
   rpc GetReportedProfile(GetReportedProfileRequest) returns (GetReportedProfileResponse);
@@ -61,6 +62,7 @@ service ModerationService {
   // what was asked for. For an open case about an account or about a change of
   // its birthdate. Written to the audit log (`case.birthdate_viewed`) before
   // anything is shown. Role: `moderator`. Errors: CASE_NOT_FOUND, CASE_CLOSED,
+  // CASE_ACCOUNT_DELETED,
   // NOT_AN_ACCOUNT, CONFLICT_OF_INTEREST (as GetReportedProfile).
   rpc GetCaseBirthdate(GetCaseBirthdateRequest) returns (GetCaseBirthdateResponse);
   // One upload of a case, with URLs that work for the caller for a while, also
@@ -104,7 +106,8 @@ service ModerationService {
   // Errors: CASE_NOT_FOUND, CASE_NOT_RESOLVED, CASE_SUPERSEDED (a newer open
   // case exists for the same subject), CONFLICT_OF_INTEREST (the case is
   // about the caller's own content or account), ACTION_NOT_APPLICABLE (a
-  // decided change of a birthdate).
+  // decided change of a birthdate), CASE_ACCOUNT_DELETED (the case was about an
+  // account that is deleted, and ended with it).
   rpc ReopenCase(ReopenCaseRequest) returns (ReopenCaseResponse);
   // Takes content down by reference, without a report. The owning domain
   // removes it and the owner is notified. An open case about the same subject
@@ -189,6 +192,7 @@ enum CaseSort {
 // Reports about one subject, handled together.
 message ModerationCase {
   string id = 1;
+  // Without `id`: an account that is deleted. The case ended with it.
   tokuly.common.v1.SubjectRef subject = 2;
   // Title or excerpt of the subject, captured with the latest report.
   string subject_title = 3;
@@ -209,7 +213,8 @@ message ModerationCase {
   google.protobuf.Timestamp last_reported_at = 12;
   // The fields below are set once the case is resolved. `resolution` stays
   // UNSPECIFIED for a case that was closed automatically because the owner's
-  // account was deleted (`resolution_reason` then says so).
+  // account, or the account it is about, was deleted (`resolution_reason` then
+  // says so).
   ModerationActionKind resolution = 13;
   // Whether the content was taken down as part of the resolution.
   bool content_removed = 14;
@@ -268,7 +273,7 @@ message ModerationCase {
 // about, or the pictures and videos of reported content.
 message CaseUpload {
   string asset_id = 1;
-  // There is a picture or a video that ViewCaseUpload shows.
+  // ViewCaseUpload has something of it to show, play or save.
   bool viewable = 2;
   // Withheld from everyone but its owner and moderators until the case is
   // decided.
@@ -292,6 +297,15 @@ message CaseUpload {
   // It is from another server: its address there. It has no owner here, and
   // `shown_in` is empty. Opening the address tells that server who looks.
   string remote_url = 11;
+  // It came with a report about a message of a secret talk: the reporter's
+  // device says that this is a file of the message. The server cannot read what
+  // was sent, so nothing says whether it is.
+  bool from_reporter = 12;
+  // What it is: its content type and size, and for what was sent as a file its
+  // name.
+  string content_type = 13;
+  int64 size_bytes = 14;
+  string file_name = 15;
 }
 
 // A case's subject as the moderation team may look at it. Names no owner.
@@ -342,7 +356,8 @@ message ModerationAction {
   // The account the action was taken against, when there is one. Unset
   // while `target_withheld` is set.
   tokuly.common.v1.UserSummary target_user = 4;
-  // The content concerned, when there is one.
+  // What it is about, when there is something. Without `id`: an account that
+  // is deleted.
   tokuly.common.v1.SubjectRef subject = 5;
   string subject_title = 6;
   // The case this action belongs to; empty for direct actions.
@@ -405,6 +420,20 @@ enum AppealOutcome {
   APPEAL_OUTCOME_REVERSED = 2;
   // Something milder takes the decision's place.
   APPEAL_OUTCOME_CHANGED = 3;
+}
+
+// What becomes of removed content once its removal is taken back.
+enum ContentReturn {
+  // No content was removed, or the removal stands.
+  CONTENT_RETURN_UNSPECIFIED = 0;
+  // It is shown again.
+  CONTENT_RETURN_SHOWN_AGAIN = 1;
+  // It is still down for another reason, and comes back when that ends: what
+  // it stands on is removed too (`content_stands_on`), or another decision
+  // removed the same content.
+  CONTENT_RETURN_WAITS = 2;
+  // It cannot be brought back.
+  CONTENT_RETURN_NEVER = 3;
 }
 
 // What moderators, or the screening of uploads, decided about the caller and
@@ -472,8 +501,14 @@ message DecisionAppeal {
   ModerationActionKind changed_to = 7;
   // With a `changed_to` of SUSPEND: when that suspension ends.
   google.protobuf.Timestamp changed_until = 8;
-  // The decision was reversed, but the removed content cannot come back.
-  bool content_lost = 9;
+  reserved 9;
+  reserved "content_lost";
+  // REVERSED and CHANGED of REMOVE_CONTENT only: what became of the content,
+  // as it is now. What waited may be shown again since, or lost.
+  ContentReturn content_return = 10;
+  // WAITS only: the type of what the content stands on and comes back with.
+  // Unset when another decision removed the same content.
+  tokuly.common.v1.SubjectType content_stands_on = 11;
 }
 
 message ListMyDecisionsRequest {
@@ -574,10 +609,14 @@ message Appeal {
   // The caller made the decision and nobody else can answer: they may, and
   // the audit log says so.
   bool own_decision = 10;
-  // REMOVE_CONTENT only: reversing it brings the content back. Where it does
-  // not, reversing still takes the mark off the account, and the person is
-  // told that the content is lost.
-  bool content_can_return = 11;
+  reserved 11;
+  reserved "content_can_return";
+  // REMOVE_CONTENT only: what reversing it comes to for the content; once it
+  // is answered, what it came to. Whatever it is, reversing takes the mark off
+  // the account, and the person is told.
+  ContentReturn content_return = 19;
+  // WAITS only, as in `DecisionAppeal`.
+  tokuly.common.v1.SubjectType content_stands_on = 20;
   // SUSPEND and BAN only: the suspension is the one in force.
   bool suspension_in_force = 12;
   // The fields below are set once it is answered.
@@ -721,6 +760,10 @@ message ViewCaseUploadResponse {
   tokuly.common.v1.Image image = 1;
   // The video, when it can be played from one URL.
   string video_url = 2;
+  // The sound of an upload without a picture.
+  string audio_url = 3;
+  // The file itself, to save it, for what is kept as it was uploaded.
+  string file_url = 4;
 }
 
 message GetReportedProfileRequest {

@@ -6,7 +6,7 @@ import { api } from "#/lib/api";
 import { chatKeys } from "../api";
 import { errorMessage } from "../errors";
 
-const secretClient = () => api().service(chat.SecretTalkService);
+export const secretClient = () => api().service(chat.SecretTalkService);
 
 /**
  * Opens the secret talk with a friend: invites them the first time (it starts

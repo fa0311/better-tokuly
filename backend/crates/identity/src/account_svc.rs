@@ -32,9 +32,9 @@ impl Identity {
         if user.password_hash.is_none() {
             return Ok(());
         }
-        self.core.cache.rate_limit(&format!("confirm-pw:{}", user.id), 10, Duration::from_secs(300)).await?;
+        self.core.cache.rate_limit(limits::CONFIRM_PW, user.id, 10, Duration::from_secs(300)).await?;
         // The burst limit alone allows ~2900 guesses a day.
-        self.core.cache.rate_limit(&format!("confirm-pw-day:{}", user.id), 30, Duration::from_secs(24 * 3600)).await?;
+        self.core.cache.rate_limit(limits::CONFIRM_PW_DAY, user.id, 30, Duration::from_secs(24 * 3600)).await?;
         ensure!(
             crate::password::verify(password, user.password_hash.as_deref()).await,
             unauthenticated,
@@ -137,7 +137,7 @@ impl AccountService for Identity {
                             users::handle_error(users::claimable_handle(h))?
                         };
                         core.cache
-                            .rate_limit(&format!("handle-change:{user_id}"), 3, Duration::from_secs(7 * 24 * 3600))
+                            .rate_limit(limits::HANDLE_CHANGE, user_id, 3, Duration::from_secs(7 * 24 * 3600))
                             .await?;
                         let taken: bool = sqlx::query_scalar(
                             "SELECT EXISTS(SELECT 1 FROM users WHERE handle = $1::citext AND id <> $2)",
@@ -358,7 +358,7 @@ impl AccountService for Identity {
         handle(async {
             let user_id = ctx.user_id()?;
             let core = &self.core;
-            core.cache.rate_limit(&format!("set-birthdate:{user_id}"), 10, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::SET_BIRTHDATE, user_id, 10, Duration::from_secs(3600)).await?;
             // An answer under the minimum age is stored as well: the account
             // is then too young, and cannot answer again.
             let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
@@ -412,7 +412,7 @@ impl AccountService for Identity {
         handle(async {
             let user_id = ctx.user_id()?;
             let core = &self.core;
-            core.cache.rate_limit(&format!("change-birthdate:{user_id}"), 10, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::CHANGE_BIRTHDATE, user_id, 10, Duration::from_secs(3600)).await?;
             let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
             let route = self.change_birthdate(user_id, birthdate, request.reason).await?;
             let user = users::get(core, user_id).await?;
@@ -466,7 +466,7 @@ impl AccountService for Identity {
                 "EMAIL_UNCHANGED",
                 "this is already your email address"
             );
-            self.core.cache.rate_limit(&format!("email-change:{}", user.id), 5, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::EMAIL_CHANGE, user.id, 5, Duration::from_secs(3600)).await?;
             self.admit(Attempt::MailChange, &ctx.client().ip, Some(&email)).await?;
             // The address only changes once the new one is verified. Someone
             // else's gets the same answer, after the same work, as a free one, so
@@ -782,7 +782,7 @@ impl AccountService for Identity {
     ) -> ServiceResult<RequestDataExportResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("export:{user_id}"), 2, Duration::from_secs(24 * 3600)).await?;
+            self.core.cache.rate_limit(limits::EXPORT, user_id, 2, Duration::from_secs(24 * 3600)).await?;
             let mut tx = self.core.db.begin().await.map_err(AppError::from)?;
             let export_id: Uuid = sqlx::query_scalar("INSERT INTO data_exports (user_id) VALUES ($1) RETURNING id")
                 .bind(user_id)
@@ -903,7 +903,7 @@ impl AccountService for Identity {
     ) -> ServiceResult<PinSongResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("pin-song:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::PIN_SONG, user_id, 30, Duration::from_secs(3600)).await?;
             if request.clear {
                 self.store_pinned_song(user_id, None).await?;
                 return ok(PinSongResponse::default());
@@ -922,7 +922,7 @@ impl AccountService for Identity {
     ) -> ServiceResult<RecheckProfileLinksResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("link-recheck:{user_id}"), 5, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::LINK_RECHECK, user_id, 5, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await.map_err(AppError::from)?;
             self.check_links_again(&mut tx, user_id).await?;
             tx.commit().await.map_err(AppError::from)?;

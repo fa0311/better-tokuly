@@ -21,7 +21,7 @@ use tokuly_core::{
 use tokuly_identity::settings;
 use tokuly_proto::geo::LocationSample;
 
-use crate::{Geo, consumers, imports};
+use crate::{Geo, consumers, imports, owed};
 
 /// Durable name of the location stream consumer; worker processes share it.
 const LOCATION_CONSUMER: &str = "geo-pipeline";
@@ -88,6 +88,13 @@ impl Geo {
         });
 
         let geo = self.clone();
+        // Again after success: said once more, as it is then.
+        self.core.jobs.serve(owed::Tell, ServeOptions::default(), move |owed: owed::Owed| {
+            let geo = geo.clone();
+            async move { geo.tell_owed(owed).await }
+        });
+
+        let geo = self.clone();
         // Again after success: those imports have ended.
         self.core.jobs.every(StuckImports, Schedule::EveryMinutes(10, 8), move || {
             let geo = geo.clone();
@@ -127,9 +134,10 @@ impl Geo {
         });
 
         let geo = self.clone();
-        // Again after success: what has ended is not due. Open apps are told
-        // after it ended: a run that dies in between leaves them as they were
-        // until they next ask.
+        // Again after success: what has ended is not due. That a trip or a
+        // ghost rule ended is owed to open apps ([`owed`]). Of the rest they are
+        // told after it ended: a run that dies in between leaves them as they
+        // were until they next ask.
         self.core.jobs.every(Sweep, Schedule::EverySeconds(15), move || {
             let geo = geo.clone();
             async move { geo.sweep().await }
@@ -265,6 +273,10 @@ impl Geo {
 
     /// A trip's recap is not kept longer than the trip.
     async fn prune_trips(&self) -> AppResult<()> {
+        // No plan lists it any more: nobody needs to be told if it goes.
+        sqlx::query("UPDATE geo_trips SET seen_by = '{}' WHERE plan_id IS NOT NULL AND seen_by <> '{}' AND ended_at < now() - interval '24 hours'")
+            .execute(&self.core.db)
+            .await?;
         loop {
             let mut tx = self.core.db.begin().await?;
             let trips: Vec<Uuid> = sqlx::query_scalar(

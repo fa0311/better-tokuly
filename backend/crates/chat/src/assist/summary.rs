@@ -225,11 +225,11 @@ impl Chat {
     /// Counts a summary: against the asker's limit of them, and as an answer of the bot. Not against the
     /// group's limit of answers: the others would notice that somebody used it up.
     async fn count_summary(&self, asker: Uuid) -> AppResult<()> {
-        for (key, max) in [
-            (format!("chat-bot-summary:{asker}"), self.cfg.bot_summary_hourly_limit),
-            (format!("chat-bot:{asker}"), self.cfg.bot_hourly_limit),
+        for (limit, max) in [
+            (limits::CHAT_BOT_SUMMARY, self.cfg.bot_summary_hourly_limit),
+            (limits::CHAT_BOT, self.cfg.bot_hourly_limit),
         ] {
-            if let Some(left) = self.core.cache.allowance(&key, max, HOUR).await? {
+            if let Some(left) = self.core.cache.allowance(limit, asker, max, HOUR).await? {
                 return Err(limited(left));
             }
         }

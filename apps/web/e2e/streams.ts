@@ -1,3 +1,5 @@
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { type Account, expect as check, rpc } from "./support";
 
@@ -29,6 +31,8 @@ export const FAKE_CAMERA = {
       // The media server of a test stack listens on the loopback, which Chrome otherwise reaches from
       // the machine's other addresses only: under WSL's mirrored networking no answer comes back.
       "--allow-loopback-in-peer-connection",
+      // The encoder of a graphics card can take ten seconds to give its first picture on a busy machine.
+      "--disable-accelerated-video-encode",
     ],
   },
 };
@@ -100,6 +104,75 @@ export async function goLiveFromBrowser(
     check((await getStream(request, stream.id, owner)).summary.status).toBe("STREAM_STATUS_LIVE");
   }).toPass({ timeout: 45_000 });
   await expect(page.getByTestId("stream-status")).toHaveAttribute("data-status", "live");
+}
+
+/**
+ * Puts the stream on air with an encoder, as OBS does it: a moving test pattern and a tone over RTMP.
+ * Returns what stops the encoder.
+ */
+export async function goLiveFromEncoder(
+  request: APIRequestContext,
+  owner: Account,
+  stream: Stream,
+): Promise<() => void> {
+  const { ingest } = await rpc<{ ingest: { rtmpUrl: string } }>(
+    request,
+    `${STREAMS}/GetIngestInfo`,
+    { streamId: stream.id },
+    owner,
+  );
+  const picture = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30"];
+  const sound = ["-f", "lavfi", "-i", "sine"];
+  const codecs = "-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 60 -c:a aac";
+  const encoder = spawn(
+    "ffmpeg",
+    ["-re", ...picture, ...sound, ...codecs.split(" "), "-f", "flv", ingest.rtmpUrl],
+    { stdio: "ignore" },
+  );
+  const stop = () => void encoder.kill("SIGKILL");
+  try {
+    await expect(async () => {
+      check((await getStream(request, stream.id, owner)).summary.status).toBe("STREAM_STATUS_LIVE");
+    }).toPass({ timeout: 45_000 });
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  return stop;
+}
+
+/** Makes the first picture of every broadcast from this page go out `ms` after the connection is up. */
+export async function holdPictureBack(page: Page, ms: number): Promise<void> {
+  await page.addInitScript((late) => {
+    const add = RTCPeerConnection.prototype.addTransceiver;
+    RTCPeerConnection.prototype.addTransceiver = function (source, init) {
+      const transceiver = add.call(this, source, init);
+      if (typeof source === "string" || source.kind !== "video") return transceiver;
+      const { sender } = transceiver;
+      const held = sender.replaceTrack(null);
+      this.addEventListener("connectionstatechange", () => {
+        if (this.connectionState === "connected")
+          setTimeout(() => void held.then(() => sender.replaceTrack(source)), late);
+      });
+      return transceiver;
+    };
+  }, ms);
+}
+
+/** Where the picture and the sound of a recording begin and end, in seconds. */
+export async function spanOf(url: string): Promise<Record<"video" | "audio", [number, number]>> {
+  const entries = ["-show_entries", "packet=codec_type,pts_time", "-of", "json"];
+  const { stdout } = await promisify(execFile)("ffprobe", ["-v", "error", ...entries, url], {
+    maxBuffer: 64 << 20,
+  });
+  const { packets } = JSON.parse(stdout) as {
+    packets: { codec_type: string; pts_time: string }[];
+  };
+  const of = (type: string): [number, number] => {
+    const times = packets.filter((it) => it.codec_type === type).map((it) => Number(it.pts_time));
+    return [Math.min(...times), Math.max(...times)];
+  };
+  return { video: of("video"), audio: of("audio") };
 }
 
 /** Ends the stream from its control room, after the confirmation. */

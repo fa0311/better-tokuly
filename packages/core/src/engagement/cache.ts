@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { common, engagement } from "@tokuly/api";
-import { pushAfter, pushToAll } from "../query";
+import { pushAfter, pushInTurn, pushToAll, readInTurn, reread } from "../query";
 import { engagementKeys } from "./keys";
 import { type Engagement, reactionFields, type Subject, withCounters } from "./model";
 
@@ -19,12 +19,12 @@ async function answerEngagement<A>(
   subject: Subject,
   before: Engagement | null | undefined,
   request: Promise<A>,
-  fields: (answer: A) => Partial<Engagement>,
+  fields: (answer: A, current: Engagement | null) => Partial<Engagement>,
 ): Promise<A> {
   await pushAfter<Engagement | null>(queryClient, engagementKeys.subject(subject), async () => {
     try {
-      const changed = fields(await request);
-      return (current) => ({ ...current, ...changed });
+      const answer = await request;
+      return (current) => ({ ...current, ...fields(answer, current) });
     } catch {
       return before ? () => before : undefined;
     }
@@ -39,9 +39,10 @@ export async function answerReaction(
   before: Engagement | null | undefined,
   request: Promise<{ reactions?: engagement.ReactionSummary }>,
 ): Promise<void> {
-  await answerEngagement(queryClient, subject, before, request, ({ reactions }) =>
-    reactionFields(reactions),
-  );
+  await answerEngagement(queryClient, subject, before, request, ({ reactions }, current) => {
+    const fields = reactionFields(reactions);
+    return { ...fields, apart: { comments: 0, ...current?.apart, ...fields.apart } };
+  });
 }
 
 /** The answer to saving a subject or taking it out of the caller's bookmarks; resolves to it. */
@@ -57,6 +58,9 @@ export function answerBookmark<A extends { bookmarked: boolean; bookmarkCount: b
   }));
 }
 
+/** What is read again when a subject's numbers are out of date, and no push is applied to meanwhile. */
+const numbersOf = (type: common.SubjectType, uuid: string) => `counters:${type}:${uuid}`;
+
 /**
  * A realtime `counters_changed`: applied to every cached entry of that subject
  * (it may be cached under its short ID too), and to their reads in flight. A
@@ -69,9 +73,36 @@ export function applyCounters(
   uuid: string,
   counters: engagement.CountersChanged,
 ): void {
-  pushToAll<Engagement | null>(queryClient, [...engagementKeys.subjects, type], (current) =>
-    current.subjectId === uuid ? withCounters(current, counters) : current,
+  pushInTurn(queryClient, numbersOf(type, uuid), () =>
+    pushToAll<Engagement | null>(queryClient, [...engagementKeys.subjects, type], (current) =>
+      current.subjectId === uuid ? withCounters(current, counters) : current,
+    ),
   );
+}
+
+/**
+ * A realtime `counters_outdated`: everybody's numbers of the subject moved by something the caller's
+ * did not, or the other way round. They are read again; what is on screen stays until they are in.
+ */
+export function rereadCounters(
+  queryClient: QueryClient,
+  type: common.SubjectType,
+  uuid: string,
+): Promise<void> {
+  return readInTurn(queryClient, numbersOf(type, uuid), () => {
+    const held = queryClient.getQueryCache().findAll({
+      queryKey: [...engagementKeys.subjects, type],
+      // One on its first read may be this subject under its short ID.
+      predicate: ({ state }) => {
+        const data = state.data as Engagement | null | undefined;
+        return data === undefined || data?.subjectId === uuid;
+      },
+    });
+    return reread(
+      queryClient,
+      held.map((query) => query.queryKey),
+    );
+  });
 }
 
 /**

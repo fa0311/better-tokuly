@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { admin, Code, ConnectError, identity } from "@tokuly/api";
+import { admin, Code, ConnectError, common, identity } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { appealTokenOf, decisionState, decisionTitleKey, waitsForCheck } from ".";
+import { appealTokenOf, contentReturnKey, decisionState, decisionTitleKey, waitsForCheck } from ".";
 
 const NOW = 1_800_000_000_000;
 const at = timestampFromMs;
@@ -51,6 +51,20 @@ describe("where a decision stands", () => {
     expect(waitsForCheck(decision({ kind, undone: true }))).toBe(false);
     expect(waitsForCheck(decision())).toBe(false);
   });
+});
+
+it("says what becomes of the content, and what it waits for", () => {
+  const { UNSPECIFIED, SHOWN_AGAIN, WAITS, NEVER } = admin.ContentReturn;
+  const key = (
+    contentReturn: admin.ContentReturn,
+    contentStandsOn = common.SubjectType.UNSPECIFIED,
+  ) => contentReturnKey({ contentReturn, contentStandsOn });
+  expect(key(UNSPECIFIED)).toBeUndefined();
+  expect(key(SHOWN_AGAIN)).toBe("shownAgain");
+  expect(key(WAITS)).toBe("waitsForDecision");
+  expect(key(WAITS, common.SubjectType.RECEIVED_QUESTION)).toBe("waitsForQuestion");
+  expect(key(WAITS, common.SubjectType.NOTE)).toBe("waitsForPost");
+  expect(key(NEVER)).toBe("never");
 });
 
 it("names a kind it does not know in general words", () => {

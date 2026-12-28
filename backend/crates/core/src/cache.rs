@@ -1,4 +1,5 @@
-//! Valkey: ephemeral state, caches, rate limits and short-lived tokens.
+//! Valkey: ephemeral state, caches, the counts of rate limits
+//! ([`crate::limits`]) and short-lived tokens.
 //!
 //! Key naming: `<domain>:<thing>:<id>`, e.g. `geo:loc:<user_id>`. Domains use
 //! [`Cache::conn`] for arbitrary commands; the helpers here cover the common
@@ -27,18 +28,17 @@ mod shared_load;
 pub use held::Lock;
 pub use read_through::{Json, Kept, LONGEST_KEEP, Loaded, ReadThrough};
 
-/// Counts a hit in the window of `KEYS[1]` (`ARGV[1]` seconds) and returns
-/// the count. One step on the server: a counter can never be left without
-/// an expiry (a process stopped between an `INCR` and its `EXPIRE` would
-/// leave one that only grows, and whoever it counts locked out for good).
-/// A counter found without an expiry is given one, which heals those left
-/// by releases that counted in two steps.
-const COUNT_IN_WINDOW: &str = r"
-local count = redis.call('INCRBY', KEYS[1], ARGV[2])
-if redis.call('TTL', KEYS[1]) < 0 then
-    redis.call('EXPIRE', KEYS[1], ARGV[1])
+/// The microsecond it is, by the server's clock, or the one after the last this
+/// gave where the clock has not gone on since (it was set back).
+const MOMENT: &str = r"
+local time = redis.call('TIME')
+local now = time[1] * 1000000 + time[2]
+local last = tonumber(redis.call('GET', KEYS[1]) or '0')
+if now <= last then
+    now = last + 1
 end
-return {count, redis.call('PTTL', KEYS[1])}
+redis.call('SET', KEYS[1], string.format('%.0f', now))
+return now
 ";
 
 /// How long a command waits for its answer: as long as a query waits for a
@@ -46,7 +46,8 @@ return {count, redis.call('PTTL', KEYS[1])}
 /// which a machine under load passes, and the person it answers is then told of
 /// an internal error for what was about to be done. Whoever has something else
 /// to go by when Valkey does not answer has a shorter limit of its own
-/// ([`ReadThrough`], the counts of requests, [`Cache::answers`]).
+/// ([`ReadThrough`], the limits that let through what they cannot count,
+/// [`Cache::answers`]).
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
@@ -57,6 +58,8 @@ pub struct Cache {
     rate_limits: Arc<AtomicBool>,
     /// The second [`Cache::hold_minute`] was called in; 0 while the clock runs.
     held_at: Arc<AtomicI64>,
+    /// Set by [`Cache::wait_for_counts`].
+    waits_for_counts: Arc<AtomicBool>,
     /// What [`ReadThrough`] is loading right now, for every clone.
     loads: Arc<shared_load::SharedLoads>,
 }
@@ -75,7 +78,13 @@ impl Cache {
         let client = redis::Client::open(url).map_err(|e| anyhow::anyhow!("invalid Valkey URL: {e}"))?;
         let conn = ConnectionManager::new_lazy_with_config(client, config)
             .map_err(|e| anyhow::anyhow!("invalid Valkey configuration: {e}"))?;
-        Ok(Self { conn, rate_limits: Arc::new(AtomicBool::new(true)), held_at: Arc::default(), loads: Arc::default() })
+        Ok(Self {
+            conn,
+            rate_limits: Arc::new(AtomicBool::new(true)),
+            held_at: Arc::default(),
+            waits_for_counts: Arc::default(),
+            loads: Arc::default(),
+        })
     }
 
     /// Whether [`Cache::rate_limit`] enforces its limits (it does by default).
@@ -95,16 +104,26 @@ impl Cache {
     }
 
     /// For tests of the limits per minute ([`crate::request_limits`]): from now
-    /// on every clone counts in the minute it is now, and waits for the count.
-    /// Neither a minute that turns between two calls nor a store that a busy
-    /// machine slows down decides then whether a call is refused.
+    /// on every clone counts in the minute it is now, so that no minute turns
+    /// between two calls, and [waits for the count](Self::wait_for_counts).
     pub fn hold_minute(&self) {
+        self.wait_for_counts();
         self.held_at.store(chrono::Utc::now().timestamp(), Ordering::Relaxed);
     }
 
     /// The second the limits per minute count in, when it is held.
     pub(crate) fn held_second(&self) -> Option<i64> {
         Some(self.held_at.load(Ordering::Relaxed)).filter(|at| *at != 0)
+    }
+
+    /// For tests: every limit waits for its count as long as for any other
+    /// answer, so that a store a busy machine slows down lets nothing through.
+    pub fn wait_for_counts(&self) {
+        self.waits_for_counts.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn waits_for_counts(&self) -> bool {
+        self.waits_for_counts.load(Ordering::Relaxed)
     }
 
     /// A cheap clone of the multiplexed connection for raw commands.
@@ -177,38 +196,12 @@ impl Cache {
         Ok(result.is_some())
     }
 
-    /// Fixed-window rate limit: allows `max` hits per `window` for `key`.
-    /// Returns a `resource_exhausted` error when exceeded. Always allows when
-    /// limits are switched off for this deployment (`TOKULY_RATE_LIMITS=false`).
-    pub async fn rate_limit(&self, key: &str, max: u32, window: Duration) -> AppResult<()> {
-        self.rate_limit_by(key, 1, max, window).await
-    }
-
-    /// [`Self::rate_limit`] for something that counts for `hits`.
-    pub async fn rate_limit_by(&self, key: &str, hits: u32, max: u32, window: Duration) -> AppResult<()> {
-        match self.counted(key, hits, max, window).await? {
-            None => Ok(()),
-            Some(_) => Err(AppError::rate_limited("RATE_LIMITED", "too many requests, slow down")),
-        }
-    }
-
-    /// [`Self::rate_limit`] for work that waits for its turn instead of being
-    /// refused: `None` when it may go now, else how long until it may ask again.
-    pub async fn allowance(&self, key: &str, max: u32, window: Duration) -> AppResult<Option<Duration>> {
-        self.counted(key, 1, max, window).await
-    }
-
-    async fn counted(&self, key: &str, hits: u32, max: u32, window: Duration) -> AppResult<Option<Duration>> {
-        if !self.enforces_rate_limits() {
-            return Ok(None);
-        }
-        let (count, left): (i64, u64) = redis::Script::new(COUNT_IN_WINDOW)
-            .key(format!("rl:{key}"))
-            .arg(window.as_secs().max(1))
-            .arg(hits)
-            .invoke_async(&mut self.conn())
-            .await?;
-        Ok((count > i64::from(max)).then(|| Duration::from_millis(left)))
+    /// A number for this moment, higher than every one `key` gave before,
+    /// whichever process asked: for telling which of two things was the later.
+    /// It is the time in microseconds and no count, so whoever is given two of
+    /// them learns when, which they know, and not how many were given to others.
+    pub async fn moment(&self, key: &str) -> AppResult<i64> {
+        Ok(redis::Script::new(MOMENT).key(key).invoke_async(&mut self.conn()).await?)
     }
 
     /// Whether Valkey answers at all, within a second.

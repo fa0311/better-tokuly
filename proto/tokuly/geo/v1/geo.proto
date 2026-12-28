@@ -85,7 +85,8 @@ service LocationService {
   // Errors: SHARE_NOT_FOUND.
   rpc RevokeLiveShare(RevokeLiveShareRequest) returns (RevokeLiveShareResponse);
   // Public (unauthenticated).
-  // Errors: SHARE_NOT_FOUND (unknown, expired or revoked token), RATE_LIMITED.
+  // Errors: SHARE_NOT_FOUND (unknown, expired or revoked token, or the owner's
+  // account is suspended or deleted), RATE_LIMITED.
   rpc GetLiveShare(GetLiveShareRequest) returns (GetLiveShareResponse);
   // Public (unauthenticated) stream of positions for a live share. The same
   // events are published on the realtime topic `share:<token>`.
@@ -424,7 +425,7 @@ message WatchLiveShareRequest {
 
 message WatchLiveShareResponse {
   FriendLocation location = 1;
-  // True when the share expired or was revoked; the stream ends afterwards.
+  // True when the share is over, whatever ended it; the stream ends afterwards.
   bool ended = 2;
 }
 
@@ -1111,18 +1112,25 @@ message GetRecapResponse {
 // caller confirms. An import is the caller's alone: nothing is announced to
 // friends, it earns no XP, its cells are shown to the caller only unless
 // the import is shared, and the uploaded file is deleted once it has been
-// read.
+// read. A token takes the scope `geo:import`, which no bot's token holds,
+// and reaches only the imports its own access started (a personal token, or
+// the person's authorization of an application): any other is
+// IMPORT_NOT_FOUND. The person, in a session, reaches them all. Only the
+// person shows an import to others: with a token `shared` in StartImport is
+// refused as SetImportShared is (SESSION_REQUIRED).
 service ImportService {
   // Reads an upload of the caller (`ASSET_PURPOSE_LOCATION_IMPORT`) in the
   // background; follow it with GetImport. The same file again answers with
-  // the import that already read it.
+  // the import that already read it, if the same access (or a session, for
+  // one of the person's own) started that.
   // Errors: ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE, ASSET_NOT_READY,
   // ASSET_FAILED, IMPORT_RUNNING (another import of the caller's is still
-  // being read), RATE_LIMITED (at most 5 a day).
+  // being read), RATE_LIMITED (at most 5 a day), SESSION_REQUIRED (`shared`
+  // with an API token).
   rpc StartImport(StartImportRequest) returns (StartImportResponse);
   // Errors: IMPORT_NOT_FOUND.
   rpc GetImport(GetImportRequest) returns (GetImportResponse);
-  // The caller's imports, newest first.
+  // The caller's imports, newest first; with a token those its access started.
   rpc ListImports(ListImportsRequest) returns (ListImportsResponse);
   // Shows an import's cells to whoever the footprints audience lets see the
   // caller's scratch map (`shared`), or to the caller only.
@@ -1198,6 +1206,16 @@ message Import {
   google.protobuf.Timestamp created_at = 17;
   // When reading ended (completed, failed or cancelled).
   google.protobuf.Timestamp finished_at = 18;
+  // The token or application that brought it in; unset when the person did.
+  ImportAccess brought_in_by = 19;
+}
+
+// What brought an import in, other than the person.
+message ImportAccess {
+  // The application's name, or the personal token's, when it started the import.
+  string name = 1;
+  // The application; empty for a personal token.
+  string app_id = 2;
 }
 
 message StartImportRequest {
@@ -1205,7 +1223,7 @@ message StartImportRequest {
     (buf.validate.field).string.uuid = true,
     (tokuly.common.v1.reason) = "ASSET_NOT_FOUND"
   ];
-  // 「ともだちにも見せる」: off by default.
+  // 「ともだちにも見せる」: off by default. Takes a signed-in session.
   bool shared = 2;
 }
 
@@ -1622,8 +1640,8 @@ message GeoEvent {
     VisitEvent visit = 9;
     // The recipient uncovered new footprint cells.
     FootprintProgress footprint_progress = 10;
-    // A trip the recipient saw is not for them to see any more: one of the two
-    // left the plan it leads to.
+    // A trip the recipient saw is not theirs to see any more, or was deleted.
+    // Nothing says why.
     TripGone trip_gone = 14;
   }
   // The recipient's running count of changes to who is on their map and how

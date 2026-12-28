@@ -39,7 +39,7 @@ impl LocationService for Geo {
             let req = request.to_owned_message();
             // One upload a second is plenty; what an upload may contain is
             // bounded by the pipeline (samples at least a second apart).
-            self.core.cache.rate_limit(&format!("geo-report:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::GEO_REPORT, user_id, 60, Duration::from_secs(60)).await?;
             let accepted = self.ingest_batch(user_id, Some(auth.session_id), Utc::now(), &req.samples).await?;
             // The upload is durable once this returns; a ClickHouse outage must not fail it (rows stay buffered).
             if let Err(e) = self.flush_history().await {
@@ -99,7 +99,7 @@ impl LocationService for Geo {
     ) -> ServiceResult<ServiceStream<WatchFriendLocationsResponse>> {
         handle(async {
             let viewer = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("geo-watch:{viewer}"), 30, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::GEO_WATCH, viewer, 30, Duration::from_secs(60)).await?;
             // The same frames the realtime gateway would deliver: subscribe
             // first, then take the snapshot, so no update falls in between.
             let mut frames = self.core.bus.subscribe(realtime::user_subject(viewer)).await?;
@@ -195,7 +195,7 @@ impl LocationService for Geo {
         handle(async {
             let user_id = ctx.user_id()?;
             let req = request.to_owned_message();
-            self.core.cache.rate_limit(&format!("geo-ghost:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::GEO_GHOST, user_id, 60, Duration::from_secs(60)).await?;
             Geo::set_ghost_mode(self, user_id, &req.user_ids, req.mode, req.duration_seconds).await?;
             ok(SetGhostModeResponse { settings: self.ghost_settings(user_id).await?.into(), ..Default::default() })
         })

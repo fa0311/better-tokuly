@@ -23,7 +23,7 @@ use tokuly_social::graph;
 use crate::{
     Ask,
     events::{PROMPT_OPENED, PromptOpened, RESPONSE_STORED, Stored},
-    questions::{REMOVED_BY_MODERATION, REMOVED_BY_OWNER},
+    questions::REMOVED_BY_OWNER,
     text, unnamed_uploads,
 };
 
@@ -87,7 +87,7 @@ macro_rules! prompt_columns {
 macro_rules! response_columns {
     () => {
         "r.id, r.prompt_id, r.owner_id, CASE WHEN r.signed THEN r.sender_id END AS responder_id, r.signed, r.text, \
-         r.image, r.held, r.seen_at, r.published_at, r.created_at, (r.removed_at IS NULL) AS live, \
+         r.image, r.held, r.kept_off_page, r.seen_at, r.published_at, r.created_at, (r.removed_at IS NULL) AS live, \
          COALESCE(r.sender_id = $1, false) AS sent_by_viewer"
     };
 }
@@ -155,6 +155,7 @@ pub(crate) struct ResponseRow {
     pub text: String,
     pub image: Option<serde_json::Value>,
     pub held: bool,
+    pub kept_off_page: bool,
     pub seen_at: Option<DateTime<Utc>>,
     pub published_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -186,6 +187,7 @@ impl ResponseRow {
             published_at: opt_ts(self.published_at.filter(|_| published)),
             // Whether it was held or seen is the owner's business alone.
             held: is_owner && self.held,
+            kept_off_page: is_owner && self.kept_off_page,
             seen: is_owner && self.seen_at.is_some(),
             sent_by_me: self.sent_by_viewer && !is_owner,
             image: image_from_json(self.image.as_ref()).into(),
@@ -250,7 +252,7 @@ impl Ask {
         let duration = duration_of(duration_seconds)?;
         self.core
             .cache
-            .rate_limit(&format!("ask:prompt:{owner}"), PROMPTS_PER_DAY, std::time::Duration::from_secs(86_400))
+            .rate_limit(limits::ASK_PROMPT, owner, PROMPTS_PER_DAY, std::time::Duration::from_secs(86_400))
             .await?;
 
         let mut tx = self.core.db.begin().await?;
@@ -602,16 +604,22 @@ impl Ask {
         // A held response has to be released first: publishing it by
         // accident would put on the page exactly what the filter caught.
         ensure!(!current.held, not_found, "RESPONSE_NOT_FOUND", "response not found");
-        sqlx::query(
+        let changed = sqlx::query(
             "UPDATE ask_prompt_responses
              SET published_at = CASE WHEN $3 THEN COALESCE(published_at, now()) END, seen_at = COALESCE(seen_at, now())
-             WHERE owner_id = $1 AND id = $2",
+             WHERE owner_id = $1 AND id = $2 AND NOT ($3 AND kept_off_page)",
         )
         .bind(owner)
         .bind(response_id)
         .bind(published)
         .execute(&self.core.db)
         .await?;
+        ensure!(
+            changed.rows_affected() == 1,
+            precondition,
+            "RESPONSE_KEPT_OFF_PAGE",
+            "a moderator took this response off the page; it cannot be put there again"
+        );
         self.owned_response(owner, response_id).await
     }
 
@@ -636,37 +644,6 @@ impl Ask {
             .bind(REMOVED_BY_OWNER)
             .execute(&self.core.db)
             .await?;
-        Ok(())
-    }
-
-    /// `admin.content.removed` for a prompt or a response: gone for everyone.
-    pub(crate) async fn take_down_prompt_content(&self, subject_id: Uuid) -> AppResult<()> {
-        let mut tx = self.core.db.begin().await?;
-        sqlx::query("UPDATE ask_prompts SET removed_at = now(), removed_by = $2 WHERE id = $1 AND removed_at IS NULL")
-            .bind(subject_id)
-            .bind(REMOVED_BY_MODERATION)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query(
-            "UPDATE ask_prompt_responses SET removed_at = COALESCE(removed_at, now()), removed_by = $2, published_at = NULL
-             WHERE id = $1 AND removed_by IS DISTINCT FROM $2",
-        )
-        .bind(subject_id)
-        .bind(REMOVED_BY_MODERATION)
-        .execute(&mut *tx)
-        .await?;
-        // What was taken down is shown nowhere any more: release its images
-        // (the response itself, or every response of the prompt).
-        let pictured: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM ask_prompt_responses WHERE (id = $1 OR prompt_id = $1) AND image_asset_id IS NOT NULL",
-        )
-        .bind(subject_id)
-        .fetch_all(&mut *tx)
-        .await?;
-        for response_id in pictured {
-            assets::detach_holder(&mut tx, &response_holder(response_id)).await?;
-        }
-        tx.commit().await?;
         Ok(())
     }
 }
@@ -705,6 +682,7 @@ mod tests {
             text: "やさしそう！".into(),
             image: None,
             held: false,
+            kept_off_page: false,
             seen_at: None,
             published_at: None,
             created_at: now(),

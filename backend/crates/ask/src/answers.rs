@@ -54,6 +54,15 @@ const ACTIVITY_KIND: &str = "ask.answered";
 /// Answers one owner may write or edit per hour.
 const ANSWERS_PER_HOUR: u32 = 120;
 
+/// SQL condition for "this answer has a search document": a public answer
+/// in the box.
+macro_rules! indexed {
+    () => {
+        concat!("q.folder = 2 AND q.answer_audience = 1 AND ", $crate::questions::in_box!())
+    };
+}
+pub(crate) use indexed;
+
 /// Who a picture shown with an answer of this audience is shown to.
 fn readers(audience: i16) -> assets::Audience {
     if audience == PUBLIC { assets::Audience::OPEN } else { assets::Audience::CHOSEN }
@@ -124,7 +133,7 @@ pub(crate) const TEXTS: TextTable = TextTable {
 
 impl Ask {
     async fn limit_answers(&self, owner: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("ask:answer:{owner}"), ANSWERS_PER_HOUR, Duration::from_secs(3600)).await
+        self.core.cache.rate_limit(limits::ASK_ANSWER, owner, ANSWERS_PER_HOUR, Duration::from_secs(3600)).await
     }
 
     /// An uploaded image of `owner`, ready to be stored.
@@ -168,7 +177,7 @@ impl Ask {
         self.limit_answers(owner).await?;
         let image_id = draft.image.as_ref().map(|(asset_id, _)| *asset_id);
         let shown = assets::admit(&self.core, image_id.as_slice(), readers(draft.audience)).await?;
-        let question_shown = self.admit_question_image(&question, draft.audience).await?;
+        let question_shown = self.admit_question_image(question_id, question.signed, draft.audience).await?;
 
         // Where the answer was written; the question says nothing about the
         // person who asked.
@@ -213,9 +222,14 @@ impl Ask {
 
     /// The picture in a question is shown with its answer, to whoever sees that:
     /// asked before the answer is stored.
-    async fn admit_question_image(&self, question: &QuestionRow, audience: i16) -> AppResult<assets::Shown> {
-        let readers = readers(audience).unnamed_if(!question.signed);
-        assets::admit_held_by(&self.core, &question_holder(question.id), &[], readers).await
+    pub(crate) async fn admit_question_image(
+        &self,
+        question_id: Uuid,
+        signed: bool,
+        audience: i16,
+    ) -> AppResult<assets::Shown> {
+        let readers = readers(audience).unnamed_if(!signed);
+        assets::admit_held_by(&self.core, &question_holder(question_id), &[], readers).await
     }
 
     /// Edits the answer to a question of `owner`'s box; unset fields stay.
@@ -260,7 +274,7 @@ impl Ask {
         let leaving = current.answer_image_asset_id.filter(|_| new_image_id != current.answer_image_asset_id);
         assets::admit(&self.core, new_image.as_slice(), readers(draft.audience)).await?;
         let shown = assets::admit_held_by(&self.core, &holder, leaving.as_slice(), readers(draft.audience)).await?;
-        let question_shown = self.admit_question_image(&current, draft.audience).await?;
+        let question_shown = self.admit_question_image(question_id, current.signed, draft.audience).await?;
 
         let mut tx = self.core.db.begin().await?;
         let updated: Option<QuestionRow> = sqlx::query_as(concat!(
@@ -351,13 +365,44 @@ impl Ask {
         Ok(())
     }
 
-    /// Undoes what publishing `answered` set off: the hold on its image,
-    /// its search document, and an `ask.answer.deleted` event.
+    /// The answer went away but for a takedown: [`Self::withdraw_answer`], and
+    /// an `ask.answer.deleted` event for what others wrote down about it. A
+    /// takedown is told by `admin.content.removed`, and can be reversed: this
+    /// event has no order with those, and would take what came back.
     pub(crate) async fn retract_answer(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         answered: &QuestionRow,
         actor: Option<Uuid>,
+    ) -> AppResult<()> {
+        self.withdraw_answer(tx, answered).await?;
+        self.answer_is_gone(tx, answered, actor).await
+    }
+
+    /// Tells the others that the answer is gone for good.
+    pub(crate) async fn answer_is_gone(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        answered: &QuestionRow,
+        actor: Option<Uuid>,
+    ) -> AppResult<()> {
+        events::emit(
+            &mut **tx,
+            ANSWER_DELETED,
+            Key::of("question", answered.id),
+            actor,
+            &AnswerDeleted { question_id: answered.id, owner_id: answered.owner_id },
+        )
+        .await
+    }
+
+    /// Undoes what publishing `answered` set off in the domains this one calls:
+    /// the hold on its image, who sees the question's, where it was written,
+    /// its search document.
+    pub(crate) async fn withdraw_answer(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        answered: &QuestionRow,
     ) -> AppResult<()> {
         assets::detach_holder(tx, &answer_holder(answered.id)).await?;
         // The question's picture was shown with it, and is private again.
@@ -367,14 +412,7 @@ impl Ask {
         if answered.answer_audience == PUBLIC {
             outbound::unindex(&mut **tx, SEARCH_KIND, answered.id).await?;
         }
-        events::emit(
-            &mut **tx,
-            ANSWER_DELETED,
-            Key::of("question", answered.id),
-            actor,
-            &AnswerDeleted { question_id: answered.id, owner_id: answered.owner_id },
-        )
-        .await
+        Ok(())
     }
 
     /// Tells the generic domains about a new or edited answer.
@@ -462,7 +500,7 @@ pub(crate) fn search_doc(answer: &QuestionRow) -> SearchDoc {
         path: Some(question_path(answer.id)),
         created_at: answer.answered_at.unwrap_or(answer.created_at).timestamp(),
         score: f64::from(answer.like_count),
-        extra: serde_json::json!({ "anonymous": !answer.signed, "comment_count": answer.comment_count }),
+        extra: serde_json::json!({ "anonymous": !answer.signed }),
     }
 }
 

@@ -125,10 +125,9 @@ async fn impatient_app() -> (TestApp, Wallet, Arc<SilentPay>, tokio::sync::Mutex
 
 async fn start(app: &TestApp, buyer: &TestUser, provider: &str, sku: &str, key: &str) -> Result<Purchase, RpcError> {
     let request = StartPurchaseRequest {
-        package_id: package(app, sku).await.id,
         provider: provider.to_owned(),
         idempotency_key: key.to_owned(),
-        ..Default::default()
+        ..buying(&package(app, sku).await)
     };
     let response: StartPurchaseResponse = app.call(&format!("{WALLET}/StartPurchase"), Some(buyer), &request).await?;
     Ok(response.purchase.into_option().unwrap())

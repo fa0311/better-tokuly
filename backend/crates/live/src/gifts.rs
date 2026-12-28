@@ -41,7 +41,6 @@
 //! the coins cannot go back does it stand, as bookkeeping without a chat line.
 use std::{collections::HashMap, time::Duration};
 
-use sqlx::Connection as _;
 use tokuly_core::{
     analytics::AnalyticsEvent,
     events as core_events,
@@ -446,7 +445,7 @@ impl Live {
                 "links are not allowed in this chat"
             );
         }
-        core.cache.rate_limit(&format!("live-gift:{sender_id}"), 30, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::LIVE_GIFT, sender_id, 30, Duration::from_secs(60)).await?;
         let giver = Giver::load(core, stream, sender_id, standing).await?;
 
         let mut tx = core.db.begin().await?;
@@ -615,22 +614,14 @@ impl Live {
         };
         let payment = match paid {
             Some(payment) => payment,
-            None => {
-                // A step of its own: what a refused payment touched is undone, and the gift is still held.
-                let mut step = tx.begin().await?;
-                match self.pay(&mut step, &gift, &stream, &giver).await {
-                    Ok(payment) => {
-                        step.commit().await?;
-                        payment
-                    }
-                    Err(error) if is_failure(&error) => return Err(error),
-                    Err(error) => {
-                        step.rollback().await?;
-                        drop_gift(tx, gift.id).await?;
-                        return Ok(Ended::Dropped(error));
-                    }
+            None => match self.pay(&mut tx, &gift, &stream, &giver).await {
+                Ok(payment) => payment,
+                Err(error) if is_failure(&error) => return Err(error),
+                Err(error) => {
+                    drop_gift(tx, gift.id).await?;
+                    return Ok(Ended::Dropped(error));
                 }
-            }
+            },
         };
         let (gift, line) = give_in(&mut tx, &gift, &stream, &giver, &payment).await?;
         tx.commit().await?;
@@ -643,11 +634,9 @@ impl Live {
     /// back (the recipient has used them or left) the gift stands.
     async fn give_back(&self, mut tx: Tx<'_>, gift: &GiftRow, paid: Option<Payment>) -> AppResult<Ended> {
         if let Some(payment) = paid {
-            let mut step = tx.begin().await?;
-            match ledger_tx::refund(&mut step, payment.entry_id, "live.gift.returned").await {
-                Ok(()) => step.commit().await?,
+            match ledger_tx::refund(&mut tx, payment.entry_id, "live.gift.returned").await {
+                Ok(()) => {}
                 Err(error) if error.reason == "REFUND_IMPOSSIBLE" => {
-                    step.rollback().await?;
                     mark_settled(&mut tx, gift, &payment).await?;
                     tx.commit().await?;
                     return Ok(match find_by_id(&self.core, gift.id).await? {

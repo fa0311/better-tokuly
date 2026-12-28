@@ -282,7 +282,7 @@ export default {
     },
     uploads: {
       untitled: "Picture or video to review",
-      title: "Pictures and videos ({{count}})",
+      title: "Pictures, videos and files ({{count}})",
       urgent: "Urgent",
       automatic: "Found by screening",
       held: "Withheld for review",
@@ -292,6 +292,10 @@ export default {
       violence: "Violent",
       show: "Show",
       pictureAlt: "The picture under review",
+      save: "Save",
+      fromReporter: "Sent by the reporter",
+      unverified:
+        "This is a file of an encrypted talk, decrypted and sent by the reporter's device. The server could not check it against what was really sent in the talk.",
       gone: "The file is gone",
       shownIn: "Where it is used",
       elsewhere: "From another server (opening it tells that server who looks):",
@@ -449,9 +453,17 @@ export default {
       reversed: "The suspension is taken back, also from their record.",
       reversedWarning: "The warning is taken back, also from their record.",
       reversedAdultsOnly: "The mark is taken off: everyone it was posted for sees it again.",
-      reversedContent: "The removed content is shown again, and their record no longer has it.",
-      reversedLost:
-        "Their record no longer has it, but this content cannot be brought back. They are told so.",
+      reversedContent: {
+        shownAgain: "The removed content is shown again, and their record no longer has it.",
+        waitsForQuestion:
+          "Their record no longer has it. The question or response it belongs to is removed too, so it is shown once that comes back. They are told so.",
+        waitsForPost:
+          "Their record no longer has it. The post or comment it belongs to is removed too, so it is shown once that comes back. They are told so.",
+        waitsForDecision:
+          "Their record no longer has it. Another decision removed the same content, so it is shown once that is taken back too. They are told so.",
+        never:
+          "Their record no longer has it, but this content cannot be brought back. They are told so.",
+      },
       release:
         "The picture or video is shown to everyone it was meant for. This resolves the case.",
       removeHeld:
@@ -465,6 +477,14 @@ export default {
       changeTo: "The new decision",
       changedTo: "New decision",
       suspendFor: "Suspension ({{length}} from the original start)",
+      content: "Content",
+      contentNow: {
+        shownAgain: "Shown again",
+        waitsForQuestion: "Waits for the question or response it belongs to",
+        waitsForPost: "Waits for the post or comment it belongs to",
+        waitsForDecision: "Another decision that removed it still stands",
+        never: "Cannot be brought back",
+      },
       words: "What they are told",
       submit: "Answer",
       confirmTitle: "Send this answer?",

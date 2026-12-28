@@ -263,7 +263,7 @@ impl Domain {
     /// address for callers who are not signed in.
     async fn browse_limit(&self, ctx: &RequestContext, caller: &Caller) -> AppResult<()> {
         let who = caller.user_id.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-        self.limit("directory", who, 120, Duration::from_secs(60)).await
+        self.limit(limits::COMMUNITY_DIRECTORY, who, 120, Duration::from_secs(60)).await
     }
 }
 

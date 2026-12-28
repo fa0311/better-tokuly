@@ -69,6 +69,10 @@ fn mediamtx_binary() -> Option<PathBuf> {
     candidates.into_iter().flatten().find(|candidate| runs(candidate, "--version"))
 }
 
+/// How long an encoder sends unless its test ends before: longer than all that a test waits for on a busy machine, one
+/// after the other. One that stops by itself takes the stream away under the test.
+const ON_AIR: u32 = 600;
+
 fn encoder(url: &str, seconds: u32) -> Command {
     let mut command = Command::new("ffmpeg");
     command
@@ -172,7 +176,7 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
     let _turn = TURN.lock().await;
     let own = OwnHost::new();
     let host = own.ip();
-    let [rtmp, hls, webrtc, api, playback] = own.tcp_ports();
+    let [rtmp, hls, webrtc, api] = own.tcp_ports();
     let [srt, ice] = own.udp_ports();
     let recordings = tempfile::tempdir().unwrap();
     let ctx = start_with(LiveConfig {
@@ -184,7 +188,6 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
         whip_url: format!("http://{host}:{webrtc}"),
         whep_url: format!("http://{host}:{webrtc}"),
         hls_url: format!("http://{host}:{hls}"),
-        playback_url: format!("http://{host}:{playback}"),
         recordings_dir: recordings.path().to_string_lossy().into_owned(),
         ladder: ladder.iter().map(|quality| (*quality).to_owned()).collect(),
         ..test_config()
@@ -195,8 +198,10 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
     // The hook and playback, served the way the server mounts them.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let http = listener.local_addr().unwrap().port();
-    let app =
-        axum::Router::new().nest("/hooks/live", ctx.live.http_routes()).nest("/live/hls", ctx.live.playback_routes());
+    let app = axum::Router::new()
+        .nest("/hooks/live", ctx.live.http_routes())
+        .nest("/live/hls", ctx.live.playback_routes())
+        .nest("/live/dvr", ctx.live.dvr_routes());
     tokio::spawn(async move { axum::serve(listener, app).await });
 
     // MediaMTX with the configuration the stack ships, moved onto the ports picked above.
@@ -208,7 +213,6 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
             .env("MTX_AUTHHTTPADDRESS", format!("http://mediamtx:{SECRET}@127.0.0.1:{http}/hooks/live/auth"))
             .env("MTX_HLSCDNSECRET", SECRET)
             .env("MTX_APIADDRESS", format!("{host}:{api}"))
-            .env("MTX_PLAYBACKADDRESS", format!("{host}:{playback}"))
             .env("MTX_RTMPADDRESS", format!("{host}:{rtmp}"))
             .env("MTX_SRTADDRESS", format!("{host}:{srt}"))
             .env("MTX_HLSADDRESS", format!("{host}:{hls}"))
@@ -230,10 +234,95 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
     Some(Stack { ctx, http, host, api, hls, rtmp, recordings, _server, _turn })
 }
 
+/// The media server lets whoever may publish take a path over from its publisher (`overridePublisher`), so the hook has
+/// to say no: to an application whose access stands as to a former one, and to the person while an application is on.
+/// The same key takes over from its own stale connection.
+#[tokio::test]
+async fn who_knows_another_key_does_not_push_out_the_encoder_on_air() {
+    let Some(Stack { ctx, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await else { return };
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "横取りch").await;
+    let stream = ctx.stream(&alice, &channel, "横取り").await;
+    let url = async || {
+        let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
+        let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
+        info.ingest.as_option().unwrap().rtmp_url.clone()
+    };
+    let row = ctx.row(&stream).await;
+    // The key of an application, as the person's own is made: theirs is another.
+    let of_app = url().await;
+    sqlx::query("UPDATE live_stream_keys SET access_id = $2, name = 'Studio' WHERE stream_id = $1")
+        .bind(row.id)
+        .bind(Uuid::now_v7())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.app.core.api_tokens.register(std::sync::Arc::new(EveryAccessStands));
+    let own_url = url().await;
+    assert_ne!(own_url, of_app);
+
+    let publisher = async || ctx.live.media_path(&row.media_path()).await.unwrap().map(|path| path.source_id);
+    let changed_from = async |before: &str, seconds: u64| {
+        eventually(seconds, || async {
+            // In this order: a connection no look has seen yet holds the stream for a while after it is gone.
+            let now = publisher().await;
+            ctx.live.reconcile().await.unwrap();
+            now.is_some_and(|now| !now.is_empty() && now != before)
+        })
+        .await
+    };
+    let own = Process(encoder(&own_url, 120).spawn().expect("ffmpeg starts"));
+    assert!(changed_from("", 30).await, "the person did not go on air");
+    let first = publisher().await.unwrap();
+    let refused = async |url: &str| {
+        let url = url.to_owned();
+        tokio::task::spawn_blocking(move || !encoder(&url, 5).status().unwrap().success()).await.unwrap()
+    };
+    assert!(refused(&of_app).await, "the application pushes the person out");
+    assert_eq!(publisher().await.as_deref(), Some(&*first));
+
+    // A second encoder with the same key, as one that comes back while its old connection is still there.
+    let again = Process(encoder(&own_url, 120).spawn().expect("ffmpeg starts"));
+    assert!(changed_from(&first, 15).await, "an encoder is refused by its own stale connection");
+    assert!(ctx.row(&stream).await.is_live());
+
+    // The other way round, once the person's encoders are gone.
+    drop((own, again));
+    let free = eventually(15, || async {
+        ctx.live.reconcile().await.unwrap();
+        !ctx.row(&stream).await.encoder_connected
+    })
+    .await;
+    assert!(free, "the encoders are still there");
+    let _app = Process(encoder(&of_app, 60).spawn().expect("ffmpeg starts"));
+    assert!(changed_from("", 30).await, "the application did not go on air");
+    let app = publisher().await.unwrap();
+    assert!(refused(&own_url).await, "the person's second encoder pushes the application out");
+    assert_eq!(publisher().await.as_deref(), Some(&*app));
+}
+
+/// The developer platform where nothing ends.
+struct EveryAccessStands;
+
+#[async_trait::async_trait]
+impl tokuly_core::api_tokens::ApiTokenVerifier for EveryAccessStands {
+    async fn verify(
+        &self,
+        _token: &str,
+    ) -> Result<tokuly_core::api_tokens::ApiToken, tokuly_core::api_tokens::TokenRejection> {
+        Err(tokuly_core::api_tokens::TokenRejection::Invalid)
+    }
+
+    async fn gives(&self, _id: Uuid, _scope: &str) -> tokuly_core::error::AppResult<bool> {
+        Ok(true)
+    }
+}
+
 /// Without lower qualities players read the media server itself.
 #[tokio::test]
 async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
-    let Some(Stack { ctx, host, api, rtmp, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await else {
+    let Some(Stack { ctx, http, host, api, rtmp, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await
+    else {
         return;
     };
     let unauthenticated = reqwest::get(format!("http://{host}:{api}/v3/paths/list")).await.unwrap();
@@ -281,7 +370,7 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
         .await
         .unwrap();
     let _preview_encoder =
-        Process(encoder(&preview_info.ingest.as_option().unwrap().rtmp_url, 60).spawn().expect("ffmpeg starts"));
+        Process(encoder(&preview_info.ingest.as_option().unwrap().rtmp_url, ON_AIR).spawn().expect("ffmpeg starts"));
     let connected = eventually(30, || async {
         ctx.live.reconcile().await.unwrap();
         ctx.row(&preview).await.encoder_connected
@@ -289,6 +378,19 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
     .await;
     assert!(connected, "the preview encoder did not connect");
     let preview_path = ctx.row(&preview).await.media_path();
+    // The connection the hook was asked about is the one the server lists: that is how the reconciler finds who came
+    // with a key that ended.
+    let publisher = ctx.live.media_path(&preview_path).await.unwrap().expect("the preview's path").source_id;
+    let let_in: Option<bool> = sqlx::query_scalar(
+        "SELECT seen_at IS NOT NULL FROM live_publishers p JOIN live_stream_keys k ON k.id = p.key_id
+         WHERE p.stream_id = $1 AND p.connection = $2 AND p.protocol = 'rtmp' AND k.access_id IS NULL",
+    )
+    .bind(ctx.row(&preview).await.id)
+    .bind(&publisher)
+    .fetch_optional(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(let_in, Some(true), "{publisher}");
     let _: DeleteStreamResponse = ctx
         .call(
             STREAMS,
@@ -304,7 +406,7 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
     assert!(kicked, "the encoder of a deleted stream was left connected");
 
     // The right key: the encoder connects and the next looks at the media server put the stream on air.
-    let _publisher = Process(encoder(&ingest.rtmp_url, 60).spawn().expect("ffmpeg starts"));
+    let _publisher = Process(encoder(&ingest.rtmp_url, ON_AIR).spawn().expect("ffmpeg starts"));
     let on_air = eventually(30, || async {
         ctx.live.reconcile().await.unwrap();
         ctx.row(&stream).await.is_live()
@@ -340,11 +442,23 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
     .await;
     assert!(counted, "the HLS reader was not counted as a viewer");
     assert!(ctx.row(&stream).await.peak_viewer_count >= 1);
-    // The recording is being written, and the DVR lists it.
+    // The recording is being written, and a viewer can rewind in it.
     tokio::time::sleep(Duration::from_secs(4)).await;
     assert!(!tokuly_live::recordings::segments(&ctx.live.cfg, &row.short_id).await.is_empty(), "nothing was recorded");
-    let listed = client.get(&playback.dvr_list_url).send().await.unwrap();
-    assert!(listed.status().is_success(), "the DVR list answered {}", listed.status());
+    let start = row.started_at.unwrap().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let rewound = format!("http://127.0.0.1:{http}/live/dvr/{}/index.m3u8?start={start}&duration=30", row.short_id);
+    let played = tokio::process::Command::new("ffprobe")
+        .args(["-v", "error", "-count_frames", "-show_entries", "stream=codec_type,nb_read_frames", "-of", "csv=p=0"])
+        .arg(&rewound)
+        .output()
+        .await
+        .unwrap();
+    assert!(played.stderr.is_empty(), "{}", String::from_utf8_lossy(&played.stderr));
+    let played = String::from_utf8(played.stdout).unwrap();
+    for (kind, least) in [("video", 60), ("audio", 80)] {
+        let frames = played.lines().find_map(|line| line.strip_prefix(kind)?.strip_prefix(',')?.parse::<u32>().ok());
+        assert!(frames.is_some_and(|frames| frames >= least), "{kind}: {played}");
+    }
 
     // Friends only, with two friends watching over HLS. What MediaMTX does (observed with 1.21):
     // it asks the hook once per HLS session, when the multivariant playlist is requested, and
@@ -490,7 +604,7 @@ async fn a_stream_is_played_in_lower_qualities() {
     let request = GetIngestInfoRequest { stream_id: stream_id.clone(), ..Default::default() };
     let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
     let ingest = info.ingest.as_option().unwrap();
-    let _publisher = Process(encoder(&ingest.rtmp_url, 60).spawn().expect("ffmpeg starts"));
+    let _publisher = Process(encoder(&ingest.rtmp_url, ON_AIR).spawn().expect("ffmpeg starts"));
     let on_air = eventually(30, || async {
         ctx.live.reconcile().await.unwrap();
         ctx.row(&stream).await.is_live()
@@ -712,7 +826,8 @@ async fn all_qualities_have_the_same_clock_when_the_encoder_lags() {
     let stream = ctx.stream(&alice, &channel, "おくれる配信").await;
     let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
     let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
-    let publisher = Process(encoder(&info.ingest.as_option().unwrap().rtmp_url, 60).spawn().expect("ffmpeg starts"));
+    let publisher =
+        Process(encoder(&info.ingest.as_option().unwrap().rtmp_url, ON_AIR).spawn().expect("ffmpeg starts"));
     let on_air = eventually(30, || async {
         ctx.live.reconcile().await.unwrap();
         ctx.row(&stream).await.is_live()

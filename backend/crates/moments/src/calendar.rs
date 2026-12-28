@@ -12,7 +12,7 @@ use crate::{
 
 impl Moments {
     pub(crate) async fn calendar(&self, user_id: Uuid, year: i32, month: i32) -> AppResult<GetCalendarResponse> {
-        self.core.cache.rate_limit(&format!("moments-read:{user_id}"), 240, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::MOMENTS_READ, user_id, 240, Duration::from_secs(60)).await?;
         let first = u32::try_from(month)
             .ok()
             .filter(|_| (1970..=9999).contains(&year))

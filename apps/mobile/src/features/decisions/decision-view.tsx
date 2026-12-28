@@ -1,6 +1,7 @@
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { admin } from "@tokuly/api";
 import {
+  contentReturnKey,
   decisionKeys,
   decisionState,
   decisionTitleKey,
@@ -196,6 +197,7 @@ function AnswerWords({
 }) {
   const { t } = useTranslation(NS);
   const moment = useMoment();
+  const content = contentReturnKey(appeal);
   return (
     <>
       <Text className="text-sm leading-5 font-bold text-ink">
@@ -208,10 +210,7 @@ function AnswerWords({
             : t("appeal.changedToSuspension", { time: moment(appeal.changedUntil) })}
         </Line>
       )}
-      {appeal.outcome === admin.AppealOutcome.REVERSED &&
-        decision.kind === admin.ModerationActionKind.REMOVE_CONTENT && (
-          <Line>{t(appeal.contentLost ? "appeal.contentLost" : "appeal.contentBack")}</Line>
-        )}
+      {content && <Line>{t(`appeal.content.${content}`)}</Line>}
       {!!appeal.answer && <Line>{appeal.answer}</Line>}
     </>
   );

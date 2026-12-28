@@ -8,6 +8,7 @@ use crate::common;
 
 use common::*;
 use tokuly_community::SweepJob;
+use tokuly_core::subject::Authorship;
 use tokuly_media::testing::Reported;
 use tokuly_proto::{
     common::SubjectType,
@@ -256,10 +257,10 @@ async fn deleting_an_anonymous_post_does_not_put_its_author_out_of_reach() {
     assert!(subject.owner_id.is_nil());
     let asked = ctx
         .community
-        .author_for_moderation(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, id_of(&thread.id))
+        .authorship_for_moderation(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, id_of(&thread.id))
         .await
         .unwrap();
-    assert_eq!(asked, Some(author.id));
+    assert_eq!(asked, Authorship::hidden(Some(author.id)));
 
     // So the author can be banned like anyone else.
     let ban = BanMemberRequest {
@@ -530,10 +531,10 @@ async fn removed_content_is_purged_once_its_retention_is_over() {
     assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, Some(owner.id)).await.is_err());
     let asked = ctx
         .community
-        .author_for_moderation(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, id_of(&thread.id))
+        .authorship_for_moderation(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, id_of(&thread.id))
         .await
         .unwrap();
-    assert_eq!(asked, None);
+    assert_eq!(asked, Authorship::named(None));
     // Nothing of what it said is left in the database.
     let (title, body): (String, String) = sqlx::query_as("SELECT title, body FROM community_threads WHERE id = $1")
         .bind(id_of(&thread.id))

@@ -112,6 +112,7 @@ and [redeems the code](#authorising) itself.
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
 | `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
 | `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. |
+| `OWN_TOKEN_REQUIRED` | No application's token may do this, only a session or a token the person made themselves. |
 | `SESSION_REQUIRED` | No token may do this, only the person in Tokuly ([what stays closed](#scopes-and-consent)). |
 | `TOKEN_INVALID` | The token ran out, or [the consent it came from ended](#scopes-and-consent) or lost a scope it carries. A typed client authorises again by itself; after `session.fetch`, call `authorize`. |
 | `RATE_LIMITED` | Too many calls in a short time. Wait, then try again. |
@@ -149,7 +150,8 @@ await fetch(`https://shop.example/orders/${order.id}/paid`, { method: "POST", bo
   answer.
 
 Hand over once per payment `id`: both can tell you of the same one. What reaches your earnings is the amount minus the
-platform's fee. The payments of an application are listed on its page under `/developers/apps`, where you also give one
+platform's fee, which is rounded up; at least one coin has to be left of it (`AMOUNT_INVALID`), so the smallest amount is 2
+coins at a fee of 30 %. The payments of an application are listed on its page under `/developers/apps`, where you also give one
 back, whole; `app_payment.refunded` tells your server. A payment names the payer by their ID for your mini app. How the
 server keeps all this: [payments](../domains/dev.md#payments).
 
@@ -216,6 +218,38 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
   the developer's own machine ([developer mode](#developer-mode)); such an address is not
   submitted (`LAUNCH_URL_LOCAL`), except where `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK` is set
   (development and tests, refused in production).
+
+### From a script
+
+A build can put the manifest up and submit it by itself, with a personal token of the developer's. Make one at
+`https://tokuly.example/developers/tokens` with the permission `dev:apps` alone and give it to the build as a secret. It
+reads your applications and bots, changes bots, and changes and submits manifests; it cannot change redirect URIs, delete
+anything or see a secret. An application you allow the permission cannot use it (`OWN_TOKEN_REQUIRED`).
+
+```sh
+#!/bin/sh
+# TOKULY_TOKEN: the personal token. APP_ID: the application's client ID.
+set -eu
+api=https://tokuly.example/api
+
+call() { # method, JSON request
+  curl --fail-with-body --silent --show-error "$api/tokuly.dev.v1.MiniAppService/$1" \
+    -H "Authorization: Bearer $TOKULY_TOKEN" -H 'Content-Type: application/json' --data "$2"
+}
+
+call SetMiniAppManifest "$(jq -n --arg app "$APP_ID" '{
+  appId: $app,
+  name: "Split the bill",
+  description: "Who owes whom after a trip",
+  launchUrl: "https://split.example/app",
+  scopes: ["profile", "plans:read"]
+}')" >/dev/null
+call SubmitMiniApp "$(jq -n --arg app "$APP_ID" '{ appId: $app }')" | jq -r .review.state
+```
+
+It prints `MINI_APP_REVIEW_STATE_IN_REVIEW`. Every run makes a new revision and takes back a review under way, so run it when
+the manifest changed, not on every build. What is left out stays as it is (the icon, `adultsOnly`); a refusal has its reason in the
+header `x-tokuly-error` and in the body. `GetMiniAppReview` tells later what the review decided.
 
 ## Developer mode
 
@@ -367,6 +401,7 @@ have, and three of the mini app's own.
 | `friends` | the bridge's `pickFriends` |
 | `account` | a token that tells who the person is, by their ID for this mini app, and opens no RPC |
 | `<domain>:read`, `<domain>:write` | the RPCs of that domain, as for every application; writing includes reading |
+| `<domain>:<name>` (`live:broadcast`, `live:manage`) | what the domain's `write` leaves out; includes neither of the two. `dev:apps` works only in a token the developer made |
 
 - A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.

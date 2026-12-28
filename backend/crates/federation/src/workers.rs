@@ -126,7 +126,8 @@ impl Federation {
                 let standings = federation.sync_standings().await;
                 let missed = federation.tell_missed().await;
                 let purged = federation.purge().await;
-                standings.and(missed).and(purged)
+                let forgotten = federation.forget_taken_back().await;
+                standings.and(missed).and(purged).and(forgotten)
             }
         });
     }

@@ -8,6 +8,8 @@
 //! | `live.owner.suspended` | [`OwnerSuspended`] | the streams of a suspended account are withheld from everyone else, and so is what was made from them |
 //! | `live.gift.sent` | [`GiftSent`] | a gift was paid and given; consumed here too, to show it |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
+//! | `live.stream_key.ended` | [`StreamKeyEnded`] | the access a stream key belonged to ended while somebody published with it; consumed here, to disconnect them |
+//! | `live.overlay_address.ended` | [`OverlayAddressEnded`] | the access an address of an overlay belonged to ended; consumed here, to stop the page behind it |
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -23,6 +25,8 @@ pub const STREAM_VIEWED: &str = "live.stream.viewed";
 pub const OWNER_SUSPENDED: &str = "live.owner.suspended";
 pub const GIFT_SENT: &str = "live.gift.sent";
 pub const CLIP_DELETED: &str = "live.clip.deleted";
+pub const STREAM_KEY_ENDED: &str = "live.stream_key.ended";
+pub const OVERLAY_ADDRESS_ENDED: &str = "live.overlay_address.ended";
 
 // Consumed from other domains.
 pub const USER_DELETED: &str = "identity.user.deleted";
@@ -168,6 +172,21 @@ pub struct ContentRemoved {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OwnerSuspended {
     pub user_id: Uuid,
+}
+
+/// Payload of `live.stream_key.ended`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamKeyEnded {
+    pub stream_id: Uuid,
+}
+
+/// Payload of `live.overlay_address.ended`.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct OverlayAddressEnded {
+    pub channel_id: Uuid,
+    pub overlay_id: Uuid,
+    /// Its realtime topic, which nobody can subscribe to any more.
+    pub topic_key: String,
 }
 
 /// Payload of the `identity.user.*` events consumed here.

@@ -197,12 +197,22 @@ impl Ctx {
         .await
     }
 
+    /// Restores a streak at the price of the default settings.
     pub async fn restore(&self, user: &TestUser, friend: &TestUser) -> Result<RestoreStreakResponse, RpcError> {
+        self.restore_at(user, friend, 100).await
+    }
+
+    pub async fn restore_at(
+        &self,
+        user: &TestUser,
+        friend: &TestUser,
+        expected_price: i32,
+    ) -> Result<RestoreStreakResponse, RpcError> {
         self.call(
             STREAKS,
             "RestoreStreak",
             Some(user),
-            &RestoreStreakRequest { user_id: friend.id.to_string(), ..Default::default() },
+            &RestoreStreakRequest { user_id: friend.id.to_string(), expected_price, ..Default::default() },
         )
         .await
     }

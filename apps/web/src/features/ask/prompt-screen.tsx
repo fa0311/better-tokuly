@@ -308,6 +308,8 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
           <Button size="sm" loading={release.isPending} onClick={() => release.mutate()}>
             {t("prompts.page.release")}
           </Button>
+        ) : response.keptOffPage ? (
+          <p className="min-w-0 text-sm font-bold text-ink-soft">{t("prompts.page.keptOff")}</p>
         ) : (
           <Button
             size="sm"

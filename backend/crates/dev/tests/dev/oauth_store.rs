@@ -32,7 +32,11 @@ fn device_grant(device_code: &str, user_code: &str) -> DeviceGrant {
 #[tokio::test]
 async fn records_survive_a_change_of_the_server_secret() {
     let Ctx { app, .. } = start().await;
-    let old = OAuthStore::new(app.core.db.clone(), Keys::new("old-secret-old-secret-old-secret!"));
+    let old = OAuthStore::new(
+        app.core.db.clone(),
+        Keys::new("old-secret-old-secret-old-secret!"),
+        app.core.api_tokens.clone(),
+    );
     let grant = device_grant("dc-rotation", "WDJB-MJHT");
     old.put_device_grant(grant.clone()).await.unwrap();
 
@@ -40,6 +44,7 @@ async fn records_survive_a_change_of_the_server_secret() {
     let new = OAuthStore::new(
         app.core.db.clone(),
         Keys::new("new-secret-new-secret-new-secret!").with_previous("old-secret-old-secret-old-secret!"),
+        app.core.api_tokens.clone(),
     );
     assert_eq!(new.find_device_grant_by_user_code("WDJBMJHT").await.unwrap(), Some(grant.clone()));
     let approved = DeviceGrant { state: DeviceGrantState::Approved { subject: "u1".into() }, ..grant.clone() };
@@ -50,14 +55,18 @@ async fn records_survive_a_change_of_the_server_secret() {
     // Without the previous secret, a row nobody touched is out of reach
     // until `tokuly rekey` has run (the test below).
     old.put_device_grant(device_grant("dc-orphan", "BCDF-GHJK")).await.unwrap();
-    let only_new = OAuthStore::new(app.core.db.clone(), Keys::new("new-secret-new-secret-new-secret!"));
+    let only_new = OAuthStore::new(
+        app.core.db.clone(),
+        Keys::new("new-secret-new-secret-new-secret!"),
+        app.core.api_tokens.clone(),
+    );
     assert_eq!(only_new.get_device_grant("dc-orphan").await.unwrap(), None);
 }
 
 #[tokio::test]
 async fn nothing_readable_is_stored() {
     let Ctx { app, .. } = start().await;
-    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone());
+    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone(), app.core.api_tokens.clone());
     store.put_device_grant(device_grant("dc-secret-value", "LMNP-QRST")).await.unwrap();
     let row: (String, String, Vec<u8>) = sqlx::query_as(
         "SELECT code_hash, user_code_hash, sealed FROM dev_oauth_device_grants WHERE client_id = 'app-rotation' AND code_hash = $1",
@@ -142,7 +151,7 @@ fn lasting_refresh_token(refresh_token: &str, family_id: &str) -> RefreshTokenRe
 async fn tokuly_rekey_moves_every_record_to_the_new_secret() {
     let Ctx { app, .. } = start().await;
     let (old_secret, new_secret) = ("rekey-old-rekey-old-rekey-old-rekey", "rekey-new-rekey-new-rekey-new-rekey");
-    let old = OAuthStore::new(app.core.db.clone(), Keys::new(old_secret));
+    let old = OAuthStore::new(app.core.db.clone(), Keys::new(old_secret), app.core.api_tokens.clone());
     let grant = device_grant("dc-rekey", "XRKY-VWXZ");
     old.put_device_grant(grant.clone()).await.unwrap();
     let access = family_token("at-rekey", "family-rekey");
@@ -158,7 +167,7 @@ async fn tokuly_rekey_moves_every_record_to_the_new_secret() {
         tokuly_core::rekey::rekey(&app.core.db, &rotated, column).await.unwrap();
     }
     // ... and the previous one is gone: everything is found under the new one alone.
-    let new = OAuthStore::new(app.core.db.clone(), Keys::new(new_secret));
+    let new = OAuthStore::new(app.core.db.clone(), Keys::new(new_secret), app.core.api_tokens.clone());
     assert_eq!(new.find_device_grant_by_user_code("XRKYVWXZ").await.unwrap(), Some(grant.clone()));
     assert_eq!(new.get_token("at-rekey").await.unwrap().as_deref(), Some(&access));
     assert_eq!(new.get_refresh_token("rt-rekey").await.unwrap().as_deref(), Some(&refresh));
@@ -176,8 +185,8 @@ async fn rows_rekey_cannot_move_are_kept_and_counted_not_lost() {
     let Ctx { app, .. } = start().await;
     let (old_secret, new_secret) = ("kept-old-kept-old-kept-old-kept-old", "kept-new-kept-new-kept-new-kept-new");
     let (old_keys, new_keys) = (Keys::new(old_secret), Keys::new(new_secret));
-    let old = OAuthStore::new(app.core.db.clone(), old_keys.clone());
-    let new = OAuthStore::new(app.core.db.clone(), new_keys.clone());
+    let old = OAuthStore::new(app.core.db.clone(), old_keys.clone(), app.core.api_tokens.clone());
+    let new = OAuthStore::new(app.core.db.clone(), new_keys.clone(), app.core.api_tokens.clone());
     // A user code held twice, once under each secret (the index cannot see across them) ...
     old.put_device_grant(device_grant("dc-kept-old", "KPTC-DDZZ")).await.unwrap();
     new.put_device_grant(device_grant("dc-kept-new", "KPTC-DDZZ")).await.unwrap();
@@ -203,7 +212,7 @@ async fn rows_rekey_cannot_move_are_kept_and_counted_not_lost() {
     assert_eq!(kept, 2, "each is counted: it still needs the previous secret");
     // Both still open with the previous secret, and only with it.
     assert!(new.get_device_grant("dc-kept-old").await.unwrap().is_none());
-    let both = OAuthStore::new(app.core.db.clone(), rotated);
+    let both = OAuthStore::new(app.core.db.clone(), rotated, app.core.api_tokens.clone());
     assert!(both.get_device_grant("dc-kept-old").await.unwrap().is_some());
     let sealed: Vec<u8> = sqlx::query_scalar("SELECT sealed FROM dev_oauth_codes WHERE client_id = 'app-kept'")
         .fetch_one(&app.core.db)
@@ -222,7 +231,7 @@ async fn rows_rekey_cannot_move_are_kept_and_counted_not_lost() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_token_written_while_its_family_is_revoked_does_not_survive() {
     let Ctx { app, .. } = start().await;
-    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone());
+    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone(), app.core.api_tokens.clone());
     for round in 0..20 {
         let family = format!("family-race-{round}-{}", uuid::Uuid::now_v7());
         let token = family_token(&format!("at-race-{family}"), &family);
@@ -301,7 +310,7 @@ fn consent(consent_id: &str, client_id: &str, subject: &str) -> oauth_as::consen
 #[tokio::test]
 async fn a_pair_taken_while_comparing_is_a_lost_race_not_an_error() {
     let Ctx { app, .. } = start().await;
-    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone());
+    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone(), app.core.api_tokens.clone());
     let (client_id, subject) = (uuid::Uuid::now_v7().to_string(), uuid::Uuid::now_v7().to_string());
     let theirs = consent("theirs", &client_id, &subject);
 
@@ -385,7 +394,7 @@ async fn allow(db: &sqlx::PgPool, store: &OAuthStore, client_id: &str, subject: 
 #[tokio::test]
 async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
     let Ctx { app, .. } = start().await;
-    let screen = OAuthStore::new(app.core.db.clone(), app.core.keys.clone());
+    let screen = OAuthStore::new(app.core.db.clone(), app.core.keys.clone(), app.core.api_tokens.clone());
     let mini_app = screen.of(ConsentKind::MiniApp);
     let (client, eve) = (uuid::Uuid::now_v7().to_string(), uuid::Uuid::now_v7().to_string());
     let of_mini_app = |scope: &str| token_of(&client, &eve, scope);
@@ -400,7 +409,10 @@ async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
 
     let mut tx = app.core.db.begin().await.unwrap();
     let left = ["chat:read".to_owned()];
-    mini_app.narrow_mini_app_consents(&mut tx, &client, ConsentKind::MiniApp, &left, &left, window()).await.unwrap();
+    mini_app
+        .narrow_mini_app_consents(&mut tx, &client, ConsentKind::MiniApp, &left, &left, window(), None)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(mini_app.put_token(writes).await.unwrap(), WriteOutcome::RefusedRevoked, "the scope is gone");
     assert_eq!(mini_app.put_token(reads.clone()).await.unwrap(), WriteOutcome::Applied, "this one is not");
@@ -411,6 +423,7 @@ async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
         kinds: &ConsentKind::MINI_APP,
         not_for_origin: None,
         not_adults_but: None,
+        by: None,
     };
     screen.end_mini_app_consents(&mut tx, which, window()).await.unwrap();
     tx.commit().await.unwrap();
@@ -427,7 +440,7 @@ async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn erasing_people_while_their_mini_apps_end_deadlocks_nowhere() {
     let Ctx { app, .. } = start().await;
-    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone());
+    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone(), app.core.api_tokens.clone());
     // A developer has both: the approved copy's and the draft's.
     let kinds = ConsentKind::MINI_APP.map(|kind| store.of(kind));
     for round in 0..12 {
@@ -456,7 +469,7 @@ async fn erasing_people_while_their_mini_apps_end_deadlocks_nowhere() {
             let (store, db) = (store.clone(), app.core.db.clone());
             running.spawn(async move {
                 if n == 0 {
-                    return store.remove_client(&ending[0], window()).await.map(|_| ());
+                    return store.remove_client(&ending[0], window(), None).await.map(|_| ());
                 }
                 let mut tx = db.begin().await.unwrap();
                 let which = MiniAppConsents {
@@ -464,6 +477,7 @@ async fn erasing_people_while_their_mini_apps_end_deadlocks_nowhere() {
                     kinds: &ConsentKind::MINI_APP,
                     not_for_origin: None,
                     not_adults_but: None,
+                    by: None,
                 };
                 store.end_mini_app_consents(&mut tx, which, window()).await?;
                 tx.commit().await.unwrap();

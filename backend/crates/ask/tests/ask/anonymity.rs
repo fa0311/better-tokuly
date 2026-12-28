@@ -14,6 +14,7 @@ use crate::common;
 
 use common::*;
 use tokuly_core::staff_looks::{Look, LookKind, SiteRole};
+use tokuly_core::subject::Authorship;
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::SubjectType,
@@ -465,10 +466,15 @@ async fn the_subject_resolver_names_the_sender_to_nobody_and_staff_leave_a_trace
     assert!(ctx.app.looks_of(&owner).is_empty());
     let id = Uuid::parse_str(&question.id).unwrap();
     for (user, party) in [(&owner, true), (&sender, true), (&moderator, false), (&stranger, false)] {
-        let involved = tokuly_ask::is_party_for_moderation(&ctx.app.core, id, user.id).await.unwrap();
+        let involved = tokuly_ask::is_party_for_moderation(&mut ctx.app.core.db.acquire().await.unwrap(), id, user.id)
+            .await
+            .unwrap();
         assert_eq!(involved, party, "{}", user.handle);
     }
-    assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), Some(sender.id));
+    assert_eq!(
+        tokuly_ask::authorship_for_moderation(&ctx.app.core, id).await.unwrap(),
+        Authorship::hidden(Some(sender.id))
+    );
 
     // Without an answer there is nothing of its recipient's, for them or for staff.
     for user in [&owner, &moderator] {
@@ -583,7 +589,10 @@ async fn a_withdrawn_question_can_still_be_blocked_and_reported() {
     let reported = subjects.resolve_asked_for(question_type, &abuse.id, Some(moderator.id), &role).await.unwrap();
     assert!(reported.owner_id.is_nil());
     let id = Uuid::parse_str(&abuse.id).unwrap();
-    assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), Some(sender.id));
+    assert_eq!(
+        tokuly_ask::authorship_for_moderation(&ctx.app.core, id).await.unwrap(),
+        Authorship::hidden(Some(sender.id))
+    );
     assert_eq!(
         subjects.resolve(question_type, &abuse.id, Some(sender.id)).await.unwrap_err().reason,
         "SUBJECT_NOT_FOUND",

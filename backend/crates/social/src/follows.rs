@@ -260,10 +260,10 @@ impl Social {
         if !instead {
             // Every attempt counts, a refused one too: who takes no follow is not
             // to be found out by trying many profiles.
-            core.cache.rate_limit(&format!("follow:{follower}"), 200, HOUR).await?;
-            core.cache.rate_limit(&format!("follow-day:{follower}"), 1000, 24 * HOUR).await?;
+            core.cache.rate_limit(limits::FOLLOW, follower, 200, HOUR).await?;
+            core.cache.rate_limit(limits::FOLLOW_DAY, follower, 1000, 24 * HOUR).await?;
             // Following and unfollowing again must not become a way to ping someone.
-            core.cache.rate_limit(&format!("follow-pair:{follower}:{followee}"), 10, 24 * HOUR).await?;
+            core.cache.rate_limit(limits::FOLLOW_PAIR, format!("{follower}:{followee}"), 10, 24 * HOUR).await?;
         }
         moves::ensure_not_moved(&core.db, followee).await?;
         // Their own setting. Asked before the transaction (it reads through the pool).
@@ -449,7 +449,7 @@ impl Social {
     /// Removes `follower` from `owner`'s followers, silently.
     pub(crate) async fn remove_follower(&self, owner: Uuid, follower: Uuid) -> AppResult<()> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("remove-follower:{owner}"), 300, HOUR).await?;
+        core.cache.rate_limit(limits::REMOVE_FOLLOWER, owner, 300, HOUR).await?;
         let mut tx = core.db.begin().await?;
         graph::lock_pair(&mut tx, owner, follower).await?;
         let removed = sqlx::query("DELETE FROM follows WHERE follower_id = $1 AND followee_id = $2")
@@ -879,7 +879,7 @@ impl Social {
     ) -> AppResult<FollowPrefs> {
         let now = Utc::now();
         let until = if muted == Some(true) { mute_until(mute_seconds, now)? } else { None };
-        self.core.cache.rate_limit(&format!("follow-prefs:{follower}"), 600, HOUR).await?;
+        self.core.cache.rate_limit(limits::FOLLOW_PREFS, follower, 600, HOUR).await?;
         let mut tx = self.core.db.begin().await?;
         let current: Option<PrefsRow> =
             sqlx::query_as("SELECT muted, muted_until, notify_level FROM follows WHERE follower_id = $1 AND followee_id = $2 FOR UPDATE")
@@ -920,7 +920,7 @@ impl Social {
     /// once.
     pub(crate) async fn update_follow_settings(&self, user_id: Uuid, locked: bool) -> AppResult<FollowSettings> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("follow-settings:{user_id}"), 30, HOUR).await?;
+        core.cache.rate_limit(limits::FOLLOW_SETTINGS, user_id, 30, HOUR).await?;
         let mut tx = core.db.begin().await?;
         graph::lock_follow_settings(&mut tx, user_id, true).await?;
         let was_locked = is_locked(&mut *tx, user_id).await?;

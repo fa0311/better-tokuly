@@ -104,6 +104,13 @@ export default {
     detailsPlaceholder: "何があったか、わかる範囲で教えてね",
     attached:
       "このメッセージはシークレットトークで暗号化されているから、この端末で読める内容を通報にそえて送るよ",
+    files_one: "ファイルをそえる（{{count}}件）",
+    files_other: "ファイルをそえる（{{count}}件）",
+    filesHint:
+      "そえたファイルは暗号化されたトークの外に出て、運営チームが中身を見られるようになるよ。トークのほかの人には見えないよ。そえないと、運営チームはファイルの中身を確認できないよ。",
+    sendingFiles: "ファイルを送っているよ…",
+    filesFailed:
+      "ファイルをそえられなかったから、通報はまだ送っていないよ。もう一度ためすか、ファイルをそえずに送ってね",
     detailsHint: "あと{{count}}文字",
     forward: "相手のサーバーにも知らせる",
     forwardHint: "あなたの名前は伝わらないよ。くわしく書いたことはそのまま届くよ",
@@ -116,11 +123,14 @@ export default {
       actionTaken: "対応済み",
       noAction: "問題なしと判断",
       superseded: "新しい通報に置きかえ",
+      accountDeleted: "アカウント削除で終了",
     },
     mine: {
       empty: "通報したものはないよ",
       emptyBody: "困った投稿を見つけたら、メニューの「通報する」から教えてね。",
       resolvedOn: "{{date}}に確認が終わったよ",
+      endedOn: "{{date}}に終了したよ",
+      deletedAccount: "削除済みのアカウント",
     },
   },
   link: {

@@ -7,6 +7,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
     prelude::*,
     staff_looks::{Look, LookKind},
+    takedown::{self, Return},
 };
 use tokuly_proto::{
     admin::*,
@@ -16,7 +17,7 @@ use tokuly_proto::{
 use crate::{
     Admin,
     actions::{ActionRow, Shown},
-    appeals::{AppealRow, MayAnswer, Verdict, kind_of},
+    appeals::{AppealRow, MayAnswer, Verdict, content_return, kind_of},
     staff::Staff,
 };
 
@@ -56,7 +57,8 @@ fn decision_to_proto(row: &ActionRow, appeal: Option<&AppealRow>, replacement: O
         answer: appeal.answer.clone(),
         changed_to: replacement.map(kind_of).unwrap_or_default().into(),
         changed_until: opt_ts(replacement.and_then(|replacement| replacement.expires_at)),
-        content_lost: appeal.content_lost,
+        content_return: appeal.content_return.unwrap_or_default().into(),
+        content_stands_on: appeal.content_stands_on.unwrap_or_default().into(),
         ..Default::default()
     });
     Decision {
@@ -83,7 +85,7 @@ impl Admin {
             return ctx.user_id();
         }
         let ip = ctx.client().ip;
-        self.core.cache.rate_limit(&format!("appeal-token:ip:{ip}"), TOKEN_CALLS, TOKEN_WINDOW).await?;
+        self.core.cache.rate_limit(limits::APPEAL_TOKEN_IP, ip, TOKEN_CALLS, TOKEN_WINDOW).await?;
         self.identity.suspended_account(appeal_token).await
     }
 
@@ -185,7 +187,17 @@ impl Admin {
             texts: !party,
         };
         let mut appeal = Self::appeal_to_proto(&row, &people, action, shown.next(), &view);
-        appeal.content_can_return = tokuly_core::takedown::is_kept(&self.core.db, decided.id).await?;
+        let (content_return, stands_on) =
+            if row.answered_at.is_some() || !decided.is(ModerationActionKind::MODERATION_ACTION_KIND_REMOVE_CONTENT) {
+                (row.content_return.unwrap_or_default(), row.content_stands_on)
+            } else {
+                let mut conn = self.core.db.acquire().await?;
+                let outlook = takedown::outlook(&self.core.takedowns, &mut conn, decided.id).await?;
+                let stands_on = if let Return::Waits(waits) = outlook { waits.stands_on } else { None };
+                (content_return(outlook) as i32, stands_on)
+            };
+        appeal.content_return = content_return.into();
+        appeal.content_stands_on = stands_on.unwrap_or_default().into();
         appeal.suspension_in_force = Self::suspension_in_force(&self.core.db, &decided).await?;
         Ok(appeal)
     }

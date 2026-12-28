@@ -132,7 +132,7 @@ impl EmojiSubmissionService for Emoji {
     ) -> ServiceResult<CheckNameResponse> {
         handle(async {
             let submitter = Submitter::of(&ctx)?;
-            self.core.cache.rate_limit(&format!("emoji-name:{}", submitter.user_id), 120, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_NAME, submitter.user_id, 120, MINUTE).await?;
             let unavailable = |name: &str, reason: &str| {
                 ok(CheckNameResponse {
                     available: false,
@@ -167,7 +167,7 @@ impl EmojiSubmissionService for Emoji {
             let name = self.submitted_name(&request.name, &submitter)?;
             let aliases = validate::aliases(&request.aliases)?;
             let license = validate::license(&request.license)?;
-            self.core.cache.rate_limit(&format!("emoji-submit:{}", submitter.user_id), 20, HOUR).await?;
+            self.core.cache.rate_limit(limits::EMOJI_SUBMIT, submitter.user_id, 20, HOUR).await?;
             let picture = self.picture(&request.asset_id, submitter.user_id).await?;
 
             let mut tx = self.core.db.begin().await?;
@@ -226,7 +226,7 @@ impl EmojiSubmissionService for Emoji {
                 adults_only: request.adults_only,
                 ..Default::default()
             };
-            self.core.cache.rate_limit(&format!("emoji-edit:{}", submitter.user_id), 60, HOUR).await?;
+            self.core.cache.rate_limit(limits::EMOJI_EDIT, submitter.user_id, 60, HOUR).await?;
             if let Some(asset_id) = &request.asset_id {
                 edit.picture = Some(self.picture(asset_id, submitter.user_id).await?);
             }

@@ -84,6 +84,102 @@ describe("threads and replies in the cache", () => {
   });
 });
 
+describe("the number of replies", () => {
+  const options = { channelId: "", sort: 0, window: 0, tag: "" };
+  /** A viewer in a block with somebody who replied twice. */
+  function apart() {
+    const queryClient = new QueryClient();
+    const theirs = { ...thread, replyCount: 1, replyCountApart: -2 };
+    queryClient.setQueryData(communityKeys.thread("t1-short"), theirs);
+    queryClient.setQueryData(communityKeys.threads("c1", options), {
+      pages: [{ items: [theirs], pinned: [], nextCursor: "" }],
+      pageParams: [""],
+    });
+    const shown = () => [
+      queryClient.getQueryData<community.Thread>(communityKeys.thread("t1-short"))?.replyCount,
+      queryClient.getQueryData<Pages<community.Thread>>(communityKeys.threads("c1", options))
+        ?.pages[0]?.items[0]?.replyCount,
+    ];
+    return { queryClient, shown };
+  }
+
+  it("of everybody is shown as far from the viewer's as the last read said", () => {
+    const { queryClient, shown } = apart();
+    const push = (replyCount: number) =>
+      applyCommunityEvent(
+        queryClient,
+        {
+          case: "threadCountsChanged",
+          value: create(community.ThreadCountsChangedSchema, { threadId: "t1", replyCount }),
+        },
+        noBoards,
+      );
+    push(5);
+    expect(shown()).toEqual([3, 3]);
+    push(1);
+    expect(shown()).toEqual([0, 0]);
+  });
+
+  it("that moved otherwise for the viewer is read, wherever the thread is shown", async () => {
+    const { queryClient, shown } = apart();
+    const answers: ((thread: community.Thread) => void)[] = [];
+    const boards = () =>
+      ({
+        getThread: () =>
+          new Promise((resolve) => answers.push((read) => resolve({ thread: read }))),
+      }) as never;
+    applyCommunityEvent(
+      queryClient,
+      {
+        case: "threadCountsOutdated",
+        value: create(community.ThreadCountsOutdatedSchema, { communityId: "c1", threadId: "t1" }),
+      },
+      boards,
+    );
+    expect(shown()).toEqual([1, 1]);
+    // Pushed while it is read: not shown, since the distance is out of date, and read after it.
+    applyCommunityEvent(
+      queryClient,
+      {
+        case: "threadCountsChanged",
+        value: create(community.ThreadCountsChangedSchema, { threadId: "t1", replyCount: 6 }),
+      },
+      noBoards,
+    );
+    expect(shown()).toEqual([1, 1]);
+    answers[0]?.({ ...thread, replyCount: 2, replyCountApart: -3 });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(shown()).toEqual([2, 2]);
+    answers[1]?.({ ...thread, replyCount: 3, replyCountApart: -3 });
+    await vi.waitFor(() => expect(shown()).toEqual([3, 3]));
+  });
+
+  it("asked for twice in a row, ends at what the later read says", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(communityKeys.thread("t1"), thread);
+    const answers: ((thread: community.Thread) => void)[] = [];
+    const boards = () =>
+      ({
+        getThread: () =>
+          new Promise((resolve) => answers.push((read) => resolve({ thread: read }))),
+      }) as never;
+    const value = create(community.ThreadCountsOutdatedSchema, {
+      communityId: "c1",
+      threadId: "t1",
+    });
+    applyCommunityEvent(queryClient, { case: "threadCountsOutdated", value }, boards);
+    applyCommunityEvent(queryClient, { case: "threadCountsOutdated", value }, boards);
+    answers[0]?.({ ...thread, replyCountApart: -1 });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.({ ...thread, replyCountApart: -2 });
+    await vi.waitFor(() =>
+      expect(
+        queryClient.getQueryData<community.Thread>(communityKeys.thread("t1"))?.replyCountApart,
+      ).toBe(-2),
+    );
+  });
+});
+
 describe("reads on their way", () => {
   /** A board server whose answers the test hands out. */
   function slowBoards() {
@@ -310,7 +406,7 @@ describe("what the staff did", () => {
     expect(count()).toBe(0);
   });
 
-  it("does not count away a deleted reply that waited for review", () => {
+  it("counts away a deleted reply that waited for review: its author's number had it", () => {
     const queryClient = new QueryClient();
     const held = { ...reply("r1"), state: community.PostState.HIDDEN };
     queryClient.setQueryData(communityKeys.thread("t1"), { ...thread, replyCount: 2 });
@@ -320,7 +416,7 @@ describe("what the staff did", () => {
     });
     dropReply(queryClient, held);
     expect(queryClient.getQueryData<community.Thread>(communityKeys.thread("t1"))?.replyCount).toBe(
-      2,
+      1,
     );
   });
 

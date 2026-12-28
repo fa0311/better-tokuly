@@ -225,7 +225,7 @@ impl Chat {
     pub(crate) async fn limit_sending(&self, user_id: Uuid) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("chat-send:{user_id}"), self.cfg.messages_per_minute, Duration::from_secs(60))
+            .rate_limit(limits::CHAT_SEND, user_id, self.cfg.messages_per_minute, Duration::from_secs(60))
             .await
     }
 
@@ -587,7 +587,7 @@ impl Chat {
             older.extend(newer);
             AppResult::Ok(MessageWindow::new(older, has_older, has_newer, (centre, centre.saturating_sub(1))))
         };
-        let first_unread = access.me.read_seq.max(access.me.history_from_seq) + 1;
+        let first_unread = access.me.reads.read_seq.max(access.me.history_from_seq) + 1;
         match position {
             Some(Position::Before(cursor)) => {
                 let before: i64 = page::decode_cursor(cursor)?;

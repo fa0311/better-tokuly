@@ -227,7 +227,7 @@ impl Chat {
     }
 
     /// Fails with `CONVERSATION_READ_ONLY` when nobody can send in the
-    /// conversation: a direct conversation or secret talk whose other side
+    /// conversation: a direct conversation or secret talk of two whose other side
     /// is gone or in a block with the caller. Blocks are checked live, so a
     /// block takes effect before its event has been processed.
     pub(crate) async fn ensure_writable(&self, access: &Access) -> AppResult<()> {
@@ -254,7 +254,11 @@ impl Chat {
     pub(crate) async fn ensure_can_send(&self, access: &Access, content: Content) -> AppResult<SendPermit> {
         if access.conv.is_secret() {
             self.ensure_writable(access).await?;
-            // A secret talk opens once both accepted; nothing goes before.
+            if access.conv.is_group() {
+                self.ensure_accepted(access)?;
+                return Ok(SendPermit::default());
+            }
+            // A secret talk of two opens once both accepted; nothing goes before.
             let other = access.other_user().ok_or_else(read_only)?;
             let other_state = self.request_state_of(access.conv.id, other).await?;
             return match other_state {

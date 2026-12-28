@@ -308,6 +308,8 @@ nobody can see is not worth work.
 - **A message that grows while it is written grows downward, in its place**: an answer of Tokuly Bot has its place from the
   first word. Who is at the end of the conversation stays at the end; for who reads further up nothing moves. The
   one control it has, to stop it, stands where its time comes to, in room of the same size.
+- **An answer that comes later has its room from the start**: what Tokuly Bot answers to a note stands on the note's card
+  at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
   the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`), and so does the card of a
   new badge or level, which comes up once they are done (`personBusy` of the web's `lib/page-held.ts`).
@@ -400,6 +402,7 @@ an icon, a description or a third choice.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
+  One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
@@ -593,8 +596,9 @@ and for someone who may not.
 - **A text has one card**: its first link to one of Tokuly's own things if it has one, otherwise its first link to another site.
   The text alone says which, so the number of cards is known at once.
 - **Where**: under the same texts, except these. A secret talk has none, since asking would tell the server what
-  was said; an answer of Tokuly Bot has none, since the server would fetch an address nobody chose; a question in the
-  question box has none, since whoever asked without a name would see on their own site that it was read.
+  was said; an answer of Tokuly Bot, in a chat or on a note, has none, since the server would fetch an address nobody
+  chose; a question in the question box has none, since whoever asked without a name would see on their own site that
+  it was read.
 - A chat message and a note are told when the page was read. The other texts are not: whoever opens one before that asks for
   the rest once, and it takes its place in the card.
 

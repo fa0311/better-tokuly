@@ -524,7 +524,7 @@ impl SafetyService for Geo {
                 }
                 None => bail!(invalid, "MISSING_TARGET", "say where the alert is"),
             };
-            self.core.cache.rate_limit(&format!("geo-alert:{owner}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::GEO_ALERT, owner, 30, Duration::from_secs(3600)).await?;
             let name = self.display_name(owner).await?;
 
             // Recurring alerts wait for the subject's approval; one-time
@@ -739,7 +739,7 @@ impl SafetyService for Geo {
             if recipients.is_empty() {
                 return Err(nobody());
             }
-            self.core.cache.rate_limit(&format!("geo-sos:{user_id}"), 10, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::GEO_SOS, user_id, 10, Duration::from_secs(3600)).await?;
 
             let name = self.display_name(user_id).await?;
             let mut tx = self.core.db.begin().await?;

@@ -237,6 +237,15 @@ pub async fn keep_taken_down(core: &Core, action_id: Uuid, holders: &[String]) -
     Ok(())
 }
 
+/// Has the uploads follow what one takedown handed to another, like the
+/// decision that did it does.
+pub async fn hand_taken_down_over(core: &Core, handed: &tokuly_core::takedown::HandedOver) -> AppResult<()> {
+    let mut tx = core.db.begin().await?;
+    crate::takedown::hand_over(&mut tx, handed).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// What media does when the takedown is reversed.
 pub async fn put_back(core: &Core, action_id: Uuid) -> AppResult<()> {
     crate::takedown::put_back(core, action_id, None).await

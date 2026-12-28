@@ -102,6 +102,15 @@ impl AuthContext {
         self.api_token.is_none()
     }
 
+    /// Fails with `SESSION_REQUIRED` for an API token.
+    pub fn ensure_session(&self) -> AppResult<()> {
+        if self.is_session() {
+            Ok(())
+        } else {
+            Err(AppError::denied("SESSION_REQUIRED", "API tokens cannot do this; it takes a signed-in session"))
+        }
+    }
+
     pub fn has_role(&self, role: &str) -> bool {
         self.roles.iter().any(|r| r == role || r == "admin")
     }
@@ -567,7 +576,9 @@ pub async fn auth_middleware(
         && let Some(refused) = layer.requests.refusal(req.uri().path(), &state, address).await
     {
         let mut response = api_tokens::render(refused.error, headers);
-        refused.status.write_headers(response.headers_mut());
+        if let Some(status) = refused.status {
+            status.write_headers(response.headers_mut());
+        }
         return response;
     }
     // An API token was told above that it takes a session.
@@ -950,6 +961,7 @@ mod tests {
         ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: Uuid::now_v7(),
             app_id: None,
             scopes: Scopes::new(scopes.iter().copied()),

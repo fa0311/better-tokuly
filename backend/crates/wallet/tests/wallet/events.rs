@@ -142,14 +142,8 @@ async fn refunds_and_staff_credits_are_announced_but_own_actions_are_not() {
 
     // Own actions: a purchase and the daily bonus.
     let coins_1000 = package(&app, "coins_1000").await;
-    let _: StartPurchaseResponse = app
-        .call(
-            &format!("{WALLET}/StartPurchase"),
-            Some(&fan),
-            &StartPurchaseRequest { package_id: coins_1000.id, ..Default::default() },
-        )
-        .await
-        .unwrap();
+    let _: StartPurchaseResponse =
+        app.call(&format!("{WALLET}/StartPurchase"), Some(&fan), &buying(&coins_1000)).await.unwrap();
     let _: ClaimDailyBonusResponse =
         app.call(&format!("{WALLET}/ClaimDailyBonus"), Some(&fan), &ClaimDailyBonusRequest::default()).await.unwrap();
     deliver_balance_events(&app, &wallet, &fan).await;
@@ -305,13 +299,7 @@ async fn deleting_a_user_closes_the_wallet_but_keeps_the_books() {
     )
     .await
     .unwrap();
-    let payout = RequestPayoutRequest {
-        coins: 1500,
-        method: PayoutMethod::PAYOUT_METHOD_BANK_TRANSFER.into(),
-        destination: "銀行 1234567".into(),
-        note: "お願いします".into(),
-        ..Default::default()
-    };
+    let payout = RequestPayoutRequest { note: "お願いします".into(), ..paying_out(1500) };
     let payout: RequestPayoutResponse =
         app.call(&format!("{EARNINGS}/RequestPayout"), Some(&leaver), &payout).await.unwrap();
     let payout_id = payout.payout.as_option().unwrap().id.clone();
@@ -320,7 +308,7 @@ async fn deleting_a_user_closes_the_wallet_but_keeps_the_books() {
         .call(
             &format!("{WALLET}/StartPurchase"),
             Some(&leaver),
-            &StartPurchaseRequest { package_id: coins_100.id, provider: "fakepay".into(), ..Default::default() },
+            &StartPurchaseRequest { provider: "fakepay".into(), ..buying(&coins_100) },
         )
         .await
         .unwrap();
@@ -442,19 +430,12 @@ async fn the_data_export_contains_the_users_wallet() {
     .await
     .unwrap();
     let coins_100 = package(&app, "coins_100").await;
-    let _: StartPurchaseResponse = app
-        .call(
-            &format!("{WALLET}/StartPurchase"),
-            Some(&creator),
-            &StartPurchaseRequest { package_id: coins_100.id, ..Default::default() },
-        )
-        .await
-        .unwrap();
+    let _: StartPurchaseResponse =
+        app.call(&format!("{WALLET}/StartPurchase"), Some(&creator), &buying(&coins_100)).await.unwrap();
     let payout = RequestPayoutRequest {
-        coins: 1000,
         method: PayoutMethod::PAYOUT_METHOD_GIFT_CARD.into(),
         destination: "creator@example.com".into(),
-        ..Default::default()
+        ..paying_out(1000)
     };
     let _: RequestPayoutResponse =
         app.call(&format!("{EARNINGS}/RequestPayout"), Some(&creator), &payout).await.unwrap();

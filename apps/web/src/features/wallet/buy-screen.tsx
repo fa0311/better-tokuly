@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toMillis, wallet } from "@tokuly/api";
+import { errorReason, toMillis, wallet } from "@tokuly/api";
 import {
   fitsLimit,
   formatCoins,
   formatMoney,
+  knownPackage,
+  packageAgreed,
   packageYen,
   rememberBalance,
   rememberPurchase,
@@ -16,6 +18,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -126,7 +129,7 @@ export function BuyScreen() {
           provider={provider}
           open={dialogOpen}
           onOpenChange={setDialogOpen}
-          onRetry={() => buy(buying.pkg)}
+          onRetry={buy}
         />
       )}
     </Page>
@@ -219,7 +222,7 @@ function CoinStack({ coins }: { coins: bigint }) {
  * same purchase instead of charging twice).
  */
 function PurchaseDialog({
-  pkg,
+  pkg: opened,
   provider,
   open,
   onOpenChange,
@@ -229,11 +232,13 @@ function PurchaseDialog({
   provider: string;
   open: boolean;
   onOpenChange(open: boolean): void;
-  onRetry(): void;
+  onRetry(pkg: wallet.CoinPackage): void;
 }) {
   const { t, i18n } = useTranslation(["wallet", "common"]);
   const queryClient = useQueryClient();
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  // What this confirmation is for, whatever the shop says since: a retried tap asks for the same purchase.
+  const offerOf = (shown: wallet.CoinPackage) => ({ pkg: shown, key: crypto.randomUUID() });
+  const [{ pkg, key }, setOffer] = useState(() => offerOf(opened));
   const [purchaseId, setPurchaseId] = useState<string | null>(null);
   const purchase = useQuery({
     ...walletQueries.purchase(walletClient, purchaseId ?? ""),
@@ -241,13 +246,21 @@ function PurchaseDialog({
   }).data;
 
   const start = useMutation({
-    mutationFn: () => walletClient().startPurchase({ packageId: pkg.id, provider, idempotencyKey }),
+    mutationFn: () =>
+      walletClient().startPurchase({ ...packageAgreed(pkg), provider, idempotencyKey: key }),
     onSuccess: (response) => {
       rememberBalance(queryClient, response.balance);
       rememberPurchase(queryClient, response.purchase);
       if (response.purchase) setPurchaseId(response.purchase.id);
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
+    onError: async (error) => {
+      if (errorReason(error) !== "PRICE_CHANGED")
+        return void toast.error(errorMessage(error, { namespace: "wallet" }));
+      // The package as it is now takes the old one's place, and is agreed to anew.
+      await queryClient.refetchQueries({ queryKey: walletKeys.packages });
+      const now = knownPackage(queryClient, pkg.id);
+      if (now) setOffer(offerOf(now));
+    },
   });
 
   const development = provider === DEVELOPMENT_PROVIDER;
@@ -266,7 +279,7 @@ function PurchaseDialog({
                 {t("common:actions.done")}
               </Button>
             ) : settled ? (
-              <Button block onClick={onRetry}>
+              <Button block onClick={() => onRetry(pkg)}>
                 {t("purchase.actions.retry")}
               </Button>
             ) : null
@@ -288,9 +301,7 @@ function PurchaseDialog({
             {t("common:actions.cancel")}
           </Button>
           <Button loading={start.isPending} onClick={() => start.mutate()}>
-            {development
-              ? t("shop.dialog.confirmDevelopment")
-              : t("shop.dialog.confirm", { price })}
+            {t(development ? "shop.dialog.confirmDevelopment" : "shop.dialog.confirm")}
           </Button>
         </>
       }
@@ -299,21 +310,32 @@ function PurchaseDialog({
         <Fact label={t("shop.dialog.coins")}>
           <Coins amount={pkg.coins} />
         </Fact>
-        {pkg.bonusCoins > 0n && (
-          <Fact label={t("shop.dialog.bonus")}>
-            <Coins amount={pkg.bonusCoins} signed />
-          </Fact>
-        )}
+        <Fact label={t("shop.dialog.bonus")}>
+          <Coins amount={pkg.bonusCoins} signed />
+        </Fact>
         <Fact label={t("shop.dialog.total")}>
           <Coins amount={pkg.coins + pkg.bonusCoins} className="text-xl" />
         </Fact>
         <Fact label={t("shop.dialog.price")}>
-          <span className={cn(development && "text-ink-soft line-through")}>{price}</span>
+          <span
+            data-testid="purchase-price"
+            className={cn(development && "text-ink-soft line-through")}
+          >
+            {price}
+          </span>
           {development && <span className="ml-2">{t("shop.dialog.free")}</span>}
         </Fact>
         <Fact label={t("shop.dialog.provider")}>{providerName(provider, t)}</Fact>
       </dl>
       {development && <DevelopmentNote className="mt-3" />}
+      <div className="mt-3">
+        <FormError
+          data-testid="purchase-repriced"
+          error={
+            errorReason(start.error) === "PRICE_CHANGED" ? t("errors:PRICE_CHANGED") : undefined
+          }
+        />
+      </div>
     </Dialog>
   );
 }

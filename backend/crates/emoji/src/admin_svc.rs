@@ -147,7 +147,7 @@ impl Emoji {
         let found = emojis::require(&self.core, reference).await?;
         // Every decision tells the author. Nobody decides on one emoji
         // dozens of times an hour except to pester its author.
-        self.core.cache.rate_limit(&format!("emoji-decide:{}", found.id), DECISIONS_PER_EMOJI_AN_HOUR, HOUR).await?;
+        self.core.cache.rate_limit(limits::EMOJI_DECIDE, found.id, DECISIONS_PER_EMOJI_AN_HOUR, HOUR).await?;
         let mut tx = self.core.db.begin().await?;
         let mut fx = Effects::default();
         let current = emojis::lock(&mut tx, found.id).await?;
@@ -507,7 +507,7 @@ impl EmojiAdminService for Emoji {
             ensure!(active.contains(&user_id), not_found, "USER_NOT_FOUND", "user not found");
             // Being trusted is announced to the user; flipping the flag back
             // and forth must not become a way to flood them.
-            self.core.cache.rate_limit(&format!("emoji-trust:{user_id}"), TRUST_CHANGES_PER_USER_AN_HOUR, HOUR).await?;
+            self.core.cache.rate_limit(limits::EMOJI_TRUST, user_id, TRUST_CHANGES_PER_USER_AN_HOUR, HOUR).await?;
 
             let mut tx = self.core.db.begin().await?;
             let changed = if trusted {
@@ -686,7 +686,7 @@ impl EmojiAdminService for Emoji {
                 "" => None,
                 name => Some(validate::category_name(name)?),
             };
-            self.core.cache.rate_limit(&format!("emoji-import:{}", staff.id), 20, HOUR).await?;
+            self.core.cache.rate_limit(limits::EMOJI_IMPORT, staff.id, 20, HOUR).await?;
             let import = self.begin_import(&staff, asset_id, policy, category).await?;
             ok(StartImportResponse { import: import.into(), ..Default::default() })
         })
@@ -743,7 +743,7 @@ impl EmojiAdminService for Emoji {
                     export::Scope::Category(stored.to_owned())
                 }
             };
-            self.core.cache.rate_limit(&format!("emoji-export:{}", staff.id), 20, HOUR).await?;
+            self.core.cache.rate_limit(limits::EMOJI_EXPORT, staff.id, 20, HOUR).await?;
             let export = self.begin_export(&staff, scope).await?;
             ok(StartExportResponse { export: export.into(), ..Default::default() })
         })

@@ -24,6 +24,9 @@ const WRITTEN_BY_SQL: &[(&str, &str, &str)] = &[
     ("identity/src/totp.rs", "identity.user.recovery_codes_revoked", "user"),
 ];
 
+/// Events a trigger writes: the migration it is from, the topic and the kind of its `key` column.
+const WRITTEN_BY_TRIGGERS: &[(&str, &str, &str)] = &[("0739_notes_answers.sql", "notes.note.answer_removed", "note")];
+
 /// Where `emit` itself, its wrapper, the helper of the tests and this test are.
 const NO_PRODUCERS: &[&str] =
     &["core/src/events.rs", "core/src/core.rs", "testkit/src/lib.rs", "server/src/event_keys.rs"];
@@ -189,7 +192,19 @@ fn written() -> Written {
     assert!(calls > 100, "only {calls} calls of `emit` found: the test no longer sees them");
     let listed: BTreeSet<String> = WRITTEN_BY_SQL.iter().map(|(file, ..)| (*file).to_owned()).collect();
     assert_eq!(sql, listed, "the files that insert into the outbox themselves");
-    for (_, topic, kind) in WRITTEN_BY_SQL {
+    // The others of the migrations write once, as they run.
+    let mut triggers = BTreeSet::new();
+    for file in fs::read_dir(crates.join("../migrations")).unwrap().map(|entry| entry.unwrap().path()) {
+        let source = fs::read_to_string(&file).unwrap();
+        if source.contains("CREATE TRIGGER") && source.contains("INSERT INTO outbox") {
+            let name = file.file_name().unwrap().display().to_string();
+            assert!(source.contains("INSERT INTO outbox (topic, key, "), "{name}: an event is written without `key`");
+            triggers.insert(name);
+        }
+    }
+    let listed: BTreeSet<String> = WRITTEN_BY_TRIGGERS.iter().map(|(file, ..)| (*file).to_owned()).collect();
+    assert_eq!(triggers, listed, "the migrations whose triggers insert into the outbox");
+    for (_, topic, kind) in WRITTEN_BY_SQL.iter().chain(WRITTEN_BY_TRIGGERS) {
         keys.entry((*topic).to_owned()).or_default().insert((*kind).to_owned());
     }
     Written { keys, consumers }

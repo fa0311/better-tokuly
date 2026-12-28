@@ -16,19 +16,19 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use tokuly_core::prelude::*;
+use tokuly_core::{comment_counts::CommentsApart, prelude::*};
 use tokuly_media::{
     assets::{self, image_from_json},
     text_links,
 };
 use tokuly_proto::{
     ask::{Answer, AnswerAudience, InboxCounts, Question, QuestionFolder, SentState},
-    common::{PageInfo, StampRef, UserSummary},
+    common::{PageInfo, StampRef, SubjectType, UserSummary},
     media::LinkPreview,
 };
 use tokuly_social::graph;
 
-use crate::{Ask, answers::question_holder};
+use crate::{Ask, answers::question_holder, takedowns::counts_as_answered};
 
 pub(crate) const INBOX: i16 = QuestionFolder::QUESTION_FOLDER_INBOX as i16;
 pub(crate) const ANSWERED: i16 = QuestionFolder::QUESTION_FOLDER_ANSWERED as i16;
@@ -97,8 +97,11 @@ pub(crate) use in_box;
 /// out after the retention, whatever became of them.
 macro_rules! in_sent_list {
     () => {
-        "(q.removed_by IS NULL OR q.removed_by = 1) \
-         AND ((q.folder = 2 AND q.removed_at IS NULL) OR q.created_at > now() - make_interval(days => $2))"
+        concat!(
+            "(q.removed_by IS NULL OR q.removed_by = 1) AND (",
+            $crate::takedowns::counts_as_answered!("q"),
+            " OR q.created_at > now() - make_interval(days => $2))"
+        )
     };
 }
 
@@ -169,6 +172,8 @@ pub(crate) struct Renderer {
     previews: HashMap<Uuid, LinkPreview>,
     /// Everyone in a block with the viewer: their names are not shown.
     hidden: Vec<Uuid>,
+    /// How far their numbers of comments are from the stored ones.
+    comments: CommentsApart,
 }
 
 impl Renderer {
@@ -210,7 +215,7 @@ impl Renderer {
             }
             .into(),
             like_count: if answered { row.like_count } else { 0 },
-            comment_count: if answered { row.comment_count } else { 0 },
+            comment_count: if answered { self.comments.of(row.id, row.comment_count) } else { 0 },
             path: question_path(row.id).into(),
             ..Default::default()
         }
@@ -234,12 +239,15 @@ impl Ask {
             Some(viewer) => graph::blocked_ids_either(&self.core, viewer).await?,
             None => Vec::new(),
         };
+        let answered: Vec<Uuid> = rows.iter().filter(|row| row.is_answered()).map(|row| row.id).collect();
+        let comments = self.core.comment_counts.apart(viewer, SubjectType::SUBJECT_TYPE_QUESTION, &answered).await?;
         Ok(Renderer {
             viewer,
             users: tokuly_identity::summaries(&self.core, &user_ids).await?,
             stamps: tokuly_stamp::stamp_refs(&self.core, viewer.as_slice(), &stamp_ids).await?,
             previews: rows.iter().filter_map(|row| Some((row.id, row.link.shown(&self.core)?))).collect(),
             hidden,
+            comments,
         })
     }
 
@@ -508,18 +516,18 @@ impl Ask {
             "an answered question cannot be withdrawn"
         );
         let mut tx = self.core.db.begin().await?;
-        let withdrawn = sqlx::query(
+        let withdrawn = sqlx::query(concat!(
             "UPDATE ask_questions q SET removed_at = now(), removed_by = $3
-             WHERE q.id = $1 AND q.sender_id = $2 AND (q.removed_by IS NULL OR q.removed_by = 1)
-               AND NOT (q.folder = 2 AND q.removed_at IS NULL)",
-        )
+             WHERE q.id = $1 AND q.sender_id = $2 AND (q.removed_by IS NULL OR q.removed_by = 1) AND NOT ",
+            counts_as_answered!("q")
+        ))
         .bind(question_id)
         .bind(sender)
         .bind(REMOVED_BY_SENDER)
         .execute(&mut *tx)
         .await?
         .rows_affected();
-        // Answered in the meantime.
+        // Answered in the meantime, or the answer is down.
         ensure!(withdrawn == 1, precondition, "QUESTION_ALREADY_ANSWERED", "an answered question cannot be withdrawn");
         assets::withdraw(&mut tx, &[question_holder(question_id)]).await?;
         tx.commit().await?;
@@ -562,7 +570,14 @@ mod tests {
     }
 
     fn renderer(viewer: Option<Uuid>) -> Renderer {
-        Renderer { viewer, users: HashMap::new(), stamps: HashMap::new(), previews: HashMap::new(), hidden: Vec::new() }
+        Renderer {
+            viewer,
+            users: HashMap::new(),
+            stamps: HashMap::new(),
+            previews: HashMap::new(),
+            hidden: Vec::new(),
+            comments: CommentsApart::default(),
+        }
     }
 
     fn answered(mut question: QuestionRow, audience: i16) -> QuestionRow {

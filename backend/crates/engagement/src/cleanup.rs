@@ -15,8 +15,10 @@ use tokuly_social::graph;
 
 use crate::{
     Engagement,
-    comments::{image_holder, kept, lifecycle, lock_thread, lock_threads_of, status, write::comment_event},
-    effects::{Effects, Push},
+    comments::{
+        counts::Repliers, image_holder, kept, lifecycle, lock_thread, lock_threads_of, status, write::comment_event,
+    },
+    effects::{Effects, MovedBy, Push},
     events::{COMMENT_DELETED, ContentRemoved, ReportResolved},
     reactions::{self, Stored},
     reports,
@@ -142,7 +144,12 @@ async fn empty_subject(conn: &mut PgConnection, effects: &mut Effects, key: Subj
 /// comment, and what hangs on any content. The texts kept of comments their
 /// authors had removed do not come back.
 pub(crate) const KEPT: &[Kept] = &[
-    Kept { holders: COMMENT_HOLDERS, ..Kept::content("engagement", "comments", SubjectType::SUBJECT_TYPE_COMMENT) },
+    Kept {
+        holders: COMMENT_HOLDERS,
+        ends: &["pinned_at"],
+        owner: Some("author_id"),
+        ..Kept::content("engagement", "comments", SubjectType::SUBJECT_TYPE_COMMENT)
+    },
     Kept { rows_are: Some(SubjectType::SUBJECT_TYPE_COMMENT), ..Kept::hanging("engagement", "comments") },
     Kept::hanging("engagement", "reactions"),
     Kept::hanging("engagement", "reaction_emoji_counts"),
@@ -185,14 +192,18 @@ impl Engagement {
     /// `admin.content.removed`: a moderator took content down. A comment is
     /// deleted with its replies; for anything else, what this domain kept
     /// about it is purged. Either way the open reports about it are
-    /// answered: action was taken.
-    pub(crate) async fn on_content_removed(&self, removed: ContentRemoved) -> AppResult<()> {
+    /// answered: action was taken. Not where it only went with other content:
+    /// nobody decided about it, and its own case answers them.
+    pub(crate) async fn on_content_removed(&self, removed: ContentRemoved, at: Time) -> AppResult<()> {
         let key = SubjectKey { kind: removed.subject_type, id: removed.subject_id };
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
         if key.is_comment() {
-            // Already gone (or the event came twice): nothing to delete.
-            if let Some((row, mut parent)) = lock_thread(&mut tx, key.id).await? {
+            // Already gone (or the event came twice): nothing to delete. Nor where that was reversed since: it may be
+            // back with the content it is on, whose events come in no order with its own.
+            if !takedown::was_restored_after(&mut *tx, key.kind, key.id, at).await?
+                && let Some((row, mut parent)) = lock_thread(&mut tx, key.id).await?
+            {
                 lifecycle::delete(&mut tx, &mut effects, &row, parent.as_mut()).await?;
                 events::emit(
                     &mut *tx,
@@ -209,7 +220,9 @@ impl Engagement {
         } else {
             purge_subject(&mut tx, &mut effects, key).await?;
         }
-        reports::resolve_for_subject(&mut tx, key).await?;
+        if !removed.part {
+            reports::resolve_for_subject(&mut tx, key).await?;
+        }
         tx.commit().await?;
         self.subject_gone(key, effects).await;
         Ok(())
@@ -237,9 +250,9 @@ impl Engagement {
                 told.1 += row["comment_count"].as_i64().unwrap_or_default();
             }
         }
-        let unpinned = [("comments", serde_json::json!({ "pinned_at": null }))];
-        let with = if key.is_comment() { unpinned.as_slice() } else { &[] };
-        if takedown::put_back(&mut tx, restored.action_id, "engagement", with).await? == 0 {
+        if takedown::put_back(&mut tx, restored.action_id, "engagement", &[]).await? == 0 {
+            // It may have gone to the takedown that has the content, to be put back with that.
+            tx.commit().await?;
             return Ok(());
         }
         sqlx::query("SELECT id FROM bookmark_collections WHERE id = ANY($1) ORDER BY id FOR UPDATE")
@@ -253,6 +266,9 @@ impl Engagement {
         .bind(&comments)
         .fetch_all(&mut *tx)
         .await?;
+        for comment_id in &missing {
+            assets::detach_holder(&mut tx, &image_holder(*comment_id)).await?;
+        }
         forget_subjects(&mut tx, SubjectType::SUBJECT_TYPE_COMMENT as i32, &missing).await?;
         let mut keys: Vec<SubjectKey> =
             comments.into_iter().filter(|id| !missing.contains(id)).map(SubjectKey::of_comment).collect();
@@ -265,6 +281,7 @@ impl Engagement {
             for (counter, delta) in [(Counter::Like, likes - told.0), (Counter::Comment, comments - told.1)] {
                 if delta != 0 {
                     effects.count(key, counter, delta);
+                    effects.moved_by_anyone(key);
                 }
             }
         }
@@ -350,8 +367,9 @@ impl Engagement {
         empty_subject(&mut tx, &mut effects, key, at).await?;
         tx.commit().await?;
         self.apply(effects).await;
-        // Whoever follows what took its place goes on, with its numbers; the others are let go.
-        self.counters_dirty(key).await;
+        // What went is of many people, so whoever follows what took its place reads its numbers again; the others
+        // are let go.
+        self.counters_dirty(key, MovedBy { anyone: true, ..MovedBy::default() }).await;
         self.core.rt.recheck_topic(&key.topic()).await;
         Ok(())
     }
@@ -456,7 +474,7 @@ impl Engagement {
                     .await?;
                 assets::detach(&mut tx, asset_id, &image_holder(row.id)).await?;
                 if row.in_public_view(parent.as_ref()) {
-                    effects.push(Push::Updated { key: row.key(), comment_id: row.id });
+                    effects.push(Push::Updated { key: row.key(), comment_id: row.id, under: Repliers::default() });
                 }
             }
             tx.commit().await?;
@@ -482,9 +500,18 @@ impl Engagement {
         self.erase_subjects_of(user_id).await?;
 
         let mut tx = self.core.db.begin().await?;
+        // All of them first, in one order: two who reported each other may be erased at once.
+        sqlx::query(
+            "SELECT 1 FROM reports WHERE reporter_id = $1 OR subject_owner_id = $1 OR (subject_type = 1 AND subject_id = $1)
+             ORDER BY id FOR UPDATE",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        reports::end_about_account(&mut tx, user_id).await?;
         for sql in [
             "DELETE FROM reports WHERE reporter_id = $1",
-            // Reports about them stay with the moderation team, without the name.
+            // Reports about what they made stay with the moderation team, without the name.
             "UPDATE reports SET subject_owner_id = NULL WHERE subject_owner_id = $1",
             "DELETE FROM comment_mentions WHERE user_id = $1",
             "DELETE FROM comment_settings WHERE user_id = $1",
@@ -512,7 +539,7 @@ impl Engagement {
                 return Ok(());
             }
             let mut tx = self.core.db.begin().await?;
-            let mut effects = Effects::default();
+            let mut effects = Effects::of_an_erased_account();
             lock_threads_of(&mut tx, &comment_ids).await?;
             for comment_id in comment_ids {
                 if let Some((row, mut parent)) = lock_thread(&mut tx, comment_id).await? {
@@ -527,7 +554,7 @@ impl Engagement {
     async fn erase_reactions_of(&self, user_id: Uuid) -> AppResult<()> {
         loop {
             let mut tx = self.core.db.begin().await?;
-            let mut effects = Effects::default();
+            let mut effects = Effects::of_an_erased_account();
             // Subjects are handled in one order by everyone who handles several.
             let batch: Vec<(i32, Uuid)> = sqlx::query_as(
                 "SELECT DISTINCT subject_type, subject_id FROM reactions WHERE user_id = $1 ORDER BY subject_type, subject_id LIMIT $2",

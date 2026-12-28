@@ -121,7 +121,7 @@ async fn picture(
     if let Some(client) = image_proxy::client_key(client_ip)
         && core
             .cache
-            .rate_limit(&format!("media:card-image-client:{client}"), PER_MINUTE_PER_CLIENT, Duration::from_secs(60))
+            .rate_limit(limits::MEDIA_CARD_IMAGE_CLIENT, client, PER_MINUTE_PER_CLIENT, Duration::from_secs(60))
             .await
             .is_err()
     {

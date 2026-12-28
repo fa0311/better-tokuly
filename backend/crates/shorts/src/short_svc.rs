@@ -127,7 +127,7 @@ impl ShortService for Shorts {
                 remix: req.remix.into_option().map(|remix| (remix.short_id, remix.kind.to_i32())),
                 on_map: req.on_map,
             };
-            core.cache.rate_limit(&format!("shorts-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::SHORTS_CREATE, user_id, 30, Duration::from_secs(3600)).await?;
             let short_id = self.create(new).await?;
             let row = shorts::find_by_id(core, short_id).await?.ok_or_else(shorts::not_found)?;
             ok(CreateShortResponse { short: self.own_short(user_id, &row).await?.into(), ..Default::default() })
@@ -145,11 +145,11 @@ impl ShortService for Shorts {
             let req = request.to_owned_message();
             let short = shorts::find_owned(&self.core, user_id, &req.short_id).await?;
             let hourly = Duration::from_secs(3600);
-            self.core.cache.rate_limit(&format!("shorts-update:{user_id}"), 120, hourly).await?;
+            self.core.cache.rate_limit(limits::SHORTS_UPDATE, user_id, 120, hourly).await?;
             let cover = cover_choice(req.cover.into_option())?;
             if matches!(cover, Some(CoverChoice::Frame(_))) {
                 // Each frame is a download and an ffmpeg run on a worker.
-                self.core.cache.rate_limit(&format!("shorts-cover:{user_id}"), 20, hourly).await?;
+                self.core.cache.rate_limit(limits::SHORTS_COVER, user_id, 20, hourly).await?;
             }
             let edit = ShortEdit {
                 caption: req.caption,
@@ -316,7 +316,7 @@ impl ShortService for Shorts {
             let short = shorts::find_watchable(self, &viewer, request.short_id).await?;
             // Drafts are not content yet, not even for their owner's lists.
             ensure!(short.is_published(), not_found, "SHORT_NOT_FOUND", "short not found");
-            self.core.cache.rate_limit(&format!("shorts-save:{user_id}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::SHORTS_SAVE, user_id, 120, Duration::from_secs(60)).await?;
             ok(SaveShortResponse { save_count: self.save(user_id, &short).await?, ..Default::default() })
         })
         .await
@@ -402,9 +402,9 @@ impl ShortService for Shorts {
             let ip = ctx.client().ip.to_string();
             match viewer.user_id {
                 Some(user_id) => {
-                    core.cache.rate_limit(&format!("shorts-share:{user_id}"), 60, Duration::from_secs(60)).await?
+                    core.cache.rate_limit(limits::SHORTS_SHARE, user_id, 60, Duration::from_secs(60)).await?
                 }
-                None => core.cache.rate_limit(&format!("shorts-share:ip:{ip}"), 30, Duration::from_secs(60)).await?,
+                None => core.cache.rate_limit(limits::SHORTS_SHARE_IP, ip, 30, Duration::from_secs(60)).await?,
             }
             let share_count = self.share(viewer.user_id, &short, target as i32).await?;
             ok(ShareShortResponse { url: core.web_url(&short.path()), share_count, ..Default::default() })

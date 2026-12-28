@@ -30,7 +30,7 @@ use crate::{
     Federation,
     accounts::digest_of,
     delivery::{self, Audience, Deliver, DeliverJob, DeliveryRow},
-    documents::{self, LocalActor},
+    documents::{self, LocalActor, Published},
     handover,
     publishing::{Publication, Publish, PublishJob, VIDEO_WAIT},
 };
@@ -131,25 +131,27 @@ async fn release(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult
 /// Notes that waited do not go to servers that would not be sent them now: whoever followed there left, moved, or one
 /// of the two blocked the other. Asked once, here: a suspension lasts longer than any other wait of a delivery.
 async fn drop_unaddressed(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
-    let waiting: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT DISTINCT note_id, kind FROM federation_deliveries
+    let waiting: Vec<(Uuid, i32, String)> = sqlx::query_as(
+        "SELECT DISTINCT note_id, generation, kind FROM federation_deliveries
          WHERE user_id = $1 AND status = 'held' AND kind IN ('create', 'update') AND note_id IS NOT NULL",
     )
     .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
-    for (note_id, kind) in waiting {
-        let audience = if kind == "create" { Audience::Note(note_id) } else { Audience::NoteEdited(note_id) };
+    for (note_id, generation, kind) in waiting {
+        let note = Published { note_id, generation };
+        let audience = if kind == "create" { Audience::Note(note_id) } else { Audience::NoteEdited(note) };
         let inboxes = delivery::inboxes(tx, user_id, audience).await?;
         sqlx::query(
             "UPDATE federation_deliveries
              SET status = 'cancelled', last_error = 'nobody there is sent it any more', completed_at = now()
-             WHERE user_id = $1 AND note_id = $2 AND kind = $3 AND status = 'held' AND inbox <> ALL($4)",
+             WHERE user_id = $1 AND note_id = $2 AND generation = $5 AND kind = $3 AND status = 'held' AND inbox <> ALL($4)",
         )
         .bind(user_id)
         .bind(note_id)
         .bind(kind)
         .bind(inboxes)
+        .bind(generation)
         .execute(&mut *tx)
         .await?;
     }

@@ -4,6 +4,7 @@ use crate::common;
 use buffa::EnumValue;
 use common::*;
 use tokuly_core::staff_looks::{Look, LookKind};
+use tokuly_core::subject::Authorship;
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::SubjectType,
@@ -575,9 +576,14 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
     let role = ctx.app.site_role(&moderator);
     let for_staff = subjects.resolve_asked_for(kind, &response.id, Some(moderator.id), &role).await.unwrap();
     assert!(for_staff.owner_id.is_nil(), "nobody's to staff as well");
-    assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), Some(responder.id));
+    assert_eq!(
+        tokuly_ask::authorship_for_moderation(&ctx.app.core, id).await.unwrap(),
+        Authorship::hidden(Some(responder.id))
+    );
     for (user, party) in [(&owner, true), (&responder, true), (&moderator, false), (&friend, false)] {
-        let involved = tokuly_ask::is_party_for_moderation(&ctx.app.core, id, user.id).await.unwrap();
+        let involved = tokuly_ask::is_party_for_moderation(&mut ctx.app.core.db.acquire().await.unwrap(), id, user.id)
+            .await
+            .unwrap();
         assert_eq!(involved, party, "{}", user.handle);
     }
     assert_eq!(

@@ -704,7 +704,7 @@ impl Notes {
     pub(crate) async fn create_antenna(&self, owner: Uuid, spec: AntennaSpec) -> AppResult<AntennaRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:antenna-change:{owner}"), CHANGES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::NOTES_ANTENNA_CHANGE, owner, CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         self.check_antenna_sources(owner, &spec).await?;
         let mut tx = self.core.db.begin().await?;
@@ -748,7 +748,7 @@ impl Notes {
     ) -> AppResult<AntennaRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:antenna-change:{owner}"), CHANGES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::NOTES_ANTENNA_CHANGE, owner, CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         self.require_antenna(owner, antenna_id).await?;
         self.check_antenna_sources(owner, &spec).await?;

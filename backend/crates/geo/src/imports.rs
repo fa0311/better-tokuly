@@ -24,6 +24,10 @@
 //!   cells carry `uncovered_at` = now, so a viewer frozen by ghost mode never
 //!   gets them.
 //!
+//! An import remembers the access that started it (`access_id`; none for the
+//! person's own session). A token finds only its own access's imports; the
+//! person, in a session, finds them all and sees what brought each one in.
+//!
 //! A cell reached live is a live footprint from then on (`uncover` clears
 //! its `import_id`): undoing or unsharing an import leaves it.
 use std::{
@@ -46,7 +50,7 @@ use tokuly_core::{
 };
 use tokuly_media::assets;
 use tokuly_proto::{
-    geo::{Import, ImportFormat, ImportStatus, PlaceLabel, PlaceSuggestion, PlaceSuggestionSource},
+    geo::{Import, ImportAccess, ImportFormat, ImportStatus, PlaceLabel, PlaceSuggestion, PlaceSuggestionSource},
     media::AssetPurpose,
 };
 
@@ -144,11 +148,14 @@ pub(crate) struct ImportRow {
     pub error: String,
     pub created_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
+    pub access_id: Option<Uuid>,
+    pub access_name: String,
+    pub app_id: Option<Uuid>,
 }
 
 const IMPORT_COLUMNS: &str = "id, user_id, asset_id, file_name, status, formats, shared, bytes_read, bytes_total, \
      points_read, points_used, new_cell_count, new_country_count, new_admin1_count, suggestion_count, oldest_at, \
-     newest_at, error, created_at, finished_at";
+     newest_at, error, created_at, finished_at, access_id, access_name, app_id";
 
 impl ImportRow {
     pub(crate) fn to_proto(&self) -> Import {
@@ -171,6 +178,14 @@ impl ImportRow {
             error: self.error.clone(),
             created_at: ts(self.created_at),
             finished_at: opt_ts(self.finished_at),
+            brought_in_by: self
+                .access_id
+                .map(|_| ImportAccess {
+                    name: self.access_name.clone(),
+                    app_id: self.app_id.map(|id| id.to_string()).unwrap_or_default(),
+                    ..Default::default()
+                })
+                .into(),
             ..Default::default()
         }
     }
@@ -440,61 +455,75 @@ impl From<sqlx::Error> for Halt {
     }
 }
 
+/// The access a caller comes through: `None` is the person's own session.
+fn access_of(auth: &AuthContext) -> Option<Uuid> {
+    auth.api_token.as_ref().map(|token| token.id)
+}
+
 impl Geo {
-    /// An import of `user_id`'s (someone else's is not found).
+    /// An import the caller reaches: with a token one its own access started,
+    /// in a session any of the person's. Any other is not found.
     /// Errors: `IMPORT_NOT_FOUND`.
-    async fn own_import(&self, user_id: Uuid, import_id: &str) -> AppResult<ImportRow> {
+    async fn own_import(&self, auth: &AuthContext, import_id: &str) -> AppResult<ImportRow> {
         let import_id = parse_id(import_id)?;
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {IMPORT_COLUMNS} FROM geo_imports WHERE id = $1 AND user_id = $2"
+            "SELECT {IMPORT_COLUMNS} FROM geo_imports
+             WHERE id = $1 AND user_id = $2 AND ($3::uuid IS NULL OR access_id = $3)"
         )))
         .bind(import_id)
-        .bind(user_id)
+        .bind(auth.user_id)
+        .bind(access_of(auth))
         .fetch_optional(&self.core.db)
         .await?
         .or_not_found("IMPORT_NOT_FOUND", "no such import")
     }
 
-    pub(crate) async fn get_import(&self, user_id: Uuid, import_id: &str) -> AppResult<Import> {
-        Ok(self.own_import(user_id, import_id).await?.to_proto())
+    pub(crate) async fn get_import(&self, auth: &AuthContext, import_id: &str) -> AppResult<Import> {
+        Ok(self.own_import(auth, import_id).await?.to_proto())
     }
 
     pub(crate) async fn list_imports(
         &self,
-        user_id: Uuid,
+        auth: &AuthContext,
         page: Page,
     ) -> AppResult<(Vec<Import>, tokuly_proto::common::PageInfo)> {
         let cursor: Option<(DateTime<Utc>, Uuid)> = page.decode()?;
         let mut rows: Vec<ImportRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {IMPORT_COLUMNS} FROM geo_imports
              WHERE user_id = $1 AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3))
+               AND ($5::uuid IS NULL OR access_id = $5)
              ORDER BY created_at DESC, id DESC LIMIT $4"
         )))
-        .bind(user_id)
+        .bind(auth.user_id)
         .bind(cursor.map(|c| c.0))
         .bind(cursor.map(|c| c.1))
         .bind(page.fetch())
+        .bind(access_of(auth))
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |row| (row.created_at, row.id));
         Ok((rows.iter().map(ImportRow::to_proto).collect(), info))
     }
 
-    /// Starts reading an upload of `user_id`'s.
+    /// Starts reading an upload of the caller's.
     /// Errors: the `ASSET_*` reasons, `IMPORT_RUNNING`, `RATE_LIMITED`.
-    pub(crate) async fn start_import(&self, user_id: Uuid, asset_id: &str, shared: bool) -> AppResult<Import> {
+    pub(crate) async fn start_import(&self, auth: &AuthContext, asset_id: &str, shared: bool) -> AppResult<Import> {
+        let (user_id, access_id) = (auth.user_id, access_of(auth));
         let core = &self.core;
         let asset_id = parse_id(asset_id)?;
         let upload =
             assets::require_ready(core, asset_id, user_id, &[AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT]).await?;
-        // The same file again: the import that read it.
+        // The same file again: the import that read it, if the same access started that. Nobody
+        // is told of another access's import, so for them it is a new one.
         if !upload.sha256.is_empty() {
             let done: Option<ImportRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT {IMPORT_COLUMNS} FROM geo_imports WHERE user_id = $1 AND sha256 = $2 AND status = 3
+                   AND access_id IS NOT DISTINCT FROM $3
                  ORDER BY created_at DESC LIMIT 1"
             )))
             .bind(user_id)
             .bind(&upload.sha256)
+            .bind(access_id)
             .fetch_optional(&core.db)
             .await?;
             if let Some(done) = done {
@@ -502,15 +531,13 @@ impl Geo {
                 return Ok(done.to_proto());
             }
         }
-        core.cache
-            .rate_limit(&format!("geo-import:{user_id}"), IMPORTS_PER_DAY, Duration::from_secs(24 * 3600))
-            .await?;
+        core.cache.rate_limit(limits::GEO_IMPORT, user_id, IMPORTS_PER_DAY, Duration::from_secs(24 * 3600)).await?;
         self.expire_stuck_imports(user_id).await?;
 
         let mut tx = core.db.begin().await?;
         let inserted: Result<ImportRow, sqlx::Error> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO geo_imports (user_id, asset_id, file_name, sha256, shared, bytes_total)
-             VALUES ($1, $2, $3, $4, $5, $6) RETURNING {IMPORT_COLUMNS}"
+            "INSERT INTO geo_imports (user_id, asset_id, file_name, sha256, shared, bytes_total, access_id, access_name, app_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING {IMPORT_COLUMNS}"
         )))
         .bind(user_id)
         .bind(asset_id)
@@ -518,6 +545,9 @@ impl Geo {
         .bind(&upload.sha256)
         .bind(shared)
         .bind(upload.size_bytes)
+        .bind(access_id)
+        .bind(auth.api_token.as_ref().map_or("", |token| token.name.as_str()))
+        .bind(auth.api_token.as_ref().and_then(|token| token.app_id))
         .fetch_one(&mut *tx)
         .await;
         let row = match inserted {
@@ -595,8 +625,14 @@ impl Geo {
 
     /// Shows an import's cells to the footprints audience, or to its owner only.
     /// Errors: `IMPORT_NOT_FOUND`, `LOCATION_BUSY`.
-    pub(crate) async fn set_import_shared(&self, user_id: Uuid, import_id: &str, shared: bool) -> AppResult<Import> {
-        let row = self.own_import(user_id, import_id).await?;
+    pub(crate) async fn set_import_shared(
+        &self,
+        auth: &AuthContext,
+        import_id: &str,
+        shared: bool,
+    ) -> AppResult<Import> {
+        let user_id = auth.user_id;
+        let row = self.own_import(auth, import_id).await?;
         if row.shared == shared {
             return Ok(row.to_proto());
         }
@@ -618,24 +654,25 @@ impl Geo {
             })
         })
         .await?;
-        Ok(self.own_import(user_id, import_id).await?.to_proto())
+        Ok(self.own_import(auth, import_id).await?.to_proto())
     }
 
     /// Stops an import that is queued or being read; what it added goes.
     /// Errors: `IMPORT_NOT_FOUND`, `IMPORT_FINISHED`.
-    pub(crate) async fn cancel_import(&self, user_id: Uuid, import_id: &str) -> AppResult<Import> {
-        let row = self.own_import(user_id, import_id).await?;
+    pub(crate) async fn cancel_import(&self, auth: &AuthContext, import_id: &str) -> AppResult<Import> {
+        let row = self.own_import(auth, import_id).await?;
         ensure!(row.running(), precondition, "IMPORT_FINISHED", "the import has ended: undo it instead");
         // A job that is reading notices at its next step, and removes what it wrote since.
         self.end_import(row.id, CANCELLED, "").await?;
-        Ok(self.own_import(user_id, import_id).await?.to_proto())
+        Ok(self.own_import(auth, import_id).await?.to_proto())
     }
 
     /// Removes what a completed import added. Cells reached live since then
     /// stay, and so do places made from its suggestions.
     /// Errors: `IMPORT_NOT_FOUND`, `IMPORT_RUNNING`, `LOCATION_BUSY`.
-    pub(crate) async fn undo_import(&self, user_id: Uuid, import_id: &str) -> AppResult<Import> {
-        let row = self.own_import(user_id, import_id).await?;
+    pub(crate) async fn undo_import(&self, auth: &AuthContext, import_id: &str) -> AppResult<Import> {
+        let user_id = auth.user_id;
+        let row = self.own_import(auth, import_id).await?;
         ensure!(!row.running(), precondition, "IMPORT_RUNNING", "the import is still being read: cancel it instead");
         if row.status != COMPLETED {
             return Ok(row.to_proto());
@@ -658,7 +695,7 @@ impl Geo {
             })
         })
         .await?;
-        Ok(self.own_import(user_id, import_id).await?.to_proto())
+        Ok(self.own_import(auth, import_id).await?.to_proto())
     }
 
     /// The `geo.import` job. Safe to run again: it reads the file from the

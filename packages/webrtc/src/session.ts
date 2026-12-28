@@ -158,21 +158,81 @@ export async function watchOverWhep(
   }
 }
 
-/** Puts H.264 first: the media server can then serve HLS, rewinding and the archive from what is sent. */
-function preferH264(transceiver: RTCRtpTransceiver): void {
+/**
+ * What a broadcast is best sent as, first to last. The media server makes HLS, rewinding, clips and
+ * the archive from these; from VP8, which every browser would rather send, it makes none, and only
+ * WebRTC viewers get a picture (docs/domains/live.md).
+ */
+const RECORDED = ["video/h264", "video/vp9", "video/av1"];
+
+/**
+ * Offers what can be recorded before the rest, which keeps the engine's order. What the device can
+ * only decode may be in the list: the engine leaves it out of an offer to send.
+ */
+function preferRecorded(transceiver: RTCRtpTransceiver): void {
   const codecs = RTCRtpReceiver.getCapabilities("video")?.codecs;
   if (!codecs || typeof transceiver.setCodecPreferences !== "function") return;
-  const h264 = codecs.filter((codec) => codec.mimeType.toLowerCase() === "video/h264");
-  if (h264.length === 0) return;
-  const rest = codecs.filter((codec) => codec.mimeType.toLowerCase() !== "video/h264");
+  const place = ({ mimeType }: { mimeType: string }) => {
+    const at = RECORDED.indexOf(mimeType.toLowerCase());
+    return at < 0 ? RECORDED.length : at;
+  };
   try {
-    transceiver.setCodecPreferences([...h264, ...rest]);
+    transceiver.setCodecPreferences([...codecs].sort((a, b) => place(a) - place(b)));
   } catch {
     // The browser's own order still works for WebRTC viewers.
   }
 }
 
-/** Publishes a camera or screen capture over WHIP with the stream key as bearer token. */
+/**
+ * How long the sound waits for the first picture: a camera that gives none must not make a silent
+ * stream. An encoder in hardware can take seconds for its first one, and the media server waits ten
+ * for every track.
+ */
+const PICTURE_TIMEOUT_MS = 8000;
+const PICTURE_CHECK_MS = 100;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Whether a picture has gone out. */
+async function pictureSent(connection: RTCPeerConnection): Promise<boolean> {
+  let sent = false;
+  (await connection.getStats()).forEach((stats) => {
+    if (stats.type === "outbound-rtp" && stats.kind === "video" && stats.framesSent > 0)
+      sent = true;
+  });
+  return sent;
+}
+
+/**
+ * Lets the sound out once the first picture is, or has not come in time. The media server holds back
+ * what comes before every track has begun and lines them up as if they had begun together: sound sent
+ * first is behind the picture in the recording from then on, or the picture is dropped
+ * (docs/domains/live.md, bluenviron/mediamtx issue 6701).
+ */
+async function soundAfterPicture(
+  connection: RTCPeerConnection,
+  sound: readonly { sender: RTCRtpSender; track: MediaStreamTrack }[],
+): Promise<void> {
+  const over = () =>
+    connection.connectionState === "closed" || connection.connectionState === "failed";
+  let deadline = Number.POSITIVE_INFINITY;
+  while (!over() && Date.now() < deadline) {
+    if (connection.connectionState === "connected") {
+      if (await pictureSent(connection)) break;
+      deadline = Math.min(deadline, Date.now() + PICTURE_TIMEOUT_MS);
+    }
+    await wait(PICTURE_CHECK_MS);
+  }
+  if (over()) return;
+  if (Date.now() >= deadline)
+    console.warn("No picture went out in time; the sound goes without it, and may be out of step.");
+  for (const { sender, track } of sound) await sender.replaceTrack(track);
+}
+
+/**
+ * Publishes a camera or screen capture over WHIP with the stream key as bearer token. Where there is
+ * a picture, the sound follows the first of it.
+ */
 export async function publishOverWhip(
   whipUrl: string,
   bearer: string,
@@ -180,15 +240,23 @@ export async function publishOverWhip(
   signal: AbortSignal,
 ): Promise<MediaSession> {
   const connection = new RTCPeerConnection();
-  for (const track of media.getTracks()) {
-    const transceiver = connection.addTransceiver(track, {
-      direction: "sendonly",
-      streams: [media],
-    });
-    if (track.kind === "video") preferH264(transceiver);
+  const init: RTCRtpTransceiverInit = { direction: "sendonly", streams: [media] };
+  const pictures = media.getVideoTracks();
+  const sound: { sender: RTCRtpSender; track: MediaStreamTrack }[] = [];
+  for (const track of pictures) preferRecorded(connection.addTransceiver(track, init));
+  for (const track of media.getAudioTracks()) {
+    if (pictures.length === 0) connection.addTransceiver(track, init);
+    else sound.push({ sender: connection.addTransceiver("audio", init).sender, track });
   }
   try {
-    return await handshake(connection, whipUrl, bearer, signal);
+    const session = await handshake(connection, whipUrl, bearer, signal);
+    if (sound.length > 0)
+      soundAfterPicture(connection, sound).catch((error: unknown) => {
+        // Closed meanwhile: there is nothing left to send.
+        if (connection.connectionState !== "closed")
+          console.warn("The sound of the broadcast could not be sent.", error);
+      });
+    return session;
   } catch (error) {
     connection.close();
     throw error;

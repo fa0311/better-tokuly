@@ -8,9 +8,8 @@
 # and the tests adapt this file (ports, the hook address with its credentials).
 #
 # Who may do what is decided by the Tokuly API, never here: MediaMTX asks
-# `POST /hooks/live/auth` for every publisher, every viewer, every download
-# from the playback server and every call to its own control API. The live
-# domain answers from its database (`backend/crates/live/src/hooks.rs`,
+# `POST /hooks/live/auth` for every publisher, every viewer and
+# every call to its own control API. The live domain answers from its database (`backend/crates/live/src/hooks.rs`,
 # `docs/domains/live.md`).
 
 ###############################################
@@ -50,11 +49,11 @@ metrics: no
 pprof: no
 
 ###############################################
-# Playback server (DVR: rewinding a stream that is on air)
+# Playback server: off. The API serves the recordings itself
+# (`backend/crates/live/src/dvr.rs`): what this one answers has no ranges,
+# which WebKit needs of a file.
 
-playback: yes
-playbackAddress: :9996
-playbackAllowOrigins: ["*"]
+playback: no
 
 ###############################################
 # Ingest and delivery protocols
@@ -111,7 +110,9 @@ moq: no
 
 pathDefaults:
   source: publisher
-  # A reconnecting encoder replaces its own stale connection.
+  # A reconnecting encoder replaces its own stale connection. This is all or nothing: the server cannot
+  # tell whose connection it is, so the hook refuses any other stream key while one publishes
+  # (backend/crates/live/src/stream_keys.rs).
   overridePublisher: yes
 
   # Everything published is recorded as fragmented MP4 into the directory the

@@ -86,6 +86,15 @@ async function walk(Server) {
         return { gone: error.message.slice(-120) };
       throw error;
     });
+  /** Whether a post is still there. */
+  const isThere = (post) =>
+    bob.get(post.id).then(
+      () => true,
+      (error) => {
+        if (/404|NO_SUCH/.test(error.message)) return false;
+        throw error;
+      },
+    );
   /** What is left there of an account here that said its farewell; false while it is still shown. */
   const goneThere = async (id) => {
     const now = await shown(id);
@@ -117,6 +126,13 @@ async function walk(Server) {
     sql(
       `SELECT kind || ' ' || status || ' ' || last_error || ' ' || to_char(COALESCE(completed_at, now()), 'HH24:MI:SS')
        FROM federation_deliveries WHERE user_id = '${account.id}' ORDER BY id`,
+    ).split("\n");
+
+  /** The same of what was said of one note. */
+  const ofNote = (note) =>
+    sql(
+      `SELECT kind || ' ' || status || ' ' || last_error FROM federation_deliveries
+       WHERE note_id = '${note.id}' ORDER BY id`,
     ).split("\n");
 
   const everything = {
@@ -197,7 +213,8 @@ async function walk(Server) {
         const there = await thereOf(ren);
         await until(async () => (await bob.relation(there)).followed);
         await ren.federation("UnfollowRemoteAccount", { actorUrl });
-        await until(async () => !(await bob.relation(there)).followed);
+        // A minute after the follow, which that server may not be done with.
+        await until(async () => !(await bob.relation(there)).followed, 90);
         return "no longer a follower there";
       });
       await line("follow", IN, "bob follows ren and stops", async () => {
@@ -779,6 +796,20 @@ async function walk(Server) {
         expect(!(await left()), "not there", { create, first, second });
         return { create, first, "there after the first": between, second };
       });
+      await line("edits", OUT, "yui makes a note for friends public", async () => {
+        const word = mark("opened");
+        const note = await yui.post(word, { visibility: "VISIBILITY_FRIENDS" });
+        const has = async () =>
+          (await bob.postsOf(await thereOf(yui))).filter((one) => one.html?.includes(word));
+        await pause(10);
+        expect((await has()).length === 0, "not there while it is for friends", await has());
+        await yui.notes("SetNoteVisibility", { noteId: note.id, visibility: "VISIBILITY_PUBLIC" });
+        await until(async () => (await has()).length > 0);
+        await pause(10);
+        const posts = await has();
+        expect(posts.length === 1, "there once", posts);
+        return posts[0].html;
+      });
       await line("edits", OUT, "yui narrows a note to friends", async () => {
         const word = mark("narrow");
         const note = await yui.post(word);
@@ -790,6 +821,28 @@ async function walk(Server) {
             (error) => /404|NO_SUCH/.test(error.message) && "gone there",
           ),
         );
+      });
+      await line("edits", OUT, "yui narrows a note and opens it again: another post", async () => {
+        const word = mark("back");
+        const note = await yui.post(word);
+        const first = await arrives(bob, word);
+        const show = (visibility) =>
+          yui.notes("SetNoteVisibility", { noteId: note.id, visibility });
+        await show("VISIBILITY_FRIENDS");
+        await until(async () => !(await isThere(first)));
+        await show("VISIBILITY_PUBLIC");
+        const again = await arrives(bob, word);
+        expect(again.id !== first.id, "another one", again);
+        // The first is told once more that it is gone, and that does not end the second.
+        await until(() => ofNote(note).every((one) => !/ (pending|retrying)\b/.test(one)), 290);
+        await pause(10);
+        expect(!(await isThere(first)) && (await isThere(again)), "the second alone", again);
+        await bob.like(again.id);
+        const liked = await until(async () => {
+          const now = (await yui.note(note.id)).counters ?? {};
+          return Number(now.likeCount ?? now.likes ?? 0) === 1 && "1 like here";
+        });
+        return { uri: again.uri, liked, sent: ofNote(note) };
       });
       if (Server.title === "Mastodon")
         await line("edits", IN, "bob edits a post", async () => {
@@ -1592,6 +1645,61 @@ async function walk(Server) {
           return "there after the start";
         },
       );
+      await line(
+        "away",
+        OUT,
+        "yui narrows, edits and opens a note while the server is away: another post",
+        async () => {
+          const before = mark("before");
+          const note = await yui.post(before);
+          const there = await arrives(bob, before);
+          const after = mark("after");
+          const service = Server.title.toLowerCase();
+          compose("stop", service);
+          try {
+            const show = (visibility) =>
+              yui.notes("SetNoteVisibility", { noteId: note.id, visibility });
+            await show("VISIBILITY_FRIENDS");
+            await until(() => ofNote(note).some((one) => one.startsWith("delete ")));
+            await yui.notes("EditNote", { noteId: note.id, text: after });
+            await show("VISIBILITY_PUBLIC");
+            await until(() => ofNote(note).filter((one) => one.startsWith("create ")).length === 2);
+          } finally {
+            compose("up", "-d", "--wait", "--no-deps", service);
+          }
+          await until(() => ofNote(note).every((one) => !/ (pending|retrying)\b/.test(one)), 290);
+          const { html } = await arrives(bob, after);
+          await until(async () => !(await isThere(there)));
+          return { html, sent: ofNote(note) };
+        },
+      );
+      await line(
+        "away",
+        OUT,
+        "ren stops following bob and follows again while the server is away",
+        async () => {
+          const actorUrl = await actorOf(bob);
+          const there = await thereOf(ren);
+          await ren.federation("FollowRemoteAccount", { actorUrl });
+          await followedBy(ren, bob);
+          await until(async () => (await bob.relation(there)).followed);
+          const service = Server.title.toLowerCase();
+          compose("stop", service);
+          try {
+            await ren.federation("UnfollowRemoteAccount", { actorUrl });
+            await pause(5);
+            await ren.federation("FollowRemoteAccount", { actorUrl });
+          } finally {
+            compose("up", "-d", "--wait", "--no-deps", service);
+          }
+          await until(() => sent(ren).every((one) => !/ (pending|retrying)\b/.test(one)), 290);
+          await followedBy(ren, bob);
+          await pause(10);
+          const relation = await bob.relation(there);
+          expect(relation.followed, "ren follows bob there", relation);
+          return sent(ren).slice(-3);
+        },
+      );
     },
 
     async server() {
@@ -1671,6 +1779,120 @@ async function walk(Server) {
         await kai.federation("UpdateFederationSettings", { enabled: false });
         return until(() => goneThere(there), 60);
       });
+    },
+
+    /** The last step: it ends every follow between the two servers. */
+    async suspended() {
+      const federates = async (name, shown) => {
+        const account = await tokulyAccount(`${name}${run}`, shown);
+        await account.federation("UpdateFederationSettings", { enabled: true });
+        const there = await thereOf(account);
+        await bob.follow(there);
+        await until(async () => (await bob.relation(there)).following);
+        const word = mark(name);
+        const note = await account.post(word);
+        return { account, there, note, shown: await arrives(bob, word) };
+      };
+      const aki = await federates("aki", "あき");
+      const nagi = await federates("nagi", "なぎ");
+      const before = mark("before");
+      const kept = await aki.account.post(before);
+      const keptThere = await arrives(bob, before);
+      const after = mark("after");
+      const admins = await tokulyStaff();
+      const decide = (policy) =>
+        admins.rpc("federation.v1.FederationAdminService/SetInstancePolicy", {
+          host: Server.host,
+          policy: `INSTANCE_POLICY_${policy}`,
+          reason: "walk",
+        });
+      await decide("SUSPEND");
+      try {
+        await line(
+          "suspended",
+          OUT,
+          "staff here suspend the server, and nagi turns federation off",
+          async () => {
+            await nagi.account.federation("UpdateFederationSettings", { enabled: false });
+            return { ...(await until(() => goneThere(nagi.there), 60)), sent: sent(nagi.account) };
+          },
+        );
+        await line(
+          "suspended",
+          OUT,
+          "aki replaces the key meanwhile and deletes a note, which that server cannot check yet",
+          async () => {
+            await aki.account.federation("RotateFederationKey");
+            await until(() => sent(aki.account).some((one) => one.startsWith("update_actor c")));
+            await aki.account.notes("DeleteNote", { noteId: aki.note.id });
+            await until(() => ofNote(aki.note).some((one) => one.startsWith("delete owed")));
+            await pause(10);
+            return { "still there": await isThere(aki.shown), sent: sent(aki.account) };
+          },
+        );
+        await line(
+          "suspended",
+          OUT,
+          "aki edits another note meanwhile, and nothing goes",
+          async () => {
+            await aki.account.notes("EditNote", { noteId: kept.id, text: after });
+            await until(() => ofNote(kept).some((one) => one.startsWith("update owed")));
+            return ofNote(kept);
+          },
+        );
+      } finally {
+        await decide("UNSPECIFIED");
+      }
+      // What tells it runs once an hour.
+      sql(
+        `SELECT graphile_worker.add_job('federation.housekeeping', '{}'::json,
+           queue_name := 'federation.housekeeping', job_key := 'federation.housekeeping')`,
+      );
+      await Promise.all([
+        line(
+          "suspended",
+          OUT,
+          "the server is let back, hears of aki's key, and the note is gone",
+          async () => {
+            const began = Date.now();
+            await until(async () => !(await isThere(aki.shown)), 780).catch((error) => {
+              throw new Error(`${error.message}; sent: ${sent(aki.account).join(", ")}`);
+            });
+            return {
+              after: `${Math.round((Date.now() - began) / 1000)} s`,
+              sent: sent(aki.account),
+            };
+          },
+        ),
+        line(
+          "suspended",
+          OUT,
+          Server.title === "Misskey"
+            ? "the server is told of the edit it missed (Misskey keeps the text it has)"
+            : "the server is told of the edit it missed",
+          async () => {
+            await until(() => ofNote(kept).some((one) => one.startsWith("update delivered")), 780);
+            const reads = Server.title === "Misskey" ? before : after;
+            const { html } = await until(async () => {
+              const now = await bob.get(keptThere.id);
+              return now.html.includes(reads) && now;
+            });
+            return { html, sent: ofNote(kept) };
+          },
+        ),
+        line("suspended", OUT, "bob follows aki again, and the next note is believed", async () => {
+          await until(() => sent(aki.account).some((one) => one.startsWith("update_actor d")), 90);
+          await bob.unfollow(aki.there);
+          await until(async () => !(await bob.relation(aki.there)).following);
+          await bob.follow(aki.there);
+          // The answer waits like a note, and Mastodon takes no note of somebody it knows no follower of (#2976).
+          await until(async () => (await bob.relation(aki.there)).following, 780);
+          const word = mark("again");
+          await aki.account.post(word);
+          await arrives(bob, word);
+          return sent(aki.account);
+        }),
+      ]);
     },
   };
 

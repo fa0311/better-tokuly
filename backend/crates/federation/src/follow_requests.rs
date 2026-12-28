@@ -173,8 +173,13 @@ impl Federation {
         if again.rows_affected() > 0 {
             return Ok(true);
         }
-        let pair = format!("follow-pair:{}:{user_id}", signer.uri);
-        match self.core.cache.rate_limit(&pair, REQUESTS_PER_PAIR_PER_DAY, Duration::from_secs(24 * 3600)).await {
+        let pair = format!("{}:{user_id}", signer.uri);
+        match self
+            .core
+            .cache
+            .rate_limit(limits::FEDERATION_FOLLOW_PAIR, pair, REQUESTS_PER_PAIR_PER_DAY, Duration::from_secs(24 * 3600))
+            .await
+        {
             Ok(()) => {}
             Err(e) if e.reason == "RATE_LIMITED" => return Ok(false),
             Err(e) => return Err(e),
@@ -243,7 +248,7 @@ impl Federation {
     pub(crate) async fn respond_follow_request(&self, user_id: Uuid, request_id: Uuid, approve: bool) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("federation:answers:{user_id}"), ANSWERS_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::FEDERATION_ANSWERS, user_id, ANSWERS_PER_HOUR, Duration::from_secs(3600))
             .await?;
         if approve {
             // Asked before the transaction: it reads through the pool.

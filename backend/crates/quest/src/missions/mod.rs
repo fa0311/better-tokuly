@@ -520,7 +520,7 @@ impl Quest {
     async fn pay_mission(&self, mission: &MissionRow) -> AppResult<()> {
         if mission.reward_coins > 0 {
             let key = format!("quest.mission:{}", mission.id);
-            not_for_bots(
+            settled(
                 ledger::grant(
                     &self.core,
                     mission.user_id,
@@ -550,7 +550,7 @@ impl Quest {
         let Some(coins) = unpaid else { return Ok(()) };
         if coins > 0 {
             let key = format!("quest.daily_bonus:{user_id}:{}", clock::date_text(day));
-            not_for_bots(
+            settled(
                 ledger::grant(
                     &self.core,
                     user_id,
@@ -762,12 +762,12 @@ impl Quest {
     }
 }
 
-/// A grant the wallet refused because the player is a bot is settled as
-/// paid: a bot is owed nothing ([`ledger::NOT_FOR_BOTS`]).
-fn not_for_bots<T>(granted: AppResult<T>) -> AppResult<()> {
+/// A grant the wallet refused because the player has no wallet, a bot or an
+/// account erased meanwhile, is settled as paid: nothing is owed to them.
+fn settled<T>(granted: AppResult<T>) -> AppResult<()> {
     match granted {
         Ok(_) => Ok(()),
-        Err(e) if e.reason == ledger::NOT_FOR_BOTS => Ok(()),
+        Err(e) if ledger::has_no_wallet(&e) => Ok(()),
         Err(e) => Err(e),
     }
 }

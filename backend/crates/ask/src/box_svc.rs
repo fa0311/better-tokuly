@@ -400,10 +400,7 @@ impl QuestionBoxService for Ask {
                     "name the question, response or flame whose sender to block"
                 ),
             };
-            self.core
-                .cache
-                .rate_limit(&format!("ask:block:{owner}"), BLOCKS_PER_HOUR, Duration::from_secs(3600))
-                .await?;
+            self.core.cache.rate_limit(limits::ASK_BLOCK, owner, BLOCKS_PER_HOUR, Duration::from_secs(3600)).await?;
             let block = self.block_sender_of(owner, target).await?;
             ok(BlockSenderResponse { block: block.to_proto().into(), ..Default::default() })
         })

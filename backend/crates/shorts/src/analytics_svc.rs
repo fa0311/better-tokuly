@@ -17,7 +17,7 @@ const TOP_SHORTS: u32 = 10;
 impl Shorts {
     /// Analytics run half a dozen ClickHouse queries per call.
     async fn limit_analytics(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("shorts-analytics:{user_id}"), 60, std::time::Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::SHORTS_ANALYTICS, user_id, 60, std::time::Duration::from_secs(60)).await
     }
 }
 

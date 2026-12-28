@@ -187,7 +187,7 @@ impl MediaService for Media {
             let user_id = ctx.user_id()?;
             self.core
                 .cache
-                .rate_limit(&format!("media:preview:{user_id}"), PREVIEWS_PER_MINUTE, Duration::from_secs(60))
+                .rate_limit(limits::MEDIA_PREVIEW, user_id, PREVIEWS_PER_MINUTE, Duration::from_secs(60))
                 .await?;
             let preview = self.previews.preview(&self.core, request.url).await?;
             ok(GetLinkPreviewResponse { preview: preview.into(), ..Default::default() })

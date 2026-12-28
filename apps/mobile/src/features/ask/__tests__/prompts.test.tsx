@@ -54,6 +54,7 @@ const response = create(ask.PromptResponseSchema, {
 
 /** One account's prompt services; every write is listed. `theirs` reads as `friendPrompt` says. */
 let friendPrompt = theirs;
+let received = response;
 function promptsOf() {
   const written: { name: string; request: unknown }[] = [];
   const write =
@@ -69,7 +70,7 @@ function promptsOf() {
       getPrompt: async ({ promptId }: { promptId: string }) => ({
         prompt: promptId === "p1" ? friendPrompt : mine,
       }),
-      listPromptResponses: async () => ({ responses: [response] }),
+      listPromptResponses: async () => ({ responses: [received] }),
       listPublishedResponses: async () => ({ responses: [] }),
       createPrompt: write("create", { prompt: create(ask.PromptSchema, { id: "p9" }) }),
       setResponsePublished: write("publish"),
@@ -106,6 +107,7 @@ afterEach(() => {
   jest.restoreAllMocks();
   mockParams = {};
   friendPrompt = theirs;
+  received = response;
 });
 
 describe("prompts", () => {
@@ -149,6 +151,15 @@ describe("prompts", () => {
         { name: "publish", request: { responseId: "r1", published: true } },
       ]),
     );
+  });
+
+  it("offers no page to a response the team took off it", async () => {
+    promptsOf();
+    received = { ...response, keptOffPage: true };
+    mockParams = { id: "p2" };
+    await show(<PromptScreen />);
+    expect(await screen.findByText("運営がページから外したから、もう公開できないよ")).toBeTruthy();
+    expect(screen.queryByTestId("response-publish")).toBeNull();
   });
 
   it("lets a friend respond, anonymously unless they sign", async () => {

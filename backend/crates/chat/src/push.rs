@@ -7,7 +7,7 @@ use tokuly_proto::chat::{self as pb, ChatEvent, chat_event::Event as Push};
 use crate::{
     Chat,
     access::{self, Audience},
-    model::{ConversationRow, MessageRow, request},
+    model::{ConversationRow, MessageRow, Reads, request},
     render::View,
 };
 
@@ -34,7 +34,7 @@ impl Chat {
         conv: &ConversationRow,
         reader: Uuid,
         from_seq: i64,
-        read_seq: i64,
+        reads: Reads,
         read_at: Option<Time>,
     ) {
         let conversation_id = conv.id;
@@ -42,13 +42,18 @@ impl Chat {
             Ok(user_ids) => {
                 let read = pb::ReadReceiptChanged {
                     conversation_id: conversation_id.to_string(),
-                    read_seq,
+                    read_seq: reads.read_seq,
                     ..Default::default()
                 };
                 let event = if conv.is_anonymous() {
                     pb::ReadReceiptChanged { from_seq, ..read }
                 } else {
-                    pb::ReadReceiptChanged { user_id: reader.to_string(), read_at: opt_ts(read_at), ..read }
+                    pb::ReadReceiptChanged {
+                        user_id: reader.to_string(),
+                        joined_seq: reads.joined_seq,
+                        read_at: opt_ts(read_at),
+                        ..read
+                    }
                 };
                 self.push_to(user_ids.into_iter().filter(|user_id| *user_id != reader), event).await;
             }

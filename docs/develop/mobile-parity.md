@@ -73,7 +73,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | the composer (voice messages, @mention picker in groups, emoji suggestions after `:`, what is left of the text and of a message request, drafts kept per conversation, POV request, AI reply suggestions and rewriting) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving; a voice message by a tap or by holding the microphone in the send button's place; AI reply suggestions while the field is empty and rewriting once something is typed, in the add sheet | same |
 | the group's invite links, requests to join and removed people (dialogs of the info panel) | `chat/[id]/invites`, `chat/[id]/invites/[invite]`, `chat/[id]/requests`, `chat/[id]/removed` | same |
 | `/join/group/$code` | `chat/join/[code]`, also from the QR scanner; signed out, the link waits for the sign-in | same |
-| new chat, new group, new anonymous group | `new-chat` (a tap on a person opens the chat), `new-group` (picture, name, members), `new-anonymous-group` | same |
+| new chat, new group, new anonymous group, new secret group | `new-chat` (a tap on a person opens the chat), `new-group` (picture, name, members), `new-anonymous-group`, `new-secret-group` (name, members) | same |
 | `/chat/calls` | `chat/calls` (すべて, 不在着信, the empty state) | partial |
 | `/friends` (friends, requests, さがす, 招待) | `friends`, and `add-friend` for the two tabs that add someone (by name or handle, QR code, invite link, suggestions), with the phone's contacts beside them; no nearby discovery | partial |
 | `/friends/follow-requests` | `friends/follow-requests`, and under the friends screen's requests tab (承認, 削除, キャンセル; the settings stay on the web) | same |
@@ -92,7 +92,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/$noteId` | `notes/[id]` | partial |
 | note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | the reaction row (the deck in one tap) and the whole picker (`features/emoji/quick-reactions.tsx`, `picker.tsx`), the reaction chips under a note and who reacted; not yet the web's bursts on a tap and pop-ups of others' reactions | partial |
-| compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; a place tag where the phone is or a place picked from the directory, under the web's rule for under 18 (#1765) | partial |
+| what Tokuly Bot answers to a note, on its card (`Note.botAnswer`) | the same card at one height, the same words, the reasons and "ask again" to the asker alone | same |
+| compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; a place tag where the phone is or a place picked from the directory, under the web's rule for under 18 (#1765); that Tokuly Bot will not answer the writer, said to them alone | partial |
 | `/notes/drafts` | `notes/drafts` | partial |
 | `/notes/lists` | `notes/lists/index` | same |
 | `/notes/lists/$listId` | `notes/lists/[id]` | same |

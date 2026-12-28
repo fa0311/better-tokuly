@@ -123,7 +123,7 @@ impl ClipService for Live {
                 .filter(|clip| clip.creator_id == user_id)
                 .ok_or_else(clips::not_found)?;
             let title = clips::validate_title(request.title)?;
-            core.cache.rate_limit(&format!("live-clip-edit:{user_id}"), 60, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_CLIP_EDIT, user_id, 60, Duration::from_secs(60)).await?;
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let mut tx = core.db.begin().await?;
             let owner = streams::hold_owner(&mut tx, clip.owner_id, Hold::Row).await?;

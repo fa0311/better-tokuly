@@ -270,5 +270,7 @@ describe("grantOf", () => {
     expect(grantOf("chat:write", ["chat:read"])).toBe("read");
     expect(grantOf("chat:read", ["geo:read"])).toBeUndefined();
     expect(grantOf("profile", [])).toBeUndefined();
+    // A power with a name of its own is not half given by the levels of its domain.
+    expect(grantOf("live:broadcast", ["live:read", "live:write"])).toBeUndefined();
   });
 });

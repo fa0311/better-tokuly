@@ -101,6 +101,7 @@ people are affected now, `warning` that they will be unless someone acts.
 | `TranscodesFailing` | more than half of the video transcodes of 30 minutes failed (at least 3) | warning |
 | `PostgresConnectionsNearLimit` | more than 80% of `max_connections` are used for 5 minutes | warning |
 | `ValkeyNearMaxMemory`, `ValkeyAtMaxMemory` | Valkey is above 85% of `maxmemory` for 10 minutes; above 97%, where writes are refused | warning; critical |
+| `LimitsNotCounted` | more than 20 calls in 5 minutes could not be counted against their [rate limits](#limits-that-cannot-count), for 2 minutes | warning |
 | `DiskSpaceLow`, `DiskSpaceCritical` | a filesystem of the host has less than 15% free; less than 5% | warning; critical |
 | `DiskFullWithinAWeek` | a filesystem under half free runs out within 7 days at the last day's growth | warning |
 | `HostMemoryLow` | less than 5% of the host's memory is available for 10 minutes | warning |
@@ -113,6 +114,25 @@ people are affected now, `warning` that they will be unless someone acts.
 Every disk the host has mounted is watched, so media on another disk or a NAS is covered without a setting. The
 certificate is checked when `TOKULY_PUBLIC_URL` is `https`. Every backup writes how it ended to
 `metrics/backup.prom` (`TOKULY_METRICS_DIR` moves the directory), which node-exporter reads.
+
+### Limits that cannot count
+
+Rate limits are counted in Valkey. While it does not answer, a limit in front of an account, money or somebody else's
+server refuses ("try again in a moment"): nobody can sign in, sign up, reset a password or pay, and
+webhooks wait: about half an hour (a delivery that failed for longer is a failed job, started again from the console).
+Every other limit lets the call through, so the rest of Tokuly stays usable without its limits.
+`tokuly_limits_uncounted_total` counts both, by `limit` and `outcome` (`refused`, `let_through`), and the log of the
+service names each limit once a minute (`a rate limit could not count`).
+
+When it rises:
+
+1. `ValkeyDown` fires too: start Valkey again (`docker compose up -d valkey`; its log says why it stopped).
+2. `ValkeyAtMaxMemory` fires too: Valkey refuses to count. Raise its memory as that alert says.
+3. Neither fires: Valkey is slow or the backend cannot reach it. Look at its CPU and slow commands on the Valkey
+   dashboard, and at the network between the two.
+
+Every call asks Valkey anew, so limits count again as soon as it answers; the only thing left to do is to send dead
+letters of a longer outage again.
 
 ### Where they go
 

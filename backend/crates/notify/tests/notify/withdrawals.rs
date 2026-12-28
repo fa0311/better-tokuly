@@ -114,6 +114,26 @@ async fn restored_content_is_told_about_again() {
     assert_eq!(kinds(&ctx, &alice).await.len(), 1);
 }
 
+/// A comment whose own takedown was reversed while its note was down comes back with the note.
+#[tokio::test]
+async fn what_comes_back_with_other_content_is_told_about_again() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let (note_id, comment_id) = (Uuid::now_v7(), Uuid::now_v7());
+    let (notes, comments) = (SubjectType::SUBJECT_TYPE_NOTE as i32, SubjectType::SUBJECT_TYPE_COMMENT as i32);
+    for (kind, id) in [(comments, comment_id), (notes, note_id)] {
+        let removed =
+            serde_json::json!({ "subject_type": kind, "subject_id": id, "reason": "spam", "moderator_id": null });
+        ctx.notify.handle_event(event("admin.content.removed", removed)).await.unwrap();
+    }
+    let restored = serde_json::json!({
+        "action_id": Uuid::now_v7(), "subject_type": notes, "subject_id": note_id, "with": [comment_id],
+    });
+    ctx.notify.handle_event(event("admin.content.restored", restored)).await.unwrap();
+    ctx.deliver_to_inbox(&comment_on(&alice, &bob, note_id, comment_id)).await;
+    assert_eq!(kinds(&ctx, &alice).await.len(), 1);
+}
+
 #[tokio::test]
 async fn deleted_messages_and_comments_are_withdrawn() {
     let ctx = start().await;
@@ -299,6 +319,35 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
     ctx.deliver_to_inbox(&answered).await;
     ctx.notify.handle_event(earlier).await.unwrap();
     assert_eq!(kinds(&ctx, &alice).await, ["ask.answered"]);
+}
+
+/// A prompt that is taken down takes what its owner was told of the responses along: there is no page to open. A
+/// response taken off the page leaves it, for its owner still has the response.
+#[tokio::test]
+async fn a_prompt_taken_down_leaves_no_entry_about_its_responses() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner").await;
+    let (prompt, response) = (Uuid::now_v7(), Uuid::now_v7());
+    // As ask writes it.
+    let answered = NotificationRequest::new(
+        owner.id,
+        "ask.prompt_response",
+        Localized::same("お題に回答が届いたよ！"),
+        Localized::same("匿名の回答が届いたよ"),
+        tokuly_core::pages::ASK,
+    )
+    .collapse(format!("ask.prompt_response:{prompt}"))
+    .data(serde_json::json!({ "prompt_id": prompt, "response_id": response }));
+    ctx.deliver_to_inbox(&answered).await;
+    let shown = SubjectType::SUBJECT_TYPE_QUESTION as i32;
+    let removed = async |id: Uuid| {
+        withdraw_event(&ctx, "admin.content.removed", serde_json::json!({ "subject_type": shown, "subject_id": id }))
+            .await;
+    };
+    removed(response).await;
+    assert_eq!(kinds(&ctx, &owner).await, ["ask.prompt_response"]);
+    removed(prompt).await;
+    assert!(kinds(&ctx, &owner).await.is_empty());
 }
 
 #[tokio::test]

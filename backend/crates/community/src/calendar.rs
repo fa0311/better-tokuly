@@ -9,7 +9,7 @@ use tokuly_media::{
     text_links,
 };
 use tokuly_proto::{
-    common::{LatLng, PageInfo},
+    common::{LatLng, PageInfo, SubjectType},
     community::{self as pb, ModerationAction, Permission, RsvpAnswer},
     media::AssetPurpose,
 };
@@ -215,9 +215,12 @@ impl Community {
         let core = &self.core;
         let organizers: Vec<Uuid> = rows.iter().map(|row| row.organizer_id).collect();
         let users = tokuly_identity::summaries(core, &organizers).await?;
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        let attendees = self.attendees_apart(&self.blocked(access.user_id).await?, &ids).await?;
+        let comments =
+            core.comment_counts.apart(access.user_id, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &ids).await?;
         let mut mine: HashMap<Uuid, (AttendeeRow, i64)> = HashMap::new();
         if let Some(user_id) = access.user_id {
-            let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
             // The position on a waitlist counts who queued before the viewer.
             let answers: Vec<(Uuid, i32, Time, Option<Time>, Option<Time>, i64)> = sqlx::query_as(
                 "SELECT a.event_id, a.status, a.responded_at, a.queued_at, a.checked_in_at,
@@ -242,6 +245,7 @@ impl Community {
             .iter()
             .map(|row| {
                 let answer = mine.get(&row.id);
+                let apart = attendees.get(&row.id).copied().unwrap_or_default();
                 let can_manage = Self::manages_event(access, row);
                 let going = answer.is_some_and(|(answer, _)| answer.status == attendance::GOING);
                 let viewer = access.user_id.map(|_| pb::CalendarEventViewer {
@@ -277,14 +281,15 @@ impl Community {
                     online_url: if going || can_manage { row.online_url.clone() } else { String::new() },
                     cover: image_from_json(row.cover.as_ref()).into(),
                     capacity: row.capacity,
-                    going_count: row.going_count,
-                    waitlist_count: row.waitlist_count,
-                    interested_count: row.interested_count,
-                    attended_count: row.attended_count,
+                    places_left: (row.capacity > 0).then(|| (row.capacity - row.going_count).max(0)),
+                    going_count: (row.going_count + apart.going).max(0),
+                    waitlist_count: (row.waitlist_count + apart.waitlisted).max(0),
+                    interested_count: (row.interested_count + apart.interested).max(0),
+                    attended_count: (row.attended_count + apart.attended).max(0),
                     cancelled: row.is_cancelled(),
                     cancel_reason: row.cancel_reason.clone(),
                     like_count: row.like_count,
-                    comment_count: row.comment_count,
+                    comment_count: comments.of(row.id, row.comment_count),
                     created_at: ts(row.created_at),
                     path: row.path(community).into(),
                     viewer: viewer.into(),
@@ -300,19 +305,12 @@ impl Community {
     }
 
     /// Tells the community's topic that an event changed (or went away).
-    /// The event travels as an outsider sees it: no viewer, no link.
+    /// Whoever shows it fetches it: who may, and its numbers for them, is
+    /// answered there.
     pub(crate) async fn push_event_changed(&self, community: &CommunityRow, event_id: Uuid) {
-        let outsider = Access::outsider(community.clone());
-        // Only a public community's events travel on the topic (see
-        // `pushable`); elsewhere followers fetch the event by its ID.
-        let event = match self.event_by_id(event_id).await {
-            Ok(Some(row)) if community.is_public() => self.render_event(&outsider, &row).await.ok(),
-            _ => None,
-        };
         let push = pb::CalendarEventChanged {
             community_id: community.id.to_string(),
             event_id: event_id.to_string(),
-            event: event.into(),
             ..Default::default()
         };
         self.push_topic(community.id, push).await;
@@ -339,7 +337,7 @@ impl Community {
         };
         let online_url = if req.online { validate::online_url(&req.online_url)? } else { String::new() };
         let capacity = validate::capacity(req.capacity)?;
-        core.cache.rate_limit(&format!("community:event:{organizer}"), 20, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::COMMUNITY_EVENT, organizer, 20, Duration::from_secs(3600)).await?;
         let cover_id = parse_opt_id(&req.cover_asset_id)?;
         let cover = match cover_id {
             Some(id) => Some(assets::require_image_json(core, id, organizer, &COVER_PURPOSES).await?),
@@ -436,7 +434,7 @@ impl Community {
         };
         let online_url =
             if online { edit.online_url.clone().unwrap_or_else(|| event.online_url.clone()) } else { String::new() };
-        self.limit("event-edit", actor, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_EVENT_EDIT, actor, 30, Duration::from_secs(3600)).await?;
 
         let new_cover = cover.as_ref().and_then(|(id, _)| *id);
         let shown = assets::admit(core, new_cover.as_slice(), assets::Audience::OPEN).await?;
@@ -523,7 +521,7 @@ impl Community {
         let actor = Self::require_manager(access, event)?;
         let reason = validate::reason(reason, false)?;
         let community = &access.community;
-        self.limit("event-edit", actor, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_EVENT_EDIT, actor, 30, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         let cancelled: Option<EventRow> = sqlx::query_as(concat!(
             "UPDATE community_events AS e SET cancelled_at = now(), cancel_reason = $2
@@ -576,7 +574,7 @@ impl Community {
     pub(crate) async fn delete_event(&self, access: &Access, event: &EventRow) -> AppResult<()> {
         let actor = Self::require_manager(access, event)?;
         let community = &access.community;
-        self.limit("event-edit", actor, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_EVENT_EDIT, actor, 30, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         let removed = self.remove_event(&mut tx, event).await?;
         if removed && actor != event.organizer_id {
@@ -739,7 +737,7 @@ impl Community {
         let user_id = access.require_active()?.user_id;
         let community = &access.community;
         // Every change of mind moves the waitlist and tells someone.
-        self.limit("rsvp", user_id, 30, Duration::from_secs(60)).await?;
+        self.limit(limits::COMMUNITY_RSVP, user_id, 30, Duration::from_secs(60)).await?;
         let mut tx = self.core.db.begin().await?;
         let locked = lock_event(&mut tx, event.id).await?;
         ensure!(!locked.is_cancelled(), precondition, "EVENT_CANCELLED", "this event was cancelled");
@@ -946,7 +944,7 @@ impl Community {
         // Six digits can be tried: keep the tries few.
         self.core
             .cache
-            .rate_limit(&format!("community:check-in:{}:{user_id}", event.id), 10, Duration::from_secs(60))
+            .rate_limit(limits::COMMUNITY_CHECK_IN, format!("{}:{user_id}", event.id), 10, Duration::from_secs(60))
             .await?;
         ensure!(
             code_matches(&self.core.keys, event.id, self.check_in_step(now()), code),
@@ -983,7 +981,7 @@ impl Community {
             "MEMBER_NOT_FOUND",
             "this user is not a member of the community"
         );
-        self.limit("check-in-by-hand", actor, 600, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_CHECK_IN_BY_HAND, actor, 600, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         lock_event(&mut tx, event.id).await?;
         let current: Option<i32> =

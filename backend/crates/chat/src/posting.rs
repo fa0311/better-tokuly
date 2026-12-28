@@ -190,10 +190,7 @@ impl Chat {
             "the silence must end in the future"
         );
         let target = self.account_of(&access.conv, target).await?;
-        self.core
-            .cache
-            .rate_limit(&format!("chat-silence:{user_id}"), 60, std::time::Duration::from_secs(3600))
-            .await?;
+        self.core.cache.rate_limit(limits::CHAT_SILENCE, user_id, 60, std::time::Duration::from_secs(3600)).await?;
 
         let mut tx = self.core.db.begin().await?;
         let conv = access::lock_conversation(&mut tx, conversation_id).await?;

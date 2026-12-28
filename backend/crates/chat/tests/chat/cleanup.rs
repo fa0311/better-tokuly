@@ -7,7 +7,7 @@
 use crate::common;
 
 use common::*;
-use tokuly_core::{egress::pauses, events::Event};
+use tokuly_core::{egress::pauses, events::Event, limits};
 use tokuly_media::{Looks, testing::set_video_step, text_links};
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
@@ -901,8 +901,8 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
     let host = format!("{}.example", Uuid::now_v7().simple());
     let url = format!("https://{host}/article");
     for _ in 0..30 {
-        let (key, minute) = (format!("media:preview-host:{host}:443"), std::time::Duration::from_secs(60));
-        ctx.app.core.cache.rate_limit(&key, 30, minute).await.unwrap();
+        let (server, minute) = (format!("{host}:443"), std::time::Duration::from_secs(60));
+        ctx.app.core.cache.rate_limit(limits::MEDIA_PREVIEW_HOST, server, 30, minute).await.unwrap();
     }
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let direct = ctx.direct(&taro, &hanako).await;
@@ -961,8 +961,8 @@ async fn a_later_look_that_fails_keeps_what_was_found() {
     let host = format!("{}.example", Uuid::now_v7().simple());
     let url = format!("https://{host}/article");
     for _ in 0..30 {
-        let (key, minute) = (format!("media:preview-host:{host}:443"), std::time::Duration::from_secs(60));
-        ctx.app.core.cache.rate_limit(&key, 30, minute).await.unwrap();
+        let (server, minute) = (format!("{host}:443"), std::time::Duration::from_secs(60));
+        ctx.app.core.cache.rate_limit(limits::MEDIA_PREVIEW_HOST, server, 30, minute).await.unwrap();
     }
     // Read but for its picture, whose server gave no answer in time.
     let found = async |preview: serde_json::Value, passing: bool| {

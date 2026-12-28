@@ -1,6 +1,7 @@
 //! The integration tests of `tokuly-geo` as one test binary. Each module has an environment of its own (database,
 //! streams, buckets, indexes), as if it were a binary of its own.
 mod assistant;
+mod bans;
 mod checkins;
 mod claims;
 mod common;
@@ -17,7 +18,9 @@ mod history;
 mod hooks;
 mod imports;
 mod locations;
+mod losing_sight;
 mod outage;
+mod owed;
 mod place_audience;
 mod places;
 mod revocation;

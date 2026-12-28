@@ -28,10 +28,7 @@ struct FollowerRow {
 
 impl Federation {
     async fn limit_reads(&self, user_id: Uuid) -> AppResult<()> {
-        self.core
-            .cache
-            .rate_limit(&format!("federation:reads:{user_id}"), READS_PER_MINUTE, Duration::from_secs(60))
-            .await
+        self.core.cache.rate_limit(limits::FEDERATION_READS, user_id, READS_PER_MINUTE, Duration::from_secs(60)).await
     }
 }
 
@@ -131,7 +128,7 @@ impl FederationService for Federation {
                 .map_err(|_| AppError::not_found("FOLLOWER_NOT_FOUND", "no such follower"))?;
             self.core
                 .cache
-                .rate_limit(&format!("federation:remove:{user_id}"), REMOVALS_PER_HOUR, Duration::from_secs(3600))
+                .rate_limit(limits::FEDERATION_REMOVE, user_id, REMOVALS_PER_HOUR, Duration::from_secs(3600))
                 .await?;
             self.remove_follower(user_id, follower_id, request.block).await?;
             ok(RemoveRemoteFollowerResponse::default())

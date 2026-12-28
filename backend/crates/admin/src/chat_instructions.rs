@@ -14,8 +14,8 @@ const MAX_CHARS: usize = 4000;
 pub(crate) async fn keep(conn: &mut PgConnection, case_id: Uuid, instructions: &ChatInstructions) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO moderation_case_chat_instructions (case_id, text, author_ids, changed_by, changed_at)
-         SELECT $1, $2, $3, $4, $5
-         WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = ANY($3) AND deleted_at IS NOT NULL)
+         SELECT $1, $2, $3, existing_account($4), $5
+         WHERE existing_accounts($3) @> $3
          ON CONFLICT (case_id) DO UPDATE SET text = EXCLUDED.text, author_ids = EXCLUDED.author_ids,
              changed_by = EXCLUDED.changed_by, changed_at = EXCLUDED.changed_at",
     )

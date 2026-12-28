@@ -23,13 +23,29 @@ bundled: purchases go through a pluggable provider interface with a built-in
   (a sale, a gift, a reward, an adjustment) is refused when its account is
   locked, `NOT_FOR_BOTS` (`ledger::NOT_FOR_BOTS`), before anything moves.
   Domains that pay on their own (quest, ask rounds, monetization) settle it as
-  nothing owed.
+  nothing owed, and the refusal of an erased account too (`ledger::has_no_wallet`).
 - Entry kinds: `grant` (purchases, daily bonus, other domains), `spend`,
   `transfer` (coins to earnings, plus the platform fee), `refund`, `payout`,
   `payout_settlement`, `adjustment` (staff) and `closure` (account deletion).
 - Also: balance, ledger history, coin packages on sale, purchase through the
   provider flow, the daily login bonus (a streak ladder), the spending limit,
   an earnings summary and payout requests.
+
+### The price shown is the price charged
+
+Nothing is charged or paid at a price other than the one the person was shown. Whatever takes coins or money names it
+(`expected_price`); when it is another by then, the answer is `PRICE_CHANGED` with the new price in its message, nothing
+moves, and the open confirmation shows the new price and waits for another tap.
+
+- `StartPurchase` names the price, its currency and the coins with the bonus. They are compared with the package as it is
+  read, and held, in the transaction that writes the purchase; the order the provider charges is made from that purchase.
+- `RequestPayout` names the money for the coins and its currency, compared with the rate the request is written with.
+- An idempotency key belongs to the price it was used with: the same request again is the same purchase or payout, at the
+  price agreed then, and with another price `IDEMPOTENCY_KEY_REUSED`.
+- A price another domain sets is that domain's to compare, before it has the wallet move the coins: a stamp pack, a hint
+  about a flame, a streak's return. A gift names its coins itself, and an application's payment is fixed when it is
+  asked for, before the person sees it.
+- A client keeps the price a confirmation opened with, whatever its lists say since, until the server refuses it.
 
 ### Spending limit
 
@@ -99,18 +115,22 @@ approved or paid (`ACCOUNT_SUSPENDED`).
 `transfer` (payer to recipient earnings, with the platform fee), `refund`,
 `grant`, `grant_earnings` (creator income issued directly to earnings, e.g.
 impression rewards) and `balance`. `Wallet` adds `transfer_with_fee` and
-`platform_fee_percent`: take the fee from these rather than hard-coding it.
+`platform_fee_percent`: take the fee from these rather than hard-coding it. Every fee, whoever's percentage it is, is
+`ledger_tx::fee_of`: rounded up, so no amount is too small to carry one.
 The wallet's own operations use `ledger_tx` on the caller's transaction, so a
 purchase, payout or adjustment commits with its entry. Another domain does the
 same (`ledger_tx::spend`, `ledger_tx::transfer`, `ledger_tx::refund` and
 `refund_by_key`) when what is paid for is a row of its own that must change with
-the coins, as a streak restore or a live gift; it locks its own rows first and
+the coins, as a streak restore, a live gift or a hint about a flame; it locks its own rows first and
 holds nothing slow while the account is locked. A transfer needs the payer's
 `ledger_tx::spending_ceiling`, read before the transaction opens, and a
 transaction that may queue at an account starts with `ledger_tx::bound`.
 
 Rules for callers:
 
+- **All or nothing.** A movement on the caller's transaction is a savepoint of its own: refused, or made before
+  under its key, it leaves nothing, not even an empty account of who had none or was erased. The caller may go on and
+  commit, without a savepoint around it.
 - **Idempotency.** A key names one movement: its kind, payer, recipient and
   amount. Repeating the call returns the original entry (`applied: false`).
   Using the key for anything else fails with `IDEMPOTENCY_KEY_REUSED` and moves
@@ -158,6 +178,8 @@ results with `Wallet::settle_purchase(provider, reference, purchase_id, state)`.
 - Every call has a time limit (`TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS`), whatever the implementation does.
 - An error and a call that ran out of time both mean **not known**, never failed: the money may have been taken. A
   provider that refuses answers `PaymentState::Failed`.
+- A checkout charges exactly the order's `price_minor` in its `currency`, which the buyer agreed to in Tokuly: no fee or
+  tax on top, no conversion.
 - `create_checkout` sends the purchase ID as the provider's idempotency key: asked twice, it charges once.
 - `find_checkout` only looks. It answers "none" only when that is sure, otherwise with an error (a search that lags
   behind).

@@ -74,6 +74,12 @@ their ghost rule.
   (`ListPlaceSuggestions`; `CreatePlace` or `DismissPlaceSuggestion` retire one; someone else's is
   `SUGGESTION_NOT_FOUND`). One import queued or reading per account; limits on points, cells, visits and suggestions
   fail with `IMPORT_TOO_LARGE`. `DeleteHistory` with footprints also deletes imported cells first reached in range.
+  A token brings history in with `geo:import`, a scope of its own that no bot holds (the upload itself takes
+  `media:write`). `geo_imports.access_id` is the access that started an import: a token lists, follows, cancels and
+  undoes only its own access's (`IMPORT_NOT_FOUND` otherwise), and the same file from another access is an import of its
+  own. The person, in a session, has them all and sees what brought each in (`Import.brought_in_by`); an import stays
+  when the access that started it ends. Only the person shows one to friends (`SetImportShared`, and `shared` in
+  `StartImport`: `SESSION_REQUIRED`). The limits are the account's, whatever starts the import.
 
 ### Ghost mode: what a viewer may learn
 
@@ -187,6 +193,56 @@ Everyone else gets the thing without a word that a position exists. Recording no
   and the account's. Turning the
   setting off stops recording and leaves what is there.
 
+### Losing sight is told
+
+Whoever has a trip or a pin on their map and may not see it any more is told at once, whatever took it from them, and
+nobody else is: "gone" says that something was there.
+
+- **A trip** remembers whose map it was put on (`geo_trips.seen_by`: whoever was pushed it or read it). One function
+  pushes trips (`Geo::tell_trip`): with the trip locked and the people it is about held, it reads who sees it, sends the
+  others `trip_gone` and writes down who has it. Whatever changes who sees a person comes through `Geo::update_maps`,
+  which goes over the trips of theirs and those towards them; what changes the trip's own audience (its plan, its share
+  list, its end, its deletion) goes through the same function.
+- **An end is told even if whoever stored it is gone.** A trip that is over and a timed rule whose time is up are found
+  once: nothing comes back to them. So the transaction that stores such an end owes the telling (job `geo.tell`,
+  `crates/geo/src/owed.rs`), and the job is the only place that does it. It goes by what is on file when it runs, and may
+  run late or twice. A change that somebody comes back to after a failure (the event is handled again, the next sample
+  arrives, the person taps again) is told right after its commit. So are, for now, the end of an SOS, gatherings and
+  lapsed shares and alerts, to which nobody comes back (#3010).
+- **What is delivered goes by the rules of its delivery.** An arrival time that was on its way when sight was lost has no
+  higher `revision` than the `trip_gone`, and an app leaves it out. A trip that is back in sight has a higher one. The
+  number says that somebody gained sight, to whoever counts the others; not who, nor where anybody is.
+- **A pin** is taken away (`location_removed_user_id`) when nothing of it is left to show: also when a timed exception
+  ends under a default that never showed anything. **Freezing takes no pin away and pushes nothing about it**: the pin
+  stays where it was, as if the phone had stopped reporting.
+
+| Cause | The pin | The trip |
+|---|---|---|
+| frozen | stays as it was | `trip_gone` |
+| blurred | pushed blurred, numbered | `trip_gone` |
+| an SOS or a timed rule ends | pushed as the rule left has it, or removed; after an SOS, [as decided](#ghost-mode-what-a-viewer-may-learn) | `trip_gone` |
+| the friendship ends, also by a block | removed | `trip_gone` |
+| the account is suspended or deleted | removed | `trip_gone`; with a deleted friend a trip towards them goes from its traveller too |
+| the plan is left, declined or gone | stays | `trip_gone` |
+| the history is deleted | stays | `trip_gone` for one still in its plan's list |
+
+**The open page of a live share** (`/share/<token>`) has no viewer Tokuly knows: the link is a grant of its own. It is
+over for everybody at once, and says so in place of the map, when nobody may have the person on a map any more or the
+grant itself ends. One function says it (`Geo::tell_shares_over`); a link of a suspended or deleted account opens
+nothing from that moment, and an open page's stream looks again every 30 seconds in case it was not told.
+
+| Cause | The open page |
+|---|---|
+| the account is suspended | over, for good: a lifted ban does not open it again |
+| the account is deleted | over; one whose deletion is only scheduled is on friends' maps still, and on the page |
+| the share is switched off, or its time is up | over |
+| the person stops sharing | the pin where it was, paused, as friends have it |
+| ghost mode, for everybody or for some | goes on: whoever makes a link shows their position to those who have it |
+| a friendship ends, a block | goes on: nobody knows who has the page open. The person can switch the share off |
+
+A circle decides about posts, drops and stories, not about pins and trips: leaving one takes those away
+([below](#what-leaves-a-map-says-so)).
+
 ### What leaves a map says so
 
 Two events of the feed domain (`FeedEvent`) take happenings off an open map: `gone_where_id`, one of them, and
@@ -217,15 +273,16 @@ remembers which map was given what, and a client ignores an ID it does not know.
   whatever was said. Clients read again on every `Welcome` (which is how the stream says that events may have been
   missed, [client contract](realtime.md#client-contract)) and when the map comes back into focus. What they do on the
   two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
-- **The later reading wins.** What was closed may be open again, and read again, before "gone" arrives. So every reading
-  of the map's things has a number (`Geo::read_number`, the sequence `geo_read_numbers`), and a later one a higher number.
-  One that gives a `Where` draws it before it reads anything the answer goes by (`Reader::read` in the feed), and each
-  `Where` carries it (`read_number`; `where_read_number` beside a post's engagement). One that finds something gone
-  draws it when it has read everything (`Geo::tell_gone`), and the event carries it (`gone_read_number`). A `Where` with
-  the higher number was therefore read from start to end after the other reading, and stays; one of a reading that was
-  still going on goes, which is the safe side: it is back when the map is read next. The number says nothing about the
-  cause or about anybody. It is not a version of the thing's row, because what a viewer gets hangs on much besides it:
-  blocks, friendships, circles, ages, suspensions.
+- **The later reading wins.** What was closed may be open again, and read again, before "gone" arrives. So every
+  reading of the map's things has a number (`Geo::read_number`), and a later one a higher number. One that gives a
+  `Where` draws it before it reads anything the answer goes by (`Reader::read` in the feed), and each `Where` carries
+  it (`read_number`; `where_read_number` beside a post's engagement). One that finds something gone draws it when it
+  has read everything (`Geo::tell_gone`), and the event carries it (`gone_read_number`). A `Where` with the higher
+  number was therefore read from start to end after the other reading, and stays; one of a reading that was still going
+  on goes, which is the safe side: it is back when the map is read next. The number says nothing about the cause or
+  about anybody: it is the moment it was drawn (microseconds, by Valkey's clock; `Cache::moment` keeps the order also
+  where that clock is set back). A count would tell everybody how much is read for others. It is not a version of the
+  thing's row, because what a viewer gets hangs on much besides it: blocks, friendships, circles, ages, suspensions.
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
   or when a pin grows stale.
 
@@ -422,7 +479,7 @@ those friends asked along (`@tokuly/core/meet`; the apps draw it). Nothing exist
 frozen ones too, and their own position where the device knows it. No request names people and is answered with a point,
 so a pin that is not the truth stays exactly as untrue as it was: the proposals say nothing the map did not. A friend
 without a pin cannot be picked, and the sheet closes when somebody in it loses theirs. The server is asked for the places
-near a point (`SearchPlaces`, with its rate limit), and hears of nobody.
+near a point (`SearchPlaces`), and hears of nobody.
 
 **Fair is the shortest way for whoever comes from furthest**: the centre of the smallest circle around everybody. The
 point with the least way in all would leave two neighbours at home and send the third all the way. Places come nearest to
@@ -448,7 +505,7 @@ People in a plan need not be friends: those who are not see nothing, and the pag
 The app says before the start whom it is for; a list of people beside the plan is refused (`PLAN_TRIP_SHARED`).
 
 **It follows who is in the plan.** Who joins, or becomes the traveller's friend, sees it from then on. Who leaves,
-declines or is taken out sees it no more, and it is taken off their screen (`trip_gone`); when the traveller does, it goes
+declines or is taken out sees it no more ([`trip_gone`](#losing-sight-is-told)); when the traveller does, it goes
 on for themselves alone. The plans domain says who is in a plan (`tokuly_core::outings`) and never where anybody is.
 
 A running trip keeps the place it set out for when the plan's place changes. A plan that is over, cancelled or without a
@@ -649,13 +706,16 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 
 - `identity.user.deleted` — every row about the user goes (places with their photos and search documents, visits,
   nights, cells, trips, alerts, SOS, shares, ghost rules, bumps), their raw points in ClickHouse, live state and
-  geoindex entry; live shares end; they leave other people's active SOS.
+  geoindex entry; live shares [end](#losing-sight-is-told); they leave other people's active SOS.
 - `identity.user.privacy_changed` — rebuilds the cached context, closes the open visit
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
-- `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
-  gatherings, samples ignored; unbanned: the pin is pushed again.
+- `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, live shares ended, off
+  the geoindex, out of gatherings, samples ignored; unbanned: the pin is pushed again. A position that is being recorded at that moment does
+  not hold the removal up, of the pin or from a gathering that is on a map, and brings nothing back: the index and the
+  gathering's rows are cleared under the account's pipeline lock, after it, and news of a visit or a share goes by the
+  rows of the moment it is told (`tokuly_geo::sight`).
 - `plans.plan.people_changed` — the trips to the plan follow who is in it.
 - `social.friend.accepted` — each gets the other's pin at once, and the other's trip to a plan both are in.
 - `social.friend.removed` — removal pushed to both; ghost overrides, place alerts and trips between them dropped; each
@@ -697,11 +757,9 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   `gone_read_number`) and [the later one wins](#what-leaves-a-map-says-so), in the clients and in the record of who was
   shown what (`geo:gathering:shown:<id>`): a reading that was overtaken tells nobody anything.
 - `trip_updated` — to the traveller and the friends who may see it. A trip counts its changes (`revision`) and the later
-  one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own, not a
-  [`read_number`](#what-leaves-a-map-says-so): the traveller can read a trip as often as they like, and that number
-  would tell them how much is read for others, a frozen friend among them.
-- `trip_gone` — to whoever saw a trip to a plan and is no longer in its company. It carries the trip's `revision`, so a
-  `trip_updated` from before brings nothing back.
+  one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own.
+- `trip_gone` — to whoever had a trip on their map and [may not see it any more](#losing-sight-is-told). It carries the
+  trip's `revision`, so a `trip_updated` from before brings nothing back.
 - `sos_updated` — to the sender and those alerted. An SOS that is over never runs again, so it needs no number: a client
   that knows its end takes no later word that it runs, and sounds no alarm.
 - `place_alert_updated`, `place_alert_fired` — to the people involved, who read their alerts again;
@@ -724,7 +782,7 @@ A friend who stops sharing is pushed as a pin that says so, where they were last
 
 Topic `share:<token>` is deliberately unguarded: the 32-character token is the capability, and the kind is declared
 open to anyone (`TopicGuards::open_to_anyone`), so its viewers follow it on servers that keep guests out too. When a share ends
-(revoked, expired, account deleted) its topic is closed after `location_removed_user_id`.
+([causes](#losing-sight-is-told)) its topic is closed after `location_removed_user_id`.
 
 ## Notifications
 
@@ -769,6 +827,8 @@ Search documents: kind `place` for public places.
   `ReportLocations` also flushes before returning; a ClickHouse outage buffers rows and never fails location sharing.
 - Job `geo.sos` (`Geo::expire_sos`, every 15 seconds) — ends an SOS past its maximum, and requests the notifications of
   those it alerted in the same transaction; a kind of its own, so that nothing else that expires holds it up.
+- Job `geo.tell` (`Geo::tell_owed`) — tells open apps that a trip or a timed ghost rule ended
+  ([owed](#losing-sight-is-told) by the transaction that ended it).
 - Job `geo.sweep` (`Geo::sweep`, every 15 seconds) — ends timed ghost rules (viewers get the live pin), expired live
   shares, place alerts that waited too long, abandoned or overlong trips, gathering members silent too long, and drops whose time is up (a
   read asks the clock itself, so this is for maps that are open).
@@ -791,7 +851,7 @@ Search documents: kind `place` for public places.
 ## Settings
 
 Groups: geocoder, routing and weather endpoints (`TOKULY_GEOCODER_URL`, `TOKULY_ROUTING_URL`, `TOKULY_WEATHER_URL`;
-empty falls back to the bundled gazetteer, a great-circle estimate and no weather), stay and gathering thresholds,
+empty falls back to the bundled gazetteer, a great-circle estimate and no weather; only what the outside geocoder is asked counts against a limit), stay and gathering thresholds,
 upload cadence, backlog age, alert and SOS lifetimes, how long drops last and how many a person may leave, pipeline lanes, import concurrency. Keys and defaults are in
 `tokuly.example.toml`. Data sources and attribution of the bundled boundaries and gazetteer:
 `backend/crates/geo/data/README.md`.

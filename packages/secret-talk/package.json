@@ -10,8 +10,11 @@
     "./blobs": "./src/blobs.ts",
     "./clean": "./src/clean.ts",
     "./client": "./src/client.ts",
+    "./evidence": "./src/evidence.ts",
     "./devices": "./src/devices.ts",
     "./files": "./src/files.ts",
+    "./name": "./src/name.ts",
+    "./names": "./src/names.ts",
     "./payload": "./src/payload.ts",
     "./talks": "./src/talks.ts",
     "./safety": "./src/safety.ts",
@@ -33,7 +36,7 @@
     "@tokuly/core": "workspace:*",
     "mediabunny": "catalog:",
     "picscrub": "1.2.0",
-    "ts-mls": "2.0.0",
+    "ts-mls": "2.0.1",
     "valibot": "catalog:"
   },
   "devDependencies": {

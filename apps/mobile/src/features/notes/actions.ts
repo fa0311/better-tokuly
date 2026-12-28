@@ -30,6 +30,7 @@ import {
   muteClient,
   noteClient,
 } from "./data";
+import { readCardAgain } from "./live";
 
 /**
  * What the viewer does with a note. Each action takes its client before
@@ -166,6 +167,8 @@ export function useSetVisibility(): (note: notes.Note, audience: Audience) => Pr
           circleId: applied.circleId,
           directRecipients: applied.directRecipients,
           viewer: applied.viewer,
+          // Gone when more people see it.
+          botAnswer: applied.botAnswer,
         }));
       toast.success(i18n.t("notes:toast.visibilityChanged"));
       return true;
@@ -173,6 +176,22 @@ export function useSetVisibility(): (note: notes.Note, audience: Audience) => Pr
       fail(error);
       return false;
     }
+  };
+}
+
+/**
+ * Asks Tokuly Bot again what a note of the viewer asks. The card is then read again, in turn with what is pushed: the
+ * answer may be there before the server has said that it was asked.
+ */
+export function useAskBotAgain(): (noteId: string) => Promise<void> {
+  const queryClient = useQueryClient();
+  return async (noteId) => {
+    try {
+      if (!(await asAccount(() => noteClient().askBotAgain({ noteId })))) return;
+    } catch (error) {
+      return fail(error);
+    }
+    await readCardAgain(queryClient, noteId);
   };
 }
 
