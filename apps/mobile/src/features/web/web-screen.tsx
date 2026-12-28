@@ -23,6 +23,7 @@ import {
 } from "./handoff";
 import { pagePath, parseWebMessage, samePage } from "./messages";
 import { webScreenOpened } from "./open-screens";
+import { isWebScreen } from "./web-href";
 
 /**
  * The web view without extra props. Its default (`P = undefined`) makes the
@@ -208,7 +209,7 @@ export function WebScreen({ path }: { path: string }) {
     // The page went on to one the app has a screen of its own for: that screen opens, and the
     // web view stays on the page before it (or closes, when this was where it started).
     const native = screenFor(page);
-    if (native && !native.startsWith("/web?")) {
+    if (native && !isWebScreen(native)) {
       // Reached from a page that was on show: that page is one step back. Reached while the
       // screen was still opening (the web sent its first page on): nothing is under it.
       if (drawnNow.current) {

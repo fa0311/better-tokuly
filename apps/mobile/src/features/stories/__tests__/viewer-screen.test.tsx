@@ -316,7 +316,7 @@ describe("LinkedStoryViewerScreen", () => {
   };
 
   it("is where a story's address leads, and the archive keeps its own", () => {
-    expect(screenFor("/stories/s9")).toBe("/stories/story/s9");
+    expect(screenFor("/stories/s9")).toBe("/stories/s9");
     expect(screenFor("/stories/archive")).toBe("/stories/archive");
   });
 

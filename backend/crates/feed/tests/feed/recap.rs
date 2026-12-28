@@ -172,9 +172,14 @@ async fn a_month_recap_is_built_from_the_callers_own_log() {
     assert_eq!(recap.highlights[0].value, 3);
     assert!(recap.generated_at.as_option().is_some());
 
-    // In English for a reader who reads English.
-    ctx.set_locale(&me, "en").await;
-    let english = month(&ctx, &me, day(1)).await;
+    // In English for an app in English, whatever language the account keeps.
+    let request = GetRecapRequest {
+        period: RecapPeriod::RECAP_PERIOD_MONTH.into(),
+        anchor_date: day(1).to_string(),
+        ..Default::default()
+    };
+    let english: GetRecapResponse = ctx.call_in("en", RECAP, "GetRecap", &me, &request).await;
+    let english = english.recap.into_option().expect("a recap");
     assert!(
         english.title.ends_with(&format!("{} recap", first.year())) && !english.title.contains('年'),
         "{}",

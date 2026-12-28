@@ -619,7 +619,7 @@ impl RecapService for Feed {
             let complete = period.end < today;
 
             let data = self.recap_data(user_id, &period, tz, complete).await?;
-            let reader = self.reader_for(user_id).await?;
+            let reader = self.reader(&ctx).await?;
             ok(GetRecapResponse {
                 recap: self.recap_to_proto(&reader, &period, tz, complete, &data).await?.into(),
                 ..Default::default()

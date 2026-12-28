@@ -1,6 +1,15 @@
 import type { ResolvedSharePayload } from "expo-sharing";
 import { readShared, useHanded } from "../shared";
 
+// The system names a copy it never made of a file it was not let read.
+jest.mock("expo-file-system", () => ({
+  File: class {
+    exists: boolean;
+    constructor(uri: string) {
+      this.exists = !uri.includes("kept-back");
+    }
+  },
+}));
 jest.mock("expo-image-manipulator", () => ({
   ImageManipulator: {
     manipulate: (uri: string) => ({
@@ -74,6 +83,16 @@ describe("what another app shared", () => {
       { kind: "image", uri: "file:///converted.jpg", name: "IMG_1.jpg", contentType: "image/jpeg" },
     ]);
     expect(unreadable).toBe(1);
+  });
+
+  it("leaves out every file whose sender did not let the app read it", async () => {
+    const { shared, unreadable } = await readShared([
+      file("kept-back.pdf", "application/pdf"),
+      file("kept-back.png", "image/png"),
+      file("b.mp4", "video/mp4"),
+    ]);
+    expect(shared.files.map((one) => one.name)).toEqual(["b.mp4"]);
+    expect(unreadable).toBe(2);
   });
 
   it("names a file after its address when the sender gave no name", async () => {

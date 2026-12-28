@@ -122,7 +122,7 @@ impl ActivityService for Feed {
             let mut rows: Vec<ActivityRow> = query.build_query_as().fetch_all(&self.core.db).await?;
             let info = page.finish(&mut rows, ActivityRow::key);
 
-            let reader = self.reader_for(user_id).await?;
+            let reader = self.reader(&ctx).await?;
             let hidden_kinds = self.hidden_kinds(user_id).await?;
             ok(ListMyActivityResponse {
                 activities: self.to_activities(&reader, &rows, Some(&hidden_kinds)).await?,
@@ -282,7 +282,7 @@ impl ActivityService for Feed {
             let prefix = kinds::parse_prefix(request.kind_prefix)?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
-            let mut reader = self.reader_for(user_id).await?;
+            let mut reader = self.reader(&ctx).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
 
             let sighted = self.geo.sighted(user_id, &friends).await?;
@@ -313,7 +313,7 @@ impl ActivityService for Feed {
     ) -> ServiceResult<GetActivityPreferencesResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            let reader = self.reader_for(user_id).await?;
+            let reader = self.reader(&ctx).await?;
             ok(GetActivityPreferencesResponse {
                 kinds: self.preferences_of(user_id, &reader.locale).await?,
                 ..Default::default()
@@ -382,7 +382,7 @@ impl ActivityService for Feed {
             }
             tx.commit().await?;
 
-            let reader = self.reader_for(user_id).await?;
+            let reader = self.reader(&ctx).await?;
             ok(SetActivityKindVisibilityResponse {
                 kinds: self.preferences_of(user_id, &reader.locale).await?,
                 ..Default::default()

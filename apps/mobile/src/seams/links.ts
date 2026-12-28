@@ -61,12 +61,6 @@ export function screenFor(link: string, targets = TARGETS): string | null {
   return null;
 }
 
-/** Whether a link's query is words a person wrote (`takesWords`). */
-export function carriesWords(link: string, targets = TARGETS): boolean {
-  const { pathname } = splitLink(link);
-  return targets.find((target) => target.path.test(pathname))?.takesWords ?? false;
-}
-
 function splitLink(link: string): { pathname: string; query: string; fragment: string } {
   const hashAt = link.indexOf("#");
   const beforeHash = hashAt < 0 ? link : link.slice(0, hashAt);
