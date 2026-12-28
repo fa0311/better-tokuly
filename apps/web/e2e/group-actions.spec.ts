@@ -58,7 +58,7 @@ test("a member starts a thread, a plan of the community and one with friends fro
   const actions = page.getByTestId("action-tiles");
   await expect(actions.getByRole("button", { name: "スレッド作成" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("community.png"), fullPage: true });
-  await actions.getByRole("link", { name: "コミュニティの予定をつくる" }).click();
+  await actions.getByRole("link", { name: "みんなの予定" }).click();
   // Whose plan it is: the community's, or another choice away, that of the friends in it.
   const circle = page.getByRole("radiogroup", { name: "だれの予定？" });
   await expect(circle.getByRole("radio", { name: community.name })).toBeChecked();

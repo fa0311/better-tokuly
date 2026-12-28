@@ -304,7 +304,7 @@ async fn every_text_has_the_card_of_its_first_link() {
 async fn every_table_of_texts_finds_what_waits_by_an_index() {
     let (app, _domains) = every_domain().await;
     let tables = app.core.text_tables.all();
-    assert_eq!(tables.len(), 15, "{:?}", tables.iter().map(|table| table.table).collect::<Vec<_>>());
+    assert_eq!(tables.len(), 14, "{:?}", tables.iter().map(|table| table.table).collect::<Vec<_>>());
     for table in tables {
         let indexed: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = $1::regclass AND indisvalid

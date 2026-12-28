@@ -81,6 +81,6 @@ mod tests {
         }
         assert_eq!(shown_by(&format!("admin:case:{id}")), None);
         assert_eq!(shown_by("notes:note:"), None);
-        assert!(holders_showing(SubjectType::SUBJECT_TYPE_PLAN, id).is_empty());
+        assert!(holders_showing(SubjectType::SUBJECT_TYPE_PLAYLIST, id).is_empty());
     }
 }

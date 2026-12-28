@@ -390,7 +390,7 @@ export default {
   },
   plan: {
     title: "予定",
-    new: "コミュニティの予定をつくる",
+    new: "みんなの予定",
     upcoming: "これから",
     past: "おわった",
     empty: "これからの予定はないよ",

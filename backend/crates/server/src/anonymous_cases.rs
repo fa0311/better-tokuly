@@ -2579,12 +2579,9 @@ async fn takedowns_of_named_posts_that_were_stored_as_hiding_somebody_are_carrie
          WHERE target_id = '22:{thread}';"
     );
     sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
-    for migration in [
-        include_str!("../../../migrations/1620_admin_without_erased.sql"),
-        include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql"),
-    ] {
-        sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
-    }
+    let without_erased = include_str!("../../../migrations/1620_admin_without_erased.sql");
+    sqlx::raw_sql(without_erased).execute(&app.core.db).await.unwrap();
+    name_nobody(app).await;
     let hides = async |id: &str| -> Vec<bool> {
         sqlx::query_scalar(
             "SELECT target_hidden FROM moderation_actions WHERE subject_id = $1::uuid
@@ -3053,9 +3050,16 @@ impl Board {
     }
 
     async fn carry_over(&self) {
-        let migration = include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql");
-        sqlx::raw_sql(migration).execute(&self.app.core.db).await.unwrap();
+        name_nobody(&self.app).await;
     }
+}
+
+/// Migration 1621, beside the table it read: a community's events were not plans yet.
+async fn name_nobody(app: &TestApp) {
+    let migration = include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql");
+    let of_then =
+        format!("CREATE TEMP TABLE community_events (id uuid); {migration}; DROP TABLE pg_temp.community_events;");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(of_then)).execute(&app.core.db).await.unwrap();
 }
 
 /// The entries of the audit log about the thing `$1`: its takedown, appeals against that, and what came of them.

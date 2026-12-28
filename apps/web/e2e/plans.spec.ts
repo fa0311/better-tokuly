@@ -205,17 +205,18 @@ test("a plan of a community: its four answers, checking in, a bill split, and th
   await page.goto(`/plans/${plan.id}`);
   // Each of the four answers, seen by the host without a reload.
   for (const [answer, group] of [
-    ["気になる", "気になる · 1"],
-    ["たぶん", "たぶん · 1"],
-    ["行けない", "行けない · 1"],
-    ["行く！", "行く · 2"],
+    ["気になる", "気になる 1"],
+    ["たぶん", "たぶん 1"],
+    // Who said no is not listed for the members, as it was for an event.
+    ["行けない", "たぶん 0"],
+    ["行く！", "行く 2"],
   ] as const) {
     const choice = memberPage
       .getByRole("radiogroup", { name: "あなたの返事" })
       .getByRole("radio", { name: answer });
     await choice.click();
     await expect(choice).toBeChecked();
-    await expect(page.getByText(group)).toBeVisible();
+    await expect(page.getByText(group, { exact: true })).toBeVisible();
   }
 
   // The host shows the code, the member types it.

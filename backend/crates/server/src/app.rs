@@ -1033,7 +1033,7 @@ mod tests {
             let (enough, too_little) = match access {
                 Access::SessionOnly => {
                     assert_eq!(
-                        turned_away(&app, &path, &everything).await.as_deref(),
+                        turned_away(&app, &path, &everything, &[]).await.as_deref(),
                         Some("SESSION_REQUIRED"),
                         "{path}"
                     );
@@ -1070,10 +1070,10 @@ mod tests {
                 }
             }
             for scopes in &enough {
-                assert_eq!(turned_away(&app, &path, &holders[scopes]).await, None, "{path} with {scopes:?}");
+                assert_eq!(turned_away(&app, &path, &holders[scopes], scopes).await, None, "{path} with {scopes:?}");
             }
             for scopes in &too_little {
-                let refused = turned_away(&app, &path, &holders[scopes]).await;
+                let refused = turned_away(&app, &path, &holders[scopes], scopes).await;
                 assert_eq!(refused.as_deref(), Some("INSUFFICIENT_SCOPE"), "{path} with {scopes:?}");
             }
             open += 1;
@@ -1092,8 +1092,16 @@ mod tests {
 
     /// Why the token of `caller` may not call `path` at all, or `None` when the
     /// call reaches its handler, whatever that says to an empty request.
-    async fn turned_away(app: &TestApp, path: &str, caller: &TestUser) -> Option<String> {
-        let (_, headers, _) = app.raw(path.trim_start_matches('/'), Some(caller), &serde_json::json!({})).await;
+    /// Asks for nothing, but where the scope that is enough goes by what is asked for: a new plan is
+    /// one among friends unless it names a community.
+    async fn turned_away(app: &TestApp, path: &str, caller: &TestUser, scopes: &[String]) -> Option<String> {
+        let of_a_community = path.ends_with(".PlanService/CreatePlan") && scopes == ["community:write"];
+        let request = if of_a_community {
+            serde_json::json!({ "communityId": uuid::Uuid::nil() })
+        } else {
+            serde_json::json!({})
+        };
+        let (_, headers, _) = app.raw(path.trim_start_matches('/'), Some(caller), &request).await;
         let reason = headers.get(tokuly_core::error::REASON_HEADER)?.to_str().ok()?.to_owned();
         ["SESSION_REQUIRED", "INSUFFICIENT_SCOPE", "TOKEN_NOT_ALLOWED"].contains(&reason.as_str()).then_some(reason)
     }

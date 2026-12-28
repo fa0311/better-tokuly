@@ -104,7 +104,7 @@ impl World {
             let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.clone()).expect("live");
             let ask = Ask::new(c(), i(), AskConfig::default()).expect("ask");
             let plans = Plans::new(c(), i(), PlansConfig::default()).expect("plans");
-            let community = Community::new(c(), i(), CommunityConfig::default()).expect("community");
+            let community = Community::new(c(), i(), plans.clone(), CommunityConfig::default()).expect("community");
             let engagement = Engagement::new(c(), i(), EngagementConfig::default()).expect("engagement");
             router = geo.register(social.register(identity.register(router)));
             router = notes.register(feed.register(router));
