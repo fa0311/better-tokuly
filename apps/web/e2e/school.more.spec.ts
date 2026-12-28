@@ -110,9 +110,7 @@ test("the host of a study room invites, renames, removes someone and closes the 
   await page.getByRole("dialog").getByRole("button", { name: friend.displayName }).click();
   await page.getByRole("dialog").getByRole("button", { name: "招待する" }).click();
   await expect(
-    page
-      .getByRole("dialog")
-      .getByRole("button", { name: `${friend.displayName}さんの招待を取り消す` }),
+    page.getByRole("dialog").getByRole("button", { name: `${friend.displayName}さんを外す` }),
   ).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
 
