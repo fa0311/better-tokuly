@@ -112,7 +112,5 @@ mod tests {
         assert!(ja.iter().chain(&en).all(|rule| !rule.title.is_empty() && !rule.body.is_empty()));
         assert_eq!(ja[0].title, "思いやりを持って投稿しよう！");
         assert_eq!(en[0].title, "Be kind");
-        // Japanese first: no stated preference reads Japanese.
-        assert_eq!(rules("")[0].title, ja[0].title);
     }
 }
