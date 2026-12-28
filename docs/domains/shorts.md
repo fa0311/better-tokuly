@@ -41,7 +41,7 @@ Vertical videos on the channels of [video](video.md).
   are locked.
   A short withheld for either reason is gone everywhere, whoever shares it: its page and lists, the card of a link in a
   chat, its comments and likes, search, entries in feeds, on profiles and on the map, the origin of its sound,
-  notifications and pushes, the saved and liked shorts of an export. Only reporting
+  notifications and pushes, the liked shorts of an export. Only reporting
   stays, for whoever was told of a mention in it, and under a mark for adults for whoever had the short in front of
   them before (watched, served by the for-you feed, liked or saved); a report by anyone else finds no short. Nothing is
   stored on the short, so taking the clip's mark off brings it back. `hydrate::withheld_by_clip` is the one rule, asked by
@@ -168,13 +168,15 @@ gone):
   a failure.
 - `media.asset.deleted` — the short playing it is deleted; a cover falls back
   to the poster.
-- `identity.user.deleted` — the user's shorts, saves, copied likes and
+- `identity.user.deleted` — the user's shorts, copied likes and
   follows, "not interested" marks, seen list and mentions of them go.
 - `identity.user.banned` / `.unbanned` — reads the ban state (the event is
   only a hint) and suspends or restores the account's shorts in counts and
   search.
-- `social.user.blocked` — the two lose each other's shorts from their saved
-  and liked lists; reads hide them at once without the event.
+- `social.user.blocked` — the two lose each other's shorts from their liked
+  lists; reads hide them, and the saved ones, at once without the event.
+- `engagement.bookmark.changed` — a save counts for ranking, once per account; what is
+  saved is kept by [engagement](engagement.md#what-is-saved).
 - `social.follow.settings_changed` — re-reads whether the account is locked
   and applies it short by short: the copy, `listed`, counts, hashtag pages,
   search, and one `visibility_changed` per published open short.
@@ -250,9 +252,8 @@ moved).
 - Subject `SUBJECT_TYPE_SHORT` (UUID or short ID), resolved when the viewer may
   watch the short. `interactions_enabled` = comments on and published:
   engagement has one switch, so a short with comments off takes no new likes
-  either. Like and comment counts follow `counter_changed`; engagement's
-  bookmark and share counters are ignored (saves and shares are this
-  domain's).
+  either. Like, comment and save counts follow `counter_changed`; engagement's
+  share counter is ignored (shares are this domain's).
 - Media holder `shorts:short:<id>`: the video, an image cover and a frame
   cover (a thumbnail asset this domain cuts and creates through
   `tokuly_media::create_asset_from_file`).
@@ -263,7 +264,7 @@ moved).
   behaviour is reported only as sums over one short and one finished day with
   enough distinct accounts, so two reports never differ by one person's
   viewing, and no live figures of this kind exist.
-- Exporter `shorts`: own shorts (withdrawn included), saved and liked shorts
+- Exporter `shorts`: own shorts (withdrawn included), liked shorts
   the user may still open, "not interested" marks, followed channels.
 - Counts (`use_count`, `short_count`, `remix_count`) are adjusted per viewer for
   blocks, for what is for adults only and for who was locked or suspended a

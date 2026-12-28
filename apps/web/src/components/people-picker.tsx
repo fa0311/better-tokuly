@@ -11,7 +11,7 @@ import {
   peopleQuery,
   pickedAfter,
 } from "@tokuly/core/friends";
-import { Check, Plus, Search, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
@@ -19,11 +19,11 @@ import { UserName, UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { TieTags } from "#/features/friends/parts";
 import { api, profileClient } from "#/lib/api";
@@ -129,18 +129,12 @@ export function PeoplePicker({
 
   return (
     <div className="flex flex-col gap-3">
-      <TextField
-        type="search"
-        aria-label={t("search.placeholder")}
+      <SearchField
         placeholder={t("search.placeholder")}
         value={typed}
-        onChange={(event) => setTyped(event.target.value)}
+        onChange={setTyped}
         // In a form, Enter would send it.
         onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-        autoCapitalize="none"
-        autoComplete="off"
-        spellCheck={false}
-        trailing={<Search className="mr-2 size-5 text-ink-faint" />}
       />
       {!single && <PickedChips picked={picked} onRemove={tap} />}
       {!query && above}

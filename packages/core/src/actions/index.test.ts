@@ -135,7 +135,7 @@ describe("the actions of each subject", () => {
     expect(order).toEqual({
       friend:
         "message call wayThere react bump buzz knock plan meet hangout reel showOnMap alert profile share ghost report",
-      place: "happened checkIn drop note plan wayThere directions save share showOnMap",
+      place: "happened checkIn drop note plan wayThere directions favorite share showOnMap",
       point: "checkIn drop note plan wayThere directions share addPlace showOnMap",
       me: "note story short live moment vlog checkIn drop plan hangout video",
       post: "react answer comments share save showOnMap place author open takeOff delete report",
@@ -615,7 +615,7 @@ describe("offers", () => {
           "plan",
           "wayThere",
           "directions",
-          "save",
+          "favorite",
           "share",
         ]);
         expect(more).toEqual([]);
@@ -651,11 +651,12 @@ describe("offers", () => {
       expect(ids(place({ shared: false }).slots)).not.toContain("share");
     });
 
-    it("save what is not the viewer's own, and say what is saved", () => {
-      const save = (said: Said["place"]) => place(said).slots.find(({ id }) => id === "save");
-      expect(save({ mine: true })).toBeUndefined();
-      expect(save({ saved: false })?.on).toBe(false);
-      expect(save({ saved: true })?.on).toBe(true);
+    it("make a favorite of what is not the viewer's own, and say what is one", () => {
+      const favorite = (said: Said["place"]) =>
+        place(said).slots.find(({ id }) => id === "favorite");
+      expect(favorite({ mine: true })).toBeUndefined();
+      expect(favorite({ favorite: false })?.on).toBe(false);
+      expect(favorite({ favorite: true })?.on).toBe(true);
     });
 
     it("keep in their place, dimmed, what needs the viewer's own position", () => {

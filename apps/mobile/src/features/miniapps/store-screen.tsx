@@ -31,7 +31,7 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
   ];
   return (
     <View className="flex-1 bg-bg" testID="mini-app-store">
-      <View className="flex-row px-4 pt-3 pb-2">
+      <View className="px-4 pt-3 pb-2">
         <SearchField
           testID="mini-app-search"
           value={text}

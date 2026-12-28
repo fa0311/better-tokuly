@@ -11,8 +11,12 @@ import {
   type Engagement,
   engagementKeys,
   engagementLoader,
+  favorPlace as favor,
   type ReactionChange,
+  refreshSaved as refreshBookmarks,
+  type SavedKind,
   type Subject,
+  savedQueries,
   type ViewerReaction,
   withReactionChange,
 } from "@tokuly/core/engagement";
@@ -28,7 +32,7 @@ export const engagementClient = () => api().service(engagement.EngagementService
 export const reportClient = () => api().service(engagement.ReportService);
 
 // The keys live in `@tokuly/core/engagement`; the folder reads them from here.
-export { engagementKeys };
+export { engagementKeys, refreshBookmarks };
 
 /** The engagement of one subject; calls of one moment travel together. `null` when it is gone or hidden from the caller. */
 export const loadEngagement = engagementLoader(engagementClient);
@@ -199,47 +203,31 @@ export function useMyReactions() {
 
 // ───────────────────────────── Bookmarks ─────────────────────────────
 
-/** The caller's collections, the default one ("saved") first. */
-export function useCollections() {
-  return useQuery({
-    queryKey: engagementKeys.collections,
-    queryFn: async () => (await bookmarkClient().listCollections({})).collections,
-  });
-}
+/** The caller's collections: everything saved, then お気に入り, then their own. */
+export const useCollections = () => useQuery(savedQueries.collections(bookmarkClient));
 
 /** The caller's collections with `containsSubject` filled in for `subject`: the collection chooser. */
-export function useCollectionsFor(subject: Subject, enabled: boolean) {
-  return useQuery({
-    queryKey: engagementKeys.collectionsFor(subject),
-    queryFn: async () => (await bookmarkClient().listCollections({ subject })).collections,
-    enabled,
-    // Always the truth when the chooser opens: saving elsewhere changes it.
-    staleTime: 0,
+export const useCollectionsFor = (subject: Subject) =>
+  useQuery(savedQueries.collectionsFor(bookmarkClient, subject));
+
+/** One of the caller's collections, or somebody's public one. */
+export const useCollection = (collectionId: string) =>
+  useQuery(savedQueries.collection(bookmarkClient, collectionId));
+
+/** The collections `userId` shows to everybody (none is asked for without an ID). */
+export const usePublicCollections = (userId: string) =>
+  useInfiniteQuery({
+    ...savedQueries.publicCollections(bookmarkClient, userId),
+    enabled: userId !== "",
   });
-}
 
 /** Saved subjects of a collection (`""` = everything saved), most recently saved first. */
-export function useBookmarks(collectionId: string) {
-  return useInfiniteQuery({
-    queryKey: engagementKeys.bookmarkList(collectionId),
-    queryFn: ({ pageParam }) =>
-      bookmarkClient().listBookmarks({ collectionId, page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
-}
-
-/** Everything that lists saved subjects or collections is re-read. */
-export function refreshBookmarks(queryClient: QueryClient): Promise<unknown> {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: engagementKeys.collections }),
-    queryClient.invalidateQueries({ queryKey: engagementKeys.bookmarks }),
-  ]);
-}
+export const useBookmarks = (collectionId: string, kind?: SavedKind) =>
+  useInfiniteQuery(savedQueries.list(bookmarkClient, collectionId, kind));
 
 /**
- * Saves a subject (into `collectionId` and the default collection, or only
- * the default one) or removes it (from `collectionId`, or from everywhere
+ * Saves a subject (into `collectionId` and everything saved, or only
+ * the latter) or removes it (from `collectionId`, or from everywhere
  * when none is named). Returns whether the subject is saved afterwards;
  * `undefined` when the server refused (a toast says why).
  */
@@ -291,6 +279,10 @@ export function useBookmark(subject: Subject): {
       ),
   };
 }
+
+/** Puts a place into お気に入り, or takes it out. */
+export const favorPlace = (placeId: string, favorite: boolean) =>
+  favor(bookmarkClient, placeId, favorite);
 
 // ───────────────────────────── Shares ─────────────────────────────
 

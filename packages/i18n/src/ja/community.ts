@@ -63,7 +63,6 @@ export default {
     find: "さがす",
     findOne: "コミュニティをさがす",
     search: "なまえ、キーワードでさがす",
-    clear: "検索をクリア",
     enterCode: "招待コードで参加",
     enterCodeBody: "もらったコードか招待リンクを入れてね。",
     openInvite: "招待をひらく",

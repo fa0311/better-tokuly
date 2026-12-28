@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmptyState } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { readFailed } from "#/lib/read-failed";
@@ -15,7 +16,6 @@ import { systemClient } from "../api";
 import { formatDateTime } from "../format";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
-import { SearchBox } from "../ui/filters";
 import { useSearchText } from "../ui/hooks";
 import { ErrorState, RowsSkeleton } from "../ui/states";
 import type { DeadLettersSearch } from "./dead-letters-search";
@@ -129,7 +129,7 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
     >
       <div className="flex min-w-0 flex-col gap-3">
         <p className="text-sm text-ink-soft">{t("deadLetters.intro")}</p>
-        <SearchBox
+        <SearchField
           label={t("deadLetters.filter")}
           placeholder={t("deadLetters.filterPlaceholder")}
           value={typed.text}

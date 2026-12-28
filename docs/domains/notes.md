@@ -1,7 +1,7 @@
 # notes — notes, stories (記憶)
 
 Crate `tokuly-notes`, migrations `0700`–`0739`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
-`NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
+`NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
 Notes are short posts (「今何してる?」); stories are 「記憶」: a title plus 1–10 photos, videos or things that the owner's
@@ -69,7 +69,7 @@ Posts and stories:
   author is asked to be able to see it when they post (`STORY_THING_NOT_FOUND`), through `core.link_names`; another
   site's address is refused (`STORY_LINK_UNSUPPORTED`). The cover of a story is its first photo or video, and a story
   of things has none; a report names the things by address.
-- Timelines: friends, following, global, per user, per hashtag, mentions, lists, antennas, channels, clips. Trends
+- Timelines: friends, following, global, per user, per hashtag, mentions, lists, antennas, channels. Trends
   (hashtags and notes, per language) count each person once, by their latest use, halved over time; accounts too young
   count for nothing, same-day new accounts count as one person, suspended accounts and the author's own reactions do
   not count.
@@ -104,7 +104,7 @@ Listed notes:
 - The number of a hashtag, on its page, in completion and in search, is of the listed notes that are there for the
   reader: without those of who is in a block with them or was locked or suspended a moment ago, and without those for
   adults only where they may not see them. The number of recent notes beside a trending hashtag leaves the same people
-  out (`hashtag_trend_authors` has whose notes were counted), and so does the number of notes in a clip. The order of
+  out (`hashtag_trend_authors` has whose notes were counted). The order of
   the ranking is one for everybody: each run leaves out who was locked or suspended a moment ago.
 - Other servers get listed notes only (`tokuly_notes::listed`, through a server bridge to the federation domain,
   as an anonymous viewer sees them); federation follows the events below to withdraw what stops being listed
@@ -121,7 +121,7 @@ Listed notes:
   `RemoteVotes`, which federation answers, in the transaction that records it ([federation.md](federation.md#polls)). No
   realtime event tells of newer counts: a timeline has them when it is next read.
 
-Lists, antennas, channels, clips:
+Lists, antennas, channels:
 
 - Lists (`NoteListService`): named sets of accounts with a timeline of their own, under the same visibility and mute
   rules. The owner always sees a list; anyone else only when it is public, its owner is in good standing and no
@@ -138,15 +138,15 @@ Lists, antennas, channels, clips:
   stays on its author's profile). A channel of a suspended or deleted owner, or of an owner in a block with the
   caller, reads as gone (`CHANNEL_NOT_FOUND`). Archived channels take no new notes and leave the featured list. A block ends a
   moderator's seat.
-- Clips: a named, public or private collection of notes. Everything a reader gets from a clip is computed from the
-  notes that reader may see, so a clip never confirms a note hidden from them. A note goes into a clip only if the
-  clipper may see it.
+- Notes put aside, alone or in a collection, are the engagement domain's, with everything else a person
+  saves ([engagement.md](engagement.md#what-is-saved)). `GetNoteAnalytics` tells the author in how many public ones
+  a note is.
 - The uploads of a deleted note or story leave their public addresses at once
   ([withdrawn](media.md#withdrawn-assets)), unless a draft or another note shows them: "delete and redraft" stores the
   draft first, so its pictures stay usable, and at their addresses, for as long as the draft or a note made from it is
   there. A picture taken out of a draft can be used again, unless it came from the deleted note: that one leaves its
   address then. So does one of a deleted draft that no note shows.
-- Account deletion deletes the account's lists, antennas, clips and channels; it leaves other people's lists, list
+- Account deletion deletes the account's lists, antennas and channels; it leaves other people's lists, list
   follows and antennas. Notes others posted in a deleted channel stay, outside any channel.
 
 ## For other domains
@@ -234,21 +234,18 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 
 ## Counters
 
-The replies, quotes, renotes, likes and clips of a note, and the notes of a channel, are for each reader as many as the list
+The replies, quotes, renotes and likes of a note, and the notes of a channel, are for each reader as many as the list
 behind the number has for them ([the rule](../develop/backend/cross-domain.md#content-only-some-may-see)). Notes of people
 the reader muted count.
 
 - **Stored** is what is open to everybody: replies, quotes and channel notes that are listed and not for adults only (a note
   taken out of its channel is not in it), likes and renotes of accounts that are not suspended. A locked account's likes
-  count. A clip counts while it is public and its owner is not suspended. The triggers of migrations 0729 and
-  0733 are the one place that moves these numbers, in the transaction of the change.
+  count. The triggers of migration 0729 are the one place that moves these numbers, in the transaction of the change.
 - **For a reader** (`note_counts`) a request takes off what is by accounts apart from them (in a block, or locked or
   suspended a moment ago), and adds what is not open and they may see. It is one query for a page of notes, over the
   indexes 0726 to 0728; without a block and a fresh lock or suspension nothing is asked for likes and renotes.
 - A like and a renote carry whether their giver is suspended (`note_likes.suspended`), kept with the other copies of an
   account's standing (`authors`).
-- A clip in the number is one the reader could open (`clips::shown`): nobody's in a block with them, and their own also
-  when it is private.
 - `Note.counters` are the reader's, and so are those in the answers to a like and a renote.
   `Note.counters_apart` is how far they are from everybody's, left out where they are the same.
 - After the reader's own block or follow, or the end of one, the clients read the numbers of every note they hold again
@@ -262,7 +259,7 @@ the reader muted count.
 `NotesEvent`. Topic `subject:3:<note_id>` (`SUBJECT_TYPE_NOTE`; the topic kind `subject` and its guard belong to
 `engagement`, which lets a client subscribe only to a note it can see at that moment):
 
-- `counters_changed` — likes, renotes, replies, quotes or public clips changed (views alone do not push). The numbers are
+- `counters_changed` — likes, renotes, replies or quotes changed (views alone do not push). The numbers are
   everybody's: a client shows them moved by the `counters_apart` it last read. People in a block with whoever liked,
   replied or renoted do not get it: their own number did not move.
 - `counters_outdated_id` — how far a reader's numbers are from everybody's may have changed: read the note again. It goes
@@ -348,7 +345,7 @@ The card of a note's first link is looked up by [media](media.md#links-in-texts)
   watched. Posts from other servers resolve as notes with no owner and interactions off, until taken down.
 - `ProfileExtension`: `ProfileStats.note_count` with the owner's notes the viewer may see.
 - Exporter `notes`: rules agreement, notes (with what Tokuly Bot answered to them), likes, renotes, notes announced to the user, stories, views, highlights,
-  lists, list follows, antennas, channels, channel follows, clips.
+  lists, list follows, antennas, channels, channel follows.
 - Analytics `note.post`, `note.like`, `note.renote`, `note.view` (one per viewer per window), `story.post`,
   `story.view`.
 

@@ -57,9 +57,6 @@ export default {
     share: "シェア",
     more: "その他",
   },
-  save: {
-    done: "保存したよ！ 🔖",
-  },
   share: {
     chat: "チャットで送る",
     copy: "リンクをコピー",

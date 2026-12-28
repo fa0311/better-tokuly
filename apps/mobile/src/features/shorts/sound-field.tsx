@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useNameOf } from "#/components/identity";
+import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
@@ -101,12 +102,12 @@ export function SoundField({
           </View>
         ) : (
           <>
-            <TextField
+            <SearchField
               testID="short-sound-search"
-              label={t("form.sound.search")}
               value={query}
+              onChange={setQuery}
               placeholder={t("form.sound.searchPlaceholder")}
-              onChangeText={setQuery}
+              label={t("form.sound.search")}
             />
             {(suggestions.data ?? [])
               .filter((sound) => sound.reusable)

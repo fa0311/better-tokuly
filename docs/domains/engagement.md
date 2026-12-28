@@ -224,6 +224,8 @@ reactions, the feed's entries, search results, one's own reports.
 - `counter_changed(id, counter, delta)` is called after the change committed (best effort, never retried: a hint for
   denormalized copies; the exact numbers are `EngagementService.GetEngagement`). Counters: `comment_count`,
   `like_count`, `dislike_count`, `reaction_count` (all emoji together), `bookmark_count`, `share_count`.
+- What a person saved of your subjects is asked through `core.saves` (`tokuly_core::saves`): a page of them, the latest,
+  or which of some are saved or in お気に入り. No domain keeps a saved list of its own.
 - When you delete a subject for good, say so in the same transaction with
   `tokuly_core::outbound::subject_deleted(tx, subject_type, id)` (`subjects_deleted` for many) so engagement purges
   what it kept; not when the subject is only hidden, and not while `resolve_for_report` still answers for it. Until
@@ -245,6 +247,23 @@ engagement.spawn_workers();                                                     
 reporters can still see it (a video made private, a comment hidden after the report); `None` when nobody reported
 it, it resolves for none of its reporters, or the staff member is its owner or a reporter. It feeds the admin case
 view only (the `ReportedSubjects` bridge in `crates/server/src/bridges.rs`); nothing else may show its answer.
+
+## What is saved
+
+`BookmarkService`. Everything a person saved is in one collection each has for that (`COLLECTION_KIND_SAVED`), so a
+subject is saved exactly when it is in it, and `bookmark_count` counts that. お気に入り (`COLLECTION_KIND_FAVORITES`) is the
+other one everybody has; the rest they make (`COLLECTION_KIND_OWN`). Adding to any adds to everything saved; deleting a
+collection, or taking a thing out of it, leaves the thing saved. Both kinds everybody has can be named by their kind instead
+of an ID.
+
+A collection is private, or public: then everybody opens it (`GetCollection`, `ListBookmarks`), finds it on the owner's
+profile (`ListPublicCollections`) and from a thing in it (`ListSubjectCollections`, with one's own). Everything saved is
+never public. For somebody else a public collection is there while its owner's account is in good standing and no block is
+between the two; they get of it only the subjects they may see, and its number is of those (of the newest 1000).
+The owner sees what went away as unavailable, so that they can take it out.
+
+Migration 1108 made this one of four: the saved shorts, the saved places and the clips of notes were carried over, a
+clip with its ID, so that an address of it still opens it.
 
 ## Events
 
@@ -270,6 +289,8 @@ Emitted:
 - `engagement.reaction.changed` — one event per reaction that came or went; a replacement carries both sides
   (`previous_kind`, `previous_emoji`). `subject_owner_id` is null when a reaction was removed from a subject that no
   longer resolves.
+- `engagement.bookmark.changed` — a person saved a subject, or saved it no more (`saved`); moving it between collections
+  says nothing. Consumed by shorts, for ranking.
 - `engagement.share.recorded` — a share was recorded; `user_id` is null for guests.
 
 Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handler idempotent):
@@ -355,7 +376,7 @@ subjects take a while) and the hourly timer
   (any non-erased account by UUID or handle, path `/u/<handle>`, interactions disabled), so accounts can be
   reported; a domain that registers users later replaces it.
 - Realtime topic guard for the topic kind `subject`.
-- Data exporter `engagement` (comments, kept texts, reactions and their settings, collections, reports, screening
+- Data exporter `engagement` (comments, kept texts, reactions and their settings, collections with what is in them, reports, screening
   rules, blocks).
 - Analytics events `engagement.comment`, `engagement.reaction`, `engagement.share` (the only per-share record),
   `engagement.report`.

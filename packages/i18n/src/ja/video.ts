@@ -148,7 +148,6 @@ export default {
     },
   },
   save: {
-    action: "保存",
     title: "保存先をえらぶ",
     watchLater: "あとで見る",
     inWatchLater: "あとで見るに追加済み",

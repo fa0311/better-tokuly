@@ -7,6 +7,7 @@ import { useNameOf } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { ListRow } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
@@ -100,11 +101,11 @@ export function SoundField({
           </div>
         ) : (
           <>
-            <TextField
+            <SearchField
               label={t("form.sound.search")}
               value={query}
               placeholder={t("form.sound.searchPlaceholder")}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={setQuery}
             />
             <ul className="flex flex-col">
               {(suggestions.data ?? [])

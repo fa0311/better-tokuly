@@ -23,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { Row, Section } from "#/components/page";
+import { NotRead, Row, Section } from "#/components/page";
 import { type ColorName, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useSpendingLimit } from "./data";
 
@@ -279,7 +279,9 @@ export function EntrySheet({
 export function LimitRow() {
   const { t, i18n } = useTranslation("wallet");
   const { colors } = useTheme();
-  const { data: limit } = useSpendingLimit();
+  const query = useSpendingLimit();
+  const limit = query.data;
+  if (query.isLoadingError) return <NotRead query={query} namespace="wallet" compact />;
   if (!limit) return null;
   const line = limitSummary(limit, i18n.language);
   return (

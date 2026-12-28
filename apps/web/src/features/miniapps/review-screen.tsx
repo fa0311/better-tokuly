@@ -17,6 +17,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { useStaffAccess } from "#/features/admin";
 import { REVIEW_NOTE_MAX, reviewNoteRule } from "#/features/dev/rules";
@@ -27,7 +28,7 @@ import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { dev, localized, miniAppClient, NS, reviewClient } from "./api";
-import { AppIcon, SearchBox, Sensitive } from "./parts";
+import { AppIcon, Sensitive } from "./parts";
 import { REVIEW_LISTS, type ReviewList } from "./review-lists";
 
 const LIST: Record<ReviewList, dev.MiniAppReviewList> = {
@@ -71,7 +72,13 @@ export function ReviewScreen({ list }: { list: ReviewList }) {
                 })
               }
             />
-            <SearchBox value={text} onChange={setText} />
+            <SearchField
+              value={text}
+              onChange={setText}
+              maxLength={50}
+              placeholder={t("store.search")}
+              data-testid="mini-app-search"
+            />
             <List list={list} query={query} />
           </>
         ) : (

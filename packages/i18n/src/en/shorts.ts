@@ -57,9 +57,6 @@ export default {
     share: "Share",
     more: "More",
   },
-  save: {
-    done: "Saved! 🔖",
-  },
   share: {
     chat: "Send in chat",
     copy: "Copy link",

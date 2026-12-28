@@ -69,12 +69,16 @@ impl ClipDirectory for Clips {
 
 pub(crate) struct World {
     pub(crate) app: TestApp,
-    geo: Geo,
+    pub(crate) geo: Geo,
     feed: Feed,
     live: Live,
     video: Video,
     ask: Ask,
     plans: Plans,
+    /// Who keeps what is saved, and those whose things are.
+    pub(crate) engagement: Engagement,
+    pub(crate) notes: Notes,
+    pub(crate) shorts: Shorts,
     pub(crate) author: TestUser,
     /// A friend who sees the author's precise position.
     pub(crate) near: TestUser,
@@ -107,13 +111,13 @@ impl World {
             router = shorts.register(video.register(router));
             router = ask.register(live.register(router));
             router = engagement.register(community.register(plans.register(router)));
-            domains = Some((geo, feed, live, video, ask, plans));
+            domains = Some((geo, feed, live, video, ask, plans, engagement, notes, shorts));
             router
         })
         .await;
-        let (geo, feed, live, video, ask, plans) = domains.expect("register ran");
+        let (geo, feed, live, video, ask, plans, engagement, notes, shorts) = domains.expect("register ran");
         let (author, near, far) = (app.user("author").await, app.user("near").await, app.user("far").await);
-        let world = Self { app, geo, feed, live, video, ask, plans, author, near, far };
+        let world = Self { app, geo, feed, live, video, ask, plans, engagement, notes, shorts, author, near, far };
         for friend in [&world.near, &world.far] {
             for (from, to) in [(&world.author, friend), (friend, &world.author)] {
                 world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;

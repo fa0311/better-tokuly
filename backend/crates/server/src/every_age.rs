@@ -45,12 +45,12 @@ async fn open_everything(app: &TestApp, user: &TestUser) -> Vec<(&'static str, V
     let note = ask(app, user, "notes.v1.NoteService/CreateNote", tagged).await;
     made.push(("note", at(&note, "/note/visibility")));
     made.push(("place on a note", at(&note, "/note/place/name")));
-    for (kind, procedure) in [("note list", "NoteListService/CreateList"), ("note clip", "ClipService/CreateClip")] {
-        let request = json!({ "name": kind, "public": true });
-        let answer = ask(app, user, &format!("notes.v1.{procedure}"), request).await;
-        let made_public = ["/list/public", "/clip/public"].iter().find_map(|path| answer.pointer(path)).cloned();
-        made.push((kind, made_public.unwrap_or(answer)));
-    }
+    let request = json!({ "name": "リスト", "public": true });
+    let answer = ask(app, user, "notes.v1.NoteListService/CreateList", request).await;
+    made.push(("note list", at(&answer, "/list/public")));
+    let request = json!({ "name": "コレクション", "public": true });
+    let answer = ask(app, user, "engagement.v1.BookmarkService/CreateCollection", request).await;
+    made.push(("collection", at(&answer, "/collection/public")));
     let request = json!({ "name": name("ch") });
     let answer = ask(app, user, "notes.v1.NoteChannelService/CreateChannel", request).await;
     made.push(("note channel", at(&answer, "/channel/isOwner")));

@@ -11,8 +11,8 @@ import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/history/parts";
@@ -114,19 +114,15 @@ export function PlaceFinder({
 
   return (
     <View testID="place-finder" className="gap-3">
-      <TextField
+      <SearchField
         testID="place-finder-search"
         label={t("search.label")}
         placeholder={t("search.placeholder")}
         value={text}
-        maxLength={100}
-        onChangeText={(next) => {
+        onChange={(next) => {
           setShown(null);
           setText(next);
         }}
-        returnKeyType="search"
-        autoCorrect={false}
-        passing
       />
       {page ? (
         <View>{list()}</View>

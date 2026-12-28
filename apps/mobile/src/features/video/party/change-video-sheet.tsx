@@ -1,16 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
 import { videoIdFromInput } from "@tokuly/core/video";
-import { Search } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { FlatList, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { Skeleton } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
-import { useTheme } from "#/lib/theme";
 import { alertError, feedClient, playbackClient, playlistClient, videoClient } from "../data";
 import { Thumbnail } from "../video-card";
 import type { PartyRoom } from "./data";
@@ -35,7 +34,6 @@ export function ChangeVideoSheet({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("video");
-  const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const { party } = room.state;
   const [source, setSource] = useState<Source>(party.playlistId ? "playlist" : "related");
@@ -120,20 +118,12 @@ export function ChangeVideoSheet({
           ]}
         />
         {source === "link" && (
-          <View className="h-12 flex-row items-center gap-2 rounded-2xl border-2 border-line bg-surface px-4">
-            <Search size={20} color={colors["ink-faint"]} />
-            <TextInput
-              testID="party-change-link"
-              value={link}
-              onChangeText={setLink}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder={t("party.change.linkPlaceholder")}
-              placeholderTextColor={colors["ink-faint"]}
-              accessibilityLabel={t("party.change.linkPlaceholder")}
-              className="min-w-0 flex-1 text-base text-ink"
-            />
-          </View>
+          <SearchField
+            testID="party-change-link"
+            value={link}
+            onChange={setLink}
+            placeholder={t("party.change.linkPlaceholder")}
+          />
         )}
         <View style={{ height: Math.round(height * 0.4) }}>
           {waiting ? (

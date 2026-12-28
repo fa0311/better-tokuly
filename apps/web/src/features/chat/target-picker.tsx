@@ -9,13 +9,14 @@ import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { conversationClient } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
 import { putConversation, useConversationList } from "./conversations";
-import { SearchField, SectionTitle } from "./parts";
+import { SectionTitle } from "./parts";
 import { matchesQuery, useFriends, useTitleOf } from "./people";
 
 /** Somewhere a message can be sent: a conversation, or a friend there is no conversation with yet. */

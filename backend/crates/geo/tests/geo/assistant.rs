@@ -103,8 +103,7 @@ async fn places_are_those_the_asker_can_open() {
     place(&ctx, &aoi, "うち", spot, Visibility::VISIBILITY_PRIVATE, PlaceLabel::PLACE_LABEL_HOME).await;
     let shared = place(&ctx, &ren, "ひみつきち北", offset(spot, 0.0, 900.0), friends, custom).await;
     place(&ctx, &ren, "ひみつきち南", offset(spot, 180.0, 900.0), Visibility::VISIBILITY_PRIVATE, custom).await;
-    let request = SavePlaceRequest { place_id: shared.id.clone(), ..Default::default() };
-    let _: SavePlaceResponse = ctx.places("SavePlace", &aoi, &request).await.unwrap();
+    ctx.favor(&aoi, &shared.id).await.unwrap();
 
     let lists = ctx.geo.places_for_assistant(aoi.id).await.unwrap();
     assert_eq!((names(&lists.own), names(&lists.saved)), (vec!["うち"], vec!["ひみつきち北"]));

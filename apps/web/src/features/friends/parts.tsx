@@ -1,4 +1,3 @@
-import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -11,31 +10,6 @@ export function RowsSkeleton() {
         <Skeleton key={i} className="h-16" />
       ))}
     </div>
-  );
-}
-
-export function SearchInput({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange(value: string): void;
-  placeholder: string;
-}) {
-  return (
-    <label className="flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand">
-      <Search className="size-5 text-ink-faint" />
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
-        autoCapitalize="none"
-        spellCheck={false}
-      />
-    </label>
   );
 }
 

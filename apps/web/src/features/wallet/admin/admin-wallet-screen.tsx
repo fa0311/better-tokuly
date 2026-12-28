@@ -27,6 +27,7 @@ export function AdminWalletScreen({
   const { t } = useTranslation("wallet");
   const access = useWalletStaffAccess();
   // The number waiting for review rides on the tab, whichever tab is open.
+  // Unread is quiet: a number on a tab; the list behind the tab says when it cannot be read.
   const pending = useQuery({
     queryKey: walletKeys.admin.pendingCount,
     queryFn: async () =>

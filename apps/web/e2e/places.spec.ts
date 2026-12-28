@@ -312,7 +312,7 @@ test("a search result opens the map at the place, its page is one tap further, a
   });
 
   // Add it to my favourites: it shows up on that tab.
-  const save = page.getByTestId("action-tiles").getByRole("button", { name: "保存する" });
+  const save = page.getByTestId("action-tiles").getByRole("button", { name: "お気に入り" });
   await save.click();
   await expect(save).toHaveAttribute("aria-pressed", "true");
 
@@ -325,6 +325,9 @@ test("a search result opens the map at the place, its page is one tap further, a
 
   await page.goto("/places?tab=saved");
   await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  // And with everything else that is saved, as a place.
+  await page.goto("/bookmarks?kind=place");
+  await expect(page.getByTestId("bookmark").filter({ hasText: name })).toHaveCount(1);
 });
 
 test("checking in says that it looks for the position, and can look again when it was not found", async ({

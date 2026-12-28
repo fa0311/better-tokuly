@@ -1,5 +1,5 @@
 //! `PlaceService`: the caller's places, place cards, search, suggestions,
-//! saved places, reverse geocoding and check-ins.
+//! お気に入り, reverse geocoding and check-ins.
 use std::{collections::HashMap, time::Duration};
 
 use chrono::{DateTime, Utc};
@@ -8,10 +8,11 @@ use tokuly_core::{
     db,
     outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest, TellsWhere},
     prelude::*,
+    saves::Shelf,
 };
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::SubjectType,
+    common::{PageInfo, SubjectType},
     geo::{check_in_request::Where, *},
 };
 use tokuly_social::graph;
@@ -28,7 +29,6 @@ use crate::{
     wheres::SaidPosition,
 };
 
-pub(crate) const MAX_SAVED: i64 = 500;
 const MAX_QUERY_CHARS: usize = 100;
 const MAX_MESSAGE_CHARS: usize = 200;
 /// Friends told about a check-in at most (besides the tagged ones).
@@ -236,34 +236,19 @@ impl Geo {
         .await?)
     }
 
-    /// What `user_id` saved, the latest first, after `cursor`. Places that stopped being visible to them (made
-    /// private, unfriended, blocked) drop out.
-    pub(crate) async fn saved_places(
+    /// A page of what `user_id` has on `shelf` among everything they saved, the latest first. Places that stopped
+    /// being visible to them (made private, unfriended, blocked) drop out.
+    pub(crate) async fn kept_places(
         &self,
         user_id: Uuid,
-        cursor: Option<(DateTime<Utc>, Uuid)>,
-        limit: i64,
-    ) -> AppResult<Vec<(DateTime<Utc>, PlaceRow)>> {
-        let friends = graph::friend_ids(&self.core, user_id).await?;
-        let hidden = graph::blocked_ids_either(&self.core, user_id).await?;
-        let known = known_to_sql("$2");
-        let rows: Vec<SavedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT s.created_at AS saved_at, {columns} FROM geo_saved_places s JOIN geo_places p ON p.id = s.place_id
-             WHERE s.user_id = $1
-               AND (p.owner_id = $1 OR ({known} AND NOT (p.owner_id = ANY($3))))
-               AND ($4::timestamptz IS NULL OR (s.created_at, s.place_id) < ($4, $5))
-             ORDER BY s.created_at DESC, s.place_id DESC LIMIT $6",
-            columns = PLACE_COLUMNS.split(", ").map(|column| format!("p.{column}")).collect::<Vec<_>>().join(", ")
-        )))
-        .bind(user_id)
-        .bind(&friends)
-        .bind(&hidden)
-        .bind(cursor.map(|c| c.0))
-        .bind(cursor.map(|c| c.1))
-        .bind(limit)
-        .fetch_all(&self.core.db)
-        .await?;
-        Ok(rows.into_iter().map(|row| (row.saved_at, row.place)).collect())
+        shelf: Shelf,
+        page: &Page,
+    ) -> AppResult<(Vec<PlaceRow>, PageInfo)> {
+        let open = |ids: Vec<Uuid>| async move {
+            let places = self.visible_places(user_id, &ids).await?;
+            Ok(places.into_iter().map(|place| (place.id, place)).collect())
+        };
+        self.core.saves.page(user_id, shelf, SubjectType::SUBJECT_TYPE_PLACE, page, open).await
     }
 
     /// The search on the map: Tokuly places the viewer may see, their own first, then by distance (from `near`)
@@ -679,59 +664,16 @@ impl PlaceService for Geo {
         .await
     }
 
-    async fn save_place(
+    async fn list_favorite_places(
         &self,
         ctx: RequestContext,
-        request: ServiceRequest<'_, SavePlaceRequest>,
-    ) -> ServiceResult<SavePlaceResponse> {
-        handle(async {
-            let user_id = ctx.user_id()?;
-            let place = self.visible_place(user_id, request.place_id).await?;
-            let saved: i64 = sqlx::query_scalar("SELECT count(*) FROM geo_saved_places WHERE user_id = $1")
-                .bind(user_id)
-                .fetch_one(&self.core.db)
-                .await?;
-            ensure!(saved < MAX_SAVED, precondition, "TOO_MANY_SAVED", "at most {MAX_SAVED} saved places");
-            sqlx::query("INSERT INTO geo_saved_places (user_id, place_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-                .bind(user_id)
-                .bind(place.id)
-                .execute(&self.core.db)
-                .await?;
-            ok(SavePlaceResponse::default())
-        })
-        .await
-    }
-
-    async fn unsave_place(
-        &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, UnsavePlaceRequest>,
-    ) -> ServiceResult<UnsavePlaceResponse> {
-        handle(async {
-            let user_id = ctx.user_id()?;
-            sqlx::query("DELETE FROM geo_saved_places WHERE user_id = $1 AND place_id = $2")
-                .bind(user_id)
-                .bind(parse_id(request.place_id)?)
-                .execute(&self.core.db)
-                .await?;
-            ok(UnsavePlaceResponse::default())
-        })
-        .await
-    }
-
-    async fn list_saved_places(
-        &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, ListSavedPlacesRequest>,
-    ) -> ServiceResult<ListSavedPlacesResponse> {
+        request: ServiceRequest<'_, ListFavoritePlacesRequest>,
+    ) -> ServiceResult<ListFavoritePlacesResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
             let page = Page::from_view(request.page.as_option(), 100);
-            let cursor: Option<(DateTime<Utc>, Uuid)> = page.decode()?;
-            let mut rows = self.saved_places(user_id, cursor, page.fetch()).await?;
-            let info = page.finish(&mut rows, |(saved_at, place)| (*saved_at, place.id));
-            let places = rows.into_iter().map(|(_, place)| place).collect::<Vec<_>>();
-            ok(ListSavedPlacesResponse {
+            let (places, info) = self.kept_places(user_id, Shelf::Favorites, &page).await?;
+            ok(ListFavoritePlacesResponse {
                 places: self.places_for(user_id, &places).await?,
                 page: info.into(),
                 ..Default::default()
@@ -958,19 +900,6 @@ impl PlaceService for Geo {
             ok(CheckInResponse { visit: visit.into(), ..Default::default() })
         })
         .await
-    }
-}
-
-/// A saved place with the time it was saved (the pagination key).
-struct SavedRow {
-    saved_at: DateTime<Utc>,
-    place: PlaceRow,
-}
-
-impl<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> for SavedRow {
-    fn from_row(row: &'r sqlx::postgres::PgRow) -> Result<Self, sqlx::Error> {
-        use sqlx::Row as _;
-        Ok(Self { saved_at: row.try_get("saved_at")?, place: PlaceRow::from_row(row)? })
     }
 }
 

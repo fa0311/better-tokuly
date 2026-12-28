@@ -56,7 +56,7 @@ env:
       notVisible: { id: "search-kind-people" }
     times: 10
     commands:
-      - tapOn: { id: "search-clear" }
+      - tapOn: { id: "search-input-clear" }
       - inputText: ${output.other}
       - pressKey: Enter
       - waitForAnimationToEnd
@@ -69,7 +69,7 @@ env:
 - runFlow: ../subflows/back.yaml
 
 # The search is remembered for this account, and can be forgotten.
-- tapOn: { id: "search-clear" }
+- tapOn: { id: "search-input-clear" }
 - extendedWaitUntil:
     visible: ${output.other}
     timeout: 15000

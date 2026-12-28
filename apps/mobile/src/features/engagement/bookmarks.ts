@@ -1,44 +1,43 @@
-import {
-  type QueryClient,
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
-import { answerBookmark, engagementKeys, type Subject } from "@tokuly/core/engagement";
+import {
+  answerBookmark,
+  engagementKeys,
+  refreshSaved as refreshBookmarks,
+  type SavedKind,
+  type Subject,
+  savedQueries,
+} from "@tokuly/core/engagement";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
+export { refreshBookmarks };
+
 export const bookmarkClient = () => api().service(engagement.BookmarkService);
 
-/** The viewer's collections, the default one ("ぜんぶ") first. */
-export const useCollections = () =>
-  useQuery({
-    queryKey: engagementKeys.collections,
-    queryFn: async () => (await bookmarkClient().listCollections({})).collections,
-  });
+/** The viewer's collections: everything saved, then お気に入り, then their own. */
+export const useCollections = () => useQuery(savedQueries.collections(bookmarkClient));
 
 /** The collections with `containsSubject` filled in for `subject`: the collection chooser. */
 export const useCollectionsFor = (subject: Subject, enabled: boolean) =>
-  useQuery({
-    queryKey: engagementKeys.collectionsFor(subject),
-    queryFn: async () => (await bookmarkClient().listCollections({ subject })).collections,
-    enabled,
-    staleTime: 0,
+  useQuery({ ...savedQueries.collectionsFor(bookmarkClient, subject), enabled });
+
+/** One of the viewer's collections, or somebody's public one. */
+export const useCollection = (collectionId: string) =>
+  useQuery(savedQueries.collection(bookmarkClient, collectionId));
+
+/** The collections a person shows to everybody. */
+export const usePublicCollections = (userId: string) =>
+  useInfiniteQuery({
+    ...savedQueries.publicCollections(bookmarkClient, userId),
+    enabled: userId !== "",
   });
 
-/** Saved subjects of a collection (`""` = everything saved), most recently saved first. */
-export const useBookmarks = (collectionId: string, enabled = true) =>
-  useInfiniteQuery({
-    enabled,
-    queryKey: engagementKeys.bookmarkList(collectionId),
-    queryFn: ({ pageParam }) =>
-      bookmarkClient().listBookmarks({ collectionId, page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+/** What a collection holds (`""` = everything saved), the latest saved first. */
+export const useBookmarks = (collectionId: string, kind?: SavedKind, enabled = true) =>
+  useInfiniteQuery({ ...savedQueries.list(bookmarkClient, collectionId, kind), enabled });
 
 /** What the viewer reacted to, most recent first. */
 export const useMyReactions = () =>
@@ -51,13 +50,6 @@ export const useMyReactions = () =>
     initialPageParam: "",
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
-
-/** Everything that lists saved subjects or collections is read again. */
-export const refreshBookmarks = (queryClient: QueryClient) =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: engagementKeys.collections }),
-    queryClient.invalidateQueries({ queryKey: engagementKeys.bookmarks }),
-  ]);
 
 /**
  * Saves a subject (into `collectionId` and the default collection) or takes

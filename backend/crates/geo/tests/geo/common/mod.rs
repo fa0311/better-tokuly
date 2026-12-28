@@ -14,10 +14,14 @@ use tokuly_core::{
     jobs::JobKind,
     outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized},
 };
+use tokuly_engagement::{Engagement, EngagementConfig};
 use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig, math};
 use tokuly_proto::{
-    common::{LatLng, PageRequest, SubjectType},
+    common::{LatLng, PageRequest, SubjectRef, SubjectType},
+    engagement::{
+        AddBookmarkRequest, AddBookmarkResponse, CollectionKind, RemoveBookmarkRequest, RemoveBookmarkResponse,
+    },
     feed::{FeedEvent, Happening, ListHappeningsRequest, ListHappeningsResponse, feed_event::Event as FeedPush},
     geo::{geo_event::Event as Push, *},
     identity::{PrivacyChange, UpdateSettingsRequest, UpdateSettingsResponse},
@@ -30,7 +34,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{FrameListener, RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "1300", "1400"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "1100", "1300", "1400"];
 
 /// How long to wait for a realtime frame that should arrive (generous: the
 /// machine may be busy compiling something else).
@@ -65,6 +69,10 @@ pub async fn start_untold(cfg: GeoConfig) -> Ctx {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social config");
         let geo = Geo::new(core.clone(), identity.clone(), cfg, &social).expect("geo config");
         let feed = Feed::new(core.clone(), identity.clone(), geo.clone(), FeedConfig::default()).expect("feed config");
+        // Keeps what is saved.
+        let engagement =
+            Engagement::new(core.clone(), identity.clone(), EngagementConfig::default()).expect("engagement config");
+        let router = engagement.register(router);
         let router = feed.register(geo.register(social.register(identity.register(router))));
         domains = Some((geo, social, feed));
         router
@@ -72,6 +80,10 @@ pub async fn start_untold(cfg: GeoConfig) -> Ctx {
     .await;
     let (geo, social, feed) = domains.expect("register ran");
     Ctx { app, geo, social, feed }
+}
+
+fn place_subject(place_id: &str) -> SubjectRef {
+    SubjectRef { r#type: SubjectType::SUBJECT_TYPE_PLACE.into(), id: place_id.to_owned(), ..Default::default() }
 }
 
 impl Ctx {
@@ -84,6 +96,32 @@ impl Ctx {
     /// Pins are pushed only to friends with the app open.
     pub async fn open_app(&self, user: &TestUser) -> FrameListener {
         self.app.open_app(user.id).await
+    }
+
+    // ── What is saved ──
+
+    /// `user` puts a place into their お気に入り.
+    pub async fn favor(&self, user: &TestUser, place_id: &str) -> Result<(), RpcError> {
+        let request = AddBookmarkRequest {
+            subject: place_subject(place_id).into(),
+            collection_kind: CollectionKind::COLLECTION_KIND_FAVORITES.into(),
+            ..Default::default()
+        };
+        let _: AddBookmarkResponse =
+            self.app.call("tokuly.engagement.v1.BookmarkService/AddBookmark", Some(user), &request).await?;
+        Ok(())
+    }
+
+    /// `user` takes it out of their お気に入り; it stays saved.
+    pub async fn unfavor(&self, user: &TestUser, place_id: &str) {
+        let request = RemoveBookmarkRequest {
+            subject: place_subject(place_id).into(),
+            collection_kind: CollectionKind::COLLECTION_KIND_FAVORITES.into(),
+            ..Default::default()
+        };
+        let removed: RemoveBookmarkResponse =
+            self.app.call("tokuly.engagement.v1.BookmarkService/RemoveBookmark", Some(user), &request).await.unwrap();
+        assert!(removed.bookmarked);
     }
 
     // ── What happened on the map ──
