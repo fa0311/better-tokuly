@@ -22,9 +22,7 @@ export const ASK_ANSWERS = answers("ask", {
   "sent.withdrawn": "done",
   "settings.promptSaved": "done",
   "settings.unblocked": "done",
-  ...onlyOn("web", "the browser keeps the picture; the app hands it to the phone's share sheet", {
-    "share.saved": "done",
-  }),
+  "share.saved": "done",
   ...onlyOn(
     "web",
     "any file can be dropped or pasted there; the app's chooser offers pictures alone",
@@ -32,4 +30,7 @@ export const ASK_ANSWERS = answers("ask", {
       "askForm.imageOnly": "failed",
     },
   ),
+  ...onlyOn("app", "the web draws the picture as the sheet opens, and says it in its place", {
+    "share.imageFailed": "failed",
+  }),
 });

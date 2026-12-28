@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
 import { rememberCounts } from "@tokuly/core/ask";
 import { useIsFocused } from "expo-router";
-import { MoreHorizontal, PenLine } from "lucide-react-native";
+import { Archive, ArchiveRestore, MoreHorizontal, PenLine } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -11,6 +11,7 @@ import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -116,7 +117,7 @@ function Folder({ tab }: { tab: Tab }) {
         <NotRead query={query} />
       ) : questions.length === 0 ? (
         tab === "inbox" ? (
-          <Nothing of="questions" runs={{ askBox: shareBox }} />
+          <Nothing of="questions" runs={{ askBox: shareBox.open }} />
         ) : (
           <EmptyState
             emoji={EMPTY_EMOJI[tab]}
@@ -126,6 +127,11 @@ function Folder({ tab }: { tab: Tab }) {
         )
       ) : (
         <>
+          {(tab === "inbox" || tab === "archived") && (
+            <Text className="text-center text-xs font-bold text-ink-faint">
+              {tab === "inbox" ? t("inbox.swipeHint") : t("inbox.swipeHintArchived")}
+            </Text>
+          )}
           {questions.map((question) =>
             tab === "answered" ? (
               <AnsweredRow key={question.id} question={question} />
@@ -136,6 +142,7 @@ function Folder({ tab }: { tab: Tab }) {
           <LoadMore button query={query} />
         </>
       )}
+      {shareBox.sheet}
     </ScrollView>
   );
 }
@@ -146,39 +153,68 @@ function QuestionRow({ question }: { question: ask.Question }) {
   const { colors } = useTheme();
   const actions = useQuestionActions(question);
   const unread = !question.read && question.folder === ask.QuestionFolder.INBOX;
+  const archived = question.folder === ask.QuestionFolder.ARCHIVED;
   return (
-    <Card testID="ask-question-row" className="gap-2 px-4 pt-3.5 pb-3">
-      <View className="flex-row items-center gap-2">
-        <Sender anonymous={question.anonymous} user={question.asker} />
-        {unread && (
-          <View testID="ask-unread" className="rounded-full bg-pink px-2 py-0.5">
-            <Text className="text-[11px] font-black text-white">{t("inbox.unread")}</Text>
+    <SwipeableRow
+      testID="ask-swipe-row"
+      left={{
+        key: "answer",
+        label: t("inbox.actions.answer"),
+        icon: <PenLine size={20} color="white" />,
+        onPress: actions.answer,
+      }}
+      right={
+        question.folder === ask.QuestionFolder.FILTERED
+          ? undefined
+          : {
+              key: "archive",
+              label: archived ? t("inbox.actions.unarchive") : t("inbox.actions.archive"),
+              icon: archived ? (
+                <ArchiveRestore size={20} color="white" />
+              ) : (
+                <Archive size={20} color="white" />
+              ),
+              tone: "ink",
+              onPress: actions.toggleArchive,
+            }
+      }
+    >
+      {/* The row cuts off what reaches past it: room for the card's shadow. */}
+      <View className="pb-1">
+        <Card testID="ask-question-row" className="gap-2 px-4 pt-3.5 pb-3">
+          <View className="flex-row items-center gap-2">
+            <Sender anonymous={question.anonymous} user={question.asker} />
+            {unread && (
+              <View testID="ask-unread" className="rounded-full bg-pink px-2 py-0.5">
+                <Text className="text-[11px] font-black text-white">{t("inbox.unread")}</Text>
+              </View>
+            )}
+            <View className="flex-1" />
+            <Age at={question.createdAt} />
           </View>
-        )}
-        <View className="flex-1" />
-        <Age at={question.createdAt} />
+          <Text className="text-lg leading-6 font-black text-ink">{question.text}</Text>
+          <Picture image={question.image} />
+          <View className="mt-1 flex-row items-center gap-2">
+            <Button
+              testID="ask-answer"
+              size="sm"
+              icon={<PenLine size={16} color={colors["on-brand"]} />}
+              onPress={actions.answer}
+            >
+              {t("inbox.actions.answer")}
+            </Button>
+            <View className="flex-1" />
+            <IconButton
+              testID="ask-question-menu"
+              label={t("inbox.actions.more")}
+              icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
+              onPress={actions.openMenu}
+            />
+          </View>
+          {actions.sheets}
+        </Card>
       </View>
-      <Text className="text-lg leading-6 font-black text-ink">{question.text}</Text>
-      <Picture image={question.image} />
-      <View className="mt-1 flex-row items-center gap-2">
-        <Button
-          testID="ask-answer"
-          size="sm"
-          icon={<PenLine size={16} color={colors["on-brand"]} />}
-          onPress={actions.answer}
-        >
-          {t("inbox.actions.answer")}
-        </Button>
-        <View className="flex-1" />
-        <IconButton
-          testID="ask-question-menu"
-          label={t("inbox.actions.more")}
-          icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
-          onPress={actions.openMenu}
-        />
-      </View>
-      {actions.sheets}
-    </Card>
+    </SwipeableRow>
   );
 }
 
