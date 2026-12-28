@@ -78,7 +78,7 @@ it("takes the first list when none was chosen yet", async () => {
 it("never swaps a list that is gone for another", async () => {
   await draw("gone");
   await fireEvent.press(screen.getByTestId("who-circle"));
-  expect(await screen.findByText(/リストはもうないよ/)).toBeOnTheScreen();
+  expect(await screen.findByText(/シェア先はもうないよ/)).toBeOnTheScreen();
   expect(chosen).toHaveBeenLastCalledWith(common.Visibility.CIRCLE, "gone");
 });
 

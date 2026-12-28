@@ -29,6 +29,7 @@ import { useMe } from "#/features/session/store";
 import { HangoutForm } from "#/features/spaces/hangout-form";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
+import { useStar } from "./data";
 import { messageFriend } from "./message";
 
 export interface FriendAbout {
@@ -68,6 +69,7 @@ export function useFriendActions(
   const isFriend = relationship === identity.Relationship.FRIENDS;
   const { data: ghost } = useGhostSettings(isFriend);
   const { data: tray } = useReelTray(isFriend && surface !== "row");
+  const [starred, star] = useStar(user.id, name, isFriend);
   const now = useNow();
   const call = useOpenDirect((id) => void startCall(queryClient, id, false));
   const subject = { type: common.SubjectType.USER, id: user.id };
@@ -88,6 +90,7 @@ export function useFriendActions(
         own: position,
         ghost,
         reel: tray ? tray.entries.some((entry) => entry.user?.id === user.id) : "unknown",
+        starred,
         now,
       },
       { surface, client: "app" },
@@ -104,6 +107,7 @@ export function useFriendActions(
       reel: () => router.navigate(reelPath(user.id) as Href),
       share: share.open,
       alert: ask("alert"),
+      star: () => star(!starred),
       ghost: ask("ghost"),
       report: ask("report"),
       ...own,

@@ -383,7 +383,7 @@ export default {
     INVALID_SCHEDULE: "予約は5分後から90日後までだよ",
     TOO_MANY_MUTED_WORDS: "ミュートできる言葉は100個までだよ",
     INVALID_LANGUAGE: "この言語のトレンドはないよ",
-    CHANNEL_NOT_FOUND: "このチャンネルは見つからないよ",
+    CHANNEL_NOT_FOUND: "このトピックは見つからないよ",
     NOTE_TOO_LONG: "ノートは3000文字までだよ",
     TOO_MANY_ATTACHMENTS: "写真は10枚までだよ",
     TOO_MANY_RECIPIENTS: "宛先は20人までだよ",

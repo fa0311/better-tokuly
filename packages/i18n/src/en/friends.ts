@@ -126,7 +126,10 @@ export default {
       action: "Block",
     },
   },
+  star: "Star",
   toast: {
+    starred: "Starred {{name}}!",
+    unstarred: "Took the star off {{name}}",
     sent: "Request sent!",
     accepted: "You're friends now!",
     removed: "Removed",

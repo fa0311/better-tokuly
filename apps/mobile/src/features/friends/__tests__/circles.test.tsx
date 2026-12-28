@@ -68,6 +68,7 @@ function serve() {
         page: { nextCursor: "" },
       }),
       createCircle: write("create", { circle: made }),
+      updateFriendPrefs: write("star"),
       deleteCircle: write("delete"),
       reorderCircles: write("reorder", { circles: [closeFriends, club] }),
       addCircleMembers: write("add", { circle: { ...club, memberCount: 2 } }),
@@ -110,6 +111,17 @@ describe("the circles", () => {
     expect(hrefOf("/notes/lists?kind=circles")).toBe("/notes/lists?kind=circles");
   });
 
+  it("stars a friend from their menu, and says who is starred", async () => {
+    const sent = serve();
+    mockParams = { kind: "bestFriends" };
+    await show(<GroupsScreen own="circles" />);
+    await fireEvent.press(await screen.findByTestId("friend-more-ren"));
+    await fireEvent.press(screen.getByTestId("sheet-star"));
+    await waitFor(() => expect(sent).toEqual([{ star: { userId: "u2", favorite: true } }]));
+    expect(said).toHaveBeenCalledWith("れんさんに★をつけたよ！");
+    mockParams = {};
+  });
+
   it("lists close friends and the viewer's lists, makes one and opens it", async () => {
     const sent = serve();
     await show(<GroupsScreen own="circles" />);
@@ -132,7 +144,7 @@ describe("the circles", () => {
         { create: { name: "クラス", emoji: "", color: social.CircleColor.MINT } },
       ]),
     );
-    expect(said).toHaveBeenCalledWith("リストをつくったよ！");
+    expect(said).toHaveBeenCalledWith("シェア先をつくったよ！");
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: "/circles/[id]",
       params: { id: "c2" },
@@ -169,7 +181,7 @@ describe("the circles", () => {
 
     await fireEvent.press(screen.getByTestId("circle-remove-aoi"));
     await waitFor(() => expect(sent).toEqual([{ remove: { circleId: "c1", userIds: ["u1"] } }]));
-    expect(said).toHaveBeenCalledWith("リストから外したよ");
+    expect(said).toHaveBeenCalledWith("シェア先から外したよ");
 
     await fireEvent.press(screen.getByTestId("circle-add"));
     // Already in: shown, and not to be picked.

@@ -440,7 +440,7 @@ export default {
     end: "Last day (empty for one day)",
     memo: "Note",
     showOnProfile: 'Show "exam period" on my profile',
-    showOnProfileHint: "Friends see the countdown from two weeks before until the last day",
+    showOnProfileHint: "Friends see the days to go from two weeks before until the last day",
     empty: "No exams planned yet",
     emptyBody: "Add one and the countdown begins!",
     subjectCount: "subjects: {{count}}",

@@ -649,7 +649,7 @@ export default {
     COMMENT_TOO_LONG: "ひとことは140文字までだよ",
     NOT_GOING: "「行く！」で返事した人だけができるよ",
     TEXT_TOO_LONG: "100文字までだよ",
-    TOO_MANY_ITEMS: "リストがいっぱいだよ（100コまで）",
+    TOO_MANY_ITEMS: "持ち物・やることがいっぱいだよ（100コまで）",
     SLOT_INVALID: "候補の日時を見直してね",
     POLL_NOT_FOUND: "この日程調整は見つからなかったよ",
     ANSWER_INVALID: "○△×からえらんでね",

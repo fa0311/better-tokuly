@@ -19,11 +19,11 @@ export default {
     bestFriends: { label: "Best friends", hint: "Only your best friends can see it" },
     closeFriends: {
       label: "Close friends",
-      hint: "Only people on the close friends list of your Friends screen can see it",
+      hint: "Only the close friends you chose on your Friends screen can see it",
     },
     circle: {
-      label: "List",
-      hint: "Only people on the list you pick can see it. They don't see the list's name",
+      label: "Circle",
+      hint: "Only people in the circle you pick can see it. They don't see the circle's name",
     },
     group: { label: "Group chat", hint: "Members of the group chat you pick can see it" },
     invited: { label: "Invited people", hint: "Only people who are invited can see it" },
@@ -35,9 +35,9 @@ export default {
     private: { label: "Only me", hint: "Only you can see it" },
   },
   list: {
-    pick: "Which list?",
-    none: "No lists yet. Make one on the friends screen!",
-    missing: "The list you picked is gone. Pick another one",
+    pick: "Which circle?",
+    none: "No circles yet. Make one on the friends screen!",
+    missing: "The circle you picked is gone. Pick another one",
   },
   locked:
     "Your account is locked, so even with Everyone or Link only, just your followers and friends can see it",

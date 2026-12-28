@@ -848,7 +848,7 @@ test("a note is shared with followers, a circle or named people from the compose
   const forFollowers = `e2e フォロワー限定 ${tag()}`;
   await write(forFollowers, (dialog) => dialog.getByRole("radio", { name: /^フォロワー/ }).click());
   const club = `e2e 部活だけ ${tag()}`;
-  await write(club, (dialog) => dialog.getByRole("radio", { name: /^リスト/ }).click());
+  await write(club, (dialog) => dialog.getByRole("radio", { name: /^シェア先/ }).click());
   const secret = `e2e ひみつの宛先 ${tag()}`;
   await write(secret, async (dialog) => {
     await dialog.getByRole("radio", { name: /^えらんだともだち/ }).click();
@@ -857,7 +857,7 @@ test("a note is shared with followers, a circle or named people from the compose
 
   await page.goto(`/u/${me.handle}`);
   await expect(card(page, forFollowers).getByRole("img", { name: "フォロワー" })).toBeVisible();
-  await expect(card(page, club).getByRole("img", { name: "リスト" })).toBeVisible();
+  await expect(card(page, club).getByRole("img", { name: "シェア先" })).toBeVisible();
   await expect(card(page, secret).getByRole("img", { name: "えらんだともだち" })).toBeVisible();
 
   // The friend received the direct note in their mentions.

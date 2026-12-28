@@ -1,4 +1,4 @@
-# social — ともだち・フォロー・リスト
+# social — ともだち・フォロー・シェア先
 
 Crate `tokuly-social`, migration `0200_social.sql`, API `tokuly.social.v1`
 (`FriendService`, `InteractionService`, `FollowService`, `CircleService`,

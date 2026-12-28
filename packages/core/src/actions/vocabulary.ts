@@ -18,6 +18,8 @@ export const ACTIONS = {
   meet: { label: "map:meet.open", icon: "Target" },
   reel: { label: "map:actions.stories", icon: "CirclePlay" },
   alert: { label: "map:actions.alert", icon: "BellRing" },
+  // Among one's 親友, whoever the server ranks.
+  star: { label: "friends:star", icon: "Star" },
   profile: { label: "map:actions.profile", icon: "UserRound" },
   ghost: { label: "map:ghost.title", icon: "Ghost" },
   shareLocation: { label: "map:shares.title", icon: "Link2" },

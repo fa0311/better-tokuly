@@ -9,6 +9,34 @@ A rule here is kept by a shared component, and by a lint rule or a test wherever
 that needs something a shared component cannot do extends the component; it never writes its own version, since
 two versions drift apart and the difference is what people notice.
 
+## One word, one thing
+
+A word of the product names one thing in the web, the app, `packages/i18n`, the search, notifications and these
+docs; another thing has a word of its own. A new feature takes its word from this table or adds a row. The names in
+the code (addresses, RPCs, enums, keys) are older and stay.
+
+| Word | English | What it names |
+|---|---|---|
+| シェア先 | Circle | People one shows things to (`/circles`); 親しいともだち (Close friends) is the one everybody has |
+| リスト | List | Accounts whose notes one reads (`/notes/lists`) |
+| 再生リスト | Playlist | Videos in an order |
+| チャンネル | Channel | Somebody's videos and streams (`/c/<handle>`) |
+| トピック | Topic | A subject notes are posted into (`/notes/channels`) |
+| 板 | Board | A part of a community's 掲示板 (Boards) |
+| クリップ | Clip | A cut from a stream or a video |
+| コレクション | Collection | What one saved, sorted |
+| 親友 | Best friend | Friends the server ranks, and those one put a ★ on |
+| カウントダウン | Countdown | A day one made to count down to |
+| あと◯日 | Days to go | Everything counted down to: countdowns, exams, anniversaries |
+| 持ち物・やること | Checklist | What a plan needs |
+| サークル | Club | A club at school, as a kind of community; nothing in Tokuly is called so |
+
+- What merely stands on the screen one under the other is an 一覧, or is named by what is in it (視聴者, BANした人). In
+  English the plain word "list" with a small letter may stay there, never for a circle or a playlist.
+- 許可リスト and 既知のリスト are fixed terms of the staff pages, always as one compound.
+- **The search still finds a thing by the word it had** (`packages/core/src/navigation`: リスト for シェア先,
+  チャンネル for トピック).
+
 ## People and other named things
 
 - **One component shows a person.** Name, picture, handle, verified mark and bot mark come from the app's
@@ -398,7 +426,7 @@ written in a screen.
   strings. A value a place does not offer is shown as its narrowest choice, never as a wider one.
 - **What differs in a place stands under the field**, as its `note`: that the invited come into a room too, that an
   answer goes on the Q&A page. The explanation of the choice stays the same.
-- **親しいともだち is the list kept in ともだち**, everywhere. One's other lists are リスト, and which one is asked
+- **親しいともだち is the group kept in ともだち**, everywhere. One's other groups are シェア先, and which one is asked
   under the field; people named for one thing are えらんだともだち, and their picker is the field's `people`.
 - **Where a thing says who it is for**, on a card, a chip or a button, it uses the same name and icon
   (`audienceOf`, `AUDIENCE_ICONS`).
@@ -410,11 +438,11 @@ written in a screen.
 ## Groups of people
 
 - **A person's own groups of people are managed on one page, with the kinds as chips** (`GroupsScreen` in both apps):
-  the lists that decide who sees a thing (親しいともだち among them), the lists whose notes one reads, and 親友, whom
-  the server ranks. `/circles` opens it in ともだち and `/notes/lists` in ノート, each on its own kind; the chips change
+  the シェア先 that decide who sees a thing (親しいともだち among them), the リスト whose notes one reads, and 親友, whom
+  the server ranks and to whom one adds with a ★ (the action `star` of a friend). `/circles` opens it in ともだち and `/notes/lists` in ノート, each on its own kind; the chips change
   the kind and leave the section. None is another: each keeps what it does, and its storage.
 - **A group has one name wherever it is named or chosen**: the kinds are `GROUP_LABELS` of `@tokuly/core/friends`, the
-  audiences those of `AUDIENCES`, a list one chooses from a field is its emoji and name (`circleLabel`). A place that
+  audiences those of `AUDIENCES`, a circle one chooses from a field is its emoji and name (`circleLabel`). A place that
   asks "who" offers the groups its thing can take, and no copy of them.
 
 ## Leaving something at a place
@@ -621,8 +649,8 @@ an icon, a description or a third choice.
   that has a table says something past it. When a pushed event is worth telling is a rule in `packages/core` as well
   (`quest/live.ts`, `footprints/live.ts`); an app only draws it.
 - **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
-  the page but on its own buttons, waits while the person types or has a sheet open, and with reduced motion is a
-  toast.
+  the page but on its own buttons, waits while the person types or has a sheet open (`personBusy` of each app; new cells of the あしあと wait the
+  same way), and with reduced motion is a toast.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).

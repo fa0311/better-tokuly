@@ -124,7 +124,7 @@ describe("the actions of each subject", () => {
     );
     expect(order).toEqual({
       friend:
-        "message call wayThere react bump buzz knock plan meet hangout reel showOnMap alert profile share ghost report",
+        "message call wayThere react bump buzz knock plan meet hangout reel showOnMap alert star profile share ghost report",
       place: "happened checkIn drop note plan wayThere directions favorite share showOnMap",
       point: "checkIn drop note plan wayThere directions share addPlace showOnMap",
       me: "note story short live moment vlog checkIn drop plan hangout video",
@@ -245,6 +245,7 @@ describe("offers", () => {
         "meet",
         "ghost",
         "alert",
+        "star",
       ])
         expect(ids, `${id} ${surface}`).not.toContain(id);
     }
@@ -260,6 +261,7 @@ describe("offers", () => {
       "hangout",
       "reel",
       "alert",
+      "star",
       "profile",
       "share",
       "report",
