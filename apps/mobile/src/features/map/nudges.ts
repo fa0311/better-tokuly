@@ -1,12 +1,12 @@
-import { type common, errorReason, social } from "@tokuly/api";
+import { type common, errorReason, type social } from "@tokuly/api";
 import { askForBump, claimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/core/map";
 import { nameAsGiven } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { interactionClient } from "./data";
 import { reportFreshFix } from "./fresh-fix";
 
 /**
@@ -14,7 +14,6 @@ import { reportFreshFix } from "./fresh-fix";
  * place. Each says in a toast what came of it.
  */
 
-const interactionClient = () => api().service(social.InteractionService);
 const t = (key: string, words?: object) => i18n.t(key, { ns: "map", ...words });
 
 /** What the friend is called where it was sent from. */

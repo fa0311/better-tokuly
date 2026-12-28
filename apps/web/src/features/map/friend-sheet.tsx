@@ -2,22 +2,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, geo, identity, toMillis } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
 import {
+  bumpsQuery,
   directionsQuery,
   distanceTo,
+  friendFacts,
   GHOST_MODES,
   ghostModeKey,
   ghostRuleFor,
   isBlurred,
-  isMoving,
   pinState,
   placeText,
   placeWords,
   seeEachOther,
-  stayMillis,
   TRAVEL_MODES,
   travelTime,
 } from "@tokuly/core/map";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, useHandleOf } from "#/components/identity";
@@ -31,7 +30,7 @@ import { useFriendActions } from "#/features/friends/actions/use-friend-actions"
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { compactAge, compactDuration, kmh } from "#/lib/format";
+import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -48,7 +47,7 @@ import {
   useNow,
 } from "./data";
 import { buzz, knock, tryBump } from "./nudges";
-import { ACTIVITY_EMOJI, ACTIVITY_KEYS, BatteryBadge } from "./pins";
+import { BatteryBadge } from "./pins";
 import { ReactionBar } from "./reaction-bar";
 import { Fact, MapSheet, SheetSection } from "./sheet";
 import { TRAVEL_ICONS } from "./trips";
@@ -115,7 +114,9 @@ export function FriendSheet({ userId }: { userId: string }) {
   const state = location ? pinState(location, now) : null;
   const blurred = Boolean(location && isBlurred(location));
   const place = whereabouts(location);
-  const stay = location ? stayMillis(location, now) : null;
+  const facts = location
+    ? friendFacts(i18n, location, now, Intl.DateTimeFormat().resolvedOptions().timeZone)
+    : [];
   const status = location?.status ?? friend.status;
 
   return (
@@ -230,67 +231,20 @@ export function FriendSheet({ userId }: { userId: string }) {
         )}
       </div>
 
-      {location?.position && state !== "paused" && (
+      {facts.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5" data-testid="friend-facts">
-          {location.sleeping && <Fact>😴 {t("sleeping")}</Fact>}
-          {state === "live" && isMoving(location, now) && (
-            <Fact>
-              {ACTIVITY_EMOJI[location.activity] ?? "💨"}{" "}
-              {ACTIVITY_KEYS[location.activity]
-                ? t(`activity.${ACTIVITY_KEYS[location.activity]}`)
-                : t("activity.moving")}{" "}
-              · {kmh(location.speedMps)} km/h
+          {facts.map(({ id, text, tone }) => (
+            <Fact key={id} tone={tone}>
+              {id === "battery" && location?.batteryPercent !== undefined && (
+                <BatteryBadge
+                  percent={location.batteryPercent}
+                  charging={location.charging}
+                  className="h-5 !shadow-none"
+                />
+              )}
+              {text}
             </Fact>
-          )}
-          {state === "live" && stay !== null && (
-            <Fact>⏱ {t("stationaryFor", { duration: compactDuration(stay) })}</Fact>
-          )}
-          {location.batteryPercent !== undefined && (
-            <Fact
-              tone={
-                location.batteryPercent <= 20 && !location.charging
-                  ? "warn"
-                  : location.charging
-                    ? "good"
-                    : "plain"
-              }
-            >
-              <BatteryBadge
-                percent={location.batteryPercent}
-                charging={location.charging}
-                className="h-5 !shadow-none"
-              />
-              {location.charging
-                ? t("charging")
-                : location.batteryPercent <= 20
-                  ? t("batteryLow")
-                  : t("batteryOk")}
-            </Fact>
-          )}
-          {location.temperatureCelsius !== undefined && (
-            <Fact>🌡 {Math.round(location.temperatureCelsius)}°C</Fact>
-          )}
-          {location.timeZone &&
-            location.timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone && (
-              <Fact>
-                🕐{" "}
-                {t("localTime", {
-                  time: new Intl.DateTimeFormat(
-                    formatterLocale(i18n.language, Intl.DateTimeFormat),
-                    {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      timeZone: location.timeZone,
-                    },
-                  ).format(now),
-                })}
-              </Fact>
-            )}
-          <Fact>
-            {blurred
-              ? t("lastSeenAbout", { age: compactAge(toMillis(location.recordedAt), now) })
-              : t("lastSeen", { age: compactAge(toMillis(location.recordedAt), now) })}
-          </Fact>
+          ))}
         </ul>
       )}
 
@@ -482,12 +436,7 @@ function NudgeTile({
 
 function BumpHistory({ userId }: { userId: string }) {
   const { t } = useTranslation("map");
-  const { data } = useQuery({
-    queryKey: mapKeys.bumps(userId),
-    queryFn: async () =>
-      (await interactionClient().listBumps({ withUserId: userId, page: { limit: 3 } })).bumps,
-    staleTime: 60_000,
-  });
+  const { data } = useQuery(bumpsQuery(interactionClient, userId));
   if (!data?.length) return null;
   return (
     <SheetSection title={t("bump.history", { count: data[0]?.pairCount ?? data.length })}>
