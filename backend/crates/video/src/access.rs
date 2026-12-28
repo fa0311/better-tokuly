@@ -205,7 +205,7 @@ pub fn is_open(visibility: i32) -> bool {
 
 /// The audience of content stored with `visibility` and `circle_id`, as the
 /// social graph names it. A number this build does not know is `Private`.
-pub fn audience_of(visibility: i32, circle_id: Option<Uuid>) -> ContentAudience {
+pub fn audience_of(visibility: i32, circle_id: Option<Uuid>) -> ContentAudience<'static> {
     ContentAudience::from_stored(visibility, circle_id)
 }
 

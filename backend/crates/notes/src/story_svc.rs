@@ -37,8 +37,8 @@ impl StoryService for Notes {
             let input = NewStory {
                 title: request.title,
                 items,
-                audience: requested_audience(request.audience),
-                audience_user_ids: parse_ids(&request.audience_user_ids)?,
+                visibility: requested_audience(request.visibility)?,
+                chosen_user_ids: parse_ids(&request.chosen_user_ids)?,
                 adults_only: request.adults_only,
                 on_map: request.on_map,
             };

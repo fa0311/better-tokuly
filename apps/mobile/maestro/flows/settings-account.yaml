@@ -16,6 +16,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "settings-screen" }
     timeout: 15000
+- tapOn: { id: "settings-group-account" }
 - tapOn: { id: "settings-account" }
 - extendedWaitUntil:
     visible: { id: "account-screen" }

@@ -2,7 +2,7 @@
 use crate::common;
 
 use common::*;
-use tokuly_proto::notes::*;
+use tokuly_proto::{common::Visibility, notes::*};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
@@ -196,8 +196,8 @@ async fn a_highlight_shows_each_viewer_the_stories_they_may_see() {
     let open = ctx.post_story(&alice, "for all friends").await;
     let chosen = ctx
         .story_with(&alice, "for bob", 1, |r| {
-            r.audience = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS.into();
-            r.audience_user_ids = vec![bob.id.to_string()];
+            r.visibility = Visibility::VISIBILITY_CHOSEN.into();
+            r.chosen_user_ids = vec![bob.id.to_string()];
         })
         .await;
     // Both stories are long expired: only highlights keep them visible.

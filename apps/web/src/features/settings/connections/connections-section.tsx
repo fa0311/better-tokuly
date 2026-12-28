@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -30,19 +31,29 @@ export function ConnectionsSection() {
     queryKey: keys.connections,
     queryFn: () => accountClient().listConnections({}),
   });
-  const { data, isPending } = read;
+  const { data } = read;
 
   return (
     <SettingsPage title={t("sections.connections.title")}>
       <p className="px-1 pb-4 text-sm leading-relaxed text-ink-soft">{t("connections.lead")}</p>
-      <ul className="flex flex-col gap-4">
-        {PROVIDERS.map((provider) => (
-          <li key={provider}>
-            {isPending ? (
-              <Held>
-                <Skeleton className="h-36" />
-              </Held>
-            ) : (
+      {notRead(read) ? (
+        <NotRead
+          compact
+          query={read}
+          loading={
+            <Held>
+              <div className="flex flex-col gap-4">
+                {PROVIDERS.map((provider) => (
+                  <Skeleton key={provider} className="h-36" />
+                ))}
+              </div>
+            </Held>
+          }
+        />
+      ) : (
+        <ul className="flex flex-col gap-4">
+          {PROVIDERS.map((provider) => (
+            <li key={provider}>
               <ProviderCard
                 provider={provider}
                 connection={data?.connections.find(
@@ -50,10 +61,10 @@ export function ConnectionsSection() {
                 )}
                 available={data?.availableProviders.includes(provider) ?? false}
               />
-            )}
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </SettingsPage>
   );
 }

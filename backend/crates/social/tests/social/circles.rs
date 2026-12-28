@@ -318,17 +318,29 @@ async fn the_audience_api_covers_followers_friends_and_circles() {
     ctx.block(&blocks, &owner).await;
 
     use ContentAudience::*;
-    let audiences = [Public, Followers, Friends, CloseFriends, Circle(club_id), Circle(Uuid::now_v7()), Private];
+    // Named one by one: only those among them who are friends, whatever else they are.
+    let named = [friend.id, follower.id, close.id, blocked.id, blocks.id];
+    let audiences = [
+        Public,
+        Followers,
+        Friends,
+        CloseFriends,
+        Circle(club_id),
+        Circle(Uuid::now_v7()),
+        Private,
+        Chosen(&named),
+        Chosen(&named[1..]),
+    ];
     // (viewer, what they see of each audience above)
-    let expect: [(Option<&TestUser>, [bool; 7]); 8] = [
-        (Some(&owner), [true, true, true, true, true, true, true]),
-        (Some(&friend), [true, true, true, false, true, false, false]),
-        (Some(&follower), [true, true, false, false, false, false, false]),
-        (Some(&close), [true, true, false, true, false, false, false]),
-        (Some(&stranger), [true, false, false, false, false, false, false]),
-        (Some(&blocked), [false; 7]),
-        (Some(&blocks), [false; 7]),
-        (None, [true, false, false, false, false, false, false]),
+    let expect: [(Option<&TestUser>, [bool; 9]); 8] = [
+        (Some(&owner), [true; 9]),
+        (Some(&friend), [true, true, true, false, true, false, false, true, false]),
+        (Some(&follower), [true, true, false, false, false, false, false, false, false]),
+        (Some(&close), [true, true, false, true, false, false, false, false, false]),
+        (Some(&stranger), [true, false, false, false, false, false, false, false, false]),
+        (Some(&blocked), [false; 9]),
+        (Some(&blocks), [false; 9]),
+        (None, [true, false, false, false, false, false, false, false, false]),
     ];
     let check = |locked: bool| {
         let expect = &expect;
@@ -390,6 +402,7 @@ async fn the_audience_api_covers_followers_friends_and_circles() {
         "a circle reaches only its owner's content"
     );
     assert!(graph::audience_member_ids(core, owner.id, Private).await.unwrap().is_empty());
+    assert_eq!(graph::audience_member_ids(core, owner.id, Chosen(&named)).await.unwrap(), vec![friend.id]);
     assert!(
         graph::is_close_friend(core, owner.id, close.id).await.unwrap()
             && !graph::is_close_friend(core, owner.id, friend.id).await.unwrap()

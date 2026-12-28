@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { maxItems, media, notes } from "@tokuly/api";
+import { common, maxItems, media, notes } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { STORY_CAPTION_MAX, STORY_TITLE_MAX, storyTitleRule } from "@tokuly/core/notes/rules";
 import { GripVertical, ImagePlus, X } from "lucide-react";
@@ -26,7 +26,7 @@ const MAX_ITEMS = maxItems(notes.CreateStoryRequestSchema, "items") ?? Infinity;
 /** A close-friends story can be shown to at most this many friends. */
 const MAX_AUDIENCE = 150;
 
-type Audience = "friends" | "close";
+type Audience = "friends" | "chosen";
 
 /** The key of the shared thing among the items; an upload has its own. */
 const THING = "thing";
@@ -90,7 +90,7 @@ export function CreateStoryDialog({
       adultsOnly: false,
     },
     onSubmit: async ({ value, formApi }) => {
-      const close = value.audience === "close";
+      const chosen = value.audience === "chosen";
       try {
         const { story } = await storyClient().createStory({
           title: value.title.trim(),
@@ -100,8 +100,8 @@ export function CreateStoryDialog({
               : { case: "thingUrl", value: shared ?? "" },
             caption: (value.captions[key] ?? "").trim(),
           })),
-          audience: close ? notes.StoryAudience.CLOSE_FRIENDS : notes.StoryAudience.FRIENDS,
-          audienceUserIds: close ? value.chosen : [],
+          visibility: chosen ? common.Visibility.CHOSEN : common.Visibility.FRIENDS,
+          chosenUserIds: chosen ? value.chosen : [],
           adultsOnly: value.adultsOnly,
           onMap: map.onMap,
           idempotencyKey,
@@ -259,11 +259,11 @@ export function CreateStoryDialog({
               items={[
                 { value: "friends", label: t("create.everyFriend") },
                 {
-                  value: "close",
+                  value: "chosen",
                   label:
                     chosen.length > 0
-                      ? t("create.closeCount", { count: chosen.length })
-                      : t("create.close"),
+                      ? t("create.chosenCount", { count: chosen.length })
+                      : t("create.chosen"),
                 },
               ]}
             />
@@ -272,7 +272,7 @@ export function CreateStoryDialog({
                 {t("create.thingAudience")}
               </p>
             )}
-            {audience === "close" && (
+            {audience === "chosen" && (
               <FriendPicker chosen={chosen} onChange={(ids) => form.setFieldValue("chosen", ids)} />
             )}
           </div>
@@ -292,7 +292,7 @@ export function CreateStoryDialog({
   );
 }
 
-/** Ticks the friends a close-friends story is shown to. */
+/** Ticks the friends a story for chosen friends is shown to. */
 function FriendPicker({ chosen, onChange }: { chosen: string[]; onChange(ids: string[]): void }) {
   const { t } = useTranslation("stories");
   return (

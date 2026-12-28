@@ -167,7 +167,7 @@ impl NoteRow {
     }
 
     /// The audience the note is shared with, as the social graph names it.
-    pub fn audience(&self) -> tokuly_social::graph::ContentAudience {
+    pub fn audience(&self) -> tokuly_social::graph::ContentAudience<'static> {
         visibility::audience_of(self.visibility, self.circle_id)
     }
 
@@ -294,7 +294,7 @@ pub fn item_media(item: &StoryItem) -> Option<&Attachment> {
 }
 
 /// Every column of `stories`, for queries that alias the table as `s`.
-pub const STORY_COLUMNS: &str = "s.id, s.owner_id, s.title, s.items, s.asset_ids, s.audience, s.adults_only, s.view_count, s.reaction_count, \
+pub const STORY_COLUMNS: &str = "s.id, s.owner_id, s.title, s.items, s.asset_ids, s.visibility, s.adults_only, s.view_count, s.reaction_count, \
      s.expires_at, s.archived_at, s.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -304,7 +304,8 @@ pub struct StoryRow {
     pub title: String,
     pub items: serde_json::Value,
     pub asset_ids: Vec<Uuid>,
-    pub audience: i32,
+    /// `tokuly.common.v1.Visibility`: [`visibility::FRIENDS`] or [`visibility::CHOSEN`].
+    pub visibility: i32,
     pub adults_only: bool,
     pub view_count: i32,
     pub reaction_count: i32,
@@ -322,8 +323,8 @@ impl StoryRow {
         self.expires_at <= Utc::now()
     }
 
-    pub fn is_close_friends(&self) -> bool {
-        self.audience == visibility::AUDIENCE_CLOSE_FRIENDS
+    pub fn is_for_chosen(&self) -> bool {
+        self.visibility == visibility::CHOSEN
     }
 
     /// The first photo of the story, or the poster of its first video. `None`

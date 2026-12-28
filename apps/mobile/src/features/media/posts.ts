@@ -46,9 +46,10 @@ export interface StoryDraft {
   title: string;
   /** In the order they play. One without a `thingUrl` is the next of the post's photos and videos. */
   items: { caption: string; thingUrl?: string }[];
-  audience: notes.StoryAudience;
-  /** CLOSE_FRIENDS: who may see it. */
-  audienceUserIds: string[];
+  /** FRIENDS or CHOSEN. */
+  visibility: common.Visibility;
+  /** CHOSEN: who may see it. */
+  chosenUserIds: string[];
   /** For adults only. */
   adultsOnly?: boolean;
   /** Whether it carries where its author was when they pressed "post". */
@@ -191,16 +192,30 @@ const StoredPost = v.pipe(
   }),
   v.transform((stored) => {
     const post = stored as unknown as Post;
-    // One kept by a version whose stories were photos and videos only.
-    const captions = (post.story as { captions?: string[] } | undefined)?.captions;
-    if (post.story && captions)
-      return { ...post, story: { ...post.story, items: captions.map((caption) => ({ caption })) } };
+    if (post.story) return { ...post, story: keptStory(post.story) };
     // One kept by a version that asked only for a title and a description.
     return post.videoDraft
       ? { ...post, videoDraft: { ...newUploadDetails(), ...post.videoDraft } }
       : post;
   }),
 );
+
+/** A story as the queue kept it, also one kept by an earlier version. */
+function keptStory(
+  story: StoryDraft & { captions?: string[]; audience?: number; audienceUserIds?: string[] },
+): StoryDraft {
+  const { captions, audience, audienceUserIds, ...kept } = story;
+  return {
+    ...kept,
+    // Its stories were photos and videos only.
+    items: captions?.map((caption) => ({ caption })) ?? kept.items,
+    // It said 1 for friends and 2 for the friends chosen for it.
+    ...(audience !== undefined && {
+      visibility: audience === 1 ? common.Visibility.FRIENDS : common.Visibility.CHOSEN,
+      chosenUserIds: audienceUserIds ?? [],
+    }),
+  };
+}
 
 export const usePosts = create<{ posts: Post[] }>(() => ({ posts: [] }));
 
@@ -297,9 +312,8 @@ async function publish(
             ? { case: "thingUrl", value: thingUrl }
             : { case: "assetId", value: uploads.next().value ?? "" },
         })),
-        audience: draft.audience,
-        audienceUserIds:
-          draft.audience === notes.StoryAudience.CLOSE_FRIENDS ? draft.audienceUserIds : [],
+        visibility: draft.visibility,
+        chosenUserIds: draft.visibility === common.Visibility.CHOSEN ? draft.chosenUserIds : [],
         idempotencyKey: post.id,
         adultsOnly: draft.adultsOnly,
         onMap: stillThere(draft.onMap, post.createdAt),

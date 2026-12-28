@@ -41,7 +41,7 @@ import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, ErrorNote, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
+import { ErrorNote, Gone, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { Slider } from "#/components/slider";
 import { Field } from "#/components/text-field";
@@ -83,7 +83,6 @@ export function NewPlaceScreen() {
 
 /** `/places/<id>/edit`: change a place of mine. */
 export function EditPlaceScreen({ placeId }: { placeId: string }) {
-  const { t } = useTranslation(NS);
   const query = usePlace(placeId);
   const place = query.data?.place;
   const initial = place && placeFormOf(place);
@@ -91,7 +90,7 @@ export function EditPlaceScreen({ placeId }: { placeId: string }) {
   if (!place || !initial) {
     return (
       <Page testID="place-editor">
-        <EmptyState emoji="🧭" title={t("place.notFound")} />
+        <Gone />
       </Page>
     );
   }

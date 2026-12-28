@@ -97,11 +97,11 @@ export default {
       hint: "Who sees what, follows, blocks, mutes, comments",
     },
     notifications: { title: "Notifications", hint: "What you hear about, push, email" },
-    appearance: { title: "Appearance", hint: "Theme, reactions, the deck" },
+    appearance: { title: "Appearance", hint: "Theme, colours, reactions" },
     features: { title: "Feature settings", hint: "AI assist, quests, questions, school" },
     connections: { title: "Connections", hint: "Connected apps, services, other servers, import" },
     data: { title: "Your data", hint: "Download, delete your account" },
-    about: { title: "About this app", hint: "Install, developers, licences" },
+    about: { title: "About this app", hint: "Decisions, terms, licences" },
   },
   unsaved: {
     title: "You have unsaved changes",
@@ -141,6 +141,9 @@ export default {
     offline: "You're offline",
     offlineBody: "It loads by itself once you're back online",
     reconnecting: "Reconnecting...",
+    /** What was deleted, taken down, has ended, or is not this person's to see: the server does not tell which. */
+    gone: "This isn't available",
+    goneBody: "It's gone, or only some people can see it. The link may also be wrong.",
     notLoaded: "Couldn't load this. Try again once you're connected.",
     moreFailed: "Couldn't load the rest…",
     rereadFailed: "Couldn't load the latest. Showing what was loaded before.",

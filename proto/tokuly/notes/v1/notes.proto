@@ -2175,16 +2175,6 @@ service StoryService {
   rpc GetHighlight(GetHighlightRequest) returns (GetHighlightResponse);
 }
 
-// Who a story is shown to.
-enum StoryAudience {
-  // Same as FRIENDS.
-  STORY_AUDIENCE_UNSPECIFIED = 0;
-  // Every friend of the owner.
-  STORY_AUDIENCE_FRIENDS = 1;
-  // Only the friends the owner picked for this story ("親しいともだち").
-  STORY_AUDIENCE_CLOSE_FRIENDS = 2;
-}
-
 // A story (記憶).
 message Story {
   string id = 1;
@@ -2193,7 +2183,8 @@ message Story {
   string title = 3;
   // 1–10 photos, videos or things, in playing order.
   repeated StoryItem items = 4;
-  StoryAudience audience = 5;
+  // FRIENDS or CHOSEN.
+  tokuly.common.v1.Visibility visibility = 5;
   google.protobuf.Timestamp created_at = 6;
   // When the story leaves the tray (24 hours after posting).
   google.protobuf.Timestamp expires_at = 7;
@@ -2210,8 +2201,8 @@ message Story {
   int32 view_count = 11;
   // People who reacted to it.
   int32 reaction_count = 12;
-  // The chosen friends of a CLOSE_FRIENDS story.
-  repeated string audience_user_ids = 13;
+  // The friends a CHOSEN story is for.
+  repeated string chosen_user_ids = 13;
   // The story is in at least one highlight.
   bool highlighted = 14;
   // For adults only (as `Note.adults_only`).
@@ -2297,10 +2288,12 @@ message CreateStoryRequest {
       reason: "TOO_MANY_ITEMS"
     }
   ];
-  StoryAudience audience = 3;
-  // For CLOSE_FRIENDS: the friends who may see the story (1–150, all of
-  // them friends of the caller). Ignored otherwise.
-  repeated string audience_user_ids = 4;
+  // FRIENDS (also when left out) or CHOSEN; others are refused
+  // (INVALID_VISIBILITY).
+  tokuly.common.v1.Visibility visibility = 3;
+  // For CHOSEN: the friends who may see the story (1–150, all of them
+  // friends of the caller). Ignored otherwise.
+  repeated string chosen_user_ids = 4;
   // Optional client-generated key (at most 64 characters): posting again
   // with the same key within 10 minutes returns the first story
   // (REQUEST_IN_PROGRESS while the first request is still running).

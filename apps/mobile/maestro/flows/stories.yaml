@@ -47,6 +47,7 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: settings }
+- tapOn: { id: "settings-group-account" }
 - tapOn: { id: "settings-accounts" }
 - tapOn: { id: "accounts-add" }
 - runFlow:

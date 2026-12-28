@@ -8,7 +8,15 @@ import { ScrollText } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed, Row, Section, Skeleton } from "#/components/page";
+import {
+  EmptyState,
+  ListSkeleton,
+  NotRead,
+  notRead,
+  Row,
+  Section,
+  Skeleton,
+} from "#/components/page";
 import { api } from "#/lib/api";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -58,15 +66,13 @@ export function RecentSecurityEvents() {
   });
   return (
     <Section title={t("security.log.title")} lead={t("security.log.lead")}>
-      {recent.isPending ? (
-        <Skeleton className="m-4 h-14" />
-      ) : recent.isLoadingError ? (
-        <LoadFailed
+      {notRead(recent) ? (
+        <NotRead
+          query={recent}
+          loading={<Skeleton className="m-4 h-14" />}
           compact
           testID="security-events-failed"
           namespace="settings"
-          error={recent.error}
-          retry={() => void recent.refetch()}
         />
       ) : (
         recent.data?.events.map((event) => <EventRow key={event.id} event={event} />)
@@ -106,14 +112,12 @@ export function SecurityLogScreen() {
           <Text className="px-5 py-3 text-sm text-ink-soft">{t("security.log.lead")}</Text>
         }
         ListEmptyComponent={
-          log.isPending ? (
-            <ListSkeleton rows={6} />
-          ) : log.isLoadingError ? (
-            <LoadFailed
+          notRead(log) ? (
+            <NotRead
+              query={log}
+              loading={<ListSkeleton rows={6} />}
               testID="security-log-failed"
               namespace="settings"
-              error={log.error}
-              retry={() => void log.refetch()}
             />
           ) : (
             <EmptyState emoji="🧾" title={t("security.log.empty")} />

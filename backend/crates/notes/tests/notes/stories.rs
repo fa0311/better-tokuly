@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 use common::*;
 use tokuly_notes::NotesConfig;
 use tokuly_proto::{
+    common::Visibility,
     media::{AssetKind, AssetPurpose},
     notes::{notes_event::Event as Push, *},
 };
@@ -63,7 +64,7 @@ async fn a_story_is_posted_to_the_owners_friends() {
         vec!["photo 1", "photo 2", "photo 3"]
     );
     assert!(story.items.iter().all(|item| media(item).image.as_option().is_some_and(|image| !image.url.is_empty())));
-    assert_eq!(story.audience, StoryAudience::STORY_AUDIENCE_FRIENDS);
+    assert_eq!(story.visibility, Visibility::VISIBILITY_FRIENDS);
     assert_eq!(story.expires_at.seconds - story.created_at.seconds, 24 * 3600);
     assert!(!story.expired && story.viewed && story.my_reaction.is_empty() && !story.highlighted);
     assert_eq!((story.view_count, story.reaction_count), (0, 0));
@@ -78,8 +79,8 @@ async fn a_story_is_posted_to_the_owners_friends() {
     let created = ctx.app.events_by("notes.story.created", alice.id).await;
     assert_eq!(created.len(), 1);
     assert_eq!(
-        (created[0].data["story_id"].clone(), created[0].data["audience"].clone()),
-        (serde_json::json!(story_id), serde_json::json!(1))
+        (created[0].data["story_id"].clone(), created[0].data["visibility"].clone()),
+        (serde_json::json!(story_id), serde_json::json!(Visibility::VISIBILITY_FRIENDS as i32))
     );
     let activity = ctx.activities_of(alice.id, "story.posted").await;
     assert_eq!(activity.len(), 1);
@@ -98,7 +99,7 @@ async fn a_story_is_posted_to_the_owners_friends() {
     assert!(pushes(&mut stranger_feed, QUIET).await.is_empty());
 
     let seen = ctx.get_story(&friend, &story.id).await.unwrap();
-    assert!(!seen.viewed && seen.audience_user_ids.is_empty());
+    assert!(!seen.viewed && seen.chosen_user_ids.is_empty());
     assert_eq!(ctx.get_story(&stranger, &story.id).await.unwrap_err().reason, "STORY_NOT_FOUND");
     assert_eq!(ctx.story_reason("GetStory", None, &story_ref(&story.id)).await, "SIGN_IN_REQUIRED");
     assert_eq!(
@@ -148,30 +149,30 @@ async fn posting_a_story_is_validated() {
     assert_eq!(reason(request(&|r| r.items[0] = item(voice.clone()))).await, "ATTACHMENT_UNSUPPORTED");
     assert_eq!(reason(request(&|r| r.idempotency_key = "k".repeat(65))).await, "INVALID_IDEMPOTENCY_KEY");
 
-    let close = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS;
-    assert_eq!(reason(request(&|r| r.audience = close.into())).await, "AUDIENCE_EMPTY");
+    let close = Visibility::VISIBILITY_CHOSEN;
+    assert_eq!(reason(request(&|r| r.visibility = close.into())).await, "AUDIENCE_EMPTY");
     assert_eq!(
         reason(request(&|r| {
-            r.audience = close.into();
-            r.audience_user_ids = (0..151).map(|_| Uuid::now_v7().to_string()).collect();
+            r.visibility = close.into();
+            r.chosen_user_ids = (0..151).map(|_| Uuid::now_v7().to_string()).collect();
         }))
         .await,
         "AUDIENCE_TOO_LARGE"
     );
     assert_eq!(
         reason(request(&|r| {
-            r.audience = close.into();
-            r.audience_user_ids = vec![bob.id.to_string()];
+            r.visibility = close.into();
+            r.chosen_user_ids = vec![bob.id.to_string()];
         }))
         .await,
         "AUDIENCE_NOT_FRIENDS"
     );
     // Chosen friends are ignored for a story that goes to every friend.
     let open: CreateStoryResponse = ctx
-        .story("CreateStory", Some(&alice), &request(&|r| r.audience_user_ids = vec![bob.id.to_string()]))
+        .story("CreateStory", Some(&alice), &request(&|r| r.chosen_user_ids = vec![bob.id.to_string()]))
         .await
         .unwrap();
-    assert_eq!(open.story.audience, StoryAudience::STORY_AUDIENCE_FRIENDS);
+    assert_eq!(open.story.visibility, Visibility::VISIBILITY_FRIENDS);
 
     // A video is a story item too; a story can have no title; a retried request posts once.
     let video = ctx.upload(&alice, AssetPurpose::ASSET_PURPOSE_STORY, AssetKind::ASSET_KIND_VIDEO).await;
@@ -194,7 +195,7 @@ async fn posting_a_story_is_validated() {
 }
 
 #[tokio::test]
-async fn a_close_friends_story_is_only_for_the_chosen() {
+async fn a_story_for_chosen_friends_is_only_for_them() {
     let ctx = start().await;
     let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
     ctx.befriend(&alice, &bob).await;
@@ -204,18 +205,18 @@ async fn a_close_friends_story_is_only_for_the_chosen() {
 
     let story = ctx
         .story_with(&alice, "ないしょ", 1, |r| {
-            r.audience = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS.into();
-            r.audience_user_ids = vec![bob.id.to_string(), bob.id.to_string()];
+            r.visibility = Visibility::VISIBILITY_CHOSEN.into();
+            r.chosen_user_ids = vec![bob.id.to_string(), bob.id.to_string()];
         })
         .await;
-    assert_eq!(story.audience, StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS);
-    assert_eq!(story.audience_user_ids, vec![bob.id.to_string()], "the owner sees who was chosen");
+    assert_eq!(story.visibility, Visibility::VISIBILITY_CHOSEN);
+    assert_eq!(story.chosen_user_ids, vec![bob.id.to_string()], "the owner sees who was chosen");
 
     assert!(matches!(next_push(&mut bob_feed).await, Some(Push::StoryPosted(_))));
     assert!(pushes(&mut carol_feed, QUIET).await.is_empty());
     let for_bob = ctx.get_story(&bob, &story.id).await.unwrap();
-    assert_eq!(for_bob.audience, StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS);
-    assert!(for_bob.audience_user_ids.is_empty(), "the chosen do not learn who else was");
+    assert_eq!(for_bob.visibility, Visibility::VISIBILITY_CHOSEN);
+    assert!(for_bob.chosen_user_ids.is_empty(), "the chosen do not learn who else was");
     assert_eq!(ctx.get_story(&carol, &story.id).await.unwrap_err().reason, "STORY_NOT_FOUND");
     assert_eq!(tray(&ctx, &bob).await.len(), 1);
     assert!(tray(&ctx, &carol).await.is_empty());

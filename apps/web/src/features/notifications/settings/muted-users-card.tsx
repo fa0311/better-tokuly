@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -64,8 +65,8 @@ export function MutedUsersCard() {
       </div>
 
       <div className="mt-3">
-        {muted.isPending ? (
-          <Skeleton className="h-14" />
+        {notRead(muted) ? (
+          <NotRead compact query={muted} loading={<Skeleton className="h-14" />} />
         ) : users.length === 0 ? (
           <p className="flex items-center gap-2 px-2 py-3 text-sm text-ink-faint sm:px-0">
             <VolumeX className="size-4 shrink-0" />
@@ -165,11 +166,17 @@ function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onCl
       <div className="mt-3 min-h-40">
         {!debounced ? (
           <p className="px-2 py-8 text-center text-sm text-ink-faint">{t("muted.dialog.hint")}</p>
-        ) : results.isPending ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-14" />
-            <Skeleton className="h-14" />
-          </div>
+        ) : notRead(results) ? (
+          <NotRead
+            compact
+            query={results}
+            loading={
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+              </div>
+            }
+          />
         ) : people.length === 0 ? (
           <p className="px-2 py-8 text-center text-sm text-ink-faint">{t("muted.dialog.empty")}</p>
         ) : (

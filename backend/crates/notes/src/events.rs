@@ -128,8 +128,8 @@ pub struct NoteAnswerRemoved {
 pub struct StoryCreated {
     pub story_id: Uuid,
     pub owner_id: Uuid,
-    /// `tokuly.notes.v1.StoryAudience` as its number (1 friends, 2 close friends).
-    pub audience: i32,
+    /// `tokuly.common.v1.Visibility` as its number: FRIENDS or CHOSEN.
+    pub visibility: i32,
     pub expires_at: DateTime<Utc>,
 }
 

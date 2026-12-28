@@ -15,7 +15,7 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { LoadFailed, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import {
   federationClient,
@@ -178,15 +178,8 @@ export function FollowRequests() {
       </View>
       <View>
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>
-        {outgoing.isPending ? (
-          <Spinner />
-        ) : outgoing.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={outgoing.error}
-            namespace="follows"
-            retry={() => void outgoing.refetch()}
-          />
+        {notRead(outgoing) ? (
+          <NotRead query={outgoing} loading={<Spinner />} compact namespace="follows" />
         ) : outgoingRows.length ? (
           outgoingRows.map(
             (request) =>

@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { federationClient } from "#/features/federation/data";
@@ -22,6 +23,7 @@ export function FollowSettingsScreen() {
     queryFn: () => followClient().getFollowSettings({}),
   });
   useFollowPushes();
+  // Unread is quiet: the settings carry a count of their own.
   const waiting = useQuery(followRequestCount(followClient, federationClient));
   const [confirmUnlock, setConfirmUnlock] = useState(false);
   const locked = settings.data?.settings?.locked ?? false;
@@ -54,10 +56,16 @@ export function FollowSettingsScreen() {
   return (
     <Page title={t("settings.title")} back="/settings">
       <Group title={t("settings.lockGroup")} lead={t("settings.lockLead")}>
-        {settings.isPending ? (
-          <Held>
-            <Skeleton className="h-16" />
-          </Held>
+        {notRead(settings) ? (
+          <NotRead
+            compact
+            query={settings}
+            loading={
+              <Held>
+                <Skeleton className="h-16" />
+              </Held>
+            }
+          />
         ) : (
           <SwitchRow
             label={

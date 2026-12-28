@@ -162,7 +162,7 @@ pub fn activity_text(note: &NoteRow) -> String {
 /// friends, or only the owner's own log when the story is for chosen
 /// friends (the feed cannot know who they are).
 pub fn story_activity(story: &StoryRow) -> ActivityEntry {
-    let audience = if story.is_close_friends() { ActivityAudience::Private } else { ActivityAudience::Friends };
+    let audience = if story.is_for_chosen() { ActivityAudience::Private } else { ActivityAudience::Friends };
     let mut entry = ActivityEntry::new(
         story.owner_id,
         ActivityKind::StoryPosted,
