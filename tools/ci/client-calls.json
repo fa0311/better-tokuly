@@ -118,11 +118,7 @@
         "social.FollowService.updateFollowPrefs",
         "social.FriendService.discoverNearby",
         "spaces.SpaceService.deleteSpace",
-        "spaces.SpaceService.unbanUser",
-        "video.ChannelService.listRecommendedChannels",
-        "video.ChannelService.listSubscribers",
-        "video.PlaylistService.deletePlaylist",
-        "video.PlaylistService.updatePlaylist"
+        "spaces.SpaceService.unbanUser"
       ]
     }
   ],

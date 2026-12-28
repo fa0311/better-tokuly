@@ -12,7 +12,7 @@ import { PlaylistRow } from "./playlist-row";
 
 /**
  * The viewer's own corner: watch later, liked videos and their playlists,
- * the history, their subscriptions — and the way to the studio.
+ * a new playlist, the history, their subscriptions — and the way to the studio.
  */
 export function LibraryScreen() {
   const { t } = useTranslation("video");
