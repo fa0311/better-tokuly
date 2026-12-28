@@ -179,6 +179,7 @@ function TheLink({
           <Text className="text-center text-sm font-bold text-ink">{t("link.emptyBody")}</Text>
           <Button
             testID="invite-make"
+            center
             icon={<Plus size={16} color={colors["on-brand"]} />}
             loading={make.isPending}
             onPress={() => make.write(USUAL_TERMS)}

@@ -32,6 +32,10 @@ env:
 - tapOn: { id: "members-add" }
 - tapOn: { id: "${'invite-friend-' + output.mio}" }
 - tapOn: { id: "invite-send" }
+- extendedWaitUntil:
+    visible: "(1人を追加したよ！|1 added!)"
+    timeout: 15000
+- back
 - scrollUntilVisible:
     element: { id: "${'member-' + output.mio}" }
 

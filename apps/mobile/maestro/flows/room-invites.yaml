@@ -82,7 +82,7 @@ env:
 - tapOn: { id: "invite-revoke" }
 - tapOn: { id: "confirm-ok" }
 - extendedWaitUntil:
-    visible: ".*(もう使えないよ|No longer works).*"
+    notVisible: ".*(人が使用|Used by).*"
     timeout: 15000
 
 # A community: its link is sent to a friend in their talk.
