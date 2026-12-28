@@ -90,6 +90,17 @@ describe("ghost rules", () => {
       ),
     ).toMatchObject({ scope: "everyone" });
   });
+  it("says nothing of what an account starts with, which nobody chose", () => {
+    const start = create(geo.GetGhostSettingsResponseSchema, {
+      everyone: { mode: geo.GhostMode.FROZEN },
+      everyoneByDefault: true,
+    });
+    expect(ghostSummary(start, NOW)).toBeNull();
+    expect(ghostSummary({ ...start, everyoneByDefault: false }, NOW)?.scope).toBe("everyone");
+    // One friend apart from it was chosen.
+    const mio = create(geo.GhostSettingSchema, { mode: geo.GhostMode.BLURRED });
+    expect(ghostSummary({ ...start, overrides: { mio } }, NOW)).toMatchObject({ hiddenCount: 1 });
+  });
   it("only counts a pair as seeing each other when both sides are precise and the pin is fresh", () => {
     expect(seeEachOther(pin({ recordedAt: at(1) }), geo.GhostMode.PRECISE, NOW)).toBe(true);
     expect(seeEachOther(pin({ recordedAt: at(1) }), geo.GhostMode.BLURRED, NOW)).toBe(false);

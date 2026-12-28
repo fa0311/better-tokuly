@@ -110,12 +110,15 @@ jest.mock("#/lib/api", () => ({
     }),
   }),
 }));
-let mockFrame: ((frame: unknown) => void) | undefined;
+const mockListeners = new Set<(frame: unknown) => void>();
+const mockFrame = (frame: unknown) => {
+  for (const listener of mockListeners) listener(frame);
+};
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({
     onFrame: (listener: (frame: unknown) => void) => {
-      mockFrame = listener;
-      return () => undefined;
+      mockListeners.add(listener);
+      return () => mockListeners.delete(listener);
     },
     onForeground: () => () => undefined,
     onWelcome: () => () => undefined,
@@ -647,7 +650,7 @@ describe("the happenings layer", () => {
       act(() => arrives({ ...pin(when, precision), userId }));
     const bump = (id: string) =>
       act(() =>
-        mockFrame?.({
+        mockFrame({
           topic: "",
           body: {
             case: "social",
