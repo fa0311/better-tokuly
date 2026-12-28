@@ -5,7 +5,8 @@ import type { LinkTarget } from "#/seams/links";
  * and one's submissions (`emoji.submission_*`).
  */
 export default [
-  { path: /^\/emoji(?:\/my-deck)?\/?$/, screen: () => "/emoji" },
+  { path: /^\/emoji\/?$/, screen: () => "/emoji" },
+  { path: /^\/emoji\/my-deck\/?$/, screen: () => "/emoji?tab=deck" },
   { path: /^\/emoji\/new-emoji\/?$/, screen: () => "/emoji/new-emoji" },
   { path: /^\/emoji\/submissions\/?$/, screen: () => "/emoji/submissions" },
   {
