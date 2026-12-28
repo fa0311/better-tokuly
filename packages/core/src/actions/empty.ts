@@ -45,6 +45,12 @@ export const EMPTY = {
     body: "circles:empty.body",
     fill: start("circle"),
   },
+  bestFriends: {
+    emoji: "💜",
+    title: "circles:best.empty",
+    body: "circles:best.emptyBody",
+    fill: start("findFriends"),
+  },
   followers: {
     emoji: "🌱",
     title: "follows:list.empty.followers",

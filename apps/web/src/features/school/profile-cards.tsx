@@ -8,13 +8,12 @@ import { CheerButton } from "./study-social";
 const STYLE: Record<string, { emoji: string; className: string }> = {
   "school.studying": { emoji: "📖", className: "bg-brand-soft" },
   "school.now": { emoji: "🏫", className: "bg-surface" },
-  "school.exam": { emoji: "📝", className: "bg-sun text-[#17122b]" },
 };
 
 /**
- * The school lines of a profile: "勉強中" (with a cheer button for friends),
- * the class the person is in or has next, and "テスト期間" with its
- * countdown. The server decides which of them the viewer may see; nothing is
+ * The school lines of a profile: "勉強中" (with a cheer button for friends)
+ * and the class the person is in or has next; an exam is a line of あと◯日
+ * (`plans`). The server decides which of them the viewer may see; nothing is
  * drawn when it sent none.
  */
 export function SchoolProfileCards({

@@ -21,7 +21,7 @@ School life: a shared timetable, a study timer with rankings and rooms, exams an
   whoever the room is open to.
 - Tokuly Bot answers about timetables (`tokuly_school::assistant`, read by the chat domain's bridge): a person's own, and
   friends' as `Calendar::load` shows them, without their memos.
-- Exams and assignments: exam periods with countdowns ("テスト期間" on the profile), assignments with due dates and
+- Exams and assignments: exam periods with countdowns (a line of あと◯日 on the profile), assignments with due dates and
   reminders.
 
 Time rules:

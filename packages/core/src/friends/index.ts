@@ -25,6 +25,7 @@ export {
   takesNoFollow,
 } from "./follows";
 export { FOLLOW_PUSHES, FRIEND_PUSHES, forgetUserFriends } from "./forget";
+export { circleLabel, GROUP_KINDS, GROUP_LABELS, type GroupKind, groupKind } from "./groups";
 export { friendInviteHref } from "./invite";
 export { circleKeys, followKeys, friendKeys } from "./keys";
 export { type NearbyEnd, nearbySpot, searchNearby } from "./nearby";

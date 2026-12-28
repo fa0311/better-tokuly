@@ -361,7 +361,7 @@ test("a countdown is created, pinned to the profile, and friends see it there", 
   await page.getByLabel("なんの日？").fill("期末テスト");
   await page.getByLabel("その日").fill(tokyoDay(12));
   await page.getByRole("button", { name: "つくる！" }).click();
-  const card = page.getByTestId("countdown-card").filter({ hasText: "期末テスト" });
+  const card = page.getByTestId("day-line").filter({ hasText: "期末テスト" });
   await expect(card).toContainText("12");
 
   await card.click();
@@ -370,13 +370,13 @@ test("a countdown is created, pinned to the profile, and friends see it there", 
   await expect(page.getByText("プロフィールにピン留めしたよ！")).toBeVisible();
 
   await page.goto(`/u/${me.handle}`);
-  await expect(page.getByTestId("profile-countdown")).toContainText("期末テスト");
-  await expect(page.getByTestId("profile-countdown")).toContainText("12");
+  await expect(page.getByTestId("profile-days")).toContainText("期末テスト");
+  await expect(page.getByTestId("profile-days")).toContainText("12");
 
   // A friend sees the pin on the profile and can open it.
   const friendPage = await browserOf(browser, testInfo, friend);
   await friendPage.goto(`/u/${me.handle}`);
-  await friendPage.getByTestId("profile-countdown").click();
+  await friendPage.getByTestId("profile-days").getByTestId("day-line").click();
   await expect(friendPage.getByTestId("countdown-hero")).toContainText("期末テスト");
   await friendPage.context().close();
 });

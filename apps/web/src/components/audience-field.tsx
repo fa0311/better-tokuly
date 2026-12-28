@@ -6,7 +6,7 @@ import {
   audienceOf,
   offeredAudiences,
 } from "@tokuly/core/audience";
-import { circleChoice, customCirclesQuery } from "@tokuly/core/friends";
+import { circleChoice, circleLabel, customCirclesQuery } from "@tokuly/core/friends";
 import { Check, Lock } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
@@ -167,7 +167,7 @@ function CircleField({ value, onChange }: { value: string; onChange(circleId: st
       error={none ? t("list.none") : choice.missing ? t("list.missing") : undefined}
       options={list.map((circle) => ({
         value: circle.id,
-        label: `${circle.emoji ? `${circle.emoji} ` : ""}${circle.name}`,
+        label: circleLabel(circle),
       }))}
     />
   );
