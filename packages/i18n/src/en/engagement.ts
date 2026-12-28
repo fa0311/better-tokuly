@@ -1,6 +1,6 @@
 export default {
   /** Tile on the "me" page. */
-  tile: "Bookmarks",
+  tile: "Saved",
   reactions: {
     like: "Like",
     add: "Add a reaction",

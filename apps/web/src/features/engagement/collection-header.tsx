@@ -80,7 +80,7 @@ export function CollectionHeader({
       )}
       <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-bold text-ink-faint">
         <Audience className="size-3.5" aria-hidden />
-        {collection.public ? t("bookmarks.public") : t("bookmarks.private")}
+        <span>{collection.public ? t("bookmarks.public") : t("bookmarks.private")}</span>
         <span>{t("bookmarks.itemCount", { count: collection.itemCount })}</span>
         {!mine && collection.owner && (
           <Link

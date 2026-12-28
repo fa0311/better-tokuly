@@ -1,6 +1,6 @@
 export default {
   /** Tile on the "me" page. */
-  tile: "ブックマーク",
+  tile: "保存したもの",
   reactions: {
     like: "いいね",
     add: "リアクションする",
