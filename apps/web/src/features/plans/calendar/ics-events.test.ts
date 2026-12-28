@@ -98,6 +98,26 @@ describe("calendar file events of a month", () => {
     expect(milestone("2026-11-24")).not.toBe(milestone("2027-02-17"));
   });
 
+  it("writes an exam over all its days, once, whichever month it is exported from", () => {
+    const exam = entry({
+      kind: plans.CalendarEntryKind.EXAM,
+      refId: "e1",
+      date: "2026-12-30",
+      endDate: "2027-01-02",
+      title: "期末テスト",
+      path: "/school/exams/e1",
+    });
+    expect(calendarIcsEvents([exam], new Map(), "ja", ORIGIN)).toEqual([
+      expect.objectContaining({
+        uid: "exam-e1",
+        title: "📝 期末テスト",
+        date: "2026-12-30",
+        endDate: "2027-01-02",
+        url: `${ORIGIN}/school/exams/e1`,
+      }),
+    ]);
+  });
+
   it("names a birthday by the server's label", () => {
     const item = entry({
       kind: plans.CalendarEntryKind.BIRTHDAY,

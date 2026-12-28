@@ -365,6 +365,108 @@ test("the calendar shows plans, poll deadlines, countdowns and friends' birthday
   await expect(page.getByRole("heading", { name: "みんなでごはん", level: 2 })).toBeVisible();
 });
 
+test("the calendar has events, exams, assignments, rooms and streams, each a chip to filter by", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const day = tokyoDay(3);
+  const at = (hour: number) => `${day}T${hour}:00:00+09:00`;
+  const handle = `cal${me.handle.slice(-8)}`;
+  const { community } = await rpc<{ community: { id: string } }>(
+    request,
+    "tokuly.community.v1.CommunityService/CreateCommunity",
+    {
+      name: "写真部",
+      handle,
+      category: "COMMUNITY_CATEGORY_CLUB",
+      visibility: "COMMUNITY_VISIBILITY_PUBLIC",
+    },
+    me,
+  );
+  const { channel } = await rpc<{ channel: { summary: { id: string } } }>(
+    request,
+    "tokuly.video.v1.ChannelService/CreateChannel",
+    { handle, name: "写真部" },
+    me,
+  );
+  for (const [procedure, body] of [
+    // Three days: the one looked at is in the middle.
+    [
+      `${PLAN}/CreatePlan`,
+      { title: "合宿", time: { startDate: tokyoDay(2), endDate: tokyoDay(4) } },
+    ],
+    [
+      "tokuly.community.v1.CommunityEventService/CreateEvent",
+      { communityId: community.id, title: "撮影会", startsAt: at(10), place: { name: "公園" } },
+    ],
+    [
+      "tokuly.school.v1.ExamService/CreateExam",
+      { name: "期末テスト", startDate: day, endDate: tokyoDay(5) },
+    ],
+    [
+      "tokuly.school.v1.AssignmentService/CreateAssignment",
+      { title: "英語のプリント", dueAt: at(17) },
+    ],
+    [
+      "tokuly.spaces.v1.SpaceService/ScheduleSpace",
+      { title: "夜のラジオ", audience: "SPACE_AUDIENCE_FRIENDS", scheduledAt: at(20) },
+    ],
+    [
+      "tokuly.live.v1.LiveStreamService/CreateStream",
+      {
+        channelId: channel.summary.id,
+        title: "現像ライブ",
+        visibility: "VISIBILITY_PUBLIC",
+        scheduledAt: at(21),
+      },
+    ],
+  ] as const)
+    await rpc(request, procedure, body, me);
+
+  await page.goto(`/plans/calendar?day=${day}`);
+  const entries = page.getByTestId("calendar-day").getByTestId("calendar-entry");
+  await expect(entries).toHaveText([
+    /合宿.*予定.*まで/,
+    /期末テスト.*テスト.*まで/,
+    /撮影会.*イベント.*10:00/,
+    /英語のプリント.*課題.*17:00/,
+    /夜のラジオ.*音声ルーム.*20:00/,
+    /現像ライブ.*ライブ配信.*21:00/,
+  ]);
+  await page.screenshot({ path: testInfo.outputPath("calendar-kinds.png"), fullPage: true });
+
+  // A chip leaves its kind, a second one adds another; none pressed shows them all.
+  await page.getByTestId("calendar-kind-exam").click();
+  await expect(entries).toHaveText([/期末テスト/]);
+  await page.getByTestId("calendar-kind-event").click();
+  await expect(entries).toHaveText([/期末テスト/, /撮影会/]);
+  await page.screenshot({ path: testInfo.outputPath("calendar-chips.png"), fullPage: true });
+  await page.getByTestId("calendar-kind-exam").click();
+  await page.getByTestId("calendar-kind-event").click();
+  await expect(entries).toHaveCount(6);
+
+  // Each opens the thing itself.
+  for (const [title, address] of [
+    ["合宿", /\/plans\/[^/]+$/],
+    ["期末テスト", /\/school\/exams\/[^/]+$/],
+    ["撮影会", new RegExp(`/g/${handle}/events/[^/]+$`)],
+    ["夜のラジオ", /\/spaces\/[^/]+$/],
+    ["現像ライブ", /\/live\/.+$/],
+    ["英語のプリント", /\/school\/assignments\?assignment=/],
+  ] as const) {
+    await page.goto(`/plans/calendar?day=${day}`);
+    await entries.filter({ hasText: title }).click();
+    await expect(page).toHaveURL(address);
+  }
+  // The assignment stands open over the list of them.
+  await expect(page.getByRole("dialog").getByRole("textbox").first()).toHaveValue("英語のプリント");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/school\/assignments$/);
+});
+
 test("the hub is reachable from じぶん and lists what needs an answer", async ({
   page,
   request,

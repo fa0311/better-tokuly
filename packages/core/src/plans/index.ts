@@ -25,9 +25,14 @@ export {
 export {
   CALENDAR_KINDS,
   type CalendarKind,
+  type ChosenKinds,
   calendarKindOf,
+  dotsOfDay,
   entriesByDay,
+  entriesOfKinds,
+  entryTimes,
   entryTitle,
+  toggleKind,
 } from "./calendar";
 export {
   CHECKLIST_KINDS,

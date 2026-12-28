@@ -5,6 +5,7 @@ import { validateBrowseSearch } from "#/features/emoji/browse-search";
 import { parseFriendsSearch } from "#/features/friends/tabs";
 import { parseMapSearch } from "#/features/map/map-search";
 import { parseNotesSearch } from "#/features/notes/notes-search";
+import { parseAssignmentsSearch } from "#/features/school/assignments-search";
 import { parseDeviceSearch, parseTokenSearch } from "#/lib/link-secrets";
 
 /**
@@ -22,6 +23,7 @@ export const SEARCH_PARSERS: Record<string, (search: Record<string, unknown>) =>
   "/map": parseMapSearch,
   "/notes": parseNotesSearch,
   "/reset-password": parseTokenSearch,
+  "/school/assignments": parseAssignmentsSearch,
   "/undo-email-change": parseTokenSearch,
   "/verify-email": parseTokenSearch,
 };

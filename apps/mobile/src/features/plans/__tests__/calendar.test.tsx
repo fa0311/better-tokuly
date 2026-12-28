@@ -51,6 +51,14 @@ const ENTRIES = [
     user: AOI,
     path: "/u/aoi",
   }),
+  create(plans.CalendarEntrySchema, {
+    kind: plans.CalendarEntryKind.EXAM,
+    date: "2026-12-15",
+    endDate: "2026-12-16",
+    title: "期末テスト",
+    refId: "e1",
+    path: "/school/exams/e1",
+  }),
 ];
 
 function server() {
@@ -118,6 +126,22 @@ describe("the calendar", () => {
     expect(screen.getByTestId("calendar-entry")).toHaveTextContent(/カラオケ.*予定.*18:00/);
     await act(() => fireEvent.press(screen.getByTestId("calendar-entry")));
     expect(router.push).toHaveBeenCalledWith("/plans/p1");
+  });
+
+  it("shows an exam on each of its days, and only the kinds whose chips are pressed", async () => {
+    server();
+    await show(<CalendarScreen />);
+    await act(async () => fireEvent.press(await screen.findByTestId("calendar-month-2026-12-24")));
+    expect(screen.getAllByTestId("calendar-entry")).toHaveLength(2);
+    await act(() => fireEvent.press(screen.getByTestId("calendar-kind-exam")));
+    expect(screen.getByText("えらんだ種類のものは、この日にはないよ")).toBeOnTheScreen();
+    for (const day of ["2026-12-15", "2026-12-16"]) {
+      await act(() => fireEvent.press(screen.getByTestId(`calendar-month-${day}`)));
+      expect(screen.getByTestId("calendar-entry")).toHaveTextContent(/期末テスト.*テスト.*まで/);
+    }
+    await act(() => fireEvent.press(screen.getByTestId("calendar-kind-exam")));
+    await act(() => fireEvent.press(screen.getByTestId("calendar-month-2026-12-24")));
+    expect(screen.getAllByTestId("calendar-entry")).toHaveLength(2);
   });
 
   it("starts a plan or a countdown on the tapped day", async () => {
