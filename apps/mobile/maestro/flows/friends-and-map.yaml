@@ -102,11 +102,7 @@ env:
 - assertNotVisible: { id: "ghost-status" }
 
 # Sharing my own position: consent, then the OS permission (granted at launch).
-- tapOn: { id: "sharing-status-needsConsent" }
-- tapOn: { id: "sharing-turn-on" }
-- extendedWaitUntil:
-    visible: { id: "sharing-sharing" }
-    timeout: 30000
+- runFlow: ../subflows/share-position.yaml
 - tapOn: { id: "sharing-stop" }
 - extendedWaitUntil:
     visible: { id: "sharing-stopped" }

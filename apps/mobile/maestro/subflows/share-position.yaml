@@ -1,0 +1,19 @@
+appId: app.tokuly.mobile
+---
+# On the map: sharing my own position is turned on from its notice, with the OS permission granted at
+# launch, and the server has a position before the map is clear again.
+- tapOn: { id: "sharing-status-act" }
+- extendedWaitUntil:
+    notVisible: { id: "sharing-status-needsConsent" }
+    timeout: 15000
+- waitForAnimationToEnd
+# My own sheet has opened by itself only where the OS allows sharing no further than the open app.
+- runFlow:
+    when:
+      notVisible: { id: "sharing-panel" }
+    commands:
+      - tapOn: { id: "map-ghost" }
+      - tapOn: { id: "me-sharing" }
+- extendedWaitUntil:
+    visible: { id: "sharing-sharing" }
+    timeout: 60000

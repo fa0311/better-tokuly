@@ -17,11 +17,7 @@ env:
       PASSWORD: ${PASSWORD}
 
 # Checking in needs to know where I am: sharing, with the OS permission granted at launch.
-- tapOn: { id: "sharing-status-needsConsent" }
-- tapOn: { id: "sharing-turn-on" }
-- extendedWaitUntil:
-    visible: { id: "sharing-sharing" }
-    timeout: 30000
+- runFlow: ../subflows/share-position.yaml
 - tapOn: { id: "map-sheet-close" }
 
 # The link opens the sheet: nothing has happened there yet.

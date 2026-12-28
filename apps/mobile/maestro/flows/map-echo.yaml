@@ -27,11 +27,7 @@ env:
           visible: { id: "sharing-status-needsConsent" }
           timeout: 30000
       - assertNotVisible: { id: "happening-echo" }
-      - tapOn: { id: "sharing-status-needsConsent" }
-      - tapOn: { id: "sharing-turn-on" }
-      - extendedWaitUntil:
-          visible: { id: "sharing-sharing" }
-          timeout: 60000
+      - runFlow: ../subflows/share-position.yaml
       # Nor while a sheet is open. Then the spot has to be in view.
       - assertNotVisible: { id: "happening-echo" }
       - tapOn: { id: "map-sheet-close" }

@@ -14,11 +14,7 @@ env:
     env:
       ACCOUNT: ${output.me}
       PASSWORD: ${PASSWORD}
-- tapOn: { id: "sharing-status-needsConsent" }
-- tapOn: { id: "sharing-turn-on" }
-- extendedWaitUntil:
-    visible: { id: "sharing-sharing" }
-    timeout: 30000
+- runFlow: ../subflows/share-position.yaml
 - tapOn: { id: "map-sheet-close" }
 
 # The card: how far away they are, how long it takes, and what they did lately. It leads back.
