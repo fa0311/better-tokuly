@@ -158,7 +158,7 @@ post_notification_recipients(core, owner)                             // bell on
 ask instead of writing their own rules:
 
 ```rust
-enum ContentAudience { Public, Followers, Friends, CloseFriends, Circle(Uuid), Private }
+enum ContentAudience<'a> { Public, Followers, Friends, CloseFriends, Circle(Uuid), Chosen(&'a [Uuid]), Private }
 ContentAudience::from_visibility(v: Visibility, circle_id: Option<Uuid>)   // from_stored(i32, …) for a stored number
 may_see(core, owner, viewer: Option<Uuid>, audience) -> AppResult<bool>
 may_see_many(core, viewer, &[(owner, audience)]) -> AppResult<Vec<bool>>
@@ -175,12 +175,13 @@ is_close_friend(core, owner, viewer) -> AppResult<bool>                   // for
 | `Followers` | followers **and** friends, the closer tier |
 | `Friends` | friends |
 | `CloseFriends` / `Circle(id)` | members of that circle of the owner who are still a friend or follower |
+| `Chosen(people)` | the owner's friends among the people named for this one thing (a story, a drop), whom its domain keeps with it |
 | `Private` | nobody |
 
 An unset or unknown visibility reads as `Private`. The owner's account state
 (suspended, deleted), link-only access and age limits stay with the content
 domain, which refuses audiences it does not honour with `VISIBILITY_INVALID`
-(notes, video, shorts and live honour all of them).
+(notes, video, shorts and live honour all but `CHOSEN`, which stories do).
 
 Also public:
 

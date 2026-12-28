@@ -128,7 +128,7 @@ pub struct ClipReach {
     pub owner: Standing,
     pub copy: Standing,
     /// The audience its source has.
-    pub audience: ContentAudience,
+    pub audience: ContentAudience<'static>,
     /// Whoever cut it: it reaches them whatever became of the source.
     pub creator_id: Uuid,
     /// Only adults: it or its source is marked so.

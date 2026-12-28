@@ -374,7 +374,7 @@ impl Notes {
     /// Nothing has to be hidden here: every read asks the social domain who
     /// is blocked, so the two stop seeing each other's notes and stories at
     /// once. What is removed is the one standing grant between them — being
-    /// among the chosen friends of the other's close-friends stories — so
+    /// among the chosen friends of the other's stories — so
     /// it does not come back to life if they ever become friends again.
     pub(crate) async fn on_user_blocked(&self, blocker: Uuid, blocked: Uuid) -> AppResult<()> {
         sqlx::query(

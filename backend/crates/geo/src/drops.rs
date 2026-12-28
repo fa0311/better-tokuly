@@ -289,18 +289,14 @@ impl DropRow {
     }
 
     /// Whom it is for among the author's friends, as the social graph names it.
-    /// (Those the author named are friends of theirs besides, [`Self::names`].)
-    fn content_audience(&self) -> ContentAudience {
+    fn content_audience(&self) -> ContentAudience<'_> {
         match (self.audience, self.circle_id) {
-            (audience::FRIENDS | audience::PEOPLE, _) => ContentAudience::Friends,
+            (audience::FRIENDS, _) => ContentAudience::Friends,
+            (audience::PEOPLE, _) => ContentAudience::Chosen(&self.people),
             (audience::CLOSE_FRIENDS, _) => ContentAudience::CloseFriends,
             (audience::CIRCLE, Some(circle_id)) => ContentAudience::Circle(circle_id),
             _ => ContentAudience::Private,
         }
-    }
-
-    fn names(&self, viewer: Uuid) -> bool {
-        self.audience != audience::PEOPLE || self.people.contains(&viewer)
     }
 
     /// The pictures, at addresses that answer until the drop ends.
@@ -647,7 +643,7 @@ impl Geo {
         let friends: HashSet<Uuid> = graph::friend_ids(core, row.user_id).await?.into_iter().collect();
         let mut members = graph::audience_member_ids(core, row.user_id, row.content_audience()).await?;
         // A circle may count followers too, a drop only friends.
-        members.retain(|id| friends.contains(id) && row.names(*id));
+        members.retain(|id| friends.contains(id));
         members.sort_unstable();
         Ok(members)
     }
@@ -669,8 +665,7 @@ impl Geo {
         }
         // `may_see` covers the block.
         let there_for = owner == viewer
-            || (row.names(viewer)
-                && graph::are_friends(core, owner, viewer).await?
+            || (graph::are_friends(core, owner, viewer).await?
                 && graph::may_see(core, owner, Some(viewer), row.content_audience()).await?);
         Ok(there_for.then_some(row))
     }

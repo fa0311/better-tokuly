@@ -26,7 +26,7 @@ friend also records the doer's part of the streak day with that friend.
 - On the player's calendar: days are local dates in `users.time_zone` taken from the event's `occurred_at`; a late
   event counts for the day it happened. Deleted and banned accounts earn nothing.
 - What is hidden earns nothing: XP, counters, badges and streaks are seen by other people, so an event whose producer
-  hides who did it, or from whom, is not counted: private notes, close-friends stories, answers only the asker may
+  hides who did it, or from whom, is not counted: private notes, stories for chosen friends, answers only the asker may
   read, comments written as a channel, non-public videos, messages and stamps in anonymous groups, and activity entries recorded as private (a check-in in
   ghost mode, a new region while footprints are hidden). Study counts only through the activity entry school records
   for players who show it.
@@ -120,7 +120,7 @@ producers:
   `social.buzz` or `social.knock` — the actor, towards the recipient.
 - `chat.call.ended` — every participant when 60 s or longer with two or more participants.
 - `stamp.pack.installed`; `stamp.pack.published` — the creator, not official packs.
-- `notes.note.created` — the author, not a reply, not private. `notes.story.created` — not for close friends only.
+- `notes.note.created` — the author, not a reply, not private. `notes.story.created` — not for chosen friends only.
   `activity.recorded` kind `note.replied`, not private — towards the author answered.
 - `video.video.published` — only public and `first_publication`.
 - `engagement.reaction.changed` — a like or emoji where there was none, not on one's own content: the reactor, and the
