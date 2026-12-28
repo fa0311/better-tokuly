@@ -2,15 +2,18 @@ import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { toDate } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
 import { formatterLocale } from "@tokuly/i18n/language";
+import { UserPlus } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { UserHandle, UserName, useHandleOf, useNameOf } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { emojiAdminClient, UserSearch, useAdminRefresh } from "./shared";
+import { emojiAdminClient, useAdminRefresh } from "./shared";
 
 /** Trusted submitters: people whose emoji join the catalogue without review. */
 export function TrustedSubmitters() {
@@ -18,6 +21,7 @@ export function TrustedSubmitters() {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("emoji");
   const refresh = useAdminRefresh();
+  const [adding, setAdding] = useState(false);
   const list = useInfiniteQuery({
     queryKey: emojiKeys.adminTrusted,
     queryFn: ({ pageParam }) =>
@@ -32,6 +36,7 @@ export function TrustedSubmitters() {
       toast.success(
         t(input.trusted ? "admin.trustedDone" : "admin.untrustedDone", { name: input.name }),
       );
+      setAdding(false);
       await refresh();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "emoji" })),
@@ -47,11 +52,20 @@ export function TrustedSubmitters() {
     <div className="max-w-2xl">
       <p className="text-sm leading-relaxed text-ink-soft">{t("admin.trustedLead")}</p>
       <div className="mt-3">
-        <UserSearch
-          label={t("admin.trustSomeone")}
-          excludeIds={submitters.map((entry) => entry.user?.id ?? "")}
-          onPick={(user) =>
-            setTrusted.mutate({ userId: user.id, trusted: true, name: nameOf({ user }) })
+        <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>
+          {t("admin.trustSomeone")}
+        </Button>
+        <PeoplePickerDialog
+          open={adding}
+          onOpenChange={setAdding}
+          title={t("admin.trustSomeone")}
+          from="everybody"
+          withMe
+          single
+          taken={submitters.map((entry) => entry.user?.id ?? "")}
+          loading={setTrusted.isPending}
+          onConfirm={([user]) =>
+            user && setTrusted.mutate({ userId: user.id, trusted: true, name: nameOf({ user }) })
           }
         />
       </div>

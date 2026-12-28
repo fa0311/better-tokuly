@@ -405,18 +405,16 @@ test("a place name from the map data can be turned into a place of mine", async 
   page,
   me: _me,
 }) => {
-  await page.goto("/places?tab=search&q=渋谷");
-  // Hits that are not Tokuly places (yet) offer to become one.
-  const hit = page
-    .getByRole("main")
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("link", { name: "場所に登録" }) })
-    .first();
+  await page.goto("/places?tab=search&q=札幌");
+  // An area is on the map like any other result, and becomes a place there.
+  const hit = page.getByTestId("place-finder").getByRole("link", { name: /札幌/ }).first();
   await expect(hit).toBeVisible();
   await expect(page.getByText("Place names ©")).toBeVisible();
-  const name = (await hit.getByTestId("hit-name").textContent()) ?? "";
-  expect(name).not.toBe("");
-  await hit.getByRole("link", { name: "場所に登録" }).click();
+  await hit.click();
+  const sheet = page.getByTestId("point-sheet");
+  const name = (await sheet.getByRole("heading").first().textContent()) ?? "";
+  expect(name).toContain("札幌");
+  await sheet.getByRole("link", { name: "場所を追加" }).click();
 
   await expect(page).toHaveURL(/\/places\/new\?/);
   await expect(page.getByRole("textbox", { name: "なまえ" })).toHaveValue(name);

@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
-import type { identity, notes } from "@tokuly/api";
+import type { notes } from "@tokuly/api";
 import { type ClientSource, nextCursor } from "../query";
 import { listKeys, notesKeys } from "./keys";
 
@@ -12,7 +12,6 @@ import { listKeys, notesKeys } from "./keys";
 export const LIST_LIMITS = { name: 50, description: 200, lists: 50, members: 500 } as const;
 
 type Lists = ClientSource<typeof notes.NoteListService>;
-type Profiles = ClientSource<typeof identity.ProfileService>;
 
 /** What a page of `listFollowedLists` and `listListsContainingMe` share. */
 type ListsPage = notes.ListFollowedListsResponse | notes.ListListsContainingMeResponse;
@@ -47,13 +46,6 @@ export const listQueries = {
       client().listListsContainingMe({ page: { cursor: pageParam, limit: 30 } }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
-  }),
-  /** People to add to a list, by name or handle. */
-  userSearch: (client: Profiles, query: string) => ({
-    queryKey: listKeys.userSearch(query),
-    queryFn: async () => (await client().searchUsers({ query, page: { limit: 20 } })).results,
-    enabled: query.trim().length > 0,
-    staleTime: 30_000,
   }),
 };
 

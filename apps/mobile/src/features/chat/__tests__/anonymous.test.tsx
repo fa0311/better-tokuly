@@ -153,7 +153,7 @@ it("makes an anonymous group by its name alone", async () => {
   const sent = server({ createGroup: { conversation: group(chat.MemberRole.OWNER) } });
   await show(<NewGroupScreen kind="anonymous" />);
   expect(screen.getByTestId("anonymous-notice")).toBeTruthy();
-  expect(screen.queryByTestId("group-search")).toBeNull();
+  expect(screen.queryByTestId("pick-search")).toBeNull();
   await fireEvent.changeText(screen.getByTestId("group-name"), "そうだん室");
   await fireEvent.press(screen.getByTestId("group-create"));
   await waitFor(() =>

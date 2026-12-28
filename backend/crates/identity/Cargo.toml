@@ -39,6 +39,7 @@ totp-rs.workspace = true
 subtle.workspace = true
 rand.workspace = true
 altcha.workspace = true
+base64.workspace = true
 hex.workspace = true
 reqwest.workspace = true
 unicode-segmentation.workspace = true
@@ -53,7 +54,6 @@ askama.workspace = true
 [dev-dependencies]
 tokio-util.workspace = true
 aws-lc-rs.workspace = true
-base64.workspace = true
 sha2.workspace = true
 insta.workspace = true
 tokuly-testkit.workspace = true

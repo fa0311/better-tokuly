@@ -26,10 +26,11 @@
 use std::{collections::HashMap, ops::Deref, sync::Arc};
 
 use async_trait::async_trait;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use parking_lot::RwLock;
 use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_proto::{
-    common::PersonReach,
+    common::{PersonReach, Platform},
     identity::{Me, Profile, Relationship},
 };
 use webauthn_rs::{Webauthn, WebauthnBuilder};
@@ -170,20 +171,43 @@ pub trait ProfileExtension: Send + Sync + 'static {
 /// an IP address: a relying party ID must be a domain name, so a server
 /// reached by LAN IP (`http://192.168.1.10`) runs without passkeys rather
 /// than not at all. Every other misconfiguration still fails start-up.
-fn webauthn_for(cfg: &tokuly_core::config::Config) -> anyhow::Result<Option<Webauthn>> {
+///
+/// An Android app does not sign with the server's address but with its own signing key
+/// (`android:apk-key-hash:…`), so each of `android_apps` is an origin beside it. An iOS app signs
+/// with the address, once the system has found the app named by the server.
+fn webauthn_for(cfg: &tokuly_core::config::Config, android_apps: &[url::Url]) -> anyhow::Result<Option<Webauthn>> {
     let origin = url::Url::parse(cfg.public_url())?;
     if matches!(origin.host(), Some(url::Host::Ipv4(_) | url::Host::Ipv6(_))) {
         return Ok(None);
     }
     let rp_id = cfg.public_host();
-    let webauthn = WebauthnBuilder::new(&rp_id, &origin)
+    let builder = WebauthnBuilder::new(&rp_id, &origin)
         .map_err(|e| anyhow::anyhow!("webauthn configuration: {e}"))?
         .rp_name("Tokuly")
         // Development setups reach the app on several localhost ports.
-        .allow_any_port(!cfg.is_production())
+        .allow_any_port(!cfg.is_production());
+    let webauthn = android_apps
+        .iter()
+        .fold(builder, WebauthnBuilder::append_allowed_origin)
         .build()
         .map_err(|e| anyhow::anyhow!("webauthn configuration: {e}"))?;
     Ok(Some(webauthn))
+}
+
+/// The WebAuthn origins of the Android apps signed with `fingerprints` (`AB:CD:…`, comma-separated):
+/// `android:apk-key-hash:` and the hash in base64url. What is no SHA-256 fingerprint names no app.
+fn android_origins(fingerprints: &str) -> Vec<url::Url> {
+    let named = fingerprints.split(',').map(str::trim).filter(|fingerprint| !fingerprint.is_empty());
+    named
+        .filter_map(|fingerprint| {
+            let hash = hex::decode(fingerprint.replace(':', "")).ok().filter(|hash| hash.len() == 32);
+            let Some(hash) = hash else {
+                tracing::warn!(fingerprint, "TOKULY_ANDROID_CERT_SHA256 names no SHA-256 fingerprint here: left out");
+                return None;
+            };
+            url::Url::parse(&format!("android:apk-key-hash:{}", URL_SAFE_NO_PAD.encode(hash))).ok()
+        })
+        .collect()
 }
 
 pub struct IdentityInner {
@@ -192,6 +216,8 @@ pub struct IdentityInner {
     /// The WebAuthn relying party; `None` when the public URL cannot be one
     /// (see [`webauthn_for`]), and the passkey RPCs answer PASSKEYS_UNAVAILABLE.
     pub(crate) webauthn: Option<Webauthn>,
+    /// The systems whose app can make and use passkeys here (`AuthCapabilities.passkey_app_platforms`).
+    pub(crate) passkey_apps: Vec<Platform>,
     extensions: RwLock<Vec<Arc<dyn ProfileExtension>>>,
     /// The ages other domains decide by ([`Identity::age_lines`]).
     age_lines: age::AgeLines,
@@ -217,7 +243,16 @@ impl Identity {
             !(core.cfg.is_production() && cfg.profile_links_allow_loopback),
             "TOKULY_PROFILE_LINKS_ALLOW_LOOPBACK must not be set in production"
         );
-        let webauthn = webauthn_for(&core.cfg)?;
+        let android_apps = android_origins(&cfg.android_cert_sha256);
+        let webauthn = webauthn_for(&core.cfg, &android_apps)?;
+        // A phone proves an app against the server's files over https only.
+        let provable = webauthn.is_some() && core.cfg.public_url().starts_with("https://");
+        let passkey_apps = [
+            (Platform::PLATFORM_IOS, !cfg.ios_app_id.trim().is_empty()),
+            (Platform::PLATFORM_ANDROID, !android_apps.is_empty()),
+        ];
+        let passkey_apps =
+            passkey_apps.into_iter().filter(|(_, named)| provable && *named).map(|(platform, _)| platform).collect();
         if webauthn.is_none() {
             tracing::warn!(
                 public_url = core.cfg.public_url(),
@@ -229,6 +264,7 @@ impl Identity {
             core,
             cfg,
             webauthn,
+            passkey_apps,
             extensions: RwLock::new(Vec::new()),
             age_lines: age::AgeLines::default(),
             link_hosts: parking_lot::Mutex::new(HashMap::new()),

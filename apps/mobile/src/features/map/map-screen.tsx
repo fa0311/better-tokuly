@@ -157,7 +157,7 @@ type Panel =
   | { kind: "gathering"; id: string }
   /** A place that was tapped, a point that was pressed, or what a link led to. */
   | { kind: "place"; place: geo.Place }
-  | { kind: "point"; point: MapPoint }
+  | { kind: "point"; point: MapPoint; name?: string }
   /** Something posted, where it happened. */
   | { kind: "post"; thing: Happening; post: PostRef }
   /** Something left at a place for friends. */
@@ -358,7 +358,7 @@ export function MapScreen() {
         ? { here: { lat: center.lat, lng: center.lng, name, placeId: id } }
         : {};
     }
-    if (panel?.kind === "point") return { here: panel.point };
+    if (panel?.kind === "point") return { here: { ...panel.point, name: panel.name } };
     if (panel) return {};
     const [lng, lat] = mapView.center;
     return { here: hereOnMap({ lat, lng }, zoom) };
@@ -527,7 +527,7 @@ export function MapScreen() {
         focus(found.point.lng, found.point.lat, true);
         return;
       case "at":
-        setPanel({ kind: "point", point: found.point });
+        setPanel({ kind: "point", point: found.point, name: found.name });
         focus(found.point.lng, found.point.lat, true);
     }
   };
@@ -684,7 +684,7 @@ export function MapScreen() {
       ? t("gathering.count", { count: gathering.members.length })
       : t("gathering.over"),
     place: panel?.kind === "place" ? panel.place.name : "",
-    point: t("spot.title"),
+    point: (panel?.kind === "point" && panel.name) || t("spot.title"),
     post: panel?.kind === "post" ? t(`happenings.kinds.${panel.thing.kind}`) : "",
     flag: panel?.kind === "flag" ? panel.title : "",
     recap: panel?.kind === "recap" ? t("recap.title", { name: nameOf(panel.thing) }) : "",
@@ -1251,6 +1251,7 @@ export function MapScreen() {
                 <PointSpot
                   key={`${panel.point.lat},${panel.point.lng}`}
                   point={panel.point}
+                  called={panel.name}
                   {...opensFromSheet}
                 />
               ) : panel.kind === "post" ? (

@@ -183,6 +183,7 @@ export default {
     sos: "SOSが出てるから、いまのマップを見てね！",
   },
   meet: {
+    pick: "えらぶ",
     open: "まんなかで集まる",
     title: "だれと集まる？",
     find: "場所をさがす",
@@ -450,10 +451,6 @@ export default {
     startLeadPlan: "到着までの時間とルートが、この予定にいるともだちに見えるようになるよ。",
     start: "出発！",
     started: "いってらっしゃい！",
-    searchLabel: "行き先をさがす",
-    searchPlaceholder: "駅、カフェ、じぶんの場所…",
-    search: "さがす",
-    searchEmpty: "見つからなかったよ",
     changeDestination: "行き先を変える",
     notify: "着いたら知らせる",
     notifyHint: "到着したとき、ともだちに通知がいくよ",

@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common, notify } from "@tokuly/api";
-import { VolumeX } from "lucide-react-native";
+import { UserPlus, VolumeX } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -9,11 +9,12 @@ import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
-import { unmuteUser, useMutedUsers } from "./preferences";
+import { muteUsers, unmuteUser, useMutedUsers } from "./preferences";
 
 /** People whose notifications never arrive, each with a way back. */
 export function MutedUsersScreen() {
@@ -21,11 +22,33 @@ export function MutedUsersScreen() {
   const { colors } = useTheme();
   const query = useMutedUsers();
   const refresh = usePullRefresh(() => query.refetch());
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const mute = useMutation({
+    mutationFn: (picked: common.UserSummary[]) => muteUsers(queryClient, picked),
+    onSuccess: (done, picked) => {
+      if (!done) return;
+      toast.success(t("muted.toast.muted", { count: picked.length }));
+      setAdding(false);
+    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "notifications" })),
+  });
   const users = query.data?.pages.flatMap((page) => page.users) ?? [];
 
   return (
     <View className="flex-1 bg-bg" testID="muted-users-screen">
-      <Text className="px-4 pt-3 pb-1 text-sm text-ink-soft">{t("muted.lead")}</Text>
+      <View className="flex-row items-start gap-3 px-4 pt-3 pb-1">
+        <Text className="min-w-0 flex-1 text-sm text-ink-soft">{t("muted.lead")}</Text>
+        <Button
+          testID="mute-add"
+          size="sm"
+          variant="secondary"
+          icon={<UserPlus size={16} color={colors.ink} />}
+          onPress={() => setAdding(true)}
+        >
+          {t("muted.add")}
+        </Button>
+      </View>
       {notRead(query) ? (
         <NotRead query={query} />
       ) : (
@@ -44,6 +67,18 @@ export function MutedUsersScreen() {
           }
         />
       )}
+      <PeoplePickerSheet
+        visible={adding}
+        onClose={() => setAdding(false)}
+        testID="mute"
+        title={t("muted.dialog.title")}
+        description={t("muted.dialog.lead")}
+        from="everybody"
+        taken={users.map(({ user }) => user?.id ?? "")}
+        confirmLabel={t("muted.mute")}
+        loading={mute.isPending}
+        onConfirm={(picked) => (picked.length > 0 ? mute.mutate(picked) : setAdding(false))}
+      />
     </View>
   );
 }

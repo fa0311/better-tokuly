@@ -35,6 +35,9 @@ function chosenServer(): string | null {
 
 export const SERVER_URL = chosenServer() ?? (ALLOW_LOCAL_HTTP ? OFFERED_SERVER : "");
 
+/** Whether this build was made for the server it talks to: iOS lets an app use the passkeys of that one only. */
+export const BUILT_FOR_THIS_SERVER = SERVER_URL !== "" && SERVER_URL === BUILD_SERVER;
+
 /**
  * What an origin's entries in secure storage are filed under (`tokuly.session.active.<scope>`):
  * every server keeps its own accounts. Keys may only hold letters, digits, `.`, `-` and `_`,

@@ -1,9 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { notes } from "@tokuly/api";
+import { type common, maxItems, notes } from "@tokuly/api";
+import { inParts } from "@tokuly/core/friends";
 import { listKeys, resetListTimeline, storeList } from "@tokuly/core/notes";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, listClient } from "../data";
+
+const ADDED_AT_ONCE = maxItems(notes.AddListMembersRequestSchema, "userIds") ?? 1;
 
 /**
  * What the viewer does with note lists. Every write is sent as the account
@@ -90,25 +93,25 @@ export function useFollowList(list: notes.NoteList) {
 }
 
 /** Puts a person on one of the viewer's lists. */
-export function useAddMember() {
+export function useAddMembers() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ listId, userId }: { listId: string; userId: string }) => {
+    mutationFn: ({ listId, users }: { listId: string; users: common.UserSummary[] }) => {
       const client = listClient();
       return asAccount(async () => {
-        const { list } = await client.addListMembers({ listId, userIds: [userId] });
-        return { listId, list };
+        const answer = await inParts(users, ADDED_AT_ONCE, (userIds) =>
+          client.addListMembers({ listId, userIds }),
+        );
+        return { list: answer?.list };
       });
     },
-    onSuccess: async (added) => {
-      if (!added) return;
-      storeList(queryClient, added.list);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: listKeys.members(added.listId) }),
-        resetListTimeline(queryClient, added.listId),
-      ]);
-    },
+    onSuccess: (added) => added && storeList(queryClient, added.list),
     onError: fail,
+    onSettled: (_added, _error, { listId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: listKeys.members(listId) }),
+        resetListTimeline(queryClient, listId),
+      ]),
   });
 }
 

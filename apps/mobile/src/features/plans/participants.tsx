@@ -10,8 +10,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
@@ -125,17 +125,16 @@ export function Participants({ plan }: { plan: plans.Plan }) {
           })}
         </View>
       ))}
-      <FriendPicker
+      <PeoplePickerSheet
         testID="plan-friend"
         visible={picking}
         title={t("people.inviteTitle")}
-        lead={t("people.inviteLead")}
-        initial={[]}
+        description={t("people.inviteLead")}
         taken={plan.participants.flatMap((participant) =>
           participant.user ? [participant.user.id] : [],
         )}
         confirmLabel={t("people.inviteConfirm")}
-        busy={invite.isPending}
+        loading={invite.isPending}
         onConfirm={(people) => (people.length > 0 ? invite.mutate(people) : setPicking(false))}
         onClose={() => setPicking(false)}
       />

@@ -2,8 +2,9 @@ import { Camera, type CameraRef, Map as MapLibre } from "@maplibre/maplibre-reac
 import type { chat } from "@tokuly/api";
 import type { OutgoingPlace } from "@tokuly/core/chat";
 import { LOCATION_NAME_MAX, locationNameRule } from "@tokuly/core/chat/rules";
+import { distanceMeters } from "@tokuly/core/format";
 import { wherePath } from "@tokuly/core/map";
-import { DEFAULT_CENTER, type LatLng } from "@tokuly/core/places";
+import { DEFAULT_CENTER, type FoundPlace, type LatLng } from "@tokuly/core/places";
 import { type Href, router } from "expo-router";
 import { ExternalLink, LocateFixed, MapPin, MapPinned, Send, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -16,10 +17,13 @@ import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal
 import { IconButton } from "#/components/icon-button";
 import { askPermission } from "#/components/permission";
 import { devicePosition } from "#/features/places/data";
+import { PickPlaceSheet } from "#/features/places/place-finder";
 import { useMapStyle } from "#/lib/map-style";
 import { useTheme } from "#/lib/theme";
 
 const ZOOM = 15;
+/** A pin this near to the place that was looked for still stands on it. */
+const SAME_SPOT_M = 10;
 
 /** The map with the pin standing on its middle; moving the map moves the spot. */
 function PinMap({
@@ -122,7 +126,7 @@ function PlaceShareBody({
   onClose(): void;
   onShare(place: OutgoingPlace): void;
 }) {
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "places"]);
   const { colors } = useTheme();
   const insets = useScreenInsets();
   const camera = useRef<CameraRef>(null);
@@ -131,11 +135,17 @@ function PlaceShareBody({
   const [located, setLocated] = useState(false);
   const [locating, setLocating] = useState(false);
   const moved = useRef(false);
+  const [finding, setFinding] = useState(false);
+  /** The place that was looked for: its address goes along while the pin and the name are its own. */
+  const [found, setFound] = useState<FoundPlace>();
 
   const form = useAppForm({
     defaultValues: { name: "" },
     onSubmit: ({ value }) => {
-      onShare({ lat: spot.lat, lng: spot.lng, name: value.name.trim(), address: "" });
+      const name = value.name.trim();
+      const same =
+        found && distanceMeters(spot, found.location) < SAME_SPOT_M && name === found.name;
+      onShare({ lat: spot.lat, lng: spot.lng, name, address: same ? found.address : "" });
       onClose();
     },
   });
@@ -199,6 +209,28 @@ function PlaceShareBody({
         className="gap-3 border-t border-line bg-surface px-4 pt-3"
         style={{ paddingBottom: insets.bottom + 12 }}
       >
+        <View className="items-start">
+          <Button
+            testID="chat-place-find"
+            size="sm"
+            variant="secondary"
+            icon={<MapPinned size={16} color={colors.ink} />}
+            onPress={() => setFinding(true)}
+          >
+            {t("places:search.label")}
+          </Button>
+        </View>
+        <PickPlaceSheet
+          forOthers
+          visible={finding}
+          onClose={() => setFinding(false)}
+          onPick={(place) => {
+            moved.current = true;
+            setFound(place);
+            goTo(place.location);
+            form.setFieldValue("name", place.name);
+          }}
+        />
         <form.AppField name="name" validators={{ onChange: locationNameRule }}>
           {(field) => (
             <field.TextField

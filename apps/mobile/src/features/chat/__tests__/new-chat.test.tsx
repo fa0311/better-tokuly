@@ -97,7 +97,7 @@ test("anyone is found by their handle; a group is a step of its own", async () =
   await show(<NewChatScreen />);
   await fireEvent.press(await screen.findByTestId("new-group-open"));
   expect(router.push).toHaveBeenCalledWith("/new-group");
-  await fireEvent.changeText(screen.getByTestId("new-chat-search"), "@stra");
+  await fireEvent.changeText(screen.getByTestId("pick-search"), "@stra");
   await fireEvent.press(await screen.findByTestId("pick-stranger"));
   expect(screen.queryByTestId("pick-strange")).toBeNull();
   await waitFor(() => expect(openDirect).toHaveBeenCalledWith({ userId: "stranger" }));
@@ -155,7 +155,8 @@ test("a secret group is its members, up to a limit of its own, and needs no name
   await fireEvent.press(await screen.findByTestId("pick-aoi"));
   expect(screen.queryByTestId("group-icon")).toBeNull();
   // Two may be in one here, the maker among them.
-  await waitFor(() => expect(screen.getByTestId("pick-ren")).toBeDisabled());
+  await fireEvent.press(screen.getByTestId("pick-ren"));
+  expect(screen.queryByTestId("pick-picked-ren")).toBeNull();
   await fireEvent.press(screen.getByTestId("group-create"));
   await waitFor(() =>
     expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "s1" } }),

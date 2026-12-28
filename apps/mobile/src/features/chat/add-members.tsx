@@ -5,8 +5,8 @@ import { groupMembersRule } from "@tokuly/core/chat/rules";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as v from "valibot";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -60,16 +60,15 @@ export function useAddMembers(conversation: chat.Conversation): { open(): void; 
   return {
     open: () => setOpen(true),
     sheet: (
-      <FriendPicker
+      <PeoplePickerSheet
         visible={open}
         testID="members-picker"
         title={t("members.addTitle")}
-        lead={t("members.addLead")}
-        initial={[]}
+        description={t("members.addLead")}
         taken={memberIds}
         limit={room}
-        busy={busy}
-        confirmLabel={(count) => t("members.addConfirm", { count })}
+        loading={busy}
+        confirmLabel={t("members.addTitle")}
         onConfirm={(users) => void add(users)}
         onClose={() => setOpen(false)}
       />

@@ -3,6 +3,13 @@ export default {
   tabs: { friends: "Friends", requests: "Requests", find: "Find", invite: "Invite" },
   search: { placeholder: "Name or @handle", empty: "No one found" },
   picker: {
+    choose: "Choose",
+    picked: "Chosen",
+    nobody: "People you choose show up here",
+    remove: "Remove {{name}}",
+    taken: "Added",
+    others: "Other people",
+    full: "You can choose up to {{count}}",
     confirm: "Done",
     empty: "No friends yet",
     emptyBody: "Add some friends and you can invite them from here!",

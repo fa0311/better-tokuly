@@ -431,7 +431,7 @@ function CreateHere() {
         ? { here: { lat: center.lat, lng: center.lng, name, placeId: id } }
         : {};
     }
-    if (top?.kind === "point") return { here: top.point };
+    if (top?.kind === "point") return { here: { ...top.point, name: top.name } };
     if (top) return {};
     return { here: hereOnMap(map.getCenter(), map.getZoom()) };
   });
@@ -1300,7 +1300,13 @@ function PanelHost() {
     case "place":
       return <PlaceSheet key={panel.place.id} place={panel.place} />;
     case "point":
-      return <PointSheet key={`${panel.point.lat},${panel.point.lng}`} point={panel.point} />;
+      return (
+        <PointSheet
+          key={`${panel.point.lat},${panel.point.lng}`}
+          point={panel.point}
+          called={panel.name}
+        />
+      );
     case "post":
       return <PostCard key={panel.post.id} thing={panel.thing} post={panel.post} />;
     case "drop":

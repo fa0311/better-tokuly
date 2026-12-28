@@ -183,6 +183,7 @@ export default {
     sos: "Someone sent an SOS. Look at the live map!",
   },
   meet: {
+    pick: "Choose",
     open: "Meet halfway",
     title: "Who's meeting up?",
     find: "Find a place",
@@ -458,10 +459,6 @@ export default {
     startLeadPlan: "Friends in this plan see your route and when you will arrive.",
     start: "Go!",
     started: "Have a good trip!",
-    searchLabel: "Find a destination",
-    searchPlaceholder: "A station, a café, one of your places…",
-    search: "Search",
-    searchEmpty: "Nothing found",
     changeDestination: "Change destination",
     notify: "Tell them when I arrive",
     notifyHint: "Friends get a notification when you get there",

@@ -21,18 +21,17 @@ import { dropPath } from "@tokuly/core/map";
 import { formatCoins } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { type Href, router } from "expo-router";
-import { ImagePlus, Smile, UserPlus, X } from "lucide-react-native";
+import { ImagePlus, Smile, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { UserFace, UserName } from "#/components/identity";
+import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { useCircles } from "#/features/friends/circles";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { asAccount } from "#/features/session/as-account";
@@ -208,28 +207,14 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
           </CirclePick>
         )}
         {whom === "people" && (
-          <View className="flex-row flex-wrap items-center gap-2">
-            {people.map((user) => (
-              <View
-                key={user.id}
-                className="flex-row items-center gap-1.5 rounded-full bg-brand-soft py-1 pr-3 pl-1"
-              >
-                <UserFace link={false} user={user} size="xs" />
-                <View className="max-w-28">
-                  <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
-                </View>
-              </View>
-            ))}
-            <Button
-              testID="leave-drop-people"
-              size="sm"
-              variant="secondary"
-              icon={<UserPlus size={16} color={colors.ink} />}
-              onPress={() => setPicking("people")}
-            >
-              {t("drops.form.choose")}
-            </Button>
-          </View>
+          <PeopleField
+            testID="leave-drop-friend"
+            addLabel={t("drops.form.choose")}
+            title={t("drops.form.chooseTitle")}
+            limit={DROP_PEOPLE_MAX}
+            picked={people}
+            onChange={(users) => form.setFieldValue("people", users)}
+          />
         )}
         <GiftFields
           coins={giftCoins}
@@ -271,19 +256,6 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
       <StampPicker
         visible={picking === "stamp"}
         onPick={(picked) => form.setFieldValue("stamp", picked)}
-        onClose={() => setPicking(undefined)}
-      />
-      <FriendPicker
-        testID="leave-drop-friend"
-        visible={picking === "people"}
-        title={t("drops.form.chooseTitle")}
-        initial={people}
-        limit={DROP_PEOPLE_MAX}
-        confirmLabel={t("common:actions.done")}
-        onConfirm={(chosen) => {
-          form.setFieldValue("people", chosen);
-          setPicking(undefined);
-        }}
         onClose={() => setPicking(undefined)}
       />
     </FormScrollView>

@@ -130,13 +130,16 @@ export async function replayIs(page: Page, variant: string): Promise<void> {
 
 /** The states of meeting halfway on the map (`/map?panel=meet`), which no address reaches. */
 export async function meetIs(page: Page, variant: string): Promise<void> {
-  const faces = page.getByTestId("meet-face");
-  await faces.nth(2).waitFor({ timeout: 20_000 });
+  await page.locator('[data-testid=meet-bar][data-state="pick"]').waitFor({ timeout: 20_000 });
   if (variant === "meet") return;
-  await faces.nth(0).click();
-  if (variant === "meet-one") return;
-  await faces.nth(1).click();
-  if (variant === "meet-ready") return;
+  await page.getByTestId("meet-pick").click();
+  const picker = page.getByRole("dialog");
+  const people = picker.getByTestId("pick-person");
+  await people.nth(0).click();
+  if (variant !== "meet-one") await people.nth(1).click();
+  if (variant === "meet-picking") return;
+  await picker.getByRole("button", { name: /これでOK/ }).click();
+  if (variant === "meet-one" || variant === "meet-ready") return;
   const SEARCH = "**/tokuly.geo.v1.PlaceService/SearchPlaces*";
   if (variant === "meet-loading") await page.route(SEARCH, () => {});
   if (variant === "meet-failed")

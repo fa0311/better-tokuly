@@ -12,8 +12,8 @@ import {
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { FriendPicker } from "#/components/friend-picker";
 import { UserRow } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -141,12 +141,12 @@ export function InvitesDialog({
   });
 
   const picker = (
-    <FriendPicker
+    <PeoplePickerDialog
       open={moderator ? picking : open}
       onOpenChange={moderator ? setPicking : onOpenChange}
       title={t("invites.pick")}
       description={t("invites.pickBody")}
-      exclude={invited.flatMap((entry) => (entry.user ? [entry.user.id] : []))}
+      taken={invited.flatMap((entry) => (entry.user ? [entry.user.id] : []))}
       confirmLabel={t("invites.send")}
       loading={invite.isPending}
       onConfirm={(users) => {

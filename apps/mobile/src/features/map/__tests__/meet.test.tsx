@@ -140,17 +140,24 @@ async function picking() {
   return view;
 }
 
-/** Both picked, one by their pin and one in the bar, and the places asked for. */
+/** The other friend, picked from everybody with a pin. */
+async function pickRen() {
+  await fireEvent.press(screen.getByTestId("meet-pick"));
+  await fireEvent.press(await screen.findByTestId("meet-friend-ren"));
+  await fireEvent.press(screen.getByTestId("meet-friend-confirm"));
+}
+
+/** Both picked, one by their pin and one by name, and the places asked for. */
 async function found() {
   const view = await picking();
   await fireEvent.press(screen.getByTestId("friend-pin-aoi"));
-  await fireEvent.press(screen.getByTestId("meet-face-ren"));
+  await pickRen();
   await fireEvent.press(screen.getByTestId("meet-find"));
   return view;
 }
 
 describe("meeting halfway", () => {
-  it("picks by pin and by face, and starts a plan at a place in the middle", async () => {
+  it("picks by pin and by name, and starts a plan at a place in the middle", async () => {
     await picking();
     expect(screen.queryByTestId("map-sheet")).toBeNull();
     expect(screen.getByTestId("meet-find")).toBeDisabled();
@@ -158,7 +165,7 @@ describe("meeting halfway", () => {
     // The pin picked, and opened nothing.
     expect(screen.queryByTestId("map-sheet")).toBeNull();
     expect(screen.getByTestId("meet-one")).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("meet-face-ren"));
+    await pickRen();
     expect(screen.getByTestId("meet-ready")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("meet-find"));
     await fireEvent.press(await screen.findByTestId("meet-place-0"));

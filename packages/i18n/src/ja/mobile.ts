@@ -136,8 +136,12 @@ export default {
     shareCodes: "共有して保存する",
     noCapture: "安全のため、この画面はスクショできないよ。下のボタンで保存してね",
   },
-  security: {
-    onWeb: "Webでひらくよ",
+  passkeys: {
+    browserLead:
+      "このアプリからは、このサーバーのパスキーを追加できないよ。ブラウザでログインすると追加できるよ",
+    browser: "ブラウザで追加",
+    noPlace:
+      "この端末には、パスキーをしまっておく場所がないよ。端末の設定で、パスワードの保存先をえらんでね",
   },
   web: {
     loading: "ひらいてるよ…",
@@ -459,9 +463,6 @@ export default {
     friends: {
       title: "ともだちをえらぼう",
       lead: "えらんだともだちの表示名とアイコンだけを「{{name}}」にわたすよ（最大{{max}}人）。ユーザー名やTokulyのIDはわたらないよ。",
-      search: "ともだちをさがす",
-      none: "まだともだちがいないよ",
-      noMatch: "見つからなかったよ",
       give: "{{count}}人をわたす",
     },
     share: {

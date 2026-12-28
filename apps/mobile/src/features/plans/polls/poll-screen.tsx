@@ -13,9 +13,9 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { webLink } from "#/lib/config";
@@ -346,16 +346,15 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
 
       {sheet === "finalize" && <FinalizeSheet poll={poll} onClose={() => setSheet(null)} />}
       {sheet === "edit" && <EditPollSheet poll={poll} onClose={() => setSheet(null)} />}
-      <FriendPicker
+      <PeoplePickerSheet
         testID="poll-invite"
         visible={sheet === "invite"}
         title={t("plans:poll.inviteTitle")}
-        initial={[]}
         taken={poll.participants.flatMap((participant) =>
           participant.user ? [participant.user.id] : [],
         )}
         confirmLabel={t("plans:people.inviteConfirm")}
-        busy={invite.isPending}
+        loading={invite.isPending}
         onConfirm={(users) =>
           users.length > 0 ? invite.mutate(users.map((user) => user.id)) : setSheet(null)
         }

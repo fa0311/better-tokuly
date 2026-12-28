@@ -76,16 +76,6 @@ export function usePlaceVisits(placeId: string, enabled: boolean) {
   });
 }
 
-/** Places and spots by name (no position is sent: the phone's location stays out of the search). */
-export function usePlaceSearch(query: string) {
-  return useQuery({
-    queryKey: placeKeys.search(query, null),
-    queryFn: () => placeClient().searchPlaces({ query, limit: 20 }),
-    enabled: query !== "",
-    staleTime: 60_000,
-  });
-}
-
 /**
  * Suggestions put off ("あとで"), as fingerprints. Kept in the query cache
  * only: they go with the account at the next switch and never reach the
@@ -111,9 +101,9 @@ export function useDismissed(userId: string) {
 }
 
 /**
- * Where the phone is, for a new place's pin or a check-in "here" (ask first, with
- * `askPermission("location")`); `null` when the phone cannot or may not tell. Nothing sends it
- * anywhere by itself.
+ * Where the phone is, for a new place's pin, the place finder or a check-in "here" (ask first, with
+ * `askPermission("location")`); `null` when the phone cannot or may not tell. The place finder
+ * asks the server for what is near it, to about ten metres; nothing else sends it by itself.
  */
 export async function devicePosition(): Promise<DevicePosition | null> {
   const access = await readLocationAccess();

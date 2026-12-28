@@ -5,6 +5,7 @@ import type { FoundPost } from "../happenings/find";
 import { account } from "../testing/person";
 import {
   dropPath,
+  foundPath,
   mapSubject,
   postOf,
   postOnMapPath,
@@ -68,6 +69,21 @@ describe("the address of where a thing is", () => {
     expect(read(wherePath({ placeId: "p", location }))).toEqual({ kind: "place", id: "p" });
     expect(read(wherePath({ placeId: "", location }))).toEqual({ kind: "at", id: "35.68,-139.76" });
     expect(wherePath({ placeId: "" })).toBeNull();
+  });
+
+  it("keeps the name a point was found by, and a place its own", () => {
+    const location = { lat: 35.68, lng: 139.76 };
+    const at = { kind: "at", id: "35.68,139.76" };
+    expect(read(foundPath({ location, name: "東京駅 & 丸の内" }))).toEqual({
+      ...at,
+      name: "東京駅 & 丸の内",
+    });
+    expect(read(foundPath({ placeId: "p", location, name: "駅" }))).toEqual({
+      kind: "place",
+      id: "p",
+    });
+    expect(mapSubject({ at: at.id, name: " " })).toEqual(at);
+    expect(mapSubject({ place: "p", name: "駅" })).toEqual({ kind: "place", id: "p" });
   });
 
   it("holds any point somebody presses", () => {
