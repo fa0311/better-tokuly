@@ -157,6 +157,10 @@ channel and a community.
   first thing (`Nothing`, below).
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
+- No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
+  for wide windows only says `grid-cols-1` as well, since without it the column is as wide as its widest content; a row of
+  buttons wraps; a table that needs more room scrolls in a box of its own. The gallery's phone run fails on what is
+  cut ([testing.md](testing.md#screenshot-gallery)).
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.

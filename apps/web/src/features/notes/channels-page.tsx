@@ -270,7 +270,7 @@ function ChannelNote({
         <div
           role="toolbar"
           aria-label={t("mod.label")}
-          className="mt-1 flex justify-end gap-1 px-1"
+          className="mt-1 flex flex-wrap justify-end gap-1 px-1"
         >
           <Button
             variant="ghost"

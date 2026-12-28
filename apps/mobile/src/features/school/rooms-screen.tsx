@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
@@ -35,7 +35,7 @@ export function RoomsScreen() {
   const create = () => router.push("/school/new-room");
 
   return (
-    <Page testID="school-rooms">
+    <Page testID="school-rooms" refresh={() => Promise.all([mine.refetch(), rooms.refetch()])}>
       <Text className="rounded-card bg-surface-2 px-4 py-3 text-sm text-ink-soft">
         {t("rooms.lead")}
       </Text>
@@ -64,8 +64,11 @@ export function RoomsScreen() {
             { value: "public", label: t("rooms.tabs.public") },
           ]}
         />
-        {rooms.isPending ? (
-          <Spinner />
+        {rooms.isPending || mine.isLoading ? (
+          <>
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-28 w-full" />
+          </>
         ) : rooms.error && !rooms.data ? (
           <LoadFailed error={rooms.error} namespace={NS} retry={() => void rooms.refetch()} />
         ) : others.length === 0 ? (
