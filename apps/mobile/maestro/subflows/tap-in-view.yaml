@@ -5,7 +5,7 @@ name: Tap an element, scrolled into view first
 - runFlow:
     when: { platform: iOS }
     file: to-middle.yaml
-    env: { ID: "${ID}" }
+    env: { ID: "${ID}", DIRECTION: DOWN }
 - runFlow:
     when: { platform: Android }
     file: scroll-to.yaml

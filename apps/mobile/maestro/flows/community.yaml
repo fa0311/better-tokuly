@@ -48,7 +48,7 @@ env:
 # The thread may be below the fold: it is brought to the middle first.
 - runFlow:
     file: ../subflows/to-middle.yaml
-    env: { ID: "${'thread-' + output.thread}" }
+    env: { ID: "${'thread-' + output.thread}", DIRECTION: DOWN }
 - tapOn: { id: "${'thread-' + output.thread}" }
 - extendedWaitUntil:
     visible: { id: "thread-screen" }
