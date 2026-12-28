@@ -52,9 +52,14 @@ const renamed = (request: APIRequestContext, conversationId: string, as: Account
 async function signatures(page: Page, texts: RegExp): Promise<Map<string, string>> {
   const list = page.getByTestId("message-list");
   const signed = new Map<string, string>();
-  /** Scrolls, waits until the rows of the new place cover the view, and says whether it is the last place. */
+  /**
+   * Scrolls with the wheel, as a reader does (a list still opening is moved by nothing else), waits until
+   * the rows of the new place cover the view, and says whether it is the last place.
+   */
   const step = async (by: number) => {
-    await list.evaluate((element, top) => element.scrollBy({ top }), by);
+    const from = await list.evaluate((element) => element.scrollTop);
+    await list.hover();
+    await page.mouse.wheel(0, by);
     let atEnd = false;
     await expect(async () => {
       const seen = await list.evaluate((element) => {
@@ -65,14 +70,17 @@ async function signatures(page: Page, texts: RegExp): Promise<Map<string, string
         return {
           above: Math.min(...rows.map((row) => row.top)) - view.top,
           below: view.bottom - Math.max(...rows.map((row) => row.bottom)),
+          top: element.scrollTop,
           atStart: element.scrollTop <= 1,
           atEnd: element.scrollHeight - element.scrollTop - element.clientHeight <= 1,
         };
       });
+      expect(seen.top !== from || (by < 0 ? seen.atStart : seen.atEnd)).toBe(true);
       // At its two ends the list may have room that is no row's.
       expect(seen.atStart || seen.above <= 0).toBe(true);
       expect(seen.atEnd || seen.below <= 0).toBe(true);
-      atEnd = seen.atEnd;
+      // The last row there is may be waiting for the page after it.
+      atEnd = seen.atEnd && (await list.getAttribute("data-at-end")) === "true";
     }).toPass({ intervals: [50] });
     return atEnd;
   };

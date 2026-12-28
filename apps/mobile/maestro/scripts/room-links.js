@@ -70,7 +70,7 @@ const links = {
   space: link(
     "SPACE",
     call(
-      "tokuly.spaces.v1.SpaceService/CreateSpace",
+      "tokuly.spaces.v1.SpaceService/ScheduleSpace",
       {
         title: "放課後ラジオ",
         audience: "SPACE_AUDIENCE_INVITED",
