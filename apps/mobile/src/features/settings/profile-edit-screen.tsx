@@ -41,6 +41,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
 import { AVATAR_FRAME, BANNER_FRAME, fitToFrame } from "./profile-image";
+import { StatusSection } from "./status-section";
 
 /**
  * Puts the account the server answered with into the session, while it is
@@ -56,8 +57,8 @@ const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` :
 
 /**
  * Everything other people see about the account, as on the web: the avatar
- * and banner (cropped by the system picker, scaled down as on the web), the name, handle,
- * bio and school, and the way to the プロフ帳. The status stays on the web.
+ * and banner (cropped by the system picker, scaled down as on the web), ひとこと, the name, handle,
+ * bio and school, and the way to the プロフ帳.
  */
 export function ProfileEditScreen() {
   const { t } = useTranslation("profileBook");
@@ -67,6 +68,7 @@ export function ProfileEditScreen() {
   return (
     <Page testID="profile-edit">
       <ProfileImages me={me} />
+      <StatusSection me={me} />
       <ProfileForm me={me} />
       <Section>
         <Row

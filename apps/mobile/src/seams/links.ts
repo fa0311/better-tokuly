@@ -36,6 +36,12 @@ export interface LinkTarget {
    * are: a `#` in it is theirs, not the start of a fragment, which this screen has no use for.
    */
   takesWords?: true;
+  /**
+   * A single native page of an area that is otherwise the browser's (`/developers`): the app opens it
+   * from its own links, and the phone is not told to bring the area's links here, since it is told
+   * whole areas and no single page.
+   */
+  unclaimed?: true;
 }
 
 const TARGETS: LinkTarget[] = links.flat();
@@ -59,12 +65,6 @@ export function screenFor(link: string, targets = TARGETS): string | null {
     return fragment && !joined.includes("#") ? `${joined}#${fragment}` : joined;
   }
   return null;
-}
-
-/** Whether a link's query is words a person wrote (`takesWords`). */
-export function carriesWords(link: string, targets = TARGETS): boolean {
-  const { pathname } = splitLink(link);
-  return targets.find((target) => target.path.test(pathname))?.takesWords ?? false;
 }
 
 function splitLink(link: string): { pathname: string; query: string; fragment: string } {

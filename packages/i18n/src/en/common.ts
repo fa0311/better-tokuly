@@ -97,11 +97,11 @@ export default {
       hint: "Who sees what, follows, blocks, mutes, comments",
     },
     notifications: { title: "Notifications", hint: "What you hear about, push, email" },
-    appearance: { title: "Appearance", hint: "Theme, reactions, the deck" },
+    appearance: { title: "Appearance", hint: "Theme, colours, reactions" },
     features: { title: "Feature settings", hint: "AI assist, quests, questions, school" },
     connections: { title: "Connections", hint: "Connected apps, services, other servers, import" },
     data: { title: "Your data", hint: "Download, delete your account" },
-    about: { title: "About this app", hint: "Install, developers, licences" },
+    about: { title: "About this app", hint: "Decisions, terms, licences" },
   },
   unsaved: {
     title: "You have unsaved changes",

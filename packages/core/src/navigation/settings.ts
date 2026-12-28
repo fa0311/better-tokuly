@@ -58,12 +58,18 @@ export function settingsGroup(id: string): SettingsGroup | undefined {
   return SETTINGS_GROUPS.find((group) => group.id === id);
 }
 
+type Client = "web" | "app";
+
 interface PageData {
   group: SettingsGroupId;
   icon: IconName;
   tint: Tint;
   keywords: Words;
   needs?: Need;
+  /** The one client whose nature it belongs to (installing the web, the app's server); both have the rest. */
+  only?: Client;
+  /** The page of its group it is opened from: found by the search, but no row. */
+  inside?: string;
   /** The keys of its name and of the line under it, where they are not `settings:sections.<id>`. */
   label?: string;
   hint?: string;
@@ -170,6 +176,7 @@ const PAGES = {
     group: "account",
     icon: "UserRound",
     tint: "sky",
+    inside: "profile",
     label: "settings:birthdate.change.title",
     hint: "settings:birthdate.change.linkHint",
     keywords: {
@@ -181,6 +188,7 @@ const PAGES = {
     group: "account",
     icon: "ScrollText",
     tint: "mint",
+    inside: "security",
     label: "settings:security.log.title",
     hint: "settings:security.log.lead",
     keywords: {
@@ -192,6 +200,7 @@ const PAGES = {
     group: "account",
     icon: "MonitorSmartphone",
     tint: "mint",
+    inside: "security",
     label: "settings:security.device.title",
     hint: "settings:sections.security.hint",
     keywords: {
@@ -231,6 +240,7 @@ const PAGES = {
     group: "privacy",
     icon: "UserX",
     tint: "coral",
+    inside: "privacy",
     label: "settings:privacy.blocked.title",
     hint: "settings:privacy.blocked.linkHint",
     keywords: {
@@ -356,6 +366,7 @@ const PAGES = {
     icon: "Columns3",
     tint: "sky",
     needs: "wide",
+    only: "web",
     keywords: {
       ja: ["カラム", "列", "並べる", "横に並べる"],
       en: ["deck", "columns", "side by side"],
@@ -475,6 +486,7 @@ const PAGES = {
     group: "about",
     icon: "Smartphone",
     tint: "sky",
+    only: "web",
     keywords: {
       ja: ["インストール", "ホーム画面に追加", "アプリ", "オフライン", "容量", "キャッシュ"],
       en: ["install", "add to home screen", "app", "offline", "storage", "cache"],
@@ -484,6 +496,7 @@ const PAGES = {
     group: "about",
     icon: "Server",
     tint: "sky",
+    only: "app",
     keywords: {
       ja: ["サーバーを変える", "接続先", "インスタンス"],
       en: ["server", "change server", "instance"],
@@ -497,12 +510,6 @@ const PAGES = {
       ja: ["異議", "いぎ", "申し立て", "警告", "停止", "BAN", "削除された", "凍結"],
       en: ["appeal", "warning", "suspended", "ban", "removed", "moderation"],
     },
-  },
-  web: {
-    group: "about",
-    icon: "ExternalLink",
-    tint: "lime",
-    keywords: { ja: ["Webの設定", "ブラウザ"], en: ["web settings", "browser"] },
   },
   dev: {
     group: "about",
@@ -551,6 +558,7 @@ const PAGES = {
     icon: "ShieldCheck",
     tint: "coral",
     needs: "staff",
+    only: "web",
     keywords: {
       ja: ["管理", "かんり", "スタッフ", "モデレーション", "通報"],
       en: ["admin", "staff", "moderation", "reports"],
@@ -572,6 +580,8 @@ export interface SettingsPage {
   tint: Tint;
   keywords: Words;
   needs?: Need;
+  only?: Client;
+  inside?: string;
 }
 
 /** Every page of the settings, whichever app has it, in display order. */
@@ -593,11 +603,16 @@ export function withSettings<Row extends { id: SettingId }>(
   );
 }
 
-/** The rows of one group that `viewer` has. */
+/** Every page of the settings `client` must have: a test in each holds it to them. */
+export function settingsOf(client: Client): SettingId[] {
+  return SETTINGS_PAGES.filter((page) => !page.only || page.only === client).map((page) => page.id);
+}
+
+/** The rows of one group that `viewer` has: its page lists them, and a group of one row opens that one. */
 export function rowsShownTo<Row extends SettingsPage>(
   viewer: Viewer,
   group: SettingsGroupId,
   rows: readonly Row[],
 ): Row[] {
-  return rows.filter((row) => row.group === group && isShownTo(viewer, row));
+  return rows.filter((row) => row.group === group && !row.inside && isShownTo(viewer, row));
 }

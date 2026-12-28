@@ -58,6 +58,7 @@ export function ShareScreen() {
   const incoming = useIncomingShare();
   const chats = useConversationList("inbox");
   const [shared, setShared] = useState<Shared>();
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Read once per share: the payloads are the same objects until another share arrives.
@@ -68,7 +69,10 @@ export function ShareScreen() {
     void readShared(payloads).then(({ shared: read, unreadable }) => {
       if (!live) return;
       setShared(read);
-      if (unreadable > 0) toast.error(t("shareIn.unreadable", { count: unreadable }));
+      // Nothing of it could be read: said in place of the chooser. A part: the rest goes on.
+      setFailed(unreadable > 0 && isEmpty(read));
+      if (unreadable > 0 && !isEmpty(read))
+        toast.error(t("shareIn.unreadable", { count: unreadable }));
     });
     return () => {
       live = false;
@@ -81,7 +85,7 @@ export function ShareScreen() {
     else router.replace("/");
   };
 
-  if (incoming.error)
+  if (incoming.error || failed)
     return (
       <Page testID="share-screen">
         <EmptyState

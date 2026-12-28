@@ -99,6 +99,9 @@ coming back on a redelivery.
   but not here. Entries of one person and kind close together collapse into
   one card. It is for clients of the public API: Tokuly's own apps show notes on
   ノート and the rest in ログ and on the map.
+- **Words the domain writes** (the names of kinds, the lines of entries, a recap's title and sentences) are in the
+  language the asking app is in (`Accept-Language`, which both apps send), so that they fit the sentences of the
+  screen around them; in the account's when a request names none, and in what is pushed.
 - **Recaps** (monthly and yearly) are computed on demand and cached; deleting
   or clearing entries invalidates them at once, names and blocked people are
   resolved on every request.

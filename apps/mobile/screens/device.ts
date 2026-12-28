@@ -1,5 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { type Bounds, pixelHash, wholePng } from "../../../tools/screens/screencap.ts";
+
+export type { Bounds };
 
 /**
  * The Android device the app's screens are photographed on, through `adb`: links, screenshots,
@@ -34,14 +36,6 @@ export function running(): boolean {
   return shell(`pidof ${APP_ID}`).trim() !== "";
 }
 
-/** A rectangle of the screen, in its pixels. */
-export interface Bounds {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
 let bar: Bounds | null | undefined;
 
 /** Where the system's clock and signal are: they change by themselves, whatever the app does. */
@@ -57,42 +51,36 @@ function statusBar(): Bounds | null {
 }
 
 /**
- * A hash of what the app shows, which tells two moments apart: without the system's status bar,
- * and without `except` (a field with the cursor in it changes twice a second while nothing happens).
+ * Takes the screen until it is `whole`: a busy device cuts one off now and then. `null` where the
+ * screen forbids screenshots (Android's secure flag, where a secret is shown): it gives nothing.
  */
-export function look(except?: Bounds | null): string {
-  let raw: Buffer;
-  try {
-    raw = adb(["exec-out", "screencap"]);
-  } catch {
-    // A screen that forbids screenshots: every look at it is the same.
-    return "";
-  }
-  // Without `-p` it is the width, the height and two more numbers, then four bytes a pixel.
-  if (raw.length > 16) {
-    const width = raw.readUInt32LE(0);
-    const height = raw.readUInt32LE(4);
-    const start = raw.length - width * height * 4;
-    for (const part of [statusBar(), except]) {
-      if (!part) continue;
-      const right = Math.min(part.right, width);
-      for (let y = Math.max(0, part.top); y < Math.min(part.bottom, height); y += 1)
-        raw.fill(0, start + (y * width + part.left) * 4, start + (y * width + right) * 4);
+function screencap<T>(args: string[], whole: (raw: Buffer) => T | null): T | null {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    let raw: Buffer;
+    try {
+      raw = adb(["exec-out", "screencap", ...args]);
+    } catch {
+      return null;
     }
+    if (!raw.length) return null;
+    const taken = whole(raw);
+    if (taken !== null) return taken;
   }
-  return createHash("md5").update(raw).digest("hex");
+  return null;
 }
 
 /**
- * The screen as a PNG; empty where the screen forbids screenshots (Android's secure flag, where a
- * secret is shown).
+ * A hash of what the app shows, which tells two moments apart: without the system's status bar,
+ * and without `except` (a field with the cursor in it changes twice a second while nothing happens).
+ * Every look at a screen that forbids screenshots is the same.
  */
+export function look(except?: Bounds | null): string {
+  return screencap([], (raw) => pixelHash(raw, [statusBar(), except])) ?? "";
+}
+
+/** The screen as a PNG; empty where the screen forbids screenshots. */
 export function picture(): Buffer {
-  try {
-    return adb(["exec-out", "screencap", "-p"]);
-  } catch {
-    return Buffer.alloc(0);
-  }
+  return screencap(["-p"], (png) => (wholePng(png) ? png : null)) ?? Buffer.alloc(0);
 }
 
 /** The system's back: leaves the screen on top. With the keyboard up, the first one only closes that. */

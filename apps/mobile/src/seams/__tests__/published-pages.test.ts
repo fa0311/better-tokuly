@@ -1,5 +1,8 @@
+import { appUrl } from "@tokuly/core/links/app";
 import PUBLISHED from "@tokuly/core/pages/published.json";
 import { targetOf } from "#/features/notifications/target";
+import { incomingRoute } from "#/features/web/incoming";
+import { webScreenHref } from "#/features/web/web-href";
 import { SERVER_URL } from "#/lib/config";
 
 // The targets only name the routes; no navigation is mounted here.
@@ -50,6 +53,17 @@ describe("every address the server publishes", () => {
     },
   );
 
+  it.each(PAGES.map((page) => [page.template, exampleOf(page)]))(
+    "%s is one page, whether the phone or the web's 「アプリで開く」 hands it over",
+    (_, address) => {
+      const server = incomingRoute(`https://tokuly.example${address}`, "https://tokuly.example");
+      const app = incomingRoute(appUrl(address));
+      // What no screen is for: the router, and `+not-found`, read it by the same path.
+      if (app === appUrl(address)) expect([address, webScreenHref(address)]).toContain(server);
+      else expect(app).toBe(server);
+    },
+  );
+
   it("opens where this table says: a change here is one a person sees", () => {
     expect(
       Object.fromEntries(PAGES.map((page) => [page.template, opens(exampleOf(page))])),
@@ -75,7 +89,7 @@ describe("every address the server publishes", () => {
        "/decisions/{id}": "screen",
        "/developers": "web view",
        "/developers/apps/{id}": "web view",
-       "/developers/authorized": "web view",
+       "/developers/authorized": "screen",
        "/developers/bots": "web view",
        "/developers/bots/{id}": "web view",
        "/developers/tokens": "web view",

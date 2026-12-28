@@ -37,7 +37,6 @@ export default {
     "dev-authorized": { title: "連携アプリ", hint: "アカウントにアクセスできるアプリ" },
     dev: { title: "デベロッパー", hint: "トークン・アプリ・Bot・Webhook" },
     server: { title: "このサーバー", hint: "この端末がつながっているサーバー" },
-    web: { title: "そのほかの設定", hint: "まだアプリにない設定は、Webでひらくよ" },
     terms: { title: "利用規約", hint: "このサーバーの運営が決めた文書" },
     privacyPolicy: { title: "プライバシーポリシー", hint: "このサーバーの運営が決めた文書" },
     rules: { title: "コミュニティルール", hint: "このサーバーの運営が決めた文書" },

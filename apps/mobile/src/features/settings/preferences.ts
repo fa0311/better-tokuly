@@ -2,8 +2,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { formatDistance } from "@tokuly/core/format";
 import type { MapStyleId } from "@tokuly/core/map";
-import { autoplays, distanceUnitOf, mapStyleOf, vibrates } from "@tokuly/core/settings";
+import {
+  autoplays,
+  distanceUnitOf,
+  livelinessFactor,
+  livelinessOf,
+  mapStyleOf,
+  vibrates,
+} from "@tokuly/core/settings";
 import * as Haptics from "expo-haptics";
+import { useReducedMotion } from "react-native-reanimated";
 import { settingsKeys, useSettings } from "./data";
 
 /** The account's map style. */
@@ -24,6 +32,15 @@ export function useFormatDistance(): (meters: number) => string {
 export function useAutoplay(): boolean | undefined {
   const settings = useSettings();
   return settings.isLoading ? undefined : autoplays(settings.data);
+}
+
+/**
+ * How lively motion may be: the account's ドパガキ度 as a factor (0 to 1.6), and 0 when the phone
+ * asks for less motion. Durations, distances and how many sparks fly are multiplied by it.
+ */
+export function useLiveliness(): number {
+  const level = livelinessOf(useSettings().data);
+  return useReducedMotion() ? 0 : livelinessFactor(level);
 }
 
 /**

@@ -11,18 +11,12 @@ const onWeb = (path: string) => () => router.push(webScreenHref(path) as never);
 export default [
   {
     id: "school",
+    onWeb: true,
     onPress: onWeb("/school/settings"),
   },
   {
-    id: "dev-authorized",
-    onPress: onWeb("/developers/authorized"),
-  },
-  {
     id: "dev",
+    onWeb: true,
     onPress: onWeb("/developers"),
-  },
-  {
-    id: "web",
-    onPress: onWeb("/settings"),
   },
 ] satisfies SettingsRow[];

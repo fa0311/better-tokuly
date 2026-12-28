@@ -361,8 +361,8 @@ impl DataExporter for NotesExporter {
             // Notes of other people announced to the user (reply, quote, mention).
             "received_notes": section("SELECT jsonb_build_object('note_id', note_id) FROM note_recipients WHERE user_id = $1 ORDER BY note_id").await?,
             "stories": section(
-                "SELECT jsonb_build_object('id', s.id, 'title', s.title, 'items', s.items, 'audience', s.audience, 'adults_only', s.adults_only,
-                        'audience_user_ids', (SELECT COALESCE(jsonb_agg(a.user_id ORDER BY a.user_id), '[]') FROM story_audience a WHERE a.story_id = s.id),
+                "SELECT jsonb_build_object('id', s.id, 'title', s.title, 'items', s.items, 'visibility', s.visibility, 'adults_only', s.adults_only,
+                        'chosen_user_ids', (SELECT COALESCE(jsonb_agg(a.user_id ORDER BY a.user_id), '[]') FROM story_audience a WHERE a.story_id = s.id),
                         'view_count', s.view_count, 'reaction_count', s.reaction_count,
                         'created_at', s.created_at, 'expires_at', s.expires_at)
                  FROM stories s WHERE s.owner_id = $1 ORDER BY s.id"

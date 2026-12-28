@@ -3,7 +3,7 @@ import type { ScreenEntry } from "#/seams/screens";
 
 export default [
   {
-    name: "stories/[userId]",
+    name: "stories/of/[userId]",
     options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
   },
   {
@@ -11,7 +11,7 @@ export default [
     options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
   },
   {
-    name: "stories/story/[storyId]",
+    name: "stories/[storyId]",
     options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
   },
   {

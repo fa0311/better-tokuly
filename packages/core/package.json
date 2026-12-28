@@ -61,6 +61,7 @@
     "./plans": "./src/plans/index.ts",
     "./plans/ics": "./src/plans/ics.ts",
     "./profile": "./src/profile/index.ts",
+    "./profile/status": "./src/profile/status.ts",
     "./quest": "./src/quest/index.ts",
     "./school": "./src/school/index.ts",
     "./search": "./src/search/index.ts",

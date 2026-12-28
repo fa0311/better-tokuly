@@ -447,7 +447,6 @@ export default {
     consent: {
       title: 'Allow "{{name}}"?',
       lead: "Somebody outside Tokuly made this app. You allow this app only, and only what is listed here.",
-      sensitive: "Sensitive",
       revokeHint: "You can withdraw this any time from the mini app's menu.",
       allow: "Allow",
       deny: "Not now",
@@ -478,7 +477,7 @@ export default {
     story: "Make a story",
     files_one: "1 file",
     files_other: "{{count}} files",
-    unreadable: "{{count}} photos couldn't be opened",
+    unreadable: "Couldn't be opened: {{count}}",
     empty: "Nothing to share",
     emptyBody: "Pick Tokuly from another app's share menu",
     failed: "Couldn't read what was shared. Try again",

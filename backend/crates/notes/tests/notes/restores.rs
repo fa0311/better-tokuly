@@ -183,8 +183,8 @@ async fn a_story_does_not_come_back_to_somebody_who_was_blocked_meanwhile() {
     ctx.befriend(&alice, &carol).await;
     let story = ctx
         .story_with(&alice, "ないしょ", 1, |request| {
-            request.audience = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS.into();
-            request.audience_user_ids = vec![bob.id.to_string(), carol.id.to_string()];
+            request.visibility = Visibility::VISIBILITY_CHOSEN.into();
+            request.chosen_user_ids = vec![bob.id.to_string(), carol.id.to_string()];
         })
         .await;
     let takedown = ctx.take_down(SubjectType::SUBJECT_TYPE_STORY, &story.id).await;

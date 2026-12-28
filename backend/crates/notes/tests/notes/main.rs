@@ -22,4 +22,5 @@ mod remote;
 mod remote_polls;
 mod restores;
 mod stories;
+mod story_visibility_migration;
 mod timelines;

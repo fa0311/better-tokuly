@@ -28,10 +28,10 @@ export default [
     id: "security",
     to: "/settings/security",
   },
-  { id: "birthdate", to: "/settings/birthdate", unlisted: true },
-  { id: "security-log", to: "/settings/security/log", unlisted: true },
-  { id: "device-login", to: "/settings/security/device", unlisted: true },
-  { id: "blocked", to: "/settings/privacy/blocked", unlisted: true },
+  { id: "birthdate", to: "/settings/birthdate" },
+  { id: "security-log", to: "/settings/security/log" },
+  { id: "device-login", to: "/settings/security/device" },
+  { id: "blocked", to: "/settings/privacy/blocked" },
   {
     id: "privacy",
     to: "/settings/privacy",
@@ -52,8 +52,8 @@ export default [
       return useMe()?.deletionScheduledAt ? t("home.attention.deletionScheduled") : undefined;
     },
   },
-  // At the foot of the settings (`LegalLinks`).
-  { id: "terms", to: "/terms", unlisted: true },
-  { id: "privacyPolicy", to: "/privacy", unlisted: true },
-  { id: "rules", to: "/rules", unlisted: true },
+  // The operator's documents.
+  { id: "terms", to: "/terms" },
+  { id: "privacyPolicy", to: "/privacy" },
+  { id: "rules", to: "/rules" },
 ] satisfies SettingsSection[];

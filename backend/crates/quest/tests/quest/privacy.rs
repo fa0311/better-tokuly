@@ -56,8 +56,8 @@ async fn what_hides_who_did_it_or_who_may_see_it_earns_nothing() {
     // A comment on Bob's video written as Alice's channel: Bob must not be able to tell whose channel it is.
     let as_channel = json!({ "comment_id": Uuid::now_v7(), "subject_type": 5, "subject_id": Uuid::now_v7(), "subject_owner_id": bob.id, "author_id": alice.id, "channel_id": Uuid::now_v7(), "parent_id": null });
     ctx.feed(event("engagement.comment.published", Some(alice.id), as_channel)).await;
-    // A story for chosen close friends, and an answer only the asker may read.
-    ctx.feed(event("notes.story.created", Some(alice.id), json!({ "story_id": Uuid::now_v7(), "owner_id": alice.id, "audience": 2, "expires_at": "2030-01-01T00:00:00Z" }))).await;
+    // A story for chosen friends, and an answer only the asker may read.
+    ctx.feed(event("notes.story.created", Some(alice.id), json!({ "story_id": Uuid::now_v7(), "owner_id": alice.id, "visibility": 9, "expires_at": "2030-01-01T00:00:00Z" }))).await;
     ctx.feed(event(
         "ask.answer.published",
         Some(alice.id),
@@ -93,7 +93,7 @@ async fn what_hides_who_did_it_or_who_may_see_it_earns_nothing() {
     ctx.feed(event(
         "notes.story.created",
         Some(alice.id),
-        json!({ "story_id": Uuid::now_v7(), "owner_id": alice.id, "audience": 1 }),
+        json!({ "story_id": Uuid::now_v7(), "owner_id": alice.id, "visibility": 4 }),
     ))
     .await;
     ctx.feed(event(

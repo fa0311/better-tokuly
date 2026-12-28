@@ -146,7 +146,7 @@ pub fn sees_listed(viewer: &Viewer, stream: &StreamFacts) -> bool {
 
 /// The audience of a stream as the social graph names it, given whether
 /// its owner is locked: open streams then reach followers.
-pub fn audience(visibility: i32, circle_id: Option<Uuid>, locked: bool) -> ContentAudience {
+pub fn audience(visibility: i32, circle_id: Option<Uuid>, locked: bool) -> ContentAudience<'static> {
     if is_open(visibility) {
         if locked { ContentAudience::Followers } else { ContentAudience::Public }
     } else {
@@ -156,7 +156,7 @@ pub fn audience(visibility: i32, circle_id: Option<Uuid>, locked: bool) -> Conte
 
 /// Whether going from audience `before` to `after` may leave someone who
 /// could watch out.
-pub fn narrower(before: ContentAudience, after: ContentAudience) -> bool {
+pub fn narrower(before: ContentAudience<'_>, after: ContentAudience<'_>) -> bool {
     let contains = after == before
         || after == ContentAudience::Public
         || (after == ContentAudience::Followers && before != ContentAudience::Public);

@@ -27,8 +27,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/settings` (home: the eight groups) | `settings/index` (the groups as sections; about a dozen rows open pages that are `missing` below, as web screens) | partial |
-| `/settings/profile` | `settings/profile` | partial |
+| `/settings` (home: the eight groups) | `settings/index`, and `settings/group/[id]` for a group's pages (school's settings and the connected apps open as web screens) | partial |
+| `/settings/profile` | `settings/profile` (the ひとこと too) | same |
 | `/settings/profile-book` | `settings/profile-book` (a screen of its own, opened from `settings/profile`) | same |
 | `/settings/birthdate` | `settings/birthdate` (opened from `settings/profile`; also from the notice of an account that is too young) | same |
 | `/settings/accounts` | `accounts` | same |
@@ -38,7 +38,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
 | `/settings/privacy/blocked` | `settings/blocked` | same |
-| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, autoplay, the theme editor as a web screen; not the ドパガキ度 (the app has no animations it would govern yet) | partial |
+| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, autoplay, ドパガキ度, the theme editor as a web screen | partial |
 | `/settings/appearance/theme` | — | web only |
 | `/settings/connections` | `settings/connections` | same |
 | `/settings/connections/callback/$provider` | `settings/connection-callback` | same |
@@ -47,6 +47,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/chat-ai/memory` | `settings/chat-ai-memory` | same |
 | `/settings/comments` | `settings/comments`; a comment opens what it is on, not the thread at that comment (no thread of the app goes to one yet) | partial |
 | `/settings/deck` | — | web only |
+| `/developers/authorized` (連携アプリ) | `settings/connected-apps` | same |
 | `/settings/federation` | `settings/federation` | same |
 | `/settings/move` | `settings/move` | same |
 | `/settings/follows` | `settings/follows` | same |
@@ -110,8 +111,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/decisions`, `/decisions/$decisionId` (and a suspended account's sign-in, `/login`) | `decisions/index`, `decisions/[decisionId]`; the sign-in screen shows the same in place of its form | same |
 | `/announcements`, `/announcements/$announcementId` | `announcements/index` (categories, pinned first, paging), `announcements/[announcementId]` (the Markdown body), from the news header | same |
 | `/fediverse/$address` | `fediverse/[address]` | same |
-| the federation settings | `settings/federation` | partial |
-| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up does not follow a ドパガキ度, which the app has no setting for) | same |
+| the federation settings | `settings/federation` | same |
+| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up follows the ドパガキ度) | same |
 
 ## Videos, studio, playlists, watch parties
 
@@ -189,12 +190,12 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/shorts/tags/$tag` | `shorts/tag/[tag]` | partial |
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
 | a creator's shorts (profile, channel tab) | the profile's ショート tab (the whole list, ぜんぶ見る to the channel) and the channel's ショート tab (新着, 人気; 投稿する for the owner) | same |
-| `/stories/$storyId` | `stories/story/[storyId]` | same |
-| the story viewer | `stories/[userId]`, `stories/story/[storyId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, share, show on the map, delete, report, highlights) | same |
+| `/stories/$storyId` | `stories/[storyId]` | same |
+| the story viewer | `stories/of/[userId]`, `stories/[storyId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, share, show on the map, delete, report, highlights) | same |
 | the story composer | `stories/new` | partial |
 | `/stories/archive` | `stories/archive` (calendar, one day or all, のこす), from ログ's shortcuts | same |
 | highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |
-| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up does not follow a ドパガキ度, which the app has no setting for) | same |
+| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up follows the ドパガキ度) | same |
 | `/recap/$period` | `recap/index` with that period | same |
 
 ## Moments

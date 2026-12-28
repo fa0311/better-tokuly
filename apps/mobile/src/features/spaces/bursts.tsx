@@ -6,6 +6,7 @@ import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
+import { useLiveliness } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { spaceClient } from "./data";
 import { emitBurst, newBurstNonce, onBurst } from "./reactions";
@@ -24,10 +25,11 @@ interface Floating {
   lane: number;
 }
 
-/** One emoji rising and fading out. */
+/** One emoji rising and fading out; with motion off it stands in its place for a moment instead. */
 function Rising({ emoji, lane, onDone }: { emoji: string; lane: number; onDone(): void }) {
   const progress = useRef(new Animated.Value(0)).current;
   const emojiText = useEmojiText();
+  const moves = useLiveliness() > 0;
   // Started once: a new `onDone` from the next render must not start it over.
   const done = useRef(onDone);
   done.current = onDone;
@@ -47,7 +49,12 @@ function Rising({ emoji, lane, onDone }: { emoji: string; lane: number; onDone()
         right: `${8 + lane * 30}%`,
         opacity: progress.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] }),
         transform: [
-          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -260] }) },
+          {
+            translateY: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, moves ? -260 : 0],
+            }),
+          },
         ],
       }}
     >

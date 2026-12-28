@@ -481,6 +481,9 @@ compile. A link someone wrote is read back to its thing from the same table (`pa
   list: it was when it was written.
 - A new kind of thing gets its entry in `pages`, its `SubjectResolver` and its route in `apps/web/src/routes`
   under the same address.
+- The app reads its own address of a page (`tokuly://stories/<id>`, the web's 「アプリで開く」) as it reads the
+  server's (`incomingRoute`), and a test of the app holds every entry to that. A route only the app has gets an
+  address no page has (`/stories/of/<user id>`).
 - The clients open a published path as it is. A client that has to rewrite one is the sign of a wrong entry:
   the entry is corrected, and a migration carries over the paths stored with the old one (`notifications`,
   `activities`, `search_documents`, `reports`, `moderation_cases`). Where the old address was a route too, as

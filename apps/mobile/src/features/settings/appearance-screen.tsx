@@ -2,6 +2,7 @@ import type { DistanceUnit } from "@tokuly/core/format";
 import {
   autoplays,
   distanceUnitOf,
+  livelinessOf,
   MAP_STYLES,
   mapStyleOf,
   type SettingsChange,
@@ -28,14 +29,14 @@ import { LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
 import { webScreenHref } from "#/features/web/web-href";
 import { sticker, useTheme } from "#/lib/theme";
 import { useChangeSettings, useSettings } from "./data";
+import { DopamineSection } from "./dopamine-section";
 
 const THEMES = ["system", "light", "dark"] as const;
 type ThemeSetting = (typeof THEMES)[number];
 
 /**
  * How Tokuly looks and feels, as on the web (`settings/appearance`): what is chosen here is the
- * account's, on every phone it is signed in on. The web's ドパガキ度 is not offered:
- * nothing in the app bounces, so the switch would do nothing.
+ * account's, on every phone it is signed in on.
  */
 export function AppearanceScreen() {
   const { t } = useTranslation("settings");
@@ -79,6 +80,11 @@ export function AppearanceScreen() {
           <Text className="text-sm text-ink-soft">{t(`appearance.theme.hints.${theme}`)}</Text>
         </View>
       </Section>
+
+      <DopamineSection
+        level={livelinessOf(settings.data)}
+        onChange={(dopamineLevel) => save({ dopamineLevel })}
+      />
 
       <Section title={t("appearance.accent.title")} lead={t("appearance.accent.lead")}>
         <AccentPicker

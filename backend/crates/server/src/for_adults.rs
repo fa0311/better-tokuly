@@ -84,8 +84,7 @@ async fn post_everything(app: &TestApp, author: &TestUser, moderator: &TestUser)
     });
 
     let picture = upload(AssetPurpose::ASSET_PURPOSE_STORY, AssetKind::ASSET_KIND_IMAGE).await;
-    let request =
-        json!({ "items": [{ "assetId": picture }], "audience": "STORY_AUDIENCE_FRIENDS", "adultsOnly": true });
+    let request = json!({ "items": [{ "assetId": picture }], "visibility": "VISIBILITY_FRIENDS", "adultsOnly": true });
     let id = make(app, author, "notes.v1.StoryService/CreateStory", "/story/id", request).await;
     posted.push(Posted {
         kind: SUBJECT_TYPE_STORY,

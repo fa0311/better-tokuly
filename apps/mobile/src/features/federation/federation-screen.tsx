@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Api, federation } from "@tokuly/api";
+import { type Api, federation, toDate } from "@tokuly/api";
 import {
   federationKeys,
   federationQueries,
@@ -8,32 +8,32 @@ import {
   unavailableText,
 } from "@tokuly/core/federation";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
-import { ownAccount, shownName } from "@tokuly/core/hosts";
-import { router } from "expo-router";
-import { KeyRound, Share2 } from "lucide-react-native";
+import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
+import { KeyRound, MoreHorizontal, Share2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
+import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { IconButton } from "#/components/icon-button";
+import { LoadMore } from "#/components/load-more";
 import { NotRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
-import { webScreenHref } from "#/features/web/handoff";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { RemoteAccountView } from "./remote-account";
+import { RemoteAccountRow, RemoteAccountView } from "./remote-account";
 
 const service = (from: Api) => from.service(federation.FederationService);
 
 /**
  * The account on Misskey, Mastodon and other servers, as on the web
  * (`settings/federation`): the switch, the address, finding and following
- * accounts elsewhere, and what is shared. Followers there and the signing
- * key open on the web.
+ * accounts elsewhere, the followers there, the servers hidden, the signing key, and what is shared.
  */
 export function FederationScreen() {
   const { t } = useTranslation("federation");
@@ -102,15 +102,11 @@ export function FederationScreen() {
             label={t("address.share")}
             onPress={() => void Share.share({ message: settings.address })}
           />
-          <Row
-            testID="federation-web"
-            icon={<KeyRound size={20} color={colors.ink} />}
-            label={t("web.title")}
-            hint={t("web.hint")}
-            onPress={() => router.push(webScreenHref("/settings/federation") as never)}
-          />
         </Section>
       )}
+      {settings.enabled && <Followers />}
+      {settings.enabled && <HiddenServers />}
+      {settings.enabled && <SigningKey settings={settings} />}
       <Section title={t("what.title")}>
         <View className="gap-2 px-4 py-3">
           <Text className="text-sm text-ink">{t("what.goes")}</Text>
@@ -183,7 +179,6 @@ function Following() {
           <Row label={t("followers.more")} onPress={() => void following.fetchNextPage()} />
         )}
       </Section>
-      <HiddenServers />
     </>
   );
 }
@@ -221,6 +216,132 @@ function HiddenServers() {
       {hidden.hasNextPage && (
         <Row label={t("followers.more")} onPress={() => void hidden.fetchNextPage()} />
       )}
+    </Section>
+  );
+}
+
+/** Who follows the caller from elsewhere: each can be removed, or removed for good. */
+function Followers() {
+  const { t } = useTranslation("federation");
+  const { colors } = useTheme();
+  const query = useQueryClient();
+  const followers = useInfiniteQuery(federationQueries.followers(() => service(api())));
+  const rows = followers.data?.pages.flatMap((page) => page.followers) ?? [];
+  const [opened, setOpened] = useState<federation.RemoteFollower>();
+  const remove = async (follower: federation.RemoteFollower, block: boolean) => {
+    const account = currentAccount();
+    if (!account) return;
+    try {
+      await service(account.api).removeRemoteFollower({ followerId: follower.id, block });
+      if (!isActive(account)) return;
+      void query.invalidateQueries({ queryKey: federationKeys.all });
+      toast(block ? t("followers.blocked") : t("followers.removed"));
+    } catch (error) {
+      if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
+    }
+  };
+  const ask = (follower: federation.RemoteFollower, block: boolean) => {
+    const address = shownAccount(follower.address);
+    void confirm({
+      title: block
+        ? t("followers.blockTitle", { address })
+        : t("followers.removeTitle", { address }),
+      description: block ? t("followers.blockBody") : t("followers.removeBody"),
+      confirmLabel: block ? t("followers.block") : t("followers.remove"),
+      danger: block,
+      onConfirm: () => void remove(follower, block),
+    });
+  };
+  return (
+    <Section title={t("followers.title")}>
+      {!followers.data ? (
+        <NotRead query={followers} namespace="federation" compact />
+      ) : rows.length === 0 ? (
+        <Text className="px-4 py-3 text-sm text-ink-soft">{t("followers.empty")}</Text>
+      ) : (
+        rows.map((follower) => (
+          <RemoteAccountRow
+            key={follower.id}
+            testID="remote-follower"
+            account={follower}
+            suspended={follower.suspended}
+          >
+            <IconButton
+              testID={`follower-more-${follower.id}`}
+              label={t("followers.actions", { address: shownAccount(follower.address) })}
+              icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
+              onPress={() => setOpened(follower)}
+            />
+          </RemoteAccountRow>
+        ))
+      )}
+      <LoadMore button query={followers} />
+      <ActionSheet
+        visible={opened !== undefined}
+        title={shownAccount(opened?.address ?? "")}
+        onClose={() => setOpened(undefined)}
+        actions={
+          opened
+            ? [
+                {
+                  key: "remove",
+                  label: t("followers.remove"),
+                  onPress: () => ask(opened, false),
+                },
+                {
+                  key: "block",
+                  label: t("followers.block"),
+                  destructive: true,
+                  onPress: () => ask(opened, true),
+                },
+              ]
+            : []
+        }
+      />
+    </Section>
+  );
+}
+
+/** The key the account signs with to other servers: when it was made, and a new one in its place. */
+function SigningKey({ settings }: { settings: federation.FederationSettings }) {
+  const { t, i18n } = useTranslation("federation");
+  const { colors } = useTheme();
+  const query = useQueryClient();
+  const made = toDate(settings.keyCreatedAt)?.toLocaleDateString(i18n.language, {
+    dateStyle: "medium",
+  });
+  const rotate = async () => {
+    const account = currentAccount();
+    if (!account) return;
+    try {
+      const response = await service(account.api).rotateFederationKey({});
+      if (!isActive(account)) return;
+      query.setQueryData(
+        federationKeys.settings,
+        (old: federation.GetFederationSettingsResponse | undefined) =>
+          old && { ...old, settings: response.settings },
+      );
+      toast.success(t("key.rotated"));
+    } catch (error) {
+      if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
+    }
+  };
+  return (
+    <Section title={t("key.title")}>
+      <Row
+        testID="federation-key-rotate"
+        icon={<KeyRound size={20} color={colors.ink} />}
+        label={t("key.rotate")}
+        hint={made && t("key.created", { when: made })}
+        onPress={() =>
+          void confirm({
+            title: t("key.confirmTitle"),
+            description: t("key.confirmBody"),
+            confirmLabel: t("key.confirm"),
+            onConfirm: () => void rotate(),
+          })
+        }
+      />
     </Section>
   );
 }

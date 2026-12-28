@@ -286,9 +286,13 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
 - **The world** (`apps/web/screens/world.ts`) is made fresh for each run through the public API with the browser
   tests' helpers: a main person with a filled profile, five friends, and content in every area, the deployment's
   admin, and the codes and tokens of the signed-out pages, the mail's links among them. It needs of the stack
-  what the browser tests need: Mailpit for the mail and the database for moments (`TOKULY_MAILPIT_URL` and
-  `TOKULY_E2E_DATABASE_URL` when they are not where the tests look). A step that fails is written into `world.json` as a
-  gap, and the screens that needed it are marked; the run goes on.
+  what the browser tests need: Mailpit for the mail and the database for moments and link cards (`TOKULY_MAILPIT_URL` and
+  `TOKULY_E2E_DATABASE_URL` when they are not where the tests look). For a server of your own (`dev.sh api-here`)
+  nothing is seeded while `TOKULY_E2E_DATABASE_URL` is unset or names another database than its own, since those rows
+  would go there; the message has the line to set. The accounts elsewhere need an API on this machine that federates,
+  which a server of your own does; for another one `TOKULY_E2E_API_URL` names it. A step that fails is written into
+  `world.json` as a gap, and the screens that needed it are marked; the run goes on. `--world` seeds and takes no picture:
+  it opens no browser and waits for no browser slot.
 - **The shots** ride the browser tests' setup (`apps/web/screens.config.ts`: the machine's gate and workers,
   Chrome's flags, locale, time zone, geolocation, the phone and desktop projects), against a production build
   as the tests are. Each waits until the screen has settled (session restored, network quiet, no skeleton or

@@ -3,6 +3,8 @@ import type { ScreenEntry } from "#/seams/screens";
 
 export default [
   { name: "settings/index" },
+  // Titled by the group itself.
+  { name: "settings/group/[id]", options: () => ({ title: i18n.t("common:nav.settings") }) },
   {
     name: "settings/profile",
     options: () => ({ title: i18n.t("settings:sections.profile.title") }),
@@ -46,6 +48,10 @@ export default [
   {
     name: "settings/device-login",
     options: () => ({ title: i18n.t("settings:security.device.title") }),
+  },
+  {
+    name: "settings/connected-apps",
+    options: () => ({ title: i18n.t("connectedApps:title") }),
   },
   {
     name: "settings/connections",

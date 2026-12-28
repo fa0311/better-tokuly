@@ -452,7 +452,6 @@ export default {
     consent: {
       title: "「{{name}}」に許可する？",
       lead: "Tokulyの外の人がつくったアプリだよ。許可するのは、このアプリにだけ・ここに書いてあることだけ。",
-      sensitive: "要注意",
       revokeHint: "許可は、ミニアプリの画面のメニューからいつでも取り消せるよ。",
       allow: "許可する",
       deny: "今はしない",
@@ -483,7 +482,7 @@ export default {
     story: "ストーリーにする",
     files_one: "ファイル 1件",
     files_other: "ファイル {{count}}件",
-    unreadable: "ひらけなかった写真が{{count}}枚あったよ",
+    unreadable: "ひらけなかったものが{{count}}件あったよ",
     empty: "シェアするものがないよ",
     emptyBody: "ほかのアプリの「共有」からTokulyをえらんでね",
     failed: "シェアするものを読みこめなかったよ。もう一度ためしてね",

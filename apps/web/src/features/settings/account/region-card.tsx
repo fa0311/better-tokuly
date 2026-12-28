@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
 import { LOCALE_METADATA, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
@@ -31,6 +31,7 @@ export function RegionCard({ me }: { me: identity.Me }) {
   const [pickingZone, setPickingZone] = useState(false);
   const language = normalizeLanguage(i18n.language);
   const deviceZone = deviceTimeZone();
+  const queryClient = useQueryClient();
 
   // Language and time zone are stored with the profile on the account.
   const save = useMutation({
@@ -46,6 +47,8 @@ export function RegionCard({ me }: { me: identity.Me }) {
   const changeLanguage = (next: Language) => {
     // The app switches at once; the account remembers it for mails and other devices.
     setLanguage(next);
+    // Words the server wrote (a recap's, the log's) were in the language before: read again.
+    void queryClient.invalidateQueries();
     save.mutate({ locale: next });
   };
 

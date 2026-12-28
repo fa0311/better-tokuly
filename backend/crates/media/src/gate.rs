@@ -56,6 +56,7 @@ impl Audience {
             Visibility::VISIBILITY_PRIVATE,
             Visibility::VISIBILITY_CLOSE_FRIENDS,
             Visibility::VISIBILITY_CIRCLE,
+            Visibility::VISIBILITY_CHOSEN,
         ];
         if chosen.iter().any(|v| *v as i32 == visibility) { Self::CHOSEN } else { Self::OPEN }
     }
