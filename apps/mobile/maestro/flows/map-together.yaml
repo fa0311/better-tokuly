@@ -17,7 +17,11 @@ env:
       PASSWORD: ${PASSWORD}
 
 # The way there needs to know where I am: sharing, with the OS permission granted at launch.
-- runFlow: ../subflows/share-position.yaml
+- tapOn: { id: "sharing-status-needsConsent" }
+- tapOn: { id: "sharing-turn-on" }
+- extendedWaitUntil:
+    visible: { id: "sharing-sharing" }
+    timeout: 60000
 - tapOn: { id: "map-sheet-close" }
 
 # Friends in one spot stand together. A plan with everyone there, at that spot, is two taps away.

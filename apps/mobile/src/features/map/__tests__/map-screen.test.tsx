@@ -187,12 +187,17 @@ describe("MapScreen", () => {
     );
   });
 
+  it("shows the sharing state without opening anything, and opens its card on a tap on the words", async () => {
+    await renderMap();
+    expect(screen.queryByTestId("map-sheet")).toBeNull();
+    await fireEvent.press(screen.getByTestId("sharing-status-needsConsent"));
+    expect(screen.getByTestId("sharing-needsConsent")).toBeOnTheScreen();
+    expect(useSharing.getState().choice).toBeNull();
+  });
+
   it("turns sharing on from its notice at once, then offers to go on with the app closed", async () => {
     await renderMap();
     expect(screen.queryByTestId("map-sheet")).toBeNull();
-    // Only the button shares, not a tap on the words.
-    await fireEvent.press(screen.getByTestId("sharing-status-needsConsent"));
-    expect(useSharing.getState().choice).toBeNull();
     await fireEvent.press(screen.getByTestId("sharing-status-act"));
     await waitFor(() => expect(useSharing.getState().choice).toBe("on"));
     expect(await screen.findByTestId("sharing-always")).toBeOnTheScreen();

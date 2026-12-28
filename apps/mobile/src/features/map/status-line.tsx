@@ -126,10 +126,10 @@ export function StatusLine({
 
 /**
  * Says why my own pin is missing, with the one thing to do about it, which its button does at once,
- * as on the web. Where sharing then ends with the app closed, my own sheet opens: it offers to go
- * on. That positions do not get through comes and goes with the connection: it is as high as the
- * room of the line, so that nothing on the map's top moves for it, and my own sheet has the rest of
- * its words.
+ * as on the web; a tap beside it opens my own sheet, which says more. The sheet also opens where
+ * sharing, once on, ends with the app closed: it offers to go on. That positions do not get through
+ * comes and goes with the connection: it is as high as the room of the line, so that nothing on the
+ * map's top moves for it.
  */
 function SharingStatus({ width, onDetails }: { width: number; onDetails(): void }) {
   const { t } = useTranslation(["map", "mobile"]);
@@ -193,10 +193,9 @@ function SharingStatus({ width, onDetails }: { width: number; onDetails(): void 
   return (
     <Pressable
       testID={`sharing-status-${key}`}
-      // With a button of its own, the rest of the card is text: nobody shares by a stray tap.
-      disabled={action !== null}
+      // A screen reader finds the button in it, not one card that hides it.
       accessible={action === null}
-      accessibilityRole={action ? undefined : "button"}
+      accessibilityRole="button"
       onPress={onDetails}
       className={`flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-control px-3 py-2 ${stopOwed ? "bg-danger" : "bg-surface/90"}`}
       style={[sticker(colors, "sm"), { width }, short && { height: room }]}
