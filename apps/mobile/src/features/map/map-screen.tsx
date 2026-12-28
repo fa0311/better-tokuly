@@ -63,7 +63,7 @@ import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { sideOf, useLayout } from "#/lib/layout";
 import { useMapStyle } from "#/lib/map-style";
-import { type Colors, sticker, useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { boundsOf, boundsOfPoints, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
 import {
   useActiveSos,

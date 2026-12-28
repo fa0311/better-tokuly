@@ -32,7 +32,7 @@ export function MapStateBar({
   ...data
 }: {
   state: MapState;
-  note?: string;
+  note?: string | null;
   /** The note says that something did not work. */
   failed?: boolean;
   /** The one thing to do about the note. */

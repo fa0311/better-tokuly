@@ -1,10 +1,17 @@
+import type { geo } from "@tokuly/api";
+import type { MePart } from "@tokuly/core/map";
 import { useIsFocused } from "expo-router";
 import { Ghost } from "lucide-react-native";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import type { geo } from "@tokuly/api";
-import type { MePart } from "@tokuly/core/map";
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Urgent } from "#/components/toast";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
@@ -53,7 +60,7 @@ export function StatusLine({
   const { width: screen } = useLayout();
   // Beside the round buttons, with the next one peeking in.
   const box = { width: Math.min(screen - 104, 420), height };
-  const line = useRef<ScrollView>(null);
+  const line = useRef<ScrollViewInstance>(null);
   // One that starts is seen, wherever the line was scrolled to.
   const running = [sos?.mine, ...(sos?.friends ?? [])].map((each) => each?.id ?? "").join("");
   useEffect(() => {
@@ -167,33 +174,33 @@ function SharingStatus({ width, onPress }: { width: number; onPress(): void }) {
   if (!notice) return null;
   const short = key === "undelivered";
   return (
-      <Pressable
-        testID={`sharing-status-${key}`}
-        accessibilityRole="button"
-        onPress={onPress}
-        className={`flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-control px-3 py-2 ${stopOwed ? "bg-danger" : "bg-surface/90"}`}
-        style={[sticker(colors, "sm"), { width }, short && { height: room }]}
-      >
-        <Text className="text-lg">{notice.icon}</Text>
-        <View className="min-w-[130px] flex-1">
-          <Text className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
-            {notice.title}
-          </Text>
-          <Text
-            numberOfLines={short ? 2 : undefined}
-            className={`text-xs font-bold ${stopOwed ? "text-white" : "text-ink-soft"}`}
-          >
-            {notice.body}
-          </Text>
+    <Pressable
+      testID={`sharing-status-${key}`}
+      accessibilityRole="button"
+      onPress={onPress}
+      className={`flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-control px-3 py-2 ${stopOwed ? "bg-danger" : "bg-surface/90"}`}
+      style={[sticker(colors, "sm"), { width }, short && { height: room }]}
+    >
+      <Text className="text-lg">{notice.icon}</Text>
+      <View className="min-w-[130px] flex-1">
+        <Text className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
+          {notice.title}
+        </Text>
+        <Text
+          numberOfLines={short ? 2 : undefined}
+          className={`text-xs font-bold ${stopOwed ? "text-white" : "text-ink-soft"}`}
+        >
+          {notice.body}
+        </Text>
+      </View>
+      {notice.action && (
+        <View
+          className="ml-auto min-h-9 justify-center rounded-full bg-lime px-3"
+          style={sticker(colors, "sm")}
+        >
+          <Text className="text-xs font-black text-[#17122b]">{notice.action}</Text>
         </View>
-        {notice.action && (
-          <View
-            className="ml-auto min-h-9 justify-center rounded-full bg-lime px-3"
-            style={sticker(colors, "sm")}
-          >
-            <Text className="text-xs font-black text-[#17122b]">{notice.action}</Text>
-          </View>
-        )}
-      </Pressable>
+      )}
+    </Pressable>
   );
 }

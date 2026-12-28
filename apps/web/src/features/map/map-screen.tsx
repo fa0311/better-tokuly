@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { common, geo } from "@tokuly/api";
 import {
@@ -78,10 +78,10 @@ import { useHappenings } from "./happenings-store";
 import { LAST_VIEW_KEY } from "./last-view";
 import { LinkedPointMarker } from "./linked-point";
 import { LocationAppCard } from "./location-app-card";
+import { useMapState } from "./map-state";
 import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
 import { MeSheet } from "./me-sheet";
 import { endMeet, isMeeting, pickToMeet, startMeet, useMeet, useMeeting } from "./meet-store";
-import { useMapState } from "./map-state";
 import { useAwaitsOwn } from "./own-location";
 import {
   ApproximateAreas,

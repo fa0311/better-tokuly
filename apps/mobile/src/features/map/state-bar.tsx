@@ -1,12 +1,5 @@
 import { MAP_STATES, type MapState } from "@tokuly/core/map";
-import {
-  Hexagon,
-  History,
-  type LucideIcon,
-  Sparkles,
-  Target,
-  X,
-} from "lucide-react-native";
+import { Hexagon, History, type LucideIcon, Sparkles, Target, X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -40,7 +33,7 @@ export function MapStateBar({
   state: MapState;
   /** Where it is, for a test and the gallery to wait for (`<state>-<phase>`). */
   phase?: string;
-  note?: string;
+  note?: string | null;
   /** The note says that something did not work. */
   failed?: boolean;
   /** The one thing to do about the note. */

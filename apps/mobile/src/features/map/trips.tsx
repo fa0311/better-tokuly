@@ -20,7 +20,7 @@ import {
 } from "lucide-react-native";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";

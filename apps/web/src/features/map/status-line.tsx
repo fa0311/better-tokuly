@@ -117,13 +117,7 @@ function SharingNotice() {
       data-state={copy}
     >
       <span className="text-2xl" aria-hidden>
-        {failed
-          ? "⚠️"
-          : state === "stopped"
-            ? "⏸️"
-            : state === "blocked"
-              ? "🚫"
-              : "📍"}
+        {failed ? "⚠️" : state === "stopped" ? "⏸️" : state === "blocked" ? "🚫" : "📍"}
       </span>
       <p
         className={cn(

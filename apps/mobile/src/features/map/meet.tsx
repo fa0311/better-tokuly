@@ -15,13 +15,11 @@ import {
   stillThere,
 } from "@tokuly/core/meet";
 import { router } from "expo-router";
-import { ChevronRight, Plus, X } from "lucide-react-native";
+import { ChevronRight, Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { IconButton } from "#/components/icon-button";
-import { OfflineLine, useOnline } from "#/components/offline-note";
 import { LoadFailed, Skeleton } from "#/components/page";
 import { PeoplePickerSheet, PersonChip } from "#/components/people-picker";
 import { useMe } from "#/features/session/store";
