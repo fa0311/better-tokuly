@@ -180,10 +180,11 @@ function Related({ article }: { article: feed.NewsArticle }) {
   const { colors } = useTheme();
   const related = useQuery(newsQueries.related(newsClient, article.tags[0] ?? ""));
   const others = relatedArticles(article, related.data?.articles);
-  if (others.length === 0) return null;
+  if (others.length === 0 && !related.isLoadingError) return null;
   return (
     <View testID="news-related" className="mt-4 gap-2">
       <Text className="px-1 text-lg font-black text-ink">{t("article.related")}</Text>
+      {related.isLoadingError && <NotRead compact query={related} namespace={NS} />}
       {others.map((other) => (
         <Pressable
           key={other.id}

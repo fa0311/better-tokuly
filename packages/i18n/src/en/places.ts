@@ -74,8 +74,6 @@ export default {
     done: "Checked in!",
   },
   place: {
-    notFound: "This place was not found",
-    notFoundBody: "It was deleted, or it is not shown to you",
     more: "Menu",
     edit: "Edit",
     delete: "Delete",

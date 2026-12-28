@@ -260,7 +260,7 @@ test("a failed request for someone's footprints offers another try, not a verdic
   );
   await page.goto(`/map?footprints=${friend.userId}`);
   const sheet = await openNumbers(page);
-  await expect(sheet.getByText("読み込めなかったよ")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "もう一度" })).toBeVisible();
   await expect(page.getByText("Soraのあしあとはひみつ")).toHaveCount(0);
 
   failing = false;

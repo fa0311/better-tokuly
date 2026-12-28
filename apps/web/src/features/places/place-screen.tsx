@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
+import { common, geo, toDate, toMillis } from "@tokuly/api";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { friendsAt, labelMeta, placeQueries } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
@@ -13,9 +13,9 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import {
   ActionTiles,
@@ -58,13 +58,15 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const me = useMe();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const { data, isPending, error, refetch } = useQuery(placeQueries.place(placeClient, placeId));
+  const query = useQuery(placeQueries.place(placeClient, placeId));
+  const data = query.data;
   const place = data?.place;
   const center = toLatLng(place?.center);
   const mine = Boolean(place && place.ownerId === me?.user?.id);
   // Only the audiences this client knows count as shared; anything else reads as private.
   const shared = Boolean(place && audienceOf(PLACE_FOR, place.visibility) !== "private");
 
+  // Unread is quiet: only the name of the area under the place is missing.
   const area = useQuery({
     queryKey: center ? placeKeys.reverse(center, i18n.language) : ["geo", "reverse", "none"],
     queryFn: () => placeClient().reverseGeocode({ position: center!, language: i18n.language }),
@@ -93,24 +95,19 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
   });
 
-  if (isPending) {
-    return (
-      <Page title={t("title")} back="/places" wide>
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
-          <Skeleton className="h-64 lg:h-[calc(100dvh-9rem)]" />
-          <Skeleton className="h-48" />
-        </div>
-      </Page>
-    );
-  }
   if (!place || !center) {
     return (
       <Page title={t("title")} back="/places" wide>
-        {error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="places" />
-        ) : (
-          <EmptyState emoji="🧭" title={t("place.notFound")} body={t("place.notFoundBody")} />
-        )}
+        <NotRead
+          loading={
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
+              <Skeleton className="h-64 lg:h-[calc(100dvh-9rem)]" />
+              <Skeleton className="h-48" />
+            </div>
+          }
+          query={query}
+          namespace="places"
+        />
       </Page>
     );
   }
@@ -244,44 +241,47 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                   {t("place.visitCount", { count: place.myVisitCount })}
                   {lastVisit > 0 && ` · ${t("row.lastVisit", { age: compactAge(lastVisit) })}`}
                 </p>
-                <ul className="mt-3 flex flex-col gap-1">
-                  {visits.isLoading && <Held />}
-                  {(visits.data?.visits ?? []).map((visit) => {
-                    const arrived = toDate(visit.arrivedAt);
-                    if (!arrived) return null;
-                    return (
-                      <li key={visit.id}>
-                        <Link
-                          to="/lookback/$date"
-                          params={{ date: localDate(arrived) }}
-                          className="flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-surface-2"
-                        >
-                          <span aria-hidden>{visit.checkIn ? "✅" : "👣"}</span>
-                          <span className="min-w-0 flex-1 truncate font-bold">
-                            {arrived.toLocaleDateString(i18n.language, {
-                              timeZone: accountTimeZone(),
-                              month: "short",
-                              day: "numeric",
-                              weekday: "short",
-                            })}{" "}
-                            {arrived.toLocaleTimeString(i18n.language, {
-                              timeZone: accountTimeZone(),
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </span>
-                          <span className="shrink-0 text-sm text-ink-soft">
-                            {visit.departedAt
-                              ? compactDuration(Number(visit.durationSeconds) * 1000)
-                              : visit.checkIn && Number(visit.durationSeconds) === 0
-                                ? t("place.checkedIn")
-                                : t("place.now")}
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
+                {notRead(visits) ? (
+                  <NotRead compact query={visits} namespace="places" loading={<Held />} />
+                ) : (
+                  <ul className="mt-3 flex flex-col gap-1">
+                    {visits.data.visits.map((visit) => {
+                      const arrived = toDate(visit.arrivedAt);
+                      if (!arrived) return null;
+                      return (
+                        <li key={visit.id}>
+                          <Link
+                            to="/lookback/$date"
+                            params={{ date: localDate(arrived) }}
+                            className="flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-surface-2"
+                          >
+                            <span aria-hidden>{visit.checkIn ? "✅" : "👣"}</span>
+                            <span className="min-w-0 flex-1 truncate font-bold">
+                              {arrived.toLocaleDateString(i18n.language, {
+                                timeZone: accountTimeZone(),
+                                month: "short",
+                                day: "numeric",
+                                weekday: "short",
+                              })}{" "}
+                              {arrived.toLocaleTimeString(i18n.language, {
+                                timeZone: accountTimeZone(),
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            <span className="shrink-0 text-sm text-ink-soft">
+                              {visit.departedAt
+                                ? compactDuration(Number(visit.durationSeconds) * 1000)
+                                : visit.checkIn && Number(visit.durationSeconds) === 0
+                                  ? t("place.checkedIn")
+                                  : t("place.now")}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </>
             )}
           </section>
@@ -399,12 +399,16 @@ function PlaceOnMap({ place }: { place: geo.Place }) {
  */
 function FriendsHere({ place }: { place: geo.Place }) {
   const { t } = useTranslation("places");
+  // Unread is quiet: who is here now is an extra on the page, and the map says it when their pins are
+  // unread.
   const locations = useQuery({
     queryKey: ["geo", "friend-locations"],
     queryFn: () => locationClient().listFriendLocations({}),
     staleTime: 30_000,
     retry: false,
   });
+  // Unread is quiet: who is here now is an extra on the page, and the map says it when their pins are
+  // unread.
   const friends = useQuery({ queryKey: FRIENDS_KEY, queryFn: loadFriends, staleTime: 60_000 });
   const here = friendsAt(place, locations.data?.locations ?? [], Date.now());
   const users = here.flatMap((userId) => {

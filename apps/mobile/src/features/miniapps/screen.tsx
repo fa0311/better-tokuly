@@ -32,6 +32,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
+import { NotRead } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { useTitleOf } from "#/features/chat/text";
@@ -159,10 +160,7 @@ export function MiniAppScreen({
               {errorMessage(query.error)}
             </Text>
           ) : (
-            <>
-              <Text className="text-lg font-black text-ink">{t("unavailable.title")}</Text>
-              <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
-            </>
+            <NotRead query={query} />
           )}
           <Button center variant="secondary" onPress={() => goBack()}>
             {t("back")}
@@ -245,7 +243,7 @@ function Host({
     launchUrl: miniApp.launchUrl,
     cardPath: path,
     language: i18n.language,
-    inConversation: Boolean(conversationId) && !target.isLoadingError && !notThere(target.error),
+    inConversation: Boolean(conversationId) && !notThere(target.error),
     granted,
   });
 
