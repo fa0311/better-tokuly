@@ -3,12 +3,12 @@ import type { quest } from "@tokuly/api";
 import { formatDay, questQueries } from "@tokuly/core/quest";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { shiftDate, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { questClient, useLocalized, useProgress } from "./api";
 import { SectionTitle } from "./parts";
@@ -41,21 +41,27 @@ export function XpScreen({ tab, onTab }: { tab: XpTab; onTab(tab: XpTab): void }
 function Rules() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
-  const { data: progress } = useProgress();
-  const { data, isPending, isLoadingError } = useQuery(questQueries.rules(questClient));
+  const progress = useProgress();
+  const query = useQuery(questQueries.rules(questClient));
+  const data = query.data;
 
-  if (isPending)
+  if (notRead(query) || notRead(progress) || !data)
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-32" />
-        <Skeleton className="h-32" />
-      </div>
+      <NotRead
+        query={[query, progress]}
+        namespace="quest"
+        loading={
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-32" />
+            <Skeleton className="h-32" />
+          </div>
+        }
+      />
     );
-  if (isLoadingError || !data) return <EmptyState emoji="🛰️" title={t("xpGuide.error")} />;
 
-  const today = new Map(progress?.sources.map((item) => [item.source?.key ?? "", item]));
+  const today = new Map(progress.data?.sources.map((item) => [item.source?.key ?? "", item]));
   const curve = data.curve;
-  const level = progress?.level?.level ?? 1;
+  const level = progress.data?.level?.level ?? 1;
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm leading-relaxed text-ink-soft">{t("xpGuide.intro")}</p>
@@ -152,20 +158,28 @@ function History() {
   const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const today = useAccountToday();
-  const { data: progress } = useProgress();
+  const progress = useProgress();
   const query = useInfiniteQuery(questQueries.history(questClient));
 
-  if (query.isPending)
+  if (notRead(query) || notRead(progress))
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-16" />
-        <Skeleton className="h-16" />
-      </div>
+      <NotRead
+        query={[query, progress]}
+        namespace="quest"
+        loading={
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-16" />
+            <Skeleton className="h-16" />
+          </div>
+        }
+      />
     );
-  const days = query.data?.pages.flatMap((page) => page.days) ?? [];
-  if (readFailed(query) || days.length === 0) return <Nothing of="xp" />;
+  const days = query.data.pages.flatMap((page) => page.days);
+  if (days.length === 0) return <Nothing of="xp" />;
 
-  const sources = new Map(progress?.sources.map((item) => [item.source?.key ?? "", item.source]));
+  const sources = new Map(
+    progress.data?.sources.map((item) => [item.source?.key ?? "", item.source]),
+  );
   const most = Math.max(1, ...days.map((day) => day.xp));
   const label = (date: string) =>
     date === today
