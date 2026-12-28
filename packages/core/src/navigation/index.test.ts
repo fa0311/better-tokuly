@@ -10,6 +10,7 @@ import {
   MAX_SETTINGS_GROUPS,
   PRIMARY_ITEMS,
   placesInApp,
+  primaryOf,
   SETTINGS_GROUPS,
   SUB_PAGES,
 } from "./index";
@@ -93,5 +94,28 @@ describe("placesInApp", () => {
     const notes = placesInApp().find((place) => place.path === "/notes");
     expect(notes?.label).toBe("common:nav.notes");
     expect(notes?.alsoNamed).toHaveLength(1);
+  });
+});
+
+describe("the lit item", () => {
+  it("is the one the page belongs to, whatever is below it", () => {
+    expect(primaryOf("/notes")).toBe("notes");
+    expect(primaryOf("/tag/散歩")).toBe("notes");
+    expect(primaryOf("/stories/archive")).toBe("notes");
+    expect(primaryOf("/bookmarks")).toBe("notes");
+    expect(primaryOf("/c/tokuly/videos")).toBe("watch");
+    expect(primaryOf("/party/abc")).toBe("watch");
+    expect(primaryOf("/news/123")).toBe("watch");
+    expect(primaryOf("/places/new")).toBe("map");
+    expect(primaryOf("/chat/123")).toBe("chat");
+    expect(primaryOf("/miniapps/123/about")).toBe("chat");
+  });
+
+  it("is the hub's for everything else, and for what is made", () => {
+    expect(primaryOf("/wallet/buy")).toBe("me");
+    expect(primaryOf("/tags")).toBe("me");
+    expect(primaryOf("/chats")).toBe("me");
+    expect(primaryOf("/shorts/studio/abc")).toBe("me");
+    expect(primaryOf("/shorts/abc")).toBe("watch");
   });
 });

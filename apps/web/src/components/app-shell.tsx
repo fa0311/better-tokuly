@@ -20,8 +20,8 @@ import { openQuickSearch } from "#/features/search";
 import { cn } from "#/lib/cn";
 import { useEmbedded } from "#/lib/embedded";
 import { usePreloadWhenIdle } from "#/lib/preload-when-idle";
+import { type PrimaryNav, primaryNavOf } from "#/lib/primary-nav";
 import { useTranslation } from "#/lib/use-translation";
-import { type PrimaryNav, primaryNavOf } from "#/seams/nav";
 import { useBadge } from "#/stores/badges";
 import { useMe } from "#/stores/session";
 import { useTabBarHidden } from "#/stores/shell";
@@ -56,6 +56,8 @@ const PRIMARY: {
   icon: ICONS[item.id as keyof typeof ICONS],
   badge: item.badge,
 }));
+
+const HUB_ITEM = PRIMARY_ITEMS.find((item) => item.id === "me");
 
 /**
  * Loaded ahead, in this order: what opens without a connection (`sw/app-shell.ts`: the first tabs,
@@ -260,11 +262,8 @@ function TabBar({ current }: { current: PrimaryNav }) {
             )}
           >
             <Avatar user={me.user} size="sm" outlined />
-            {/*
-              Notifications have no tab of their own on phones: their count rides on the hub.
-              (Not the sum of the hub's counters: a friend request is a notification too.)
-            */}
-            <NavBadge badge="notifications" />
+            {/* The notifications', which have no item of their own on a phone. */}
+            <NavBadge badge={HUB_ITEM?.badge} />
           </Link>
         )}
       </div>
