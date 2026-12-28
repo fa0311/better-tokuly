@@ -7,15 +7,11 @@ import { accountTimeZone } from "#/lib/account-time";
  * is. Every zone argument defaults to the account's.
  */
 
+export { monthOf } from "@tokuly/core/format";
 export {
   addDays,
-  addMonths,
   daysBetween,
-  formatMonth,
-  monthGrid,
-  monthOf,
   parseYmd,
-  weekdayLabels,
 } from "@tokuly/core/plans";
 
 /** The time zone plans work in and name in requests: the account's. */

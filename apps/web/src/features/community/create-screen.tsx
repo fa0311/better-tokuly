@@ -10,9 +10,11 @@ import {
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { toast } from "sonner";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useMyCommunities } from "./api";
 import { CommunityFields } from "./community-form";
@@ -41,7 +43,7 @@ export function CreateCommunityScreen() {
         if (!community) return;
         storeCommunity(queryClient, community);
         refreshMembership(queryClient);
-        toast.success(t("create.done"), { icon: "🎉" });
+        say(COMMUNITY_ANSWERS, "create.done");
         void navigate({ to: "/g/$handle", params: { handle: community.handle } });
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, NS);

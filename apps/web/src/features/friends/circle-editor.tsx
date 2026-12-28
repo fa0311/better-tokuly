@@ -2,18 +2,19 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import {
   CIRCLE_FIELD_OF_REASON,
   CIRCLE_NAME_MAX,
   circleNameRule,
 } from "@tokuly/core/friends/rules";
 import { Check, SmilePlus, X } from "lucide-react";
-import { toast } from "sonner";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { EmojiPicker } from "#/features/emoji";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { CIRCLE_COLORS, circleClient, circleKeys, isCloseFriends } from "./follow-data";
 
@@ -50,7 +51,7 @@ export function CircleEditor({
               fixed ? { circleId: circle.id, color } : { circleId: circle.id, name, emoji, color },
             )
           : await circleClient().createCircle({ name, emoji, color });
-        toast.success(circle ? t("toast.saved") : t("toast.created"));
+        say(FRIENDS_ANSWERS, circle ? "circles:toast.saved" : "circles:toast.created");
         onOpenChange(false);
         if (saved) onSaved?.(saved);
         void queryClient.invalidateQueries({ queryKey: circleKeys.all });

@@ -8,6 +8,7 @@ import {
   refreshAnswers,
   refreshInbox,
 } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import {
   Archive,
   ArchiveRestore,
@@ -20,10 +21,10 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
 import { ReportDialog } from "#/features/engagement";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AnswerComposer } from "./answer-composer";
 import { boxClient } from "./api";
@@ -69,12 +70,13 @@ export function useQuestionActions(
       boxClient().moveQuestion({ questionId: id, folder }),
     onMutate: () => dropFromInbox(queryClient, id),
     onSuccess: (_response, folder) => {
-      toast.success(
+      say(
+        ASK_ANSWERS,
         question.folder === QuestionFolder.FILTERED
-          ? t("inbox.toast.released")
+          ? "inbox.toast.released"
           : folder === QuestionFolder.ARCHIVED
-            ? t("inbox.toast.archived")
-            : t("inbox.toast.unarchived"),
+            ? "inbox.toast.archived"
+            : "inbox.toast.unarchived",
       );
     },
     onError: toastError,
@@ -86,7 +88,7 @@ export function useQuestionActions(
       dropFromInbox(queryClient, id);
       refreshAnswers(queryClient);
       queryClient.removeQueries({ queryKey: askKeys.question(id) });
-      toast.success(t("inbox.toast.deleted"));
+      say(ASK_ANSWERS, "inbox.toast.deleted");
       close();
       options.onDeleted?.();
     },
@@ -97,7 +99,7 @@ export function useQuestionActions(
     onSuccess: (unanswered) => {
       dropFromInbox(queryClient, id);
       refreshAnswers(queryClient, unanswered);
-      toast.success(t("inbox.toast.answerDeleted"));
+      say(ASK_ANSWERS, "inbox.toast.answerDeleted");
       close();
     },
     onError: toastError,
@@ -106,7 +108,7 @@ export function useQuestionActions(
     mutationFn: () => boxClient().blockSender({ target: { case: "questionId", value: id } }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
-      toast.success(t("inbox.toast.blocked"));
+      say(ASK_ANSWERS, "inbox.toast.blocked");
       close();
     },
     onError: toastError,

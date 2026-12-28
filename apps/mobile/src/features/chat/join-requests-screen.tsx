@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type groupInvites, toMillis } from "@tokuly/api";
 import { chatKeys, groupInviteQueries, mentionNameOf, personId } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { Check, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -9,6 +10,7 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { inviteClient, useWho } from "./data";
 import { dateTime } from "./text";
@@ -35,11 +37,9 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
         approve,
       }),
     onSuccess: (_answer, { request, approve }) =>
-      toast.success(
-        approve
-          ? t("invite.approved", { name: nameOf({ user: who(request.user) }) })
-          : t("invite.declined"),
-      ),
+      say(CHAT_ANSWERS, approve ? "invite.approved" : "invite.declined", {
+        name: nameOf({ user: who(request.user) }),
+      }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
     onSettled: () =>
       Promise.all([

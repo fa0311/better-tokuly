@@ -251,3 +251,17 @@ export function handleOfPath(published: string): string {
   const match = /^\/g\/([^/?#]+)/.exec(published.trim());
   return match?.[1] ? decodeURIComponent(match[1]) : "";
 }
+
+/** What is said once someone has answered an event, by what the server made of the answer. */
+export function attendanceAnswer(status: community.AttendanceStatus | undefined) {
+  switch (status) {
+    case community.AttendanceStatus.WAITLISTED:
+      return "event.toast.waitlisted";
+    case community.AttendanceStatus.GOING:
+      return "event.toast.going";
+    case community.AttendanceStatus.INTERESTED:
+      return "event.toast.interested";
+    default:
+      return "event.toast.notGoing";
+  }
+}

@@ -9,11 +9,12 @@ import {
   RememberedFreeAudience,
   rememberedFreeAudienceText,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { parseJson } from "@tokuly/core/stored";
 import { useTranslation } from "react-i18next";
-import { toast } from "#/components/toast";
 import { currentAccount, ensureActive } from "#/features/session/account";
 import { readKeptFreeAudience, writeKeptFreeAudience } from "#/features/session/kept";
+import { say } from "#/lib/say";
 import { positionSoon } from "#/platform/location";
 import { permissionState } from "#/platform/permissions";
 import { asFreeViewer, showPlanError } from "../actions";
@@ -85,7 +86,7 @@ async function roughPosition() {
  * refusal is the form's to say.
  */
 export function useSetFree() {
-  const { t, i18n } = useTranslation(["plans", "places"]);
+  const { i18n } = useTranslation("plans");
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   return useMutation({
@@ -122,12 +123,13 @@ export function useSetFree() {
           rememberedFreeAudienceText(choice.audience, chosen),
         );
       const end = toDate(answer.status?.endsAt);
-      toast.success(t("plans:free.published"), {
-        description: end
-          ? t("plans:free.publishedUntil", { time: freeClock(i18n, end, zone, Date.now()) })
-          : undefined,
-      });
-      if (choice.withArea && !area) toast.error(t("places:editor.noPosition"));
+      say(
+        PLANS_ANSWERS,
+        "free.published",
+        {},
+        { detail: end ? { time: freeClock(i18n, end, zone, Date.now()) } : false },
+      );
+      if (choice.withArea && !area) say(PLANS_ANSWERS, "places:editor.noPosition");
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: planKeys.free }),
   });
@@ -150,7 +152,6 @@ export async function rememberedAudience(): Promise<{
 
 /** Ends the viewer's ひま before its time. */
 export function useEndFree() {
-  const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
@@ -159,7 +160,7 @@ export function useEndFree() {
         asFreeViewer((service) => service.clearFreeStatus({})),
         () => undefined,
       );
-      if (answer) toast(t("free.ended"));
+      if (answer) say(PLANS_ANSWERS, "free.ended");
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: planKeys.free }),
     onError: showPlanError,
@@ -172,12 +173,18 @@ export function useEndFree() {
  */
 export function useAnswerFree() {
   const queryClient = useQueryClient();
-  const mark = (userId: string, answered: boolean) =>
+  const mark = (userId: string, answered: boolean) => {
     patchFreeStatuses(queryClient, (statuses) =>
       statuses.map((status) =>
         status.user?.id === userId ? { ...status, answeredByMe: answered } : status,
       ),
     );
+    // The same status as a profile shows it.
+    queryClient.setQueryData<plans.FreeStatus | null>(
+      planKeys.freeStatus(userId),
+      (status) => status && { ...status, answeredByMe: answered },
+    );
+  };
   return useMutation({
     mutationFn: ({ status, message = "" }: { status: plans.FreeStatus; message?: string }) =>
       asFreeViewer((service) =>
@@ -192,6 +199,7 @@ export function useAnswerFree() {
       showPlanError(error);
       // A status that is gone should leave the strip.
       void queryClient.invalidateQueries({ queryKey: planKeys.freeFriends });
+      void queryClient.invalidateQueries({ queryKey: planKeys.freeStatuses });
     },
   });
 }

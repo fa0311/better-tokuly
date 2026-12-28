@@ -1,9 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { LogOut } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { signOut as signOutOfApp, useMe } from "#/stores/session";
 import { useFreshMe } from "../data";
@@ -36,7 +37,7 @@ function SignOutCard() {
     setBusy(everywhere ? "everywhere" : "here");
     const ended = await signOutOfApp(everywhere);
     // Here it is done either way; elsewhere it is not yet.
-    if (everywhere && !ended) toast(t("data.signOut.everywherePending"));
+    if (everywhere && !ended) say(SETTINGS_ANSWERS, "data.signOut.everywherePending");
     await navigate({ to: "/" });
   };
   // A shared computer: every account of this browser, switched-away ones included.

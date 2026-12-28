@@ -98,7 +98,6 @@ export default {
     uses: "Used by {{count}}",
     usesOf: "Used by {{count}}/{{max}}",
     copy: "Copy link",
-    copied: "Link copied!",
     reset: "Change to a new link",
     resetTitle: "Change to a new link?",
     resetBody: "The current link and its QR code stop working right away.",
@@ -895,7 +894,6 @@ export default {
   },
   toast: {
     featureUnknown: "Can't tell yet if this works here. Check your connection and try again soon",
-    copied: "Copied!",
     pinned: "Pinned!",
     unpinned: "Unpinned",
     kept: "This chat stays at the top now!",

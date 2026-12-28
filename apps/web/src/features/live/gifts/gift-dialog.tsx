@@ -14,6 +14,7 @@ import {
   sameGift,
   tierFor,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -25,6 +26,7 @@ import { FormError, useAppForm } from "#/components/ui/form";
 import { useBalance } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { giftClient, liveKeys, useGiftTiers } from "../api";
@@ -140,13 +142,11 @@ export function GiftDialog({
       });
       // Never claim a gift that was not the one sent: an earlier attempt can come back instead.
       if (response.gift && !sameGift(attempt, response.gift))
-        toast.warning(
-          t("gift.otherSent", {
-            coins: exactCoins(response.gift.coins, i18n.language),
-            name: channelName,
-          }),
-        );
-      else toast.success(t("gift.sent", { name: channelName }));
+        say(LIVE_ANSWERS, "gift.otherSent", {
+          coins: exactCoins(response.gift.coins, i18n.language),
+          name: channelName,
+        });
+      else say(LIVE_ANSWERS, "gift.sent", { name: channelName });
       settlePendingGift(userId, attempt);
       setLast(null);
       setUnanswered(false);

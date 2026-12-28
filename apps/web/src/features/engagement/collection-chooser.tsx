@@ -7,6 +7,7 @@ import {
   isFavorites,
   type Subject,
 } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import {
   COLLECTION_FIELD_OF_REASON,
   COLLECTION_NAME_MAX,
@@ -14,7 +15,6 @@ import {
 } from "@tokuly/core/engagement/rules";
 import { BookmarkX, Check, FolderPlus } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
@@ -22,6 +22,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import {
   bookmarkClient,
@@ -85,7 +86,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
 
   const stopSaving = async () => {
     if ((await bookmark.remove()) === false) {
-      toast(t("bookmarks.removed"));
+      say(ENGAGEMENT_ANSWERS, "bookmarks.removed");
       onClose();
     }
   };

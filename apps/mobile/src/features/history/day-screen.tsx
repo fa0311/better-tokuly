@@ -13,6 +13,7 @@ import {
   toTrack,
   visitEmoji,
 } from "@tokuly/core/history";
+import { HISTORY_ANSWERS } from "@tokuly/core/history/answers";
 import { DAY_MEMO_FIELD_OF_REASON, DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
 import { replayPath } from "@tokuly/core/map";
 import { toLatLng } from "@tokuly/core/places";
@@ -26,11 +27,11 @@ import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { openHref } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import {
   asAccount,
@@ -261,8 +262,9 @@ function DayMemo({ date, memo }: { date: string; memo: geo.DayMemo | undefined }
         );
         if (!answer) return;
         formApi.reset({ text: answer.memo?.text ?? "" }, { keepDefaultValues: true });
-        toast.success(
-          answer.memo?.text || answer.memo?.photos.length ? t("memo.saved") : t("memo.removed"),
+        say(
+          HISTORY_ANSWERS,
+          answer.memo?.text || answer.memo?.photos.length ? "memo.saved" : "memo.removed",
         );
         await queryClient.invalidateQueries({ queryKey: historyKeys.all });
       } catch (error) {

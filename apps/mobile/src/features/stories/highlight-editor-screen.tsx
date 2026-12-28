@@ -8,6 +8,7 @@ import {
   highlightTitleRule,
 } from "@tokuly/core/notes/rules";
 import { storyCover } from "@tokuly/core/stories";
+import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { router, Stack } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -20,9 +21,9 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, Spinner } from "#/components/page";
 import { Reveal } from "#/components/reveal";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { StoryCover } from "./cover";
 import { refreshHighlights, useArchivedStories, useHighlight } from "./data";
@@ -78,7 +79,7 @@ export function HighlightEditorScreen({
         });
         if (!done) return;
         await refreshHighlights(queryClient);
-        toast.success(highlightId ? t("highlights.saved") : t("highlights.created"));
+        say(STORIES_ANSWERS, highlightId ? "highlights.saved" : "highlights.created");
         router.back();
       } catch (error) {
         showRefusal(formApi, error, HIGHLIGHT_FIELD_OF_REASON, "stories");

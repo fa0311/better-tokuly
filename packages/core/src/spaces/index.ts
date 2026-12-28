@@ -17,6 +17,7 @@ export {
 } from "./cache";
 export {
   ELSEWHERE_WINDOW_MS,
+  EXIT_SAID,
   type Exit,
   type ExitReason,
   exitReasonOf,
@@ -25,6 +26,7 @@ export {
   markLeftSpace,
   SILENCE,
   SPEAKING_LINGER_MS,
+  STAGE_TOAST,
   type VoiceParticipant,
   type Voices,
   voicesOf,

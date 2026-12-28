@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type identity, toDate } from "@tokuly/api";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Music } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { SettingsPage, StateChip } from "../shell/settings-page";
@@ -92,9 +94,9 @@ function ProviderCard({
   const disconnect = useMutation({
     mutationFn: () => accountClient().deleteConnection({ provider }),
     onSuccess: () => {
-      toast.success(
-        t("connections.disconnected", { provider: t(`connections.providers.${provider}.name`) }),
-      );
+      say(SETTINGS_ANSWERS, "connections.disconnected", {
+        provider: t(`connections.providers.${provider}.name`),
+      });
       return queryClient.invalidateQueries({ queryKey: keys.connections });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { foundPath } from "@tokuly/core/map";
 import { type FoundPlace, foundPlaces, placeFinderQuery, placesAtRest } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { type Href, router } from "expo-router";
 import { ArrowLeft, Check, ChevronRight, LocateFixed, MapPinned } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -13,12 +14,12 @@ import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/history/parts";
 import { PlaceMap } from "#/features/map/place-map";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS, placeClient, useDevicePosition, useMyPlaces } from "./data";
 
@@ -57,7 +58,7 @@ export function PlaceFinder({
   const locate = async () => {
     if (!(await askPermission("location"))) return;
     const { data } = await here.refetch();
-    if (!data) toast.error(t("editor.noPosition"));
+    if (!data) say(PLACES_ANSWERS, "editor.noPosition");
   };
   const rows = (places: readonly FoundPlace[]) =>
     places.map((place, index) => (

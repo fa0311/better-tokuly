@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { chat, errorReason } from "@tokuly/api";
 import { patchConversation, readConversation } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import {
   type LocalVideoTrack,
   type Room,
@@ -17,6 +18,7 @@ import { type Account, currentAccount, isActive } from "#/features/session/accou
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { closeRoom, openRoom } from "#/lib/livekit";
+import { say } from "#/lib/say";
 import { useLive } from "../live";
 import { startRoute } from "./audio-route";
 
@@ -152,14 +154,14 @@ async function connect(
     await session.localParticipant.setMicrophoneEnabled(true);
     update({ micOn: true });
   } catch {
-    toast.error(tm("chat.call.noMicrophone"));
+    say(CHAT_ANSWERS, "mobile:chat.call.noMicrophone");
   }
   if (camera && mine()) {
     try {
       await session.localParticipant.setCameraEnabled(true, cameraCapture(true), CAMERA_PUBLISH);
       update({ cameraOn: true, frontCamera: true });
     } catch {
-      toast.error(tm("chat.call.noCamera"));
+      say(CHAT_ANSWERS, "mobile:chat.call.noCamera");
     }
   }
 }
@@ -190,7 +192,7 @@ const askForCamera = () =>
 /** One call at a time: says so when the phone is already in one. */
 function busy(): boolean {
   if (!useCallSession.getState().active) return false;
-  toast(t("call.toast.busy"));
+  say(CHAT_ANSWERS, "call.toast.busy");
   return true;
 }
 
@@ -326,6 +328,7 @@ export async function hangUpAs(account: Account): Promise<void> {
 /** The call ended for everyone (an event said so): close the screen without leaving again. */
 export function callEnded(callId: string): void {
   if (useCallSession.getState().active?.callId !== callId) return;
+  say(CHAT_ANSWERS, "call.toast.ended");
   void close();
 }
 
@@ -340,7 +343,7 @@ export async function toggleMicrophone(): Promise<void> {
     await room.localParticipant.setMicrophoneEnabled(!active.micOn);
     update({ micOn: !active.micOn });
   } catch {
-    toast.error(tm("chat.call.noMicrophone"));
+    say(CHAT_ANSWERS, "mobile:chat.call.noMicrophone");
   }
 }
 
@@ -361,7 +364,7 @@ export async function toggleCamera(): Promise<void> {
     if (!active.frontCamera) await cameraTrack()?.restartTrack(cameraCapture(true));
     update({ cameraOn: true, frontCamera: true });
   } catch {
-    toast.error(tm("chat.call.noCamera"));
+    say(CHAT_ANSWERS, "mobile:chat.call.noCamera");
   }
 }
 
@@ -375,6 +378,6 @@ export async function flipCamera(): Promise<void> {
     await track.restartTrack(cameraCapture(frontCamera));
     update({ frontCamera });
   } catch {
-    toast.error(tm("chat.call.noCamera"));
+    say(CHAT_ANSWERS, "mobile:chat.call.noCamera");
   }
 }

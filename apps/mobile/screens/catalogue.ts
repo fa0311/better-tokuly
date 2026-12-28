@@ -347,6 +347,9 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/g/[handle]/new.tsx": member(undefined, {
       params: (w) => ({ handle: w.community.handle }),
     }),
+    "(app)/g/[handle]/edit-event/[id].tsx": owner(undefined, {
+      params: (w) => ({ handle: w.community.handle, id: w.community.event }),
+    }),
     "(app)/g/[handle]/new-event.tsx": owner(undefined, {
       params: (w) => ({ handle: w.community.handle }),
     }),

@@ -1,4 +1,5 @@
 import { social } from "@tokuly/api";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { Smile, Sticker } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -6,6 +7,7 @@ import { EmojiPicker } from "#/features/engagement";
 import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { interactionClient } from "./data";
 import { emitEffect } from "./effects";
@@ -46,7 +48,7 @@ export function ReactionBar({ userIds }: { userIds: string[] }) {
       });
       for (const reaction of response.reactions)
         emitEffect({ kind: "reaction", reaction, direction: "outgoing" });
-      toast.success(t("reactions.sent"), { id: "map-reaction-sent", duration: 1500 });
+      say(MAP_ANSWERS, "reactions.sent", {}, { id: "map-reaction-sent" });
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "map" }));
     }

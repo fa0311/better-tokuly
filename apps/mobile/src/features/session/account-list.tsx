@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { accountKeys } from "@tokuly/core/session";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { LogOut, ShieldCheck } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -9,6 +10,7 @@ import { confirm } from "#/components/confirm";
 import { UserFace, UserHandle, UserName, useNewest } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { removeParkedAccount } from "./session";
 import { useSwitchAccount } from "./use-switch-account";
@@ -27,6 +29,7 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
 
   const remove = useMutation({
     mutationFn: (account: identity.DeviceAccount) => removeParkedAccount(account.sessionId),
+    onSuccess: () => say(SETTINGS_ANSWERS, "accounts:removed"),
     onSettled: () => queryClient.invalidateQueries({ queryKey: accountKeys.deviceAccounts }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "accounts" })),
   });

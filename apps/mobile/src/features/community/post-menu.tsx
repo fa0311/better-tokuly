@@ -16,6 +16,7 @@ import {
   threadEditOf,
   upsertReply,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
   communityTitleRule,
   REPLY_FIELD_OF_REASON,
@@ -50,10 +51,10 @@ import { IconButton } from "#/components/icon-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import type { Account } from "#/features/session/account";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 import { HistorySheet, ReasonDialog, RevealSheet } from "./manage/sheets";
@@ -63,6 +64,16 @@ const boards = (account: Account) => account.api.service(community.CommunityBoar
 
 /** What of a post's menu is open: the menu itself, or what one of its entries opened. */
 type Open = "menu" | "edit" | "delete" | "history" | "reveal" | "report";
+
+/** What is said once the staff has marked a thread. */
+const MARKED = {
+  pin: "thread.pinDone",
+  unpin: "thread.unpinDone",
+  lock: "thread.lockDone",
+  unlock: "thread.unlockDone",
+  announce: "thread.announceDone",
+  unannounce: "thread.unannounceDone",
+} as const;
 
 /** The round button that opens a post's menu. */
 export function MoreButton({
@@ -105,7 +116,7 @@ export function ThreadMenu({
   const share = useShareSheet(subject, { title: thread.title });
   const scope = `thread-${thread.id}`;
 
-  type Mark = "pin" | "unpin" | "lock" | "unlock" | "announce" | "unannounce";
+  type Mark = keyof typeof MARKED;
   const mark = useStaffWrite(
     scope,
     (account, kind: Mark): Promise<{ thread?: community.Thread }> => {
@@ -118,7 +129,7 @@ export function ThreadMenu({
     },
     ({ thread: next }, kind) => {
       if (next) storeThread(queryClient, next);
-      toast.success(t(`thread.${kind}Done`));
+      say(COMMUNITY_ANSWERS, MARKED[kind]);
     },
     { once: true },
   );
@@ -137,7 +148,7 @@ export function ThreadMenu({
     () => {
       close();
       dropThread(queryClient, thread);
-      toast(t("thread.deleted"));
+      say(COMMUNITY_ANSWERS, "thread.deleted");
       // Their own goes while they may already be on another page: that one stays.
       if (navigation?.isFocused() ?? true) router.dismissTo(`/g/${c.handle}`);
     },
@@ -311,7 +322,7 @@ export function ReplyMenu({
     () => {
       close();
       dropReply(queryClient, reply);
-      toast(t("reply.deleted"));
+      say(COMMUNITY_ANSWERS, "reply.deleted");
     },
     { once: true },
   );
@@ -438,7 +449,7 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
       boards(account).updateThread({ threadId: thread.id, ...changes }),
     ({ thread: next }) => {
       if (next) storeThread(queryClient, next);
-      toast.success(t("saved"));
+      say(COMMUNITY_ANSWERS, "saved");
       onClose();
     },
   );
@@ -515,7 +526,7 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
     (account, text: string) => boards(account).updateReply({ replyId: reply.id, body: text }),
     ({ reply: next }) => {
       if (next) upsertReply(queryClient, next);
-      toast.success(t("saved"));
+      say(COMMUNITY_ANSWERS, "saved");
       onClose();
     },
   );

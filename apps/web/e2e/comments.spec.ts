@@ -490,10 +490,9 @@ test("mentions are suggested while typing and become links; a comment can be edi
     field.dispatchEvent(takeBack);
   });
   await expect(editing.getByLabel("編集する")).toBeVisible();
-  // Emptied, it is not saved: the rule says so first.
+  // Emptied, there is nothing to save.
   await editing.getByLabel("編集する").fill("   ");
-  await editing.getByRole("button", { name: "保存する" }).click();
-  await expect(editing.getByText("コメントを入力してね")).toBeVisible();
+  await expect(editing.getByRole("button", { name: "保存する" })).toBeDisabled();
   await editing.getByLabel("編集する").fill("やっぱりこっち！");
   // Ctrl+Enter while a conversion is under way saves nothing: the text is not settled yet.
   await imeControlEnter(editing.getByLabel("編集する"));
@@ -515,11 +514,11 @@ test("1000 emoji fit in a comment, as the server counts them; one more does not"
   await field.focus();
   // Pasted: the field keeps all of them (each emoji is two UTF-16 units).
   await page.keyboard.insertText("😺".repeat(1000));
-  await expect(thread(page).getByText("1000/1000")).toBeVisible();
+  await expect(thread(page).getByTestId("composer-left")).toHaveText("0");
   const send = thread(page).getByRole("button", { name: "コメント", exact: true });
   await expect(send).toBeEnabled();
   await page.keyboard.insertText("😺");
-  await expect(thread(page).getByText("1001/1000")).toBeVisible();
+  await expect(thread(page).getByTestId("composer-left")).toHaveText("-1");
   await expect(send).toBeDisabled();
 });
 
@@ -543,9 +542,8 @@ test("a comment can carry a picture and a moment of the video", async ({
 
   const field = thread(page).getByLabel("コメントを書く…");
   await field.fill("ここ好き");
-  await thread(page)
-    .getByRole("button", { name: /いまの再生位置（0:1\d）をつける/ })
-    .click();
+  await thread(page).getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("menuitem", { name: "いまの再生位置をつける" }).click();
   await page.getByTestId("comment-image").setInputFiles(picture());
   await keepAsIs(page);
   await expect(thread(page).getByRole("button", { name: "画像を外す" })).toBeVisible();

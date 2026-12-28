@@ -1,9 +1,10 @@
 import type { identity } from "@tokuly/api";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
-import { toast } from "sonner";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
 import { api } from "#/lib/api";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { signOut } from "#/stores/session";
 import { EmailCard } from "../account/email-card";
@@ -23,7 +24,7 @@ export function VerifyEmailScreen({ me }: { me: identity.Me }) {
     setChecking(false);
     const now = api().session.state;
     if (now.status === "signedIn" && now.me.emailVerificationRequired)
-      toast(t("verifyEmail.notYet"), { icon: "✉️" });
+      say(SETTINGS_ANSWERS, "verifyEmail.notYet");
   };
 
   return (

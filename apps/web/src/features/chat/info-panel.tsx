@@ -13,6 +13,7 @@ import {
   personId,
   seesMembers,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import {
   Check,
@@ -44,6 +45,7 @@ import type { MenuAction } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ActionTiles } from "#/features/engagement";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { AddMembersDialog } from "./add-members";
@@ -336,12 +338,12 @@ function Members() {
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 
-  const run = async (work: () => Promise<void>, done: string) => {
+  const run = async (work: () => Promise<void>, said: () => void) => {
     setBusy(true);
     try {
       await work();
       await refresh();
-      toast.success(done);
+      said();
       setPending(null);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -349,14 +351,14 @@ function Members() {
       setBusy(false);
     }
   };
-  const setRole = (member: chat.Member, role: chat.MemberRole, done: string) =>
+  const setRole = (member: chat.Member, role: chat.MemberRole, said: () => void) =>
     run(async () => {
       await conversationClient().setMemberRole({
         conversationId: conversation.id,
         userId: personId(member.user),
         role,
       });
-    }, done);
+    }, said);
   const remove = (member: chat.Member) =>
     run(
       async () => {
@@ -368,7 +370,8 @@ function Members() {
         );
         afterMembersChanged(conversation, me.id);
       },
-      t("common:people.removed", { name: nameOf({ user: who(member.user) }) }),
+      () =>
+        say(CHAT_ANSWERS, "common:people.removed", { name: nameOf({ user: who(member.user) }) }),
     );
 
   const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
@@ -381,7 +384,7 @@ function Members() {
           silencedUntil: forMs === null ? undefined : fromDate(new Date(Date.now() + forMs)),
         });
       },
-      silenced ? t("toast.silenced") : t("toast.unsilenced"),
+      () => say(CHAT_ANSWERS, silenced ? "toast.silenced" : "toast.unsilenced"),
     );
 
   const menuFor = (member: chat.Member): MenuAction[] => {
@@ -409,12 +412,18 @@ function Members() {
           ? {
               label: t("common:people.removeAdmin"),
               icon: <ShieldOff />,
-              onSelect: () => void setRole(member, chat.MemberRole.MEMBER, t("toast.roleChanged")),
+              onSelect: () =>
+                void setRole(member, chat.MemberRole.MEMBER, () =>
+                  say(CHAT_ANSWERS, "toast.roleChanged"),
+                ),
             }
           : {
               label: t("common:people.makeAdmin"),
               icon: <Shield />,
-              onSelect: () => void setRole(member, chat.MemberRole.ADMIN, t("toast.roleChanged")),
+              onSelect: () =>
+                void setRole(member, chat.MemberRole.ADMIN, () =>
+                  say(CHAT_ANSWERS, "toast.roleChanged"),
+                ),
             },
         {
           label: t("common:people.giveOwner"),
@@ -536,7 +545,9 @@ function Members() {
         onConfirm={() => {
           if (!pending) return;
           if (pending.type === "handOver")
-            void setRole(pending.member, chat.MemberRole.OWNER, t("toast.handedOver"));
+            void setRole(pending.member, chat.MemberRole.OWNER, () =>
+              say(CHAT_ANSWERS, "toast.handedOver"),
+            );
           else void remove(pending.member);
         }}
       />

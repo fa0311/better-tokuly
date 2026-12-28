@@ -26,6 +26,7 @@ import {
   streamForm,
   TITLE_LENGTH,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { MediaSessionError } from "@tokuly/webrtc/session";
 import { router, Stack } from "expo-router";
 import {
@@ -57,7 +58,6 @@ import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { PermissionNote, usePermission } from "#/components/permission";
 import { DarkStage } from "#/components/stage";
-import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { currentAccount } from "#/features/session/account";
@@ -66,6 +66,7 @@ import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useAppInFront } from "#/lib/app-state";
 import { errorMessage } from "#/lib/errors";
+import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { openPermissionSettings } from "#/platform/permissions";
 import { formatMoment, thumbnailOf } from "../parts";
@@ -192,7 +193,7 @@ export function Stage({
     if (account) void openBroadcast(account);
   }, [wanted]);
 
-  const say = (error: unknown) =>
+  const sayWhy = (error: unknown) =>
     setProblem(
       error instanceof MediaSessionError
         ? t(error.status === 0 ? "publish.unreachable" : "publish.refused")
@@ -205,7 +206,7 @@ export function Stage({
     try {
       await work();
     } catch (error) {
-      say(error);
+      sayWhy(error);
     } finally {
       setBusy(false);
     }
@@ -228,7 +229,7 @@ export function Stage({
       if (!saved) return;
       storeStream(queryClient, saved);
       setEdits((current) => settledEdits(current, changes));
-      toast.success(t("form.saved"));
+      say(LIVE_ANSWERS, "form.saved");
     } catch (error) {
       // It went on air unseen: read again, the start is let go of and the rest can be saved.
       if (errorReason(error) === "STREAM_ALREADY_STARTED") refreshStream(queryClient, streamId);
@@ -329,6 +330,7 @@ export function Stage({
           if (!done) return;
           queryClient.removeQueries({ queryKey: liveKeys.streams });
           void queryClient.invalidateQueries({ queryKey: liveKeys.lists });
+          say(LIVE_ANSWERS, "control.deleted");
           router.replace("/live");
         }),
     });
@@ -343,7 +345,7 @@ export function Stage({
   });
   const press = () => {
     if (view.action === "goLive" || view.action === "resume") void goLive();
-    else if (view.action === "schedule") void prepare(() => toast.success(t("form.created")));
+    else if (view.action === "schedule") void prepare(() => say(LIVE_ANSWERS, "form.created"));
     else if (view.action === "end") askEnd();
     else if (view.action === "results")
       router.push(`/studio/live/${summary?.shortId}/analytics` as never);
@@ -475,7 +477,7 @@ export function Stage({
               // Emptied, or as it was: the name it has stays.
               if (title === "" || title === before.title)
                 setEdits(({ title: _title, ...rest }) => rest);
-              else if (stream) save({ title: edits.title }).catch(say);
+              else if (stream) save({ title: edits.title }).catch(sayWhy);
             }}
           />
           <Pencil size={16} color="#ffffff" />
@@ -524,7 +526,7 @@ export function Stage({
               { value: "encoder" as StageSource, label: t("stage.encoder") },
             ]}
             onChange={(next) => {
-              if (sending || busy || elsewhere) return toast(t("publish.stopFirst"));
+              if (sending || busy || elsewhere) return explain(t("publish.stopFirst"));
               setProblem("");
               setKeyShown(false);
               setChosen(next);

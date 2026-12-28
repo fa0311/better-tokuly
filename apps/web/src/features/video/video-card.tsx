@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { imageUrl } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import type { TFunction } from "i18next";
 import { Clock3, ListPlus, MoreVertical, Radio } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import { Skeleton } from "#/components/ui/page";
 import { useSubjectMenu } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
 import { playlistClient, useMyChannels, videoKeys } from "./api";
@@ -196,7 +198,7 @@ export function VideoCard({
   const watchLater = useMutation({
     mutationFn: () => playlistClient().addPlaylistItem({ playlistId: "WL", videoId: summary.id }),
     onSuccess: () => {
-      toast.success(t("save.addedWatchLater"));
+      say(VIDEO_ANSWERS, "save.addedWatchLater");
       void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),

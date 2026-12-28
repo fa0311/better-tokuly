@@ -138,6 +138,7 @@ describe("the features on the seams", () => {
       "friends/follow-requests",
       "friends/index",
       "g/[handle]/e/[id]",
+      "g/[handle]/edit-event/[id]",
       "g/[handle]/events",
       "g/[handle]/index",
       "g/[handle]/manage/[section]",

@@ -1,8 +1,9 @@
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { Mic, Send, Trash2 } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { askPermission } from "#/components/permission";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { describeFile, type OutgoingFile } from "./attachments";
 import { VoiceRecorder } from "./recorder";
@@ -49,7 +50,7 @@ export function VoiceRecorderControl({
     if (!current) return;
     if (!keep || current.elapsedSeconds < MIN_SECONDS) {
       current.cancel();
-      if (keep) toast(t("voice.tooShort"));
+      if (keep) say(CHAT_ANSWERS, "voice.tooShort");
       return;
     }
     const recorded = await current.stop();
@@ -81,7 +82,7 @@ export function VoiceRecorderControl({
       session.current = started;
       onRecordingChange(true);
     } catch {
-      if (!mine.cancelled) toast.error(t("voice.noMicrophone"));
+      if (!mine.cancelled) say(CHAT_ANSWERS, "voice.noMicrophone");
     } finally {
       if (attempt.current === mine) attempt.current = null;
     }

@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { ANSWER_MARK, answerPoll, slotLabel, slotText } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   ANSWER_COMMENT_MAX,
   answerCommentRule,
@@ -13,6 +14,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asPollViewer } from "../actions";
 
@@ -72,7 +74,9 @@ export function AnswerPanel({
     defaultValues: { answers: saved, comment: mine?.comment ?? "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        if (await send.mutateAsync(value)) formApi.reset(value, { keepDefaultValues: true });
+        if (!(await send.mutateAsync(value))) return;
+        formApi.reset(value, { keepDefaultValues: true });
+        say(PLANS_ANSWERS, "poll.answerSaved");
       } catch (error) {
         showRefusal(formApi, error, POLL_ANSWER_FIELD_OF_REASON, "plans");
       }

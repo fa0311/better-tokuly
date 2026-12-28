@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type identity, media } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
+import { PICTURE_SAID } from "@tokuly/core/settings";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Camera, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +15,7 @@ import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useUploadState } from "#/lib/upload-stage";
 import { useTranslation } from "#/lib/use-translation";
@@ -63,7 +66,7 @@ export function ProfileImages({ me }: { me: identity.Me }) {
     },
     onSuccess: (response, { slot }) => {
       applied(response);
-      toast.success(t(`profile.${slot}.changed`));
+      say(SETTINGS_ANSWERS, PICTURE_SAID[slot].changed);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
@@ -77,7 +80,7 @@ export function ProfileImages({ me }: { me: identity.Me }) {
     onSuccess: (response, slot) => {
       applied(response);
       closeRemove();
-      toast.success(t(`profile.${slot}.removed`));
+      say(SETTINGS_ANSWERS, PICTURE_SAID[slot].removed);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });

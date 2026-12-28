@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ask, toMillis } from "@tokuly/api";
 import { askKeys } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -14,6 +14,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient, useAskedQuestions } from "./api";
 import { Picture, toastError } from "./parts";
@@ -61,7 +62,7 @@ function SentRow({ question }: { question: ask.Question }) {
   const withdraw = useMutation({
     mutationFn: () => boxClient().withdrawQuestion({ questionId: question.id }),
     onSuccess: () => {
-      toast.success(t("sent.withdrawn"));
+      say(ASK_ANSWERS, "sent.withdrawn");
       setConfirming(false);
     },
     onError: toastError,

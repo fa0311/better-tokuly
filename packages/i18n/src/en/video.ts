@@ -7,7 +7,6 @@ export default {
     save: "Save",
     close: "Close",
     copy: "Copy",
-    copied: "Copied!",
   },
   age: {
     now: "just now",
@@ -341,7 +340,6 @@ export default {
       leadMembers: "Send this link! Joining needs an account.",
       qr: "QR code of the invite link",
       copy: "Copy link",
-      copyFailed: "Could not copy. Press and hold the link to copy it",
       friends: "Invite friends",
       pick: "Pick who to invite",
       send: "Send {{count}} invites",

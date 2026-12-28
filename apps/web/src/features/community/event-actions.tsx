@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { common, community } from "@tokuly/api";
 import { type Offers, offers, type Subjects, type Surface } from "@tokuly/core/actions";
-import { communityKeys, eventHref, placesLeft } from "@tokuly/core/community";
+import { attendanceAnswer, communityKeys, eventHref, placesLeft } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { Check, Star, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { commentsAt } from "#/features/comments";
 import { ActionRow, type ActionRuns, useShareEntries, useWayThere } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { openInMaps } from "#/lib/maps";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS } from "./api";
 import { useJoin } from "./join";
@@ -60,14 +62,9 @@ export function useRsvp(event: community.CalendarEvent) {
         queryKey: communityKeys.eventLists(event.communityId),
       });
       void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
-      const status = next.viewer?.status;
-      if (status === A.WAITLISTED)
-        toast(t("event.toast.waitlisted", { position: next.viewer?.waitlistPosition }), {
-          icon: "⏳",
-        });
-      else if (status === A.GOING) toast.success(t("event.toast.going"));
-      else if (status === A.INTERESTED) toast(t("event.toast.interested"), { icon: "⭐" });
-      else toast(t("event.toast.notGoing"));
+      say(COMMUNITY_ANSWERS, attendanceAnswer(next.viewer?.status), {
+        position: next.viewer?.waitlistPosition,
+      });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

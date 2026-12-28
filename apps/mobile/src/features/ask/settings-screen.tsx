@@ -8,6 +8,7 @@ import {
   MUTED_WORDS_MAX,
   parseMutedWords,
 } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import {
   BOX_PROMPT_FIELD_OF_REASON,
   boxPromptRule,
@@ -25,7 +26,7 @@ import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Page, Section } from "#/components/page";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useSenderBlocks, useSettings } from "./data";
 import { Counter, showAskError } from "./parts";
@@ -176,7 +177,7 @@ function PromptField({
     defaultValues: { prompt: saved },
     onSubmit: async ({ value, formApi }) => {
       try {
-        if (await onSave(value.prompt.trim())) toast.success(t("settings.promptSaved"));
+        if (await onSave(value.prompt.trim())) say(ASK_ANSWERS, "settings.promptSaved");
       } catch (error) {
         showRefusal(formApi, error, BOX_PROMPT_FIELD_OF_REASON, "ask");
       }
@@ -320,7 +321,7 @@ function SenderBlocks() {
     setUnblocking(blockId);
     try {
       await client.unblockSender({ blockId });
-      if (stillActive(account)) toast.success(t("settings.unblocked"));
+      if (stillActive(account)) say(ASK_ANSWERS, "settings.unblocked");
     } catch (error) {
       if (stillActive(account)) showAskError(error);
     } finally {

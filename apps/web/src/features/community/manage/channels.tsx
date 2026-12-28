@@ -6,6 +6,7 @@ import {
   channelChanges,
   communityKeys,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
   CHANNEL_FIELD_OF_REASON,
   channelDescriptionRule,
@@ -27,6 +28,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels } from "../api";
 import { Notice } from "../parts";
@@ -64,7 +66,7 @@ export function ChannelsSection({ community: c, creating, onCreating }: SectionP
       setDeleting(undefined);
       refresh();
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
-      toast(t("manage.channels.deleted"));
+      say(COMMUNITY_ANSWERS, "manage.channels.deleted");
     },
     onError,
   });
@@ -196,7 +198,7 @@ function ChannelDialog({
           });
         else await boardClient().createChannel({ communityId, ...fields });
         void queryClient.invalidateQueries({ queryKey: communityKeys.channels(communityId) });
-        toast.success(channel ? t("saved") : t("manage.channels.added"));
+        say(COMMUNITY_ANSWERS, channel ? "saved" : "manage.channels.added");
         onClose();
       } catch (error) {
         showRefusal(formApi, error, CHANNEL_FIELD_OF_REASON, NS);

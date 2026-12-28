@@ -6,6 +6,7 @@ import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { dayLabel } from "@tokuly/core/school";
 import { parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   PLANNED_SPACE_FIELD_OF_REASON,
   SPACE_TAGS_MAX,
@@ -24,9 +25,9 @@ import { PickerSheet } from "#/components/picker-sheet";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { spaceClient, useSpacesConfig } from "./data";
 import { createSpaceNow } from "./session";
@@ -111,7 +112,7 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
         // A room just made: nothing reads it yet.
         rememberSpace(queryClient, space);
         void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
-        toast.success(t("toast.scheduled"));
+        say(SPACES_ANSWERS, "toast.scheduled");
         onDone();
         router.push(`/spaces/${space.id}`);
       } catch (error) {

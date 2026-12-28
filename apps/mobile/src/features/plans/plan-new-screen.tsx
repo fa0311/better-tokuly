@@ -12,6 +12,7 @@ import {
   startPeople,
   toCreateRequest,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { PLAN_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -22,7 +23,6 @@ import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
-import { toast } from "#/components/toast";
 import { noteMade } from "#/features/engagement/next-step";
 import { useAllFriends } from "#/features/map/data";
 import { endMeet } from "#/features/map/meet-store";
@@ -30,6 +30,7 @@ import { usePlace } from "#/features/places/data";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { say } from "#/lib/say";
 import { asViewer } from "./actions";
 import { usePlanZone } from "./data";
 import { takePlanDraft } from "./draft";
@@ -87,7 +88,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
       });
       if (answer?.message) storeCreated(queryClient, answer.message);
     } catch {
-      toast.error(t("plan.start.notShared"));
+      say(PLANS_ANSWERS, "plan.start.notShared");
     }
   };
 

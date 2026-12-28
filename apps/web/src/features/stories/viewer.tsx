@@ -17,6 +17,7 @@ import {
   seenMarker,
   storyReply,
 } from "@tokuly/core/stories";
+import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import {
   ChevronLeft,
   ChevronRight,
@@ -73,6 +74,7 @@ import { type HotkeyOptions, useHotkeys } from "#/lib/hotkeys";
 import { isInputMethodKey } from "#/lib/input-method";
 import { loadNow } from "#/lib/load-module";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -370,7 +372,7 @@ export function StoryViewer({
       const { sendDirect } = await loadNow(() => import("#/features/chat"));
       const { key, values } = storyReply(story, text);
       await sendDirect(queryClient, reel.user.id, t(key, values));
-      toast(t("viewer.replied"));
+      say(STORIES_ANSWERS, "viewer.replied");
     } catch (error) {
       // Back in the field, unless something else is being written by now.
       setReply((current) => (current.text ? current : { storyId: story.id, text }));
@@ -742,7 +744,7 @@ export function StoryViewer({
             await storyClient().deleteStory({ storyId: story.id });
             removeStory(queryClient, story.id);
             setRemoved(new Set(removed).add(story.id));
-            toast(t("viewer.deleted"));
+            say(STORIES_ANSWERS, "viewer.deleted");
           } catch (error) {
             toast.error(errorMessage(error, { namespace: "stories" }));
           }

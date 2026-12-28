@@ -3,11 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
 import { charCount, listKeys } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { listDescriptionRule, listNameRule, NAMED_FIELD_OF_REASON } from "@tokuly/core/notes/rules";
-import { toast } from "sonner";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { LIST_LIMITS, listClient, resetListTimeline, storeList } from "./lists-api";
 
@@ -44,7 +45,7 @@ export function ListEditor({
         await queryClient.invalidateQueries({ queryKey: listKeys.all });
         // Going public can drop members; the timeline follows.
         if (list && list.public !== saved?.public) await resetListTimeline(queryClient, list.id);
-        toast.success(t(list ? "toast.listSaved" : "toast.listCreated"));
+        say(NOTES_ANSWERS, list ? "notelists:toast.listSaved" : "notelists:toast.listCreated");
         onOpenChange(false);
         if (!list && saved)
           void navigate({ to: "/notes/lists/$listId", params: { listId: saved.id } });

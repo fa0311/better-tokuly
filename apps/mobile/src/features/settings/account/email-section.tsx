@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { emailSpelling, ownAccount } from "@tokuly/core/hosts";
 import { currentPasswordRule, EMAIL_FIELD_OF_REASON, emailRule } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { BadgeCheck, MailWarning } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,6 +16,7 @@ import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** The sign-in email: whether it is verified, sending the verification mail again, changing it. */
@@ -29,7 +31,8 @@ export function EmailSection({ me }: { me: identity.Me }) {
         account.api.service(identity.AuthService).requestEmailVerification({}),
       ),
     onSuccess: (sent) => {
-      if (sent) toast.success(t("account.email.verificationSent", { email: ownAccount(me.email) }));
+      if (sent)
+        say(SETTINGS_ANSWERS, "account.email.verificationSent", { email: ownAccount(me.email) });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
@@ -119,7 +122,7 @@ function ChangeEmailSheet({
             .changeEmail({ newEmail, currentPassword: value.password }),
         );
         if (!sent) return;
-        toast.success(t("settings:account.email.changeSent"));
+        say(SETTINGS_ANSWERS, "account.email.changeSent");
         formApi.reset();
         onRequested(emailSpelling(newEmail) ?? newEmail);
       } catch (error) {

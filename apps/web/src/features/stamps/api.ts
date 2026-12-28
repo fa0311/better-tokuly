@@ -8,11 +8,13 @@ import {
   stampKeys,
   stampQueries,
 } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 
 export const storeClient = () => api().service(stamp.StampStoreService);
 export const libraryClient = () => api().service(stamp.StampLibraryService);
@@ -42,7 +44,7 @@ export function useInstallPack() {
     onSuccess: (response) => {
       const installed = response.pack;
       if (installed) patchPack(queryClient, installed.id, () => installed);
-      toast.success(i18n.t("toast.installed", { ns: "stamps" }));
+      say(STAMPS_ANSWERS, "toast.installed");
       return refreshHoldings(queryClient);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "stamps" })),
@@ -56,7 +58,7 @@ export function useUninstallPack() {
     mutationFn: (packId: string) => libraryClient().uninstallPack({ packId }),
     onSuccess: (_, packId) => {
       markUninstalled(queryClient, packId);
-      toast.success(i18n.t("toast.uninstalled", { ns: "stamps" }));
+      say(STAMPS_ANSWERS, "toast.uninstalled");
       return refreshHoldings(queryClient);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "stamps" })),

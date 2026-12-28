@@ -8,10 +8,10 @@ import {
   safeColor,
   splitMentions,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { EyeOff, ImagePlus, Lock, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { OwnPicture } from "#/components/being-checked";
 import { UserByline, UserLink } from "#/components/identity";
 import { type FormPicture, PictureVeil, usePictureUploads } from "#/components/picture-upload";
@@ -23,6 +23,7 @@ import { useAddMedia } from "#/features/media";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { NS } from "./api";
 
@@ -426,7 +427,6 @@ export function TagList({
  * to its author.
  */
 export function useImageAttachments(max: number) {
-  const { t } = useTranslation(NS);
   const { pictures, busy, assetIds, add, remove, reset } = usePictureUploads({
     purpose: media.AssetPurpose.NOTE_IMAGE,
     namespace: NS,
@@ -436,7 +436,7 @@ export function useImageAttachments(max: number) {
     images: pictures,
     add(files: FileList | File[]) {
       const chosen = [...files].filter((file) => file.type.startsWith("image/"));
-      if (chosen.length > room) toast.error(t("compose.tooManyImages", { count: max }));
+      if (chosen.length > room) say(COMMUNITY_ANSWERS, "compose.tooManyImages", { count: max });
       add(chosen.slice(0, room));
     },
     remove,

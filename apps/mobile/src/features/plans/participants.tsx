@@ -1,16 +1,26 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { plans } from "@tokuly/api";
-import { answerPlan, canInvite, rsvpKey } from "@tokuly/core/plans";
-import { UserPlus } from "lucide-react-native";
+import {
+  answerPlan,
+  canInvite,
+  type ParticipantAction,
+  participantActions,
+  rsvpKey,
+} from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
+import { Crown, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
-import { UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerSheet } from "#/components/people-picker";
-import { toast } from "#/components/toast";
+import { useMe } from "#/features/session/store";
+import { useWrite } from "#/features/session/use-write";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
@@ -24,13 +34,18 @@ const ORDER = [
   plans.Rsvp.DECLINED,
 ];
 
-/** The people of a plan grouped by their answer, with their few words; inviting more friends. */
+/**
+ * The people of a plan grouped by their answer, with their few words and what a host can do about
+ * each of them; inviting more friends.
+ */
 export function Participants({ plan }: { plan: plans.Plan }) {
   const { t } = useTranslation("plans");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const trips = usePlanTrips(plan);
   const [picking, setPicking] = useState(false);
+  const nameOf = useNameOf();
+  const me = useMe()?.user?.id;
 
   const invite = useMutation({
     mutationFn: (people: common.UserSummary[]) =>
@@ -44,14 +59,86 @@ export function Participants({ plan }: { plan: plans.Plan }) {
     onSuccess: (response) => {
       if (!response) return;
       setPicking(false);
-      toast.success(
-        response.invitedCount > 0
-          ? t("people.invited", { count: response.invitedCount })
-          : t("people.invitedNone"),
-      );
+      say(PLANS_ANSWERS, response.invitedCount > 0 ? "people.invited" : "people.invitedNone", {
+        count: response.invitedCount,
+      });
     },
     onError: showPlanError,
   });
+
+  const setRole = useWrite({
+    scope: `plan-people-${plan.id}`,
+    namespace: "plans",
+    once: true,
+    send: (account, { userId, role }: { userId: string; role: plans.PlanRole }) =>
+      answerPlan(
+        queryClient,
+        plan.id,
+        account.api.service(plans.PlanService).setPlanRole({ planId: plan.id, userId, role }),
+      ),
+    done: () => {},
+  });
+  const remove = useWrite({
+    scope: `plan-people-${plan.id}`,
+    namespace: "plans",
+    once: true,
+    send: (account, userId: string) =>
+      answerPlan(
+        queryClient,
+        plan.id,
+        account.api.service(plans.PlanService).removePlanParticipant({ planId: plan.id, userId }),
+      ),
+    done: () => say(PLANS_ANSWERS, "people.removed"),
+  });
+  const entriesFor = (participant: plans.PlanParticipant): SheetAction[] => {
+    const userId = participant.user?.id ?? "";
+    const name = nameOf({ user: participant.user });
+    const entries: Record<ParticipantAction, SheetAction> = {
+      makeGuest: {
+        key: "make-guest",
+        label: t("people.makeGuest"),
+        icon: <ShieldMinus size={20} color={colors.ink} />,
+        onPress: () => setRole.write({ userId, role: plans.PlanRole.GUEST }),
+      },
+      makeCoHost: {
+        key: "make-co-host",
+        label: t("people.makeCoHost"),
+        icon: <ShieldCheck size={20} color={colors.ink} />,
+        onPress: () => setRole.write({ userId, role: plans.PlanRole.CO_HOST }),
+      },
+      handOver: {
+        key: "hand-over",
+        label: t("people.handOver"),
+        icon: <Crown size={20} color={colors.ink} />,
+        onPress: () =>
+          setRole.ask(
+            {
+              title: t("people.handOverTitle", { name }),
+              description: t("people.handOverBody"),
+              confirmLabel: t("people.handOver"),
+            },
+            { userId, role: plans.PlanRole.HOST },
+          ),
+      },
+      remove: {
+        key: "remove",
+        label: t("people.remove"),
+        icon: <UserMinus size={20} color={colors.danger} />,
+        destructive: true,
+        onPress: () =>
+          remove.ask(
+            {
+              title: t("people.removeTitle", { name }),
+              description: t("people.removeBody"),
+              confirmLabel: t("people.remove"),
+              danger: true,
+            },
+            userId,
+          ),
+      },
+    };
+    return participantActions(plan, participant, me).map((action) => entries[action]);
+  };
 
   const groups = ORDER.map((rsvp) => ({
     rsvp,
@@ -99,6 +186,11 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                     {participant.role === plans.PlanRole.CO_HOST && (
                       <Chip>{t("people.coHost")}</Chip>
                     )}
+                    {participant.rsvp === plans.Rsvp.WAITLISTED && (
+                      <Text className="text-xs font-black text-ink-soft">
+                        #{participant.waitlistPosition}
+                      </Text>
+                    )}
                     {trip && (
                       <View className="ml-auto shrink-0">
                         <OnTheWay trip={trip} />
@@ -111,6 +203,8 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                     <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
                   ) : undefined
                 }
+                menu={entriesFor(participant)}
+                menuBusy={setRole.isPending || remove.isPending}
               />
             );
           })}

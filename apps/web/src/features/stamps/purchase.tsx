@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { errorReason, type stamp } from "@tokuly/api";
 import { patchPack, refreshHoldings, stampKeys, stampQueries } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -11,6 +12,7 @@ import { FormError } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { useBalance } from "#/features/wallet";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient, storeClient } from "./api";
 import { PackCover, PackMaker } from "./parts";
@@ -45,7 +47,7 @@ export function PurchaseDialog({
     onSuccess: (response) => {
       const bought = response.pack;
       if (bought) patchPack(queryClient, bought.id, () => bought);
-      toast.success(t("toast.purchased", { name: pack.name }));
+      say(STAMPS_ANSWERS, "toast.purchased", { name: pack.name });
       onOpenChange(false);
       return Promise.all([refreshHoldings(queryClient), refreshBalance()]);
     },

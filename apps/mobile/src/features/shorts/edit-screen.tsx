@@ -11,6 +11,7 @@ import {
   shortKeys,
   soundTitle,
 } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { router } from "expo-router";
 import { ChartNoAxesColumn, Play, Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -33,6 +34,7 @@ import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useWatchedAsset } from "#/lib/withheld";
 import { CaptionField } from "./caption-field";
@@ -153,7 +155,7 @@ function EditForm({ short }: { short: shorts.Short }) {
       // Chosen since, it is not the one that was sent.
       setCover((now) => (now === cover ? undefined : now));
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
-      toast.success(t("edit.saved"));
+      say(SHORTS_ANSWERS, "edit.saved");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "shorts" }));
     } finally {

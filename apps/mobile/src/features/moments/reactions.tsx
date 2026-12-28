@@ -7,6 +7,7 @@ import {
   realmojiGlyph,
   setMyReaction,
 } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { Sticker } from "lucide-react-native";
@@ -30,6 +31,7 @@ import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentRealmojis } from "./data";
@@ -208,7 +210,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
       await work(account, abort.signal);
     } catch (error) {
       if (!(error instanceof AccountChanged) && !abort.signal.aborted) {
-        toast.error(t("react.failed"), { description: errorMessage(error) });
+        toast.error(errorMessage(error));
       }
     } finally {
       controller.current = null;
@@ -293,6 +295,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
     if (busy || !faceKnown(emoji)) return;
     if (mine?.case === "realmoji" && mine.value.emoji === emoji) return removeReaction();
     if (emoji === moments.RealmojiEmoji.INSTANT || !pictures.has(emoji)) {
+      if (emoji !== moments.RealmojiEmoji.INSTANT) say(MOMENTS_ANSWERS, "react.needSelfie");
       setTaking(emoji);
       return;
     }
@@ -321,7 +324,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
       if (!file) return;
       void runForAccount(account, (active, signal) => uploadAndReact(active, signal, emoji, file));
     } catch (error) {
-      if (!(error instanceof AccountChanged)) toast.error(t("composer.captureFailed"));
+      if (!(error instanceof AccountChanged)) say(MOMENTS_ANSWERS, "composer.captureFailed");
     }
   };
 

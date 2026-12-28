@@ -9,6 +9,7 @@ import {
   tripDestinationName,
   tripsOf,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import {
   Bike,
   Car,
@@ -28,6 +29,7 @@ import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { tripClient, useActiveTrips, words } from "./data";
 import { LAYERS } from "./happenings";
@@ -176,7 +178,7 @@ export function TripsPanel({
   const end = useMutation({
     mutationFn: (trip: geo.Trip) => endTrip(queryClient, tripClient, trip),
     onSuccess: () => {
-      toast.success(t("trips.ended"));
+      say(MAP_ANSWERS, "trips.ended");
       setEnding(null);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),

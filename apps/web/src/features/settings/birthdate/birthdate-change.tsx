@@ -7,12 +7,13 @@ import {
   birthdateReasonRule,
   birthdateRule,
 } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
-import { toast } from "sonner";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { accountToday } from "#/lib/account-time";
 import { accountClient, api } from "#/lib/api";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe, keys } from "../data";
 import { Group } from "../shell/settings-page";
@@ -171,12 +172,11 @@ function ConfirmChange({
           reason: value.reason.trim(),
         });
         onOpenChange(false);
-        toast.success(
-          t(
-            response.route === identity.BirthdateChangeRoute.CORRECTION
-              ? "birthdate.change.done"
-              : "birthdate.change.asked",
-          ),
+        say(
+          SETTINGS_ANSWERS,
+          response.route === identity.BirthdateChangeRoute.CORRECTION
+            ? "birthdate.change.done"
+            : "birthdate.change.asked",
         );
         if (response.settings) queryClient.setQueryData(keys.settings, response.settings);
         queryClient.setQueryData(keys.birthdate, response.state);

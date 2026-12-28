@@ -9,8 +9,6 @@ export default {
     action: "マップを開く",
   },
   calendar: {
-    previous: "前の月",
-    next: "次の月",
     days: "この月のきろく",
     activeDay: "{{date}}: {{distance}}、{{count}}か所",
     legendNew: "新しい場所を開拓した日",

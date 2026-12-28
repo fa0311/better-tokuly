@@ -37,6 +37,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { StampImage } from "#/features/stamps";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
+import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useFeature } from "./api";
 import { TranslationBlock, useIsTranslated, useToggleTranslation } from "./assist";
@@ -147,7 +148,7 @@ function useMessageMenu(
       label: t("message.copy"),
       icon: <Copy />,
       onSelect: guarded(async () => {
-        await copyAndSay(message.text, t("toast.copied"));
+        await copyAndSay(message.text);
       }),
     });
   if (can.edit)
@@ -182,7 +183,7 @@ function useMessageMenu(
       label: translated ? t("assist.hideTranslation") : t("assist.translate"),
       icon: <Languages />,
       refused: notYet,
-      onSelect: () => (notYet ? void toast(notYet) : toggleTranslation(message)),
+      onSelect: () => (notYet ? void explain(notYet) : toggleTranslation(message)),
     });
   }
   if (

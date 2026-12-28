@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
-import { NewEventScreen } from "#/features/community/new-event-screen";
+import { NewEventScreen } from "#/features/community/event-form-screen";
 
 export default function NewEvent() {
   const { handle } = useLocalSearchParams<{ handle: string }>();

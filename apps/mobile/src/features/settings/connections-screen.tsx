@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, identity, toDate } from "@tokuly/api";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Music } from "lucide-react-native";
@@ -18,6 +19,7 @@ import { api } from "#/lib/api";
 import { useOnAppActive } from "#/lib/app-state";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** Services Tokuly can connect to; names and blurbs are `connections.providers.<id>`. */
@@ -105,7 +107,7 @@ function ProviderCard({
             account.api.service(identity.AccountService).deleteConnection({ provider }),
           );
           if (!done) return;
-          toast.success(t("connections.disconnected", { provider: name }));
+          say(SETTINGS_ANSWERS, "connections.disconnected", { provider: name });
           await queryClient.invalidateQueries({ queryKey: connectionsKey });
         } catch (error) {
           refused(error);
@@ -213,9 +215,9 @@ export function ConnectionCallbackScreen({
   const connected = Boolean(finish.data?.connection);
   useEffect(() => {
     if (!connected || !known) return;
-    toast.success(
-      t("connections.connectedToast", { provider: t(`connections.providers.${known}.name`) }),
-    );
+    say(SETTINGS_ANSWERS, "connections.connectedToast", {
+      provider: t(`connections.providers.${known}.name`),
+    });
     void queryClient.invalidateQueries({ queryKey: connectionsKey });
     router.replace("/settings/connections");
   }, [connected, known, queryClient, t]);

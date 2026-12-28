@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { emojiKeys, emojiQueries, findEmoji, toCatalogEmoji } from "@tokuly/core/emoji";
+import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { router, useLocalSearchParams } from "expo-router";
 import { X } from "lucide-react-native";
 import { useState } from "react";
@@ -15,6 +16,7 @@ import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { PullRefreshControl } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { emojiClient, useCatalog } from "./catalog";
 import { NS, saveDeck, useDeck } from "./data";
@@ -124,7 +126,7 @@ function Deck() {
   const remove = async (code: string) => {
     try {
       const kept = items.map((item) => item.emoji).filter((item) => item !== code);
-      if (await saveDeck(queryClient, kept)) toast(t("deck.unpinned"));
+      if (await saveDeck(queryClient, kept)) say(EMOJI_ANSWERS, "deck.unpinned");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
     }

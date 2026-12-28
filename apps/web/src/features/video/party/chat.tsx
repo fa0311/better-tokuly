@@ -1,14 +1,14 @@
 import { common, video } from "@tokuly/api";
 import { PARTY_MESSAGE_MAX, partyChatEntries, partyPerson } from "@tokuly/core/video";
-import { Flag, SendHorizontal, Smile } from "lucide-react";
+import { Flag } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RoleChip } from "#/components/identity";
+import { MessageComposer, useComposerField } from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
-import { StampImage, StampPicker } from "#/features/stamps";
+import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -43,7 +43,7 @@ export function PartyChat({
   const { self } = room.state;
   const list = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
-  const [text, setText] = useState("");
+  const field = useComposerField();
   const [sending, setSending] = useState(false);
   const [reporting, setReporting] = useState<video.PartyMessage | null>(null);
 
@@ -60,7 +60,7 @@ export function PartyChat({
     setSending(true);
     try {
       await room.sendMessage(message);
-      if (message.text) setText("");
+      if (message.text) field.put("");
       pinned.current = true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "video" }));
@@ -68,6 +68,7 @@ export function PartyChat({
       setSending(false);
     }
   };
+  const text = field.text.trim();
   const time = (atMs: number) =>
     new Date(atMs).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
 
@@ -146,41 +147,18 @@ export function PartyChat({
           );
         })}
       </div>
-      <form
-        method="post"
-        className="flex items-center gap-2 border-t-2 border-line px-3 py-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (text.trim() && !sending) void send({ text: text.trim() });
-        }}
-      >
-        {canStamp && (
-          <StampPicker
-            trigger={
-              <Button variant="ghost" size="icon-sm" aria-label={t("party.chat.stamp")}>
-                <Smile className="size-5" />
-              </Button>
-            }
-            onPick={(stamp) => void send({ stampId: stamp.id })}
-          />
-        )}
-        <input
-          value={text}
-          maxLength={PARTY_MESSAGE_MAX}
-          placeholder={t("party.chat.placeholder")}
-          aria-label={t("party.chat.placeholder")}
-          className="h-10 min-w-0 flex-1 rounded-full border-2 border-line bg-surface px-4 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand"
-          onChange={(event) => setText(event.target.value)}
-        />
-        <Button
-          type="submit"
-          size="icon-sm"
-          aria-label={t("party.chat.send")}
-          disabled={!text.trim() || sending}
-        >
-          <SendHorizontal className="size-4" />
-        </Button>
-      </form>
+      <MessageComposer
+        field={field}
+        label={t("party.chat.placeholder")}
+        sendLabel={t("party.chat.send")}
+        max={PARTY_MESSAGE_MAX}
+        inputMax={PARTY_MESSAGE_MAX}
+        singleLine
+        stamp={canStamp ? { onPick: (stamp) => void send({ stampId: stamp.id }) } : undefined}
+        canSend={text !== ""}
+        sending={sending}
+        onSend={() => void send({ text })}
+      />
       {reporting?.sender?.user && (
         <ReportDialog
           subject={{ type: common.SubjectType.USER, id: reporting.sender.user.id }}

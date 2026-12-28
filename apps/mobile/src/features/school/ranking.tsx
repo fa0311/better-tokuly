@@ -8,6 +8,7 @@ import {
   schoolQueries,
   studyTime,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,6 +20,7 @@ import { NotRead, notRead, Skeleton } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, settingsClient, studyClient, useAccountNow } from "./data";
 import { Heatmap } from "./study-stats";
@@ -47,7 +49,7 @@ export function Ranking() {
     mutationFn: () => asAccount(() => settingsClient().updateSchoolSettings({ joinRanking: true })),
     onSuccess: (answer) => {
       if (!answer) return;
-      toast.success(t("ranking.joined"));
+      say(SCHOOL_ANSWERS, "ranking.joined");
       refreshSchool(queryClient, "settings", "study");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),

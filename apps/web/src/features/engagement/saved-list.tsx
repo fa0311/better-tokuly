@@ -1,13 +1,14 @@
 import { type engagement, toDate } from "@tokuly/api";
 import { SAVED_KINDS, type SavedKind, type Subject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { BookmarkX, FolderPlus } from "lucide-react";
-import { toast } from "sonner";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useBookmark, useBookmarks } from "./api";
 import { openCollectionChooser } from "./collection-chooser-host";
@@ -125,7 +126,10 @@ function Row({
   const savedAt = toDate(bookmark.savedAt);
   const remove = async () => {
     if ((await actions.remove(collectionId)) !== undefined)
-      toast(collectionId ? t("bookmarks.removedFromCollection") : t("bookmarks.removed"));
+      say(
+        ENGAGEMENT_ANSWERS,
+        collectionId ? "bookmarks.removedFromCollection" : "bookmarks.removed",
+      );
   };
 
   return (

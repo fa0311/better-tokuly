@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { federation } from "@tokuly/api";
 import { dropFollowRequest, federationQueries } from "@tokuly/core/federation";
+import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { followKeys, refreshFollows } from "@tokuly/core/friends";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient } from "./data";
 import { RemoteInitial, RemoteRow } from "./remote-account";
@@ -38,7 +40,7 @@ export function RemoteFollowRequests({
         followKeys.remoteRequests,
         (data: Parameters<typeof dropFollowRequest>[0]) => dropFollowRequest(data, request.id),
       );
-      toast.success(approve ? t("requests.approved") : t("requests.declined"));
+      say(FEDERATION_ANSWERS, approve ? "follows:requests.approved" : "follows:requests.declined");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "follows" })),
     // One that is gone by now leaves the list too.

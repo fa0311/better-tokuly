@@ -5,9 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { Field } from "#/components/text-field";
-import { toast } from "#/components/toast";
-import { canCopy, copyText } from "#/lib/clipboard";
-import { errorMessage } from "#/lib/errors";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { useTheme } from "#/lib/theme";
 import { useHiddenFromCapture } from "#/platform/capture";
 
@@ -44,14 +42,7 @@ function CopyButton({
   const { t } = useTranslation("live");
   const ink = useTheme().colors["ink-soft"];
   if (!canCopy()) return null;
-  const copy = async () => {
-    try {
-      await copyText(value, { secret });
-      toast.success(t("secret.copied", { label }));
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
-  };
+  const copy = () => copyAndSay(value, "live:secret.copied", { values: { label }, secret });
   return (
     <IconButton
       testID={testID}

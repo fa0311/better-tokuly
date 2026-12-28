@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
 import { PLAYLIST_FOR } from "@tokuly/core/audience";
 import { playlistTitle, TITLE_MAX } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { playlistTitleRule } from "@tokuly/core/video/rules";
 import { Check, Clock3, ListVideo, Plus } from "lucide-react";
 import { useState } from "react";
@@ -14,6 +15,7 @@ import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, videoKeys } from "./api";
 import { useSaveTarget } from "./save-target";
@@ -64,11 +66,7 @@ function SaveBody({ video: summary }: { video: video.VideoSummary }) {
     // The tick answers the tap; a refusal puts it back.
     onMutate: ({ playlist, add }) => setContains(playlist.id, add),
     onSuccess: (_result, { playlist, add }) => {
-      toast.success(
-        add
-          ? t("save.added", { name: playlistTitle(playlist, t) })
-          : t("save.removed", { name: playlistTitle(playlist, t) }),
-      );
+      say(VIDEO_ANSWERS, add ? "save.added" : "save.removed", { name: playlistTitle(playlist, t) });
       void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
       void queryClient.invalidateQueries({ queryKey: videoKeys.video(summary.shortId) });
     },
@@ -161,7 +159,7 @@ function NewPlaylistForm({ videoId, onDone }: { videoId: string; onDone(): void 
       const title = value.title.trim();
       try {
         const { playlist } = await playlistClient().createPlaylist({ ...value, title, videoId });
-        toast.success(t("save.added", { name: playlist?.title ?? title }));
+        say(VIDEO_ANSWERS, "save.added", { name: playlist?.title ?? title });
         void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
         onDone();
       } catch (error) {

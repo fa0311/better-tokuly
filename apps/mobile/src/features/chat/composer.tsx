@@ -12,6 +12,7 @@ import {
   playTime,
   type Shown,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
@@ -48,6 +49,7 @@ import { useNowUntil } from "#/lib/clock";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
+import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { sizeOf } from "#/platform/transfer";
 import { PostAsChoice, SlowModeLine, SlowModeWait } from "./anonymous-posting";
@@ -196,7 +198,7 @@ export function Composer({
     if (handedText) setText((current) => (current ? `${current}\n${handedText}` : handedText));
     if (!textOnly && handed.files.length > 0) {
       if (handed.files.length > maxAttachments)
-        toast.error(t("composer.tooManyFiles", { count: maxAttachments }));
+        say(CHAT_ANSWERS, "composer.tooManyFiles", { count: maxAttachments });
       const shared = handed.files.map((file) => ({
         kind: file.kind,
         uri: file.uri,
@@ -260,7 +262,7 @@ export function Composer({
       ...(assistNotYet && {
         refused: assistNotYet,
         disabled: false,
-        onPress: () => toast(assistNotYet),
+        onPress: () => explain(assistNotYet),
       }),
     };
 
@@ -272,7 +274,9 @@ export function Composer({
     if (!secret) return added;
     const fit = added.filter((file) => (file.size ?? sizeOf(file.uri)) <= maxSecretFileBytes);
     if (fit.length < added.length)
-      toast.error(t("secret.fileTooLarge", { size: byteSize(maxSecretFileBytes, i18n.language) }));
+      say(CHAT_ANSWERS, "secret.fileTooLarge", {
+        size: byteSize(maxSecretFileBytes, i18n.language),
+      });
     return fit;
   };
   const adder = useAddMedia({
@@ -295,7 +299,7 @@ export function Composer({
     if (!picked) return;
     const type = picked.contentType ?? "";
     if (needsConversion(type)) {
-      toast.error(tm("chat.photoFromLibrary"));
+      say(CHAT_ANSWERS, "mobile:chat.photoFromLibrary");
       return;
     }
     const fit = fitting([

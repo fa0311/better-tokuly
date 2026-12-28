@@ -10,6 +10,7 @@ import {
   pollShares,
   storePoll,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { BarChart3, Check, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -19,6 +20,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { pollClient } from "./api";
 import { formatCount, useNow } from "./parts";
@@ -164,7 +166,7 @@ export function CreatePollDialog({
           durationSeconds: value.duration,
         });
         storePoll(queryClient, poll);
-        toast.success(t("poll.created"));
+        say(LIVE_ANSWERS, "poll.created");
         onOpenChange(false);
       } catch (error) {
         showRefusal(formApi, error, {}, "live");

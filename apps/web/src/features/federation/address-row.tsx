@@ -10,7 +10,7 @@ export function AddressRow({ address }: { address: string }) {
   const { t } = useTranslation("federation");
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    if (!(await copyAndSay(address, t("address.copied")))) return;
+    if (!(await copyAndSay(address, "federation:address.copied"))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };

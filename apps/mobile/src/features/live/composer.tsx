@@ -1,17 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type live, toMillis } from "@tokuly/api";
 import { CHAT_MAX_LENGTH, chatBlockReason, slowModeWait } from "@tokuly/core/live";
-import { Gift, Hourglass, SendHorizontal } from "lucide-react-native";
-import {
-  type ComponentRef,
-  type Ref,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from "react";
+import { Hourglass } from "lucide-react-native";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
+import { MessageComposer, useComposerField } from "#/components/message";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useNow } from "#/lib/clock";
@@ -26,7 +20,7 @@ export interface ComposerHandle {
 }
 
 /**
- * Where a viewer writes into the live chat, and the button for a gift. It
+ * Where a viewer writes into the live chat: words, a stamp, a gift. It
  * says why when writing is not possible (a timeout, a chat for subscribers
  * only) and counts slow mode down. The line goes out with the client of
  * the account that pressed send.
@@ -44,8 +38,7 @@ export function ChatComposer({
   const { t, i18n } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const [text, setText] = useState("");
+  const field = useComposerField();
   const [sending, setSending] = useState(false);
   /** A line on its way: a second press in the same frame (before `sending` shows) sends nothing. */
   const inFlight = useRef(false);
@@ -61,13 +54,13 @@ export function ChatComposer({
 
   useImperativeHandle(ref, () => ({
     insert(mention) {
-      setText((current) => (current.startsWith(mention) ? current : mention + current));
-      input.current?.focus();
+      if (!field.text.startsWith(mention)) field.put(mention + field.text);
+      field.focus();
     },
   }));
 
   useEffect(() => {
-    if (blocked) setText("");
+    if (blocked) field.put("");
   }, [blocked]);
 
   if (blocked) {
@@ -89,19 +82,20 @@ export function ChatComposer({
     );
   }
 
-  const trimmed = text.trim();
-  const canSend = trimmed.length > 0 && wait === 0 && !sending;
-  const send = async () => {
-    if (!canSend || inFlight.current) return;
+  const trimmed = field.text.trim();
+  const canSend = trimmed.length > 0 && wait === 0;
+  /** Sends what is written, or a stamp the moment it is picked. */
+  const send = async (message: { text: string } | { stampId: string }) => {
+    if (inFlight.current) return;
     inFlight.current = true;
     setSending(true);
     try {
       const answer = await asAccount(() =>
-        chatClient().sendChatMessage({ streamId, text: trimmed, stampId: "" }),
+        chatClient().sendChatMessage({ streamId, text: "", stampId: "", ...message }),
       );
       if (!answer) return;
       setSentAt(Date.now());
-      setText("");
+      if ("text" in message) field.put("");
       if (answer.message) liveChats.addOwn(queryClient, answer.message);
     } catch (error) {
       // The server's clock decides: wait the whole interval again.
@@ -114,57 +108,40 @@ export function ChatComposer({
   };
 
   return (
-    <View className="border-t-2 border-line bg-surface px-3 pt-2 pb-2">
-      {wait > 0 && (
-        <View testID="slow-mode-wait" className="mb-1.5 flex-row items-center gap-1.5 px-1">
-          <Hourglass size={13} color={colors["ink-soft"]} />
-          <Text className="text-xs font-bold text-ink-soft">
-            {t("chat.slowWait", { count: wait })}
-          </Text>
-        </View>
-      )}
-      <View className="flex-row items-center gap-1.5">
-        <TextInput
-          ref={input}
-          testID="live-chat-input"
-          value={text}
-          onChangeText={setText}
-          maxLength={CHAT_MAX_LENGTH}
-          placeholder={
-            slowSeconds && !exempt
-              ? t("chat.placeholderSlow", { count: slowSeconds })
-              : t("chat.placeholder")
-          }
-          placeholderTextColor={colors["ink-faint"]}
-          accessibilityLabel={t("chat.inputLabel")}
-          returnKeyType="send"
-          submitBehavior="submit"
-          onSubmitEditing={() => void send()}
-          className="h-11 py-0 min-w-0 flex-1 rounded-full border-2 border-line bg-surface px-4 text-[15px] text-ink"
-        />
-        {onGift && (
-          <Pressable
-            testID="live-gift"
-            accessibilityRole="button"
-            accessibilityLabel={t("gift.open")}
-            onPress={onGift}
-            className="h-11 w-11 items-center justify-center rounded-full bg-sun"
-          >
-            <Gift size={20} color="#17122b" />
-          </Pressable>
-        )}
-        <Pressable
-          testID="live-chat-send"
-          accessibilityRole="button"
-          accessibilityLabel={t("chat.send")}
-          accessibilityState={{ disabled: !canSend }}
-          disabled={!canSend}
-          onPress={() => void send()}
-          className={`h-11 w-11 items-center justify-center rounded-full bg-brand ${canSend ? "" : "opacity-40"}`}
-        >
-          <SendHorizontal size={20} color={colors["on-brand"]} />
-        </Pressable>
-      </View>
-    </View>
+    <MessageComposer
+      field={field}
+      label={t("chat.inputLabel")}
+      placeholder={
+        slowSeconds && !exempt
+          ? t("chat.placeholderSlow", { count: slowSeconds })
+          : t("chat.placeholder")
+      }
+      sendLabel={t("chat.send")}
+      max={CHAT_MAX_LENGTH}
+      inputMax={CHAT_MAX_LENGTH}
+      singleLine
+      stamp={
+        stream.chat?.stampsEnabled
+          ? {
+              onPick: (stamp) => void send({ stampId: stamp.id }),
+              disabled: wait > 0 || sending,
+            }
+          : undefined
+      }
+      coins={onGift && { label: t("gift.open"), onOpen: onGift }}
+      above={
+        wait > 0 && (
+          <View testID="slow-mode-wait" className="flex-row items-center gap-1.5 px-1">
+            <Hourglass size={13} color={colors["ink-soft"]} />
+            <Text className="text-xs font-bold text-ink-soft">
+              {t("chat.slowWait", { count: wait })}
+            </Text>
+          </View>
+        )
+      }
+      canSend={canSend}
+      sending={sending}
+      onSend={() => void send({ text: trimmed })}
+    />
   );
 }

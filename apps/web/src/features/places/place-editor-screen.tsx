@@ -19,10 +19,10 @@ import {
   RADIUS,
   withLabel,
 } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { PLACE_FIELD_OF_REASON, PLACE_NAME_MAX, placeNameRule } from "@tokuly/core/places/rules";
 import { Crosshair, ImagePlus, LocateFixed, SmilePlus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
@@ -46,6 +46,7 @@ import {
 } from "#/features/map";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { currentPosition, DEFAULT_CENTER, type LatLng, placeClient, placeKeys } from "./api";
 import { GazetteerCredit } from "./credit";
@@ -135,7 +136,7 @@ function PlaceEditor({
             })
           : await placeClient().createPlace({ ...shared, photoAssetId: value.photoAssetId ?? "" });
         await queryClient.invalidateQueries({ queryKey: placeKeys.all });
-        toast.success(placeId ? t("editor.updated") : t("editor.created"));
+        say(PLACES_ANSWERS, placeId ? "editor.updated" : "editor.created");
         if (place)
           await navigate({ to: "/places/$placeId", params: { placeId: place.id }, replace: true });
       } catch (error) {
@@ -397,7 +398,7 @@ function EditorMap({ form, onMove }: { form: PlaceForm; onMove(center: LatLng): 
       onMove(position);
       map.easeTo({ center: [position.lng, position.lat], duration: cameraMs(600) });
     } catch {
-      toast.error(t("editor.noPosition"));
+      say(PLACES_ANSWERS, "editor.noPosition");
     } finally {
       setLocating(false);
     }

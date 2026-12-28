@@ -7,11 +7,12 @@ import {
   type UploadedDraft,
   uploadUnsaved,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 import { holdPage } from "#/lib/page-held";
+import { say } from "#/lib/say";
 import { uploadFile } from "#/lib/upload";
 import { storeVideo, videoClient, videoKeys } from "../api";
 
@@ -55,9 +56,6 @@ let watched = false;
 
 const current = () => useUploadJob.getState().job;
 const set = (job: UploadJob | null) => useUploadJob.setState({ job });
-const say = (key: string, options?: Record<string, unknown>) =>
-  i18n.t(`studio.upload.${key}`, { ns: "video", ...options });
-
 /** What is said about an upload that was left: the newest word on it takes the place of the last. */
 const TOAST = "upload";
 
@@ -133,10 +131,12 @@ async function run(): Promise<void> {
     const details = current()?.details;
     patch({ failed, settling: false, ...(details && { details: { ...details, publish: false } }) });
     if (watched) return;
-    toast.error(say("left.failed", { reason: failed }), {
-      id: TOAST,
-      action: { label: say("see"), onClick: () => around?.openUpload() },
-    });
+    say(
+      VIDEO_ANSWERS,
+      "studio.upload.left.failed",
+      { reason: failed },
+      { id: TOAST, step: () => around?.openUpload() },
+    );
   }
 }
 
@@ -173,26 +173,27 @@ function store(item: video.Video): void {
 /** It is published, or will be by itself: the studio goes on from here. */
 function finished(summary: video.VideoSummary): void {
   const go = () => around?.openVideo(summary.shortId);
-  const text = i18n.t(
+  letGo();
+  say(
+    VIDEO_ANSWERS,
     summary.status === video.VideoStatus.PUBLISHED
       ? "studio.toast.published"
       : "studio.toast.publishWhenReady",
-    { ns: "video" },
+    {},
+    watched ? {} : { id: TOAST, step: go },
   );
-  letGo();
-  if (watched) {
-    toast.success(text);
-    go();
-  } else toast.success(text, { id: TOAST, action: { label: say("see"), onClick: go } });
+  if (watched) go();
 }
 
 function becameDraft(): void {
   const shortId = current()?.draft?.shortId ?? "";
   letGo();
-  toast.success(say("left.draft"), {
-    id: TOAST,
-    action: { label: say("see"), onClick: () => around?.openVideo(shortId) },
-  });
+  say(
+    VIDEO_ANSWERS,
+    "studio.upload.left.draft",
+    {},
+    { id: TOAST, step: () => around?.openVideo(shortId) },
+  );
 }
 
 /** Published as soon as it can be; `onMap`: with where its author is now. */
@@ -224,10 +225,12 @@ export function watchUpload(open: boolean): void {
       else becameDraft();
       return;
     }
-    toast(say(job.details.publish ? "left.whenReady" : "left.going"), {
-      id: TOAST,
-      action: { label: say("see"), onClick: () => around?.openUpload() },
-    });
+    say(
+      VIDEO_ANSWERS,
+      job.details.publish ? "studio.upload.left.whenReady" : "studio.upload.left.going",
+      {},
+      { id: TOAST, step: () => around?.openUpload() },
+    );
   });
 }
 

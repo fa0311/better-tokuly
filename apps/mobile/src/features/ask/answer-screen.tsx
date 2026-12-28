@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
 import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ANSWER_FOR } from "@tokuly/core/audience/ask";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -9,9 +10,9 @@ import { Text, TextInput, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { Gone, NotRead, notRead, Page, Section } from "#/components/page";
-import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useQuestion } from "./data";
 import { Counter, Picture, Sender, showAskError } from "./parts";
@@ -62,7 +63,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
       if (!stillActive(account)) return;
       if (!existing) dropFromInbox(queryClient, question.id);
       refreshAnswers(queryClient, answered);
-      toast.success(existing ? t("answer.saved") : t("answer.done"));
+      say(ASK_ANSWERS, existing ? "answer.saved" : "answer.done");
       router.back();
     } catch (error) {
       if (stillActive(account)) showAskError(error);

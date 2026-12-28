@@ -9,7 +9,9 @@ import { addToGallery } from "#/platform/gallery";
 import { type MediaSaid, ViewerActions } from "../viewer-actions";
 
 jest.mock("#/components/permission", () => ({ askPermission: jest.fn(async () => true) }));
-jest.mock("#/components/toast", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock("#/components/toast", () => ({
+  toast: Object.assign(jest.fn(), { success: jest.fn(), error: jest.fn() }),
+}));
 jest.mock("#/platform/gallery", () => ({ addToGallery: jest.fn(async () => {}) }));
 jest.mock("#/platform/fetched", () => ({
   NoSpaceError: class NoSpaceError extends Error {},
@@ -35,7 +37,7 @@ test("a received photo is saved to the gallery once that is allowed", async () =
   const onBusy = jest.fn();
   await show(received, onBusy);
   await fireEvent.press(screen.getByLabelText("端末に保存"));
-  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("端末に保存したよ！"));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("端末に保存したよ！", {}));
   expect(askPermission).toHaveBeenCalledWith("savePhotos");
   expect(fetchFile).toHaveBeenCalledWith(
     photo.url,

@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { digitGroups, type SafetyNumber } from "@tokuly/secret-talk/safety";
 import { router } from "expo-router";
 import { ScanLine } from "lucide-react-native";
@@ -11,9 +12,9 @@ import { useNameOf } from "#/components/identity";
 import { Skeleton } from "#/components/page";
 import { usePermission } from "#/components/permission";
 import { SteadyText } from "#/components/steady-text";
-import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { secretTalks, useTalkDevices } from "./talk";
 
@@ -104,8 +105,8 @@ export function SafetySection({
       .catch(() => undefined);
     setSaving(false);
     if (!isActive(owner)) return;
-    if (typeof result === "object") toast.success(t("safety.noted"));
-    else toast.error(t("safety.changed"));
+    if (typeof result === "object") say(CHAT_ANSWERS, "mobile:safety.noted");
+    else say(CHAT_ANSWERS, "mobile:safety.changed");
   };
 
   const never = t("safety.never");

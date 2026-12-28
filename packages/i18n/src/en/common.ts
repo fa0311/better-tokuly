@@ -87,6 +87,15 @@ export default {
   },
   /** What a row of chips chooses, for assistive technology. */
   choose: { order: "Sort by", show: "Filter", period: "Period" },
+  /** Writing a message, in the same words in every kind of room (docs/develop/ui.md). */
+  composer: {
+    add: "Add",
+    stamp: "Stamps",
+    emoji: "Emoji",
+    suggestions: "Suggestions",
+    cancelReply: "Cancel reply",
+    cancelEdit: "Cancel editing",
+  },
   hub: {
     search: "Search people, tags, features",
     sections: { connect: "Connect", fun: "Have fun", create: "Create", account: "Account" },
@@ -108,6 +117,10 @@ export default {
     title: "You have unsaved changes",
     leave: "Leave",
     keep: "Keep editing",
+  },
+  month: {
+    previous: "Previous month",
+    next: "Next month",
   },
   actions: {
     clearText: "Clear",

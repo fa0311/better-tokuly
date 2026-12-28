@@ -1,4 +1,5 @@
-import { type Answers, type Values, wordsOf } from "@tokuly/core/answers";
+import { type Answers, namespacesOf, type Values, type Words, wordsOf } from "@tokuly/core/answers";
+import type { MouseEvent } from "react";
 import { toast } from "sonner";
 import i18n from "#/lib/i18n";
 
@@ -6,11 +7,14 @@ const SHOW = { done: toast.success, told: toast, warned: toast.warning, failed: 
 
 export interface SayOptions {
   /** What the button of an answer with a `step` does; without it there is no button. */
-  step?: () => void;
+  step?: (event: MouseEvent<HTMLButtonElement>) => void;
   /** Said again under the same one, it takes the place of the one on screen. */
   id?: string;
-  /** False: there is nothing to say on the second line this time. */
-  detail?: boolean;
+  /** False: there is nothing to say on the second line this time; what it is filled with; or what it says, ready. */
+  detail?: boolean | Values | string;
+  /** Its next step, where that is worked out from what was made (`useNextStep`), and how long it stays then. */
+  action?: { label: string; onClick: () => void };
+  duration?: number;
 }
 
 /**
@@ -22,14 +26,32 @@ export function say<Key extends string>(
   table: Answers<Key>,
   key: Key,
   values: Values = {},
-  { step, id, detail }: SayOptions = {},
+  { step, id, detail, action, duration }: SayOptions = {},
 ): void {
-  const words = wordsOf(i18n, table, key, values, detail);
+  const speak = () =>
+    tell(wordsOf(i18n, table, key, values, detail), { step, id, action, duration });
+  // The page it is said from may have shown nothing of that area yet.
+  const missing = namespacesOf(table, key).filter((name) => !i18n.hasLoadedNamespace(name));
+  if (missing.length === 0) speak();
+  else void i18n.loadNamespaces(missing).then(speak);
+}
+
+/** Says what core has put into words already (what happened to somebody on the map). */
+export function tell(
+  words: Words,
+  { step, id, action, duration }: Omit<SayOptions, "detail"> = {},
+): void {
+  const button = action ?? (step && words.step ? { label: words.step, onClick: step } : undefined);
+  // Under an `id` the button of what it replaces would stay: it is named even when there is none.
   SHOW[words.tone](words.text, {
     ...(id !== undefined && { id }),
     ...(words.detail && { description: words.detail }),
     ...(words.icon && { icon: words.icon }),
     ...(words.staysMs && { duration: words.staysMs }),
-    ...(step && words.step && { action: { label: words.step, onClick: step } }),
+    ...(duration && { duration }),
+    ...(button || id !== undefined ? { action: button } : {}),
   });
 }
+
+/** Says why something cannot be pressed now: the reason core gives, which its button carries too. */
+export const explain = (reason: string): void => void toast(reason);

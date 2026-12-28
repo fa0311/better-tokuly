@@ -14,13 +14,14 @@ import {
   withToggle,
   withViewer,
 } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { router } from "expo-router";
 import { toast } from "#/components/toast";
 import { engagementClient } from "#/features/engagement/data";
 import { useNextStep } from "#/features/engagement/next-step";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { asAccount, draftClient, markNoteDeleted, muteClient, noteClient } from "./data";
 import { readCardAgain } from "./live";
 
@@ -77,6 +78,7 @@ export function useRenote(): (note: notes.Note) => Promise<void> {
       patchNote(queryClient, note.id, (current) =>
         withConfirmed(current, "renote", renoted, response.counters),
       );
+      say(NOTES_ANSWERS, renoted ? "toast.renoted" : "toast.renoteUndone");
     } catch (error) {
       patchNote(queryClient, note.id, (current) =>
         current.viewer?.renoted === renoted ? withToggle(current, "renote", !renoted) : current,
@@ -112,6 +114,7 @@ export function useDeleteNote(): (note: notes.Note) => Promise<boolean> {
       fail(error);
       return false;
     }
+    say(NOTES_ANSWERS, "toast.deleted");
     return true;
   };
 }
@@ -130,6 +133,7 @@ export function usePin(): (note: notes.Note, pinned: boolean) => Promise<void> {
     patchNote(queryClient, note.id, (current) => ({ ...current, pinned }));
     if (note.author)
       void queryClient.invalidateQueries({ queryKey: notesKeys.userTimelines(note.author.id) });
+    say(NOTES_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
   };
 }
 
@@ -162,7 +166,7 @@ export function useSetVisibility(): (note: notes.Note, audience: Audience) => Pr
           // Gone when more people see it.
           botAnswer: applied.botAnswer,
         }));
-      toast.success(i18n.t("notes:toast.visibilityChanged"));
+      say(NOTES_ANSWERS, "toast.visibilityChanged");
       return true;
     } catch (error) {
       fail(error);
@@ -196,12 +200,7 @@ export function useRedraft(): (note: notes.Note) => Promise<void> {
       if (!done) return;
       markNoteDeleted(queryClient, note.id);
       void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
-      toast.success(i18n.t("notes:edit.redrafted"), {
-        action: {
-          label: i18n.t("notes:toast.toDrafts"),
-          onClick: () => router.push("/notes/drafts"),
-        },
-      });
+      say(NOTES_ANSWERS, "edit.redrafted", {}, { step: () => router.push("/notes/drafts") });
     } catch (error) {
       fail(error);
     }
@@ -220,8 +219,7 @@ export function useCopyNoteLink(): (note: notes.Note) => Promise<void> {
       if (!answer) return;
       void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
       void queryClient.invalidateQueries({ queryKey: engagementKeys.shareStats(subject) });
-      await copyText(answer.url);
-      toast.success(i18n.t("engagement:share.copied"));
+      await copyAndSay(answer.url, "engagement:share.copied");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "engagement" }));
     }
@@ -243,6 +241,7 @@ export function useMuteThread(): (note: notes.Note, muted: boolean) => Promise<v
       return fail(error);
     }
     patchNote(queryClient, note.id, (current) => withViewer(current, { threadMuted: muted }));
+    say(NOTES_ANSWERS, muted ? "mutes.threadMuted" : "mutes.threadUnmuted");
   };
 }
 
@@ -254,7 +253,7 @@ export function useHideRenotes(): (userId: string) => Promise<void> {
       if (!(await asAccount(() => muteClient().hideRenotesFrom({ userId })))) return;
       void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
       void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
-      toast(i18n.t("notes:mutes.renotesHidden"));
+      say(NOTES_ANSWERS, "mutes.renotesHidden");
     } catch (error) {
       fail(error);
     }
@@ -274,6 +273,7 @@ export function useVote(): (
     const { poll, refused } = answer;
     if (poll) patchNote(queryClient, note.id, (current) => ({ ...current, poll }));
     if (refused) fail(refused);
+    else say(NOTES_ANSWERS, "poll.voted");
     return !refused;
   };
 }
@@ -348,7 +348,7 @@ export function usePublishDraft(): (draft: notes.Draft) => Promise<boolean> {
     } finally {
       void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
     }
-    toast.success(i18n.t("notes:toast.posted"), note && next(noteThings(note)));
+    say(NOTES_ANSWERS, "toast.posted", {}, { ...(note && next(noteThings(note))) });
     return true;
   };
 }

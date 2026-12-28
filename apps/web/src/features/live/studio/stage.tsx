@@ -21,6 +21,7 @@ import {
   streamForm,
   TITLE_LENGTH,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { canCaptureScreen, canPublish, MediaSessionError } from "@tokuly/webrtc";
 import {
   BarChart3,
@@ -61,6 +62,7 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, liveKeys, refreshStream, storeStream, streamClient } from "../api";
@@ -160,7 +162,7 @@ export function Stage({
       const saved = await saveStage(streamClient, chatClient, stream, before, changes, zone);
       storeStream(queryClient, saved);
       setEdits((current) => settledEdits(current, changes));
-      toast.success(t("form.saved"));
+      say(LIVE_ANSWERS, "form.saved");
     } catch (error) {
       // It went on air unseen: read again, the start is let go of and the rest can be saved.
       if (errorReason(error) === "STREAM_ALREADY_STARTED") refreshStream(queryClient, streamId);
@@ -246,7 +248,7 @@ export function Stage({
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: liveKeys.streams });
       void queryClient.invalidateQueries({ queryKey: liveKeys.lists });
-      toast.success(t("control.deleted"));
+      say(LIVE_ANSWERS, "control.deleted");
       void guard.leave(() => navigate({ to: "/studio/live" }));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
@@ -267,7 +269,7 @@ export function Stage({
   const press = () => {
     if (view.action === "goLive" || view.action === "resume") go.mutate();
     else if (view.action === "schedule")
-      prepare.mutate(undefined, { onSuccess: () => toast.success(t("form.created")) });
+      prepare.mutate(undefined, { onSuccess: () => say(LIVE_ANSWERS, "form.created") });
     else if (view.action === "end") setOpen("end");
     else if (view.action === "results")
       void navigate({

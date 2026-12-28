@@ -1,5 +1,5 @@
 import { PRIMARY_ITEMS, SUB_PAGES } from "@tokuly/core/navigation";
-import { type PrimaryNav, primaryNavOf } from "#/lib/primary-nav";
+import { isRailOnly, type PrimaryNav, primaryNavOf } from "#/lib/primary-nav";
 
 /** The path each primary destination opens at: the root a page below it leads back to. */
 const PRIMARY_ROOTS: Record<PrimaryNav, string> = {
@@ -14,11 +14,11 @@ const PRIMARY_ROOTS: Record<PrimaryNav, string> = {
 };
 
 /**
- * Pages people reach from the tab bar and the rail, and the sub-pages each of those switches
- * between (`/shorts` beside `/watch`): the only ones without a way back.
+ * Pages people reach from the tab bar, and the sub-pages each of those switches between (`/shorts`
+ * beside `/watch`): the only ones without a way back.
  */
 const TOP_LEVEL = new Set([
-  ...Object.values(PRIMARY_ROOTS),
+  ...PRIMARY_ITEMS.map((item) => PRIMARY_ROOTS[item.id]),
   ...PRIMARY_ITEMS.flatMap((item) => (SUB_PAGES[item.id] ?? []).map((page) => page.path)),
 ]);
 
@@ -31,7 +31,8 @@ export function isTopLevel(fullPath: string): boolean {
  * Where "back" goes when a page was opened directly and there is no history
  * to return to: the closest route above this one (`/stamps/$packId` →
  * `/stamps`), else the primary destination the page belongs to (`/shorts` →
- * `/watch`, an unclaimed page → the hub). `undefined` for a top-level page.
+ * `/watch`, an unclaimed page → the hub). What only the rail has an item for (`/search`) is the
+ * hub's on a phone. `undefined` for a top-level page.
  *
  * `fullPath` is the route's pattern, `params` its values; `isRoute` says
  * whether a pattern is a page of its own.
@@ -43,6 +44,7 @@ export function backFallback(
 ): string | undefined {
   const pattern = withoutTrailingSlash(fullPath);
   if (TOP_LEVEL.has(pattern)) return undefined;
+  if (isRailOnly(pattern)) return PRIMARY_ROOTS.me;
   const segments = pattern.split("/").slice(1);
   while (segments.pop() !== undefined && segments.length > 0) {
     const parent = `/${segments.join("/")}`;

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { callAgain, type Told } from "@tokuly/core/actions";
-import { toast } from "#/components/toast";
 import { useReason } from "#/features/engagement/action-tiles";
+import { explain } from "#/lib/say";
 import { startCall, useCallSession } from "./session";
 
 /**
@@ -21,6 +21,6 @@ export function useCallAgain(
   const refused = reasonOf(slot);
   return {
     refused,
-    start: () => (refused ? toast(refused) : void startCall(queryClient, conversationId, video)),
+    start: () => (refused ? explain(refused) : void startCall(queryClient, conversationId, video)),
   };
 }

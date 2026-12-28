@@ -14,6 +14,7 @@ import {
   vlogAudience,
   vlogsChanged,
 } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { RotateCcw } from "lucide-react-native";
@@ -26,7 +27,6 @@ import { Button } from "#/components/button";
 import { SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { NotRead, notRead, Page, Spinner } from "#/components/page";
-import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { CameraScreen } from "#/features/media/camera-screen";
 import type { LocalMedia } from "#/features/media/posts";
@@ -34,6 +34,7 @@ import { type UploadState, uploadFile } from "#/features/media/upload";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useVlogGroups } from "./data";
@@ -104,7 +105,7 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
       setLook((look) => ({ ...look, strokes: [] }));
     } catch (error) {
       if (error instanceof AccountChanged) return;
-      toast.error(t("vlog.review.failed"), { description: errorMessage(error) });
+      say(MOMENTS_ANSWERS, "vlog.review.failed", {}, { detail: errorMessage(error) });
       setCamera(true);
     } finally {
       setSaving(false);
@@ -149,13 +150,13 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
       ensureActive(account);
       posted.current = true;
       vlogsChanged(queryClient);
-      toast.success(t("vlog.review.posted"), vlog && next(vlogThings(vlog)));
-      if (map.onMap && !vlog?.where) toast(t("vlog.review.locationFailed"));
+      say(MOMENTS_ANSWERS, "vlog.review.posted", {}, { ...(vlog && next(vlogThings(vlog))) });
+      if (map.onMap && !vlog?.where) say(MOMENTS_ANSWERS, "vlog.review.locationFailed");
       if (router.canGoBack()) router.back();
       else router.replace("/vlog");
     } catch (error) {
       if (error instanceof AccountChanged || abort.signal.aborted) return;
-      toast.error(t("vlog.review.failed"), { description: errorMessage(error) });
+      say(MOMENTS_ANSWERS, "vlog.review.failed", {}, { detail: errorMessage(error) });
     } finally {
       if (controller.current === abort) controller.current = null;
     }

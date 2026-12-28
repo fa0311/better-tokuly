@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, isNotFound } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { grantOf, miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
+import { MINIAPPS_ANSWERS } from "@tokuly/core/miniapps/answers";
 import { Flag, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, miniAppClient, NS, useMiniApp } from "./api";
 import { AdultsOnly, AppIcon, Sensitive } from "./parts";
@@ -103,7 +105,7 @@ function About({
       void queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(appId) });
       void queryClient.invalidateQueries({ queryKey: miniAppKeys.mine });
       setRemoving(false);
-      toast.success(t("about.removed"));
+      say(MINIAPPS_ANSWERS, "about.removed");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

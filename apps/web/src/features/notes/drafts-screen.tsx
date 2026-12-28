@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { type notes, toMillis } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
 import { notesKeys } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { CalendarClock, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { useNextStep } from "#/features/engagement/next-step";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { draftClient } from "./api";
 import { NotesPage } from "./shell";
@@ -37,7 +39,12 @@ export function DraftsScreen() {
     onSuccess: (response) => {
       void refresh();
       void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
-      toast.success(t("toast.posted"), response.note && next(noteThings(response.note)));
+      say(
+        NOTES_ANSWERS,
+        "toast.posted",
+        {},
+        { ...(response.note && next(noteThings(response.note))) },
+      );
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
@@ -45,7 +52,7 @@ export function DraftsScreen() {
     mutationFn: (draft: notes.Draft) => draftClient().deleteDraft({ draftId: draft.id }),
     onSuccess: () => {
       void refresh();
-      toast.success(t("drafts.deleted"));
+      say(NOTES_ANSWERS, "drafts.deleted");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });

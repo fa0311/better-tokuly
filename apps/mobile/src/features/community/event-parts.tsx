@@ -33,6 +33,18 @@ export function MyAnswerChip({ event }: { event: community.CalendarEvent }) {
   }
 }
 
+/** A time of day on the account's clock: "18:00". */
+export function useClockTime(): (ms: number) => string {
+  const { i18n } = useTranslation(NS);
+  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
+  return (ms) =>
+    new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: zone,
+    }).format(new Date(ms));
+}
+
 /** When an event is, on the account's clock: "12月1日(月) 18:00 – 20:00". */
 export function useEventTime(): (event: community.CalendarEvent) => string {
   const { i18n } = useTranslation(NS);

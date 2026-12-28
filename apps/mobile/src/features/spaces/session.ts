@@ -18,6 +18,7 @@ import {
   whyOutsideHangout,
   whyOutsideSpace,
 } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { DisconnectReason, type Room, RoomEvent } from "livekit-client";
 import pRetry from "p-retry";
 import { create } from "zustand";
@@ -27,6 +28,7 @@ import { type Account, currentAccount, isActive } from "#/features/session/accou
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { closeRoom, openRoom } from "#/lib/livekit";
+import { say } from "#/lib/say";
 
 /**
  * The room or hangout this phone is inside. There is at most one (the server
@@ -61,8 +63,6 @@ interface SessionState {
 
 export const useAudioSession = create<SessionState>(() => ({ active: null, exit: null }));
 
-const t = (key: string, options?: Record<string, unknown>) =>
-  i18n.t(key, { ns: "spaces", ...options });
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
 
 let room: Room | null = null;
@@ -375,7 +375,7 @@ async function goLive(
   } catch {
     if (mine !== generation) return space;
     // The room is live and the person's: they can come back in from its screen.
-    toast.error(t("toast.connectFailed"));
+    say(SPACES_ANSWERS, "toast.connectFailed");
     await close();
   }
   return space;
@@ -555,7 +555,7 @@ async function setMicrophone(on: boolean): Promise<void> {
   } catch {
     if (room !== session) return;
     update({ micOn: false });
-    if (on) toast.error(i18n.t("mobile:spaces.noMicrophone"));
+    if (on) say(SPACES_ANSWERS, "mobile:spaces.noMicrophone");
   }
 }
 

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, errorReason } from "@tokuly/api";
 import { chatKeys, isGroup } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { BOT_INSTRUCTIONS_FIELD_OF_REASON, botInstructionsRule } from "@tokuly/core/chat/rules";
 import { Bot } from "lucide-react-native";
 import { useState } from "react";
@@ -12,8 +13,8 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { NotRead, notRead, Row, Section, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import { assistClient, useAssistSettings } from "./ai-settings";
@@ -126,7 +127,7 @@ function InstructionsForm({
             assistClient().setBotInstructions({ conversationId, text, revision }),
           );
           if (!answer) return;
-          toast.success(t("bot.instructions.saved"));
+          say(CHAT_ANSWERS, "bot.instructions.saved");
           onDone();
           return;
         } catch (refusal) {

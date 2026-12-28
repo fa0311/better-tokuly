@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable } from "react-native";
-import { toast } from "#/components/toast";
+import { explain } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 
 const LOOKS = {
@@ -50,7 +50,7 @@ export function IconButton({
       accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
       disabled={disabled || hidden}
-      onPress={refused ? () => toast(refused) : onPress}
+      onPress={refused ? () => explain(refused) : onPress}
       hitSlop={6}
       className={`items-center justify-center rounded-full active:opacity-70 ${box} ${hidden ? "opacity-0" : disabled ? "opacity-40" : refused ? "opacity-55" : ""}`}
       style={outlined ? sticker(colors) : undefined}

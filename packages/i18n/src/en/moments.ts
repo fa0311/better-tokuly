@@ -74,7 +74,6 @@ export default {
     stamp: "Stamp",
     remove: "Take my reaction back",
     sending: "Sending…",
-    failed: "Couldn't react. Please try again.",
     needSelfie: "No selfie reaction for this face yet. Take one now!",
   },
   camera: {
@@ -120,10 +119,7 @@ export default {
     title: "Moments calendar",
     open: "See your calendar",
     lead: "Only you can see your past moments",
-    previous: "Previous month",
-    next: "Next month",
     emptyDay: "{{date}}, no Moment",
-    lateMark: "Late",
     summary: "Shared on {{posted}} days · {{onTime}} on time",
     day: "Moment of {{date}}",
     emptyState: {

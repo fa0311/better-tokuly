@@ -1,4 +1,5 @@
 import { peaksOf, playTime } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { Mic, SendHorizontal, Trash2 } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +9,7 @@ import { askPermission } from "#/components/permission";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { voiceHeld } from "#/lib/livekit";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { VoiceRecorder } from "#/platform/recorder";
 import type { OutgoingFile } from "./outbox";
@@ -57,7 +59,7 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
     if (!current) return;
     if (!keep || current.elapsedSeconds < MIN_SECONDS) {
       await current.cancel();
-      if (keep) toast(t("voice.tooShort"));
+      if (keep) say(CHAT_ANSWERS, "voice.tooShort");
       return;
     }
     try {

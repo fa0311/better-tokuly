@@ -1,4 +1,3 @@
-import { useStore } from "@tanstack/react-form";
 import {
   type QueryClient,
   useInfiniteQuery,
@@ -6,7 +5,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { common, create, engagement, toMillis } from "@tokuly/api";
-import { COMMENT_INPUT_MAX, commentTextRule } from "@tokuly/core/engagement/rules";
+import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
+import {
+  COMMENT_INPUT_MAX,
+  COMMENT_MAX,
+  commentLength,
+  commentRefusal,
+} from "@tokuly/core/engagement/rules";
 import { sameAuthor } from "@tokuly/core/identity";
 import { journal } from "@tokuly/core/query";
 import {
@@ -24,14 +29,13 @@ import {
   ThumbsUp,
   Trash2,
 } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { OwnPicture } from "#/components/being-checked";
 import { UserByline, UserLink, useNameOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
@@ -41,8 +45,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { compactAge } from "#/lib/format";
-import { isInputMethodKey } from "#/lib/input-method";
-import { useAttention } from "#/lib/use-attention";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -219,7 +222,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       setConfirming(null);
       dropComment(queryClient, thread.subject, comment, removedCount);
       void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
-      toast.success(t("toast.deleted"));
+      say(COMMENTS_ANSWERS, "toast.deleted");
     },
     onError: (error) => {
       setConfirming(null);
@@ -233,7 +236,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     },
     onSuccess: (_response, pinned) => {
       updateThread(queryClient, thread.subject, (data) => withPinned(data, comment.id, pinned));
-      toast.success(pinned ? t("toast.pinned") : t("toast.unpinned"));
+      say(COMMENTS_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
     },
     onError,
   });
@@ -255,7 +258,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     onSuccess: () => {
       dropComment(queryClient, thread.subject, comment, 1 + comment.replyCount);
       void queryClient.invalidateQueries({ queryKey: commentKeys.received });
-      toast.success(t("toast.hidden"));
+      say(COMMENTS_ANSWERS, "toast.hidden");
     },
     onError,
   });
@@ -268,7 +271,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       void queryClient.invalidateQueries({ queryKey: commentKeys.subject(thread.subject) });
       void queryClient.invalidateQueries({ queryKey: commentKeys.repliesOf(thread.subject) });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
-      toast.success(t("toast.blocked", { name: nameOf({ author: comment.author }) }));
+      say(COMMENTS_ANSWERS, "toast.blocked", { name: nameOf({ author: comment.author }) });
     },
     onError: (error) => {
       setConfirming(null);
@@ -701,86 +704,52 @@ function CommentText({ comment }: { comment: Comment }) {
   );
 }
 
-/** Which field a refusal of the server belongs under. */
-const EDIT_FIELD_OF_REASON = { COMMENT_EMPTY: "text", COMMENT_TOO_LONG: "text" } as const;
-
 /** Changing the words of one's own comment, in place. */
 function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
   const { t } = useTranslation("comments");
   const thread = useThread();
   const queryClient = useQueryClient();
-  const hasAttachment = Boolean(comment.stamp || comment.image);
-
-  const form = useAppForm({
-    defaultValues: { text: comment.text },
-    onSubmit: async ({ value, formApi }) => {
-      try {
-        const { comment: updated } = await commentClient().updateComment({
-          commentId: comment.id,
-          text: value.text.trim(),
-        });
-        if (updated) {
-          putComment(queryClient, thread.subject, updated);
-          // The new words may have tripped the owner's filters.
-          if (comment.status === CommentStatus.PUBLISHED && updated.status === CommentStatus.HELD)
-            toast.message(t("composer.held"));
-        }
-        void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
-        onDone();
-      } catch (error) {
-        const text = refuseFields(formApi, error, EDIT_FIELD_OF_REASON, "comments");
-        if (text) toast.error(text);
-      }
-    },
+  const field = useComposerField({
+    initial: comment.text,
+    completes: { mentions: "handles" },
   });
-  useAttention(true);
-  const unchanged = useStore(
-    form.store,
-    (state) => state.values.text.trim() === comment.text.trim(),
-  );
+  const { text, input } = field;
+  const suggestions = usePeopleSuggestions(field);
+  // The person just chose "edit".
+  useEffect(() => focusOnOpen(input.current), [input]);
+  const save = useMutation({
+    mutationFn: () => commentClient().updateComment({ commentId: comment.id, text: text.trim() }),
+    onSuccess: ({ comment: updated }) => {
+      if (updated) {
+        putComment(queryClient, thread.subject, updated);
+        // The new words may have tripped the owner's filters.
+        if (comment.status === CommentStatus.PUBLISHED && updated.status === CommentStatus.HELD)
+          say(COMMENTS_ANSWERS, "composer.held");
+      }
+      void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
+      onDone();
+    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "comments" })),
+  });
+  const refusal = commentRefusal(text, Boolean(comment.stamp || comment.image));
 
   return (
-    <form.AppForm>
-      <form.Form className="mt-1.5">
-        <form.AppField name="text" validators={{ onChange: commentTextRule(hasAttachment) }}>
-          {(field) => (
-            <>
-              <field.Control>
-                {(text: string, change) => (
-                  <textarea
-                    // The person just chose "edit".
-                    ref={focusOnOpen}
-                    value={text}
-                    maxLength={COMMENT_INPUT_MAX}
-                    aria-label={t("actions.edit")}
-                    className="field-sizing-content block max-h-60 min-h-20 w-full resize-none rounded-control border-2 border-line bg-surface px-4 py-2.5 text-[15px] leading-relaxed outline-none focus:border-brand"
-                    onChange={(event) => change(event.target.value)}
-                    onBlur={field.handleBlur}
-                    onKeyDown={(event) => {
-                      // Escape and Enter while a Japanese conversion is under way belong to the
-                      // input method (Escape takes the conversion back, it does not end the edit).
-                      if (isInputMethodKey(event)) return;
-                      if (event.key === "Escape") onDone();
-                      else if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
-                        event.currentTarget.form?.requestSubmit();
-                    }}
-                  />
-                )}
-              </field.Control>
-              <field.Errors namespace="comments" />
-            </>
-          )}
-        </form.AppField>
-        <div className="mt-2 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={onDone}>
-            {t("composer.cancel")}
-          </Button>
-          <form.SubmitButton size="sm" disabled={unchanged}>
-            {t("composer.save")}
-          </form.SubmitButton>
-        </div>
-      </form.Form>
-    </form.AppForm>
+    <MessageComposer
+      look="box"
+      className="mt-1.5"
+      testId="comment-editor"
+      field={field}
+      label={t("actions.edit")}
+      sendLabel={t("composer.save")}
+      max={COMMENT_MAX}
+      length={commentLength(text)}
+      inputMax={COMMENT_INPUT_MAX}
+      suggestions={suggestions}
+      about={{ kind: "edit", title: t("composer.editing"), onCancel: onDone }}
+      canSend={refusal === undefined && text.trim() !== comment.text.trim()}
+      sending={save.isPending}
+      onSend={() => save.mutate()}
+    />
   );
 }
 

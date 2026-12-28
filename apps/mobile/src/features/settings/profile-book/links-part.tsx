@@ -4,6 +4,7 @@ import { type common, identity, maxItems } from "@tokuly/api";
 import { ownAddress } from "@tokuly/core/hosts";
 import { audiencesOf } from "@tokuly/core/profile";
 import { LINK_TITLE_MAX, linkTitleRule, linkUrlRule } from "@tokuly/core/profile/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { BadgeCheck, Plus, RefreshCw, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -17,6 +18,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { AudienceRow, NS, type PartProps, SaveBar, usePart, useRowKeys } from "./shared";
 
@@ -59,7 +61,7 @@ export function LinksPart({ extras }: PartProps) {
     mutationFn: () =>
       asAccount(({ api }) => api.service(identity.AccountService).recheckProfileLinks({})),
     onSuccess: (done) => {
-      if (done) toast.success(t("links.rechecking"));
+      if (done) say(SETTINGS_ANSWERS, "profileBook:links.rechecking");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

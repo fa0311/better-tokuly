@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { social } from "@tokuly/api";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { ArrowDown, ArrowUp, ChevronRight, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { Page } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { circleBg, circleClient, circleKeys, isCloseFriends } from "./follow-data";
@@ -101,7 +103,7 @@ export function CirclesScreen() {
     mutationFn: (circle: social.Circle) => circleClient().deleteCircle({ circleId: circle.id }),
     onSuccess: (_, circle) => {
       setConfirmOpen(false);
-      toast.success(t("toast.deleted", { name: circle.name }));
+      say(FRIENDS_ANSWERS, "circles:toast.deleted", { name: circle.name });
       return queryClient.invalidateQueries({ queryKey: circleKeys.all });
     },
     onError: (error) => {

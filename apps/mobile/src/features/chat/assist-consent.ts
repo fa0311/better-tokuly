@@ -8,14 +8,15 @@ import {
   repeatAgreed,
   withAgreement,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { shownName } from "@tokuly/core/hosts";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
-import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { readKeptAgreements, writeKeptAgreements } from "#/features/session/kept";
+import { say } from "#/lib/say";
 import { assistClient } from "./ai-settings";
 
 /** How `account` reads who receives its text, keeps its agreements on this device and is asked. */
@@ -45,7 +46,7 @@ function agreementHost(
     },
     nobody: () => {
       if (!isActive(account)) return;
-      toast.error(t("aiSettings.nowNothing"));
+      say(CHAT_ANSWERS, "aiSettings.nowNothing");
       void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
     },
   };

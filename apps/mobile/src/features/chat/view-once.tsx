@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, media } from "@tokuly/api";
 import { onceStatus, personId, sendMayPass, storeAnswer } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { Image } from "expo-image";
 import { CircleAlert, EyeOff, Image as ImageIcon, Play } from "lucide-react-native";
 import pRetry from "p-retry";
@@ -12,6 +13,7 @@ import { toast } from "#/components/toast";
 import { PhotoViewer, VideoModal, viewerPicture } from "#/features/notes/media";
 import { currentAccount } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useScreenshots } from "#/platform/capture";
 import { onceViews } from "./once-views";
@@ -152,7 +154,7 @@ export function useOnceViewer(): OnceOpener & { node: ReactNode } {
       if (attachment.kind !== media.AssetKind.VIDEO) {
         const loaded = await Image.prefetch(viewerPicture(attachment), "memory").catch(() => false);
         if (!loaded) {
-          toast.error(t("viewOnce.notLoaded"));
+          say(CHAT_ANSWERS, "viewOnce.notLoaded");
           return;
         }
         // Left meanwhile: it was not seen, and can still be opened.

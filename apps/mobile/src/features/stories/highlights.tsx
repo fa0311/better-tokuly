@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, notes } from "@tokuly/api";
+import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Check, Plus, Settings2 } from "lucide-react-native";
@@ -14,6 +15,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { StoryCover } from "./cover";
 import { refreshHighlights, useHighlights } from "./data";
@@ -26,7 +28,6 @@ export const HIGHLIGHT_MAX_STORIES = 100;
  * worked; the account that asked is the one whose lists are read again.
  */
 export function useDeleteHighlight(): (highlight: notes.Highlight) => Promise<boolean> {
-  const { t } = useTranslation("stories");
   const queryClient = useQueryClient();
   return async (highlight) => {
     try {
@@ -36,7 +37,7 @@ export function useDeleteHighlight(): (highlight: notes.Highlight) => Promise<bo
       // Another account took over meanwhile: nothing of this is said to it.
       if (!done) return true;
       await refreshHighlights(queryClient);
-      toast(t("highlights.deleted"));
+      say(STORIES_ANSWERS, "highlights.deleted");
       return true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "stories" }));
@@ -210,7 +211,7 @@ export function HighlightPickerSheet({
     onSuccess: async (answer) => {
       if (!answer) return;
       await refreshHighlights(queryClient);
-      toast.success(answer.added ? t("highlights.added") : t("highlights.alreadyIn"));
+      say(STORIES_ANSWERS, answer.added ? "highlights.added" : "highlights.alreadyIn");
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "stories" })),

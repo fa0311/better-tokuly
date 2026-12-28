@@ -61,7 +61,6 @@ export default {
     toCatalog: "Browse emoji",
     copy: "Copy {{code}}",
     copied: "Copied {{code}}!",
-    copyFailed: "Couldn't copy",
     manage: "Open in the console",
     none: "None",
     author: "Made by",

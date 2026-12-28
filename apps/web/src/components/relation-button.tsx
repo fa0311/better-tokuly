@@ -6,10 +6,10 @@ import {
 } from "@tokuly/core/profile";
 import { Check, ChevronDown, Clock, Plus, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
+import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 
 export interface RelationButtonProps {
@@ -94,7 +94,7 @@ export function RelationButton({
         disabled={disabled}
         aria-disabled={refused ? true : undefined}
         aria-description={refused}
-        onClick={refused ? () => void toast(refused) : onClick}
+        onClick={refused ? () => explain(refused) : onClick}
         data-relation={state}
         {...rest}
       >

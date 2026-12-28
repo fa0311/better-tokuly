@@ -15,6 +15,7 @@ import {
   stampQueries,
   usageDays,
 } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { LIBRARY_TABS, type LibraryTab } from "@tokuly/core/stamps/tabs";
 import { GripVertical, MoreHorizontal, Smile, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -33,6 +34,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient, useInstallPack, useUninstallPack } from "./api";
 import { PersonalStampMaker } from "./editor/stamp-maker";
@@ -384,7 +386,7 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
     onSuccess: () => {
       setConfirmClear(false);
       setTidying(false);
-      toast.success(t("toast.recentsCleared"));
+      say(STAMPS_ANSWERS, "toast.recentsCleared");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "stamps" })),
     onSettled: refresh,

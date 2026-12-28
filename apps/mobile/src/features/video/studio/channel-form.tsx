@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, isNotFound, media, video } from "@tokuly/api";
 import type { HandleCheck } from "@tokuly/core/profile/rules";
 import { videoKeys } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   CHANNEL_FIELD_OF_REASON,
   CHANNEL_LINKS_MAX,
@@ -27,11 +28,11 @@ import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { HandleField, useHandleValidators } from "#/features/session/handle-field";
 import type { ProfileFrame } from "#/features/settings/profile-image";
 import { mediaUrl } from "#/lib/config";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { alertError, channelClient } from "../data";
 import { asAccount, useStudioChannel } from "./data";
@@ -177,7 +178,7 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
             : cached,
         );
       }
-      toast.success(t(summary ? "studio.channel.saved" : "studio.channel.created"));
+      say(VIDEO_ANSWERS, summary ? "studio.channel.saved" : "studio.channel.created");
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
       setDone(true);
     },
@@ -443,7 +444,7 @@ function Featured({
       );
       if (!answer) return;
       await queryClient.invalidateQueries({ queryKey: videoKeys.myChannels });
-      toast.success(t("studio.toast.defaultSet"));
+      say(VIDEO_ANSWERS, "studio.toast.defaultSet");
     } catch (error) {
       alertError(error);
     } finally {
@@ -513,7 +514,7 @@ function DeleteChannel({
         predicate: ({ queryKey }) =>
           !queryKey.includes(summary.id) && !queryKey.includes(summary.handle),
       });
-      toast.success(t("studio.channel.deleted"));
+      say(VIDEO_ANSWERS, "studio.channel.deleted");
       onDeleted();
     } catch (error) {
       alertError(error);

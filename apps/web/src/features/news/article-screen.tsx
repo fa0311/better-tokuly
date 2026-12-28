@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Code, common, errorReason, feed, isApiError } from "@tokuly/api";
 import { siteName } from "@tokuly/core/hosts";
 import { dropArticle, newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
+import { NEWS_ANSWERS } from "@tokuly/core/news/answers";
 import { BookOpen, Dices, ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -22,6 +23,7 @@ import {
 } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { newsAdminClient, newsClient, recordClick } from "./api";
@@ -246,7 +248,7 @@ function StaffMenu({ article }: { article: feed.NewsArticle }) {
     mutationFn: () => newsAdminClient().removeNewsArticle({ articleId: article.id }),
     onSuccess: () => {
       dropArticle(queryClient, article.id);
-      toast.success(t("staff.articleRemoved"));
+      say(NEWS_ANSWERS, "staff.articleRemoved");
       void navigate({ to: "/news" });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "news" })),

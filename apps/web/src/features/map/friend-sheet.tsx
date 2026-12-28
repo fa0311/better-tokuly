@@ -7,6 +7,7 @@ import {
   distanceTo,
   friendFacts,
   GHOST_MODES,
+  GHOST_SAID,
   ghostModeKey,
   ghostRuleFor,
   isBlurred,
@@ -17,6 +18,7 @@ import {
   TRAVEL_MODES,
   travelTime,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, useHandleOf } from "#/components/identity";
@@ -31,6 +33,7 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { explain, say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -390,7 +393,7 @@ function NudgeRow({
             hint={refusal ?? t(hint)}
             unavailable={refusal !== undefined}
             busy={id === "buzz" && buzzing}
-            onClick={() => (refusal ? toast(refusal) : press[id]())}
+            onClick={() => (refusal ? explain(refusal) : press[id]())}
           />
         );
       })}
@@ -473,9 +476,7 @@ export function GhostQuickPick({
       locationClient().setGhostMode({ userIds, mode, durationSeconds }),
     onSuccess: (response, mode) => {
       if (response.settings) queryClient.setQueryData(mapKeys.ghost, response.settings);
-      toast.success(t(`ghost.set.${ghostModeKey(mode)}`), {
-        id: "ghost-set",
-      });
+      say(MAP_ANSWERS, GHOST_SAID[ghostModeKey(mode)], {}, { id: "ghost-set" });
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "map" }));

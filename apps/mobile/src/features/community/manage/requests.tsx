@@ -1,12 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
 import { communityKeys, dropFromList } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { compactAge } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { NS, useJoinRequests } from "../data";
 import { Notice } from "../parts";
 import { StaffList } from "./list";
@@ -29,7 +30,7 @@ export function RequestsSection({ community: c }: { community: community.Communi
       );
       void queryClient.invalidateQueries({ queryKey: communityKeys.memberLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
-      toast(t(approve ? "manage.requests.approved" : "manage.requests.declined"));
+      say(COMMUNITY_ANSWERS, approve ? "manage.requests.approved" : "manage.requests.declined");
     },
     { once: true },
   );

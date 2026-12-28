@@ -17,9 +17,9 @@ import {
   mayLeave,
   type Whom,
 } from "@tokuly/core/drops";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { ImagePlus, Smile, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { PeoplePicker } from "#/components/people-picker";
 import { buttonLook } from "#/components/ui/button";
@@ -28,6 +28,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { useAddMedia } from "#/features/media";
 import { UploadTile, useUploads } from "#/features/notes";
 import { StampImage, StampPicker } from "#/features/stamps";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { dropClient } from "../data";
 import { useMapUi } from "../ui-store";
@@ -87,7 +88,7 @@ export function LeaveDropDialog({
       try {
         last.current = dropAttempt(last.current, where, draftOf(value), () => crypto.randomUUID());
         const drop = await leaveDrop(queryClient, dropClient, last.current);
-        toast.success(t("drops.form.done"));
+        say(MAP_ANSWERS, "drops.form.done");
         onClose();
         if (drop) useMapUi.getState().open({ kind: "drop", id: drop.id });
       } catch (error) {

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import {
   REPORT_TEXT_MAX,
   reportRoom,
@@ -12,13 +13,13 @@ import {
 import type { Evidence } from "@tokuly/secret-talk/evidence";
 import { Flag } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { cn } from "#/lib/cn";
 import { LEGAL_PATHS } from "#/lib/legal";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { engagementKeys, reportClient } from "./api";
 
@@ -101,7 +102,7 @@ export function ReportDialog({
           evidenceAssetIds = await files.upload();
         } catch (error) {
           console.error("report: could not include the files", error);
-          toast.error(t("report.filesFailed"));
+          say(ENGAGEMENT_ANSWERS, "report.filesFailed");
           return;
         }
       }
@@ -114,12 +115,12 @@ export function ReportDialog({
           evidenceAssetIds,
         });
         void queryClient.invalidateQueries({ queryKey: engagementKeys.reports });
-        toast.success(t("report.sent"), {
-          action: {
-            label: t("report.viewMine"),
-            onClick: () => void navigate({ to: "/activity", search: { tab: "reports" } }),
-          },
-        });
+        say(
+          ENGAGEMENT_ANSWERS,
+          "report.sent",
+          {},
+          { step: () => void navigate({ to: "/activity", search: { tab: "reports" } }) },
+        );
         onOpenChange(false);
       } catch (error) {
         showRefusal(formApi, error, { REPORT_TEXT_TOO_LONG: "text" }, "engagement");

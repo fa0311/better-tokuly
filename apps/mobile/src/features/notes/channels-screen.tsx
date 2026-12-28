@@ -9,6 +9,7 @@ import {
   refreshChannel,
   storeChannel,
 } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   channelDescriptionRule,
   channelNameRule,
@@ -36,6 +37,7 @@ import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount } from "./data";
 import { NoteList } from "./note-list";
@@ -180,7 +182,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
     onSuccess: (updated, following) => {
       if (!updated) return;
       storeChannel(queryClient, updated);
-      toast(t(following ? "followed" : "unfollowed"));
+      say(NOTES_ANSWERS, following ? "channels:followed" : "channels:unfollowed");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
@@ -295,6 +297,7 @@ export function NewChannelScreen() {
         );
         if (!channel) return;
         storeChannel(queryClient, channel);
+        say(NOTES_ANSWERS, "channels:form.created");
         router.replace(`/notes/channels/${channel.id}`);
       } catch (error) {
         showRefusal(formApi, error, NAMED_FIELD_OF_REASON, NS);

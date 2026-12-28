@@ -2,17 +2,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, type video } from "@tokuly/api";
 import { PLAYLIST_FOR } from "@tokuly/core/audience";
 import { TITLE_MAX } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   PLAYLIST_DESCRIPTION_MAX,
   playlistDescriptionRule,
   playlistTitleRule,
 } from "@tokuly/core/video/rules";
-import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, useMyChannels, videoKeys } from "../api";
 
@@ -58,7 +59,7 @@ export function PlaylistFormDialog({
           : await playlistClient().createPlaylist(fields);
         void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
         void queryClient.invalidateQueries({ queryKey: ["video", "channel", "playlists"] });
-        toast.success(playlist ? t("playlist.toast.saved") : t("playlist.toast.created"));
+        say(VIDEO_ANSWERS, playlist ? "playlist.toast.saved" : "playlist.toast.created");
         if (saved && onSaved) onSaved(saved);
         else onOpenChange(false);
       } catch (error) {

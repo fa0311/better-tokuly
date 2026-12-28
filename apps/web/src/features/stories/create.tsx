@@ -4,9 +4,9 @@ import { common, maxItems, media, notes } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { STORY_FOR } from "@tokuly/core/audience";
 import { STORY_CAPTION_MAX, STORY_TITLE_MAX, storyTitleRule } from "@tokuly/core/notes/rules";
+import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { GripVertical, ImagePlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { PeoplePicker } from "#/components/people-picker";
@@ -18,6 +18,7 @@ import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { charCount, type Upload, UploadTile, useUploads } from "#/features/notes";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
+import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -106,7 +107,12 @@ export function CreateStoryDialog({
           idempotencyKey,
         });
         if (story && me?.user) addStory(queryClient, story, me.user.id);
-        toast.success(t("create.posted"), story && next({ post: { kind: "story", id: story.id } }));
+        say(
+          STORIES_ANSWERS,
+          "create.posted",
+          {},
+          { ...(story && next({ post: { kind: "story", id: story.id } })) },
+        );
         onClose();
       } catch (error) {
         showRefusal(formApi, error, { TITLE_TOO_LONG: "title" }, "stories");

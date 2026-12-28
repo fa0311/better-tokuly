@@ -15,6 +15,7 @@ import {
   splitProblem,
   toExpenseInput,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   EXPENSE_FIELD_OF_REASON,
   EXPENSE_TITLE_MAX,
@@ -31,6 +32,7 @@ import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { keys, planClient } from "../api";
@@ -70,7 +72,7 @@ export function ExpenseDialog({
         else await planClient().addExpense({ planId: plan.id, expense: input });
         refresh();
         onOpenChange(false);
-        toast.success(expense ? t("split.saved") : t("split.added"));
+        say(PLANS_ANSWERS, expense ? "split.saved" : "split.added");
       } catch (error) {
         showRefusal(formApi, error, EXPENSE_FIELD_OF_REASON, "plans");
       }
@@ -98,7 +100,7 @@ export function ExpenseDialog({
     onSuccess: () => {
       refresh();
       onOpenChange(false);
-      toast(t("split.removed"));
+      say(PLANS_ANSWERS, "split.removed");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });

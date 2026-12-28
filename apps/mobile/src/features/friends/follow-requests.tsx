@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { followKeys, followRequestCount, refreshFollows } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { router, Stack } from "expo-router";
 import { Check, Settings } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -24,6 +25,7 @@ import {
 } from "#/features/federation/follow-requests";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { followClient } from "./data";
 
@@ -54,7 +56,7 @@ const dropRequest = (data: Pages | undefined, requestId: string) =>
 function useRequestWrite<T extends { requestId: string }>(
   direction: social.FollowRequestDirection,
   send: (input: T) => Promise<unknown>,
-  done: (input: T) => string,
+  onDone: (input: T) => void,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -64,7 +66,7 @@ function useRequestWrite<T extends { requestId: string }>(
       queryClient.setQueryData<Pages>(followKeys.requestList(direction), (data) =>
         dropRequest(data, input.requestId),
       );
-      toast.success(done(input));
+      onDone(input);
       return refreshFollows(queryClient);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "follows" })),
@@ -94,12 +96,12 @@ export function FollowRequests() {
   const respond = useRequestWrite(
     INCOMING,
     (input: { requestId: string; approve: boolean }) => followClient().respondFollowRequest(input),
-    ({ approve }) => (approve ? t("requests.approved") : t("requests.declined")),
+    ({ approve }) => say(FRIENDS_ANSWERS, approve ? "requests.approved" : "requests.declined"),
   );
   const cancel = useRequestWrite(
     OUTGOING,
     ({ requestId }: { requestId: string }) => followClient().cancelFollowRequest({ requestId }),
-    () => t("toast.withdrawn"),
+    () => say(FRIENDS_ANSWERS, "toast.withdrawn"),
   );
   const incomingRows = incoming.data?.pages.flatMap((page) => page.requests) ?? [];
   const nobodyElsewhere = !elsewhere.data?.pages.some((page) => page.requests.length > 0);

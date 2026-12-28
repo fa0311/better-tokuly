@@ -1,5 +1,6 @@
 import { toMillis, type wallet } from "@tokuly/api";
 import { type CheckoutStep, checkoutStep, countdown, safeCheckoutUrl } from "@tokuly/core/wallet";
+import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import * as WebBrowser from "expo-web-browser";
 import { CircleCheck, CircleX, Clock3, FlaskConical, Hourglass } from "lucide-react-native";
 import { type ReactNode, useRef } from "react";
@@ -9,6 +10,7 @@ import { Button } from "#/components/button";
 import { toast } from "#/components/toast";
 import { useOnAppActive } from "#/lib/app-state";
 import { useNow } from "#/lib/clock";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { usePurchaseActions } from "./actions";
 import { coinText } from "./parts";
@@ -98,7 +100,7 @@ export function PurchaseProgress({
   const pending = step === "redirect" || step === "waiting";
   const { confirm, cancel, check } = usePurchaseActions(
     purchase.id,
-    () => toast(t("purchase.toast.stillPending")),
+    () => say(WALLET_ANSWERS, "purchase.toast.stillPending"),
     (message) => toast.error(message),
   );
 

@@ -480,7 +480,7 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
   await expect(tile).toContainText("公開中");
 
   // The calendar marks today; picking the day narrows the list to it.
-  const day = page.getByTestId("story-day");
+  const day = page.getByTestId("story-calendar").locator("[data-active]");
   await expect(day).toHaveCount(1);
   await day.click();
   await expect(day).toHaveAttribute("aria-pressed", "true");

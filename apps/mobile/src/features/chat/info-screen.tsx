@@ -20,6 +20,7 @@ import {
   seesMembers,
   viewerShown,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -78,6 +79,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { useAddMembers } from "./add-members";
@@ -527,7 +529,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
     queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 
   /** One change as the account that asked; said once it is done, and only to that account. */
-  const run = async (work: () => Promise<unknown>, done: string) => {
+  const run = async (work: () => Promise<unknown>, said: () => void) => {
     try {
       const answer = await asAccount(async () => {
         await work();
@@ -535,17 +537,17 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
       });
       if (!answer) return false;
       await refresh();
-      toast.success(done);
+      said();
       return true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
       return false;
     }
   };
-  const setRole = (userId: string, role: chat.MemberRole, done: string) =>
+  const setRole = (userId: string, role: chat.MemberRole, said: () => void) =>
     run(
       () => conversationClient().setMemberRole({ conversationId: conversation.id, userId, role }),
-      done,
+      said,
     );
   const remove = (userId: string, name: string) =>
     run(
@@ -555,7 +557,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         );
         afterMembersChanged(conversation, me.id);
       },
-      t("common:people.removed", { name }),
+      () => say(CHAT_ANSWERS, "common:people.removed", { name }),
     );
 
   const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
@@ -567,7 +569,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
           silenced,
           silencedUntil: forMs === null ? undefined : fromDate(new Date(Date.now() + forMs)),
         }),
-      silenced ? t("toast.silenced") : t("toast.unsilenced"),
+      () => say(CHAT_ANSWERS, silenced ? "toast.silenced" : "toast.unsilenced"),
     );
 
   const menuOf = (member: chat.Member): SheetAction[] => {
@@ -599,13 +601,19 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
               key: "remove-admin",
               label: t("common:people.removeAdmin"),
               icon: <ShieldOff size={20} color={colors.ink} />,
-              onPress: () => void setRole(user.id, chat.MemberRole.MEMBER, t("toast.roleChanged")),
+              onPress: () =>
+                void setRole(user.id, chat.MemberRole.MEMBER, () =>
+                  say(CHAT_ANSWERS, "toast.roleChanged"),
+                ),
             }
           : {
               key: "make-admin",
               label: t("common:people.makeAdmin"),
               icon: <Shield size={20} color={colors.ink} />,
-              onPress: () => void setRole(user.id, chat.MemberRole.ADMIN, t("toast.roleChanged")),
+              onPress: () =>
+                void setRole(user.id, chat.MemberRole.ADMIN, () =>
+                  say(CHAT_ANSWERS, "toast.roleChanged"),
+                ),
             },
         {
           key: "hand-over",
@@ -616,7 +624,10 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
               title: t("common:people.giveOwnerTitle", { name }),
               description: t("members.handOverLead"),
               confirmLabel: t("common:people.giveOwner"),
-              onConfirm: () => void setRole(user.id, chat.MemberRole.OWNER, t("toast.handedOver")),
+              onConfirm: () =>
+                void setRole(user.id, chat.MemberRole.OWNER, () =>
+                  say(CHAT_ANSWERS, "toast.handedOver"),
+                ),
             }),
         },
       );

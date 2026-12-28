@@ -7,12 +7,13 @@ import {
   refreshAnswers,
   refreshInbox,
 } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { boxAs, stillActive } from "./data";
 import { ReportSheet, showAskError } from "./parts";
 
@@ -73,12 +74,13 @@ export function useQuestionActions(
     void change(
       (client) => client.moveQuestion({ questionId: id, folder }),
       () =>
-        toast(
+        say(
+          ASK_ANSWERS,
           question.folder === QuestionFolder.FILTERED
-            ? t("inbox.toast.released")
+            ? "inbox.toast.released"
             : folder === QuestionFolder.ARCHIVED
-              ? t("inbox.toast.archived")
-              : t("inbox.toast.unarchived"),
+              ? "inbox.toast.archived"
+              : "inbox.toast.unarchived",
         ),
     ).finally(() => refreshInbox(queryClient));
   };
@@ -99,7 +101,7 @@ export function useQuestionActions(
             dropFromInbox(queryClient, id);
             refreshAnswers(queryClient);
             queryClient.removeQueries({ queryKey: askKeys.question(id) });
-            toast.success(t("inbox.toast.deleted"));
+            say(ASK_ANSWERS, "inbox.toast.deleted");
             options.onDeleted?.();
           },
         ),
@@ -115,7 +117,7 @@ export function useQuestionActions(
           (unanswered) => {
             dropFromInbox(queryClient, id);
             refreshAnswers(queryClient, unanswered);
-            toast.success(t("inbox.toast.answerDeleted"));
+            say(ASK_ANSWERS, "inbox.toast.answerDeleted");
           },
         ),
     );
@@ -129,7 +131,7 @@ export function useQuestionActions(
           (client) => client.blockSender({ target: { case: "questionId", value: id } }),
           () => {
             void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
-            toast.success(t("inbox.toast.blocked"));
+            say(ASK_ANSWERS, "inbox.toast.blocked");
           },
         ),
     );

@@ -19,6 +19,7 @@ import {
   whoById,
   whyNotWrite,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { router } from "expo-router";
 import {
   Camera,
@@ -68,10 +69,11 @@ import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
-import { canCopy, copyText } from "#/lib/clipboard";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
+import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AiLeftOutBanner } from "./ai-consent-switch";
@@ -764,11 +766,7 @@ function Open({
         key: "copy",
         label: t("message.copy"),
         icon: icon(Copy),
-        onPress: () =>
-          void copyText(message.text).then(
-            () => toast.success(t("toast.copied")),
-            (error) => toast.error(errorMessage(error, { namespace: "chat" })),
-          ),
+        onPress: () => void copyAndSay(message.text),
       });
     if (abilities.translate && assists) {
       const shown = translated.has(message.id);
@@ -779,7 +777,7 @@ function Open({
         icon: icon(Languages),
         refused: notYet,
         onPress: () => {
-          if (notYet) toast(notYet);
+          if (notYet) explain(notYet);
           else if (shown) showTranslation(message.id, false);
           else void translate(message);
         },
@@ -808,7 +806,7 @@ function Open({
           void run(
             asAccount(() => pinMessage(queryClient, message, !message.pinned)).then((answer) => {
               if (answer !== undefined)
-                toast.success(message.pinned ? t("toast.unpinned") : t("toast.pinned"));
+                say(CHAT_ANSWERS, message.pinned ? "toast.unpinned" : "toast.pinned");
             }),
           ),
       });

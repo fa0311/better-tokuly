@@ -16,6 +16,7 @@ import {
   storeVideo,
   videoKeys,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { DETAILS_FIELD_OF_REASON, PUBLISH_FIELD_OF_REASON } from "@tokuly/core/video/rules";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -46,6 +47,7 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { RECORDED_BUFFER } from "#/lib/playback";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useBeingChecked } from "#/lib/withheld";
 import { useVideo, videoClient } from "../data";
@@ -64,7 +66,7 @@ const DEFAULT_TIME_ZONE = "Asia/Tokyo";
 const EDITOR_TABS = ["details", "subtitles", "analytics"] as const;
 export type EditorTab = (typeof EDITOR_TABS)[number];
 
-const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
+const sayWhy = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
 
 /**
  * `/studio/videos/<id>`: one video of the creator, as the web's editor. The
@@ -167,7 +169,7 @@ function Editor({
     onSubmit: async ({ value, formApi }) => {
       try {
         if (!(await save(value))) return;
-        toast.success(t("studio.toast.saved"));
+        say(VIDEO_ANSWERS, "studio.toast.saved");
         // The form stays: a chapter added next is not called wrong because of this submit.
         if (formApi.state.values === value) formApi.reset(value);
       } catch (error) {
@@ -364,9 +366,9 @@ function StatusCard({
       const answer = await asAccount(() => videoClient().unpublishVideo({ videoId: summary.id }));
       if (!answer) return;
       onStored(answer.video);
-      toast.success(t("studio.toast.unpublished"));
+      say(VIDEO_ANSWERS, "studio.toast.unpublished");
     } catch (error) {
-      say(error);
+      sayWhy(error);
     } finally {
       setUnpublishing(false);
     }
@@ -382,7 +384,7 @@ function StatusCard({
         try {
           const answer = await asAccount(() => videoClient().deleteVideo({ videoId: summary.id }));
           if (!answer) return;
-          toast.success(t("studio.toast.deleted"));
+          say(VIDEO_ANSWERS, "studio.toast.deleted");
           if (router.canGoBack()) router.back();
           else router.replace("/studio");
           removeVideoEverywhere(queryClient, summary.id);
@@ -390,7 +392,7 @@ function StatusCard({
           void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
           void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
         } catch (error) {
-          say(error);
+          sayWhy(error);
         }
       },
     });
@@ -542,12 +544,13 @@ function PublishSheet({
         if (!answer) return;
         onPublished(answer.video);
         onClose();
-        toast.success(
+        say(
+          VIDEO_ANSWERS,
           answer.video?.summary?.status === VideoStatus.PUBLISHED
-            ? t("studio.toast.published")
+            ? "studio.toast.published"
             : later
-              ? t("studio.toast.scheduled")
-              : t("studio.toast.publishWhenReady"),
+              ? "studio.toast.scheduled"
+              : "studio.toast.publishWhenReady",
         );
       } catch (error) {
         showRefusal(formApi, error, PUBLISH_FIELD_OF_REASON, "video");

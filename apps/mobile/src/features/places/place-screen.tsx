@@ -6,6 +6,7 @@ import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
 import { wherePath } from "@tokuly/core/map";
 import { friendsAt, type LatLng, labelMeta, placeKeys, toLatLng } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { type Href, router, Stack, useNavigation } from "expo-router";
 import { MapPinned, MoreHorizontal, Pencil, Trash2 } from "lucide-react-native";
 import { useRef, useState } from "react";
@@ -36,6 +37,7 @@ import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { errorMessage, notThere } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, placeClient, usePlace, usePlaceVisits } from "./data";
 import { PlaceBubble } from "./parts";
@@ -68,6 +70,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       // shown from memory, not even for the moment a re-read takes.
       void queryClient.resetQueries({ queryKey: placeKeys.all });
       void queryClient.resetQueries({ queryKey: historyKeys.all });
+      say(PLACES_ANSWERS, "place.deleted");
     },
     onError: (error) => {
       deleting.current = false;

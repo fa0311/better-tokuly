@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router } from "expo-router";
 import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react-native";
 import { useState } from "react";
@@ -13,9 +14,9 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
-import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS } from "../data";
 import { PackCover } from "../parts";
@@ -47,7 +48,7 @@ export function StampStudioScreen() {
     if (!answer) return;
     // The library too: the draft is in its maker's picker at once.
     void queryClient.invalidateQueries({ queryKey: stampKeys.all });
-    toast.success(t("toast.packCreated"));
+    say(STAMPS_ANSWERS, "toast.packCreated");
     if (answer.pack?.summary) openPack(answer.pack.summary);
   };
 

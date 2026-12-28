@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
+import { COPY_ANSWERS } from "@tokuly/core/copy/answers";
 import { createShare, revokeShare, runningShares, SHARE_DURATIONS } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { SHARE_FIELD_OF_REASON, SHARE_LABEL_MAX, shareLabelRule } from "@tokuly/core/map/rules";
 import { Copy, Eye, Link2, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -11,10 +13,11 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay, copyText } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { locationClient, useLiveShares, useNow } from "./data";
 import { useSharingState } from "./own-location";
@@ -46,8 +49,9 @@ export function SharesPart() {
         const share = await createShare(queryClient, locationClient, value);
         // The time stays as chosen for the next one.
         formApi.reset({ ...value, label: "" }, { keepDefaultValues: true });
-        if (share && (await copyText(shareLink(share)))) toast.success(t("shares.createdCopied"));
-        else toast.success(t("shares.created"));
+        if (share && (await copyText(shareLink(share))))
+          say(COPY_ANSWERS, "map:shares.createdCopied");
+        else say(MAP_ANSWERS, "shares.created");
       } catch (error) {
         showRefusal(formApi, error, SHARE_FIELD_OF_REASON, "map");
       }
@@ -57,7 +61,7 @@ export function SharesPart() {
     mutationFn: (share: geo.LiveShare) => revokeShare(queryClient, locationClient, share.id),
     onSuccess: () => {
       setRevoking(null);
-      toast.success(t("shares.revoked"));
+      say(MAP_ANSWERS, "shares.revoked");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
@@ -151,11 +155,7 @@ export function SharesPart() {
                     size="sm"
                     variant="secondary"
                     icon={<Copy className="size-3.5" />}
-                    onClick={async () =>
-                      toast.success(
-                        (await copyText(shareLink(share))) ? t("shares.copied") : shareLink(share),
-                      )
-                    }
+                    onClick={() => void copyAndSay(shareLink(share))}
                   >
                     {t("shares.copy")}
                   </Button>

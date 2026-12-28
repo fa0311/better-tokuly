@@ -15,9 +15,9 @@ import {
   vlogAudience,
   vlogsChanged,
 } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { Film, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
@@ -28,6 +28,7 @@ import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia } from "#/features/media";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
@@ -144,17 +145,20 @@ function Review({
           ...vlogAudience(value.audience, value),
         });
         vlogsChanged(queryClient);
-        toast.success(t("vlog.review.posted"), vlog && next(vlogThings(vlog)));
-        if (map.onMap && !vlog?.where) toast(t("vlog.review.locationFailed"));
+        say(MOMENTS_ANSWERS, "vlog.review.posted", {}, { ...(vlog && next(vlogThings(vlog))) });
+        if (map.onMap && !vlog?.where) say(MOMENTS_ANSWERS, "vlog.review.locationFailed");
         const search =
           value.audience === "group"
             ? { tab: "groups" as const, group: value.conversationId }
             : { tab: "mine" as const };
         void navigate({ to: "/vlog", search, replace: true });
       } catch (error) {
-        toast.error(t("vlog.review.failed"), {
-          description: errorMessage(error, { namespace: "moments" }),
-        });
+        say(
+          MOMENTS_ANSWERS,
+          "vlog.review.failed",
+          {},
+          { detail: errorMessage(error, { namespace: "moments" }) },
+        );
       }
     },
   });

@@ -29,6 +29,7 @@ import {
   withLabel,
   zoomForRadius,
 } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { PLACE_FIELD_OF_REASON, PLACE_NAME_MAX, placeNameRule } from "@tokuly/core/places/rules";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
@@ -45,13 +46,13 @@ import { ErrorNote, Gone, NotRead, notRead, Page, Section, Spinner } from "#/com
 import { askPermission } from "#/components/permission";
 import { Slider } from "#/components/slider";
 import { Field } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useAddMedia } from "#/features/media/add-media";
 import { usePictureUpload } from "#/features/media/picture-upload";
 import type { LocalMedia } from "#/features/media/posts";
 import type { Account } from "#/features/session/account";
 import { useMapStyle } from "#/lib/map-style";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, devicePosition, NS, placeClient, useDevicePosition, usePlace } from "./data";
 
@@ -131,7 +132,7 @@ function PlaceEditor({
     onSuccess: async (place) => {
       if (!place) return;
       await queryClient.invalidateQueries({ queryKey: placeKeys.all });
-      toast.success(placeId ? t("editor.updated") : t("editor.created"));
+      say(PLACES_ANSWERS, placeId ? "editor.updated" : "editor.created");
       router.replace(`/places/${place.id}`);
     },
   });
@@ -381,7 +382,7 @@ function EditorMap({ form, onMove }: { form: PlaceForm; onMove(center: LatLng): 
     const position = await devicePosition();
     setLocating(false);
     if (!position) {
-      toast.error(t("editor.noPosition"));
+      say(PLACES_ANSWERS, "editor.noPosition");
       return;
     }
     onMove(spotOf(position)!);

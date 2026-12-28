@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
 import { communityKeys, dropFromList } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { NS, useBans } from "../data";
 import { Notice, useWhen } from "../parts";
 import { StaffList } from "./list";
@@ -30,7 +31,7 @@ export function BansSection({ community: c }: { community: community.Community }
         communityKeys.bans(c.id),
         (ban) => ban.user?.id === userId,
       );
-      toast(t("manage.bans.lifted"));
+      say(COMMUNITY_ANSWERS, "manage.bans.lifted");
     },
     { once: true },
   );

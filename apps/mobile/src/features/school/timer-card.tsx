@@ -9,6 +9,7 @@ import {
   type TimerView,
   timerText,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
 import { router } from "expo-router";
 import { Pause, Play, SkipForward, Square } from "lucide-react-native";
@@ -27,6 +28,7 @@ import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { Cheers } from "./cheers";
 import { studiedSecondsAt, timerAt } from "./clock";
@@ -341,11 +343,9 @@ function StopForm({ session, onDone }: { session: school.StudySession; onDone():
         const progress = response.progress;
         const reachedNow =
           progress?.goalReached && progress.todaySeconds - seconds < progress.goalMinutes * 60;
-        toast.success(
-          reachedNow
-            ? t("timer.goalReached")
-            : t("timer.stopped", { time: studyTime(seconds, i18n.language) }),
-        );
+        say(SCHOOL_ANSWERS, reachedNow ? "timer.goalReached" : "timer.stopped", {
+          time: studyTime(seconds, i18n.language),
+        });
         onDone();
       } catch (error) {
         showRefusal(formApi, error, {}, NS);

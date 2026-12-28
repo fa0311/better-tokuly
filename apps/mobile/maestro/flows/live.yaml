@@ -37,9 +37,9 @@ env:
     timeout: 10000
 
 # The chat is open before the start: a line goes out and shows.
-- tapOn: { id: "live-chat-input" }
+- tapOn: { id: "composer-input" }
 - inputText: "たのしみ！"
-- tapOn: { id: "live-chat-send" }
+- tapOn: { id: "composer-send" }
 - extendedWaitUntil:
     visible: "たのしみ！"
     timeout: 10000

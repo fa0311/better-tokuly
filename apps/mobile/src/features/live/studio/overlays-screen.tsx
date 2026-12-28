@@ -10,6 +10,7 @@ import {
   overlayKindKey,
   overlaySettings,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import {
   NEW_OVERLAY_FIELD_OF_REASON,
   newOverlayNameRule,
@@ -42,9 +43,9 @@ import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { overlayClient } from "../data";
 import { OverlayPreview } from "./overlay-preview";
@@ -233,7 +234,7 @@ function NewOverlay({
         ...(current ?? []),
         overlay,
       ]);
-      toast.success(t("overlays.created"));
+      say(LIVE_ANSWERS, "overlays.created");
       onCreated(overlay);
     },
   );
@@ -388,7 +389,7 @@ function OverlayEditor({
         if (now.customCss === asked.customCss) form.setFieldValue("customCss", next.customCss);
       }
       if (now.touched === asked.touched) form.setFieldValue("touched", undefined);
-      toast.success(t(asked.by === "restart" ? "overlays.goalReset" : "overlays.saved"));
+      say(LIVE_ANSWERS, asked.by === "restart" ? "overlays.goalReset" : "overlays.saved");
     },
   );
   const rotate = useWrite(
@@ -397,7 +398,7 @@ function OverlayEditor({
       account.api.service(live.OverlayService).rotateOverlayToken({ overlayId: overlay.id }),
     (answer) => {
       store(answer.overlay);
-      toast.success(t("overlays.rotated"));
+      say(LIVE_ANSWERS, "overlays.rotated");
     },
     { once: true },
   );
@@ -409,7 +410,7 @@ function OverlayEditor({
       queryClient.setQueryData<live.Overlay[]>(liveKeys.overlays(channelId), (current) =>
         current?.filter((existing) => existing.id !== overlay.id),
       );
-      toast.success(t("overlays.deleted"));
+      say(LIVE_ANSWERS, "overlays.deleted");
     },
     { once: true },
   );
@@ -417,7 +418,7 @@ function OverlayEditor({
     `overlay-test-${channelId}`,
     (account, kind: live.AlertKind) =>
       account.api.service(live.OverlayService).sendTestAlert({ channelId, kind }),
-    (answer) => toast.success(t("overlays.testSent", { count: answer.overlayCount })),
+    (answer) => say(LIVE_ANSWERS, "overlays.testSent", { count: answer.overlayCount }),
     { once: true },
   );
 

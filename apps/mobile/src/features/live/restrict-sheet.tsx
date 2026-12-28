@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, live } from "@tokuly/api";
 import { RESTRICT_DURATIONS, RESTRICT_REASON_LENGTH, rereadRestricted } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { RESTRICT_FIELD_OF_REASON, restrictReasonRule } from "@tokuly/core/live/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,8 +14,8 @@ import { useNameOf } from "#/components/identity";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 
 /**
  * Times a person out of a channel's chats, or bans them for good. For the streamer and the
@@ -42,11 +43,9 @@ export function RestrictSheet({
     onSuccess: (answer, asked) => {
       onClose();
       if (!answer) return;
-      toast.success(
-        t(asked.durationSeconds === 0 ? "moderation.banned" : "moderation.timedOut", {
-          name: nameOf({ user }),
-        }),
-      );
+      say(LIVE_ANSWERS, asked.durationSeconds === 0 ? "moderation.banned" : "moderation.timedOut", {
+        name: nameOf({ user }),
+      });
       rereadRestricted(queryClient, channelId);
     },
   });

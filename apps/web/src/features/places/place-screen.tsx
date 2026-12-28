@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { friendsAt, labelMeta, placeQueries } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { EllipsisVertical, MapPinned, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactAge, compactDuration } from "#/lib/format";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -85,7 +87,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       setConfirmDelete(false);
       queryClient.removeQueries({ queryKey: placeKeys.place(placeId) });
       await queryClient.invalidateQueries({ queryKey: placeKeys.all });
-      toast.success(t("place.deleted"));
+      say(PLACES_ANSWERS, "place.deleted");
       await navigate({ to: "/places", replace: true });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),

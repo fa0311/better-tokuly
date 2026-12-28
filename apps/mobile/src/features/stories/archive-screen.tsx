@@ -1,19 +1,18 @@
 import { FlashList } from "@shopify/flash-list";
 import { type notes, toMillis } from "@tokuly/api";
-import { type Month, monthGrid, monthOf, shiftMonth } from "@tokuly/core/history";
+import { formatDay, monthOf, parseDay } from "@tokuly/core/format";
 import { storyCover } from "@tokuly/core/stories";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
-import { ChevronLeft, ChevronRight, Eye, Images, Sparkles, X } from "lucide-react-native";
+import { Eye, Images, Sparkles, X } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { MonthGrid } from "#/components/month-grid";
 import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
@@ -40,9 +39,10 @@ function formatDate(date: Date, language: string, options: Intl.DateTimeFormatOp
 export function StoryArchiveScreen() {
   const { t, i18n } = useTranslation("stories");
   const { colors } = useTheme();
-  const [month, setMonth] = useState<Month>(() => monthOf(new Date()));
+  const today = formatDay(new Date());
+  const [month, setMonth] = useState(() => monthOf(today));
   const [date, setDate] = useState("");
-  const calendar = useStoryCalendar(month.year, month.month);
+  const calendar = useStoryCalendar(month);
   const archive = useArchivedStories(date);
   const pages = archive.data?.pages;
   const rows = useMemo(() => {
@@ -53,108 +53,45 @@ export function StoryArchiveScreen() {
   }, [pages]);
 
   const days = new Map(calendar.data?.map((day) => [day.date, day]));
-  const current = monthOf(new Date());
-  const isCurrent = month.year === current.year && month.month === current.month;
-  const move = (delta: number) => {
-    setMonth(shiftMonth(month, delta));
-    setDate("");
-  };
-  const weekdays = Array.from({ length: 7 }, (_, index) =>
-    formatDate(new Date(2023, 0, 1 + index), i18n.language, { weekday: "narrow" }),
-  );
   const create = () => router.push("/stories/new");
   const play = (story: notes.Story) =>
     router.push({ pathname: "/stories/archive/[storyId]", params: { storyId: story.id, date } });
 
   const header = (
     <View className="gap-4 pb-3">
-      <Card className="gap-2 p-3" testID="story-calendar">
-        <View className="flex-row items-center">
-          <Text
-            accessibilityRole="header"
-            accessibilityLiveRegion="polite"
-            className="flex-1 text-lg font-black text-ink"
-          >
-            {formatDate(new Date(month.year, month.month - 1, 1), i18n.language, {
-              year: "numeric",
-              month: "long",
-            })}
-          </Text>
-          <IconButton
-            testID="story-calendar-previous"
-            label={t("archive.previousMonth")}
-            icon={<ChevronLeft size={20} color={colors.ink} />}
-            onPress={() => move(-1)}
-          />
-          <IconButton
-            testID="story-calendar-next"
-            label={t("archive.nextMonth")}
-            disabled={isCurrent}
-            icon={<ChevronRight size={20} color={isCurrent ? colors["ink-faint"] : colors.ink} />}
-            onPress={() => move(1)}
-          />
-        </View>
-        <View className="flex-row">
-          {weekdays.map((weekday, index) => (
-            <Text key={index} className="flex-1 py-1 text-center text-xs font-black text-ink-faint">
-              {weekday}
-            </Text>
-          ))}
-        </View>
-        {monthGrid(month).map((week, row) => (
-          <View key={row} className="flex-row">
-            {week.map((day, column) => {
-              if (!day) return <View key={column} className="aspect-square flex-1" />;
-              const entry = days.get(day);
-              const number = Number(day.slice(8));
-              if (!entry)
-                return (
-                  <View key={day} className="aspect-square flex-1 items-center justify-center">
-                    <Text className="text-sm font-bold text-ink-faint">{number}</Text>
-                  </View>
-                );
-              const selected = date === day;
-              const cover = pictureUrl(entry.cover, 56);
-              return (
-                <View key={day} className="aspect-square flex-1 p-0.5">
-                  <Pressable
-                    testID={`story-day-${day}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={t("archive.day", {
-                      date: formatDate(new Date(`${day}T00:00:00`), i18n.language, {
-                        month: "long",
-                        day: "numeric",
-                      }),
-                      count: entry.storyCount,
-                    })}
-                    onPress={() => setDate(selected ? "" : day)}
-                    className="flex-1 items-center justify-center overflow-hidden rounded-xl bg-surface-3"
-                    style={{ borderWidth: 2, borderColor: selected ? colors.ink : "transparent" }}
-                  >
-                    {cover ? (
-                      <Image
-                        source={cover}
-                        contentFit="cover"
-                        style={{ position: "absolute", width: "100%", height: "100%" }}
-                      />
-                    ) : null}
-                    <View className="absolute inset-0 items-center justify-center bg-black/30">
-                      <Text className="text-sm font-black text-white">{number}</Text>
-                    </View>
-                    {entry.storyCount > 1 && (
-                      <View className="absolute top-0.5 right-0.5 rounded-full bg-pink px-1">
-                        <Text className="text-[10px] font-black leading-4 text-white">
-                          {entry.storyCount}
-                        </Text>
-                      </View>
-                    )}
-                  </Pressable>
+      <Card className="gap-2 p-3">
+        <MonthGrid
+          testID="story-calendar"
+          month={month}
+          onMonthChange={(next) => {
+            setMonth(next);
+            setDate("");
+          }}
+          today={today}
+          lastMonth={monthOf(today)}
+          day={(day) => {
+            const entry = days.get(day);
+            if (!entry) return undefined;
+            return {
+              label: t("archive.day", {
+                date: formatDate(parseDay(day)!, i18n.language, { month: "long", day: "numeric" }),
+                count: entry.storyCount,
+              }),
+              onPress: () => setDate(date === day ? "" : day),
+              chosen: date === day,
+              active: true,
+              picture: pictureUrl(entry.cover, 56),
+              paper: colors["surface-3"],
+              corner: entry.storyCount > 1 && (
+                <View className="rounded-full bg-pink px-1">
+                  <Text className="text-[10px] font-black leading-4 text-white">
+                    {entry.storyCount}
+                  </Text>
                 </View>
-              );
-            })}
-          </View>
-        ))}
+              ),
+            };
+          }}
+        />
         {notRead(calendar) && <NotRead query={calendar} compact namespace="stories" />}
       </Card>
       <View className="min-h-11 flex-row items-center gap-2">

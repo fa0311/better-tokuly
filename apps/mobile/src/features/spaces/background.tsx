@@ -4,13 +4,19 @@ import { rereadOnWelcome } from "@tokuly/core/query";
 import {
   applySpacesEvent,
   ELSEWHERE_WINDOW_MS,
+  EXIT_SAID,
   exitReasonOf,
   onStage,
+  STAGE_TOAST,
   spacesKeys,
 } from "@tokuly/core/spaces";
-import { useEffect } from "react";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
+import { router, usePathname } from "expo-router";
+import { useEffect, useRef } from "react";
+import { nameAsGiven } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import { MiniPlayer } from "./mini-player";
 import { emitBurst, isOwnBurst } from "./reactions";
 import { putOutside, roleChanged, useAudioSession } from "./session";
@@ -30,6 +36,8 @@ export default function SpacesBackground() {
     state.active?.kind === "space" ? state.active.id : undefined,
   );
   useSpaceTopic(activeSpaceId);
+  const page = useRef("");
+  page.current = usePathname();
 
   useEffect(() => {
     if (!myId) return;
@@ -53,8 +61,15 @@ export default function SpacesBackground() {
             enteredElsewhereAt = Date.now();
             break;
           }
-          if (onStage(active.role) !== onStage(participant.role))
-            roleChanged(queryClient, spaceId, participant.role);
+          const now = onStage(participant.role);
+          if (onStage(active.role) === now) break;
+          roleChanged(queryClient, spaceId, participant.role);
+          say(
+            SPACES_ANSWERS,
+            now ? "toast.youAreOnStage" : "toast.backToAudience",
+            {},
+            { id: STAGE_TOAST },
+          );
           break;
         }
         case "participantLeft":
@@ -68,6 +83,22 @@ export default function SpacesBackground() {
             (space.state === spaces.SpaceState.ENDED || space.state === spaces.SpaceState.CANCELLED)
           )
             putOutside("space", space.id, "ended");
+          break;
+        }
+        case "speakerMuted":
+          if (event.value.userId === myId && event.value.mutedById !== myId)
+            say(SPACES_ANSWERS, "toast.mutedByModerator");
+          break;
+        case "stageInvitation": {
+          const { spaceId, invited, invitedBy } = event.value;
+          // On the room's page the invitation is a banner with its buttons.
+          if (!invited || page.current === `/spaces/${spaceId}`) break;
+          say(
+            SPACES_ANSWERS,
+            "toast.stageInvite",
+            { name: nameAsGiven({ user: invitedBy }) },
+            { step: () => router.push(`/spaces/${spaceId}`) },
+          );
           break;
         }
         case "hangoutRemoved":
@@ -108,6 +139,16 @@ export default function SpacesBackground() {
       stop();
     };
   }, [queryClient, myId]);
+
+  // Being put outside is said wherever the person is; the venue's page then shows the details.
+  useEffect(
+    () =>
+      useAudioSession.subscribe(({ exit }, { exit: before }) => {
+        if (!exit || (before?.kind === exit.kind && before.id === exit.id)) return;
+        say(SPACES_ANSWERS, EXIT_SAID[exit.reason]);
+      }),
+    [],
+  );
 
   return <MiniPlayer />;
 }

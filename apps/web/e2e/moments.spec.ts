@@ -197,7 +197,7 @@ test("the calendar keeps my own moments, and a deleted one keeps the day used", 
 
   await page.goto("/moments/calendar");
   await expect(page.getByTestId("moment-calendar-summary")).toHaveText("1日シェア・時間内 1回");
-  await page.getByTestId("moment-calendar-day").click();
+  await page.getByTestId("moment-calendar").locator("[data-active]").click();
   await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`));
   await expect(page.getByText("カレンダー用")).toBeVisible();
 

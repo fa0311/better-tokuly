@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { findSubject, type MapSubject } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
-import { useTranslation } from "#/lib/use-translation";
+import { say } from "#/lib/say";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { useFlyTo, useFlyToUsers } from "./camera";
@@ -49,7 +50,6 @@ export function OpenSubject({
   /** The map is on its way there, or stays where it is. */
   onFound(): void;
 }) {
-  const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
   const flyTo = useFlyTo();
@@ -89,7 +89,7 @@ export function OpenSubject({
           };
           switch (found?.kind) {
             case undefined:
-              toast(t("subject.gone"));
+              say(MAP_ANSWERS, "subject.gone");
               break;
             case "mySos":
               open({ kind: "sos" });
