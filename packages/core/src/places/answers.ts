@@ -5,6 +5,7 @@ export const PLACES_ANSWERS = answers("places", {
   "place.savedToast": "done",
   "place.unsavedToast": "done",
   "checkIn.done": "done",
+  "here.done": "done",
   "editor.noPosition": "failed",
   "editor.updated": "done",
   "editor.created": "done",
