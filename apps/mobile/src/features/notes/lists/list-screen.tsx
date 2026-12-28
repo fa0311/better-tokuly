@@ -2,7 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import type { notes } from "@tokuly/api";
 import { router } from "expo-router";
 import { Globe, Lock, MoreHorizontal, UserPlus, X } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
@@ -17,7 +17,8 @@ import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { useList } from "../data";
-import { Timeline } from "../timeline";
+import { RefreshInHeader } from "../refresh-button";
+import { Timeline, type TimelineHandle } from "../timeline";
 import { useDropList, useFollowList, useRemoveMember } from "./actions";
 import { AddMembers } from "./add-members";
 import { useListMembers } from "./data";
@@ -30,6 +31,7 @@ export function ListScreen({ listId }: { listId: string }) {
   const { t } = useTranslation("notelists");
   const myId = useMe()?.user?.id;
   const [tab, setTab] = useState<ListTab>("timeline");
+  const timeline = useRef<TimelineHandle>(null);
   const query = useList(listId);
   const list = query.data;
   if (notRead(query)) return <NotRead query={query} namespace="notelists" />;
@@ -38,8 +40,10 @@ export function ListScreen({ listId }: { listId: string }) {
   const header = <ListHeader list={list} own={own} tab={tab} onTab={setTab} />;
   return (
     <View className="flex-1 bg-bg" testID="list-screen">
+      {tab === "timeline" && <RefreshInHeader refresh={() => timeline.current?.refresh()} />}
       {tab === "timeline" ? (
         <Timeline
+          ref={timeline}
           source={{ kind: "list", listId }}
           empty={
             <EmptyState
