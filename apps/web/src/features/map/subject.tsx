@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { STEP_SHOWN_MS } from "@tokuly/core/actions";
 import { findSubject, type MapSubject } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
+import i18n from "#/lib/i18n";
 import { loadNow } from "#/lib/load-module";
 import { say } from "#/lib/say";
 import { useLocations } from "#/stores/locations";
@@ -38,7 +40,8 @@ const clients = {
  * The page's address is the plain map again afterwards (`onTaken`), so that the same
  * link opens it again; a sheet with an address of its own (`MapSheet`) says it while it is open.
  * Only then does anything open: a sheet over the old address would leave it in the history, and back
- * would open the sheet again instead of leaving the map. What is over, or not this account's to see, is one line.
+ * would open the sheet again instead of leaving the map. What is over, or not this account's to see, is one line;
+ * what could not be read is one too, with another try.
  */
 export function OpenSubject({
   subject,
@@ -64,8 +67,7 @@ export function OpenSubject({
 
   const kind = subject?.kind;
   const id = subject?.id;
-  useEffect(() => {
-    if (!subject) return;
+  const seek = (subject: MapSubject) => {
     asked.current = subject;
     useMapUi.getState().close();
     const finding = findSubject(
@@ -134,10 +136,21 @@ export function OpenSubject({
           }
         },
         (error) => {
-          if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));
+          if (asked.current !== subject) return;
+          toast.error(errorMessage(error, { namespace: "map" }), {
+            duration: STEP_SHOWN_MS,
+            action: {
+              label: i18n.t("actions.retry"),
+              // Unless another was asked for, or the map was left, since.
+              onClick: () => asked.current === subject && seek(subject),
+            },
+          });
         },
       )
       .finally(onFound);
+  };
+  useEffect(() => {
+    if (subject) seek(subject);
   }, [kind, id]);
 
   useEffect(() => {

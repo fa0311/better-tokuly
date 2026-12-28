@@ -603,6 +603,8 @@ an icon, a description or a third choice.
   among others it is `compact`. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
   list of it, and says nothing when it fails. A part that is an extra to its page may stay away then, and says
   so above the read: `// Unread is quiet: <why>`.
+  What the map draws without a panel (pins, trips, an SOS, the ghost) has no place of its own for that: one pill of
+  its status line says that some of it was not read, and reads it again (`UnreadStatus`).
 - **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
   words everywhere, since the server does not always tell which. **A reason the server did tell keeps its own words**
   (removed from the group, banned, a private list): `NotRead` says them by itself (`saysWhyNot` in `packages/api`), and

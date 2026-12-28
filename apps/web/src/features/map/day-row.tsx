@@ -13,6 +13,7 @@ import { useTranslation } from "#/lib/use-translation";
 export function DayRow() {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
+  // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
   const { reels, isPending, play } = useDayRow();
   const [shown, setShown] = useState(false);
   const some = reels.length > 0;

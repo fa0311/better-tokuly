@@ -1,6 +1,7 @@
 export default {
   world: "せかい",
   you: "あなた",
+  unread: "読み込めなかったよ・もう一度",
   recenter: "現在地へ",
   showEveryone: "みんなを表示",
   noFriendsTitle: "ともだちを呼ぼう！",

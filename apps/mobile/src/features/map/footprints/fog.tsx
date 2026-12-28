@@ -16,6 +16,7 @@ import { useOnline } from "#/components/offline-note";
 import { footprintClient, useFootprintStats, useRecap } from "#/features/footprints/data";
 import { useNewLevels } from "#/features/footprints/level-ups";
 import { profileClient } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { middleOf } from "../happenings";
 import type { ViewAtRest } from "./layer";
@@ -83,6 +84,7 @@ export function FogLayer({
     count: data?.cells.length ?? 0,
     name: nameOf({ user: person.data?.profile?.user }),
     here: here.data ?? undefined,
+    failed: errorMessage(error, { namespace: "footprints" }),
   });
   useEffect(() => {
     useLayerSays.setState({ note, line, find: null, retry: () => void refetch() });

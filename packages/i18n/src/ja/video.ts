@@ -232,8 +232,6 @@ export default {
     videosLabel: "動画",
     edit: "チャンネルを編集",
     seeAll: "すべて見る",
-    notFound: "チャンネルが見つからないよ",
-    notFoundBody: "ハンドルがちがうか、もうなくなったのかも。",
     tabNotFound: "このページは見つからなかったよ",
     tabs: {
       home: "ホーム",

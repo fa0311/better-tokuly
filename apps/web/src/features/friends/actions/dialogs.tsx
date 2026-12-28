@@ -1,9 +1,7 @@
 import type { common, geo } from "@tokuly/api";
-import { ghostRuleFor } from "@tokuly/core/map";
 import { Dialog } from "#/components/ui/dialog";
 import { CreateAlertDialog } from "#/features/map/create-alert";
-import { useGhostSettings, useNow } from "#/features/map/data";
-import { GhostQuickPick } from "#/features/map/friend-sheet";
+import { GhostForFriend } from "#/features/map/friend-sheet";
 import { ReactionBar } from "#/features/map/reaction-bar";
 import { StartTripDialog } from "#/features/map/trips";
 import { HangoutForm } from "#/features/spaces/hangout/hangout-form";
@@ -71,11 +69,9 @@ function ReactDialog({ user, ...dialog }: Shown) {
 
 function GhostDialog({ user, name, ...dialog }: Shown & { name: string }) {
   const { t } = useTranslation("map");
-  const { data } = useGhostSettings();
-  const now = useNow(30_000);
   return (
     <Dialog {...dialog} title={t("ghost.forThisFriend", { name })}>
-      <GhostQuickPick userIds={[user.id]} current={ghostRuleFor(data, user.id, now)} />
+      <GhostForFriend userId={user.id} />
     </Dialog>
   );
 }

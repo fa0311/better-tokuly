@@ -3,6 +3,7 @@ import { distanceTo, ghostRuleFor, isBlurred, seeEachOther } from "@tokuly/core/
 import { useState } from "react";
 import { UserRow } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { SearchField } from "#/components/ui/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { FreeRow } from "#/features/plans";
@@ -10,7 +11,7 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
-import { useFriendName, useFriendsById, useFriendsKnown, useGhostSettings, useNow } from "./data";
+import { useFriendName, useFriends, useFriendsById, useGhostSettings, useNow } from "./data";
 import { usePlaceText } from "./friend-sheet";
 import { BatteryBadge, usePinCaption } from "./pins";
 import { MapSheet } from "./sheet";
@@ -82,9 +83,10 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
   const friends = memberIds
     ? Object.fromEntries(Object.entries(everyone).filter(([id]) => memberIds.includes(id)))
     : everyone;
-  const friendsKnown = useFriendsKnown();
+  const read = useFriends();
   const locations = useLocations((state) => state.friends);
   const own = useLocations((state) => state.own);
+  // Unread is quiet: only a distance hangs on it, and the status line says it.
   const { data: ghost } = useGhostSettings();
   const now = useNow(15_000);
   const flyToUser = useFlyToUser();
@@ -130,11 +132,13 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
     <MapSheet
       testId="friend-list"
       title={t("list.title")}
-      subtitle={t("list.count", { shown: located.length, total })}
+      subtitle={notRead(read) ? undefined : t("list.count", { shown: located.length, total })}
       onBack={stack.length > 1 ? back : undefined}
       onClose={stack.length > 0 ? close : undefined}
     >
-      {!friendsKnown ? null : total === 0 ? (
+      {notRead(read) ? (
+        <NotRead compact query={read} namespace="map" />
+      ) : total === 0 ? (
         <Nothing of="mapFriends" />
       ) : (
         <>

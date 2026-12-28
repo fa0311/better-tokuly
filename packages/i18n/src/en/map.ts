@@ -1,6 +1,7 @@
 export default {
   world: "World",
   you: "You",
+  unread: "Not all loaded · Try again",
   recenter: "My location",
   showEveryone: "Show everyone",
   noFriendsTitle: "Bring your friends!",

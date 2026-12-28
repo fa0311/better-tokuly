@@ -20,6 +20,7 @@ import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { PlaceFinder } from "#/features/places/find-place";
@@ -153,6 +154,7 @@ export function StartTripDialog({
 
 /** The routes and destinations of the trips I may see, drawn on the map. */
 export function TripLayer() {
+  // Unread is quiet: the status line says it (`UnreadStatus`).
   const { data: trips } = useActiveTrips();
   const myId = useMe()?.user?.id;
   return (
@@ -238,7 +240,8 @@ export function TripsPart() {
   const { t } = useTranslation("map");
   const map = useMap();
   const queryClient = useQueryClient();
-  const { data: trips, isPending } = useActiveTrips();
+  const read = useActiveTrips();
+  const trips = read.data;
   const myId = useMe()?.user?.id;
   const now = useNow(20_000);
   const eta = useEta();
@@ -316,25 +319,28 @@ export function TripsPart() {
     );
   };
 
+  const start = (
+    <Button
+      block
+      variant="lime"
+      icon={<Plus className="size-4" />}
+      onClick={() => setStarting(true)}
+    >
+      {t("trips.new")}
+    </Button>
+  );
+
   return (
     <div data-testid="trips-panel">
-      {isPending ? (
-        <Skeleton className="h-20" />
+      {notRead(read) ? (
+        <div className="space-y-3">
+          <NotRead compact query={read} namespace="map" loading={<Skeleton className="h-20" />} />
+          {read.isLoadingError && start}
+        </div>
       ) : (
         <>
           <SheetSection title={t("trips.mine")}>
-            {mine.length ? (
-              <ul className="space-y-2">{mine.map(card)}</ul>
-            ) : (
-              <Button
-                block
-                variant="lime"
-                icon={<Plus className="size-4" />}
-                onClick={() => setStarting(true)}
-              >
-                {t("trips.new")}
-              </Button>
-            )}
+            {mine.length ? <ul className="space-y-2">{mine.map(card)}</ul> : start}
           </SheetSection>
           <SheetSection title={t("trips.friends")}>
             {others.length ? (
