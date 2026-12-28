@@ -1,4 +1,11 @@
-import { isDeepLink, routeFor, SIGNED_IN_HOME, SIGNED_OUT_HOME } from "../routing";
+import {
+  INVITATION,
+  inviteIn,
+  isDeepLink,
+  routeFor,
+  SIGNED_IN_HOME,
+  SIGNED_OUT_HOME,
+} from "../routing";
 
 describe("routeFor", () => {
   it("waits while the session is restored", () => {
@@ -22,6 +29,22 @@ describe("routeFor", () => {
     expect(routeFor("signedIn", "auth", "/invite/abc")).toBe("/invite/abc");
     expect(routeFor("signedIn", "root", "/u/tokuly")).toBe("/u/tokuly");
     expect(routeFor("signedOut", "root", "/invite/abc")).toBe(SIGNED_OUT_HOME);
+  });
+});
+
+describe("an invite to a room, opened signed out", () => {
+  it.each(["/chat/join/Ab12", "/g/join/Ab12", "/party/Ab12"])("is shown first: %s", (link) => {
+    expect(routeFor("signedOut", "app", link)).toBe(
+      SIGNED_OUT_HOME === "/server" ? "/server" : INVITATION,
+    );
+    expect(inviteIn(link)?.code).toBe("Ab12");
+  });
+
+  it("is no other link", () => {
+    for (const link of ["/chat/g1", "/g/neko", "/invite/abc"]) {
+      expect(inviteIn(link)).toBeNull();
+      expect(routeFor("signedOut", "app", link)).toBe(SIGNED_OUT_HOME);
+    }
   });
 });
 

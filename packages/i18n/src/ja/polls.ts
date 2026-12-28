@@ -1,7 +1,6 @@
 /** Polls (`docs/develop/ui.md`): the one card and the one editor, wherever a poll is asked. */
 export default {
   title: "アンケート",
-  add: "アンケートをつける",
   remove: "アンケートをはずす",
   card: {
     vote: "投票する",

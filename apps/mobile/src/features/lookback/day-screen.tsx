@@ -1,14 +1,14 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { dayLogQuery } from "@tokuly/core/feed";
 import { monthOf, parseDay, shiftDay } from "@tokuly/core/format";
-import { lookbackDay, plansOfDay } from "@tokuly/core/lookback";
+import { lookbackDay, plansOfDay, recapHref } from "@tokuly/core/lookback";
 import { replayPath } from "@tokuly/core/map";
 import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import { router, Stack } from "expo-router";
 import { ChevronLeft, ChevronRight, Map as MapIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
@@ -182,6 +182,15 @@ function Day({ date }: { date: string }) {
             </View>
             <LoadMore button query={log} />
           </Part>
+          <Pressable
+            testID="day-recap"
+            accessibilityRole="link"
+            onPress={() => router.push(recapHref({ p: month }))}
+            className="min-h-11 flex-row items-center gap-0.5 self-start px-1"
+          >
+            <Text className="font-bold text-brand-strong">{t("lookback:recapOfMonth")}</Text>
+            <ChevronRight size={16} color={colors["brand-strong"]} />
+          </Pressable>
         </>
       )}
     </Page>

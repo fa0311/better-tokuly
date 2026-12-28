@@ -21,6 +21,7 @@ import follows from "./follows";
 import footprints from "./footprints";
 import friends from "./friends";
 import history from "./history";
+import invites from "./invites";
 import live from "./live";
 import lookback from "./lookback";
 import map from "./map";
@@ -75,6 +76,7 @@ export default {
   notes,
   notelists,
   channels,
+  invites,
   live,
   lookback,
   profile,

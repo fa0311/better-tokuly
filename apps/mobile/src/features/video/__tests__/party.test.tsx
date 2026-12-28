@@ -204,7 +204,7 @@ async function open() {
 /** Opens the party's link and takes a seat. */
 async function join() {
   await open();
-  await act(async () => fireEvent.press(await screen.findByTestId("party-join")));
+  await act(async () => fireEvent.press(await screen.findByTestId("invitation-join")));
   await screen.findByTestId("party-room");
   await screen.findByTestId("party-player");
 }
@@ -228,8 +228,8 @@ describe("a watch party's link", () => {
     const calls = account();
     await open();
     expect(await screen.findByText("夏祭りに行ってきた！")).toBeOnTheScreen();
-    expect(screen.getByTestId("party-preview-count")).toBeOnTheScreen();
-    await act(async () => fireEvent.press(screen.getByTestId("party-join")));
+    expect(screen.getByTestId("invitation-facts")).toBeOnTheScreen();
+    await act(async () => fireEvent.press(screen.getByTestId("invitation-join")));
     expect(await screen.findByTestId("party-room")).toBeOnTheScreen();
     expect(calls.join).toBe(1);
   });
@@ -239,7 +239,7 @@ describe("a watch party's link", () => {
     await open();
     await act(async () => fireEvent.press(await screen.findByTestId("party-keep-watching")));
     expect(router.replace).toHaveBeenCalledWith("/watch/abc123");
-    expect(screen.queryByTestId("party-join")).toBeNull();
+    expect(screen.queryByTestId("invitation-join")).toBeNull();
   });
 });
 

@@ -49,7 +49,6 @@ import { ActionTiles } from "#/features/engagement";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
-import { AddMembersDialog } from "./add-members";
 import { AnonymousGroupSettings, ShownAs, SilenceDialog } from "./anonymous-group";
 import { chatKeys, conversationClient } from "./api";
 import { InviteBotButton } from "./bot";
@@ -60,7 +59,7 @@ import type { ConversationDialog } from "./conversation-dialogs";
 import { putAnswer } from "./conversations";
 import { DisappearingField } from "./disappearing";
 import { errorMessage } from "./errors";
-import { useGroupActions } from "./group-actions";
+import { InviteGroup, useGroupActions } from "./group-actions";
 import { GroupIconPicker } from "./group-icon";
 import { GroupDoor } from "./invites";
 import { useMembers } from "./members";
@@ -531,7 +530,7 @@ function Members() {
         onPick={(user, forMs) => void silence(user.id, true, forMs)}
         onClose={() => setSilencing(undefined)}
       />
-      <AddMembersDialog open={adding} onOpenChange={setAdding} />
+      <InviteGroup open={adding} onOpenChange={setAdding} />
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}

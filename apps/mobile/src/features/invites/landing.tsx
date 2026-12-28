@@ -1,0 +1,206 @@
+import type { UseQueryResult } from "@tanstack/react-query";
+import { type common, errorReason } from "@tokuly/api";
+import { Link } from "expo-router";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Text, View } from "react-native";
+import { Button } from "#/components/button";
+import { UserFace, useNameOf } from "#/components/identity";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { useEmojiText } from "#/features/emoji/emoji-text";
+import { useSessionStore } from "#/features/session/store";
+import { errorMessage } from "#/lib/errors";
+import { sticker, useTheme } from "#/lib/theme";
+
+/** What somebody can do with an invitation, as they stand towards the room. */
+export type InviteStanding =
+  /** They are in: the button goes there. */
+  | { is: "in"; open(): void; label: string }
+  /** They may come in at once, or (`asks`) with a word of whoever lets people in. */
+  | {
+      is: "welcome";
+      join(): void;
+      joining: boolean;
+      asks?: boolean;
+      /** What to know before pressing. */
+      says?: string;
+      /** Filled in before pressing. */
+      fields?: ReactNode;
+    }
+  | { is: "asked"; cancel(): void; cancelling: boolean }
+  /** The room is not for them; `says` in its own words. */
+  | { is: "out"; says: string };
+
+/** The room an invite link leads to, as its landing page shows it. */
+export interface Invitation {
+  /** Across the top, from edge to edge (what is playing). */
+  cover?: ReactNode;
+  picture?: ReactNode;
+  name: string;
+  /** Who invites: the maker of the link, or `says` where it is said another way (a party's host). */
+  inviter?: { user?: common.UserSummary; face?: ReactNode; says?: string };
+  /** What kind of room, how many are in it. */
+  facts: readonly string[];
+  about?: ReactNode;
+  standing: InviteStanding;
+}
+
+/**
+ * What an invite link opens, whatever the room and as on the web: what it is, who invites, and one
+ * button. Signed in it joins; signed out it leads through signing up (or in) and back here
+ * (`#/features/session/routing`, where the link waits).
+ */
+export function InviteLanding<Preview>({
+  query,
+  namespace,
+  refusals = ["INVITE_INVALID"],
+  invitation,
+}: {
+  query: UseQueryResult<Preview>;
+  namespace: string;
+  /** The reasons that are an answer about the invite: said in place of the room. */
+  refusals?: readonly string[];
+  invitation: Invitation | undefined;
+}) {
+  const { t } = useTranslation("invites");
+  const refusal = errorReason(query.error);
+  if (refusal && refusals.includes(refusal))
+    return (
+      <View className="flex-1 justify-center bg-bg" testID="invitation-invalid">
+        <EmptyState
+          emoji="💔"
+          title={
+            refusal === "INVITE_INVALID"
+              ? t("landing.invalid")
+              : errorMessage(query.error, { namespace })
+          }
+          body={t("landing.invalidBody")}
+        />
+      </View>
+    );
+  if (notRead(query) || !invitation)
+    return (
+      <View className="flex-1 justify-center bg-bg">
+        <NotRead query={query} namespace={namespace} />
+      </View>
+    );
+  return (
+    <Page testID="invitation-screen">
+      <InviteCard invitation={invitation} />
+    </Page>
+  );
+}
+
+function InviteCard({
+  invitation: { cover, picture, name, inviter, facts, about, standing },
+}: {
+  invitation: Invitation;
+}) {
+  const { t } = useTranslation("invites");
+  const { colors } = useTheme();
+  const nameOf = useNameOf();
+  const emoji = useEmojiText();
+  return (
+    <View
+      testID="invitation"
+      className="w-full max-w-md self-center rounded-card bg-surface"
+      style={sticker(colors)}
+    >
+      {cover && <View className="overflow-hidden rounded-t-card">{cover}</View>}
+      <View className="items-center gap-3 px-5 pt-6 pb-7">
+        {picture}
+        {inviter && (
+          <View testID="invitation-from" className="max-w-full flex-row items-center gap-2">
+            {inviter.face ?? <UserFace user={inviter.user} size="xs" />}
+            <Text numberOfLines={1} className="shrink text-sm font-bold text-ink-soft">
+              {inviter.says ?? t("landing.from", { name: nameOf({ user: inviter.user }) })}
+            </Text>
+          </View>
+        )}
+        <Text
+          accessibilityRole="header"
+          testID="invitation-name"
+          className="text-center text-2xl font-black text-ink"
+        >
+          {emoji(name, 26)}
+        </Text>
+        <Text testID="invitation-facts" className="text-center text-sm font-bold text-ink-soft">
+          {facts.join(" · ")}
+        </Text>
+        {about && <View className="w-full">{about}</View>}
+        <View className="mt-3 w-full gap-3">
+          <WayIn standing={standing} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function WayIn({ standing }: { standing: InviteStanding }) {
+  const { t } = useTranslation("invites");
+  const signedIn = useSessionStore((s) => s.state.status) === "signedIn";
+  if (!signedIn)
+    return (
+      <>
+        <Link href="/sign-up" asChild>
+          <Button testID="invitation-sign-up" size="lg" block>
+            {t("landing.signUp")}
+          </Button>
+        </Link>
+        <Link href="/sign-in" asChild>
+          <Button testID="invitation-sign-in" variant="secondary" block>
+            {t("landing.signIn")}
+          </Button>
+        </Link>
+      </>
+    );
+  switch (standing.is) {
+    case "in":
+      return (
+        <Button testID="invitation-open" size="lg" block variant="lime" onPress={standing.open}>
+          {standing.label}
+        </Button>
+      );
+    case "asked":
+      return (
+        <>
+          <Text testID="invitation-asked" className="text-center text-sm font-bold text-ink">
+            {t("landing.asked")}
+          </Text>
+          <Button
+            testID="invitation-cancel"
+            block
+            variant="ghost"
+            loading={standing.cancelling}
+            onPress={standing.cancel}
+          >
+            {t("landing.cancel")}
+          </Button>
+        </>
+      );
+    case "out":
+      return (
+        <Text testID="invitation-out" className="text-center text-sm font-bold text-ink">
+          {standing.says}
+        </Text>
+      );
+    case "welcome":
+      return (
+        <>
+          {standing.says && (
+            <Text className="text-center text-sm text-ink-soft">{standing.says}</Text>
+          )}
+          {standing.fields}
+          <Button
+            testID="invitation-join"
+            size="lg"
+            block
+            loading={standing.joining}
+            onPress={standing.join}
+          >
+            {standing.asks ? t("landing.ask") : t("landing.join")}
+          </Button>
+        </>
+      );
+  }
+}

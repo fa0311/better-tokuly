@@ -155,9 +155,6 @@ export function useAttendees(
 
 // ───────────── Staff ─────────────
 
-export const useInvites = (communityId: string) =>
-  useInfiniteQuery(communityQueries.invites(communityClient, communityId));
-
 export const useJoinRequests = (communityId: string) =>
   useInfiniteQuery(communityQueries.joinRequests(communityClient, communityId));
 

@@ -33,12 +33,13 @@ env:
 - tapOn: { id: "compose-title" }
 - inputText: "lunch poll"
 - runFlow: ../subflows/done-typing.yaml
-- tapOn: { id: "compose-add-photo" }
+- tapOn: { id: "composer-add" }
+- tapOn: { id: "sheet-photo" }
 - runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
     visible: { id: "photo-strip" }
     timeout: 15000
-- tapOn: { id: "compose-add-stamp" }
+- tapOn: { id: "composer-stamp" }
 - extendedWaitUntil:
     visible: { id: "${'stamp-shelf-pack:' + output.packId}" }
     timeout: 15000
@@ -47,7 +48,8 @@ env:
 - extendedWaitUntil:
     notVisible: { id: "stamp-picker" }
     timeout: 10000
-- tapOn: { id: "compose-add-poll" }
+- tapOn: { id: "composer-add" }
+- tapOn: { id: "sheet-poll" }
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: poll-input-0 }
@@ -74,19 +76,19 @@ env:
     element: "curry"
 
 # Replies: a picture alone, then a stamp that goes out the moment it is picked.
-- tapOn: { id: "reply-add-photo" }
+- tapOn: { id: "composer-photo" }
 - runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
     visible: { id: "photo-strip" }
     timeout: 15000
 - extendedWaitUntil:
-    visible: { id: "reply-send", enabled: true }
+    visible: { id: "composer-send", enabled: true }
     timeout: 30000
-- tapOn: { id: "reply-send" }
+- tapOn: { id: "composer-send" }
 - extendedWaitUntil:
     notVisible: { id: "photo-strip" }
     timeout: 15000
-- tapOn: { id: "reply-add-stamp" }
+- tapOn: { id: "composer-stamp" }
 - extendedWaitUntil:
     visible: { id: "${'stamp-shelf-pack:' + output.packId}" }
     timeout: 15000

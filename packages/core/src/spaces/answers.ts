@@ -14,8 +14,6 @@ export const SPACES_ANSWERS = answers("spaces", {
   "toast.ended": "done",
   "toast.pinned": "done",
   "toast.unpinned": "done",
-  "toast.invited": "done",
-  "toast.invitedNone": "done",
   "toast.connectFailed": "failed",
   "toast.scheduled": "done",
   "toast.youAreOnStage": { tone: "told", icon: "🎤" },

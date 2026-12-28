@@ -24,6 +24,7 @@ export const NAMESPACES = [
   "footprints",
   "friends",
   "history",
+  "invites",
   "live",
   "lookback",
   "map",

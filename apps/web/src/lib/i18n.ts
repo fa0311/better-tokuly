@@ -235,7 +235,7 @@ const AREAS: Record<string, readonly string[]> = {
   "share-in": ["pwa", "chat"],
   // Pages a link from outside opens, which offer the phone app (`OpenInApp`).
   invite: ["pwa"],
-  join: ["pwa"],
+  join: ["pwa", "invites"],
   q: ["pwa"],
   // The operator's documents, and the pages that link to them (`LegalLinks`).
   terms: ["legal"],

@@ -124,7 +124,8 @@ describe("a new thread", () => {
     const { written } = boardsOf();
     await show(<ComposeThreadScreen handle="neko" />);
     await fireEvent.changeText(await screen.findByTestId("compose-title"), "お昼なに食べる？");
-    await fireEvent.press(screen.getByTestId("compose-add-poll"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
+    await fireEvent.press(screen.getByTestId("sheet-poll"));
     await fireEvent.changeText(screen.getByTestId("poll-input-0"), "カレー");
     await fireEvent.changeText(screen.getByTestId("poll-input-1"), "カレー");
     await fireEvent.press(screen.getByTestId("compose-post"));
@@ -155,12 +156,13 @@ describe("a new thread", () => {
     await show(<ComposeThreadScreen handle="neko" />);
     await fireEvent.changeText(await screen.findByTestId("compose-title"), "うちのねこ");
     // The add-media sheet, the library, the editor left as it is.
-    await fireEvent.press(screen.getByTestId("compose-add-photo"));
+    await fireEvent.press(screen.getByTestId("composer-add"));
+    await fireEvent.press(screen.getByTestId("sheet-photo"));
     await fireEvent.press(screen.getByTestId("sheet-library"));
     await fireEvent.press(await screen.findByTestId("media-editor-skip"));
     await waitFor(() => expect(uploadFile).toHaveBeenCalled());
     expect(jest.mocked(uploadFile).mock.calls[0]?.[0]).toBe(account);
-    await fireEvent.press(screen.getByTestId("compose-add-stamp"));
+    await fireEvent.press(screen.getByTestId("composer-stamp"));
     await fireEvent.press(screen.getByTestId("stamp-pick"));
     await waitFor(() => expect(screen.getByTestId("compose-post")).not.toBeDisabled());
     await fireEvent.press(screen.getByTestId("compose-post"));
@@ -172,7 +174,7 @@ describe("a new thread", () => {
     const { written } = boardsOf({ switchOnWrite: true });
     await show(<ComposeThreadScreen handle="neko" />);
     await fireEvent.changeText(await screen.findByTestId("compose-title"), "スタンプだけ");
-    await fireEvent.press(screen.getByTestId("compose-add-stamp"));
+    await fireEvent.press(screen.getByTestId("composer-stamp"));
     await fireEvent.press(screen.getByTestId("stamp-pick"));
     await fireEvent.press(screen.getByTestId("compose-post"));
     await waitFor(() => expect(written).toHaveLength(1));
@@ -185,12 +187,12 @@ describe("a reply", () => {
   it("sends a stamp the moment it is picked, and the text stays", async () => {
     const { written } = boardsOf();
     await show(<ThreadScreen handle="neko" threadId="abc" />);
-    await fireEvent.changeText(await screen.findByTestId("reply-input"), "あとで書く");
-    await fireEvent.press(screen.getByTestId("reply-add-stamp"));
+    await fireEvent.changeText(await screen.findByTestId("composer-input"), "あとで書く");
+    await fireEvent.press(screen.getByTestId("composer-stamp"));
     await fireEvent.press(screen.getByTestId("stamp-pick"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]?.request).toMatchObject({ body: "", stampId: "st1", assetIds: [] });
-    expect(screen.getByTestId("reply-input").props.value).toBe("あとで書く");
+    expect(screen.getByTestId("composer-input").props.value).toBe("あとで書く");
     expect(await screen.findByLabelText("やったね")).toBeOnTheScreen();
   });
 
@@ -203,11 +205,11 @@ describe("a reply", () => {
     } as never);
     jest.mocked(uploadFile).mockResolvedValue({ id: "asset-9" } as never);
     await show(<ThreadScreen handle="neko" threadId="abc" />);
-    await fireEvent.press(await screen.findByTestId("reply-add-photo"));
+    await fireEvent.press(await screen.findByTestId("composer-photo"));
     await fireEvent.press(screen.getByTestId("sheet-library"));
     await fireEvent.press(await screen.findByTestId("media-editor-skip"));
-    await waitFor(() => expect(screen.getByTestId("reply-send")).not.toBeDisabled());
-    await fireEvent.press(screen.getByTestId("reply-send"));
+    await waitFor(() => expect(screen.getByTestId("composer-send")).not.toBeDisabled());
+    await fireEvent.press(screen.getByTestId("composer-send"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]?.request).toMatchObject({ body: "", assetIds: ["asset-9"], stampId: "" });
     await waitFor(() => expect(screen.queryByTestId("photo-strip")).toBeNull());
@@ -216,7 +218,7 @@ describe("a reply", () => {
   it("says nothing of a stamp answered after the account switched", async () => {
     const { written } = boardsOf({ switchOnWrite: true });
     await show(<ThreadScreen handle="neko" threadId="abc" />);
-    await fireEvent.press(await screen.findByTestId("reply-add-stamp"));
+    await fireEvent.press(await screen.findByTestId("composer-stamp"));
     await fireEvent.press(screen.getByTestId("stamp-pick"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(said).not.toHaveBeenCalled();

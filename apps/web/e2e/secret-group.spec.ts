@@ -90,6 +90,8 @@ test("a secret group is made, talked in, joined and left, and who is gone reads 
     page.getByRole("button", { name: "1人を追加する" }).click(),
     say(aoiPage, "ちょうどそのとき"),
   ]);
+  await expect(page.getByText("1人を追加したよ！")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(info.getByTestId("member-row")).toHaveCount(4);
   await expect(said(renPage, "ちょうどそのとき")).toBeVisible();
   const soraPage = await browserOf(browser, sora);

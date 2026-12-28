@@ -9,7 +9,10 @@ export const FOOTPRINT_ANSWERS = answers("footprints", {
   "import.accepted": "done",
   "recap.saved": {
     tone: "done",
-    only: { client: "web", because: "the app makes no picture of the recap" },
+    only: {
+      client: "web",
+      because: "the app hands the picture to the share sheet, which says what became of it",
+    },
   },
   "levelUp.explorer": "done",
   "levelUp.region": "done",

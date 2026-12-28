@@ -107,12 +107,22 @@ test("the host of a study room invites, renames, removes someone and closes the 
 
   await page.getByRole("button", { name: "部屋のメニュー" }).click();
   await page.getByRole("menuitem", { name: "ともだちを招待" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: friend.displayName }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "招待する" }).click();
-  await expect(
-    page.getByRole("dialog").getByRole("button", { name: `${friend.displayName}さんを外す` }),
-  ).toBeVisible();
-  await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
+  const inviting = page.getByRole("dialog");
+  const invite = async () => {
+    await inviting.getByRole("button", { name: friend.displayName }).click();
+    await inviting.getByRole("button", { name: "1人に招待を送る" }).click();
+  };
+  const invited = inviting.getByRole("button", {
+    name: `${friend.displayName}さんの招待を取り消す`,
+  });
+  await invite();
+  await expect(invited).toBeVisible();
+  // An invitation is taken back in the same place, and can be sent again.
+  await invited.click();
+  await expect(invited).toBeHidden();
+  await invite();
+  await expect(invited).toBeVisible();
+  await inviting.getByRole("button", { name: "閉じる", exact: true }).click();
 
   // The invitation lets the friend in; the host sees them arrive, then removes them.
   await rpc(request, `${ROOMS}/JoinStudyRoom`, { roomId: room.id }, friend);

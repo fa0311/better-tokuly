@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { isNotFound, video } from "@tokuly/api";
+import { isNotFound, maxItems, video } from "@tokuly/api";
 import { unreadBecause } from "@tokuly/core/query";
 import {
   differsFromShared,
   PARTY_END_REASON_KEYS,
   PARTY_SYNC_INTERVAL_MS,
   type PartyExit,
+  partyHref,
   syncAction,
 } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
@@ -30,6 +31,7 @@ import { OfflineInstead } from "#/components/ui/offline-line";
 import { PageHeader, Skeleton, useDefaultBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
+import { InviteSheet } from "#/features/invites";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -39,11 +41,13 @@ import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { useReplacedFile } from "../use-replaced-file";
 import { ChangeVideoDialog } from "./change-video";
 import { PartyChat } from "./chat";
-import { InviteDialog } from "./invite";
 import { PartyMembers } from "./members";
 import { usePartyRoom } from "./use-party";
 
 const { PartyRole } = video;
+
+/** Friends that can be invited in one go. */
+const MAX_INVITES = maxItems(video.InviteToPartyRequestSchema, "userIds");
 
 export interface PartyRoomProps {
   /** The seat this viewer got from creating or joining the party. */
@@ -360,13 +364,26 @@ export function PartyRoomView({
         )}
       </aside>
 
-      <InviteDialog
+      <InviteSheet
         open={inviting}
         onOpenChange={setInviting}
-        partyId={party.id}
-        code={party.code}
-        allowGuests={party.allowGuests}
-        canInviteFriends={!isGuest}
+        room={{
+          name: party.video?.title ?? t("party.title"),
+          lead: party.allowGuests ? t("party.invite.leadGuests") : t("party.invite.leadMembers"),
+          namespace: "video",
+          fixedLink: `${window.location.origin}${partyHref(party.code)}`,
+          // Guests have no friends list.
+          friends: isGuest
+            ? undefined
+            : {
+                taken: state.members.flatMap(({ user }) => (user ? [user.id] : [])),
+                limit: MAX_INVITES,
+                invite: async (userIds) => {
+                  await partyClient().inviteToParty({ partyId: party.id, userIds });
+                  return userIds.length;
+                },
+              },
+        }}
       />
       {canControl && (
         <ChangeVideoDialog

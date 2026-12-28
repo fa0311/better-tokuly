@@ -20,7 +20,8 @@ export function routeOf(link: string): string | null {
  * Links, iOS Universal Links) names a page of the web, and so does the app's own address of it
  * (`tokuly://chat/abc`: the web's 「アプリで開く」, a test, a debug tool): both are read the same
  * way, and open the screen a feature claims for that page. An address of another site than the
- * server in use is not this account's content: the app's start.
+ * server in use is not this account's content: the app's start, but for an invite to a room, which
+ * says whose it is (`#/features/invites/elsewhere-screen`).
  *
  * What no feature claims goes to the router as it came: it knows the routes only the app has
  * (`tokuly://plans/abc/comments`), and `+not-found` reads the rest. Only the address the
@@ -34,7 +35,8 @@ export function incomingRoute(url: string, origin = SERVER_URL): string {
     // A route of the app's own may lie where the web view would show the web's area.
     return screen && !isWebScreen(screen) ? screen : url;
   }
-  if (!origin || !isOwnLink(url, origin)) return "/";
+  if (!origin || !isOwnLink(url, origin))
+    return /^\/join\//.test(ownLinkPath(url)) ? `/elsewhere?url=${encodeURIComponent(url)}` : "/";
   const link = ownLinkPath(url);
   return screenFor(link) ?? link;
 }

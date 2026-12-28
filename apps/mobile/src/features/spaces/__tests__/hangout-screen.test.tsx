@@ -46,10 +46,13 @@ it("invites friends from the hangout's menu", async () => {
     listFriends: async () => ({ friends: [{ user: user("aoi") }, { user: user("me") }] }),
     inviteToHangout: async (request: object) => {
       sent.push(request);
-      return { hangout: HANGOUT };
+      return { hangout: HANGOUT, invitedCount: 1 };
     },
   };
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
+  useSessionStore.setState({
+    state: { status: "signedIn", sessionId: "s1", me: { user: user("me") } },
+  } as never);
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -67,10 +70,10 @@ it("invites friends from the hangout's menu", async () => {
   expect(screen.getByText("たまり場の設定")).toBeTruthy();
   expect(screen.getByText("たまり場をなくす")).toBeTruthy();
   await fireEvent.press(screen.getByText("ともだちをさそう"));
-  await fireEvent.press(await screen.findByTestId("hangout-invite-aoi"));
+  await fireEvent.press(await screen.findByTestId("invite-friend-aoi"));
   // A member already in is not to be picked again.
-  expect(screen.getByTestId("hangout-invite-me")).toBeDisabled();
-  await fireEvent.press(screen.getByTestId("hangout-invite-confirm"));
+  expect(screen.getByTestId("invite-friend-me")).toBeDisabled();
+  await fireEvent.press(screen.getByTestId("invite-send"));
 
   await waitFor(() => expect(sent).toEqual([{ hangoutId: "h1", userIds: ["aoi"] }]));
 });
