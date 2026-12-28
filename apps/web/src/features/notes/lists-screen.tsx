@@ -25,6 +25,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
@@ -100,11 +101,7 @@ export function ListsScreen() {
     <NotesPage
       title={t("common:nav.notes")}
       section="notes"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("lists.new")}
-        </Button>
-      }
+      actions={<NewButton onClick={() => setCreating(true)}>{t("lists.new")}</NewButton>}
       toolbar={
         <Tabs<ListsTab>
           value={tab}

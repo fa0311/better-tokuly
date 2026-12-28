@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isNotFound, type notes, toMillis } from "@tokuly/api";
 import { ANTENNAS_MAX, antennaSourceKey, antennaWords, dropAntenna } from "@tokuly/core/notes";
-import { MoreHorizontal, Pencil, Plus, Radio, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Radio, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -10,6 +10,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -48,14 +49,9 @@ export function AntennasScreen() {
       title={t("common:nav.notes")}
       section="notes"
       actions={
-        <Button
-          size="sm"
-          icon={<Plus className="size-4" />}
-          disabled={full}
-          onClick={() => setCreating(true)}
-        >
+        <NewButton disabled={full} onClick={() => setCreating(true)}>
           {t("antennas.new")}
-        </Button>
+        </NewButton>
       }
     >
       <p className="mb-3 px-1 text-sm text-ink-soft">

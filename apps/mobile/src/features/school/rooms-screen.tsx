@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { school } from "@tokuly/api";
 import {
   audienceKey,
@@ -36,17 +37,11 @@ export function RoomsScreen() {
 
   return (
     <Page testID="school-rooms">
+<NewButton testID="rooms-create"  onPress={create}>{t("rooms.create")}</NewButton>
       <Text className="rounded-card bg-surface-2 px-4 py-3 text-sm text-ink-soft">
         {t("rooms.lead")}
       </Text>
-      <Button
-        testID="rooms-create"
-        block
-        icon={<Plus size={18} color={colors["on-brand"]} />}
-        onPress={create}
-      >
-        {t("rooms.create")}
-      </Button>
+      
       {(mine.data ?? []).length > 0 && (
         <Block title={t("rooms.mine")}>
           {(mine.data ?? []).map((room) => (

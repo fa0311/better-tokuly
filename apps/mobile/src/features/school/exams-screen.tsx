@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { dayLabel, examCountdown, refreshSchool } from "@tokuly/core/school";
@@ -36,14 +37,8 @@ export function ExamsScreen() {
   const list = exams.data ?? [];
   return (
     <Page testID="exams">
-      <Button
-        testID="exam-add"
-        block
-        icon={<Plus size={18} color={colors.surface} />}
-        onPress={() => router.push("/school/exam-form")}
-      >
-        {t("exams.add")}
-      </Button>
+<NewButton testID="exam-add"  onPress={() => router.push("/school/exam-form")}>{t("exams.add")}</NewButton>
+      
       {exams.isPending ? (
         <Spinner />
       ) : exams.isLoadingError ? (

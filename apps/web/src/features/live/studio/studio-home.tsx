@@ -2,10 +2,11 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { live, toMillis } from "@tokuly/api";
 import { liveQueries } from "@tokuly/core/live";
-import { BarChart3, Gift, Layers, Plus, Scissors, ShieldCheck } from "lucide-react";
+import { BarChart3, Gift, Layers, Scissors, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewLink } from "#/components/ui/new-button";
 import { Skeleton } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { Nothing } from "#/features/create/nothing";
@@ -206,14 +207,9 @@ export function LiveStudioHome() {
     <StudioPage
       actions={
         channelId && (
-          <Link
-            to="/studio/live/$streamId"
-            params={{ streamId: "new" }}
-            className="pressable sticker-sm inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 text-sm font-black text-on-brand"
-          >
-            <Plus className="size-4" />
+          <NewLink to="/studio/live/$streamId" params={{ streamId: "new" }}>
             {t("studio.new")}
-          </Link>
+          </NewLink>
         )
       }
     >

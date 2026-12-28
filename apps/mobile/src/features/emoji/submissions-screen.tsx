@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { emoji, toDate } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
@@ -45,19 +46,7 @@ export function SubmissionsScreen() {
   const make = () => router.push("/emoji/new-emoji");
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <IconButton
-              testID="emoji-make"
-              look="bar"
-              label={t("submit.action")}
-              icon={<Plus size={24} color={colors.ink} />}
-              onPress={make}
-            />
-          ),
-        }}
-      />
+<NewButton testID="emoji-make" onPress={make}>{t("submit.action")}</NewButton>
       <FlatList
         testID="emoji-submissions"
         data={list.data?.pages.flatMap((page) => page.emojis)}

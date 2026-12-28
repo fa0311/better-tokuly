@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { promptQueries } from "@tokuly/core/ask";
 import { router } from "expo-router";
@@ -28,6 +29,7 @@ export function PromptsScreen() {
   const create = () => router.push("/ask/new-prompt");
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+<NewButton testID="prompts-create"  onPress={create}>{t("prompts.create")}</NewButton>
       <ScrollView
         testID="ask-prompts"
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
@@ -40,13 +42,7 @@ export function PromptsScreen() {
         }
       >
         <Text className="px-1 text-sm text-ink-soft">{t("prompts.lead")}</Text>
-        <Button
-          testID="prompts-create"
-          icon={<Plus size={18} color={colors["on-brand"]} />}
-          onPress={create}
-        >
-          {t("prompts.create")}
-        </Button>
+        
         <View className="gap-3">
           <Text className="px-1 text-lg font-black text-ink">{t("prompts.friends")}</Text>
           {notRead(friends) ? (

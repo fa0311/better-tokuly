@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { chatKeys } from "@tokuly/core/chat";
@@ -84,6 +85,7 @@ export function BotMemoryScreen() {
 
   return (
     <Page testID="bot-memories" refresh={query.refetch}>
+<NewButton testID="bot-memory-add" disabled={!on} onPress={() => setEditing({ note: null, open: true })}>{t("bot.memory.add")}</NewButton>
       <Text className="px-1 text-sm leading-5 text-ink-soft">
         {t("bot.memory.lead", { most: maxNotes })}
       </Text>
@@ -93,15 +95,7 @@ export function BotMemoryScreen() {
         </Text>
       )}
       <View className="flex-row flex-wrap gap-2">
-        <Button
-          testID="bot-memory-add"
-          size="sm"
-          icon={<Plus size={16} color={colors["on-brand"]} />}
-          disabled={!on}
-          onPress={() => setEditing({ note: null, open: true })}
-        >
-          {t("bot.memory.add")}
-        </Button>
+        
         <Button
           testID="bot-memory-delete-all"
           size="sm"

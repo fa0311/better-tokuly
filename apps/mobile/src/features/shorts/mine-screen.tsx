@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
@@ -99,6 +100,7 @@ export function MyShortsScreen() {
 
   return (
     <View className="flex-1 bg-bg" testID="my-shorts">
+      <NewButton testID="shorts-post" beside={<Analytics />} onPress={() => router.push("/shorts/new")}>{t("studio.post")}</NewButton>
       <FlatList
         data={items}
         keyExtractor={(short) => short.id}
@@ -108,14 +110,6 @@ export function MyShortsScreen() {
         onRefresh={() => void list.refetch()}
         ListHeaderComponent={
           <View className="gap-3 pt-3">
-            <View className="flex-row gap-2 px-4">
-              <View className="flex-1">
-                <Button testID="shorts-post" block onPress={() => router.push("/shorts/new")}>
-                  {t("bar.post")}
-                </Button>
-              </View>
-              <Analytics />
-            </View>
             <ChannelPicker
               channels={channels}
               selectedId={channelId}

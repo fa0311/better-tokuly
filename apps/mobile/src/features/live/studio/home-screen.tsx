@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
@@ -57,18 +58,13 @@ export function LiveStudioScreen() {
     );
   return (
     <Page testID="live-studio">
+<NewButton testID="live-studio-new"  onPress={() => router.push("/studio/live/new")}>{t("studio.new")}</NewButton>
       {channels.length > 1 && (
         <View className="-mx-4">
           <ChannelPicker channels={channels} selectedId={channelId} onSelect={select} />
         </View>
       )}
-      <Button
-        testID="live-studio-new"
-        icon={<Plus size={18} color={colors["on-brand"]} />}
-        onPress={() => router.push("/studio/live/new")}
-      >
-        {t("studio.new")}
-      </Button>
+      
       <View accessibilityLabel={t("studio.tools")} className="flex-row flex-wrap gap-2">
         {TOOLS.map(({ path, icon: Icon, label }) => (
           <Button

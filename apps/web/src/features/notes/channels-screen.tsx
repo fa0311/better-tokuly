@@ -1,11 +1,10 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
-import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { OwnBackdrop } from "#/components/being-checked";
-import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
@@ -55,13 +54,7 @@ export function ChannelsScreen({
       title={t("common:nav.notes")}
       section="notes"
       oneColumn
-      actions={
-        signedIn && (
-          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            {t("create")}
-          </Button>
-        )
-      }
+      actions={signedIn && <NewButton onClick={() => setCreating(true)}>{t("create")}</NewButton>}
     >
       <p className="mb-3 text-sm font-bold text-ink-soft">{t("lead")}</p>
       <SearchField placeholder={t("search")} value={typed} onChange={setTyped} />

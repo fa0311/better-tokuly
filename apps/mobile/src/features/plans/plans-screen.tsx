@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { plans } from "@tokuly/api";
 import { router } from "expo-router";
 import { CalendarDays } from "lucide-react-native";
@@ -32,6 +33,7 @@ export function PlansScreen() {
   const { t } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>("plans");
+  const [counting, setCounting] = useState(false);
   const { polls } = usePolls();
   const waiting = polls?.filter(
     (poll) => poll.status === plans.PollStatus.OPEN && !poll.answeredByMe,
@@ -39,6 +41,13 @@ export function PlansScreen() {
 
   return (
     <Page testID="plans-screen">
+      {tab === "plans" ? (
+        <NewButton testID="plans-new" onPress={() => router.push("/plans/new")}>{t("plans:plan.new")}</NewButton>
+      ) : tab === "polls" ? (
+        <NewButton testID="polls-new" onPress={() => router.push("/plans/polls/new")}>{t("plans:poll.new")}</NewButton>
+      ) : (
+        <NewButton testID="countdowns-new" onPress={() => setCounting(true)}>{t("plans:countdown.newTitle")}</NewButton>
+      )}
       <FreeStrip />
       <Tabs<Tab>
         testID="plans-tab"
@@ -51,7 +60,7 @@ export function PlansScreen() {
         ]}
       />
       <TabSwipe values={["plans", "polls", "moments"] as const} value={tab} onChange={setTab}>
-        {tab === "plans" ? <PlanList /> : tab === "polls" ? <PollList /> : <CountdownList />}
+        {tab === "plans" ? <PlanList /> : tab === "polls" ? <PollList /> : <CountdownList making={counting} onMaking={setCounting} />}
       </TabSwipe>
       <Section>
         <Row

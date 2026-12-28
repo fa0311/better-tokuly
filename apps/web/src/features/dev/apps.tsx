@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { media } from "@tokuly/api";
-import { ChevronRight, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -12,6 +12,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { reasonOf, refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -327,11 +328,7 @@ export function AppsScreen() {
     <Page
       title={t("apps.title")}
       back="/developers"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={start}>
-          {t("apps.new")}
-        </Button>
-      }
+      actions={<NewButton onClick={start}>{t("apps.new")}</NewButton>}
     >
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("apps.lead")}</p>
       {apps.isPending ? (

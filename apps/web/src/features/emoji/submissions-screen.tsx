@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { emoji as emojiApi, toDate } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { BadgeCheck, Pencil, Plus, Trash2 } from "lucide-react";
+import { BadgeCheck, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -11,6 +11,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewLink } from "#/components/ui/new-button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { StudioPage } from "#/features/creator-studio/studio-page";
@@ -49,17 +50,7 @@ export function SubmissionsScreen() {
   const limits = profile.data;
 
   return (
-    <StudioPage
-      actions={
-        <Link
-          to="/emoji/new-emoji"
-          className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
-        >
-          <Plus className="size-4" />
-          {t("submit.action")}
-        </Link>
-      }
-    >
+    <StudioPage actions={<NewLink to="/emoji/new-emoji">{t("submit.action")}</NewLink>}>
       {profile.isLoading && <Held />}
       {limits && (
         <div className="mb-4 grid grid-cols-2 gap-2 text-center">

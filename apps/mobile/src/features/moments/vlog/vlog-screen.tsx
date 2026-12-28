@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { FlashList } from "@shopify/flash-list";
 import type { moments } from "@tokuly/api";
 import { shiftDay } from "@tokuly/core/history";
@@ -55,6 +56,16 @@ export function VlogScreen() {
   const [group, setGroup] = useState<string>();
   return (
     <View className="flex-1 bg-bg" testID="vlog-screen">
+      <NewButton
+        testID="vlog-capture"
+        onPress={() =>
+          router.push(
+            tab === "groups" && group ? { pathname: "/vlog/new", params: { group } } : "/vlog/new",
+          )
+        }
+      >
+        {t("vlog.capture")}
+      </NewButton>
       <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="vlog-tab"
@@ -75,25 +86,6 @@ export function VlogScreen() {
         ) : (
           <MyVlogs />
         )}
-      </View>
-      <View
-        className="border-t border-line bg-bg px-4 pt-3"
-        style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-      >
-        <Button
-          testID="vlog-capture"
-          block
-          icon={<Film size={18} color={colors["on-brand"]} />}
-          onPress={() =>
-            router.push(
-              tab === "groups" && group
-                ? { pathname: "/vlog/new", params: { group } }
-                : "/vlog/new",
-            )
-          }
-        >
-          {t("vlog.capture")}
-        </Button>
       </View>
     </View>
   );

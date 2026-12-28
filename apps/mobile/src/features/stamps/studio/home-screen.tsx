@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
@@ -57,6 +58,7 @@ export function StampStudioScreen() {
       testID="stamp-studio"
       refresh={() => queryClient.refetchQueries({ queryKey: stampKeys.studio, type: "active" })}
     >
+<NewButton testID="studio-new-pack"  onPress={() => setCreating(true)}>{t("studio.newPack")}</NewButton>
       {profile.isPending ? (
         <Skeleton className="h-64 w-full" />
       ) : profile.data ? (
@@ -75,14 +77,7 @@ export function StampStudioScreen() {
           <Text accessibilityRole="header" className="shrink px-1 text-lg font-black text-ink">
             {official ? t("studio.officialPacks") : t("studio.packs")}
           </Text>
-          <Button
-            testID="studio-new-pack"
-            size="sm"
-            icon={<Plus size={16} color={colors["on-brand"]} />}
-            onPress={() => setCreating(true)}
-          >
-            {t("studio.newPack")}
-          </Button>
+          
         </View>
         {admin && (
           <ChoiceChips

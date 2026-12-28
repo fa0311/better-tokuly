@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, PageHeader } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { CreateSubjectContext } from "#/features/create/store";
@@ -227,14 +228,9 @@ function Deck({
         title={t("title")}
         actions={
           <>
-            <Button
-              size="sm"
-              icon={<Plus className="size-4" />}
-              aria-keyshortcuts="A"
-              onClick={() => setAdding("")}
-            >
+            <NewButton aria-keyshortcuts="A" onClick={() => setAdding("")}>
               {t("add.button")}
-            </Button>
+            </NewButton>
             <Button
               variant="ghost"
               size="icon-sm"

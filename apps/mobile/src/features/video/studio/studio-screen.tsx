@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
@@ -46,17 +47,15 @@ export function StudioScreen() {
   if (!channel || !summary) return <Welcome />;
   return (
     <View className="flex-1 bg-bg" testID="studio-screen">
+<NewButton testID="studio-upload" onPress={() => router.push("/studio/upload")}>{t("studio.upload.action")}</NewButton>
       <VideoList
         key={summary.id}
         header={
           <View className="gap-4 pb-2">
             <ChannelPicker channels={channels} selectedId={summary.id} onSelect={select} />
             <ChannelCard channel={channel} />
-            <View className="flex-row gap-3 px-4">
-              <View className="flex-1">
-                <UploadButton />
-              </View>
-              {channels.length < maxChannels && (
+            {channels.length < maxChannels && (
+              <View className="px-4">
                 <Button
                   testID="studio-add-channel"
                   variant="secondary"
@@ -65,8 +64,8 @@ export function StudioScreen() {
                 >
                   {t("studio.addChannel")}
                 </Button>
-              )}
-            </View>
+              </View>
+            )}
           </View>
         }
         channelId={summary.id}

@@ -17,21 +17,20 @@ import { CountdownSheet } from "./countdown-sheet";
  * shared, two to a row, and the way to a new one; then the "days since"
  * counters with friends and a partner, and friends' birthdays.
  */
-export function CountdownList() {
+export function CountdownList({
+  making,
+  onMaking: setMaking,
+}: {
+  /** The form of a new countdown is open: its button is in the screen's header. */
+  making: boolean;
+  onMaking(making: boolean): void;
+}) {
   const { t } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
   const countdowns = useCountdowns();
-  const [making, setMaking] = useState(false);
   const rows = pairs(countdowns.data ?? []);
   return (
     <View testID="countdown-list" className="gap-3">
-      <Button
-        testID="countdowns-new"
-        icon={<Plus size={18} color={colors["on-brand"]} />}
-        onPress={() => setMaking(true)}
-      >
-        {t("plans:countdown.newTitle")}
-      </Button>
       {notRead(countdowns) ? (
         <NotRead query={countdowns} compact />
       ) : rows.length > 0 ? (

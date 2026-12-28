@@ -11,7 +11,7 @@ import {
   channelDescriptionRule,
   channelNameRule,
 } from "@tokuly/core/community/rules";
-import { GripVertical, Lock, Pencil, Plus, Trash2, VenetianMask } from "lucide-react";
+import { GripVertical, Lock, Pencil, Trash2, VenetianMask } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -30,15 +30,16 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels } from "../api";
 import { Notice } from "../parts";
+import type { SectionProps } from "./manage-screen";
 
 const MODERATORS = community.PostingPolicy.MODERATORS;
 
 /** The channels of a community: add, edit, put in order, delete. */
-export function ChannelsSection({ community: c }: { community: community.Community }) {
+export function ChannelsSection({ community: c, creating, onCreating }: SectionProps) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const channels = useChannels(c.id);
-  const [editing, setEditing] = useState<community.Channel | "new">();
+  const [editing, setEditing] = useState<community.Channel>();
   const [deleting, setDeleting] = useState<community.Channel>();
   const refresh = () =>
     void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
@@ -76,13 +77,6 @@ export function ChannelsSection({ community: c }: { community: community.Communi
   const list = channels.data ?? [];
   return (
     <div className="flex flex-col gap-3">
-      <Button
-        className="self-start"
-        icon={<Plus className="size-4" />}
-        onClick={() => setEditing("new")}
-      >
-        {t("manage.channels.add")}
-      </Button>
       <Sortable
         items={list}
         getKey={(channel) => channel.id}
@@ -144,11 +138,14 @@ export function ChannelsSection({ community: c }: { community: community.Communi
           </div>
         )}
       </Sortable>
-      {editing && (
+      {(creating || editing) && (
         <ChannelDialog
           communityId={c.id}
-          channel={editing === "new" ? undefined : editing}
-          onClose={() => setEditing(undefined)}
+          channel={editing}
+          onClose={() => {
+            setEditing(undefined);
+            onCreating(false);
+          }}
         />
       )}
       <ConfirmDialog

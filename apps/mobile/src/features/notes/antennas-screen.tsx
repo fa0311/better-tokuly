@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import type { notes } from "@tokuly/api";
 import { ANTENNAS_MAX } from "@tokuly/core/notes";
 import { router } from "expo-router";
@@ -23,6 +24,7 @@ export function AntennasScreen() {
   const [creating, setCreating] = useState(false);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+<NewButton testID="antennas-new" disabled={(antennas.data?.length ?? 0) >= ANTENNAS_MAX} onPress={() => setCreating(true)}>{t("antennas.new")}</NewButton>
       <ScrollView
         testID="antennas-screen"
         contentContainerClassName="gap-3 px-4 pt-4 pb-12"
@@ -32,15 +34,7 @@ export function AntennasScreen() {
           <Text className="flex-1 px-1 text-sm font-bold text-ink-soft">
             {t("antennas.lead", { count: ANTENNAS_MAX })}
           </Text>
-          <Button
-            testID="antennas-new"
-            size="sm"
-            icon={<Plus size={16} color={colors["on-brand"]} />}
-            disabled={(antennas.data?.length ?? 0) >= ANTENNAS_MAX}
-            onPress={() => setCreating(true)}
-          >
-            {t("antennas.new")}
-          </Button>
+          
         </View>
         {!antennas.data ? (
           <NotRead query={antennas} namespace="notelists" />

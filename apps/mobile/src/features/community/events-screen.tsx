@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { community } from "@tokuly/api";
 import { can } from "@tokuly/core/community";
 import { router } from "expo-router";
@@ -42,6 +43,11 @@ export function EventsScreen({ handle }: { handle: string }) {
   if (!c) return <EmptyState emoji="🫥" title={t("notFound.title")} body={t("notFound.body")} />;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      {can(c, community.Permission.CREATE_EVENT) && (
+        <NewButton testID="event-create" onPress={() => router.push(`/g/${c.handle}/new-event`)}>
+          {t("event.create")}
+        </NewButton>
+      )}
       <ScrollView
         testID="community-events-screen"
         contentContainerClassName="gap-3 px-4 pt-4 pb-12"
@@ -52,7 +58,6 @@ export function EventsScreen({ handle }: { handle: string }) {
           />
         }
       >
-        <View className="flex-row flex-wrap items-center gap-2">
           <ChoiceChips
             testID="events"
             label={t("common:choose.show")}
@@ -63,18 +68,6 @@ export function EventsScreen({ handle }: { handle: string }) {
               { value: "past", label: t("event.past") },
             ]}
           />
-          <View className="flex-1" />
-          {can(c, community.Permission.CREATE_EVENT) && (
-            <Button
-              testID="event-create"
-              size="sm"
-              icon={<CalendarPlus size={16} color={colors["on-brand"]} />}
-              onPress={() => router.push(`/g/${c.handle}/new-event`)}
-            >
-              {t("event.create")}
-            </Button>
-          )}
-        </View>
         {notRead(events) ? (
           <NotRead query={events} />
         ) : list.length === 0 ? (

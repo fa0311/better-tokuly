@@ -17,13 +17,6 @@ export function PollList() {
   const { polls, paging } = usePolls();
   return (
     <View testID="poll-list" className="gap-3">
-      <Button
-        testID="polls-new"
-        icon={<Plus size={18} color={colors["on-brand"]} />}
-        onPress={() => router.push("/plans/polls/new")}
-      >
-        {t("plans:poll.new")}
-      </Button>
       {notRead(paging) ? (
         <NotRead query={paging} compact />
       ) : polls?.length ? (

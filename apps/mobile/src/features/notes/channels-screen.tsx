@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
 import {
@@ -69,32 +70,23 @@ export function ChannelsScreen() {
   const tabs: ChannelTab[] = signedIn ? ["featured", "followed", "managed"] : ["featured"];
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      {signedIn && (
+        <NewButton testID="channels-create" onPress={() => router.push("/notes/new-channel")}>
+          {t("create")}
+        </NewButton>
+      )}
       <ScrollView
         testID="channels"
         contentContainerClassName="gap-3 px-4 pt-4 pb-12"
         keyboardShouldPersistTaps="handled"
       >
         <Text className="px-1 text-sm font-bold text-ink-soft">{t("lead")}</Text>
-        <View className="flex-row items-center gap-2">
-          <View className="flex-1">
-            <SearchField
-              testID="channels-search"
-              value={typed}
-              onChange={setTyped}
-              placeholder={t("search")}
-            />
-          </View>
-          {signedIn && (
-            <Button
-              testID="channels-create"
-              size="sm"
-              icon={<Plus size={16} color={colors["on-brand"]} />}
-              onPress={() => router.push("/notes/new-channel")}
-            >
-              {t("create")}
-            </Button>
-          )}
-        </View>
+        <SearchField
+          testID="channels-search"
+          value={typed}
+          onChange={setTyped}
+          placeholder={t("search")}
+        />
         {tabs.length > 1 && (
           <Tabs
             testID="channels-tab"

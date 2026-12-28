@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import type { spaces } from "@tokuly/api";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
 import { BellOff } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
@@ -18,10 +17,16 @@ import { Faces } from "../parts";
 import { HangoutForm } from "./hangout-form";
 
 /** The person's hangouts, open ones first, and the invitations waiting for an answer. */
-export function HangoutsTab() {
+export function HangoutsTab({
+  creating,
+  onCreating,
+}: {
+  /** The form of a new one is open: its button is in the page's header. */
+  creating: boolean;
+  onCreating(creating: boolean): void;
+}) {
   const { t } = useTranslation("spaces");
   const board = useHangouts();
-  const [creating, setCreating] = useState(false);
 
   if (board.isPending)
     return (
@@ -53,7 +58,7 @@ export function HangoutsTab() {
           ))}
         </div>
       )}
-      <HangoutForm open={creating} onOpenChange={setCreating} />
+      <HangoutForm open={creating} onOpenChange={onCreating} />
     </div>
   );
 }

@@ -25,6 +25,7 @@ import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NewLink } from "#/components/ui/new-button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { Nothing } from "#/features/create/nothing";
@@ -115,13 +116,7 @@ export function MyShortsScreen() {
       >
         <BarChart3 className="size-5" />
       </Link>
-      <Link
-        to="/shorts/new"
-        className="pressable sticker-sm inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
-      >
-        <Plus className="size-4" />
-        {t("studio.post")}
-      </Link>
+      <NewLink to="/shorts/new">{t("studio.post")}</NewLink>
     </>
   );
 

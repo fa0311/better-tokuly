@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
@@ -83,19 +84,7 @@ export function CirclesScreen() {
 
   return (
     <Page testID="circles-screen" refresh={() => circles.refetch()}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <IconButton
-              testID="circles-create"
-              look="bar"
-              label={t("create")}
-              icon={<Plus size={24} color={colors.ink} />}
-              onPress={() => setCreating(true)}
-            />
-          ),
-        }}
-      />
+<NewButton testID="circles-create" onPress={() => setCreating(true)}>{t("create")}</NewButton>
       <Text className="px-1 text-sm leading-5 text-ink-soft">{t("lead")}</Text>
       {circles.isPending ? (
         <Spinner />

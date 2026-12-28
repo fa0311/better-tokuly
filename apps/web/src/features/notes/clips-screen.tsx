@@ -2,14 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
 import { isNotFound } from "@tokuly/api";
-import { Globe, Lock, Paperclip, Plus } from "lucide-react";
+import { Globe, Lock, Paperclip } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
-import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
@@ -48,13 +48,7 @@ export function ClipsScreen({ handle }: { handle?: string }) {
       section={own ? "notes" : undefined}
       oneColumn={own}
       back={own ? undefined : "/notes/clips"}
-      actions={
-        own && (
-          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            {t("create")}
-          </Button>
-        )
-      }
+      actions={own && <NewButton onClick={() => setCreating(true)}>{t("create")}</NewButton>}
     >
       {own && <p className="mb-3 text-sm font-bold text-ink-soft">{t("lead")}</p>}
       {readFailed(owner) || (owner.isSuccess && !owner.data) ? (

@@ -8,13 +8,14 @@ import {
   vlogHours,
   vlogTime,
 } from "@tokuly/core/moments";
-import { CalendarDays, ChevronLeft, ChevronRight, Film, Play } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button, buttonLook } from "#/components/ui/button";
+import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewLink } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
@@ -54,16 +55,20 @@ export function VlogsScreen({
 }) {
   const { t } = useTranslation("moments");
   return (
-    <Page title={t("common:nav.plans")} section="plans" oneColumn>
-      <Link
-        to="/vlog/new"
-        search={tab === "groups" && group ? { group } : {}}
-        className={cn(buttonLook({ variant: "lime", size: "lg", block: true }), "mb-4")}
-        data-testid="vlog-capture"
-      >
-        <Film className="size-5" />
-        {t("vlog.capture")}
-      </Link>
+    <Page
+      title={t("common:nav.plans")}
+      section="plans"
+      oneColumn
+      actions={
+        <NewLink
+          to="/vlog/new"
+          search={tab === "groups" && group ? { group } : {}}
+          data-testid="vlog-capture"
+        >
+          {t("vlog.capture")}
+        </NewLink>
+      }
+    >
       <Tabs<VlogTab>
         className="mb-4 self-start"
         value={tab}

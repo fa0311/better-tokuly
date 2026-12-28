@@ -3,14 +3,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { askKeys, PROMPT_DURATIONS, PROMPT_MAX, type PromptDuration } from "@tokuly/core/ask";
 import { PROMPT_FIELD_OF_REASON, promptRule } from "@tokuly/core/ask/rules";
-import { Plus, SmilePlus } from "lucide-react";
+import { SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
@@ -34,11 +34,7 @@ export function PromptsScreen() {
       title={t("prompts.title")}
       back="/ask"
       wide
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("prompts.create")}
-        </Button>
-      }
+      actions={<NewButton onClick={() => setCreating(true)}>{t("prompts.create")}</NewButton>}
     >
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("prompts.lead")}</p>
       <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-2">

@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { social } from "@tokuly/api";
-import { ArrowDown, ArrowUp, ChevronRight, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NewButton } from "#/components/ui/new-button";
 import { Page } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -114,11 +115,7 @@ export function CirclesScreen() {
     <Page
       title={t("common:nav.friends")}
       section="friends"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("create")}
-        </Button>
-      }
+      actions={<NewButton onClick={() => setCreating(true)}>{t("create")}</NewButton>}
     >
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {circles.isPending ? (

@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { FlashList } from "@shopify/flash-list";
 import { type notes, toMillis } from "@tokuly/api";
 import { type Month, monthGrid, monthOf, shiftMonth } from "@tokuly/core/history";
@@ -191,19 +192,8 @@ export function StoryArchiveScreen() {
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <Stack.Screen
-        options={{
-          title: t("archive.title"),
-          headerRight: () => (
-            <IconButton
-              testID="story-archive-add"
-              label={t("archive.add")}
-              icon={<Plus size={22} color={colors.ink} />}
-              onPress={create}
-            />
-          ),
-        }}
-      />
+<Stack.Screen options={{ title: t("archive.title") }} />
+<NewButton testID="story-archive-add" onPress={create}>{t("archive.add")}</NewButton>
       <FlashList
         testID="story-archive"
         data={rows}

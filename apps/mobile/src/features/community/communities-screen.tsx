@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import { CATEGORIES, communityQueries, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
@@ -80,7 +81,8 @@ function OwnAndDirectory() {
   const [tab, setTab] = useTabParam(TABS, "my");
   return (
     <View className="flex-1 bg-bg" testID="communities">
-      <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
+<NewButton testID="community-create" onPress={() => router.push("/new-community")}>{t("create.short")}</NewButton>
+      <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="communities-tab"
           items={[
@@ -90,15 +92,7 @@ function OwnAndDirectory() {
           value={tab}
           onChange={setTab}
         />
-        <Button
-          testID="community-create"
-          size="sm"
-          variant="secondary"
-          icon={<Plus size={16} color={colors.ink} />}
-          onPress={() => router.push("/new-community")}
-        >
-          {t("create.short")}
-        </Button>
+        
       </View>
       <TabPages values={TABS} value={tab} onChange={setTab}>
         {(page) => (page === "my" ? <Mine onFind={() => setTab("discover")} /> : <Find />)}

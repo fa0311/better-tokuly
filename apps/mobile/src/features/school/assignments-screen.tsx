@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { FlashList } from "@shopify/flash-list";
 import { school } from "@tokuly/api";
 import { router } from "expo-router";
@@ -31,6 +32,7 @@ export function AssignmentsScreen() {
   const add = () => router.push("/school/new-assignment");
   return (
     <View className="flex-1 bg-bg" testID="school-assignments-screen">
+<NewButton testID="assignment-add"  onPress={add}>{t("assignments.addAction")}</NewButton>
       <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
         <Tabs
           testID="assignments-tab"
@@ -42,14 +44,7 @@ export function AssignmentsScreen() {
           value={tab}
           onChange={setTab}
         />
-        <Button
-          testID="assignment-add"
-          size="sm"
-          icon={<Plus size={16} color={colors["on-brand"]} />}
-          onPress={add}
-        >
-          {t("assignments.addAction")}
-        </Button>
+        
       </View>
       <TabPages values={["open", "done", "all"] as const} value={tab} onChange={setTab}>
         {(page) => <Assignments tab={page} onAdd={add} />}

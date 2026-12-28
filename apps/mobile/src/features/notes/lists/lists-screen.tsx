@@ -1,3 +1,4 @@
+import { NewButton } from "#/components/new-button";
 import { useQueryClient } from "@tanstack/react-query";
 import { listKeys } from "@tokuly/core/notes";
 import { router } from "expo-router";
@@ -30,6 +31,7 @@ export function ListsScreen() {
   const [creating, setCreating] = useState(false);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+<NewButton testID="lists-new"  onPress={() => setCreating(true)}>{t("lists.new")}</NewButton>
       <ScrollView
         testID="lists-screen"
         contentContainerClassName="gap-3 px-4 pt-4 pb-12"
@@ -52,14 +54,7 @@ export function ListsScreen() {
               { value: "containing", label: t("lists.tabs.containing") },
             ]}
           />
-          <Button
-            testID="lists-new"
-            size="sm"
-            icon={<Plus size={16} color={colors["on-brand"]} />}
-            onPress={() => setCreating(true)}
-          >
-            {t("lists.new")}
-          </Button>
+          
         </View>
         <TabSwipe
           values={["mine", "followed", "containing"] as const}
