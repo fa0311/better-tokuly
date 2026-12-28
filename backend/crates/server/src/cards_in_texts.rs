@@ -148,16 +148,16 @@ async fn every_text_has_the_card_of_its_first_link() {
             thing: "reply",
         },
         Place {
-            table: "community_events",
+            table: "plans",
             columns: ("id", "description"),
             write: (
-                "community.v1.CommunityEventService/CreateEvent",
-                json!({ "communityId": board, "title": "オフ会", "startsAt": (now() + chrono::Duration::days(3)).to_rfc3339(), "place": { "name": "カフェ" } }),
+                "plans.v1.PlanService/CreatePlan",
+                json!({ "communityId": board, "title": "オフ会", "time": { "startAt": (now() + chrono::Duration::days(3)).to_rfc3339() }, "place": { "name": "カフェ" } }),
             ),
-            change: "community.v1.CommunityEventService/UpdateEvent",
+            change: "plans.v1.PlanService/UpdatePlan",
             field: "description",
-            id_field: Some("eventId"),
-            thing: "event",
+            id_field: Some("planId"),
+            thing: "plan",
         },
         Place {
             table: "communities",
@@ -304,7 +304,7 @@ async fn every_text_has_the_card_of_its_first_link() {
 async fn every_table_of_texts_finds_what_waits_by_an_index() {
     let (app, _domains) = every_domain().await;
     let tables = app.core.text_tables.all();
-    assert_eq!(tables.len(), 15, "{:?}", tables.iter().map(|table| table.table).collect::<Vec<_>>());
+    assert_eq!(tables.len(), 14, "{:?}", tables.iter().map(|table| table.table).collect::<Vec<_>>());
     for table in tables {
         let indexed: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = $1::regclass AND indisvalid

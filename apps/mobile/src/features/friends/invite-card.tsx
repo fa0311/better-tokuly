@@ -1,11 +1,11 @@
 import { Copy } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
-import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
-import { LoadFailed, Skeleton } from "#/components/page";
+import { LoadFailed } from "#/components/page";
+import { QrCode } from "#/components/qr-code";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { useMyInvite } from "./data";
 
 /**
@@ -35,21 +35,7 @@ export function InviteCard() {
   return (
     <View className="items-center gap-3 p-4">
       <Text className="text-center text-sm text-ink-soft">{tf("invite.lead")}</Text>
-      {/* Dark on white whatever the theme: that is what a camera reads. */}
-      <View
-        testID="my-invite-qr"
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={tf("invite.title")}
-        className="size-60 items-center justify-center rounded-3xl bg-white p-3"
-        style={sticker(colors, "sm")}
-      >
-        {url ? (
-          <QRCode value={url} size={216} color="#17122b" backgroundColor="#ffffff" quietZone={4} />
-        ) : (
-          <Skeleton className="size-full rounded-2xl" />
-        )}
-      </View>
+      <QrCode testID="my-invite-qr" value={url} size={216} label={tf("invite.title")} />
       <Text
         selectable
         numberOfLines={1}

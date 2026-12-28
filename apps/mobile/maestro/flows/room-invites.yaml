@@ -120,6 +120,16 @@ env:
     timeout: 15000
 - tapOn: { id: "hangout-menu" }
 - tapOn: { id: "sheet-invite" }
+- extendedWaitUntil:
+    visible: { id: "invite-make" }
+    timeout: 15000
+- tapOn: { id: "invite-make" }
+- extendedWaitUntil:
+    visible: { id: "invite-qr" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'invite-friend-' + output.friend}" }
+    centerElement: true
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - waitForAnimationToEnd
 - takeScreenshot: room-invites-09-hangout
@@ -136,6 +146,16 @@ env:
     timeout: 15000
 - tapOn: { id: "space-menu" }
 - tapOn: { id: "sheet-invite" }
+- extendedWaitUntil:
+    visible: { id: "invite-make" }
+    timeout: 15000
+- tapOn: { id: "invite-make" }
+- extendedWaitUntil:
+    visible: { id: "invite-qr" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'invite-friend-' + output.friend}" }
+    centerElement: true
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:
@@ -150,6 +170,16 @@ env:
     timeout: 15000
 - tapOn: { id: "room-menu" }
 - tapOn: { id: "sheet-invite" }
+- extendedWaitUntil:
+    visible: { id: "invite-make" }
+    timeout: 15000
+- tapOn: { id: "invite-make" }
+- extendedWaitUntil:
+    visible: { id: "invite-qr" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'invite-friend-' + output.friend}" }
+    centerElement: true
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:

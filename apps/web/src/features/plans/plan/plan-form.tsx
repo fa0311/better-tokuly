@@ -1,14 +1,18 @@
 import { useStore } from "@tanstack/react-form";
-import type { common } from "@tokuly/api";
+import { type common, media } from "@tokuly/api";
+import { imageUrl } from "@tokuly/core/community";
 import {
   CURRENCIES,
   EMPTY_FORM,
+  type PlanCircle,
+  type PlanFormValue,
   reminderChoices,
   timeProblem,
   type WhenKind,
 } from "@tokuly/core/plans";
 import {
   capacityRule,
+  onlineUrlRule,
   PLACE_ADDRESS_MAX,
   PLACE_NAME_MAX,
   PLAN_TITLE_MAX,
@@ -18,19 +22,30 @@ import {
   planTitleRule,
 } from "@tokuly/core/plans/rules";
 import { ChevronDown, MapPinned, SmilePlus } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { onDemand } from "#/components/on-demand";
 import { PeopleField } from "#/components/people-picker";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { withForm } from "#/components/ui/form";
+import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { PickPlaceDialog } from "#/features/places/find-place";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
+import type { LatLng } from "./pin-picker";
+
+/** A plan's cover, shown 3:1 on its page. */
+const COVER: MediaRules = { kinds: ["image"], max: 1, aspect: 3 };
+
+// The map library is big: it loads when a pin is put up.
+const PinPicker = onDemand(() => import("./pin-picker").then((module) => module.default), "notice");
 
 const QUICK_EMOJI = ["🎤", "🍜", "🎬", "🛍️", "⚽", "📚", "🎡", "☕", "🎮", "🎂"];
 
@@ -41,27 +56,39 @@ const TIME_FIELDS = ["when", "time", "hasEnd", "endDate", "endTime"] as const;
  * The fields of a plan, for creating and for editing one, by the rules of
  * `@tokuly/core/plans`, as the app's.
  * `invitees` is shown only `withInvitees` (a new plan: people are added to
- * an existing one from its page).
+ * an existing one from its page). `offered` is the community the plan may be for instead of for
+ * friends, where the viewer may plan for it; whose plan it is does not change afterwards.
  */
 export const PlanFields = withForm({
   defaultValues: EMPTY_FORM,
-  props: { withInvitees: false },
-  render: function PlanFieldsRender({ form, withInvitees }) {
+  props: {
+    withInvitees: false,
+    offered: undefined as PlanCircle | undefined,
+    /** The cover it has. */
+    cover: undefined as common.Image | undefined,
+    /** A cover is on its way: the form waits for it. */
+    onBusy: (_busy: boolean) => {},
+  },
+  render: function PlanFieldsRender({ form, withInvitees, offered, cover, onBusy }) {
     const { t } = useTranslation(["plans", "places"]);
     const [more, setMore] = useState(false);
     const [finding, setFinding] = useState(false);
-    const [when, hasEnd, date, placeName, remindMinutesBefore, currency] = useStore(
-      form.store,
-      (state) =>
-        [
-          state.values.when,
-          state.values.hasEnd,
-          state.values.date,
-          state.values.placeName,
-          state.values.remindMinutesBefore,
-          state.values.currency,
-        ] as const,
-    );
+    const [circle, when, hasEnd, date, online, placeName, pinning, remindMinutesBefore, currency] =
+      useStore(
+        form.store,
+        (state) =>
+          [
+            state.values.circle,
+            state.values.when,
+            state.values.hasEnd,
+            state.values.date,
+            state.values.online,
+            state.values.placeName,
+            state.values.pinning,
+            state.values.remindMinutesBefore,
+            state.values.currency,
+          ] as const,
+      );
     // A wrong capacity keeps the folded settings open: a field that is not mounted is not checked.
     const capacityWrong = useStore(
       form.store,
@@ -71,6 +98,31 @@ export const PlanFields = withForm({
 
     return (
       <div className="flex flex-col gap-5">
+        {offered && (
+          <form.AppField name="circle">
+            {(field) => (
+              <div className="flex flex-col gap-2">
+                <p className="px-1 text-sm font-bold text-ink-soft">{t("plan.form.circle")}</p>
+                <ChoiceChips<"friends" | "community">
+                  label={t("plan.form.circle")}
+                  value={circle ? "community" : "friends"}
+                  onChange={(next) =>
+                    field.handleChange(next === "community" ? offered : undefined)
+                  }
+                  options={[
+                    { value: "community", label: offered.name },
+                    { value: "friends", label: t("plan.form.circleFriends") },
+                  ]}
+                />
+                {circle && (
+                  <p className="px-1 text-sm text-ink-soft">
+                    {t("plan.form.circleHint", { name: offered.name })}
+                  </p>
+                )}
+              </div>
+            )}
+          </form.AppField>
+        )}
         <form.AppField name="emoji">
           {(emojiField) => (
             <>
@@ -212,7 +264,34 @@ export const PlanFields = withForm({
           )}
         </div>
 
-        <div className="flex flex-col gap-3">
+        <form.AppField name="online">
+          {(field) => (
+            <SwitchRow
+              label={t("plan.form.online")}
+              hint={t("plan.form.onlineHint")}
+              checked={online}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.AppField>
+        {online && (
+          <form.AppField name="onlineUrl" validators={{ onChange: onlineUrlRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                namespace="plans"
+                type="url"
+                inputMode="url"
+                label={t("plan.form.url")}
+                hint={t("plan.onlineUrlHint")}
+                placeholder="https://"
+              />
+            )}
+          </form.AppField>
+        )}
+
+        {/* Folded, not unmounted: what was written is still there when it is not online after all. */}
+        <div className={cn("flex-col gap-3", online ? "hidden" : "flex")}>
           <form.AppField name="placeName" validators={{ onChange: placeNameRule }}>
             {(field) => (
               <field.TextField
@@ -240,7 +319,9 @@ export const PlanFields = withForm({
               onPick={({ placeId, name, address, location }) => {
                 form.setFieldValue("placeName", name);
                 form.setFieldValue("address", address);
-                form.setFieldValue("placeExtra", { name, placeId, location });
+                form.setFieldValue("picked", { name, placeId, location });
+                form.setFieldValue("pin", location);
+                form.setFieldValue("pinning", Boolean(location));
               }}
             />
           )}
@@ -257,9 +338,33 @@ export const PlanFields = withForm({
               )}
             </form.AppField>
           )}
+          {placeName.trim() && (
+            <form.AppField name="pinning">
+              {(field) => (
+                <SwitchRow
+                  label={t("plan.form.pin")}
+                  checked={pinning}
+                  onChange={field.handleChange}
+                />
+              )}
+            </form.AppField>
+          )}
+          {placeName.trim() && pinning && !online && (
+            <Suspense fallback={<Skeleton className="h-56" />}>
+              <form.AppField name="pin">
+                {(field) => (
+                  <field.Control>
+                    {(value: LatLng | undefined, change) => (
+                      <PinPicker value={value} onChange={change} />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            </Suspense>
+          )}
         </div>
 
-        {withInvitees && (
+        {withInvitees && !circle && (
           <form.AppField name="invitees">
             {(field) => (
               <field.Control>
@@ -284,6 +389,17 @@ export const PlanFields = withForm({
               namespace="plans"
               label={t("plan.form.description")}
               placeholder={t("plan.form.descriptionPlaceholder")}
+            />
+          )}
+        </form.AppField>
+
+        <form.AppField name="cover">
+          {(field) => (
+            <CoverField
+              value={field.state.value}
+              had={cover}
+              onChange={field.handleChange}
+              onBusy={onBusy}
             />
           )}
         </form.AppField>
@@ -334,20 +450,22 @@ export const PlanFields = withForm({
                 />
               )}
             </form.AppField>
-            <form.AppField name="guestsCanInvite">
-              {(field) => (
-                <field.Control>
-                  {(checked: boolean, change) => (
-                    <SwitchRow
-                      label={t("plan.form.guestsCanInvite")}
-                      hint={t("plan.form.guestsCanInviteHint")}
-                      checked={checked}
-                      onChange={change}
-                    />
-                  )}
-                </field.Control>
-              )}
-            </form.AppField>
+            {!circle && (
+              <form.AppField name="guestsCanInvite">
+                {(field) => (
+                  <field.Control>
+                    {(checked: boolean, change) => (
+                      <SwitchRow
+                        label={t("plan.form.guestsCanInvite")}
+                        hint={t("plan.form.guestsCanInviteHint")}
+                        checked={checked}
+                        onChange={change}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            )}
             <form.AppField name="capacity" validators={{ onChange: capacityRule }}>
               {(field) => (
                 <field.TextField
@@ -381,3 +499,55 @@ export const PlanFields = withForm({
     );
   },
 });
+
+/** The picture above a plan. Its box is there from the start: nothing moves when one is picked. */
+function CoverField({
+  value,
+  had,
+  onChange,
+  onBusy,
+}: {
+  value: PlanFormValue["cover"];
+  had: common.Image | undefined;
+  onChange(cover: PlanFormValue["cover"]): void;
+  onBusy(busy: boolean): void;
+}) {
+  const { t } = useTranslation(["plans", "community"]);
+  const picture = usePictureUpload({
+    purpose: media.AssetPurpose.COMMUNITY_BANNER,
+    namespace: "plans",
+  });
+  const send = async (picked: File) => {
+    const sent = await picture.send(picked);
+    if (sent) onChange({ assetId: sent.asset.id, preview: sent.url });
+  };
+  const file = useAddMedia({ rules: COVER, onAdd: ([picked]) => picked && void send(picked) });
+  const { busy } = picture;
+  useEffect(() => onBusy(busy), [onBusy, busy]);
+  const url =
+    picture.sending ?? (value === null ? undefined : (value?.preview ?? imageUrl(had, 640)));
+  return (
+    <div>
+      <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("plan.form.cover")}</p>
+      <div className="relative mb-2 grid aspect-[3/1] w-full place-items-center overflow-hidden rounded-2xl border-2 border-line bg-surface-2 text-xs text-ink-faint">
+        {url ? (
+          <img src={url} alt="" className="size-full object-cover" />
+        ) : (
+          t("community:art.none")
+        )}
+        {picture.veil}
+      </div>
+      {file.node}
+      <div className="flex gap-2">
+        <Button variant="secondary" size="sm" loading={busy} onClick={file.open}>
+          {url ? t("community:art.change") : t("community:art.choose")}
+        </Button>
+        {url && !busy && (
+          <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
+            {t("community:art.remove")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

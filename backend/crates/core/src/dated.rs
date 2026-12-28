@@ -1,5 +1,5 @@
 //! What is dated for a person, asked of the domains that have it: the calendar
-//! of the plans domain shows events, exams, assignments, rooms and streams
+//! of the plans domain shows exams, assignments, rooms and streams
 //! beside its own plans.
 //!
 //! Each domain answers for its own things ([`DatedSource`]), with what the
@@ -76,8 +76,6 @@ impl When {
 /// What it is: the calendar gives each a colour and a chip to filter by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// An event of a community.
-    Event,
     Exam,
     /// When it is due.
     Assignment,

@@ -1,6 +1,7 @@
 import { plans } from "@tokuly/api";
 import * as v from "valibot";
 import { protoItemsRule } from "../proto-rules";
+import { webAddressRule } from "../text-rules";
 
 /**
  * The rules of the date poll and plan forms as they check them before
@@ -69,12 +70,13 @@ export function pollDeadlineRule(now: number) {
 
 // ── A plan (plans `plan.rs`) ──
 
-export const PLAN_TITLE_MAX = 80;
-export const PLAN_DESCRIPTION_MAX = 2000;
-export const PLACE_NAME_MAX = 80;
+export const PLAN_TITLE_MAX = 100;
+export const PLAN_DESCRIPTION_MAX = 3000;
+export const PLACE_NAME_MAX = 100;
 export const PLACE_ADDRESS_MAX = 200;
-export const CAPACITY_MAX = 10_000;
-export const CANCEL_REASON_MAX = 200;
+export const CAPACITY_MAX = 100_000;
+export const CANCEL_REASON_MAX = 300;
+const ONLINE_URL_MAX_BYTES = 500;
 
 /** A one-line text of at most `max` graphemes as stored (`input::line`); empty is fine. */
 const line = (max: number, reason: string) =>
@@ -100,6 +102,12 @@ export const planDescriptionRule = v.pipe(
 export const placeNameRule = line(PLACE_NAME_MAX, "PLACE_INVALID");
 export const placeAddressRule = line(PLACE_ADDRESS_MAX, "PLACE_INVALID");
 
+/** Where an online plan is; it may be added later. */
+export const onlineUrlRule = webAddressRule({
+  reason: "URL_INVALID",
+  maxBytes: ONLINE_URL_MAX_BYTES,
+});
+
 /** The same, where something must be written. */
 const requiredLine = (max: number, missing: string, tooLong: string) =>
   v.pipe(
@@ -109,7 +117,7 @@ const requiredLine = (max: number, missing: string, tooLong: string) =>
     v.maxGraphemes(max, tooLong),
   );
 
-/** Empty for no limit, or a whole number of people from 1 to 10,000 (`capacity`). */
+/** Empty for no limit, or a whole number of people from 1 to 100,000 (`capacity`). */
 export const capacityRule = v.pipe(
   v.string(),
   v.trim(),
@@ -128,7 +136,17 @@ export const PLAN_FIELD_OF_REASON = {
   TIME_INVALID: "date",
   PLACE_INVALID: "placeName",
   CAPACITY_INVALID: "capacity",
+  URL_INVALID: "onlineUrl",
 } as const;
+
+export const CHECK_IN_DIGITS = 6;
+/** The code shown where people meet. */
+export const checkInCodeRule = v.pipe(
+  v.string(),
+  v.trim(),
+  v.regex(/^\d*$/, "CODE_INVALID"),
+  v.length(CHECK_IN_DIGITS, "CODE_INVALID"),
+);
 
 // ── What people write around a plan ──
 

@@ -201,7 +201,7 @@ channel and a community.
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
   (`SearchFrame` on the web). It is above the chips and the list it searches.
 - **One calendar of what is coming** (`/plans/calendar`): whether a day is free is answered there and nowhere else.
-  Whatever a person has with a date stands in it on every day it lasts: plans, events they go to, exams, assignments,
+  Whatever a person has with a date stands in it on every day it lasts: plans (a community's that they come to, too), exams, assignments,
   booked rooms, planned streams, deadlines of polls, countdowns, milestones, birthdays. Each kind has one colour, the same as
   its dot under the day, its mark in the row and its chip; the chips narrow the calendar to the kinds that are pressed,
   and none pressed shows them all. A row opens the thing itself. The list a thing has in its own section stays. A new
@@ -224,6 +224,16 @@ channel and a community.
   chapters are tabs (the highlights, going about, moments) and the period above them stays from one to the next. What
   sums up a stretch of one's own past is a chapter here, not a page of its own. A chapter leads to the days it is made
   of, and a day to the recap of its month.
+- **One page of numbers for a channel** (アナリティクス, `/studio/analytics?kind=…&span=…` in both apps, `parseNumbers`
+  of `@tokuly/core/video/numbers`): its videos, its shorts and its streams are tabs, and the channel and the span
+  above them stay from one to the next. One short's numbers are the same page (`?short=`); one video's are in its
+  editor and one stream's in its report, reached from the list of what was watched most. The page each kind is made on
+  leads here with its kind chosen. A new kind a channel makes gets a tab here, not a page of its own.
+- **A span is chosen one way** wherever numbers are shown over time (`SpanPicker` in both apps, `SPANS` of
+  `@tokuly/core/span`): 7日間, 30日間, 90日間, 12か月 and ぜんぶ, in that order and in these words (`common:span`), as one
+  line of chips that opens on 30日間. A page offers those its server gives, and none where the server counts without a
+  span. A period of the calendar (a recap's month and year, `before`) stands before them on the same line. No screen
+  words a span itself.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -260,7 +270,7 @@ profile and their conversation alike, and never asks again who is meant.
   voice call at once; a video call is the first entry of its menu.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
-  page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan or an event
+  page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan
   whose place is only words has 経路 in the place of 向かう, and a place sent into a talk has it on its map: no
   screen builds a link to a map app of its own, `openInMaps` of either app's `lib/maps` does.
 - **How one is seen on the map is in one sheet.** じぶん (`MeSheet` / `MePanel` of `features/map`) has a tab for each
@@ -289,7 +299,7 @@ profile and their conversation alike, and never asks again who is meant.
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.
 - **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an
-  alert, a note, an event, a plan, a place sent into a talk) it is `PlaceFinder` of `features/places` in either app,
+  alert, a note, a plan, a place sent into a talk) it is `PlaceFinder` of `features/places` in either app,
   or `PickPlaceDialog` / `PickPlaceSheet` around it; what it reads and in which order is `placeFinderQuery`,
   `foundPlaces` and `placesAtRest` of `@tokuly/core/places`. One field searches while it is typed into; without
   words it lists one's own places, then those around once the position is known (a button asks for it, opening the
@@ -325,9 +335,9 @@ profile and their conversation alike, and never asks again who is meant.
 
 The web draws a card's slots with `ActionTiles` of `features/engagement`, the app with its own `ActionTiles`
 in the same place; a bar, a row and a profile draw them with `ActionButtons` and `ActionMain` beside it. A plan
-or an event in a list, and under the card of its link in a conversation, has `ActionRow`: the first action with
+in a list, and under the card of its link in a conversation, has `ActionRow`: the first action with
 its name, the rest behind もっと見る, in a row whose height is there before the actions are. An area with such a
-row writes once what its actions do (`usePlanRuns`, `useEventRuns`), for its page and its cards alike. An
+row writes once what its actions do (`usePlanRuns`), for its page and its cards alike. An
 action whose screen is still to be built names its issue in the model (`waits`), so
 building it is removing that mark; tests hold every address against the routes of both apps.
 
@@ -354,6 +364,24 @@ place holds more than a name (a conversation, a mini app), draws `ScreenHeader` 
 to its `fallback` when nothing is under the screen (it was opened by a link or a notification), and their
 controls are `IconButton`s with `look="bar"`. `apps/mobile/lint/no-hand-rolled-back.grit` fails a way back
 written in a screen.
+
+## Plans
+
+- **There is one thing to go to, the plan (予定), and its circle is friends or a community.** A community's event is a
+  plan of that community ([the rule](../domains/plans.md#a-plan-and-its-circle)). Each app has one page, one form, one
+  card and one set of answers for it, under `features/plans`; a community draws none of its own.
+- **The answers are four, in one order and with one colour each**: 行く, たぶん, 行けない, 気になる
+  (`respond` of `features/plans`). One control sets them (`RsvpCard`), on the page of every plan. When a plan is full, 行く says that
+  it puts one in the waiting list, and the place in it is shown.
+- **A form opened from a community asks だれの予定？ first**: the community, which is chosen, or friends. It decides who can
+  answer, and the form says so under the choice. A form opened anywhere else is for friends. The circle of a plan that is
+  there does not change, so its form does not ask.
+- **What one may do is what the plan says** (`Plan.my_rights`). A page asks for no role of a community to decide on a button.
+- **Whose plan it is stands beside its host**: the community's icon and name, on the page and on a card outside the
+  community; it leads there. A plan among friends has no such line.
+- **A community's page lists its plans in its 予定 tab**, those to come and those that are over. 予定 lists one's own plans
+  and those of one's communities together.
+- **An address of an event opens its plan**, without a page in between.
 
 ## Who sees a thing
 
@@ -603,6 +631,8 @@ an icon, a description or a third choice.
   among others it is `compact`. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
   list of it, and says nothing when it fails. A part that is an extra to its page may stay away then, and says
   so above the read: `// Unread is quiet: <why>`.
+  What the map draws without a panel (pins, trips, an SOS, the ghost) has no place of its own for that: one pill of
+  its status line says that some of it was not read, and reads it again (`UnreadStatus`).
 - **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
   words everywhere, since the server does not always tell which. **A reason the server did tell keeps its own words**
   (removed from the group, banned, a private list): `NotRead` says them by itself (`saysWhyNot` in `packages/api`), and
@@ -768,11 +798,12 @@ component rather than drawing its own; a video's dislike is an entry of its more
 - **An invite link opens one landing page** (`InviteLanding`): what the room is, who invites where the server says it,
   and one button: 参加する！, 参加をリクエスト where somebody lets people in, or the way in for who is a member. Signed out
   the button makes an account (or signs in) and comes back to the page. A room that is not for this person says so there
-  in its own words.
+  in its own words. The page of a hangout, a space and a study room is one (`RoomInviteScreen`, `/join/room/<code>`);
+  a visitor without an account is told the kind of room and who invites, and the rest where the room is open to everyone.
 - In the app an invite of another Tokuly server says whose it is and opens there (`/elsewhere`): the app is on one
   server at a time.
 - The words are the namespace `invites`, the answers `INVITES_ANSWERS`, what a room's links can do `RoomLinks`
-  (`@tokuly/core/invites`). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own. A friend's
+  (`@tokuly/core/invites`; `roomLinks` for a room whose links ask nothing more of who joins). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own. A friend's
   invite to Tokuly itself is no room and has its own card (`features/friends`).
 
 ### Sharing
@@ -851,7 +882,7 @@ The model is `@tokuly/core/polls` (`PollView` for the card, `PollPlace` and `che
 - A tap opens the thing inside the app. The card is one control: the name and the picture in it are not
   links of their own. In a chat message a long press on it opens the message's menu, as on the rest of the bubble.
 - Every text people write draws it: a chat message, a note and a reply, a comment, a community thread and
-  its replies, a profile's bio and long bio, an answer in the question box, the description of an event, a plan,
+  its replies, a profile's bio and long bio, an answer in the question box, the description of a plan,
   a date poll, a video, a channel, a stream and a community, each on the page of the thing.
 - An address of this server that names no thing (`/settings`) is a card of the same size with the page's address,
   and opens inside the app.
@@ -928,6 +959,19 @@ account that opened the sheet and dropping what comes back after another account
 the lint (`apps/mobile/lint/no-media-picker.grit`). The cut-out draws on the same canvas on both (`packages/cutout`), in
 the app inside a web view, because the phone's own JavaScript reads no pixels: the page is bundled into the
 app (`apps/mobile/scripts/cutout-page.js`) and has no network, and the controls around it are native.
+
+## Talking by voice
+
+**One voice session per client** (`@tokuly/core/voice`): a person is in one voice room at a time, whichever kind it
+is. The session holds the one connection, the microphone and the sound; a feature that has a voice room gives it a
+`VoiceDoor` (what the room is called, how the server lets somebody in and out, whether the microphone opens by
+itself) and opens no connection of its own. Each app says how it connects and asks in `features/voice`.
+
+- **From one room to another is one step.** Whoever is in a room and enters another, or takes or places a call, is
+  asked once: the question names what they leave and, for a host, what becomes of the room. Yes leaves the one and
+  enters the other; no changes nothing, and a call rings on while the question is open. A feature asks through
+  `voice.mayLeaveFor`, before it asks for a permission or tells the server.
+- **After a call that was taken from a room, a toast offers the way back** into it, in one tap.
 
 ## Permissions and the first run
 

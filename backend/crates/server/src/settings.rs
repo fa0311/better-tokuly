@@ -281,6 +281,13 @@ pub fn registry() -> anyhow::Result<Registry> {
 
 /// Settings that moved, whose old names keep working with a warning.
 const RENAMED: &[Renamed] = &[
+    // The events of communities are plans.
+    Renamed {
+        section: "community",
+        key: "check_in_code_seconds",
+        env: "TOKULY_COMMUNITY_CHECK_IN_CODE_SECONDS",
+        now: ("plans", "check_in_code_seconds"),
+    },
     // The cut-out became the media domain's, for every editor (#1474).
     Renamed {
         section: "stamp",

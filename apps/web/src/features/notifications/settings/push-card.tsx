@@ -6,9 +6,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { browserFamily } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { needsHomeScreenInstall } from "../push";
@@ -28,6 +26,7 @@ export function PushCard() {
   const now = useNow();
   const [removing, setRemoving] = useState<notify.PushDevice | null>(null);
   const on = push.status === "on";
+  const failed = push.unread.length > 0;
   const offLead = t(lead(push.blocked ? "denied" : "off"), {
     name: t("permissions:kinds.notifications.name"),
   });
@@ -56,11 +55,7 @@ export function PushCard() {
               </Chip>
             )}
           </h2>
-          {push.error ? (
-            <SteadyText className="mt-1 text-sm leading-relaxed text-ink-soft" others={[offLead]}>
-              {errorMessage(push.error)}
-            </SteadyText>
-          ) : push.status === "loading" ? (
+          {failed ? null : push.status === "loading" ? (
             // The words of the state this is about to become, so the card keeps its height.
             <Skeleton className="mt-1 text-sm leading-relaxed">{offLead}</Skeleton>
           ) : (
@@ -72,15 +67,14 @@ export function PushCard() {
       </div>
 
       {/* A browser that has not refused gets a button once the server has answered. */}
-      {push.status === "loading" &&
-        !push.blocked &&
-        (push.error ? (
-          <Button variant="secondary" className="mt-4" onClick={push.retry}>
-            {t("common:actions.retry")}
-          </Button>
-        ) : (
-          <Skeleton className="mt-4 h-11 w-40 rounded-full" />
-        ))}
+      {push.status === "loading" && !push.blocked && !failed && (
+        <Skeleton className="mt-4 h-11 w-40 rounded-full" />
+      )}
+      {failed && (
+        <div className="mt-4">
+          <NotRead compact query={push.unread} />
+        </div>
+      )}
       {(push.status === "off" || on) && (
         <div className="mt-4 flex flex-wrap gap-2">
           {on ? (
@@ -104,86 +98,91 @@ export function PushCard() {
         </div>
       )}
 
-      <div className="mt-5 border-t-2 border-line pt-4">
-        <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 text-sm font-black text-ink-soft">{t("devices.title")}</h3>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Send className="size-4" />}
-            disabled={!push.devices.data?.length}
-            loading={push.sendTest.isPending}
-            onClick={() => push.sendTest.mutate()}
-          >
-            {t("devices.test")}
-          </Button>
+      {/* One state for the card: what is said above is the devices' too, if they are what was not read. */}
+      {!(failed && push.devices.isLoadingError) && (
+        <div className="mt-5 border-t-2 border-line pt-4">
+          <div className="flex items-center gap-2">
+            <h3 className="min-w-0 flex-1 text-sm font-black text-ink-soft">
+              {t("devices.title")}
+            </h3>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Send className="size-4" />}
+              disabled={!push.devices.data?.length}
+              loading={push.sendTest.isPending}
+              onClick={() => push.sendTest.mutate()}
+            >
+              {t("devices.test")}
+            </Button>
+          </div>
+          {notRead(push.devices) ? (
+            <NotRead compact query={push.devices} loading={<Skeleton className="mt-2 h-14" />} />
+          ) : push.devices.data.length === 0 ? (
+            // As tall as a device's row, which is what the loading state stood for.
+            <p className="mt-2 flex min-h-14 items-center text-sm text-ink-faint">
+              {t("devices.empty")}
+            </p>
+          ) : (
+            <ul className="mt-2 flex flex-col">
+              {push.devices.data.map((device) => {
+                const Icon =
+                  device.platform === common.Platform.IOS ||
+                  device.platform === common.Platform.ANDROID
+                    ? Smartphone
+                    : Monitor;
+                const delivered = toMillis(device.lastDeliveredAt);
+                return (
+                  <li key={device.id} className="flex items-center gap-3 py-2">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-soft">
+                      <Icon className="size-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-2 font-bold">
+                        <span className="min-w-0 truncate">
+                          {device.deviceName || t("devices.unnamed")}
+                        </span>
+                        {device.current && (
+                          <Chip className="shrink-0 bg-brand-soft text-brand-strong">
+                            {t("devices.current")}
+                          </Chip>
+                        )}
+                      </p>
+                      <p className="truncate text-xs text-ink-faint">
+                        {[
+                          CHANNEL_NAMES[device.channel],
+                          t("devices.added", {
+                            when: formatWhen(toMillis(device.createdAt), now),
+                          }),
+                          delivered
+                            ? t("devices.delivered", {
+                                when: formatWhen(delivered, now),
+                              })
+                            : t("devices.neverDelivered"),
+                        ]
+                          .filter(Boolean)
+                          .join(" ・ ")}
+                      </p>
+                    </div>
+                    {/* This browser is switched off above, which also drops its subscription. */}
+                    {!device.current && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="shrink-0 text-ink-soft"
+                        aria-label={t("devices.remove", { name: device.deviceName })}
+                        onClick={() => setRemoving(device)}
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
-        {notRead(push.devices) ? (
-          <NotRead compact query={push.devices} loading={<Skeleton className="mt-2 h-14" />} />
-        ) : push.devices.data.length === 0 ? (
-          // As tall as a device's row, which is what the loading state stood for.
-          <p className="mt-2 flex min-h-14 items-center text-sm text-ink-faint">
-            {t("devices.empty")}
-          </p>
-        ) : (
-          <ul className="mt-2 flex flex-col">
-            {push.devices.data.map((device) => {
-              const Icon =
-                device.platform === common.Platform.IOS ||
-                device.platform === common.Platform.ANDROID
-                  ? Smartphone
-                  : Monitor;
-              const delivered = toMillis(device.lastDeliveredAt);
-              return (
-                <li key={device.id} className="flex items-center gap-3 py-2">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-soft">
-                    <Icon className="size-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 font-bold">
-                      <span className="min-w-0 truncate">
-                        {device.deviceName || t("devices.unnamed")}
-                      </span>
-                      {device.current && (
-                        <Chip className="shrink-0 bg-brand-soft text-brand-strong">
-                          {t("devices.current")}
-                        </Chip>
-                      )}
-                    </p>
-                    <p className="truncate text-xs text-ink-faint">
-                      {[
-                        CHANNEL_NAMES[device.channel],
-                        t("devices.added", {
-                          when: formatWhen(toMillis(device.createdAt), now),
-                        }),
-                        delivered
-                          ? t("devices.delivered", {
-                              when: formatWhen(delivered, now),
-                            })
-                          : t("devices.neverDelivered"),
-                      ]
-                        .filter(Boolean)
-                        .join(" ・ ")}
-                    </p>
-                  </div>
-                  {/* This browser is switched off above, which also drops its subscription. */}
-                  {!device.current && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="shrink-0 text-ink-soft"
-                      aria-label={t("devices.remove", { name: device.deviceName })}
-                      onClick={() => setRemoving(device)}
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      )}
 
       <ConfirmDialog
         open={removing !== null}

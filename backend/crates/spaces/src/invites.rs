@@ -93,6 +93,25 @@ impl Spaces {
         if invitees.is_empty() {
             return Ok(Invited::default());
         }
+        let invited = self.store_invitations(tx, space, inviter_id, invitees).await?;
+        let mut announced = Vec::with_capacity(invited.len());
+        for invitee in &invited {
+            if self.may_announce_invitation(inviter_id, *invitee).await? {
+                outbound::notify(&mut **tx, &notices::room_invitation(*invitee, inviter, inviter_id, space)).await?;
+                announced.push(*invitee);
+            }
+        }
+        Ok(Invited { all: invited, announced })
+    }
+
+    /// The rows of [`Self::invite_in_tx`]: who is newly invited.
+    pub(crate) async fn store_invitations(
+        &self,
+        tx: &mut Tx<'_>,
+        space: &SpaceRow,
+        inviter_id: Uuid,
+        invitees: &[Uuid],
+    ) -> AppResult<Vec<Uuid>> {
         // An invitation that was taken back comes to life again.
         let invited: Vec<Uuid> = sqlx::query_scalar(
             "INSERT INTO space_invites AS i (space_id, user_id, invited_by)
@@ -119,14 +138,7 @@ impl Spaces {
             "TOO_MANY_INVITES",
             "a room holds at most {MAX_INVITES_PER_ROOM} invitations"
         );
-        let mut announced = Vec::with_capacity(invited.len());
-        for invitee in &invited {
-            if self.may_announce_invitation(inviter_id, *invitee).await? {
-                outbound::notify(&mut **tx, &notices::room_invitation(*invitee, inviter, inviter_id, space)).await?;
-                announced.push(*invitee);
-            }
-        }
-        Ok(Invited { all: invited, announced })
+        Ok(invited)
     }
 
     /// Tells invited people over realtime, once the invitations are
@@ -148,10 +160,8 @@ impl Spaces {
         }
     }
 
-    /// Invites friends of the caller to a room. Returns how many new
-    /// invitations went out.
-    pub(crate) async fn invite_to_space(&self, user_id: Uuid, space_id: Uuid, raw_ids: &[String]) -> AppResult<i32> {
-        let core = &self.core;
+    /// A room `user_id` may invite people to.
+    pub(crate) async fn space_to_invite_to(&self, user_id: Uuid, space_id: Uuid) -> AppResult<SpaceRow> {
         let space = self.visible_space(Some(user_id), space_id).await?;
         if space.is_over() {
             return Err(space_ended());
@@ -165,11 +175,19 @@ impl Spaces {
                 )
                 .bind(space_id)
                 .bind(user_id)
-                .fetch_one(&core.db)
+                .fetch_one(&self.core.db)
                 .await?);
         if !allowed {
             return Err(not_moderator());
         }
+        Ok(space)
+    }
+
+    /// Invites friends of the caller to a room. Returns how many new
+    /// invitations went out.
+    pub(crate) async fn invite_to_space(&self, user_id: Uuid, space_id: Uuid, raw_ids: &[String]) -> AppResult<i32> {
+        let core = &self.core;
+        let space = self.space_to_invite_to(user_id, space_id).await?;
         let invitees = self.invitable(user_id, space.host_id, raw_ids).await?;
         if invitees.is_empty() {
             return Ok(0);

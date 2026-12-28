@@ -24,7 +24,6 @@ export default {
   numbers: "Travel in numbers",
   recapOfMonth: "This month's recap",
   chapter: { highlights: "Highlights", numbers: "Travel", moments: "Moments" },
-  span: { "7d": "7 days", "30d": "30 days", all: "All time" },
   visits: { all: "Visits", nights: "Nights" },
   day: {
     deleteOuting: "Delete this day's route and visits…",

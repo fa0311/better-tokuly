@@ -10,6 +10,7 @@ import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { startCall, useCallSession } from "#/features/chat/calls/session";
 import { useOpenDirect } from "#/features/chat/open-direct";
@@ -22,6 +23,7 @@ import { GhostPick, useSetGhost } from "#/features/map/ghost";
 import { useLocations } from "#/features/map/locations-store";
 import { ReactionBar } from "#/features/map/nudge-row";
 import { buzz, knock, tryBump } from "#/features/map/nudges";
+import { PanelLoading } from "#/features/map/panel-parts";
 import { TripSheet } from "#/features/map/trip-sheet";
 import { useMe } from "#/features/session/store";
 import { HangoutForm } from "#/features/spaces/hangout-form";
@@ -201,13 +203,15 @@ function TitledSheet({
 /** How I show myself to one friend. */
 export function GhostForFriend({ userId, name }: { userId: string; name: string }) {
   const { t } = useTranslation("map");
-  const { data } = useGhostSettings();
+  const ghost = useGhostSettings();
   const setGhost = useSetGhost();
   const now = useNow();
+  if (notRead(ghost))
+    return <NotRead compact query={ghost} namespace="map" loading={<PanelLoading />} />;
   return (
     <GhostPick
       label={t("ghost.forThisFriend", { name })}
-      current={ghostRuleFor(data, userId, now)}
+      current={ghostRuleFor(ghost.data, userId, now)}
       onPick={(mode) => setGhost.mutate({ userIds: [userId], mode, durationSeconds: 0 })}
     />
   );

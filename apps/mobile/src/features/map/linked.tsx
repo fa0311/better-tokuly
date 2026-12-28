@@ -4,10 +4,12 @@ import { gatheringOffers } from "@tokuly/core/actions";
 import { compactDuration } from "@tokuly/core/format";
 import type { MapPoint } from "@tokuly/core/map";
 import { placeEmoji } from "@tokuly/core/places";
+import type { FirstRead } from "@tokuly/core/query";
 import { MapPin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { UserRow } from "#/components/identity";
+import { NotRead, notRead } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
@@ -21,16 +23,20 @@ import { useWayThere } from "./way-there";
 /** What to do with everyone in a gathering at once, who they are and for how long; each leads to their card. */
 export function GatheringPanel({
   gathering,
+  read,
   now,
   onFriend,
 }: {
   /** `undefined` once it is over. */
   gathering: geo.Gathering | undefined;
+  /** The gatherings it is one of. */
+  read: FirstRead;
   now: number;
   onFriend(userId: string): void;
 }) {
   const { t, i18n } = useTranslation("map");
   const myId = useMe()?.user?.id;
+  if (!gathering && notRead(read)) return <NotRead compact query={read} namespace="map" />;
   if (!gathering) return <Text className="text-sm text-ink-soft">{t("gathering.overBody")}</Text>;
   return (
     <View testID="gathering-panel" className="gap-2 pt-1">

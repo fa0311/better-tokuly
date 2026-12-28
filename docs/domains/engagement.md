@@ -37,7 +37,7 @@ owner can approve. Hidden and held comments never appear on a realtime topic.
 **Reactions.** A reaction is a like, a dislike or an emoji: Unicode or a custom emoji of the emoji domain, stored
 as its lowercase shortcode (`:neko:`). One person holds one reaction on content made for an audience (videos,
 notes, live streams, questions…; every count is people) and several distinct emoji on group conversation
-(community threads, replies, events, plans; configured by `TOKULY_ENGAGEMENT_MULTI_REACTION_TYPES`); a like and a
+(community threads, replies, plans; configured by `TOKULY_ENGAGEMENT_MULTI_REACTION_TYPES`); a like and a
 dislike replace each other; comments take a like or a dislike. A subject carries a capped number of distinct emoji,
 and once full only emoji already on it can be added (the summary then lists all of them). Limits hold under
 concurrent requests.
@@ -119,7 +119,6 @@ the link is read, from the domain's `state(id, viewer)`:
 | --- | --- | --- | --- |
 | Live stream | announced | live | over |
 | Plan | before its start | from its start to its end | past its end, or called off |
-| Community event | before its start | from its start to its end | past its end, or called off |
 | Audio room | scheduled | open | over, or called off |
 | Study room | | open | closed (its host only; gone for everyone else) |
 | Watch party | | open | over, for as long as it is kept |
@@ -130,14 +129,14 @@ shows the same viewer: a person asked into a hangout sees the invitation, which 
 inside, and their card does not either. A card on screen
 follows its thing where an event tells of a change (`@tokuly/core/link-cards`: `linkCardTopic`,
 `changedLinkTarget`): the topics `live:`, `space:` and `study:` while the thing is to come or on, and what
-the connection brings anyway (a plan's change to the people in it, a party's end to those inside, a
-community's event where its page is followed, who enters and leaves a hangout to its members). The link is then read again. What happens by the clock alone is
+the connection brings anyway (a plan's change to the people in it, that of a community's plan where the community is
+followed, a party's end to those inside, who enters and leaves a hangout to its members). The link is then read again. What happens by the clock alone is
 right at the next read: a card shown after a minute or more is read again.
 
 A link to a watch party (`/party/<code>`, `/join/party/<code>`) shows what its invite page shows, to whoever
 has the link: the video only to those who may watch it, nothing to someone in a block with the host. A link to a
-group's invite (`/join/group/<code>`) shows the group's name and picture to those it would let in, and nothing to
-anyone else.
+group's invite (`/join/group/<code>`) or another room's (`/join/room/<code>`) shows the room's name (a group's picture
+too) to those it would let in, and nothing to anyone else.
 
 ### Links in a line of text
 

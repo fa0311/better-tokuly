@@ -1,12 +1,13 @@
 import { useLocation } from "@tanstack/react-router";
+import type { VoiceSession } from "@tokuly/core/voice";
 import { Suspense } from "react";
 import { onDemand } from "#/components/on-demand";
-import { type ActiveVenue, useAudioSession } from "./session";
+import { useVoice } from "#/features/voice";
 
 const Pill = onDemand(() => import("./mini-pill").then((module) => module.Pill));
 
 /** The page of a venue: where the full view of what is playing lives. */
-function pathOf(venue: Pick<ActiveVenue, "kind" | "id">): string {
+function pathOf(venue: Pick<VoiceSession, "kind" | "id">): string {
   return venue.kind === "space" ? `/spaces/${venue.id}` : `/spaces/hangouts/${venue.id}`;
 }
 
@@ -16,7 +17,7 @@ function pathOf(venue: Pick<ActiveVenue, "kind" | "id">): string {
  * page the page itself is the player.
  */
 export function MiniPlayer() {
-  const active = useAudioSession((state) => state.active);
+  const active = useVoice((state) => state.active);
   const pathname = useLocation({ select: (location) => location.pathname });
   if (!active || pathname.replace(/\/+$/, "") === pathOf(active)) return null;
   return (

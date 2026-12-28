@@ -63,14 +63,14 @@ export interface World {
     mine: string;
     highlight: string;
   };
-  /** `linkThread`, `linkEvent`, `linkPlan`: their texts have links to other sites. */
+  /** `linkThread`, `linkPlan`: their texts have links to other sites. */
   community: {
     handle: string;
     inviteCode: string;
     thread: string;
-    event: string;
+    plan: string;
     linkThread: string;
-    linkEvent: string;
+    linkPlan: string;
   };
   plans: { plan: string; linkPlan: string; poll: string; countdown: string; anniversary: string };
   video: {
@@ -84,7 +84,7 @@ export interface World {
   };
   live: { stream: string; clip: string; overlayToken: string };
   shorts: { short: string; shortId: string; tag: string; sound: string };
-  spaces: { space: string; hangout: string };
+  spaces: { space: string; hangout: string; inviteCode: string };
   school: {
     exam: string;
     room: string;

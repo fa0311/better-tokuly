@@ -38,12 +38,11 @@ import { localized } from "../countdown/model";
 import { formatDay, formatTime, monthOf, planTimeZone, todayYmd } from "../dates";
 import { setPlanDraft } from "../draft";
 import { buildIcs, downloadIcs } from "../ics";
-import { RsvpChip } from "../plan/plan-card";
+import { RsvpChip } from "../parts";
 
 /** The dot of each kind of entry (its colour in `@tokuly/core/plans`), as classes Tailwind can see. */
 const DOT: Record<CalendarKind["key"], string> = {
   plan: "bg-brand",
-  event: "bg-mint",
   exam: "bg-ink",
   assignment: "bg-lime",
   room: "bg-cobalt",
@@ -59,7 +58,7 @@ const kindOf = (entry: plans.CalendarEntry) => {
 };
 
 /**
- * `/plans/calendar`: the month with everything dated — plans, events, exams, assignments, rooms,
+ * `/plans/calendar`: the month with everything dated — plans, exams, assignments, rooms,
  * streams, poll deadlines, countdowns, milestones, friends' birthdays — with a chip per kind that
  * filters it, the day that is tapped spelled out next to it, and the month as an `.ics` file.
  */

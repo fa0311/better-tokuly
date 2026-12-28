@@ -7,6 +7,7 @@ import {
   shortSubject,
   soundTitle,
 } from "@tokuly/core/shorts";
+import { numbersHref } from "@tokuly/core/video/numbers";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -353,11 +354,7 @@ function useShortMenu(short: shorts.Short, onRemixes: () => void): SheetAction[]
             key: "analytics",
             label: t("menu.analytics"),
             icon: icon(BarChart3),
-            onPress: () =>
-              router.push({
-                pathname: "/shorts/studio/analytics",
-                params: { short: short.shortId },
-              }),
+            onPress: () => router.push(numbersHref({ kind: "shorts", short: short.shortId })),
           },
         ]
       : [

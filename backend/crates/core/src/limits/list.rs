@@ -107,14 +107,10 @@ limits! {
         }
         lets_through {
             COMMUNITY_ANNOUNCE = "community:announce",
-            COMMUNITY_CHECK_IN = "community:check-in",
-            COMMUNITY_CHECK_IN_BY_HAND = "community:check-in-by-hand",
             COMMUNITY_COMMUNITY_EDIT = "community:community-edit",
             COMMUNITY_CREATE = "community:create",
             COMMUNITY_DIRECTORY = "community:directory",
             COMMUNITY_EDIT = "community:edit",
-            COMMUNITY_EVENT = "community:event",
-            COMMUNITY_EVENT_EDIT = "community:event-edit",
             COMMUNITY_HANDLE = "community:handle",
             COMMUNITY_INVITE = "community:invite",
             COMMUNITY_INVITE_PREVIEW = "community:invite-preview",
@@ -126,7 +122,6 @@ limits! {
             COMMUNITY_POST = "community:post",
             COMMUNITY_POST_HOUR = "community:post-hour",
             COMMUNITY_ROLE = "community:role",
-            COMMUNITY_RSVP = "community:rsvp",
             COMMUNITY_SANCTION = "community:sanction",
             COMMUNITY_STAFF = "community:staff",
             COMMUNITY_TRANSFER = "community:transfer",
@@ -332,6 +327,14 @@ limits! {
             USER_SEARCH = "user-search",
         }
     }
+    invites {
+        refuses {}
+        lets_through {
+            INVITES_JOIN = "invites:join",
+            INVITES_MAKE = "invites:make",
+            INVITES_PREVIEW = "invites:preview",
+        }
+    }
     live {
         refuses {
             LIVE_GIFT = "live-gift",
@@ -442,6 +445,8 @@ limits! {
     plans {
         refuses {}
         lets_through {
+            PLANS_CHECK_IN = "plans:check-in",
+            PLANS_CHECK_IN_BY_HAND = "plans:check-in-by-hand",
             PLANS_CHECKLIST = "plans:checklist",
             PLANS_COUNTDOWN = "plans:countdown",
             PLANS_COUNTER = "plans:counter",
@@ -464,7 +469,6 @@ limits! {
             PLANS_POLL_MANAGE = "plans:poll:manage",
             PLANS_POLL_REMIND = "plans:poll:remind",
             PLANS_RSVP = "plans:rsvp",
-            PLANS_RSVP_HOUR = "plans:rsvp:hour",
             PLANS_SETTLE = "plans:settle",
             PLANS_UPDATE = "plans:update",
             PLANS_UPDATE_ANNOUNCED = "plans:update:announced",

@@ -132,7 +132,9 @@ export function AnniversaryCard({ anniversary }: { anniversary: plans.Anniversar
       {!pending && (
         <BigCount
           number={String(anniversary.days)}
-          unit={anniversary.countStartDay ? t("anniv.dayNth") : t("anniv.daysUnit")}
+          unit={t(anniversary.countStartDay ? "anniv.dayNth" : "anniv.daysUnit", {
+            count: anniversary.days,
+          })}
           className="shrink-0"
         />
       )}

@@ -162,7 +162,9 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
             <p className="mt-3 flex items-baseline gap-2 font-black">
               <span className="text-8xl leading-none tabular-nums">{anniversary.days}</span>
               <span className="text-xl">
-                {anniversary.countStartDay ? t("anniv.dayNth") : t("anniv.daysUnit")}
+                {t(anniversary.countStartDay ? "anniv.dayNth" : "anniv.daysUnit", {
+                  count: anniversary.days,
+                })}
               </span>
             </p>
             <p className="mt-3 font-bold opacity-80">
@@ -338,7 +340,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         emoji={anniversaryEmoji(anniversary)}
         kicker={t("anniv.momentKicker", { name })}
         title={todayLabel}
-        detail={t("anniv.momentDetail", { days: anniversary.days })}
+        detail={t("anniv.momentDetail", { count: anniversary.days, days: anniversary.days })}
       />
     </Page>
   );

@@ -10,7 +10,6 @@ export type LinkedTable =
   | "plans"
   | "community_threads"
   | "community_replies"
-  | "community_events"
   | "communities"
   | "date_polls"
   | "ask_questions"

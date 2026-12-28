@@ -5,14 +5,13 @@ import {
   activeTripsQuery,
   gatheringsQuery,
   geoEventTold,
-  keepSnapshots,
   liveSharesQuery,
   type MapWords,
   mapFriendsQuery,
   mapKeys,
   nextGhostEnd,
   placeAlertsQuery,
-  readPositions,
+  positionsQuery,
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
@@ -54,12 +53,15 @@ const t = (key: string, options?: Record<string, unknown>) =>
 
 const friendsQuery = mapFriendsQuery(friendClient);
 
-/** Whether the friends have been read: before that, nobody is not the same as no friends. */
-export const useFriendsKnown = (): boolean => useQuery(friendsQuery).isSuccess;
+/** The caller's friends as they are read: until then nobody is not the same as no friends. */
+export const useFriends = () => useQuery(friendsQuery);
 
-/** The caller's friends by user ID (empty until they are read: see `useFriendsKnown`). */
+/** Whether the friends have been read: until then nobody is known not to be one. */
+export const useFriendsKnown = (): boolean => useFriends().isSuccess;
+
+/** The caller's friends by user ID (empty until they are read: see `useFriends`). */
 export function useFriendsById(): Record<string, social.Friend> {
-  const { data } = useQuery(friendsQuery);
+  const { data } = useFriends();
   const byId: Record<string, social.Friend> = {};
   for (const friend of data ?? []) {
     if (friend.user) byId[friend.user.id] = friend;
@@ -110,6 +112,20 @@ export const useMapViews = () =>
     queryFn: () => interactionClient().getMapViews({}),
     staleTime: 60_000,
   });
+
+/**
+ * What the map itself draws from: friends, where they are, how they see me, who needs help, who is together, who is on
+ * the way. A pin that is not there says nothing by itself, so its layers leave it to the status line to
+ * say what was not read (`UnreadStatus`).
+ */
+export const useMapReads = () => [
+  useFriends(),
+  useFriendPositions(true),
+  useGhostSettings(),
+  useActiveSos(),
+  useGatherings(),
+  useActiveTrips(),
+];
 
 /** What core needs to put the map's things into words. */
 export const words: MapWords = { t, nameOf: (user) => nameAsGiven({ user }) };
@@ -164,23 +180,12 @@ function applySocialEvent(
   }
 }
 
-const readFriendPositions = (cancelled: () => boolean) =>
-  readPositions(locationClient, useLocations.getState(), cancelled);
-
 /**
- * Where friends are, for a screen without the map that offers the way to one: read once for all who
- * ask, then kept current by the pushes every page takes (`./friend-positions.ts`).
+ * That where friends are was read (they are the store's): once for all who ask, then kept current by
+ * what every page takes (`./friend-positions.ts`).
  */
 export const useFriendPositions = (enabled: boolean) =>
-  useQuery({
-    enabled,
-    queryKey: mapKeys.positions,
-    queryFn: async ({ signal }) => {
-      await readFriendPositions(() => signal.aborted);
-      return true;
-    },
-    staleTime: 60_000,
-  });
+  useQuery({ ...positionsQuery(locationClient, useLocations.getState), enabled });
 
 /**
  * Keeps everything the map shows in step with the server: one snapshot when
@@ -207,11 +212,9 @@ export function useMapSync(): void {
       mapKeys.alerts,
     ]);
     client.start();
-    const offSnapshots = keepSnapshots(client, readFriendPositions);
     return () => {
       offFrame();
       offWelcome();
-      offSnapshots();
     };
   }, [queryClient, myId]);
 }

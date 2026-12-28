@@ -20,27 +20,27 @@ import { Copy, RefreshCw, Share2, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
+import { QrCode } from "#/components/qr-code";
 import { FormError } from "#/components/text-field";
 import { asAccount } from "#/features/session/as-account";
 import { useWrite } from "#/features/session/use-write";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { say } from "#/lib/say";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import type { InviteRoom } from "./room";
 
 /** Makes a link of a room with what most people want of one. */
-export function useNewLink(room: InviteRoom, links: RoomLinks) {
+export function useNewLink(links: RoomLinks) {
   const queryClient = useQueryClient();
   return useWrite({
     scope: links.key.join(),
-    namespace: room.namespace,
+    namespace: links.namespace,
     once: true,
     send: (_account, terms: InviteTerms) => links.make(terms),
     done: (made) => linksChanged(queryClient, links, { made }),
@@ -63,17 +63,7 @@ export function LinkCard({
   const { colors } = useTheme();
   return (
     <View className="items-center gap-3" testID="invite-link">
-      {/* Dark on white whatever the theme: that is what a camera reads. */}
-      <View
-        testID="invite-qr"
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={t("link.qrAlt")}
-        className="rounded-3xl bg-white p-3"
-        style={sticker(colors, "sm")}
-      >
-        <QRCode value={url} size={168} color="#17122b" backgroundColor="#ffffff" quietZone={4} />
-      </View>
+      <QrCode testID="invite-qr" value={url} size={168} label={t("link.qrAlt")} />
       {room.links?.codes && link && (
         <Text
           selectable
@@ -135,9 +125,9 @@ export function LinksPanel({
   return (
     <View className="gap-4" testID="invite-links">
       {room.settings && <Section>{room.settings}</Section>}
-      <NewLink room={room} links={links} onMade={onOpen} />
+      <NewLink links={links} onMade={onOpen} />
       {notRead(list) ? (
-        <NotRead query={list} namespace={room.namespace} compact />
+        <NotRead query={list} namespace={links.namespace} compact />
       ) : shown.length === 0 ? (
         <EmptyState emoji="💌" title={t("link.empty")} body={t("link.emptyBody")} />
       ) : (
@@ -162,15 +152,7 @@ export function LinksPanel({
   );
 }
 
-function NewLink({
-  room,
-  links,
-  onMade,
-}: {
-  room: InviteRoom;
-  links: RoomLinks;
-  onMade(link: InviteLink): void;
-}) {
+function NewLink({ links, onMade }: { links: RoomLinks; onMade(link: InviteLink): void }) {
   const { t } = useTranslation("invites");
   const queryClient = useQueryClient();
   const [error, setError] = useState<string>();
@@ -185,7 +167,7 @@ function NewLink({
         formApi.setFieldValue("note", "");
         onMade(made);
       } catch (e) {
-        setError(refuseFields(formApi, e, INVITE_FIELD_OF_REASON, room.namespace));
+        setError(refuseFields(formApi, e, INVITE_FIELD_OF_REASON, links.namespace));
       }
     },
   });
@@ -235,7 +217,7 @@ function NewLink({
           <form.AppField name="note" validators={{ onChange: inviteNoteRule }}>
             {(field) => (
               <field.TextField
-                namespace={room.namespace}
+                namespace={links.namespace}
                 testID="invite-note"
                 label={t("link.note")}
                 hint={t("link.noteHint")}
@@ -274,7 +256,7 @@ export function LinkDetail({
   const { t } = useTranslation("invites");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const change = { scope: links.key.join(), namespace: room.namespace, once: true };
+  const change = { scope: links.key.join(), namespace: links.namespace, once: true };
   const renew = useWrite({
     ...change,
     send: async (_account, ended: InviteLink) => links.renew?.(ended),
@@ -347,18 +329,20 @@ export function LinkDetail({
           />
         </Section>
       )}
-      {links.uses && <LinkUses key={link.id} room={room} uses={links.uses} link={link} />}
+      {links.uses && (
+        <LinkUses key={link.id} namespace={links.namespace} uses={links.uses} link={link} />
+      )}
     </View>
   );
 }
 
 /** Who joined by a link, latest first. */
 function LinkUses({
-  room,
+  namespace,
   uses,
   link,
 }: {
-  room: InviteRoom;
+  namespace: string;
   uses: NonNullable<RoomLinks["uses"]>;
   link: InviteLink;
 }) {
@@ -369,7 +353,7 @@ function LinkUses({
     <View testID="invite-joined">
       <Section title={t("link.joined")}>
         {notRead(query) ? (
-          <NotRead query={query} namespace={room.namespace} compact />
+          <NotRead query={query} namespace={namespace} compact />
         ) : rows.length === 0 ? (
           <Text className="px-4 py-4 text-sm text-ink-soft">{t("link.joinedNone")}</Text>
         ) : (

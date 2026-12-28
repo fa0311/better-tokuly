@@ -10,10 +10,10 @@ import { NS, useAnnouncements } from "./api";
 import { Boards } from "./boards";
 import { useMakeHere } from "./community-actions";
 import { useCurrentCommunity } from "./context";
-import { EventsTab } from "./events";
 import { CommunityProfile } from "./header";
 import { HOME_TABS, type HomeSearch } from "./home-search";
 import { MembersTab } from "./members";
+import { PlansTab } from "./plans-tab";
 import { ThreadCard } from "./thread-card";
 
 /** A community's front page: the header, then its boards, events, announcements, members and rules. */
@@ -56,7 +56,7 @@ export function HomeScreen({
           onSearchChange={(next) => onSearchChange({ ...next, tab: undefined })}
         />
       )}
-      {tab === "events" && <EventsTab community={c} />}
+      {tab === "events" && <PlansTab community={c} />}
       {tab === "news" && <AnnouncementsTab />}
       {tab === "members" && isMember(c) && <MembersTab community={c} />}
       {tab === "about" && (

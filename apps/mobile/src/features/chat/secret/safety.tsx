@@ -6,16 +6,16 @@ import { ScanLine } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { Skeleton } from "#/components/page";
 import { usePermission } from "#/components/permission";
+import { QrCode } from "#/components/qr-code";
 import { SteadyText } from "#/components/steady-text";
 import { currentAccount, isActive } from "#/features/session/account";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { secretTalks, useTalkDevices } from "./talk";
 
 type Safety = SafetyNumber | "loading" | "none" | "failed";
@@ -143,27 +143,7 @@ export function SafetySection({
           >
             {!compared ? never : compared.current ? on(compared.at) : since}
           </SteadyText>
-          {/* Dark on white whatever the theme: that is what a camera reads. */}
-          <View
-            testID="safety-qr"
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={t("safety.qr")}
-            className="size-52 items-center justify-center rounded-3xl bg-white p-3"
-            style={sticker(colors, "sm")}
-          >
-            {number ? (
-              <QRCode
-                value={number.code}
-                size={184}
-                color={INK_ON_BRIGHT}
-                backgroundColor="#ffffff"
-                quietZone={4}
-              />
-            ) : (
-              <Skeleton className="size-full rounded-2xl" />
-            )}
-          </View>
+          <QrCode testID="safety-qr" value={number?.code} size={184} label={t("safety.qr")} />
           {number ? (
             <Digits digits={number.digits} />
           ) : (

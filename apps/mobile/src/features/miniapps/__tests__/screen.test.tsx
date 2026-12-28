@@ -143,7 +143,9 @@ async function open(conversationId = "c1") {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <MiniAppScreen appId={MINI_APP.appId} path="/?total=3600" conversationId={conversationId} />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -503,6 +505,33 @@ describe("MiniAppScreen", () => {
         },
       },
     ]);
+  });
+
+  it("says that where the card goes could not be read, and reads it again when asked", async () => {
+    let up = false;
+    signIn({
+      overrides: () => ({
+        getConversation: async () => {
+          if (!up) throw new ConnectError("the server is away", Code.Internal);
+          return {
+            conversation: create(chat.ConversationSchema, {
+              id: "c1",
+              kind: chat.ConversationKind.DIRECT,
+              members: [ME, YUI].map(person),
+            }),
+          };
+        },
+      }),
+    });
+    await open();
+    await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
+    const again = await screen.findByText("もう一度");
+    up = true;
+    await act(() => fireEvent.press(again));
+    await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。");
+    expect(screen.queryByText("もう一度")).toBeNull();
+    await pressArmed("mini-app-send");
+    await waitFor(() => expect(answerTo("1")).toMatchObject({ ok: true }));
   });
 
   it("keeps a sheet up while its yes is on its way, and answers that yes once", async () => {

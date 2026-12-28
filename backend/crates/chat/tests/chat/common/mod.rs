@@ -29,7 +29,7 @@ use tokuly_stamp::{Stamp, StampConfig};
 use tokuly_testkit::{FrameListener, RpcError, ServerFrame, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0600", "1400", "2800"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0600", "1400", "2800", "2900"];
 
 /// How long to listen for the realtime frames an action should have produced.
 pub const SOON: Duration = Duration::from_millis(400);

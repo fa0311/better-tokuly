@@ -32,7 +32,9 @@ Logic only:
 - the rules of the fields of a form, as valibot schemas (`@tokuly/core/<area>/rules`) that mirror what the server
   checks and whose messages are its reasons, and which field a reason of the server is about; what a form does whatever
   draws it (`@tokuly/core/form`: when an error shows, one submit per press, how long a refusal stays);
-- strings (`@tokuly/i18n`);
+- strings (`@tokuly/i18n`). A counted string is written with i18next's plural forms, `key_one` and `key_other`, in
+  English ("1 note", "2 notes") and as one plain `key` in Japanese, and the code calls `key` with a numeric `count`; so
+  is a unit beside a large number ("days"). `src/counts.ts` fails the tests on a count without its singular;
 - cache edits for what the user does and what realtime events report (functions of a
   `QueryClient` from `@tanstack/query-core`, or pure functions of the cached data);
 - planning that does not touch a platform (which slides to load, how to page).

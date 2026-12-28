@@ -35,7 +35,7 @@ use uuid::Uuid;
 
 const MIGRATIONS: &[&str] = &[
     "0001", "0100", "0200", "0300", "0400", "0500", "0700", "0800", "0900", "1000", "1100", "1300", "1400", "1600",
-    "1700", "1800", "2000", "2300",
+    "1700", "1800", "2000", "2300", "2900",
 ];
 /// Where the author is: in the middle of nowhere.
 const SPOT: (f64, f64) = (-41.234567, -120.345678);
@@ -104,7 +104,7 @@ impl World {
             let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.clone()).expect("live");
             let ask = Ask::new(c(), i(), AskConfig::default()).expect("ask");
             let plans = Plans::new(c(), i(), PlansConfig::default()).expect("plans");
-            let community = Community::new(c(), i(), CommunityConfig::default()).expect("community");
+            let community = Community::new(c(), i(), plans.clone(), CommunityConfig::default()).expect("community");
             let engagement = Engagement::new(c(), i(), EngagementConfig::default()).expect("engagement");
             router = geo.register(social.register(identity.register(router)));
             router = notes.register(feed.register(router));
@@ -599,17 +599,17 @@ async fn a_venue_somebody_named_is_no_position_of_theirs() {
     let event = json!({
         "communityId": community["community"]["id"],
         "title": "朝の散歩",
-        "startsAt": starts.to_rfc3339(),
+        "time": { "startAt": starts.to_rfc3339(), "timeZone": "Asia/Tokyo" },
         "place": venue,
     });
-    let event = world.post("community.v1.CommunityEventService/CreateEvent", event).await;
-    let event_id = text(&event["event"]["id"]);
-    let going = json!({ "eventId": event_id, "answer": "RSVP_ANSWER_GOING" });
-    world.post("community.v1.CommunityEventService/Rsvp", going).await;
-    let code = world.post("community.v1.CommunityEventService/GetCheckInCode", json!({ "eventId": event_id })).await;
-    let check_in = json!({ "eventId": event_id, "code": code["code"] });
-    world.post("community.v1.CommunityEventService/CheckIn", check_in).await;
-    named(&world.map_of(&world.author).await.iter().find(|(id, _)| *id == event_id).expect("the event").1);
+    let event = world.post("plans.v1.PlanService/CreatePlan", event).await;
+    let event_id = text(&event["plan"]["id"]);
+    let code = world.post("plans.v1.PlanService/GetCheckInCode", json!({ "planId": event_id })).await;
+    let check_in = json!({ "planId": event_id, "code": code["code"] });
+    world.post("plans.v1.PlanService/CheckIn", check_in).await;
+    named(
+        &world.map_of(&world.author).await.iter().find(|(id, _)| *id == event_id).expect("the plan of a community").1,
+    );
     assert_eq!(world.map_of(&world.near).await.len(), 1, "nobody else's map has them");
 }
 

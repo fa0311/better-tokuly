@@ -3,11 +3,9 @@ import { formatMonth } from "@tokuly/core/format";
 import {
   isCurrentRecap,
   RECAP_CHAPTERS,
-  RECAP_SPANS,
   type RecapChapter,
   type RecapPeriod,
   type RecapSearch,
-  type RecapSpan,
   recapOf,
   recapParam,
   recapPeriod,
@@ -15,11 +13,12 @@ import {
   recapSpan,
   shiftRecap,
 } from "@tokuly/core/lookback";
+import { SPANS } from "@tokuly/core/span";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { ChoiceChips } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
+import { SpanPicker } from "#/components/ui/span-picker";
 import { Tabs } from "#/components/ui/tabs";
 import { RecapDialog, RecapTeaser, useRecap } from "#/features/footprints/recap";
 import { StatsPanel } from "#/features/history/stats-panel";
@@ -62,9 +61,7 @@ export function RecapScreen({ p, chapter: asked }: RecapSearch) {
           // The last days are of the numbers alone: any other chapter is of a month or a year.
           onChange={(next) => go({ p: recapSpan(p) ? undefined : p, chapter: next })}
         />
-        <ChoiceChips<"month" | "year" | RecapSpan>
-          rail
-          label={t("common:choose.period")}
+        <SpanPicker
           className="-mx-4 mt-3 px-4"
           value={span ?? (period.month ? "month" : "year")}
           onChange={(next) =>
@@ -72,13 +69,11 @@ export function RecapScreen({ p, chapter: asked }: RecapSearch) {
               ? show(recapOf(next, period, today))
               : go({ p: next, chapter })
           }
-          options={[
+          before={[
             { value: "month", label: t("notes:recap.month") },
             { value: "year", label: t("notes:recap.year") },
-            ...(chapter === "numbers"
-              ? RECAP_SPANS.map((value) => ({ value, label: t(`span.${value}`) }))
-              : []),
           ]}
+          spans={chapter === "numbers" ? SPANS : []}
         />
         <div className="my-2 flex items-center gap-1">
           <Step
@@ -94,7 +89,7 @@ export function RecapScreen({ p, chapter: asked }: RecapSearch) {
             data-testid="recap-period"
           >
             {span
-              ? t(`span.${span}`)
+              ? t(`common:span.${span}`)
               : period.month
                 ? formatMonth(
                     `${period.year}-${String(period.month).padStart(2, "0")}`,

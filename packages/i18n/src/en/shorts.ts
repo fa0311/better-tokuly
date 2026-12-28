@@ -97,11 +97,16 @@ export default {
     again: "Look again",
   },
   tile: {
-    label: "{{caption}} · {{views}} views",
+    label_one: "{{caption}} · {{views}} view",
+    label_other: "{{caption}} · {{views}} views",
     pinned: "Pinned",
   },
   hashtag: {
-    counts: "{{shorts}} shorts · {{views}} views",
+    counts: "{{shorts}} · {{views}}",
+    shorts_one: "{{formatted}} short",
+    shorts_other: "{{formatted}} shorts",
+    views_one: "{{formatted}} view",
+    views_other: "{{formatted}} views",
     trending: "Trending #{{rank}}",
     sortLabel: "Order",
     sort: {
@@ -121,7 +126,8 @@ export default {
     pageTitle: "Sound",
     original: "Original sound {{name}}",
     originGone: "The original short is gone",
-    uses: "Used in {{count}} shorts",
+    uses_one: "Used in {{count}} short",
+    uses_other: "Used in {{count}} shorts",
     origin: "Original short",
     use: "Use this sound",
     empty: "No shorts with this sound yet",
@@ -290,11 +296,7 @@ export default {
     saved: "Saved!",
   },
   analytics: {
-    title: "Shorts analytics",
     wholeChannel: "Whole channel",
-    rangeLabel: "Period",
-    range: "{{count}} days",
-    counts: "Numbers",
     watch: "How people watched",
     notEnough: "Not enough data yet",
     watchNote:
@@ -305,10 +307,6 @@ export default {
     sources: "Where viewers came from",
     noSources: "No views yet",
     top: "Most viewed shorts",
-    viewsCount: "{{count}} views",
-    hours: "{{hours}} h",
-    minutes: "{{minutes}} min",
-    seconds: "{{seconds}} s",
     metric: {
       views: "Views",
       uniqueViewers: "Viewers",

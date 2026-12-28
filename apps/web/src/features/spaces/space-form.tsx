@@ -20,11 +20,12 @@ import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
+import { voice } from "#/features/voice";
 import { accountTimeZone, zonedMoment } from "#/lib/account-time";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useSpacesConfig } from "./api";
-import { adoptSpace, ensureAudioFocus } from "./session";
+import { adoptSpace } from "./session";
 import { inputsOf, minuteOf, suggestedStart } from "./when";
 
 type Language = "none" | "ja" | "en";
@@ -129,8 +130,9 @@ function Fields({
   ]);
 
   async function save(value: typeof form.state.values) {
-    // Going live takes the microphone: a running call ends first, if the person agrees.
-    if (!space && value.mode === "now" && !(await ensureAudioFocus())) return null;
+    // Going live takes the microphone: where the person talks now is left first, if they agree.
+    if (!space && value.mode === "now" && !(await voice.mayLeaveFor({ kind: "space" })))
+      return null;
     const at = value.mode === "later" ? momentOf(value.date, value.clock) : undefined;
     const when = at !== undefined ? fromDate(new Date(at)) : undefined;
     const shared = {
@@ -272,7 +274,7 @@ function Fields({
                   </form.AppField>
                 </FieldRow>
                 <p className="px-1 text-xs text-ink-faint">
-                  {t("form.laterHint", { days: maxDays })}
+                  {t("form.laterHint", { count: maxDays, days: maxDays })}
                 </p>
               </>
             ) : (

@@ -95,11 +95,12 @@ pub struct EngagementConfig {
 
 /// The default of `TOKULY_ENGAGEMENT_MULTI_REACTION_TYPES`: the subjects of
 /// group conversation. See [`EngagementConfig::multi_reaction_types`].
-pub const MULTI_REACTION_TYPES: &[&str] = &["COMMUNITY_THREAD", "COMMUNITY_REPLY", "COMMUNITY_EVENT", "PLAN"];
+pub const MULTI_REACTION_TYPES: &[&str] = &["COMMUNITY_THREAD", "COMMUNITY_REPLY", "PLAN"];
 
 impl EngagementConfig {
     /// The subject type numbers of [`Self::multi_reaction_types`]; an error
-    /// names an entry that is no subject type.
+    /// names an entry that is no subject type. A community's event was a
+    /// subject of its own once; it is a plan, and settings that name it hold.
     pub fn multi_reaction_type_numbers(&self) -> anyhow::Result<Vec<i32>> {
         use buffa::Enumeration as _;
         use tokuly_proto::common::SubjectType;
@@ -109,6 +110,8 @@ impl EngagementConfig {
             .filter(|name| !name.is_empty())
             .map(|name| {
                 let upper = name.to_ascii_uppercase();
+                let upper =
+                    if upper.trim_start_matches("SUBJECT_TYPE_") == "COMMUNITY_EVENT" { "PLAN".into() } else { upper };
                 let full = if upper.starts_with("SUBJECT_TYPE_") { upper } else { format!("SUBJECT_TYPE_{upper}") };
                 match SubjectType::from_proto_name(&full) {
                     Some(kind)
@@ -226,7 +229,10 @@ mod tests {
             parsed.multi_reaction_type_numbers().unwrap(),
             [SubjectType::SUBJECT_TYPE_PLAN as i32, SubjectType::SUBJECT_TYPE_SPACE as i32]
         );
-        assert_eq!(EngagementConfig::default().multi_reaction_type_numbers().unwrap().len(), 4);
+        assert_eq!(EngagementConfig::default().multi_reaction_type_numbers().unwrap().len(), 3);
+        // What `COMMUNITY_EVENT` named is a plan now: a setting written before keeps the server starting.
+        let old = EngagementConfig { multi_reaction_types: vec!["community_event".into()], ..Default::default() };
+        assert_eq!(old.multi_reaction_type_numbers().unwrap(), [SubjectType::SUBJECT_TYPE_PLAN as i32]);
         for wrong in ["videos", "COMMENT", "UNSPECIFIED"] {
             let cfg = EngagementConfig { multi_reaction_types: vec![wrong.into()], ..Default::default() };
             assert!(cfg.multi_reaction_type_numbers().is_err(), "{wrong}");

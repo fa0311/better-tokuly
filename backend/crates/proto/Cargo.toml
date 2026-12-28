@@ -30,7 +30,7 @@ admin = ["dep:tokuly-proto-admin", "common", "identity"]
 ask = ["dep:tokuly-proto-ask", "common", "media"]
 chat = ["dep:tokuly-proto-chat", "common", "media"]
 common = ["dep:tokuly-proto-common"]
-community = ["dep:tokuly-proto-community", "common", "media"]
+community = ["dep:tokuly-proto-community", "common", "media", "plans"]
 dev = ["dep:tokuly-proto-dev", "common"]
 emoji = ["dep:tokuly-proto-emoji", "common"]
 engagement = ["dep:tokuly-proto-engagement", "common", "media"]
@@ -38,6 +38,7 @@ federation = ["dep:tokuly-proto-federation", "common"]
 feed = ["dep:tokuly-proto-feed", "common"]
 geo = ["dep:tokuly-proto-geo", "common", "identity"]
 identity = ["dep:tokuly-proto-identity", "common", "media"]
+invites = ["dep:tokuly-proto-invites", "common"]
 live = ["dep:tokuly-proto-live", "common", "media", "video"]
 media = ["dep:tokuly-proto-media", "common"]
 moments = ["dep:tokuly-proto-moments", "common", "media"]
@@ -55,7 +56,7 @@ stamp = ["dep:tokuly-proto-stamp", "common"]
 video = ["dep:tokuly-proto-video", "common", "media"]
 wallet = ["dep:tokuly-proto-wallet", "common"]
 # The generated `<Service>Client` types, for calling the API over Connect.
-client = ["tokuly-proto-admin?/client", "tokuly-proto-ask?/client", "tokuly-proto-chat?/client", "tokuly-proto-common?/client", "tokuly-proto-community?/client", "tokuly-proto-dev?/client", "tokuly-proto-emoji?/client", "tokuly-proto-engagement?/client", "tokuly-proto-federation?/client", "tokuly-proto-feed?/client", "tokuly-proto-geo?/client", "tokuly-proto-identity?/client", "tokuly-proto-live?/client", "tokuly-proto-media?/client", "tokuly-proto-moments?/client", "tokuly-proto-notes?/client", "tokuly-proto-notify?/client", "tokuly-proto-plans?/client", "tokuly-proto-quest?/client", "tokuly-proto-school?/client", "tokuly-proto-search?/client", "tokuly-proto-shorts?/client", "tokuly-proto-social?/client", "tokuly-proto-spaces?/client", "tokuly-proto-stamp?/client", "tokuly-proto-video?/client", "tokuly-proto-wallet?/client"]
+client = ["tokuly-proto-admin?/client", "tokuly-proto-ask?/client", "tokuly-proto-chat?/client", "tokuly-proto-common?/client", "tokuly-proto-community?/client", "tokuly-proto-dev?/client", "tokuly-proto-emoji?/client", "tokuly-proto-engagement?/client", "tokuly-proto-federation?/client", "tokuly-proto-feed?/client", "tokuly-proto-geo?/client", "tokuly-proto-identity?/client", "tokuly-proto-invites?/client", "tokuly-proto-live?/client", "tokuly-proto-media?/client", "tokuly-proto-moments?/client", "tokuly-proto-notes?/client", "tokuly-proto-notify?/client", "tokuly-proto-plans?/client", "tokuly-proto-quest?/client", "tokuly-proto-school?/client", "tokuly-proto-search?/client", "tokuly-proto-shorts?/client", "tokuly-proto-social?/client", "tokuly-proto-spaces?/client", "tokuly-proto-stamp?/client", "tokuly-proto-video?/client", "tokuly-proto-wallet?/client"]
 
 [dependencies]
 tokuly-proto-admin = { path = "packages/admin", optional = true }
@@ -70,6 +71,7 @@ tokuly-proto-federation = { path = "packages/federation", optional = true }
 tokuly-proto-feed = { path = "packages/feed", optional = true }
 tokuly-proto-geo = { path = "packages/geo", optional = true }
 tokuly-proto-identity = { path = "packages/identity", optional = true }
+tokuly-proto-invites = { path = "packages/invites", optional = true }
 tokuly-proto-live = { path = "packages/live", optional = true }
 tokuly-proto-media = { path = "packages/media", optional = true }
 tokuly-proto-moments = { path = "packages/moments", optional = true }

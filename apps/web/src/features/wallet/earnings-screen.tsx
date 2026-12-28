@@ -1,9 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toDate, wallet } from "@tokuly/api";
+import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
-  EARNINGS_RANGES,
-  type EarningsRange,
   formatCoins,
   formatMoney,
   payoutBlock,
@@ -16,13 +15,13 @@ import { ChevronRight, Send } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SpanPicker } from "#/components/ui/span-picker";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -34,9 +33,9 @@ import { PayoutAmount, PayoutRequestDialog, PayoutStatusChip, useCancelPayout } 
 /** The creator side of the wallet: what was earned, and getting it paid out. */
 export function EarningsScreen() {
   const { t } = useTranslation(["wallet", "common"]);
-  const [range, setRange] = useState<EarningsRange>("30d");
+  const [span, setSpan] = useState<SpanOfAYear>(DEFAULT_SPAN);
   const summary = useQuery({
-    ...walletQueries.earnings(earningsClient, range),
+    ...walletQueries.earnings(earningsClient, span),
     // Switching the period keeps the previous numbers on screen (dimmed) instead of flashing a skeleton.
     placeholderData: keepPreviousData,
   });
@@ -105,15 +104,7 @@ export function EarningsScreen() {
         <section className="beside-lg min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="px-1 text-sm font-black text-ink-soft">{t("earnings.period")}</h2>
-            <ChoiceChips<EarningsRange>
-              label={t("common:choose.period")}
-              value={range}
-              onChange={setRange}
-              options={EARNINGS_RANGES.map((value) => ({
-                value,
-                label: t(`earnings.ranges.${value}`),
-              }))}
-            />
+            <SpanPicker spans={SPANS_OF_A_YEAR} value={span} onChange={setSpan} />
           </div>
           {summary.data ? (
             <div
@@ -125,7 +116,7 @@ export function EarningsScreen() {
               <PeriodTotals summary={summary.data} />
               <EarningsChart
                 series={summary.data.series}
-                bucket={range === "12m" ? "month" : "day"}
+                bucket={span === "12m" ? "month" : "day"}
               />
               <ByReason reasons={summary.data.byReason} />
             </div>
@@ -229,7 +220,7 @@ function EarningsHero({
               />
             </div>
             <p className="mt-2 text-center text-sm font-bold text-ink-soft">
-              {t("earnings.blockedMinimum", { coins: formatCoins(short) })}
+              {t("earnings.blockedMinimum", { count: Number(short), coins: formatCoins(short) })}
             </p>
           </div>
         ) : null}
@@ -310,7 +301,10 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={t("payout.cancelConfirm.title")}
-        description={t("payout.cancelConfirm.body", { coins: formatCoins(payout.coins) })}
+        description={t("payout.cancelConfirm.body", {
+          count: Number(payout.coins),
+          coins: formatCoins(payout.coins),
+        })}
         confirmLabel={t("payout.cancelConfirm.confirm")}
         danger
         loading={cancel.isPending}

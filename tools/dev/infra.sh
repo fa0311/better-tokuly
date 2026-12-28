@@ -46,6 +46,8 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
+# shellcheck source=tools/lib/sha256.sh
+. "$REPO/tools/lib/sha256.sh"
 DEV_HOME="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"
 BIN="$DEV_HOME/bin"
 DATA="$DEV_HOME/data"
@@ -168,8 +170,6 @@ release_url() { # service
     *) echo "infra.sh: no release of $1 for $PLATFORM" >&2; return 1 ;;
   esac
 }
-
-sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
 
 stack_version() { # binary
   case "$1" in

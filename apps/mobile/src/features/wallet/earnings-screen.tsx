@@ -1,8 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
+import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
-  EARNINGS_RANGES,
-  type EarningsRange,
   formatCoins,
   formatMoney,
   payoutBlock,
@@ -18,9 +17,9 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChartCard, ColumnChart, RankedBars, StatTile, StatTiles } from "#/components/charts";
-import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { SpanPicker } from "#/components/span-picker";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useEarnings, usePayouts } from "./data";
@@ -32,8 +31,8 @@ import { PayoutForm } from "./payout-form";
 export function EarningsScreen() {
   const { t } = useTranslation("wallet");
   const queryClient = useQueryClient();
-  const [range, setRange] = useState<EarningsRange>("30d");
-  const summary = useEarnings(range);
+  const [span, setSpan] = useState<SpanOfAYear>(DEFAULT_SPAN);
+  const summary = useEarnings(span);
   const payouts = usePayouts();
   if (summary.isLoadingError)
     return <NotRead testID="earnings-error" query={summary} namespace="wallet" />;
@@ -80,16 +79,10 @@ export function EarningsScreen() {
         </>
       )}
       <Heading>{t("earnings.period")}</Heading>
-      <ChoiceChips
-        testID="earnings-range"
-        label={t("earnings.period")}
-        value={range}
-        onChange={setRange}
-        options={EARNINGS_RANGES.map((value) => ({ value, label: t(`earnings.ranges.${value}`) }))}
-      />
+      <SpanPicker testID="earnings-range" spans={SPANS_OF_A_YEAR} value={span} onChange={setSpan} />
       {summary.data ? (
         <View className={`gap-4 ${summary.isPlaceholderData ? "opacity-50" : ""}`}>
-          <Period summary={summary.data} monthly={range === "12m"} />
+          <Period summary={summary.data} monthly={span === "12m"} />
         </View>
       ) : (
         <Skeleton className="h-96 w-full" />
@@ -187,7 +180,7 @@ function Available({
             <View className="h-full bg-lime" style={{ width: `${share}%` }} />
           </View>
           <Text testID="payout-blocked" className="text-center text-sm font-bold text-ink-soft">
-            {t("earnings.blockedMinimum", { coins: formatCoins(short) })}
+            {t("earnings.blockedMinimum", { count: Number(short), coins: formatCoins(short) })}
           </Text>
         </View>
       ) : null}

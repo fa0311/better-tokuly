@@ -393,9 +393,6 @@ export default {
   CONTENT_REQUIRED: "Choose what to look at",
   DECISION_INVALID: "Choose to put it back or to remove it",
   DURATION_INVALID: "Check the duration",
-  EVENT_CANCELLED: "This event was cancelled",
-  EVENT_ENDED: "This event is over",
-  EVENT_NOT_FOUND: "We can't find that event",
   EXPIRY_INVALID: "Check the expiry",
   INVITE_INVALID: "This invite doesn't work. It may have expired or been revoked",
   INVITE_NOT_FOUND: "We can't find that invite",
@@ -595,6 +592,8 @@ export default {
   INVALID_TIME_ZONE: "Could not read the time zone",
   LOCATION_BUSY: "Your location is being processed. Try again in a moment",
   TOO_MANY_PHOTOS: "A memo has at most 10 photos",
+  // invites
+  INVALID_ROOM_KIND: "You can't invite people to that",
   // live
   ALREADY_VOTED: "You already voted",
   BANNED_WORDS_INVALID: "Up to 200 banned words of at most 30 characters",
@@ -823,6 +822,8 @@ export default {
   NOT_A_HOST: "Only the hosts can do that",
   NOT_THE_CREATOR: "Only the person who started it can do that",
   NOT_THE_HOST: "Only the host can do that",
+  OF_A_COMMUNITY: "Nobody is invited to a community's plan: its members answer it",
+  OF_FRIENDS: "A plan with friends isn't deleted: call it off instead",
   PARTICIPANT_NOT_FOUND: "They're no longer in it",
   PAYER_NOT_GOING: "The payer must be someone who is going",
   PAYER_NOT_IN_PLAN: "The payer isn't in this plan",

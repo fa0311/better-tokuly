@@ -11,6 +11,7 @@ export function StatusPill({
   label,
   icon,
   strong = false,
+  leads = true,
   onPress,
   testID,
 }: {
@@ -18,6 +19,8 @@ export function StatusPill({
   icon: ReactNode;
   /** It changes what friends see. */
   strong?: boolean;
+  /** A tap opens a card; without it the tap does what the label says. */
+  leads?: boolean;
   onPress(): void;
   testID: string;
 }) {
@@ -27,7 +30,7 @@ export function StatusPill({
       testID={testID}
       accessibilityRole="button"
       onPress={onPress}
-      className={`min-h-11 max-w-72 flex-row items-center gap-1.5 self-start rounded-full py-2 pr-2 pl-3 active:opacity-70 ${strong ? "bg-ink" : "bg-surface"}`}
+      className={`min-h-11 max-w-72 flex-row items-center gap-1.5 self-start rounded-full py-2 pl-3 ${leads ? "pr-2" : "pr-3"} active:opacity-70 ${strong ? "bg-ink" : "bg-surface"}`}
       style={sticker(colors, "sm")}
     >
       {icon}
@@ -37,7 +40,7 @@ export function StatusPill({
       >
         {label}
       </Text>
-      <ChevronRight size={14} color={strong ? colors.surface : colors["ink-soft"]} />
+      {leads && <ChevronRight size={14} color={strong ? colors.surface : colors["ink-soft"]} />}
     </Pressable>
   );
 }

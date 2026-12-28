@@ -100,11 +100,6 @@
     "types": ["SUBJECT_TYPE_COMMUNITY_THREAD", "SUBJECT_TYPE_COMMUNITY_REPLY"]
   },
   {
-    "key": "event",
-    "emoji": "🎉",
-    "types": ["SUBJECT_TYPE_COMMUNITY_EVENT"]
-  },
-  {
     "key": "studyRoom",
     "emoji": "📚",
     "types": ["SUBJECT_TYPE_STUDY_ROOM"]
@@ -128,6 +123,11 @@
     "key": "groupInvite",
     "emoji": "💌",
     "types": ["SUBJECT_TYPE_GROUP_INVITE"]
+  },
+  {
+    "key": "roomInvite",
+    "emoji": "💌",
+    "types": ["SUBJECT_TYPE_ROOM_INVITE"]
   },
   {
     "key": "other",

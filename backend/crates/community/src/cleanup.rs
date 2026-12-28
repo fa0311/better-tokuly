@@ -8,6 +8,7 @@ use tokuly_core::{
     prelude::*,
     takedown::{self, Kept, RESTORED_TOPIC, Restored},
 };
+use tokuly_plans::circle::Communities;
 use tokuly_proto::{common::SubjectType, community::ModerationAction};
 
 use crate::{
@@ -42,7 +43,6 @@ pub(crate) const KEPT: &[Kept] = &[
 const THREAD: i32 = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD as i32;
 const REPLY: i32 = SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY as i32;
 const COMMUNITY: i32 = SubjectType::SUBJECT_TYPE_COMMUNITY as i32;
-const EVENT: i32 = SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT as i32;
 
 impl Community {
     /// Entry point of the durable consumer `community`.
@@ -59,7 +59,7 @@ impl Community {
 
     /// An account was erased. Its posts stay (they render as "deleted
     /// user"); everything personal goes: memberships, requests, votes,
-    /// answers to events, follows and read markers. A community it owned
+    /// answers to its plans, follows and read markers. A community it owned
     /// passes to the longest-serving admin — failing that the
     /// longest-serving moderator, then member — and closes when nobody is left.
     ///
@@ -113,7 +113,7 @@ impl Community {
         }
 
         // Memberships, one community at a time: each takes the member's
-        // answers to coming events with it and lets the waitlist move up.
+        // answers to coming plans with it and lets the waitlist move up.
         let joined: Vec<CommunityRow> = sqlx::query_as(concat!(
             "SELECT ",
             community_columns!(),
@@ -130,8 +130,8 @@ impl Community {
                 && community.deleted_at.is_none()
             {
                 self.push_community_changed(community.id).await;
-                for event_id in &departure.events {
-                    self.push_event_changed(&community, *event_id).await;
+                for plan_id in &departure.plans {
+                    self.plan_changed(community.id, *plan_id).await;
                 }
             }
         }
@@ -140,7 +140,6 @@ impl Community {
         for statement in [
             "DELETE FROM community_join_requests WHERE user_id = $1",
             "UPDATE community_join_requests SET declined_by = NULL WHERE declined_by = $1",
-            "UPDATE community_invites SET revoked_at = now() WHERE created_by = $1 AND revoked_at IS NULL",
             "DELETE FROM community_bans WHERE user_id = $1",
             "UPDATE community_bans SET banned_by = NULL WHERE banned_by = $1",
             "DELETE FROM community_thread_follows WHERE user_id = $1",
@@ -150,10 +149,6 @@ impl Community {
             "UPDATE community_reports SET reporter_id = uuidv7() WHERE reporter_id = $1",
             // The votes go; what the polls count does not move.
             "DELETE FROM community_poll_votes WHERE user_id = $1",
-            // Answers to events that are over; the counters of those events
-            // are history and stay as they were.
-            "DELETE FROM community_event_attendees WHERE user_id = $1",
-            "UPDATE community_event_attendees SET checked_in_by = NULL WHERE checked_in_by = $1",
             "UPDATE community_moderation_log SET actor_id = NULL WHERE actor_id = $1",
             // An entry about an anonymous post keeps the key its pseudonym
             // is made from, exactly like the post itself does.
@@ -162,6 +157,7 @@ impl Community {
         ] {
             sqlx::query(statement).bind(user_id).execute(&mut *tx).await?;
         }
+        tokuly_invites::links::end_by_person(&mut *tx, tokuly_invites::RoomKind::Community, user_id).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -357,21 +353,6 @@ impl Community {
                 tx.commit().await?;
                 self.push_reply_removed(&reply, Left::Deleted).await;
             }
-            EVENT => {
-                let Some(event) = self.event_by_id(removed.subject_id).await? else { return Ok(()) };
-                let mut tx = db.begin().await?;
-                if self.remove_event(&mut tx, &event).await? {
-                    let entry = log(event.community_id)
-                        .event(event.id)
-                        .target(event.organizer_id)
-                        .detail("title", &event.title);
-                    modlog::record(&mut *tx, &entry).await?;
-                }
-                tx.commit().await?;
-                if let Some(community) = self.community_by_id(event.community_id).await? {
-                    self.push_event_changed(&community, event.id).await;
-                }
-            }
             _ => {}
         }
         Ok(())
@@ -387,7 +368,6 @@ impl Community {
         for statement in [
             "UPDATE communities SET icon = NULL, icon_asset_id = NULL WHERE icon_asset_id = $1",
             "UPDATE communities SET banner = NULL, banner_asset_id = NULL WHERE banner_asset_id = $1",
-            "UPDATE community_events SET cover = NULL, cover_asset_id = NULL WHERE cover_asset_id = $1",
         ] {
             sqlx::query(statement).bind(asset_id).execute(db).await?;
         }

@@ -105,6 +105,7 @@ export function EarningsChart({
               valueText={
                 shown
                   ? t("earnings.chart.point", {
+                      count: Number(shown.totals?.net ?? 0n),
                       date: longDate(toDate(shown.periodStart)),
                       coins: formatCoins(shown.totals?.net ?? 0n),
                     })

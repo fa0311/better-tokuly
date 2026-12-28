@@ -112,7 +112,8 @@ export function MyShortsScreen() {
   const actions = (
     <>
       <Link
-        to="/shorts/studio/analytics"
+        to="/studio/analytics"
+        search={{ kind: "shorts" }}
         aria-label={t("studio.analytics")}
         className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
       >
@@ -358,8 +359,8 @@ function MyShortRow({ short }: { short: shorts.Short }) {
                   icon: <BarChart3 />,
                   onSelect: () =>
                     void navigate({
-                      to: "/shorts/studio/analytics",
-                      search: { short: short.shortId },
+                      to: "/studio/analytics",
+                      search: { kind: "shorts", short: short.shortId },
                     }),
                 },
                 short.pinned

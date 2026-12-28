@@ -1,36 +1,96 @@
-import { plans } from "@tokuly/api";
+import { type community, plans } from "@tokuly/api";
+import type { Slot } from "@tokuly/core/actions";
 import { ANSWER_COMMENT_MAX } from "@tokuly/core/plans/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { RelationButton } from "#/components/relation-button";
 import { TextField } from "#/components/text-field";
+import { useJoin } from "#/features/community/membership";
+import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { Chip } from "./parts";
 import { planOffers } from "./plan-actions";
-import { RSVP_CHOICES, useMyPart, useRespond } from "./respond";
+import { useMyAnswer, useMyPart } from "./respond";
 
 /**
- * The viewer's answer: going, maybe or no in one tap (shown at once,
- * confirmed by the server), and a few words to go with it.
+ * The answer slot: the viewer's answer to a plan in one tap (shown at once, confirmed by the
+ * server), and a few words to go with it. Who is not a member of the community whose plan it is
+ * joins it here instead.
  */
-export function RsvpCard({ plan }: { plan: plans.Plan }) {
+export function RsvpCard({
+  plan,
+  community: c,
+}: {
+  plan: plans.Plan;
+  community: community.Community | undefined;
+}) {
+  const [slot] = planOffers(plan, "page", c).own;
+  if (c && slot?.id === "joinCommunity") return <JoinFirst community={c} slot={slot} />;
+  // Put out of the community: nobody asks them.
+  if (c && !slot) return null;
+  return <Answer plan={plan} community={c} />;
+}
+
+/** A request on its way is its state. */
+function JoinFirst({ community: c, slot }: { community: community.Community; slot: Slot }) {
+  const { t } = useTranslation("community");
+  const { colors } = useTheme();
+  const joining = useJoin(c);
+  const Icon = ACTION_ICONS[slot.icon];
+  return (
+    <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors)}>
+      <Text className="font-bold text-ink">{t("plan.joinFirst")}</Text>
+      {joining.requested ? (
+        <RelationButton
+          testID="plan-join-community"
+          kind="join"
+          state="requested"
+          loading={joining.busy}
+          onPress={joining.press}
+        />
+      ) : (
+        <Button
+          testID="plan-join-community"
+          icon={<Icon size={16} color={colors["on-brand"]} />}
+          loading={joining.busy}
+          onPress={joining.press}
+        >
+          {t(slot.label)}
+        </Button>
+      )}
+      {joining.sheet}
+    </View>
+  );
+}
+
+function Answer({
+  plan,
+  community: c,
+}: {
+  plan: plans.Plan;
+  community: community.Community | undefined;
+}) {
   const { t } = useTranslation(["plans", "errors"]);
   const { colors } = useTheme();
   const mine = useMyPart(plan);
   const [comment, setComment] = useState<string | null>(null);
   const text = comment ?? mine?.comment ?? "";
-  const isHost = plan.myRole === plans.PlanRole.HOST;
+  // The host of a plan among friends is coming; a community's may give any answer.
+  const staysGoing = !plan.community && plan.myRole === plans.PlanRole.HOST;
 
   // A plan that is off or over keeps its card: nobody answers any more, and it says why.
   const closed = plan.status !== plans.PlanStatus.ACTIVE || plan.over;
-  const refused = planOffers(plan, "page").own.find(({ dimmed }) => dimmed)?.dimmed;
-  const respond = useRespond(plan, () => setComment(null));
+  const refused = planOffers(plan, "page", c).own.find(({ dimmed }) => dimmed)?.dimmed;
+  const answers = useMyAnswer(plan, () => setComment(null));
 
   const current = plan.myRsvp === plans.Rsvp.WAITLISTED ? plans.Rsvp.GOING : plan.myRsvp;
   const counts: Record<number, number> = {
     [plans.Rsvp.GOING]: plan.counts?.going ?? 0,
     [plans.Rsvp.MAYBE]: plan.counts?.maybe ?? 0,
     [plans.Rsvp.DECLINED]: plan.counts?.declined ?? 0,
+    [plans.Rsvp.INTERESTED]: plan.counts?.interested ?? 0,
   };
   const answered = plan.myRsvp !== plans.Rsvp.INVITED && plan.myRsvp !== plans.Rsvp.UNSPECIFIED;
   const commentChanged = text.trim() !== (mine?.comment ?? "");
@@ -46,19 +106,27 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
       </Text>
       {plan.myRsvp === plans.Rsvp.WAITLISTED && (
         <Text className="-mt-2 text-sm font-bold text-ink-soft">
-          {t("rsvp.waitlisted", { position: mine?.waitlistPosition ?? 1 })}
+          {t("rsvp.waitlisted", { position: plan.myWaitlistPosition || 1 })}
         </Text>
       )}
       {plan.capacity > 0 && (
         <Text className="-mt-2 text-sm font-bold text-ink-soft">
-          {t("rsvp.capacity", { going: plan.counts?.going ?? 0, capacity: plan.capacity })}
+          {t("rsvp.capacity", {
+            count: plan.capacity,
+            going: plan.counts?.going ?? 0,
+            capacity: plan.capacity,
+          })}
         </Text>
       )}
-      <View accessibilityRole="radiogroup" className="flex-row gap-2">
-        {RSVP_CHOICES.map((choice) => {
+      <PlanNumbers plan={plan} />
+      <View accessibilityRole="radiogroup" className="flex-row gap-1.5">
+        {answers.choices.map((choice) => {
           const active = current === choice.rsvp;
           const disabled =
-            closed || respond.isPending || (isHost && choice.rsvp !== plans.Rsvp.GOING);
+            Boolean(refused) ||
+            closed ||
+            answers.isPending ||
+            (staysGoing && choice.rsvp !== plans.Rsvp.GOING);
           return (
             <Pressable
               key={choice.key}
@@ -66,18 +134,18 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
               accessibilityRole="radio"
               accessibilityState={{ selected: active, disabled }}
               disabled={disabled}
-              onPress={() => respond.mutate({ rsvp: choice.rsvp, comment: text })}
+              onPress={() => answers.give({ rsvp: choice.rsvp, comment: text })}
               className={`min-h-20 flex-1 items-center justify-center gap-0.5 rounded-2xl px-1 py-2 ${active ? choice.box : "bg-surface-2"} ${disabled && !active ? "opacity-50" : ""}`}
               style={active ? sticker(colors, "sm") : undefined}
             >
               <Text className="text-2xl leading-8">{choice.emoji}</Text>
               <Text
-                className="text-sm font-black"
+                className="text-center text-xs font-black"
                 style={{
                   color: active && choice.box !== "bg-surface-3" ? INK_ON_BRIGHT : colors.ink,
                 }}
               >
-                {t(`rsvp.${choice.key}`)}
+                {choice.label}
               </Text>
               <Text className="text-xs text-ink-soft">{counts[choice.rsvp] ?? 0}</Text>
             </Pressable>
@@ -89,7 +157,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
           {t(refused.key)}
         </Text>
       )}
-      {isHost && !closed && (
+      {staysGoing && !closed && (
         <Text className="text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</Text>
       )}
       {answered && (
@@ -100,7 +168,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
             placeholder={t("rsvp.commentPlaceholder")}
             value={text}
             maxLength={ANSWER_COMMENT_MAX}
-            editable={!closed}
+            editable={!closed && !refused}
             onChangeText={setComment}
           />
           {commentChanged && (
@@ -108,14 +176,36 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
               testID="plan-rsvp-save-comment"
               variant="secondary"
               size="sm"
-              loading={respond.isPending}
-              onPress={() => respond.mutate({ rsvp: current, comment: text })}
+              loading={answers.isPending}
+              onPress={() => answers.give({ rsvp: current, comment: text })}
             >
               {t("rsvp.saveComment")}
             </Button>
           )}
         </View>
       )}
+    </View>
+  );
+}
+
+/** How full a plan is and who waits or came, as far as there is anything to say. */
+function PlanNumbers({ plan }: { plan: plans.Plan }) {
+  const { t } = useTranslation("plans");
+  const { waitlisted = 0, attended = 0 } = plan.counts ?? {};
+  const left = plan.placesLeft;
+  if (left === undefined && waitlisted === 0 && attended === 0) return null;
+  return (
+    <View className="flex-row flex-wrap gap-1.5">
+      {left !== undefined &&
+        (left > 0 ? (
+          <Chip label={t("plan.placesLeft", { count: left })} box="bg-surface-2" />
+        ) : (
+          <Chip label={t("plan.full")} box="bg-sun" ink={INK_ON_BRIGHT} />
+        ))}
+      {waitlisted > 0 && (
+        <Chip label={t("plan.waitlist", { count: waitlisted })} box="bg-surface-2" />
+      )}
+      {attended > 0 && <Chip label={t("plan.attended", { count: attended })} box="bg-surface-2" />}
     </View>
   );
 }

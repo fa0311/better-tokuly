@@ -3,6 +3,7 @@
 //! channels, which are theirs even though nobody else sees that.
 use async_trait::async_trait;
 use tokuly_core::{export::DataExporter, prelude::*};
+use tokuly_invites::{RoomKind, links};
 
 use crate::Community;
 
@@ -50,15 +51,11 @@ impl DataExporter for CommunityExporter {
             user_id,
         )
         .await?;
-        let invites = rows(
-            core,
-            "SELECT jsonb_agg(jsonb_build_object(
-                 'community_id', community_id, 'code', code, 'note', note, 'max_uses', max_uses, 'use_count', use_count,
-                 'expires_at', expires_at, 'revoked_at', revoked_at, 'created_at', created_at) ORDER BY created_at)
-             FROM community_invites WHERE created_by = $1",
-            user_id,
-        )
-        .await?;
+        let invites: Vec<_> = links::made_by(&core.db, RoomKind::Community, user_id)
+            .await?
+            .iter()
+            .map(|invite| invite.to_json("community_id"))
+            .collect();
         let bans = rows(
             core,
             "SELECT jsonb_agg(jsonb_build_object(
@@ -103,25 +100,6 @@ impl DataExporter for CommunityExporter {
             user_id,
         )
         .await?;
-        let events_organized = rows(
-            core,
-            "SELECT jsonb_agg(jsonb_build_object(
-                 'id', id, 'community_id', community_id, 'title', title, 'description', description,
-                 'starts_at', starts_at, 'ends_at', ends_at, 'online', online, 'place_name', place_name,
-                 'cancelled_at', cancelled_at, 'created_at', created_at) ORDER BY id)
-             FROM community_events WHERE organizer_id = $1 AND deleted_at IS NULL",
-            user_id,
-        )
-        .await?;
-        let event_answers = rows(
-            core,
-            "SELECT jsonb_agg(jsonb_build_object(
-                 'event_id', a.event_id, 'title', e.title, 'status', a.status, 'responded_at', a.responded_at,
-                 'checked_in_at', a.checked_in_at) ORDER BY a.responded_at)
-             FROM community_event_attendees a JOIN community_events e ON e.id = a.event_id WHERE a.user_id = $1",
-            user_id,
-        )
-        .await?;
         let moderation_actions = rows(
             core,
             "SELECT jsonb_agg(jsonb_build_object(
@@ -140,8 +118,6 @@ impl DataExporter for CommunityExporter {
             "replies": replies,
             "poll_votes": poll_votes,
             "followed_threads": followed_threads,
-            "events_organized": events_organized,
-            "event_answers": event_answers,
             "moderation_actions": moderation_actions,
         }))
     }

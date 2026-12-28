@@ -1,7 +1,7 @@
 import { spaces } from "@tokuly/api";
-import type { Voices } from "@tokuly/core/spaces";
 import { isModerator, onStage } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
+import type { Voices } from "@tokuly/core/voice";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,

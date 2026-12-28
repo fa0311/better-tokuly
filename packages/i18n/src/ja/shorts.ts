@@ -101,7 +101,9 @@ export default {
     pinned: "固定",
   },
   hashtag: {
-    counts: "ショート {{shorts}}本 · {{views}}回再生",
+    counts: "{{shorts}} · {{views}}",
+    shorts: "ショート {{formatted}}本",
+    views: "{{formatted}}回再生",
     trending: "人気 {{rank}}位",
     sortLabel: "ならび順",
     sort: {
@@ -290,11 +292,7 @@ export default {
     saved: "保存したよ！",
   },
   analytics: {
-    title: "ショートのアナリティクス",
     wholeChannel: "チャンネル全体",
-    rangeLabel: "期間",
-    range: "{{count}}日間",
-    counts: "数字",
     watch: "見られ方",
     notEnough: "データがまだ足りないよ",
     watchNote:
@@ -305,10 +303,6 @@ export default {
     sources: "どこから見られた？",
     noSources: "まだ視聴がないよ",
     top: "よく見られたショート",
-    viewsCount: "{{count}}回",
-    hours: "{{hours}}時間",
-    minutes: "{{minutes}}分",
-    seconds: "{{seconds}}秒",
     metric: {
       views: "視聴回数",
       uniqueViewers: "見た人",

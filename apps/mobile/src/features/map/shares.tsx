@@ -15,6 +15,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
+import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { canCopy, copyAndSay, copyText } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
@@ -33,7 +34,7 @@ export function SharesPanel({ now }: { now: number }) {
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const { data: shares, isPending } = useLiveShares();
+  const shares = useLiveShares();
   const sharing = useSharingState();
   const [revoking, setRevoking] = useState<geo.LiveShare | null>(null);
 
@@ -67,7 +68,7 @@ export function SharesPanel({ now }: { now: number }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
 
-  const running = runningShares(shares, now);
+  const running = runningShares(shares.data, now);
   const shows = sharing === "sharing" || sharing === "starting" || sharing === "undelivered";
   return (
     <View testID="shares-panel" className="gap-4">
@@ -121,8 +122,8 @@ export function SharesPanel({ now }: { now: number }) {
         </View>
       </PanelSection>
       <PanelSection title={t("shares.active")}>
-        {isPending ? (
-          <PanelLoading />
+        {notRead(shares) ? (
+          <NotRead compact query={shares} namespace="map" loading={<PanelLoading />} />
         ) : running.length === 0 ? (
           <PanelEmpty emoji="🔗" title={t("shares.emptyTitle")} body={t("shares.emptyBody")} />
         ) : (

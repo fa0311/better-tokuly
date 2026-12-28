@@ -53,8 +53,11 @@ const TO_PEOPLE: readonly ShareSurface[] = ["chat", "story", "copy", "system"];
 /** Things that pass within a day, shown to whom their author chose. */
 const IN_PASSING: readonly ShareSurface[] = ["chat", "copy"];
 
+/** What is shared: a kind of thing, a community's plan apart from one among friends. */
+export type SharedKind = SubjectTypeKey | "communityPlan";
+
 /** Kinds × surfaces: the one table of what can be shared where. */
-const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
+const SHARE_TABLE: Record<SharedKind, readonly ShareSurface[]> = {
   user: EVERYWHERE,
   channel: EVERYWHERE,
   // A note inside a note is a quote, which the note offers itself.
@@ -77,7 +80,7 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   community: EVERYWHERE,
   // A thread stays on its board: another thread about it is not offered.
   thread: ["chat", "note", "story", "copy", "system"],
-  event: EVERYWHERE,
+  communityPlan: EVERYWHERE,
   studyRoom: TO_PEOPLE,
   moment: IN_PASSING,
   vlog: IN_PASSING,
@@ -85,6 +88,7 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   drop: [],
   watchParty: TO_PEOPLE,
   groupInvite: TO_PEOPLE,
+  roomInvite: TO_PEOPLE,
   other: ["copy", "system"],
 };
 
@@ -97,7 +101,7 @@ export const LINK_SURFACES: readonly ShareSurface[] = ["chat", "copy", "system"]
  * account signed in).
  */
 export function shareSurfaces(
-  kind: SubjectTypeKey,
+  kind: SharedKind,
   can: (surface: ShareSurface) => boolean = () => true,
 ): ShareSurface[] {
   const offered = SHARE_TABLE[kind];

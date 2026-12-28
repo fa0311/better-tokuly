@@ -28,7 +28,7 @@ use tokuly_stamp::{Stamp, StampConfig};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
-const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0600", "1100", "1400", "1600", "2800"];
+const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0600", "1100", "1400", "1600", "2800", "2900"];
 
 /// The job works on every conversation of the database these tests share.
 static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

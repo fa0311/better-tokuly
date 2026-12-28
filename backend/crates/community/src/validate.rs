@@ -1,11 +1,10 @@
 //! Validation of what people type and pick: names, descriptions, tags,
-//! rules, questions, polls, event times. Each function returns the value as
+//! rules, questions, polls. Each function returns the value as
 //! it is stored, or an `invalid` error with the reason the API documents.
 use buffa::EnumValue;
 use chrono::Duration;
-use tokuly_core::{host, prelude::*};
+use tokuly_core::prelude::*;
 use tokuly_proto::community::{self as pb, CommunityCategory, CommunityVisibility, NotificationLevel, PostingPolicy};
-use url::Url;
 
 use crate::text;
 
@@ -32,14 +31,7 @@ pub const MAX_MUTED_WORDS: usize = 200;
 pub const MAX_MUTED_WORD_CHARS: usize = 40;
 pub const MAX_QUERY_CHARS: usize = 64;
 pub const MAX_INVITE_NOTE_CHARS: usize = 100;
-pub const MAX_INVITE_SECONDS: i32 = 30 * 24 * 3600;
 pub const MAX_INVITE_USES: i32 = 10_000;
-pub const MAX_EVENT_DESCRIPTION_CHARS: usize = 3000;
-pub const MAX_PLACE_NAME_CHARS: usize = 100;
-pub const MAX_PLACE_ADDRESS_CHARS: usize = 200;
-pub const MAX_PLACE_ID_CHARS: usize = 100;
-pub const MAX_EVENT_CAPACITY: i32 = 100_000;
-pub const MAX_URL_BYTES: usize = 500;
 pub const MAX_SLOW_MODE_SECONDS: i32 = 6 * 3600;
 pub const MIN_TIMEOUT_SECONDS: i32 = 60;
 pub const MAX_TIMEOUT_SECONDS: i32 = 28 * 24 * 3600;
@@ -228,7 +220,7 @@ pub fn posting(value: EnumValue<PostingPolicy>) -> AppResult<i32> {
     }
 }
 
-/// The title of a thread or an event.
+/// The title of a thread.
 pub fn title(input: &str) -> AppResult<String> {
     let title = text::clean_line(input);
     ensure!(
@@ -330,83 +322,6 @@ pub fn auto_hide_reports(value: i32) -> AppResult<i32> {
         "the auto-hide threshold is 0 (default) or between 2 and 50 reports"
     );
     Ok(value)
-}
-
-/// Where an in-person event takes place.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Place {
-    pub name: String,
-    pub address: String,
-    pub location: Option<(f64, f64)>,
-    /// A place of the geo domain, or empty; who may see it is decided there when it is opened.
-    pub place_id: String,
-}
-
-pub fn place(input: &pb::EventPlace) -> AppResult<Place> {
-    let name = text::clean_line(&input.name);
-    let address = text::clean_line(&input.address);
-    ensure!(
-        !name.is_empty() && text::fits(&name, MAX_PLACE_NAME_CHARS) && text::fits(&address, MAX_PLACE_ADDRESS_CHARS),
-        invalid,
-        "PLACE_INVALID",
-        "a place has a name of 1-{MAX_PLACE_NAME_CHARS} characters"
-    );
-    let location = match input.location.as_option() {
-        Some(point) => {
-            let ok = point.lat.is_finite()
-                && point.lng.is_finite()
-                && (-90.0..=90.0).contains(&point.lat)
-                && (-180.0..=180.0).contains(&point.lng);
-            ensure!(ok, invalid, "PLACE_INVALID", "the place's coordinates are out of range");
-            Some((point.lat, point.lng))
-        }
-        None => None,
-    };
-    let place_id = input.place_id.trim();
-    ensure!(
-        text::fits(place_id, MAX_PLACE_ID_CHARS) && !place_id.chars().any(char::is_control),
-        invalid,
-        "PLACE_INVALID",
-        "the place ID is not valid"
-    );
-    Ok(Place { name, address, location, place_id: place_id.to_owned() })
-}
-
-/// The link of an online event: empty, or an http(s) URL, its host in the one spelling ([`host`]).
-pub fn online_url(input: &str) -> AppResult<String> {
-    let url = input.trim();
-    if url.is_empty() {
-        return Ok(String::new());
-    }
-    let web = Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
-    let plain = !url.chars().any(|c| c.is_whitespace() || c.is_control());
-    host::address(url)
-        .filter(|url| web && plain && url.len() <= MAX_URL_BYTES)
-        .ok_or_else(|| AppError::invalid("URL_INVALID", "the link must be an http(s) URL"))
-}
-
-pub fn capacity(value: i32) -> AppResult<i32> {
-    ensure!(
-        (0..=MAX_EVENT_CAPACITY).contains(&value),
-        invalid,
-        "CAPACITY_INVALID",
-        "the capacity is between 0 (unlimited) and {MAX_EVENT_CAPACITY}"
-    );
-    Ok(value)
-}
-
-/// How long an event may last, and how long one lasts when no end is given.
-const MAX_EVENT_LENGTH: Duration = Duration::days(31);
-const DEFAULT_EVENT_LENGTH: Duration = Duration::hours(2);
-
-/// Start and end of an event. `must_be_future` is off when an edit leaves
-/// the start where it was.
-pub fn event_times(starts_at: Time, ends_at: Option<Time>, now: Time, must_be_future: bool) -> AppResult<(Time, Time)> {
-    let ends_at = ends_at.unwrap_or(starts_at + DEFAULT_EVENT_LENGTH);
-    ensure!(!must_be_future || starts_at > now, invalid, "TIME_INVALID", "an event starts in the future");
-    ensure!(ends_at > starts_at, invalid, "TIME_INVALID", "an event ends after it starts");
-    ensure!(ends_at - starts_at <= MAX_EVENT_LENGTH, invalid, "TIME_INVALID", "an event lasts at most 31 days");
-    Ok((starts_at, ends_at))
 }
 
 #[cfg(test)]
@@ -539,35 +454,5 @@ mod tests {
         add_to_muted_words(&mut words, "W7").unwrap();
         assert_eq!(reason_of(add_to_muted_words(&mut words, "one more")), "TOO_MANY_MUTED_WORDS");
         assert_eq!(words.len(), MAX_MUTED_WORDS);
-    }
-
-    #[test]
-    fn places_and_links_are_checked() {
-        let at = |lat: f64, lng: f64| pb::EventPlace {
-            name: "第2体育館".into(),
-            location: tokuly_proto::common::LatLng { lat, lng, ..Default::default() }.into(),
-            ..Default::default()
-        };
-        assert_eq!(place(&at(35.6, 139.7)).unwrap().location, Some((35.6, 139.7)));
-        assert_eq!(reason_of(place(&at(91.0, 0.0))), "PLACE_INVALID");
-        assert_eq!(reason_of(place(&pb::EventPlace::default())), "PLACE_INVALID");
-        assert_eq!(online_url(" https://meet.example.com/abc ").unwrap(), "https://meet.example.com/abc");
-        assert_eq!(online_url("https://とくりー.ゆき.com/会議").unwrap(), "https://xn--y8j6b9ett.xn--w8j2f.com/会議");
-        assert_eq!(online_url("").unwrap(), "");
-        for bad in ["javascript:alert(1)", "https://", "ftp://example.com", "https://exa mple.com"] {
-            assert_eq!(reason_of(online_url(bad)), "URL_INVALID", "{bad}");
-        }
-        assert_eq!(reason_of(capacity(-1)), "CAPACITY_INVALID");
-    }
-
-    #[test]
-    fn event_times_are_ordered_and_bounded() {
-        let now = chrono::Utc::now();
-        let start = now + Duration::days(1);
-        assert_eq!(event_times(start, None, now, true).unwrap().1, start + Duration::hours(2));
-        assert_eq!(reason_of(event_times(now - Duration::hours(1), None, now, true)), "TIME_INVALID");
-        assert!(event_times(now - Duration::hours(1), None, now, false).is_ok());
-        assert_eq!(reason_of(event_times(start, Some(start), now, true)), "TIME_INVALID");
-        assert_eq!(reason_of(event_times(start, Some(start + Duration::days(32)), now, true)), "TIME_INVALID");
     }
 }

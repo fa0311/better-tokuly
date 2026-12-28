@@ -11,6 +11,7 @@ import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { copyAndSay, copyText } from "#/lib/clipboard";
@@ -36,7 +37,7 @@ export function shareLink(share: geo.LiveShare): string {
 export function SharesPart() {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
-  const { data: shares, isPending } = useLiveShares();
+  const shares = useLiveShares();
   const sharing = useSharingState();
   const now = useNow(30_000);
   const [revoking, setRevoking] = useState<geo.LiveShare | null>(null);
@@ -66,7 +67,7 @@ export function SharesPart() {
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
 
-  const active = runningShares(shares, now);
+  const active = runningShares(shares.data, now);
   return (
     <div data-testid="shares-panel">
       <SheetSection title={t("shares.new")}>
@@ -127,8 +128,8 @@ export function SharesPart() {
       </SheetSection>
 
       <SheetSection title={t("shares.active")}>
-        {isPending ? (
-          <Skeleton className="h-16" />
+        {notRead(shares) ? (
+          <NotRead compact query={shares} namespace="map" loading={<Skeleton className="h-16" />} />
         ) : active.length === 0 ? (
           <SheetEmpty emoji="🔗" title={t("shares.emptyTitle")} body={t("shares.emptyBody")} />
         ) : (

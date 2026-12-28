@@ -1,8 +1,11 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { en as shared } from "@tokuly/i18n";
+import { countsNotPassed } from "@tokuly/i18n/counts";
 import { namedIn, unreadKeys } from "@tokuly/i18n/read-check";
 import { describe, expect, it } from "vitest";
 
+const en = import.meta.glob<{ default: object }>("./en/*.ts", { eager: true });
 const ja = import.meta.glob<{ default: object }>("./ja/*.ts", { eager: true });
 
 function sources(directory: string): string[] {
@@ -27,5 +30,17 @@ describe("the web's own strings", () => {
       (key) => !READ_BY_REASON.some((group) => key.startsWith(group)),
     );
     expect(unread).toEqual([]);
+  });
+  it("are read with a number wherever they have a singular, as the shared ones are", () => {
+    const own = Object.entries(en).map(([path, file]) => [
+      path.replace(/^.*\/|\.ts$/g, ""),
+      file.default,
+    ]);
+    const english = { ...shared, ...Object.fromEntries(own) };
+    expect(
+      sources("src")
+        .flatMap((code) => countsNotPassed(code, english))
+        .join("\n"),
+    ).toBe("");
   });
 });

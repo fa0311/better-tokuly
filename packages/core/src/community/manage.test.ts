@@ -73,9 +73,9 @@ it("sends only what was changed of a channel", () => {
 it("offers a value another client stored, and names what a log line is about", () => {
   expect(offeredWith(AUTO_HIDE_REPORTS, 7)).toEqual([0, 2, 3, 5, 7, 10, 20]);
   expect(offeredWith(AUTO_HIDE_REPORTS, 5)).toHaveLength(AUTO_HIDE_REPORTS.length);
-  expect(loggedContent({ replyId: "r", threadId: "t", eventId: "" })).toEqual({
+  expect(loggedContent({ replyId: "r", threadId: "t", planId: "" })).toEqual({
     case: "replyId",
     value: "r",
   });
-  expect(loggedContent({ replyId: "", threadId: "", eventId: "" }).case).toBeUndefined();
+  expect(loggedContent({ replyId: "", threadId: "", planId: "" }).case).toBeUndefined();
 });

@@ -13,15 +13,14 @@ import {
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { useEffect } from "react";
 import { useNameOf } from "#/components/identity";
+import { useVoice, voice } from "#/features/voice";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
-import { useHoldPage } from "#/lib/use-hold-page";
 import { useMe } from "#/stores/session";
 
-import { EndCallPrompt } from "./end-call-prompt";
 import { applySpacesEvent, useSpaceTopic } from "./live";
 import { MiniPlayer } from "./mini-player";
-import { putOutside, roleChanged, useAudioSession } from "./session";
+import { putOutOfSpace, roleChanged } from "./session";
 
 /**
  * Runs while someone is signed in: keeps loaded rooms and hangouts current
@@ -34,11 +33,9 @@ export default function SpacesBackground() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const myId = useMe()?.user?.id ?? "";
-  const activeSpaceId = useAudioSession((state) =>
+  const activeSpaceId = useVoice((state) =>
     state.active?.kind === "space" ? state.active.id : undefined,
   );
-  // A reload would put the person out of the room.
-  useHoldPage(useAudioSession((state) => state.active !== null));
   // The room keeps being followed while the person is elsewhere in the app.
   useSpaceTopic(activeSpaceId);
 
@@ -50,7 +47,7 @@ export default function SpacesBackground() {
     const off = client.onFrame((frame) => {
       if (frame.body.case !== "spaces") return;
       const event = frame.body.value.event;
-      const active = useAudioSession.getState().active;
+      const active = useVoice.getState().active;
       const onPage = (path: string) => router.state.location.pathname.replace(/\/+$/, "") === path;
 
       switch (event.case) {
@@ -63,10 +60,10 @@ export default function SpacesBackground() {
             break;
           }
           // The role this session holds is the one to compare with; caches come and go.
-          const was = onStage(active.role);
+          const was = active.mayTalk;
           const now = onStage(participant.role);
           if (was === now) break;
-          roleChanged(queryClient, spaceId, participant.role);
+          roleChanged(spaceId, participant.role);
           say(
             SPACES_ANSWERS,
             now ? "toast.youAreOnStage" : "toast.backToAudience",
@@ -77,7 +74,7 @@ export default function SpacesBackground() {
         }
         case "participantLeft":
           if (event.value.userId === myId)
-            putOutside("space", event.value.spaceId, exitReasonOf(event.value.reason));
+            putOutOfSpace(event.value.spaceId, exitReasonOf(event.value.reason));
           break;
         case "spaceUpdated": {
           const space = event.value.space;
@@ -85,7 +82,7 @@ export default function SpacesBackground() {
             space &&
             (space.state === spaces.SpaceState.ENDED || space.state === spaces.SpaceState.CANCELLED)
           )
-            putOutside("space", space.id, "ended");
+            putOutOfSpace(space.id, "ended");
           break;
         }
         case "speakerMuted":
@@ -105,7 +102,7 @@ export default function SpacesBackground() {
           break;
         }
         case "hangoutRemoved":
-          putOutside("hangout", event.value.hangoutId, "closed");
+          voice.putOutside("hangout", event.value.hangoutId, "closed");
           break;
         case "hangoutPresence": {
           if (event.value.user?.id !== myId) break;
@@ -117,7 +114,7 @@ export default function SpacesBackground() {
           // Out of the voice room without having left here: the server gave the connection up,
           // unless this person was just seen entering somewhere else.
           const elsewhere = Date.now() - enteredElsewhereAt < ELSEWHERE_WINDOW_MS;
-          putOutside("hangout", event.value.hangoutId, elsewhere ? "elsewhere" : "lost");
+          voice.putOutside("hangout", event.value.hangoutId, elsewhere ? "elsewhere" : "lost");
           break;
         }
         default:
@@ -145,17 +142,12 @@ export default function SpacesBackground() {
 
   // Being put outside is said wherever the person is; the venue's page then shows the details.
   useEffect(() => {
-    return useAudioSession.subscribe((state, previous) => {
+    return useVoice.subscribe((state, previous) => {
       const exit = state.exit;
       if (!exit || (previous.exit?.kind === exit.kind && previous.exit.id === exit.id)) return;
       say(SPACES_ANSWERS, EXIT_SAID[exit.reason]);
     });
   }, []);
 
-  return (
-    <>
-      <MiniPlayer />
-      <EndCallPrompt />
-    </>
-  );
+  return <MiniPlayer />;
 }

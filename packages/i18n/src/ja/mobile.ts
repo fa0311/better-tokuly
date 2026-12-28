@@ -65,7 +65,7 @@ export default {
       again: "もういちどさがす",
       none: "連絡先のなかに、Tokulyで見つけられる人はまだいないみたい",
       noEmails: "連絡先にメールアドレスが見つからなかったよ",
-      left_other: "連絡先が多いので、あと{{count}}件はさがせなかったよ",
+      left: "連絡先が多いので、あと{{count}}件はさがせなかったよ",
       invite: "まだいない人は、招待リンクでさそおう！",
       inviteAction: "招待リンクを送る",
       setting: "連絡先からともだちをさがす",
@@ -260,13 +260,15 @@ export default {
     body: "通話やルームの音を、つながっているイヤホンで聞けるようになるよ！",
     fallback: "スマホからそのまま聞けるから大丈夫！",
   },
-  spaces: {
-    stageEmpty: "ステージにはまだだれもいないよ。ホストがもどるのを待ってるよ…",
+  voice: {
     noMicrophone: "マイクが使えないみたい。設定でTokulyのマイクを許可してね",
     microphoneAsk: {
       title: "マイクを使ってもいい？",
       body: "ルームやたまり場で話すときだけ使うよ。ミュートはいつでもできるよ！",
     },
+  },
+  spaces: {
+    stageEmpty: "ステージにはまだだれもいないよ。ホストがもどるのを待ってるよ…",
     hangoutMicHint: "入るとマイクがONになるよ。ミュートはいつでもできるよ",
   },
   callScreen: {
@@ -389,8 +391,7 @@ export default {
     noChats: "まだトークがないよ",
     note: "ノートに書く",
     story: "ストーリーにする",
-    files_one: "ファイル 1件",
-    files_other: "ファイル {{count}}件",
+    files: "ファイル {{count}}件",
     unreadable: "ひらけなかったものが{{count}}件あったよ",
     empty: "シェアするものがないよ",
     emptyBody: "ほかのアプリの「共有」からTokulyをえらんでね",

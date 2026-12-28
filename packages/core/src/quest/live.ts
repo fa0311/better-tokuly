@@ -89,7 +89,7 @@ export function questMoments(): {
         const { level, coins } = event.value;
         return {
           say: "live.levelUp",
-          values: { level, coins },
+          values: { level, count: coins, coins },
           detail: coins > 0,
           to: onQuest ? undefined : { page: "/quest" },
           reveal: { kind: "level", level, coins },

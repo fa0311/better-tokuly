@@ -392,9 +392,6 @@ export default {
   CONTENT_REQUIRED: "対象をえらんでね",
   DECISION_INVALID: "もどすか削除するかをえらんでね",
   DURATION_INVALID: "期間を確認してね",
-  EVENT_CANCELLED: "このイベントは中止になったよ",
-  EVENT_ENDED: "このイベントはもう終わったよ",
-  EVENT_NOT_FOUND: "イベントが見つからないよ",
   EXPIRY_INVALID: "期限を確認してね",
   INVITE_INVALID: "この招待は使えないみたい。期限切れか、無効になったのかも",
   INVITE_NOT_FOUND: "招待が見つからないよ",
@@ -594,6 +591,8 @@ export default {
   INVALID_TIME_ZONE: "タイムゾーンを読み取れなかったよ",
   LOCATION_BUSY: "いま位置情報を処理中みたい。もう一度ためしてね",
   TOO_MANY_PHOTOS: "写真は10枚までだよ",
+  // invites
+  INVALID_ROOM_KIND: "その部屋には招待できないよ",
   // live
   ALREADY_VOTED: "もう投票したよ",
   BANNED_WORDS_INVALID: "NGワードは200個まで、1つ30文字までだよ",
@@ -823,6 +822,8 @@ export default {
   NOT_A_HOST: "主催者だけができるよ",
   NOT_THE_CREATOR: "つくった人だけができるよ",
   NOT_THE_HOST: "主催者だけができるよ",
+  OF_A_COMMUNITY: "コミュニティの予定では、だれもさそわなくていいよ。メンバーが返事するよ",
+  OF_FRIENDS: "ともだちとの予定は消せないよ。中止にしてね",
   PARTICIPANT_NOT_FOUND: "その人はもうメンバーじゃないよ",
   PAYER_NOT_GOING: "払った人は「行く！」の人からえらんでね",
   PAYER_NOT_IN_PLAN: "払った人がこの予定にいないよ",

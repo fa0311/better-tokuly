@@ -87,6 +87,7 @@ pub const HANGOUT: Thing = Thing::new(SUBJECT_TYPE_SPACE, &["spaces", "hangouts"
 pub const STUDY_ROOM: Thing = Thing::new(SUBJECT_TYPE_STUDY_ROOM, &["school", "rooms"], &[]);
 pub const WATCH_PARTY: Thing = Thing::new(SUBJECT_TYPE_WATCH_PARTY, &["party"], &[]);
 pub const GROUP_INVITE: Thing = Thing::new(SUBJECT_TYPE_GROUP_INVITE, &["join", "group"], &[]);
+pub const ROOM_INVITE: Thing = Thing::new(SUBJECT_TYPE_ROOM_INVITE, &["join", "room"], &[]);
 pub const MOMENT: Thing = Thing::new(SUBJECT_TYPE_MOMENT, &["moments"], &["calendar", "camera", "year"]);
 pub const VLOG: Thing = Thing::new(SUBJECT_TYPE_VLOG, &["vlog"], &["new", "days"]);
 
@@ -112,6 +113,7 @@ pub const PUBLISHED: &[&Thing] = &[
     &STUDY_ROOM,
     &WATCH_PARTY,
     &GROUP_INVITE,
+    &ROOM_INVITE,
     &MOMENT,
     &VLOG,
 ];

@@ -257,7 +257,9 @@ enum SubjectType {
   SUBJECT_TYPE_COMMUNITY = 21;
   SUBJECT_TYPE_COMMUNITY_THREAD = 22;
   SUBJECT_TYPE_COMMUNITY_REPLY = 23;
-  SUBJECT_TYPE_COMMUNITY_EVENT = 24;
+  // An event of a community is a plan: SUBJECT_TYPE_PLAN, with the same ID.
+  reserved 24;
+  reserved "SUBJECT_TYPE_COMMUNITY_EVENT";
   SUBJECT_TYPE_STUDY_ROOM = 25;
   // A third-party application registered on the developer platform.
   SUBJECT_TYPE_APP = 26;
@@ -293,6 +295,10 @@ enum SubjectType {
   // Something left at a place for friends (tokuly.geo.v1.DropService):
   // reportable by who opened it. It takes no comments or reactions.
   SUBJECT_TYPE_DROP = 36;
+  // A link to a hangout, a space or a study room (tokuly.invites.v1.RoomInvite),
+  // named by its code: it shows the room to whom the link lets in. It takes no
+  // comments, reactions or reports.
+  SUBJECT_TYPE_ROOM_INVITE = 37;
 }
 
 // Polymorphic reference to a subject.

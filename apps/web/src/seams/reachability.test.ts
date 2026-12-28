@@ -84,7 +84,8 @@ const OPENED_FROM: Record<string, string> = {
   "/settings/security/log": "/settings/security",
   "/shorts/new": "/watch",
   "/shorts/saved": "/shorts",
-  "/shorts/studio/analytics": "/shorts/studio",
+  // An old address: the shorts' numbers are a tab of the channel's.
+  "/shorts/studio/analytics": "/studio/analytics",
   "/shorts/tags": "/shorts",
   "/stamps/browse": "/stamps",
   "/stamps/library": "/stamps",

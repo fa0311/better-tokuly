@@ -15,16 +15,24 @@ import {
   TRAVEL_MODES,
   travelTime,
 } from "@tokuly/core/map";
+import { unreadBecause } from "@tokuly/core/query";
 import { Bike, Car, Footprints, TrainFront } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { NotRead, notRead, Skeleton } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { GhostForFriend, useFriendActions } from "#/features/friends/actions";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useTheme } from "#/lib/theme";
 import { BatteryBadge } from "./battery-badge";
-import { interactionClient, tripClient, useFriendName, useGhostSettings } from "./data";
+import {
+  interactionClient,
+  tripClient,
+  useFriendName,
+  useFriendPositions,
+  useGhostSettings,
+} from "./data";
 import { useLocations } from "./locations-store";
 import { NudgeRow, ReactionBar } from "./nudge-row";
 
@@ -51,6 +59,7 @@ export function FriendCard({
   const { t, i18n } = useTranslation("map");
   const formatDistance = useFormatDistance();
   const own = useLocations((state) => state.own);
+  const positions = useFriendPositions();
   const { data: ghost } = useGhostSettings();
   const [mode, setMode] = useState(geo.TravelMode.WALK);
   const user = friend?.user;
@@ -92,30 +101,39 @@ export function FriendCard({
           {[status.emoji, status.text].filter(Boolean).join(" ")}
         </Text>
       )}
-      <View className="gap-1 rounded-control bg-surface-2 px-4 py-3">
-        {location && (
-          <View className="flex-row items-center gap-2">
-            <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-black text-ink">
-              📍 {placeText(placeWords(location), t, i18n.language) || t("friend.somewhere")}
-            </Text>
-            {distance !== null && (
-              <Text testID="friend-distance" className="text-sm font-black text-ink-soft">
-                {t("distanceAway", { distance: formatDistance(distance) })}
+      {!location && notRead(positions) ? (
+        <NotRead
+          compact
+          query={positions}
+          namespace="map"
+          loading={<Skeleton className="h-10" />}
+        />
+      ) : (
+        <View className="gap-1 rounded-control bg-surface-2 px-4 py-3">
+          {location && (
+            <View className="flex-row items-center gap-2">
+              <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-black text-ink">
+                📍 {placeText(placeWords(location), t, i18n.language) || t("friend.somewhere")}
               </Text>
-            )}
-          </View>
-        )}
-        {note && <Text className="text-xs font-bold text-ink-soft">{note}</Text>}
-        {/* Of who is seen precisely; its line is there before one's own position is. */}
-        {location && state !== "paused" && !isBlurred(location) && (
-          <TravelLine
-            userId={user.id}
-            reachable={mutual && own !== null}
-            mode={mode}
-            onMode={setMode}
-          />
-        )}
-      </View>
+              {distance !== null && (
+                <Text testID="friend-distance" className="text-sm font-black text-ink-soft">
+                  {t("distanceAway", { distance: formatDistance(distance) })}
+                </Text>
+              )}
+            </View>
+          )}
+          {note && <Text className="text-xs font-bold text-ink-soft">{note}</Text>}
+          {/* Of who is seen precisely; its line is there before one's own position is. */}
+          {location && state !== "paused" && !isBlurred(location) && (
+            <TravelLine
+              userId={user.id}
+              reachable={mutual && own !== null}
+              mode={mode}
+              onMode={setMode}
+            />
+          )}
+        </View>
+      )}
       {facts.length > 0 && (
         <View testID="friend-facts" className="flex-row flex-wrap gap-1.5">
           {facts.map(({ id, text, tone }) => (
@@ -163,8 +181,10 @@ const FACT_TONES = {
 /** Where and when the two bumped last. */
 function BumpHistory({ userId, now }: { userId: string; now: number }) {
   const { t, i18n } = useTranslation("map");
-  const { data } = useQuery(bumpsQuery(interactionClient, userId));
-  if (!data?.length) return null;
+  const bumps = useQuery(bumpsQuery(interactionClient, userId));
+  if (notRead(bumps)) return <NotRead compact query={bumps} namespace="map" loading={null} />;
+  const { data } = bumps;
+  if (data.length === 0) return null;
   return (
     <View testID="friend-bumps" className="gap-1.5">
       <Text className="text-xs font-black text-ink-soft">
@@ -241,10 +261,11 @@ function TravelLine({
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const formatDistance = useFormatDistance();
-  const { data, isLoading } = useQuery({
+  const directions = useQuery({
     ...directionsQuery(tripClient, userId, mode),
     enabled: reachable,
   });
+  const { data, isLoading } = directions;
   const time = data && reachable && travelTime(data.durationSeconds, i18n.language);
   return (
     <View className="h-11 flex-row items-center gap-2">
@@ -276,6 +297,15 @@ function TravelLine({
       <View className="min-w-0 flex-1 items-end">
         {isLoading ? (
           <ActivityIndicator size="small" color={colors.brand} />
+        ) : unreadBecause(directions) === "failed" ? (
+          <Pressable
+            testID="travel-retry"
+            accessibilityRole="button"
+            onPress={() => void directions.refetch()}
+            className="h-11 justify-center rounded-full px-2 active:bg-surface-2"
+          >
+            <Text className="text-xs font-black text-brand">{t("common:actions.retry")}</Text>
+          </Pressable>
         ) : (
           <Text testID="travel-time" numberOfLines={1} className="text-sm font-black text-ink">
             {data && time ? (

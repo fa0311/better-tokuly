@@ -96,7 +96,10 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
     asking.current = true;
     const yes = await confirm({
       title: t("payout.cancelConfirm.title"),
-      description: t("payout.cancelConfirm.body", { coins: formatCoins(payout.coins) }),
+      description: t("payout.cancelConfirm.body", {
+        count: Number(payout.coins),
+        coins: formatCoins(payout.coins),
+      }),
       confirmLabel: t("payout.cancelConfirm.confirm"),
       danger: true,
     });

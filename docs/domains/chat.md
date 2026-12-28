@@ -2,7 +2,7 @@
 
 Crate `tokuly-chat`, migrations `0600`–`0650`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
-realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
+realtime `ChatEvent`). Depends on `identity`, `social`, `stamp`, `media` and `invites`.
 
 Conversations between people: direct and group chat, anonymous groups, end-to-end encrypted secret talks, calls, POV requests, an AI
 writing assistant and Tokuly Bot.
@@ -17,13 +17,13 @@ writing assistant and Tokuly Bot.
   another may be started there (`can_call_again`).
 - A group has a name, icon, an owner and admins, and a member cap. A group manager can remove only members below
   their role. When the owner's account goes, ownership passes to the longest-standing admin, else member.
-- Invites to a group (`invites.rs`): a link, `/join/group/<code>`, and its QR code let people in who are nobody's
+- Invites to a group (`invites.rs`, over the table [every room's links](invites.md) are in): a link, `/join/group/<code>`, and its QR code let people in who are nobody's
   friend there. The owner and admins make them, and every member where the group allows it (`members_can_invite`).
   - An invite may run out (at most 30 days) and be for a number of people; it is its creator's word, so it ends for
     good when they leave, lose the right to invite, or their account goes. Resetting one ends it and makes the next
     in one step. Managers see who joined by which invite, also by one that ended.
-  - The page shows the group's name, picture and size to whoever holds the link, signed in or not: no members, no
-    messages, not who made it. So the picture counts as open content from the first link on
+  - The page shows the group's name, picture and size and who invites to whoever holds the link, signed in or not: no
+    members, no messages; in an anonymous group not who invites. So the picture counts as open content from the first link on
     ([screening](media.md#screening)): one that may not be shown to everyone refuses the link, and a new picture is
     refused while a link works.
   - A full group says so (`TOO_MANY_MEMBERS`, or `TOO_MANY_JOIN_REQUESTS` when too many wait for approval), and so

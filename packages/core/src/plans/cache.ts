@@ -4,6 +4,9 @@ import { pushAnswer, pushTo, reread } from "../query";
 import { planKeys as keys } from "./keys";
 import type { PlanPage } from "./queries";
 
+/** The lists a plan may stand in: the caller's own and a community's. */
+const LISTS = [keys.planLists, keys.everyCommunityList] as const;
+
 /** One page of who is free as it is cached; `mine` (the caller's own status) comes with the first page only. */
 export interface FreeBoardPage {
   statuses: plans.FreeStatus[];
@@ -60,7 +63,7 @@ export async function answerPlan<A extends { plan?: plans.Plan }>(
   );
   if (answer.plan && queryClient.getQueryData(keys.plan(planId)) === undefined)
     queryClient.setQueryData(keys.plan(planId), answer.plan);
-  void reread(queryClient, [keys.planLists, keys.calendars]);
+  void reread(queryClient, [...LISTS, keys.peopleLists(planId), keys.calendars]);
   return answer;
 }
 
@@ -86,13 +89,13 @@ export async function answerPoll<A extends { poll?: plans.Poll }>(
 export function rememberPlan(queryClient: QueryClient, plan: plans.Plan | undefined): void {
   if (!plan) return;
   queryClient.setQueryData(keys.plan(plan.id), plan);
-  void reread(queryClient, [keys.planLists, keys.calendars]);
+  void reread(queryClient, [...LISTS, keys.calendars]);
 }
 
-/** Forgets a plan the caller is no longer in (they left it), and re-reads the lists it was in. */
+/** Forgets a plan that is no longer the caller's to read (they left it, or deleted it), and re-reads the lists it was in. */
 export function forgetPlan(queryClient: QueryClient, planId: string): void {
   queryClient.removeQueries({ queryKey: keys.plan(planId) });
-  void reread(queryClient, [keys.planLists, keys.calendars]);
+  void reread(queryClient, [...LISTS, keys.calendars]);
 }
 
 /** Stores a poll just created under both of its addresses, as `rememberPlan` does. */
@@ -106,7 +109,10 @@ export function rememberPoll(queryClient: QueryClient, poll: plans.Poll | undefi
 /** The plan as a loaded list has it: something to show while the plan itself is read. */
 export function planInLists(queryClient: QueryClient, planId: string): plans.Plan | undefined {
   return queryClient
-    .getQueriesData<InfiniteData<PlanPage>>({ queryKey: keys.planLists })
+    .getQueriesData<InfiniteData<PlanPage>>({
+      predicate: ({ queryKey }) =>
+        LISTS.some((list) => list.every((part, i) => queryKey[i] === part)),
+    })
     .flatMap(([, list]) => list?.pages.flatMap((page) => page.plans) ?? [])
     .find((plan) => plan.id === planId);
 }
@@ -162,8 +168,8 @@ export function applyPlansEvent(queryClient: QueryClient, event: plans.PlansEven
         pushTo<plans.Plan | null>(queryClient, keys.plan(planId), () => null);
         queryClient.removeQueries({ queryKey: keys.expenses(planId) });
         queryClient.removeQueries({ queryKey: keys.split(planId) });
-        readAgain(keys.planLists, keys.calendars);
-      } else readAgain(keys.plan(planId), keys.planLists, keys.calendars);
+        readAgain(...LISTS, keys.calendars);
+      } else readAgain(keys.plan(planId), keys.peopleLists(planId), ...LISTS, keys.calendars);
       break;
     }
     case "planRsvpChanged": {
@@ -172,7 +178,7 @@ export function applyPlansEvent(queryClient: QueryClient, event: plans.PlansEven
       if (counts)
         pushTo<plans.Plan | null>(queryClient, keys.plan(planId), (plan) => ({ ...plan, counts }));
       // Who may hold a share of an expense follows who is going.
-      readAgain(keys.plan(planId), keys.planLists, keys.split(planId));
+      readAgain(keys.plan(planId), keys.peopleLists(planId), ...LISTS, keys.split(planId));
       break;
     }
     case "checklistChanged": {
@@ -213,6 +219,41 @@ export function applyPlansEvent(queryClient: QueryClient, event: plans.PlansEven
     default:
       break;
   }
+}
+
+/**
+ * What is loaded of a community's plans: its lists, the caller's own, and the plans opened by their
+ * own address, which are not keyed by it. One still on its first read may be one of them.
+ */
+export function plansOfCommunity(queryClient: QueryClient, communityId: string): QueryKey[] {
+  const opened = queryClient
+    .getQueryCache()
+    .findAll({ queryKey: keys.everyPlan })
+    .flatMap(({ queryKey, state }) => {
+      const plan = state.data as plans.Plan | null | undefined;
+      if (plan === undefined) return [queryKey];
+      return plan?.community?.id === communityId ? [queryKey, keys.peopleLists(plan.id)] : [];
+    });
+  return [...opened, keys.communityLists(communityId), keys.planLists, keys.calendars];
+}
+
+/**
+ * One of a community's plans changed (`CommunityPlanChanged`): whoever has the community open is
+ * told, with IDs only, so what they hold of it is read again.
+ */
+export function applyCommunityPlanChanged(
+  queryClient: QueryClient,
+  { communityId, planId }: { communityId: string; planId: string },
+): void {
+  void reread(queryClient, [
+    keys.plan(planId),
+    keys.peopleLists(planId),
+    keys.expenses(planId),
+    keys.split(planId),
+    keys.communityLists(communityId),
+    keys.planLists,
+    keys.calendars,
+  ]);
 }
 
 /** The checklist with one item added, replaced or removed. */

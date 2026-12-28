@@ -6,7 +6,19 @@ import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
-import { Bell, BellRing, ChevronDown, Swords } from "lucide-react-native";
+import {
+  Bell,
+  BellRing,
+  ChartColumn,
+  ChevronDown,
+  ExternalLink,
+  type LucideIcon,
+  Scissors,
+  ShieldCheck,
+  SquarePlay,
+  Swords,
+  Users,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
@@ -101,7 +113,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
 
   if (!summary) return null;
   const stage =
-    status === StreamStatus.LIVE && stream.playback && inFront ? (
+    status === StreamStatus.LIVE && stream.playback ? (
       <LivePlayer
         playback={stream.playback}
         startedAtMs={summary.startedAt ? toMillis(summary.startedAt) : Date.now()}
@@ -470,12 +482,14 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
       : summary.status === StreamStatus.ENDED && stream.archiveVideoId
         ? { video: stream.archiveVideoId }
         : undefined;
+  const icon = (Icon: LucideIcon) => <Icon size={20} color={colors.ink} />;
   const actions: SheetAction[] = [
     ...(owner
       ? [
           {
             key: "studio",
             label: t("app.studio"),
+            icon: icon(SquarePlay),
             onPress: () => router.push(`/studio/live/${summary.shortId}` as never),
           },
         ]
@@ -485,6 +499,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           {
             key: "moderation",
             label: t("moderation.title"),
+            icon: icon(ShieldCheck),
             onPress: () =>
               router.push({
                 pathname: "/studio/live/moderation",
@@ -494,21 +509,41 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
         ]
       : []),
     ...(moderator && !ended && !(stream.activePoll && !stream.activePoll.endedAt)
-      ? [{ key: "poll", label: t("poll.create"), onPress: () => setPolling(true) }]
+      ? [
+          {
+            key: "poll",
+            label: t("poll.create"),
+            icon: icon(ChartColumn),
+            onPress: () => setPolling(true),
+          },
+        ]
       : []),
     ...(moderator && !ended
-      ? [{ key: "viewers", label: t("viewersList.open"), onPress: () => setViewing(true) }]
+      ? [
+          {
+            key: "viewers",
+            label: t("viewersList.open"),
+            icon: icon(Users),
+            onPress: () => setViewing(true),
+          },
+        ]
       : []),
     ...(clipSource && isOpenStreamVisibility(summary.visibility)
       ? [
           {
             key: "clip",
             label: t("clip.make"),
+            icon: icon(Scissors),
             onPress: () => router.push({ pathname: "/live/clips/new", params: clipSource }),
           },
         ]
       : []),
-    { key: "web", label: t("app.openOnWeb"), onPress: () => openWeb(`/live/${summary.shortId}`) },
+    {
+      key: "web",
+      label: t("app.openOnWeb"),
+      icon: icon(ExternalLink),
+      onPress: () => openWeb(`/live/${summary.shortId}`),
+    },
   ];
   return (
     <View className="gap-2 border-b-2 border-line px-3 py-2">

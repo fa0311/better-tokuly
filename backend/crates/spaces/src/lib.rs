@@ -30,6 +30,7 @@
 //! | [`rooms`] | a room's life: create, schedule, start, end, and the building blocks every change uses |
 //! | [`participants`] | inside a room: enter, leave, hands, the stage, co-hosts, mute, remove, ban, reactions, pin |
 //! | [`invites`] | invitations to rooms and "remind me" |
+//! | [`links`] | links that invite to a room or a hangout |
 //! | [`limits`] | rate limits: per person, per pair of people, per room |
 //! | [`discovery`] | live among friends, public rooms by listeners, upcoming, tags, friends in rooms |
 //! | [`hangouts`] | hangouts: members, invitations, the voice room |
@@ -54,6 +55,7 @@ mod hangout_svc;
 mod hangouts;
 mod invites;
 mod limits;
+mod links;
 mod model;
 mod notices;
 mod participants;

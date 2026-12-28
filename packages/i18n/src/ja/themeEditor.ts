@@ -61,8 +61,7 @@ export default {
   contrast: {
     title: "読みやすさチェック",
     ok: "チェックした組み合わせは、ぜんぶ読みやすいよ！（WCAG AA）",
-    problems_one: "読みにくい組み合わせが{{count}}つあるよ",
-    problems_other: "読みにくい組み合わせが{{count}}つあるよ",
+    problems: "読みにくい組み合わせが{{count}}つあるよ",
     problem: "「{{text}}」と「{{on}}」: {{ratio}}:1（{{min}}:1 以上がおすすめ）",
     low: "コントラスト低め",
   },

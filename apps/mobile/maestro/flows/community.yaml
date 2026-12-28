@@ -35,19 +35,20 @@ env:
     timeout: 15000
 - scrollUntilVisible:
     element: { id: "${'thread-' + output.thread}" }
-- scrollUntilVisible:
-    element: { id: "community-join" }
-    direction: UP
-    centerElement: true
+- runFlow:
+    file: ../subflows/to-middle.yaml
+    env:
+      ID: "community-join"
+      DIRECTION: UP
 - tapOn: { id: "community-join" }
 - extendedWaitUntil:
     visible: { id: "community-joined" }
     timeout: 15000
 - takeScreenshot: 32-community
 # The thread may be below the fold: it is brought to the middle first.
-- scrollUntilVisible:
-    element: { id: "${'thread-' + output.thread}" }
-    centerElement: true
+- runFlow:
+    file: ../subflows/to-middle.yaml
+    env: { ID: "${'thread-' + output.thread}", DIRECTION: DOWN }
 - tapOn: { id: "${'thread-' + output.thread}" }
 - extendedWaitUntil:
     visible: { id: "thread-screen" }
@@ -64,10 +65,11 @@ env:
 - runFlow: ../subflows/back.yaml
 
 # Starting a thread of one's own.
-- scrollUntilVisible:
-    element: { id: "action-thread" }
-    direction: UP
-    centerElement: true
+- runFlow:
+    file: ../subflows/to-middle.yaml
+    env:
+      ID: "action-thread"
+      DIRECTION: UP
 - tapOn: { id: "action-thread" }
 - extendedWaitUntil:
     visible: { id: "thread-compose" }
@@ -86,10 +88,11 @@ env:
 - runFlow: ../subflows/back.yaml
 
 # The members, with the owner's role.
-- scrollUntilVisible:
-    element: { id: "community-members" }
-    direction: UP
-    centerElement: true
+- runFlow:
+    file: ../subflows/to-middle.yaml
+    env:
+      ID: "community-members"
+      DIRECTION: UP
 - tapOn: { id: "community-members" }
 - extendedWaitUntil:
     visible: { id: "${'member-' + output.owner}" }

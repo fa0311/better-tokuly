@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type chat, errorReason } from "@tokuly/api";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import type { VoiceGuest } from "@tokuly/core/voice";
 import type {
   LocalVideoTrack,
   Room,
@@ -12,10 +13,10 @@ import type {
 import { toast } from "sonner";
 import { create } from "zustand";
 import { askPermission } from "#/components/permission";
+import { voice } from "#/features/voice";
 import i18n from "#/lib/i18n";
 import { loadLiveKit, sessionWriters, startRoomAudio } from "#/lib/livekit";
 import { say } from "#/lib/say";
-import { claimAudioFocus, releaseAudioFocus } from "#/stores/audio-focus";
 import { callClient } from "../api";
 import { patchConversation, readConversation } from "../conversations";
 import { errorMessage } from "../errors";
@@ -145,13 +146,24 @@ function noteCall(queryClient: QueryClient, call: chat.Call): void {
   );
 }
 
-/** Lets go of the room and the devices, and closes the call screen. */
-async function close(): Promise<void> {
+/** The call to the voice session: it has the microphone, and a room entered from it ends it. */
+const inCall: VoiceGuest = {
+  room: { kind: "call", id: "", title: "", emoji: "" },
+  letGo: () => hangUp(),
+};
+
+/** Lets go of the room and the devices, and closes the call screen. `true`: the way back into a room was offered. */
+async function close(): Promise<boolean> {
   const leaving = room;
   room = null;
   useCallSession.setState({ active: null });
-  releaseAudioFocus("call");
   await leaving?.disconnect().catch(() => {});
+  return voice.giveBack(inCall);
+}
+
+/** The call is over, and not by this person's hand: they are told once, by the way back where there is one. */
+async function closeEnded(): Promise<void> {
+  if (!(await close())) say(CHAT_ANSWERS, "call.toast.ended");
 }
 
 async function connect(
@@ -204,8 +216,7 @@ async function connect(
   session.on(RoomEvent.Disconnected, () => {
     if (!mine()) return;
     // The connection is gone for good (the call ended, or the network did).
-    say(CHAT_ANSWERS, "call.toast.ended");
-    void close();
+    void closeEnded();
   });
 
   update({ phase: "connecting" });
@@ -234,13 +245,18 @@ async function connect(
   }
 }
 
-function begin(conversationId: string, video: boolean, startedByMe: boolean, callId = ""): boolean {
-  if (useCallSession.getState().active) {
+async function begin(
+  conversationId: string,
+  video: boolean,
+  startedByMe: boolean,
+  callId = "",
+): Promise<boolean> {
+  const busy = () => {
+    if (!useCallSession.getState().active) return false;
     say(CHAT_ANSWERS, "call.toast.busy");
-    return false;
-  }
-  // A call has the microphone to itself: an audio room the person is in pauses until it ends.
-  claimAudioFocus({ holder: "call", yield: () => void hangUp() });
+    return true;
+  };
+  if (busy() || !(await voice.mayLeaveFor({ kind: "call" })) || busy()) return false;
   useCallSession.setState({
     active: {
       callId,
@@ -260,15 +276,24 @@ function begin(conversationId: string, video: boolean, startedByMe: boolean, cal
       revision: 0,
     },
   });
-  return true;
+  await voice.lend(inCall);
+  if (useCallSession.getState().active) return true;
+  // Hung up while the room before it was being left.
+  voice.giveBack(inCall);
+  return false;
 }
 
-/** Accepts a ringing call, or joins the call running in a group. */
+/**
+ * Accepts a ringing call, or joins the call running in a group. `onTaken` runs once the person has
+ * left where they were for it: until then an incoming call rings on.
+ */
 export async function joinCall(
   queryClient: QueryClient,
   call: Pick<chat.Call, "id" | "conversationId" | "video">,
+  onTaken?: () => void,
 ): Promise<void> {
-  if (!begin(call.conversationId, call.video, false, call.id)) return;
+  if (!(await begin(call.conversationId, call.video, false, call.id))) return;
+  onTaken?.();
   // Asked before the call is taken: until the answer it rings on, and nobody waits in it.
   const microphone = await askPermission("microphone");
   if (useCallSession.getState().active?.callId !== call.id) return;
@@ -292,7 +317,7 @@ export async function startCall(
   conversationId: string,
   video: boolean,
 ): Promise<void> {
-  if (!begin(conversationId, video, true)) return;
+  if (!(await begin(conversationId, video, true))) return;
   // Asked before it rings on the other side.
   const microphone = await askPermission("microphone");
   if (!useCallSession.getState().active) return;
@@ -353,8 +378,7 @@ export async function hangUp(): Promise<void> {
 /** The call ended for everyone (an event said so): close the screen without leaving again. */
 export function callEnded(callId: string): void {
   if (useCallSession.getState().active?.callId !== callId) return;
-  say(CHAT_ANSWERS, "call.toast.ended");
-  void close();
+  void closeEnded();
 }
 
 export function setMinimized(minimized: boolean): void {

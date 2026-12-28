@@ -1,0 +1,86 @@
+appId: app.tokuly.mobile
+name: A hangout, a space and a study room are joined by a link, and an ended link says so
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/room-links.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+
+- openLink: "tokuly://join/room/${output.links.hangout.code}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-join" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-01-hangout
+- tapOn: { id: "invitation-join" }
+- extendedWaitUntil:
+    visible: { id: "hangout-menu" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-02-hangout-joined
+
+- openLink: "tokuly://join/room/${output.links.space.code}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-join" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-03-space
+- tapOn: { id: "invitation-join" }
+- extendedWaitUntil:
+    visible: { id: "space-upcoming" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-04-space-joined
+
+- openLink: "tokuly://join/room/${output.links.studyRoom.code}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-join" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-05-studyRoom
+- tapOn: { id: "invitation-join" }
+- extendedWaitUntil:
+    visible: { id: "room" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-06-studyRoom-joined
+
+# Ended, a link lets nobody in and says so.
+- runScript: ../scripts/room-links-end.js
+- openLink: "tokuly://join/room/${output.links.hangout.code}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-invalid" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-07-hangout-ended
+- runFlow: ../subflows/back.yaml
+- extendedWaitUntil:
+    notVisible: { id: "invitation-invalid" }
+    timeout: 15000
+- openLink: "tokuly://join/room/${output.links.space.code}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-invalid" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-08-space-ended
+- runFlow: ../subflows/back.yaml
+- extendedWaitUntil:
+    notVisible: { id: "invitation-invalid" }
+    timeout: 15000
+- openLink: "tokuly://join/room/${output.links.studyRoom.code}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-invalid" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-links-09-studyRoom-ended

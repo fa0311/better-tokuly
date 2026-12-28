@@ -63,7 +63,10 @@ those same sub-pages in place (みる); a feature that wants to switch its own v
 A label that ages ("3分前", a countdown) reads the time from `useNow(everyMs)` (`lib/clock.ts`), and a screen
 that needs to know whether the app is in use reads it from `lib/app-state.ts` (`useAppActive`, `useAppInFront`,
 `useOnAppActive`): no screen sets its own interval for a clock or listens to `AppState` for that. Timers that
-drive something else (a player's position, a heartbeat, a recording) stay where they are.
+drive something else (a player's position, a heartbeat, a recording) stay where they are. On Android,
+`AppState` says "background" under the app's own full-screen video, small window or system dialog, too:
+`useAppInFront` and `isOnScreen` (`platform/on-screen.ts`) say whether the app is seen, and timers go on as long
+as it is.
 
 Logic comes from `packages/` ([`packages/README.md`](../../packages/README.md)): `@tokuly/core`,
 `@tokuly/i18n` (the phone's own screens are its `mobile` namespace), `@tokuly/api`,
