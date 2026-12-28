@@ -257,7 +257,7 @@ impl HistoryService for Geo {
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |row| (row.arrived_at, row.id));
-            let ja = self.speaks_japanese(user_id).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             ok(ListVisitsResponse {
                 visits: self.visits_for(user_id, &rows, ja).await?,
                 page: info.into(),
@@ -285,7 +285,7 @@ impl HistoryService for Geo {
             .expect("the first of a month exists");
             let zone = self.day_zone(user_id, request.time_zone).await?;
             self.settle_odometer(user_id).await?;
-            let ja = self.speaks_japanese(user_id).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             let days = self.day_summaries(user_id, zone, first, next, ja).await?;
             ok(ListActiveDaysResponse { days: days.into_values().collect(), ..Default::default() })
         })
@@ -304,7 +304,7 @@ impl HistoryService for Geo {
             let zone = self.day_zone(user_id, request.time_zone).await?;
             let (from, to) = (start_of_day(date, zone), start_of_day(next, zone));
             self.settle_odometer(user_id).await?;
-            let ja = self.speaks_japanese(user_id).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             let db = &self.core.db;
 
             let summary = self.day_summaries(user_id, zone, date, next, ja).await?.remove(&date).unwrap_or_else(|| DaySummary { date: date.to_string(), ..Default::default() });
@@ -476,7 +476,7 @@ impl HistoryService for Geo {
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |row| row.night);
-            let ja = self.speaks_japanese(user_id).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             ok(ListNightsResponse { nights: self.nights_for(user_id, &rows, ja).await?, page: info.into(), ..Default::default() })
         })
         .await

@@ -341,12 +341,11 @@ impl AuthService for Identity {
             let handle = users::handle_error(users::claimable_handle(&req.handle))?;
             let display_name = users::validate_display_name(&req.display_name)?;
             let client = req.client.as_option();
-            let locale = client
-                .map(|c| c.locale.as_str())
-                .filter(|l| !l.is_empty())
-                .or(Some(meta.language.as_str()).filter(|l| !l.is_empty()))
-                .and_then(|l| users::validate_locale(l).ok())
-                .unwrap_or_else(|| "ja".to_owned());
+            let locale = match client.map(|c| c.locale.as_str()).filter(|l| !l.is_empty()) {
+                Some(named) => named.to_owned(),
+                None => core.reply_language(&ctx).await?,
+            };
+            let locale = users::validate_locale(&locale).unwrap_or_else(|_| "ja".to_owned());
             let time_zone = client
                 .and_then(|c| users::validate_time_zone(&c.time_zone).ok())
                 .unwrap_or_else(|| "Asia/Tokyo".to_owned());

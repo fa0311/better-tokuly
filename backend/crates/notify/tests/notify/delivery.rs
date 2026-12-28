@@ -172,7 +172,7 @@ async fn a_link_reads_as_what_it_names_to_the_recipient() {
             "🫥 You can't see this here"
         ]
     );
-    // The inbox says the same, in the language of the account.
+    // The inbox says the same, in the language of the app that asks.
     assert_eq!(ctx.inbox(&alice).await.notifications[0].body, "📝 ノート: はじめてのノート");
     assert_eq!(ctx.inbox(&carol).await.notifications[0].body, "🫥 ここからは見られないよ");
 }

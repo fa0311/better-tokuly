@@ -297,7 +297,7 @@ impl Notify {
             job.image_url = words.image_url;
         }
         let job = &job;
-        let account_locale = inbox::locale_of(&self.core, job.user_id).await?;
+        let account_locale = self.core.account_language(job.user_id).await?;
         // Read now rather than when the push was queued: a change to what
         // pushes show applies to everything not yet sent.
         let preview = preferences::push_preview_of(&self.core, job.user_id).await?;

@@ -582,6 +582,10 @@ message NotificationReceived {
   // purchase the buyer just made or a repeated reaction): clients record the
   // entry without announcing it (no toast, no sound).
   bool silent = 3;
+  // The title and body of `notification` in both languages: its own are in the
+  // account's, and a client that is in another shows these.
+  tokuly.common.v1.LocalizedText title = 4;
+  tokuly.common.v1.LocalizedText body = 5;
 }
 
 // Entries were marked read, possibly on another device.
