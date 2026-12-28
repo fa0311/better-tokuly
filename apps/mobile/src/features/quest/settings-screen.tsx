@@ -4,7 +4,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { questKeys } from "@tokuly/core/quest";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "#/components/form-rows";
-import { LoadFailed, Page, Section, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, questClient } from "./data";
@@ -56,19 +56,15 @@ export function QuestSettingsScreen() {
     }
   };
 
-  if (preferences.isLoadingError)
-    return (
-      <LoadFailed
-        testID="quest-settings-failed"
-        namespace="quest"
-        error={preferences.error}
-        retry={() => void preferences.refetch()}
-      />
-    );
-  if (!preferences.data)
+  if (notRead(preferences) || !preferences.data)
     return (
       <Page>
-        <Skeleton className="h-56 w-full" />
+        <NotRead
+          query={preferences}
+          namespace="quest"
+          testID="quest-settings-failed"
+          loading={<Skeleton className="h-56 w-full" />}
+        />
       </Page>
     );
   const { showOnLeaderboards, showOnProfile, streakReminders } = preferences.data;

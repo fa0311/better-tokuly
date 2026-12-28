@@ -14,9 +14,8 @@ import {
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaim, useReroll } from "./actions";
@@ -84,22 +83,11 @@ function LevelCard() {
   const { t } = useTranslation(["quest", "mobile", "common"]);
   const { colors } = useTheme();
   const text = useLocalized();
-  const { data: progress, isPending, isLoadingError, refetch } = useProgress();
+  const query = useProgress();
+  const progress = query.data;
   const coins = useCoins();
 
-  if (isPending) return <Spinner />;
-  if (isLoadingError || !progress?.level)
-    return (
-      <EmptyState
-        emoji="🛰️"
-        title={t("home.error")}
-        action={
-          <Button variant="secondary" onPress={() => void refetch()}>
-            {t("common:actions.retry")}
-          </Button>
-        }
-      />
-    );
+  if (notRead(query) || !progress?.level) return <NotRead query={query} namespace="quest" />;
 
   const level = progress.level;
   const title = text(progress.title?.text);
@@ -186,6 +174,7 @@ function TodaySources() {
   const { t } = useTranslation("quest");
   const { colors } = useTheme();
   const text = useLocalized();
+  // Unread is quiet: the level over it is the same read, and says it.
   const { data: progress } = useProgress();
   if (!progress || progress.sources.length === 0) return null;
   // What earned something comes first.
@@ -267,25 +256,14 @@ function Heading({ title, aside }: { title: string; aside?: string }) {
 function Missions() {
   const { t } = useTranslation(["quest", "common"]);
   const { colors } = useTheme();
-  const { data, isPending, isLoadingError, refetch } = useMissions();
+  const query = useMissions();
+  const data = query.data;
   const now = useNow(30_000);
   const left = useRemainingText();
   const { claim, claiming } = useClaim();
   const reroll = useReroll();
 
-  if (isPending) return <Spinner />;
-  if (isLoadingError || !data)
-    return (
-      <EmptyState
-        emoji="🛰️"
-        title={t("missions.error")}
-        action={
-          <Button variant="secondary" onPress={() => void refetch()}>
-            {t("common:actions.retry")}
-          </Button>
-        }
-      />
-    );
+  if (notRead(query) || !data) return <NotRead query={query} namespace="quest" />;
 
   const canReroll = data.rerollsLeft > 0;
   const card = (mission: quest.Mission) => (

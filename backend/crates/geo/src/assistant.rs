@@ -14,13 +14,12 @@
 //! goes to an AI service. Battery, status, weather and trips are left out for
 //! the same reason.
 use chrono::{DateTime, Utc};
-use tokuly_core::{prelude::*, time::from_ts};
+use tokuly_core::{prelude::*, saves::Shelf, time::from_ts};
 use tokuly_proto::geo::{Activity, GhostMode, PlaceLabel};
 
 use crate::{
     Geo,
     math::{self, Point},
-    place_svc::MAX_SAVED,
     places::{LABEL_CUSTOM, PlaceRow},
     visibility::is_live,
 };
@@ -72,6 +71,9 @@ pub struct AssistantPlace {
     pub distance_meters: Option<i64>,
 }
 
+/// Saved places read for one question.
+const SAVED_READ: i64 = 500;
+
 /// The asker's own places and those they saved.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AssistantPlaces {
@@ -119,14 +121,14 @@ impl Geo {
         Ok(friends)
     }
 
-    /// The asker's own places and the ones they saved, all of them.
+    /// The asker's own places and the ones they saved, the latest [`SAVED_READ`] of those.
     pub async fn places_for_assistant(&self, asker: Uuid) -> AppResult<AssistantPlaces> {
         let here = self.assistant_position(asker).await?;
         let own = self.own_places(asker).await?;
-        let saved = self.saved_places(asker, None, MAX_SAVED).await?;
+        let (saved, _) = self.kept_places(asker, Shelf::Saved, &Page { limit: SAVED_READ, cursor: None }).await?;
         Ok(AssistantPlaces {
             own: own.iter().map(|row| place_of(row, here)).collect(),
-            saved: saved.iter().map(|(_, row)| place_of(row, here)).collect(),
+            saved: saved.iter().map(|row| place_of(row, here)).collect(),
         })
     }
 

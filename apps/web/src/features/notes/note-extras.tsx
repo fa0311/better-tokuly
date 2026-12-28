@@ -170,13 +170,17 @@ export function useMuteThread(): (note: notes.Note, muted: boolean) => Promise<v
   };
 }
 
-/** Impressions by hour over the last two days, and the engagement rate. Author only. */
-export function NoteAnalyticsPanel({ noteId }: { noteId: string }) {
-  const { t, i18n } = useTranslation("notes");
-  const query = useQuery({
+/** What only the author of a note is told of it. */
+export const useNoteAnalytics = (noteId: string) =>
+  useQuery({
     queryKey: notesKeys.analytics(noteId),
     queryFn: () => noteClient().getNoteAnalytics({ noteId }),
   });
+
+/** Impressions by hour over the last two days, and the engagement rate. Author only. */
+export function NoteAnalyticsPanel({ noteId }: { noteId: string }) {
+  const { t, i18n } = useTranslation("notes");
+  const query = useNoteAnalytics(noteId);
   if (notRead(query))
     return (
       <div className="mt-4">

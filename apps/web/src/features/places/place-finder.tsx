@@ -9,15 +9,15 @@ import {
   placeQueries,
   placesAtRest,
 } from "@tokuly/core/places";
-import { ArrowLeft, Check, ChevronRight, LocateFixed, MapPinned, Search } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, LocateFixed, MapPinned } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { linkTo } from "#/features/engagement";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -144,17 +144,14 @@ export function PlaceFinder({
 
   return (
     <div data-testid="place-finder">
-      <TextField
-        type="search"
-        aria-label={t("search.label")}
+      <SearchField
+        label={t("search.label")}
         placeholder={t("search.placeholder")}
         value={text}
-        maxLength={100}
-        onChange={(event) => {
+        onChange={(next) => {
           setShown(null);
-          setText(event.target.value);
+          setText(next);
         }}
-        trailing={<Search className="mr-2 size-5 text-ink-faint" />}
       />
       {/* Over what is being written, one height whatever is found: the field stays under the finger. */}
       <div className={page ? "mt-4" : "mt-3 h-80 overflow-y-auto"}>

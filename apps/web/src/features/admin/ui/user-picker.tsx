@@ -1,12 +1,11 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useQuery } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
-import { Search } from "lucide-react";
 import { useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Spinner } from "#/components/ui/spinner";
+import { SearchFrame, searchInputClass } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
@@ -103,8 +102,7 @@ export function UserPicker({
       }}
     >
       <div className={cn("relative", className)}>
-        <div className="flex h-10 items-center gap-2 rounded-control border-2 border-line bg-surface px-3 focus-within:border-brand">
-          <Search className="size-4 shrink-0 text-ink-faint" />
+        <SearchFrame busy={results.isFetching && open} onClear={text !== "" && (() => setText(""))}>
           <Autocomplete.Input
             aria-label={label}
             // An inline list is expanded to Base UI for as long as it is mounted, and leaves Escape
@@ -124,13 +122,12 @@ export function UserPicker({
               if (open && highlighted.current) pick(highlighted.current);
             }}
             placeholder={placeholder ?? t("common.userSearchPlaceholder")}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint"
+            className={searchInputClass}
             autoCapitalize="none"
             autoComplete="off"
             spellCheck={false}
           />
-          {results.isFetching && open && <Spinner className="size-4 text-ink-faint" />}
-        </div>
+        </SearchFrame>
         {open && (
           <div className="sticker-sm absolute inset-x-0 top-full z-30 mt-1.5 max-h-72 overflow-y-auto rounded-2xl bg-surface p-1.5">
             {accounts.length === 0 ? (

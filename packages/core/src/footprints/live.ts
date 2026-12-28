@@ -50,7 +50,7 @@ export function footprintMoments({
         refresh();
       }, REFRESH_EVERY_MS);
       if (progress.newRegion) {
-        landed.push(regionName(progress.newRegion));
+        landed.push(regionName(progress.newRegion, i18n.language));
         landing ??= setTimeout(tellLanding, LANDED_TOGETHER_MS);
       }
       if (onFootprints()) {

@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { LoadMore } from "#/components/load-more";
-import { LoadFailed, Page, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/features/history/data";
@@ -42,28 +42,28 @@ export function XpScreen({ tab: first }: { tab: XpTab }) {
 function Rules() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
-  const { data: progress } = useProgress();
+  const progress = useProgress();
   const rules = useQuery(questQueries.rules(questClient));
-  if (rules.isLoadingError)
+  if (notRead(rules) || notRead(progress))
     return (
-      <LoadFailed
-        compact
-        testID="quest-xp-rules-failed"
+      <NotRead
+        query={[rules, progress]}
         namespace="quest"
-        error={rules.error}
-        retry={() => void rules.refetch()}
+        testID="quest-xp-rules-failed"
+        compact
+        loading={
+          <>
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-32 w-full" />
+          </>
+        }
       />
     );
-  if (!rules.data)
-    return (
-      <>
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </>
-    );
   const { sources, curve } = rules.data;
-  const today = new Map(progress?.sources.map((item) => [item.source?.key ?? "", item.xpToday]));
-  const level = progress?.level?.level ?? 1;
+  const today = new Map(
+    progress.data?.sources.map((item) => [item.source?.key ?? "", item.xpToday]),
+  );
+  const level = progress.data?.level?.level ?? 1;
   return (
     <>
       <Text className="px-1 text-sm leading-5 text-ink-soft">{t("xpGuide.intro")}</Text>
@@ -163,28 +163,28 @@ function History() {
   const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const today = useAccountToday();
-  const { data: progress } = useProgress();
+  const progress = useProgress();
   const query = useInfiniteQuery(questQueries.history(questClient));
-  if (query.isLoadingError)
+  if (notRead(query) || notRead(progress))
     return (
-      <LoadFailed
-        compact
-        testID="quest-xp-history-failed"
+      <NotRead
+        query={[query, progress]}
         namespace="quest"
-        error={query.error}
-        retry={() => void query.refetch()}
+        testID="quest-xp-history-failed"
+        compact
+        loading={
+          <>
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </>
+        }
       />
-    );
-  if (!query.data)
-    return (
-      <>
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-      </>
     );
   const days = query.data.pages.flatMap((page) => page.days);
   if (days.length === 0) return <Nothing of="xp" />;
-  const sources = new Map(progress?.sources.map((item) => [item.source?.key ?? "", item.source]));
+  const sources = new Map(
+    progress.data?.sources.map((item) => [item.source?.key ?? "", item.source]),
+  );
   const most = Math.max(1, ...days.map((day) => day.xp));
   const label = (date: string) =>
     date === today

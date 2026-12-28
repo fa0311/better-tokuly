@@ -27,7 +27,7 @@ jest.mock("#/lib/realtime", () => ({
   }),
 }));
 
-const region = { id: "JP-13", name: "Tokyo", localName: "東京都" };
+const region = { id: "JP-13", name: { ja: "東京都", en: "Tokyo" } };
 const pushed = (newCells: string[], entered?: typeof region) => ({
   body: {
     case: "geo",

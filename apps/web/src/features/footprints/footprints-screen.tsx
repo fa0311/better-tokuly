@@ -1,10 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Code, errorReason, geo, isApiError } from "@tokuly/api";
-import {
-  explorerLevel,
-  footprintQueries,
-  formatPercent,
-} from "@tokuly/core/footprints";
+import { explorerLevel, footprintQueries, formatPercent } from "@tokuly/core/footprints";
 import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { LEVEL_GLYPHS, type LevelLine, newLevels } from "@tokuly/core/footprints/level-ups";
 import { personQuery } from "@tokuly/core/profile";
@@ -48,7 +44,7 @@ export function FootprintsScreen({ userId }: { userId?: string }) {
 }
 
 function MyFootprints() {
-  const { t } = useTranslation("footprints");
+  const { t, i18n } = useTranslation("footprints");
   const [recapOpen, setRecapOpen] = useState(false);
   const [boardRegion, setBoardRegion] = useState("world");
   const [boardScope, setBoardScope] = useState<"friends" | "global">("friends");
@@ -72,13 +68,13 @@ function MyFootprints() {
   // Announce levels that rose since the last look, once.
   useEffect(() => {
     if (!stats.data || !userId) return;
-    const { lines, seen } = newLevels(userId, stats.data, readSeenLevels(userId));
+    const { lines, seen } = newLevels(userId, stats.data, readSeenLevels(userId), i18n.language);
     writeSeenLevels(userId, seen);
     if (!lines[0]) return;
     celebrate(LEVEL_GLYPHS);
     setLevelUp(lines[0]);
     for (const line of lines) say(FOOTPRINT_ANSWERS, line.say, line.values);
-  }, [stats.data, userId]);
+  }, [stats.data, userId, i18n.language]);
 
   const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];
   const lastPosition = toLatLng(location.data?.location?.position);
@@ -125,7 +121,7 @@ function MyFootprints() {
               {top?.region && (
                 <p className="text-2xl font-black leading-snug" data-testid="footprint-headline">
                   {t("hero.headline", {
-                    region: regionName(top.region),
+                    region: regionName(top.region, i18n.language),
                     percent: formatPercent(top.percent),
                   })}
                 </p>
@@ -210,6 +206,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 /** Names the prefecture under the middle of the map and how much of it is uncovered. */
 function HereChip() {
+  const { i18n } = useTranslation("footprints");
   const map = useMap();
   const [center, setCenter] = useState(() => ({
     lat: Number(map.getCenter().lat.toFixed(1)),
@@ -236,7 +233,8 @@ function HereChip() {
   if (!here?.region) return null;
   return (
     <p className="glass sticker-sm pointer-events-none absolute top-3 left-3 z-10 max-w-[calc(100%-1.5rem)] truncate rounded-full px-3 py-1 text-sm font-black">
-      {regionName(here.region)} <span className="text-brand">{formatPercent(here.percent)}</span>
+      {regionName(here.region, i18n.language)}{" "}
+      <span className="text-brand">{formatPercent(here.percent)}</span>
     </p>
   );
 }

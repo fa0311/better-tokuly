@@ -21,7 +21,7 @@ import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
@@ -64,8 +64,8 @@ export function RankingScreen() {
         <SeasonCard />
         <View className="gap-3">
           <Text className="px-1 text-lg font-black text-ink">{t("ranking.boards")}</Text>
-          {boards.isPending ? (
-            <Spinner />
+          {notRead(boards) ? (
+            <NotRead query={boards} namespace="quest" />
           ) : !chosen ? (
             <EmptyState emoji="🏝️" title={t("ranking.noBoards")} />
           ) : (
@@ -109,9 +109,8 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
   const { t, i18n } = useTranslation("quest");
   const { colors } = useTheme();
   const text = useLocalized();
-  const { data, isPending, isLoadingError } = useQuery(
-    rankingQueries.board(leaderboardClient, board.key, period),
-  );
+  const query = useQuery(rankingQueries.board(leaderboardClient, board.key, period));
+  const data = query.data;
   const unit = text(board.unit);
   const { rows, gap, lonely } = boardRows(data);
   return (
@@ -128,10 +127,8 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
           })}
         </Text>
       )}
-      {isPending ? (
-        <Spinner />
-      ) : isLoadingError ? (
-        <EmptyState emoji="🛰️" title={t("ranking.error")} />
+      {notRead(query) ? (
+        <NotRead query={query} namespace="quest" compact />
       ) : rows.length === 0 ? (
         <Nothing of="questRanking" />
       ) : (
@@ -144,7 +141,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
           </View>
         ))
       )}
-      {lonely && !isLoadingError && (
+      {lonely && (
         <View className="m-1 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
           <Text className="text-2xl">👯</Text>
           <Text className="flex-1 text-sm font-bold text-ink-soft">{t("ranking.lonely")}</Text>
@@ -205,8 +202,10 @@ function SeasonCard() {
   const badgeName = useBadgeName();
   const left = useRemainingText();
   const now = useNow(60_000);
-  const { data: season, isPending } = useQuery(rankingQueries.season(leaderboardClient));
-  if (isPending) return <Spinner />;
+  const query = useQuery(rankingQueries.season(leaderboardClient));
+  const season = query.data;
+  if (query.isPending || query.isLoadingError)
+    return <NotRead query={query} namespace="quest" compact />;
   if (!season) return null;
   const standing = seasonStanding(season);
   const stats = [
@@ -277,6 +276,13 @@ function SeasonResults() {
   const text = useLocalized();
   const query = useInfiniteQuery(rankingQueries.seasonResults(leaderboardClient));
   const seasons = query.data?.pages.flatMap((page) => page.seasons) ?? [];
+  if (query.isLoadingError)
+    return (
+      <View className="gap-3">
+        <Text className="px-1 text-lg font-black text-ink">{t("season.past")}</Text>
+        <NotRead query={query} namespace="quest" compact />
+      </View>
+    );
   if (seasons.length === 0) return null;
   return (
     <View className="gap-3">

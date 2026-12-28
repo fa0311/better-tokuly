@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newLevels } from "./level-ups";
 import { footprintMoments } from "./live";
 
-const i18n = { t: () => "と" } as unknown as I18n;
+const i18n = { t: () => "と", language: "ja" } as unknown as I18n;
 const progress = (cells: number, region?: string) =>
   create(geo.FootprintProgressSchema, {
     newCells: Array.from({ length: cells }, (_, index) => `${index}`),
-    newRegion: region ? { id: region, name: region } : undefined,
+    newRegion: region ? { id: region, name: { ja: region, en: `${region} (en)` } } : undefined,
   });
 
 describe("footprintMoments", () => {
@@ -67,21 +67,21 @@ describe("newLevels", () => {
   const stats = (cells: bigint, percent: number) =>
     create(geo.GetFootprintStatsResponseSchema, {
       totalCellCount: cells,
-      regions: [{ region: { id: "r1", name: "東京都" }, percent }],
+      regions: [{ region: { id: "r1", name: { ja: "東京都", en: "Tokyo" } }, percent }],
     });
 
   it("tells each level once, and nothing of those reached before the first look", () => {
-    const first = newLevels("u1", stats(20n, 0.01), null);
+    const first = newLevels("u1", stats(20n, 0.01), null, "ja");
     expect(first.lines).toEqual([]);
-    const next = newLevels("u1", stats(45n, 0.05), first.seen);
+    const next = newLevels("u1", stats(45n, 0.05), first.seen, "ja");
     expect(next.lines).toEqual([
       { say: "levelUp.explorer", values: { level: 4 } },
       { say: "levelUp.region", values: { region: "東京都", level: 3 } },
     ]);
-    expect(newLevels("u1", stats(45n, 0.05), next.seen).lines).toEqual([]);
+    expect(newLevels("u1", stats(45n, 0.05), next.seen, "ja").lines).toEqual([]);
   });
 
   it("keeps no region's ID", () => {
-    expect(Object.keys(newLevels("u1", stats(1n, 1), null).seen.regions)).not.toContain("r1");
+    expect(Object.keys(newLevels("u1", stats(1n, 1), null, "ja").seen.regions)).not.toContain("r1");
   });
 });

@@ -23,7 +23,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -96,7 +96,6 @@ export function StreaksScreen() {
     },
   });
 
-  if (query.isPending) return <Spinner />;
   const pages = query.data?.pages ?? [];
   const offer = pages[0]?.restore;
   const streaks = pages.flatMap((page) => page.streaks);
@@ -111,16 +110,8 @@ export function StreaksScreen() {
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
       >
-        {query.isLoadingError ? (
-          <EmptyState
-            emoji="🛰️"
-            title={t("streaks.error")}
-            action={
-              <Button variant="secondary" onPress={() => void query.refetch()}>
-                {t("common:actions.retry")}
-              </Button>
-            }
-          />
+        {notRead(query) ? (
+          <NotRead query={query} namespace="quest" />
         ) : streaks.length === 0 ? (
           <Nothing of="streaks" />
         ) : (

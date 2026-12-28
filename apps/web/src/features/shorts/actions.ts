@@ -1,4 +1,4 @@
-import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { engagement, type shorts } from "@tokuly/api";
 import { SHORT_SHARE_TARGET, shortSubject } from "@tokuly/core/shorts";
 import { toast } from "sonner";
@@ -37,47 +37,6 @@ export function useShortLike(short: shorts.Short) {
     },
     toggle: () => void react(liked ? undefined : { kind: engagement.ReactionKind.LIKE, emoji: "" }),
   };
-}
-
-/** Saves a short to the viewer's private list, or takes it out; shown at once. */
-export function useSaveShort(short: shorts.Short) {
-  const { t } = useTranslation("shorts");
-  const queryClient = useQueryClient();
-  const saved = short.viewer?.saved ?? false;
-  const mutation = useMutation({
-    mutationFn: async (save: boolean): Promise<bigint> =>
-      (
-        await (save
-          ? shortClient().saveShort({ shortId: short.id })
-          : shortClient().unsaveShort({ shortId: short.id }))
-      ).saveCount,
-    onMutate: (save) => {
-      const before = { saved, saveCount: short.saveCount };
-      patchViewer(
-        queryClient,
-        short.id,
-        { saved: save },
-        { saveCount: short.saveCount + (save ? 1n : short.saveCount > 0n ? -1n : 0n) },
-      );
-      return before;
-    },
-    onSuccess: (saveCount, save) => {
-      patchViewer(queryClient, short.id, { saved: save }, { saveCount });
-      void queryClient.invalidateQueries({ queryKey: ["shorts", "list", "saved"] });
-      if (save) toast.success(t("save.done"));
-    },
-    onError: (error, _save, before) => {
-      if (before)
-        patchViewer(
-          queryClient,
-          short.id,
-          { saved: before.saved },
-          { saveCount: before.saveCount },
-        );
-      toast.error(errorMessage(error, { namespace: "shorts" }));
-    },
-  });
-  return { saved, toggle: () => mutation.mutate(!saved) };
 }
 
 /**

@@ -3,7 +3,6 @@ export default {
   box: {
     label: "検索",
     placeholder: "なんでも検索してみよう！",
-    clear: "入力を消す",
   },
   suggest: {
     label: "検索の候補",

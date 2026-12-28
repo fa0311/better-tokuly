@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import * as v from "valibot";
 import { currentAccount, isActive } from "#/features/session/account";
 import { readKeptLevels, writeKeptLevels } from "#/features/session/kept";
+import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { celebrate } from "./celebrate";
 
@@ -26,7 +27,12 @@ async function tellNow(stats: geo.GetFootprintStatsResponse) {
   const text = await readKeptLevels(account.sessionId);
   if (!isActive(account)) return;
   const kept = v.safeParse(SeenLevelsSchema, text ? fromKeptText(text) : null);
-  const { lines, seen } = newLevels(account.userId, stats, kept.success ? kept.output : null);
+  const { lines, seen } = newLevels(
+    account.userId,
+    stats,
+    kept.success ? kept.output : null,
+    i18n.language,
+  );
   writeKeptLevels(account.sessionId, toKeptText(seen));
   if (lines.length === 0) return;
   celebrate(LEVEL_GLYPHS);

@@ -1,4 +1,4 @@
-import { errorReason, toMillis } from "@tokuly/api";
+import { toMillis } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
 import {
   formatDay,
@@ -15,9 +15,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserRow } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useBadgeChoices } from "./actions";
@@ -35,31 +34,18 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
   const text = useLocalized();
   const badgeName = useBadgeName();
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
-  const { data, isPending, error } = useBadge(badgeKey);
+  const query = useBadge(badgeKey);
+  const data = query.data;
   const mine = useUserBadges("");
   const { showcase, title: wear } = useBadgeChoices((keys) =>
     say(QUEST_ANSWERS, keys.includes(badgeKey) ? "badge.shown" : "badge.hidden"),
   );
   const badge = data?.badge;
 
-  if (isPending)
+  if (notRead(query) || !badge)
     return (
       <Page>
-        <Spinner />
-      </Page>
-    );
-  if (!badge)
-    return (
-      <Page>
-        <EmptyState
-          emoji="🫥"
-          title={
-            errorReason(error) === "BADGE_NOT_FOUND" || !error
-              ? t("badge.notFound")
-              : errorMessage(error, { namespace: "quest" })
-          }
-          body={t("badge.notFoundBody")}
-        />
+        <NotRead query={query} namespace="quest" />
       </Page>
     );
 
@@ -148,14 +134,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
             >
               {shown ? t("badge.hide") : t("badge.show")}
             </Button>
-            {mine.isLoadingError && (
-              <View className="flex-row flex-wrap items-center justify-center gap-2">
-                <Text className="text-sm font-bold text-ink-soft">{t("badges.error")}</Text>
-                <Button variant="secondary" size="sm" onPress={() => void mine.refetch()}>
-                  {t("common:actions.retry")}
-                </Button>
-              </View>
-            )}
+            {mine.isLoadingError && <NotRead query={mine} namespace="quest" compact />}
             {full && (
               <Pressable
                 testID="quest-badge-full"

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, create, feed, geo } from "@tokuly/api";
+import { Code, ConnectError, common, create, engagement, feed, geo } from "@tokuly/api";
 import { placeKeys } from "@tokuly/core/places";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
@@ -65,9 +65,9 @@ jest.mock("#/lib/api", () => ({
       listFriends: async () => ({ friends: [] }),
       getGhostSettings: async () => ({ overrides: {} }),
       listMyPlaces: async () => ({ places: mockPlaces() }),
-      listSavedPlaces: async () => ({ places: [] }),
+      listFavoritePlaces: async () => ({ places: [] }),
       getPlace: async () => ({ place: mockPlaces()[0] }),
-      savePlace: (request: unknown) => mockSave(request),
+      addBookmark: (request: unknown) => mockSave(request),
       reverseGeocode: async () => ({ result: { name: "神南", region: "渋谷区" } }),
       listHappenings: (request: unknown) => mockHappenings(request),
       listActiveTrips: async () => ({ trips: [] }),
@@ -158,7 +158,7 @@ describe("a place on the map", () => {
       "plan",
       "wayThere",
       "directions",
-      "save",
+      "favorite",
       "share",
     ]);
     await fireEvent.press(screen.getByTestId("place-p1"));
@@ -185,8 +185,13 @@ describe("a place on the map", () => {
     expect(router.push).toHaveBeenLastCalledWith(
       `/notes/compose?place=p1&placeName=${encodeURIComponent("たまり場")}&at=${encodeURIComponent("35.1,139.2")}`,
     );
-    await fireEvent.press(screen.getByTestId("action-save"));
-    await waitFor(() => expect(mockSave).toHaveBeenCalledWith({ placeId: "p1" }));
+    await fireEvent.press(screen.getByTestId("action-favorite"));
+    await waitFor(() =>
+      expect(mockSave).toHaveBeenCalledWith({
+        subject: { type: common.SubjectType.PLACE, id: "p1" },
+        collectionKind: engagement.CollectionKind.FAVORITES,
+      }),
+    );
     await fireEvent.press(screen.getByTestId("action-wayThere"));
     await waitFor(() =>
       expect(screen.getByTestId("trip-start").props.accessibilityState.busy).toBeFalsy(),

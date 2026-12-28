@@ -1,14 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ClipsScreen } from "#/features/notes/clips-screen";
-import { parseClipsSearch } from "#/features/notes/clips-search";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-/** The caller's clips, or `?user=<handle>`'s public ones. */
+// An earlier address: the clips of notes are collections, among everything else that is saved.
 export const Route = createFileRoute("/_app/notes/clips/")({
-  validateSearch: parseClipsSearch,
-  component: ClipsPage,
+  validateSearch: (search: Record<string, unknown>): { user?: string } => ({
+    user: typeof search.user === "string" && search.user ? search.user : undefined,
+  }),
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/collections", search, replace: true });
+  },
 });
-
-function ClipsPage() {
-  const { user } = Route.useSearch();
-  return <ClipsScreen key={user ?? ""} handle={user} />;
-}

@@ -16,14 +16,12 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { Fact } from "../parts";
@@ -81,14 +79,18 @@ export function PayoutQueue({
           className="mt-3"
           title={t("staff.payouts.listTitle", { status: t(payoutStatusKey(status)) })}
         >
-          {query.isPending ? (
-            <div className="flex flex-col gap-2 p-3">
-              {[0, 1, 2].map((row) => (
-                <Skeleton key={row} className="h-16" />
-              ))}
-            </div>
-          ) : readFailed(query) ? (
-            <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
+          {notRead(query) ? (
+            <NotRead
+              query={query}
+              namespace="wallet"
+              loading={
+                <div className="flex flex-col gap-2 p-3">
+                  {[0, 1, 2].map((row) => (
+                    <Skeleton key={row} className="h-16" />
+                  ))}
+                </div>
+              }
+            />
           ) : payouts.length > 0 ? (
             <>
               <ul className="divide-y-2 divide-line">
@@ -192,14 +194,11 @@ function PayoutReview({
   // The decision being confirmed. It stays set while its dialog closes, so the dialog does not change face on the way out.
   const [action, setAction] = useState<ReviewAction>("approve");
   const [confirming, setConfirming] = useState(false);
-  const {
-    data: payout,
-    isPending,
-    error,
-  } = useQuery({
+  const query = useQuery({
     queryKey: walletKeys.admin.payout(payoutId),
     queryFn: async () => (await walletAdminClient().getPayoutRequest({ payoutId })).payout ?? null,
   });
+  const payout = query.data;
 
   const review = useMutation({
     mutationFn: async ({ kind, note }: { kind: ReviewAction; note: string }) => {
@@ -238,13 +237,9 @@ function PayoutReview({
     setConfirming(true);
   };
 
-  if (isPending) return <Skeleton className="h-72" />;
-  if (!payout)
+  if (notRead(query) || !payout)
     return (
-      <EmptyState
-        emoji="🔍"
-        title={error ? errorMessage(error, { namespace: "wallet" }) : t("payout.notFound")}
-      />
+      <NotRead query={query} namespace="wallet" loading={<Skeleton className="h-72" />} compact />
     );
 
   const format = (value: Date | undefined) =>

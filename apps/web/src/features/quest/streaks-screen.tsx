@@ -23,7 +23,8 @@ import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
@@ -31,7 +32,6 @@ import { BalancePill, useBalance } from "#/features/wallet";
 import { useAccountNow, useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { streakClient } from "./api";
@@ -112,19 +112,15 @@ export function StreaksScreen() {
 
   return (
     <Page title={t("title")} section="quest" actions={<BalancePill />}>
-      {query.isPending ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-        </div>
-      ) : readFailed(query) ? (
-        <EmptyState
-          emoji="🛰️"
-          title={t("streaks.error")}
-          action={
-            <Button variant="secondary" onClick={() => void query.refetch()}>
-              {t("common:actions.retry")}
-            </Button>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="quest"
+          loading={
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+            </div>
           }
         />
       ) : streaks.length === 0 ? (

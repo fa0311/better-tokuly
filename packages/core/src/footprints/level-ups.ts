@@ -24,12 +24,13 @@ export function newLevels(
   userId: string,
   stats: Pick<geo.GetFootprintStatsResponse, "totalCellCount" | "regions">,
   seen: SeenLevels | null,
+  language: string,
 ): { lines: LevelLine[]; seen: SeenLevels } {
   const names = new Map<string, string>();
   const regions = stats.regions.flatMap(({ region, percent }) => {
     if (!region) return [];
     const id = opaqueHash(`${userId}|${region.id}`);
-    names.set(id, regionName(region));
+    names.set(id, regionName(region, language));
     return [{ id, level: regionLevel(percent).level }];
   });
   const ups = levelUps(seen, explorerLevel(Number(stats.totalCellCount)).level, regions);

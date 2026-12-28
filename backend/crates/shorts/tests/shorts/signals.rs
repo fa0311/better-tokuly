@@ -14,24 +14,6 @@ use tokuly_testkit::TestUser;
 
 const FOR_YOU: PlaybackSource = PlaybackSource::PLAYBACK_SOURCE_FOR_YOU;
 
-async fn save(ctx: &Ctx, user: &TestUser, short_id: &str) -> Result<i64, tokuly_testkit::RpcError> {
-    let request = SaveShortRequest { short_id: short_id.to_owned(), ..Default::default() };
-    let response: SaveShortResponse = ctx.call(SHORTS, "SaveShort", Some(user), &request).await?;
-    Ok(response.save_count)
-}
-
-async fn unsave(ctx: &Ctx, user: &TestUser, short_id: &str) -> Result<i64, tokuly_testkit::RpcError> {
-    let request = UnsaveShortRequest { short_id: short_id.to_owned(), ..Default::default() };
-    let response: UnsaveShortResponse = ctx.call(SHORTS, "UnsaveShort", Some(user), &request).await?;
-    Ok(response.save_count)
-}
-
-async fn saved(ctx: &Ctx, user: &TestUser) -> Vec<String> {
-    let response: ListSavedShortsResponse =
-        ctx.call(SHORTS, "ListSavedShorts", Some(user), &ListSavedShortsRequest::default()).await.unwrap();
-    response.shorts.into_iter().map(|short| short.caption).collect()
-}
-
 async fn liked(ctx: &Ctx, user: &TestUser) -> Vec<String> {
     let response: ListLikedShortsResponse =
         ctx.call(SHORTS, "ListLikedShorts", Some(user), &ListLikedShortsRequest::default()).await.unwrap();
@@ -205,8 +187,8 @@ async fn view_milestones_tell_the_owner_once_each() {
 }
 
 #[tokio::test]
-async fn saves_are_private_counted_and_limited() {
-    let ctx = start_with(ShortsConfig { max_saves: 2, ..test_config() }).await;
+async fn a_short_saved_with_everything_else_is_counted_and_played_here() {
+    let ctx = start().await;
     let alice = ctx.app.user("alice").await;
     let bob = ctx.app.user("bob").await;
     let carol = ctx.app.user("carol").await;
@@ -215,42 +197,33 @@ async fn saves_are_private_counted_and_limited() {
     let second = ctx.short(&alice, &channel, "二本目").await;
     let third = ctx.short(&alice, &channel, "三本目").await;
 
-    assert_eq!(save(&ctx, &bob, &first.id).await.unwrap(), 1);
-    assert_eq!(save(&ctx, &bob, &first.short_id).await.unwrap(), 1, "saving twice is one save");
+    assert_eq!(ctx.save(&bob, &first.id).await.unwrap(), 1);
+    assert_eq!(ctx.save(&bob, &first.short_id).await.unwrap(), 1, "saving twice is one save");
     assert!(viewer_state(&ctx.get(Some(&bob), &first.id).await.unwrap()).saved);
     let for_carol = ctx.get(Some(&carol), &first.id).await.unwrap();
     assert!(!viewer_state(&for_carol).saved && for_carol.save_count == 1, "the count is public, the list is not");
-    assert_eq!(save(&ctx, &bob, &second.id).await.unwrap(), 1);
-    assert_eq!(saved(&ctx, &bob).await, ["二本目", "一本目"]);
-    assert_eq!(save(&ctx, &bob, &third.id).await.unwrap_err().reason, "SAVE_LIMIT_REACHED");
-    assert!(saved(&ctx, &carol).await.is_empty());
+    assert_eq!(ctx.save(&bob, &second.id).await.unwrap(), 1);
+    assert_eq!(ctx.saved(&bob).await, ["二本目", "一本目"]);
+    assert!(ctx.saved(&carol).await.is_empty());
 
-    // Taking one off makes room. Saving, unsaving and saving again is
-    // still one person's interest in the short as far as its ranking goes.
-    assert_eq!(unsave(&ctx, &bob, &first.id).await.unwrap(), 0);
-    assert_eq!(unsave(&ctx, &bob, &first.id).await.unwrap(), 0, "nothing to take off, nothing wrong");
-    assert_eq!(saved(&ctx, &bob).await, ["二本目"]);
-    assert_eq!(save(&ctx, &bob, &first.id).await.unwrap(), 1);
+    // Saving, unsaving and saving again is still one person's interest in the short as far as its ranking goes.
+    assert_eq!(ctx.unsave(&bob, &first.id).await.unwrap(), 0);
+    assert_eq!(ctx.unsave(&bob, &first.id).await.unwrap(), 0, "nothing to take off, nothing wrong");
+    assert_eq!(ctx.saved(&bob).await, ["二本目"]);
+    assert_eq!(ctx.save(&bob, &first.id).await.unwrap(), 1);
     assert_eq!(hourly(&ctx, &first.id).await.5, 1);
     // The owner's own save is a save, and no signal.
-    assert_eq!(save(&ctx, &alice, &third.id).await.unwrap(), 1);
+    assert_eq!(ctx.save(&alice, &third.id).await.unwrap(), 1);
     assert_eq!(hourly(&ctx, &third.id).await.5, 0);
 
     // A saved short that goes private drops out of the list, and its
     // numbers are no longer the saver's to learn.
-    assert_eq!(save(&ctx, &carol, &second.id).await.unwrap(), 2);
+    assert_eq!(ctx.save(&carol, &second.id).await.unwrap(), 2);
     ctx.set_visibility(&alice, &second.id, Visibility::VISIBILITY_PRIVATE).await;
-    assert_eq!(saved(&ctx, &bob).await, ["一本目"]);
-    assert_eq!(unsave(&ctx, &bob, &second.short_id).await.unwrap(), 0, "one save is left; bob is not told");
+    assert_eq!(ctx.saved(&bob).await, ["一本目"]);
+    assert_eq!(ctx.unsave(&bob, &second.id).await.unwrap(), 0, "one save is left; bob is not told");
     assert_eq!(ctx.row(&second.id).await.save_count, 1);
-    // A short ID that names nothing answers the same way; only nonsense is refused.
-    assert_eq!(unsave(&ctx, &bob, "abcDEF12345").await.unwrap(), 0);
-    assert_eq!(unsave(&ctx, &bob, &uuid::Uuid::now_v7().to_string()).await.unwrap(), 0);
-    assert_eq!(unsave(&ctx, &bob, "!!").await.unwrap_err().reason, "INVALID_ID");
-
-    assert_eq!(save(&ctx, &bob, &second.id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
-    let request = SaveShortRequest { short_id: first.id.clone(), ..Default::default() };
-    assert_eq!(ctx.reason(SHORTS, "SaveShort", None, &request).await, "SIGN_IN_REQUIRED");
+    assert_eq!(ctx.save(&bob, &second.id).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
     assert_eq!(
         ctx.reason(SHORTS, "ListSavedShorts", None, &ListSavedShortsRequest::default()).await,
         "SIGN_IN_REQUIRED"
@@ -330,7 +303,7 @@ async fn likes_and_comments_follow_the_engagement_domain() {
     assert_eq!(hourly(&ctx, &short.id).await.3, 1, "three comments of one person, and the owner's own");
     // Counts never go below zero, and counters this domain does not keep are ignored.
     subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, short_uuid, "comment_count", -10).await.unwrap();
-    subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, short_uuid, "bookmark_count", 4).await.unwrap();
+    subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, short_uuid, "dislike_count", 4).await.unwrap();
     subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, uuid::Uuid::now_v7(), "like_count", 1).await.unwrap();
     let seen = ctx.get(None, &short.id).await.unwrap();
     // (Carol's likes above were events only: the count follows the callback.)
@@ -474,7 +447,7 @@ async fn creators_see_their_numbers() {
         ctx.flush().await;
     }
     ctx.like(&viewers[0], &short.id).await;
-    save(&ctx, &viewers[1], &short.id).await.unwrap();
+    ctx.save(&viewers[1], &short.id).await.unwrap();
     share(&ctx, Some(&viewers[2]), &short.id).await.unwrap();
     ctx.app
         .core
@@ -638,7 +611,7 @@ async fn visitors_and_brand_new_accounts_do_not_move_a_ranking() {
     assert_eq!(ctx.watch(&newcomer, &short.id).await.views_counted, 1);
     assert_eq!(share(&ctx, None, &short.id).await.unwrap().share_count, 0);
     assert_eq!(share(&ctx, Some(&newcomer), &short.id).await.unwrap().share_count, 0);
-    assert_eq!(save(&ctx, &newcomer, &short.id).await.unwrap(), 1, "it is saved for them all the same");
+    assert_eq!(ctx.save(&newcomer, &short.id).await.unwrap(), 1, "it is saved for them all the same");
     ctx.like(&newcomer, &short.id).await;
     ctx.deliver_event("engagement.comment.published", Some(newcomer.id), comment(&newcomer)).await;
     ctx.flush().await;
@@ -651,7 +624,7 @@ async fn visitors_and_brand_new_accounts_do_not_move_a_ranking() {
     // An account that has been around counts in full.
     assert_eq!(ctx.report(Some(&regular), vec![stay(&short.id, FOR_YOU, 36_000, 3)]).await.views_counted, 1);
     assert_eq!(share(&ctx, Some(&regular), &short.id).await.unwrap().share_count, 1);
-    save(&ctx, &regular, &short.id).await.unwrap();
+    ctx.save(&regular, &short.id).await.unwrap();
     ctx.like(&regular, &short.id).await;
     ctx.deliver_event("engagement.comment.published", Some(regular.id), comment(&regular)).await;
     ctx.flush().await;

@@ -18,6 +18,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -64,7 +65,7 @@ export function PackageManager() {
   }>({ pkg: null, attempt: 0, open: false });
   // The package being retired or put back. It stays set while the confirmation closes, so the dialog keeps its words.
   const [toggling, setToggling] = useState<{ pkg: wallet.CoinPackage; open: boolean } | null>(null);
-  const { data, isPending, isLoadingError, error } = useQuery({
+  const catalog = useQuery({
     queryKey: walletKeys.admin.packages,
     queryFn: () => walletAdminClient().listAllCoinPackages({}),
   });
@@ -100,19 +101,23 @@ export function PackageManager() {
         </Button>
       }
     >
-      {isPending ? (
-        <div className="flex flex-col gap-2 p-3">
-          {[0, 1, 2].map((row) => (
-            <Skeleton key={row} className="h-12" />
-          ))}
-        </div>
-      ) : isLoadingError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(error, { namespace: "wallet" })} />
-      ) : data.packages.length > 0 ? (
+      {notRead(catalog) ? (
+        <NotRead
+          query={catalog}
+          namespace="wallet"
+          loading={
+            <div className="flex flex-col gap-2 p-3">
+              {[0, 1, 2].map((row) => (
+                <Skeleton key={row} className="h-12" />
+              ))}
+            </div>
+          }
+        />
+      ) : catalog.data.packages.length > 0 ? (
         <div>
           <ColumnHeads columns={COLUMNS} heads={[...heads, ""]} />
           <ul className="divide-y-2 divide-line">
-            {data.packages.map((pkg) => {
+            {catalog.data.packages.map((pkg) => {
               const state = saleState(pkg, now);
               const window =
                 pkg.availableFrom || pkg.availableUntil

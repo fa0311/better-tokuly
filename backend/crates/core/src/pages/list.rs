@@ -154,7 +154,7 @@ taking! { TAKING, Everywhere:
     notes_channel(id) = "/notes/channels/{id}";
     notes_list(id) = "/notes/lists/{id}";
     notes_antenna(id) = "/notes/antennas/{id}";
-    notes_clip(id) = "/notes/clips/{id}";
+    collection(id) = "/collections/{id}";
     shorts_tag(tag) = "/shorts/tags/{tag}";
     /// A short as its author works on it.
     shorts_studio(id) = "/shorts/studio/{id}";

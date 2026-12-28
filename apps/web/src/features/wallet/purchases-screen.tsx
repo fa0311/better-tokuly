@@ -1,16 +1,15 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { isNotFound, toDate, wallet } from "@tokuly/api";
+import { toDate, wallet } from "@tokuly/api";
 import { formatMoney, uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { ChevronRight, ShoppingBag } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { Fact, LinkButton } from "./parts";
@@ -30,14 +29,18 @@ export function PurchasesScreen() {
 
   return (
     <Page title={t("purchases.title")} back="/wallet/buy">
-      {query.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((row) => (
-            <Skeleton key={row} className="h-16" />
-          ))}
-        </div>
-      ) : readFailed(query) ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="wallet"
+          loading={
+            <div className="flex flex-col gap-2">
+              {[0, 1, 2].map((row) => (
+                <Skeleton key={row} className="h-16" />
+              ))}
+            </div>
+          }
+        />
       ) : purchases.length > 0 ? (
         <>
           <ul>
@@ -89,12 +92,8 @@ export function PurchasesScreen() {
  */
 export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proof?: string }) {
   const { t, i18n } = useTranslation("wallet");
-  const {
-    data: purchase,
-    isPending,
-    error,
-    refetch,
-  } = useQuery(walletQueries.purchase(walletClient, purchaseId));
+  const query = useQuery(walletQueries.purchase(walletClient, purchaseId));
+  const purchase = query.data;
   const { confirm } = usePurchaseActions(purchaseId);
 
   const unpaid = purchase?.status === wallet.PurchaseStatus.PENDING;
@@ -110,22 +109,17 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
     value?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   return (
     <Page title={t("purchases.detailTitle")} back="/wallet/purchases">
-      {isPending ? (
-        <Skeleton className="h-80 rounded-card" />
-      ) : !purchase ? (
-        error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
-        ) : (
-          <EmptyState
-            emoji="🧾"
-            title={t("purchases.notFound")}
-            action={
-              <LinkButton to="/wallet/purchases" variant="secondary">
-                {t("purchases.title")}
-              </LinkButton>
-            }
-          />
-        )
+      {notRead(query) || !purchase ? (
+        <NotRead
+          query={query}
+          namespace="wallet"
+          loading={<Skeleton className="h-80 rounded-card" />}
+          gone={
+            <LinkButton to="/wallet/purchases" variant="secondary">
+              {t("purchases.title")}
+            </LinkButton>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-5">
           <Card className="py-8">

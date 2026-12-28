@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { LoadFailed, Page, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
@@ -27,20 +27,20 @@ export function ShowcaseScreen() {
   const mine = useUserBadges("");
   const { showcase, toggle, title } = useBadgeChoices();
 
-  if (mine.isLoadingError)
-    return (
-      <LoadFailed
-        testID="quest-showcase-failed"
-        namespace="quest"
-        error={mine.error}
-        retry={() => void mine.refetch()}
-      />
-    );
-  if (!mine.data)
+  if (notRead(mine))
     return (
       <Page>
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-56 w-full" />
+        <NotRead
+          query={mine}
+          namespace="quest"
+          testID="quest-showcase-failed"
+          loading={
+            <>
+              <Skeleton className="h-40 w-full" />
+              <Skeleton className="h-56 w-full" />
+            </>
+          }
+        />
       </Page>
     );
 

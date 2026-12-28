@@ -146,10 +146,6 @@ pub struct ShortsConfig {
         default_value_t = 24
     )]
     pub signal_min_account_age_hours: i32,
-
-    /// Shorts one account may keep saved.
-    #[arg(id = "shorts_max_saves", long = "shorts-max-saves", env = "TOKULY_SHORTS_MAX_SAVES", default_value_t = 5000)]
-    pub max_saves: i64,
 }
 
 impl Default for ShortsConfig {
@@ -170,7 +166,6 @@ impl Default for ShortsConfig {
             announcements_per_day: 3,
             reported_retention_days: 30,
             signal_min_account_age_hours: 24,
-            max_saves: 5000,
         }
     }
 }
@@ -199,7 +194,6 @@ impl ShortsConfig {
             self.reported_retention_days >= 0,
             "TOKULY_SHORTS_REPORTED_RETENTION_DAYS must not be negative"
         );
-        anyhow::ensure!(self.max_saves >= 1, "TOKULY_SHORTS_MAX_SAVES must be at least 1");
         Ok(())
     }
 }
@@ -226,7 +220,6 @@ impl ShortsConfig {
         "announcements_per_day",
         "reported_retention_days",
         "signal_min_account_age_hours",
-        "max_saves",
     ];
 }
 

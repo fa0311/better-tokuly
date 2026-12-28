@@ -15,7 +15,7 @@ import {
   useSubjectLive,
 } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
-import { useNotInterested, useSaveShort, useShortShareRecord } from "../actions";
+import { useNotInterested, useShortShareRecord } from "../actions";
 import { RemixesDialog } from "../remixes-dialog";
 
 /** Keeps the short's counts live while it is the one on screen. */
@@ -44,7 +44,6 @@ export function ActionRail({
   const { t } = useTranslation("shorts");
   const navigate = useNavigate();
   const subject = shortSubject(short);
-  const save = useSaveShort(short);
   const record = useShortShareRecord(short);
   const notInterested = useNotInterested(short);
   const [remixesOpen, setRemixesOpen] = useState(false);
@@ -111,16 +110,7 @@ export function ActionRail({
         count={Number(short.shareCount)}
         showCount
       />
-      <SaveAction
-        subject={subject}
-        own={{
-          saved: save.saved,
-          count: Number(short.saveCount),
-          onChange: () => save.toggle(),
-        }}
-        showCount
-        data-testid="short-save"
-      />
+      <SaveAction subject={subject} showCount data-testid="short-save" />
       <MoreAction
         subject={subject}
         actions={moreActions}

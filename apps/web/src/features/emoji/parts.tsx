@@ -2,11 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { emoji as emojiApi } from "@tokuly/api";
 import { type CatalogEmoji, emojiPageParam } from "@tokuly/core/emoji";
 import { colors } from "@tokuly/core/tokens";
-import { Search, X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
-import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "./emoji";
 
@@ -81,52 +79,6 @@ export function StateChip({ state }: { state: emojiApi.EmojiState }) {
 }
 
 /** A rounded search box with a clear button. */
-export function SearchBox({
-  value,
-  onChange,
-  placeholder,
-  className,
-  autoFocus,
-}: {
-  value: string;
-  onChange(value: string): void;
-  placeholder: string;
-  className?: string;
-  autoFocus?: boolean;
-}) {
-  const { t } = useTranslation("emoji");
-  return (
-    <label
-      className={cn(
-        "flex h-12 items-center gap-2 rounded-full border-2 border-line bg-surface px-4 focus-within:border-brand",
-        className,
-      )}
-    >
-      <Search className="size-5 shrink-0 text-ink-faint" aria-hidden />
-      <input
-        type="search"
-        // Only where the caller arrived to type.
-        ref={autoFocus ? focusOnOpen : undefined}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-faint [&::-webkit-search-cancel-button]:hidden"
-      />
-      {value && (
-        <button
-          type="button"
-          aria-label={t("picker.clear")}
-          onClick={() => onChange("")}
-          className="grid size-7 place-items-center rounded-full text-ink-faint hover:bg-surface-2"
-        >
-          <X className="size-4" />
-        </button>
-      )}
-    </label>
-  );
-}
-
 /**
  * The surface colours of both themes, from the design tokens. The theme is
  * an attribute of <html>, so a tile cannot ask for "the other theme": the

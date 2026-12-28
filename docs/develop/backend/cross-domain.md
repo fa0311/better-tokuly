@@ -263,7 +263,7 @@ fit their order; "new" is an entity the transaction creates.
 | `dev.payment.paid`, `dev.payment.refunded` | `app` | the payment, so its refund never comes before it |
 | `emoji.emoji.removed` | `emoji` | the emoji |
 | `engagement.comment.deleted`, `engagement.comment.edited`, `engagement.comment.hidden`, `engagement.comment.published` | `comment` | the comment (after its thread) |
-| `engagement.reaction.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
+| `engagement.reaction.changed`, `engagement.bookmark.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
 | `engagement.report.created` | `report` | new |
 | `federation.follow_request.withdrawn` | `follow_request` | the request, deleted |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |

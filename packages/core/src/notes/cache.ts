@@ -87,7 +87,7 @@ export function withNumbersOf(note: notes.Note, fresh: notes.Note): notes.Note {
   return { ...note, counters: fresh.counters, countersApart: fresh.countersApart };
 }
 
-export type NoteCounter = "likeCount" | "renoteCount" | "replyCount" | "quoteCount" | "clipCount";
+export type NoteCounter = "likeCount" | "renoteCount" | "replyCount" | "quoteCount";
 
 /**
  * The note with pushed counters. Those are everybody's: the viewer's own are as far from them as the
@@ -106,7 +106,6 @@ export function withPushedCounters(note: notes.Note, open: notes.NoteCounters): 
     renoteCount: own("renoteCount"),
     replyCount: own("replyCount"),
     quoteCount: own("quoteCount"),
-    clipCount: own("clipCount"),
   });
 }
 
@@ -204,11 +203,10 @@ export function forgetUserNotes(queryClient: QueryClient, userId: string): void 
     notesKeys.threads,
     ["notes", "note"],
     ["notes", "quotes"],
-    // Who liked or renoted a note, trending notes and a clip's notes may be theirs.
+    // Who liked or renoted a note, and trending notes may be theirs.
     ["notes", "likers"],
     ["notes", "renoters"],
     ["notes", "trending-notes"],
-    ["notes", "clips", "notes"],
     // The mixed home feed and the friends' log.
     ["feed"],
   ]);

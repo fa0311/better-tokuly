@@ -35,6 +35,10 @@ pub const COMMENT_HIDDEN: &str = "engagement.comment.hidden";
 /// subject that takes several emoji per person, adding one says nothing
 /// about the others (`previous_kind` 0).
 pub const REACTION_CHANGED: &str = "engagement.reaction.changed";
+/// A user saved a subject, in whatever collection, or took it out of all of
+/// them. Payload: [`BookmarkChanged`]. Not emitted when the subject or the
+/// account is gone.
+pub const BOOKMARK_CHANGED: &str = "engagement.bookmark.changed";
 /// A subject was shared. Payload: [`ShareRecorded`].
 pub const SHARE_RECORDED: &str = "engagement.share.recorded";
 
@@ -160,6 +164,17 @@ pub struct ReactionChanged {
     /// The reaction this one replaced, or that was taken back; 0 = none.
     pub previous_kind: i32,
     pub previous_emoji: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BookmarkChanged {
+    pub user_id: Uuid,
+    pub subject_type: i32,
+    pub subject_id: Uuid,
+    /// `None` when the subject could no longer be resolved (a removal by UUID).
+    pub subject_owner_id: Option<Uuid>,
+    /// Whether it is saved now.
+    pub saved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

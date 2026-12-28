@@ -36,12 +36,14 @@ export function StoreScreen({
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="stamp-store">
       <View className="flex-row items-center gap-2 px-4 pt-3 pb-2">
-        <SearchField
-          testID="stamp-search"
-          value={text}
-          onChange={setText}
-          placeholder={t("search.placeholder")}
-        />
+        <View className="flex-1">
+          <SearchField
+            testID="stamp-search"
+            value={text}
+            onChange={setText}
+            placeholder={t("search.placeholder")}
+          />
+        </View>
         <Pressable
           testID="stamp-library"
           accessibilityRole="button"

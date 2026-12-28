@@ -1,5 +1,5 @@
 //! `PlaceService`: places and their visibility, place cards, search,
-//! suggestions, saved places, reverse geocoding and check-ins.
+//! suggestions, お気に入り, reverse geocoding and check-ins.
 use crate::common;
 
 use chrono::{Duration, TimeZone as _, Utc};
@@ -71,7 +71,7 @@ async fn places_are_created_listed_updated_and_deleted() {
     assert_at!(point(place.center.as_option()), spot);
     assert_eq!(place.photo.as_option().unwrap().asset_id, photo.id.to_string());
     assert!(
-        !place.auto_detected && !place.saved && place.my_visit_count == 0 && place.created_at.as_option().is_some()
+        !place.auto_detected && !place.favorite && place.my_visit_count == 0 && place.created_at.as_option().is_some()
     );
     assert!(assets::is_attached(core, photo.id).await.unwrap());
     // Public places are searchable.
@@ -324,7 +324,7 @@ async fn place_cards_follow_visibility_and_name_only_friends_the_viewer_may_see(
 }
 
 #[tokio::test]
-async fn saved_places_follow_what_stays_visible() {
+async fn favorite_places_follow_what_stays_visible() {
     let ctx = start().await;
     let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
     ctx.befriend(&aoi, &ren).await;
@@ -334,51 +334,40 @@ async fn saved_places_follow_what_stays_visible() {
         create(&ctx, &aoi, new_place("カフェ", offset(spot, 0.0, 3000.0), Visibility::VISIBILITY_PUBLIC)).await;
     let private =
         create(&ctx, &aoi, new_place("ひみつ", offset(spot, 0.0, 6000.0), Visibility::VISIBILITY_PRIVATE)).await;
-    let save = |user: &TestUser, place_id: &str| {
-        let (user, request) = (user.clone(), SavePlaceRequest { place_id: place_id.to_owned(), ..Default::default() });
-        let ctx = &ctx;
-        async move { ctx.places::<_, SavePlaceResponse>("SavePlace", &user, &request).await }
-    };
-    let saved = |limit: i32, cursor: String| {
-        let request = ListSavedPlacesRequest {
+    let favorites = |limit: i32, cursor: String| {
+        let request = ListFavoritePlacesRequest {
             page: PageRequest { limit, cursor, ..Default::default() }.into(),
             ..Default::default()
         };
         let ctx = &ctx;
         let ren = ren.clone();
-        async move { ctx.places::<_, ListSavedPlacesResponse>("ListSavedPlaces", &ren, &request).await.unwrap() }
+        async move { ctx.places::<_, ListFavoritePlacesResponse>("ListFavoritePlaces", &ren, &request).await.unwrap() }
     };
 
-    save(&ren, &shared.id).await.unwrap();
-    save(&ren, &public.id).await.unwrap();
-    save(&ren, &public.id).await.unwrap(); // saving twice is fine
-    assert_eq!(save(&ren, &private.id).await.unwrap_err().reason, "PLACE_NOT_FOUND");
-    assert_eq!(save(&ren, "x").await.unwrap_err().reason, "INVALID_ID");
+    ctx.favor(&ren, &shared.id).await.unwrap();
+    ctx.favor(&ren, &public.id).await.unwrap();
+    ctx.favor(&ren, &public.id).await.unwrap(); // saving twice is fine
+    assert_eq!(ctx.favor(&ren, &private.id).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
 
     // Newest first, paged.
-    let first = saved(1, String::new()).await;
+    let first = favorites(1, String::new()).await;
     assert_eq!(first.places.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec![public.id.as_str()]);
-    assert!(first.places[0].saved && first.page.as_option().unwrap().has_more);
-    let second = saved(1, first.page.as_option().unwrap().next_cursor.clone()).await;
+    assert!(first.places[0].favorite && first.page.as_option().unwrap().has_more);
+    let second = favorites(1, first.page.as_option().unwrap().next_cursor.clone()).await;
     assert_eq!(second.places.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec![shared.id.as_str()]);
     assert!(!second.page.as_option().unwrap().has_more);
-    assert!(card(&ctx, &ren, &public.id).await.unwrap().place.as_option().unwrap().saved);
+    assert!(card(&ctx, &ren, &public.id).await.unwrap().place.as_option().unwrap().favorite);
 
     // No longer friends: the friends-only place drops out, the public one stays.
     ctx.unfriend(&aoi, &ren).await;
     assert_eq!(
-        saved(10, String::new()).await.places.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        favorites(10, String::new()).await.places.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
         vec![public.id.as_str()]
     );
-    let _: UnsavePlaceResponse = ctx
-        .places("UnsavePlace", &ren, &UnsavePlaceRequest { place_id: public.id.clone(), ..Default::default() })
-        .await
-        .unwrap();
-    let _: UnsavePlaceResponse = ctx
-        .places("UnsavePlace", &ren, &UnsavePlaceRequest { place_id: public.id.clone(), ..Default::default() })
-        .await
-        .unwrap();
-    assert!(saved(10, String::new()).await.places.is_empty());
+    for _ in 0..2 {
+        ctx.unfavor(&ren, &public.id).await;
+    }
+    assert!(favorites(10, String::new()).await.places.is_empty());
 }
 
 #[tokio::test]

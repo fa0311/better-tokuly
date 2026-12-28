@@ -3,7 +3,6 @@ export default {
   pill: { open: "ウォレットをひらく", label: "コイン残高 {{coins}}。ウォレットをひらく" },
   home: {
     balance: "コイン残高",
-    balanceError: "残高を読み込めなかった…タップしてもう一度！",
     earnings: "収益",
     buy: "コインを買う",
     history: "履歴",
@@ -220,7 +219,6 @@ export default {
     empty: "まだコインを買っていないよ",
     emptyBody: "買ったコインはここで確認できるよ！",
     emptyAction: "コインを見てみる",
-    notFound: "この購入は見つからなかったよ",
     toWallet: "ウォレットへ",
     toShop: "コインを買いに行く",
     receipt: {
@@ -303,7 +301,6 @@ export default {
       body: "{{coins}}コインは収益にもどるよ。あとからもう一度申請できるよ。",
       confirm: "取り消す",
     },
-    notFound: "この出金申請は見つからなかったよ",
     toEarnings: "収益にもどる",
     id: "申請ID",
     steps: {

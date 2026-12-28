@@ -44,7 +44,6 @@ export default {
   },
   home: {
     level: "Your level",
-    error: "Couldn't load your level…",
     pickTitle: "Pick a title",
     totalXp: "{{xp}} XP",
     toNext: "{{xp}} XP to Lv.{{level}}!",
@@ -71,7 +70,6 @@ export default {
     endsIn: "{{left}}",
     none: "No missions today",
     noneBody: "Come back tomorrow!",
-    error: "Couldn't load the missions…",
     progress: "{{progress}} / {{target}}",
     progressLabel: "Progress of “{{title}}”",
     difficulty: {
@@ -113,7 +111,6 @@ export default {
     curve: "Lv.2 takes {{first}} XP. After that every level takes {{step}} XP more than the last.",
     levelUpCoins: "Every level-up",
     milestoneCoins: "Every 10th level",
-    error: "Couldn't load the rules…",
   },
   history: {
     empty: "Nothing here yet",
@@ -123,7 +120,6 @@ export default {
   },
   badges: {
     title: "Badges",
-    error: "Couldn't load the badges…",
     count: "{{owned}} / {{total}}",
     familyCount: "{{owned}} / {{total}}",
     showcase: "Badges on your profile",
@@ -139,8 +135,6 @@ export default {
   },
   badge: {
     title: "Badge",
-    notFound: "Couldn't find this badge…",
-    notFoundBody: "Maybe it's a secret one?",
     toCollection: "All badges",
     tier: "{{tier}} tier",
     ownerShare: "{{share}} of players have it",
@@ -183,7 +177,6 @@ export default {
     titleFrom: "{{emoji}} {{name}}",
   },
   streaks: {
-    error: "Couldn't load your streaks…",
     empty: "No streaks yet",
     emptyBody:
       "Message or send stamps back and forth with a friend and a 🔥 starts. Keep it going every day!",
@@ -235,7 +228,6 @@ export default {
     title: "Ranking",
     boards: "Friends ranking",
     noBoards: "No rankings yet",
-    error: "Couldn't load the ranking…",
     periods: {
       week: "This week",
       season: "Season",
@@ -267,7 +259,6 @@ export default {
   person: {
     title: "Quests",
     titleOf: "{{name}}'s quests",
-    notFound: "Couldn't find this person…",
     hidden: "{{name}} keeps their quest progress private",
     badgeCount: "Badges: {{count}}",
     streak: "Your streak together",
@@ -289,7 +280,6 @@ export default {
   },
   settings: {
     title: "Quest settings",
-    error: "Couldn't load the settings…",
     leaderboards: {
       label: "Appear in rankings",
       hint: "Off: you're left out of friends' rankings and seasons",
@@ -363,7 +353,6 @@ export default {
     log: "Record of awards and revocations",
     logAll: "Everyone",
     logEmpty: "Nothing recorded yet",
-    logError: "Couldn't load the record",
     kindAwarded: "Awarded",
     kindRevoked: "Revoked",
     unchanged: "no change",

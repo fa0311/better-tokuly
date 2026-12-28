@@ -1,6 +1,5 @@
 import { ListPlus } from "lucide-react";
 import type { ProfileSection } from "#/seams/profile";
-import { ProfileClipsLink } from "./clips-screen";
 import { AddToListDialog, ProfileLists } from "./lists-profile";
 import { ProfileNotes, type ProfileNotesTab } from "./profile-notes";
 
@@ -17,7 +16,7 @@ const notesTab = (tab: ProfileNotesTab, order: number) => ({
 
 /**
  * The person's notes as the profile's first tabs (ノート, 返信, メディア, いいね,
- * ログ), their public lists, their clips, and "add to list".
+ * ログ), their public lists, and "add to list".
  */
 export default [
   notesTab("notes", 10),
@@ -41,5 +40,4 @@ export default [
     shown: ({ user, isSelf }) => !isSelf && !user.deleted,
     Dialog: AddToListDialog,
   },
-  { id: "notes-clips", slot: "link", order: 30, Component: ProfileClipsLink },
 ] satisfies ProfileSection[];

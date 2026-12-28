@@ -20,8 +20,8 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -46,7 +46,7 @@ export function EarningsScreen() {
   if (summary.isLoadingError) {
     return (
       <Page title={t("earnings.title")} back="/wallet" wide>
-        <LoadFailed error={summary.error} retry={() => void summary.refetch()} namespace="wallet" />
+        <NotRead query={summary} namespace="wallet" />
       </Page>
     );
   }
@@ -68,10 +68,17 @@ export function EarningsScreen() {
           )}
           <section>
             <SectionTitle>{t("earnings.requests")}</SectionTitle>
-            {payouts.isPending ? (
-              <Held>
-                <Skeleton className="mt-1 h-24 rounded-card" />
-              </Held>
+            {notRead(payouts) ? (
+              <NotRead
+                query={payouts}
+                namespace="wallet"
+                compact
+                loading={
+                  <Held>
+                    <Skeleton className="mt-1 h-24 rounded-card" />
+                  </Held>
+                }
+              />
             ) : requests.length > 0 ? (
               <>
                 <ul className="mt-1 flex flex-col gap-3">

@@ -233,8 +233,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/notes.channels.$channelId.tsx": member({
       params: (w) => ({ channelId: w.notes.channel }),
     }),
-    "_app/notes.clips.index.tsx": owner(),
-    "_app/notes.clips.$clipId.tsx": owner({ params: (w) => ({ clipId: w.notes.clip }) }),
+    "_app/notes.clips.index.tsx": redirect("/bookmarks"),
+    "_app/notes.clips.$clipId.tsx": redirect("/collections/<id>"),
     "_app/notes.tags.$tag.tsx": redirect("/tag/<tag>"),
     "_app/tag.$tag.tsx": member({
       variants: ["texts", "links"],
@@ -303,6 +303,10 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/activity.tsx": member(),
     "_app/search.tsx": member({ search: () => "q=%E3%81%95%E3%81%8F%E3%82%89" }),
     "_app/bookmarks.index.tsx": owner(),
+    "_app/collections.index.tsx": member({ search: (w) => `user=${w.me.handle}` }),
+    "_app/collections.$collectionId.tsx": member({
+      params: (w) => ({ collectionId: w.notes.collection }),
+    }),
     "_app/deck.tsx": owner(),
   }),
 

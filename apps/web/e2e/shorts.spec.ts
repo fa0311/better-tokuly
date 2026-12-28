@@ -369,10 +369,10 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
   await expect(like).toHaveAttribute("aria-pressed", "true");
   await expect(slide).toHaveAttribute("data-state", "playing");
 
-  // Saved: the count moves and the short is on the saved page.
+  // Saved: the count moves and the short is on the saved page, and once with everything else saved.
   const save = slide.getByTestId("short-save");
   await save.click();
-  await expect(page.getByText("保存したよ！ 🔖")).toBeVisible();
+  await expect(page.getByText("保存したよ！")).toBeVisible();
   await expect(save).toHaveAttribute("aria-pressed", "true");
   await expect(save).toContainText("1");
 
@@ -386,6 +386,8 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
   await sheet.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(slide.getByTestId("short-comments")).toContainText("1");
 
+  await page.goto("/bookmarks?kind=short");
+  await expect(page.getByTestId("bookmark")).toHaveCount(1);
   await page.goto("/shorts/saved");
   await expect(page.getByTestId("short-tile")).toHaveCount(1);
   // Likes reach the liked list a moment later.

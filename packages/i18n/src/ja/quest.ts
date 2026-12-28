@@ -44,7 +44,6 @@ export default {
   },
   home: {
     level: "いまのレベル",
-    error: "レベルを読み込めなかった…",
     pickTitle: "称号をえらぶ",
     totalXp: "{{xp}} XP",
     toNext: "あと {{xp}} XPで Lv.{{level}}！",
@@ -71,7 +70,6 @@ export default {
     endsIn: "{{left}}",
     none: "きょうのミッションはおやすみ",
     noneBody: "あしたまた見にきてね！",
-    error: "ミッションを読み込めなかった…",
     progress: "{{progress}} / {{target}}",
     progressLabel: "「{{title}}」の進みぐあい",
     difficulty: {
@@ -113,7 +111,6 @@ export default {
     curve: "Lv.2までは {{first}} XP。そこから1レベルごとに、必要なXPが {{step}} ずつふえていくよ。",
     levelUpCoins: "レベルアップごとに",
     milestoneCoins: "10レベルごとに",
-    error: "ルールを読み込めなかった…",
   },
   history: {
     empty: "まだきろくがないよ",
@@ -123,7 +120,6 @@ export default {
   },
   badges: {
     title: "バッジ",
-    error: "バッジを読み込めなかった…",
     count: "{{owned}} / {{total}} こ",
     familyCount: "{{owned}} / {{total}}",
     showcase: "プロフィールにかざるバッジ",
@@ -139,8 +135,6 @@ export default {
   },
   badge: {
     title: "バッジ",
-    notFound: "このバッジは見つからなかった…",
-    notFoundBody: "ひみつのバッジかも？",
     toCollection: "バッジ一覧へ",
     tier: "{{tier}}ランク",
     ownerShare: "{{share}}の人が持ってるよ",
@@ -183,7 +177,6 @@ export default {
     titleFrom: "{{emoji}} {{name}}",
   },
   streaks: {
-    error: "ストリークを読み込めなかった…",
     empty: "まだストリークがないよ",
     emptyBody:
       "ともだちとおたがいにメッセージやスタンプを送りあうと、🔥がつくよ。毎日つづけて記録をのばそう！",
@@ -235,7 +228,6 @@ export default {
     title: "ランキング",
     boards: "ともだちランキング",
     noBoards: "ランキングはまだないよ",
-    error: "ランキングを読み込めなかった…",
     periods: {
       week: "今週",
       season: "シーズン",
@@ -267,7 +259,6 @@ export default {
   person: {
     title: "クエスト",
     titleOf: "{{name}}のクエスト",
-    notFound: "このひとは見つからなかった…",
     hidden: "{{name}}はクエストのきろくを非公開にしてるよ",
     badgeCount: "バッジ {{count}}こ",
     streak: "ふたりのストリーク",
@@ -289,7 +280,6 @@ export default {
   },
   settings: {
     title: "クエストの設定",
-    error: "設定を読み込めなかった…",
     leaderboards: {
       label: "ランキングに出る",
       hint: "オフにすると、ともだちのランキングやシーズンに出なくなるよ",
@@ -363,7 +353,6 @@ export default {
     log: "付与・取り消しの記録",
     logAll: "全員",
     logEmpty: "記録はまだないよ",
-    logError: "記録を読み込めなかったよ",
     kindAwarded: "付与",
     kindRevoked: "取り消し",
     unchanged: "変更なし",

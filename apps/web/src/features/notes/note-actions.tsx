@@ -6,12 +6,12 @@ import {
   BellOff,
   Ellipsis,
   Flag,
+  FolderPlus,
   Globe,
   Heart,
   History,
   Link2,
   MessageCircle,
-  Paperclip,
   Pencil,
   Pin,
   PinOff,
@@ -35,6 +35,7 @@ import {
   AddReactionButton,
   ContentActions,
   LikeAction,
+  openCollectionChooser,
   ReportDialog,
   SaveAction,
   ShareAction,
@@ -49,7 +50,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useDeleteNote, useLike, usePin, useRenote } from "./actions";
 import { noteClient } from "./api";
-import { AddToClipSheet } from "./clips-sheet";
 import { openCompose } from "./compose-store";
 import {
   EditDialog,
@@ -57,6 +57,7 @@ import {
   NoteAnalyticsPanel,
   useHideRenotes,
   useMuteThread,
+  useNoteAnalytics,
   useRedraft,
 } from "./note-extras";
 
@@ -144,15 +145,7 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
 }
 
 type Sheet =
-  | "delete"
-  | "visibility"
-  | "likers"
-  | "renoters"
-  | "report"
-  | "stats"
-  | "edit"
-  | "history"
-  | "clip";
+  "delete" | "visibility" | "likers" | "renoters" | "report" | "stats" | "edit" | "history";
 
 /**
  * The "more" menu of a note: copy its link, see who liked and renoted it,
@@ -216,7 +209,11 @@ export function NoteMenu({
       onSelect: () => void muteThread(note, !note.viewer?.threadMuted),
     });
   if (me?.user)
-    actions.push({ label: t("clips:menu"), icon: <Paperclip />, onSelect: () => setSheet("clip") });
+    actions.push({
+      label: t("engagement:bookmarks.choose"),
+      icon: <FolderPlus />,
+      onSelect: () => openCollectionChooser(noteSubject(note.id)),
+    });
   if (mine) {
     if (note.viewer?.canEdit)
       actions.push({ label: t("edit.title"), icon: <Pencil />, onSelect: () => setSheet("edit") });
@@ -284,7 +281,6 @@ export function NoteMenu({
       {sheet === "stats" && <StatsDialog note={note} onClose={close} />}
       {sheet === "edit" && <EditDialog note={note} onClose={close} />}
       {sheet === "history" && <HistoryDialog note={note} onClose={close} />}
-      {sheet === "clip" && <AddToClipSheet note={note} onClose={close} />}
       <ReportDialog
         subject={noteSubject(note.id)}
         open={sheet === "report"}
@@ -366,6 +362,8 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const engagementRead = useEngagement(subject);
   const { data } = engagementRead;
   const shares = useShareStats(subject, true);
+  // Unread is quiet: `NoteAnalyticsPanel` below reads the same and says so.
+  const analytics = useNoteAnalytics(note.id);
   const counters = note.counters;
   const number = (value: bigint | number | undefined) =>
     Number(value ?? 0).toLocaleString(i18n.language);
@@ -380,9 +378,9 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
         <Stat label={t("stats.renotes")} value={number(counters?.renoteCount)} />
         <Stat label={t("stats.quotes")} value={number(counters?.quoteCount)} />
         <Stat label={t("stats.replies")} value={number(counters?.replyCount)} />
-        <Stat label={t("clips:stat")} value={number(counters?.clipCount)} />
         <Stat label={t("stats.reactions")} value={known(data?.emojiTotal)} />
         <Stat label={t("stats.saves")} value={known(data?.bookmarkCount)} />
+        <Stat label={t("stats.collections")} value={known(analytics.data?.collectionCount)} />
         <Stat
           label={t("stats.shares")}
           value={known(shares.data?.shareCount ?? data?.shareCount)}

@@ -43,12 +43,12 @@ pub struct EngagementConfig {
     )]
     pub report_repeat_days: i32,
 
-    /// Bookmark collections one user may have, counting the default one.
+    /// Bookmark collections one user may make, besides the two everybody has.
     #[arg(
         id = "engagement_max_collections",
         long = "engagement-max-collections",
         env = "TOKULY_ENGAGEMENT_MAX_COLLECTIONS",
-        default_value_t = 100
+        default_value_t = 200
     )]
     pub max_collections: i64,
 
@@ -57,7 +57,7 @@ pub struct EngagementConfig {
         id = "engagement_max_bookmarks",
         long = "engagement-max-bookmarks",
         env = "TOKULY_ENGAGEMENT_MAX_BOOKMARKS",
-        default_value_t = 5000
+        default_value_t = 50_000
     )]
     pub max_bookmarks: i32,
 
@@ -133,8 +133,8 @@ impl Default for EngagementConfig {
             comments_per_hour: 120,
             reports_per_hour: 20,
             report_repeat_days: 7,
-            max_collections: 100,
-            max_bookmarks: 5000,
+            max_collections: 200,
+            max_bookmarks: 50_000,
             reaction_emoji_per_subject: 50,
             reactions_per_person: 20,
             multi_reaction_types: MULTI_REACTION_TYPES.iter().map(|name| name.to_string()).collect(),

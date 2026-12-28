@@ -6,7 +6,6 @@ import {
   type Audience,
   addPostedNote,
   castVote,
-  clipKeys,
   countsBefore,
   notesKeys,
   patchNote,
@@ -22,14 +21,7 @@ import { useNextStep } from "#/features/engagement/next-step";
 import { copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
-import {
-  asAccount,
-  clipClient,
-  draftClient,
-  markNoteDeleted,
-  muteClient,
-  noteClient,
-} from "./data";
+import { asAccount, draftClient, markNoteDeleted, muteClient, noteClient } from "./data";
 import { readCardAgain } from "./live";
 
 /**
@@ -283,38 +275,6 @@ export function useVote(): (
     if (poll) patchNote(queryClient, note.id, (current) => ({ ...current, poll }));
     if (refused) fail(refused);
     return !refused;
-  };
-}
-
-/** Puts a note into one of the viewer's clips or takes it out; the sheet's ticks follow the server. */
-export function useClipNote(): (clip: notes.Clip, noteId: string) => Promise<void> {
-  const queryClient = useQueryClient();
-  return async (clip, noteId) => {
-    const client = clipClient();
-    try {
-      if (clip.containsNote) await client.removeNoteFromClip({ clipId: clip.id, noteId });
-      else await client.addNoteToClip({ clipId: clip.id, noteId });
-    } catch (error) {
-      return fail(error);
-    }
-    void queryClient.invalidateQueries({ queryKey: clipKeys.all });
-  };
-}
-
-/** Makes a clip and puts the note into it. */
-export function useNewClip(): (name: string, noteId: string) => Promise<boolean> {
-  const queryClient = useQueryClient();
-  return async (name, noteId) => {
-    const client = clipClient();
-    try {
-      const { clip } = await client.createClip({ name, description: "", public: false });
-      if (clip) await client.addNoteToClip({ clipId: clip.id, noteId });
-    } catch (error) {
-      fail(error);
-      return false;
-    }
-    void queryClient.invalidateQueries({ queryKey: clipKeys.all });
-    return true;
   };
 }
 

@@ -148,7 +148,6 @@ export default {
     },
   },
   save: {
-    action: "Save",
     title: "Save to…",
     watchLater: "Watch later",
     inWatchLater: "In watch later",

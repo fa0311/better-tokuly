@@ -1,7 +1,12 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
-import type { Subject } from "@tokuly/core/engagement";
+import {
+  collectionsToChoose,
+  holdsEverything,
+  isFavorites,
+  type Subject,
+} from "@tokuly/core/engagement";
 import {
   COLLECTION_FIELD_OF_REASON,
   COLLECTION_NAME_MAX,
@@ -27,13 +32,15 @@ import {
   useEngagement,
 } from "./api";
 
-/** A collection's name as people see it: the default one is called "saved" by the server and gets a localized name. */
+/** A collection's name as people see it: the two that everybody has get a localized one. */
 export function useCollectionName(): (
-  collection: Pick<engagement.Collection, "name" | "isDefault">,
+  collection: Pick<engagement.Collection, "name" | "kind">,
 ) => string {
   const { t } = useTranslation("engagement");
-  return (collection) =>
-    collection.isDefault ? t("bookmarks.defaultCollection") : collection.name;
+  return (collection) => {
+    if (holdsEverything(collection)) return t("bookmarks.defaultCollection");
+    return isFavorites(collection) ? t("bookmarks.favorites") : collection.name;
+  };
 }
 
 /**
@@ -44,7 +51,8 @@ export function useCollectionName(): (
 export function CollectionChooser({ subject, onClose }: { subject: Subject; onClose(): void }) {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
-  const collections = useCollectionsFor(subject, true);
+  const collectionName = useCollectionName();
+  const collections = useCollectionsFor(subject);
   // Unread is quiet: the collections say what is saved; this only offers to take it out of all of them.
   const { data: state } = useEngagement(subject);
   const bookmark = useBookmark(subject);
@@ -82,7 +90,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
     }
   };
 
-  const named = collections.data?.filter((collection) => !collection.isDefault) ?? [];
+  const choices = collectionsToChoose(collections.data ?? [], subject);
   return (
     <Dialog
       open
@@ -108,6 +116,8 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
       {notRead(collections) ? (
         <NotRead
           query={collections}
+          namespace="engagement"
+          compact
           loading={
             <div className="flex flex-col gap-2">
               <Skeleton className="h-12" />
@@ -117,10 +127,10 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
         />
       ) : (
         <ul className="flex flex-col gap-1">
-          {named.length === 0 && (
+          {choices.length === 0 && (
             <li className="px-1 pb-2 text-sm text-ink-soft">{t("bookmarks.noCollections")}</li>
           )}
-          {named.map((collection) => (
+          {choices.map((collection) => (
             <li key={collection.id}>
               {/* biome-ignore lint/a11y/useSemanticElements: a row with a name and a count that is ticked as a whole, not a bare checkbox. */}
               <button
@@ -141,7 +151,9 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
                 >
                   {collection.containsSubject && <Check className="size-4" strokeWidth={3.5} />}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-bold">{collection.name}</span>
+                <span className="min-w-0 flex-1 truncate font-bold">
+                  {collectionName(collection)}
+                </span>
                 <span className="text-sm font-bold text-ink-faint tabular-nums">
                   {collection.itemCount}
                 </span>

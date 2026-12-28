@@ -58,7 +58,6 @@ const WAITING = [
   "apps/mobile/src/features/miniapps/",
   "apps/mobile/src/features/news/",
   "apps/mobile/src/features/places/",
-  "apps/mobile/src/features/quest/",
   "apps/mobile/src/features/school/room-screen.tsx",
   "apps/mobile/src/features/shorts/",
   "apps/mobile/src/features/spaces/room-screen.tsx",
@@ -66,7 +65,6 @@ const WAITING = [
   "apps/mobile/src/features/stories/tray.tsx",
   "apps/mobile/src/features/stories/viewer-screen.tsx",
   "apps/mobile/src/features/video/",
-  "apps/mobile/src/features/wallet/",
   "apps/web/src/features/admin/",
   "apps/web/src/features/chat/info-panel.tsx",
   "apps/web/src/features/community/discover-screen.tsx",
@@ -82,7 +80,6 @@ const WAITING = [
   "apps/web/src/features/news/",
   "apps/web/src/features/notifications/settings/push-card.tsx",
   "apps/web/src/features/places/",
-  "apps/web/src/features/quest/",
   "apps/web/src/features/school/room-screen.tsx",
   "apps/web/src/features/shorts/",
   "apps/web/src/features/spaces/hangout/hangout-screen.tsx",
@@ -95,7 +92,6 @@ const WAITING = [
   "apps/web/src/features/stories/tray.tsx",
   "apps/web/src/features/stories/viewer.tsx",
   "apps/web/src/features/video/",
-  "apps/web/src/features/wallet/",
 ];
 
 const strip = (node) => {

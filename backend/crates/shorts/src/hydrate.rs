@@ -13,7 +13,7 @@
 //! the list behind it and gives a block away.
 use std::collections::{HashMap, HashSet};
 
-use tokuly_core::{prelude::*, staff_looks::OpenedByRole};
+use tokuly_core::{prelude::*, saves::Shelf, staff_looks::OpenedByRole};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{SubjectRef, SubjectType},
@@ -45,21 +45,23 @@ async fn viewer_marks(core: &Core, user_id: Uuid, rows: &[ShortRow]) -> AppResul
     let channel_ids: Vec<Uuid> = rows.iter().map(|row| row.channel_id).collect();
     let found: Vec<(i32, Uuid)> = sqlx::query_as(
         "SELECT 1, short_id FROM short_likes WHERE user_id = $1 AND short_id = ANY($2) AND liked
-         UNION ALL SELECT 2, short_id FROM short_saves WHERE user_id = $1 AND short_id = ANY($2)
-         UNION ALL SELECT 3, short_id FROM short_hidden WHERE user_id = $1 AND short_id = ANY($2)
-         UNION ALL SELECT 4, channel_id FROM short_follows WHERE user_id = $1 AND channel_id = ANY($3)",
+         UNION ALL SELECT 2, short_id FROM short_hidden WHERE user_id = $1 AND short_id = ANY($2)
+         UNION ALL SELECT 3, channel_id FROM short_follows WHERE user_id = $1 AND channel_id = ANY($3)",
     )
     .bind(user_id)
     .bind(&short_ids)
     .bind(&channel_ids)
     .fetch_all(&core.db)
     .await?;
-    let mut marks = ViewerMarks { seen: signals::seen_among(core, user_id, &short_ids).await?, ..Default::default() };
+    let mut marks = ViewerMarks {
+        seen: signals::seen_among(core, user_id, &short_ids).await?,
+        saved: core.saves.among(Some(user_id), Shelf::Saved, SubjectType::SUBJECT_TYPE_SHORT, &short_ids).await?,
+        ..Default::default()
+    };
     for (kind, id) in found {
         match kind {
             1 => marks.liked.insert(id),
-            2 => marks.saved.insert(id),
-            3 => marks.hidden.insert(id),
+            2 => marks.hidden.insert(id),
             _ => marks.followed.insert(id),
         };
     }

@@ -14,6 +14,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -23,7 +24,6 @@ import { flagClient } from "../api";
 import { formatDateTime } from "../format";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
-import { SearchBox } from "../ui/filters";
 import { useIsWide, useSearchText } from "../ui/hooks";
 import { ErrorState, RowsSkeleton } from "../ui/states";
 import { Toggle } from "../ui/toggle";
@@ -221,7 +221,7 @@ export function FlagsScreen({ search }: { search: FlagsSearch }) {
 
   const list = (
     <div className="flex min-w-0 flex-col gap-3">
-      <SearchBox
+      <SearchField
         label={t("flags.search")}
         placeholder={t("flags.search")}
         value={typed.text}

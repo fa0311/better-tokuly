@@ -4,11 +4,12 @@ import { useState } from "react";
 import { useDebounce } from "use-debounce";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { SearchField } from "#/components/ui/search-field";
 import { Spinner } from "#/components/ui/spinner";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, miniAppClient, NS } from "./api";
-import { RowContent, SearchBox } from "./parts";
+import { RowContent } from "./parts";
 
 /**
  * The store as a chat's picker: approved mini apps, newest first, searched by
@@ -37,7 +38,13 @@ export function MiniAppPicker({
       description={t("store.lead")}
       className="sm:h-[min(40rem,calc(100dvh-4rem))]"
     >
-      <SearchBox value={text} onChange={setText} />
+      <SearchField
+        value={text}
+        onChange={setText}
+        maxLength={50}
+        placeholder={t("store.search")}
+        data-testid="mini-app-search"
+      />
       {open && <Results query={query} onPick={onPick} />}
     </Dialog>
   );
