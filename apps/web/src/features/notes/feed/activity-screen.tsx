@@ -24,7 +24,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { ActivityCardView, ActivityRow } from "./activity-card";
+import { ActivityCardView } from "./activity-card";
 import type { ActivityTab } from "./activity-search";
 import {
   activityClient,
@@ -34,6 +34,7 @@ import {
   useMyActivity,
 } from "./api";
 import { dayLabel } from "./days";
+import { LogRows } from "./log-rows";
 
 /**
  * The log: everything the viewer did (which they can prune, clear and hide
@@ -136,26 +137,12 @@ function RowsSkeleton() {
 
 function MyLog() {
   const { t, i18n } = useTranslation("notes");
-  const queryClient = useQueryClient();
   const [kind, setKind] = useState("");
   const query = useMyActivity(kind);
   // Unread is quiet: only the filter over the log; the log says it when nothing can be read.
   const preferences = useActivityPreferences();
-  // The filter stands above the log, once there is more than one kind.
-  const [removing, setRemoving] = useState<feed.Activity>();
   const activities = query.data?.pages.flatMap((page) => page.activities) ?? [];
   const kinds = filterKinds(preferences.data);
-
-  const remove = useMutation({
-    mutationFn: (activity: feed.Activity) =>
-      activityClient().deleteActivity({ activityId: activity.id }),
-    onSuccess: async () => {
-      setRemoving(undefined);
-      await queryClient.invalidateQueries({ queryKey: feedKeys.all });
-      say(NOTES_ANSWERS, "activity.deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
-  });
 
   return (
     <>
@@ -201,47 +188,13 @@ function MyLog() {
                 <h2 className="mb-1.5 px-1 text-sm font-black text-ink-soft">
                   {dayLabel(day.date, i18n.language, t)}
                 </h2>
-                <div className="flex flex-col gap-1.5">
-                  {day.items.map((activity) => (
-                    <ActivityRow
-                      key={activity.id}
-                      activity={activity}
-                      showAudience
-                      trailing={
-                        <button
-                          type="button"
-                          aria-label={t("activity.delete")}
-                          onClick={() => setRemoving(activity)}
-                          className="grid size-9 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-danger"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
-                      }
-                    />
-                  ))}
-                </div>
+                <LogRows activities={day.items} />
               </section>
             ),
           )}
           <LoadMore query={query} showEnd />
         </div>
       )}
-      <ConfirmDialog
-        open={removing !== undefined}
-        onOpenChange={(open) => !open && setRemoving(undefined)}
-        title={t("activity.deleteTitle")}
-        description={t("activity.deleteBody")}
-        confirmLabel={t("activity.deleteConfirm")}
-        danger
-        loading={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing)}
-      >
-        {removing && (
-          <p className="rounded-2xl bg-surface-2 px-3 py-2.5 text-[15px] font-bold">
-            {removing.summary}
-          </p>
-        )}
-      </ConfirmDialog>
     </>
   );
 }

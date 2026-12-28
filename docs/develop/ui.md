@@ -202,6 +202,10 @@ channel and a community.
   always six weeks, so that nothing under it moves from month to month. A screen says what a day holds (a picture, a
   count, a dot) and what pressing it does; the grid draws the rest: today outlined in the brand's colour, a chosen day in
   ink, the neighbouring months' days fainter.
+- **A day of one's own past is one page** (ふりかえり, `/lookback/<date>` in both apps): what was done on it, one part to
+  a kind, each entry opening the thing itself, with what can be done to it there. A new kind of record adds a part to
+  this page, drawn by its own domain; it makes no calendar and no day page of its own, and whatever leads to a past day
+  leads here.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns

@@ -1,6 +1,8 @@
-import type { common } from "@tokuly/api";
+import { type common, plans } from "@tokuly/api";
+import { rsvpKey } from "@tokuly/core/plans";
 import { type ReactNode, useEffect, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
+import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -113,4 +115,17 @@ export function PlanEmoji({
         ))}
     </span>
   );
+}
+
+const RSVP_TONE: Record<number, string> = {
+  [plans.Rsvp.GOING]: "bg-lime text-[#17122b]",
+  [plans.Rsvp.MAYBE]: "bg-sun text-[#17122b]",
+  [plans.Rsvp.DECLINED]: "bg-surface-3 text-ink-soft",
+  [plans.Rsvp.INVITED]: "bg-pink text-white",
+  [plans.Rsvp.WAITLISTED]: "bg-sky text-[#17122b]",
+};
+
+export function RsvpChip({ rsvp, className }: { rsvp: plans.Rsvp; className?: string }) {
+  const { t } = useTranslation("plans");
+  return <Chip className={cn(RSVP_TONE[rsvp], className)}>{t(`rsvp.short.${rsvpKey(rsvp)}`)}</Chip>;
 }

@@ -52,10 +52,17 @@ env:
     visible: { id: "history-memo-save", enabled: false }
     timeout: 15000
 
-# Deleting the day leaves only the memo.
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: history-day-delete }
+# Deleting the day leaves only the memo. The button ends the way, above the memo.
+- repeat:
+    while:
+      notVisible: { id: "history-day-delete" }
+    times: 8
+    commands:
+      - swipe:
+          start: 2%, 35%
+          end: 2%, 60%
+          duration: 500
+- tapOn: { id: "history-day-delete" }
 - extendedWaitUntil:
     visible: { id: "history-delete-screen" }
     timeout: 15000

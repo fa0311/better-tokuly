@@ -1,10 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { DayScreen } from "#/features/history/day-screen";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// `/history/<YYYY-MM-DD>`: one day of the history.
-export const Route = createFileRoute("/_app/history/$date")({ component: DayPage });
-
-function DayPage() {
-  const { date } = Route.useParams();
-  return <DayScreen key={date} date={date} />;
-}
+/** `/history/<YYYY-MM-DD>`: an earlier address of the day, which holds all of it now. */
+export const Route = createFileRoute("/_app/history/$date")({
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/lookback/$date", params, replace: true });
+  },
+});
