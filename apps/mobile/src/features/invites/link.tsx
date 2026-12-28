@@ -20,19 +20,19 @@ import { Copy, RefreshCw, Share2, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
+import { QrCode } from "#/components/qr-code";
 import { FormError } from "#/components/text-field";
 import { asAccount } from "#/features/session/as-account";
 import { useWrite } from "#/features/session/use-write";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { say } from "#/lib/say";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import type { InviteRoom } from "./room";
 
 /** Makes a link of a room with what most people want of one. */
@@ -63,17 +63,7 @@ export function LinkCard({
   const { colors } = useTheme();
   return (
     <View className="items-center gap-3" testID="invite-link">
-      {/* Dark on white whatever the theme: that is what a camera reads. */}
-      <View
-        testID="invite-qr"
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={t("link.qrAlt")}
-        className="rounded-3xl bg-white p-3"
-        style={sticker(colors, "sm")}
-      >
-        <QRCode value={url} size={168} color="#17122b" backgroundColor="#ffffff" quietZone={4} />
-      </View>
+      <QrCode testID="invite-qr" value={url} size={168} label={t("link.qrAlt")} />
       {room.links?.codes && link && (
         <Text
           selectable

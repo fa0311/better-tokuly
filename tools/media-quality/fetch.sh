@@ -7,6 +7,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/../lib/sha256.sh"
 dir="${1:?usage: fetch.sh <directory outside the repository>}"
 ffmpeg="${FFMPEG:-ffmpeg}"
 mkdir -p "$dir/clips" "$dir/photos" "$dir/download"
@@ -24,7 +25,7 @@ grep -v '^#' "$here/sources.tsv" | while IFS=$'\t' read -r kind name start secon
   [ -z "${fetched:-}" ] || sleep 20
   fetched=1
   curl -fsSL --retry 5 --retry-delay 60 -A "media-quality-harness/1.0" -o "$file" "$url"
-  echo "$sha256  $file" | sha256sum --check --quiet
+  verify_sha256 "$sha256" "$file"
   if [ "$kind" = photo ]; then
     mv "$file" "$out"
   else

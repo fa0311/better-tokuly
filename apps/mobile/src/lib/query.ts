@@ -5,6 +5,7 @@ import {
   type QueryClient,
   type QueryClientConfig,
 } from "@tanstack/react-query";
+import { notThere } from "@tokuly/api";
 import { retryDelay, shouldRetry, shouldRetryMutation, WriteClient } from "@tokuly/core/query";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { AppState } from "react-native";
@@ -67,9 +68,11 @@ export function createQueryClient(): QueryClient {
     // fails over what is already on screen leaves it there, and says so here, quietly and once
     // (one toast, however many lists were read again). A next page that failed is `LoadMore`'s.
     queryCache: new QueryCache({
-      onError: (_error, query) => {
+      onError: (error, query) => {
         if (query.state.data === undefined || query.getObserversCount() === 0) return;
         if (query.state.fetchMeta?.fetchMore) return;
+        // What is gone since (an invite link that was ended) is no failure: its place says so (`NotRead`).
+        if (notThere(error)) return;
         // Without a network every screen says so already (`OfflineLine`).
         if (!onlineManager.isOnline()) return;
         toast(i18n.t("common:state.rereadFailed"), { id: "reread-failed" });
