@@ -117,7 +117,9 @@ export const APP_SCREENS: Record<string, Entry> = {
           "footprints-all": "footprints=all",
         })[variant],
     }),
-    "(app)/(pages)/history/index.tsx": member("_app/history.index.tsx"),
+    "(app)/(pages)/history/index.tsx": member("_app/history.index.tsx", {
+      search: () => "tab=stats",
+    }),
     "(app)/history/delete.tsx": owner(undefined, { search: (w) => `date=${w.historyDate}` }),
     "(app)/(pages)/places/index.tsx": member("_app/places.index.tsx"),
     "(app)/places/new.tsx": member("_app/places.new.tsx"),
@@ -131,6 +133,15 @@ export const APP_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("lookback", {
+    "(app)/(pages)/lookback/index.tsx": member((variant) => `_app/lookback.index.tsx#${variant}`, {
+      variants: ["all", "story", "moment", "vlog", "route", "visit", "nights", "plan", "log"],
+      search: (_, variant) =>
+        variant === "all"
+          ? undefined
+          : variant === "nights"
+            ? "kind=visit&nights=1"
+            : `kind=${variant}`,
+    }),
     "(app)/(pages)/lookback/[date].tsx": member("_app/lookback.$date.tsx", {
       params: (w) => ({ date: w.historyDate }),
     }),
@@ -252,7 +263,6 @@ export const APP_SCREENS: Record<string, Entry> = {
         variant ? `thing=${encodeURIComponent(w.stories.thingUrl)}` : undefined,
       moving: true,
     }),
-    "(app)/(pages)/stories/archive/index.tsx": owner("_app/stories.archive.tsx"),
     "(app)/stories/archive/[storyId].tsx": owner(undefined, {
       params: (w) => ({ storyId: w.stories.mine }),
       moving: STORY_MS,
@@ -273,7 +283,6 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/moments/friends/[momentId].tsx": member("_app/moments.$momentId.tsx", {
       params: (w) => ({ momentId: w.moment }),
     }),
-    "(app)/(pages)/moments/calendar.tsx": owner("_app/moments.calendar.tsx"),
     "(app)/(pages)/moments/recap.tsx": owner("_app/moments.year.tsx"),
     "(app)/(pages)/moments/library.tsx": owner(),
     "(app)/(pages)/moments/settings.tsx": owner(),

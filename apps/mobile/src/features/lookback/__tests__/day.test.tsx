@@ -126,7 +126,7 @@ describe("a day of ふりかえり", () => {
       pathname: "/stories/archive/[storyId]",
       params: { storyId: "s1", date: DAY },
     });
-    await fireEvent.press(screen.getByTestId("day-moment"));
+    await fireEvent.press(screen.getByTestId(`day-moment-${DAY}`));
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: "/moments/friends/[momentId]",
       params: { momentId: "m1" },
@@ -155,7 +155,7 @@ describe("a day of ふりかえり", () => {
       }),
     });
     await show(DAY);
-    expect(await screen.findByTestId("day-moment")).toBeOnTheScreen();
+    expect(await screen.findByTestId(`day-moment-${DAY}`)).toBeOnTheScreen();
     expect(screen.queryByTestId("archived-story-s1")).toBeNull();
     down = false;
     await fireEvent.press(screen.getByText("もう一度"));

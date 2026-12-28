@@ -154,8 +154,10 @@ test("a day with two visits shows both in order, the way between them and the ro
   await dayAtCafeAndPark(request, me);
 
   // The calendar marks today; its cell leads to the day.
+  // The earlier address of the history arrives at the month with its kind chosen.
   await page.goto("/history");
-  const calendar = page.getByTestId("history-calendar");
+  await expect(page).toHaveURL(/\/lookback\?kind=route$/);
+  const calendar = page.getByTestId("lookback-month");
   await expect(calendar.locator("[data-active]")).toHaveCount(1);
   await calendar.locator("[data-active]").click();
   await expect(page).toHaveURL(new RegExp(`/lookback/${today()}$`));
@@ -212,8 +214,8 @@ test("a memo is saved with the day and marks it on the calendar", async ({ page,
       .getByRole("textbox", { name: "この日のメモ" }),
   ).toHaveValue("カフェで新作を飲んだ！");
 
-  await page.goto("/history");
-  await expect(page.getByTestId("history-calendar").locator("[data-active]")).toContainText("📝");
+  await page.goto("/lookback");
+  await expect(page.getByTestId("lookback-month").locator("[data-active]")).toContainText("📝");
 });
 
 test("deleting a day's history empties the day", async ({ page, request, me }) => {
@@ -238,16 +240,16 @@ test("deleting a day's history empties the day", async ({ page, request, me }) =
   // the day for them, but with no distance and no visits. (Looked at once the month is loaded:
   // before that, no day is marked at all.)
   await page.goto("/history");
-  const calendar = page.getByTestId("history-calendar");
+  const calendar = page.getByTestId("lookback-month");
   await expect(calendar).toHaveAttribute("aria-busy", "false");
   await expect(calendar.locator("[data-active]")).toHaveCount(1);
-  await expect(calendar.locator("[data-active]")).toHaveAttribute("aria-label", /: 0 m、0か所$/);
+  await expect(calendar.locator("[data-active]")).toHaveAttribute("aria-label", /: ルート$/);
 });
 
 test("everything can be deleted at once, footprints included", async ({ page, request, me }) => {
   await dayAtCafeAndPark(request, me);
   await page.goto("/history");
-  await page.getByRole("button", { name: "メニュー" }).click();
+  await page.getByRole("button", { name: "ふりかえりのメニュー" }).click();
   await page.getByRole("menuitem", { name: "履歴を削除…" }).click();
 
   const confirm = page.getByRole("dialog", { name: "履歴を削除する？" });
@@ -340,16 +342,16 @@ test("the statistics add up the distance, the visits and the ways of getting aro
   await expect(page.getByTestId("stats-distance")).toBeVisible();
 });
 
-test("a new account is told how the history fills up, on every tab", async ({ page, me: _me }) => {
+test("a new account is told how the history fills up, on every page", async ({ page, me: _me }) => {
   await page.goto("/history");
   await expect(page.getByText("ここが、きみの日記になるよ")).toBeVisible();
   await expect(page.getByRole("link", { name: "マップを開く" })).toHaveAttribute("href", "/map");
 
-  await page.getByRole("tab", { name: "訪問" }).click();
+  await page.getByRole("radio", { name: "訪問" }).click();
   await expect(page.getByText("まだどこにも行ってないよ")).toBeVisible();
   await page.getByRole("tab", { name: "お泊まり" }).click();
   await expect(page.getByText("お泊まりのきろくはまだないよ")).toBeVisible();
-  await page.getByRole("tab", { name: "きろく" }).click();
+  await page.goto("/history?tab=stats");
   await expect(page.getByText("この期間のきろくはまだないよ")).toBeVisible();
 
   // A day without anything still takes a memo.

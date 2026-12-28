@@ -20,8 +20,9 @@ export const useUserActivity = (userId: string) =>
   });
 
 /** The viewer's own log: everything they did, private entries included. */
-export const useMyActivity = (kindPrefix: string) =>
+export const useMyActivity = (kindPrefix: string, enabled = true) =>
   useInfiniteQuery({
+    enabled,
     queryKey: feedKeys.mine(kindPrefix),
     queryFn: ({ pageParam }) =>
       activityClient().listMyActivity({ kindPrefix, page: page(pageParam) }),

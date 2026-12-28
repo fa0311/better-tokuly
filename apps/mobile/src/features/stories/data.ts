@@ -5,7 +5,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
-import { yearAndMonth } from "@tokuly/core/format";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { applyStoryEvent, storyKeys, storyQueries } from "@tokuly/core/stories";
 import { useEffect } from "react";
@@ -50,12 +49,6 @@ export function useStory(storyId: string) {
 /** Who watched one of the viewer's stories, most recent first. */
 export function useStoryViewers(storyId: string, enabled: boolean) {
   return useInfiniteQuery({ ...storyQueries.viewers(storyClient, storyId), enabled });
-}
-
-/** The days of a month on which the viewer left stories. */
-export function useStoryCalendar(of: string) {
-  const { year, month } = yearAndMonth(of);
-  return useQuery(storyQueries.calendar(storyClient, year, month));
 }
 
 /** The viewer's own stories, live and archived, newest first; `date` (`YYYY-MM-DD`) narrows to one day. */

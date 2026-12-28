@@ -10,30 +10,47 @@ import { DayVideoButton } from "./day-video";
 import { VlogPlayer } from "./vlog-player";
 import { TILES, VlogTile } from "./vlog-tile";
 
-/** The caller's own moment of a day as a tile that opens it: there it is shared or deleted. */
-export function DayMoment({ day }: { day: moments.CalendarDay }) {
+/** The caller's own moments as tiles that open them: there each is shared or deleted. */
+export function OwnMoments({ days }: { days: moments.CalendarDay[] }) {
+  return (
+    <ul className={TILES} data-testid="own-moments">
+      {days.map((day) => (
+        <li key={day.date}>
+          <DayMoment day={day} dated={days.length > 1} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DayMoment({
+  day,
+  dated,
+}: {
+  day: moments.CalendarDay /** Among other days: it says which. */;
+  dated: boolean;
+}) {
   const { t, i18n } = useTranslation("moments");
   const late = latenessText(i18n, day.lateSeconds);
   const picture = pictureUrl(day.back, 200);
   return (
-    <div className={TILES}>
-      <Link
-        to="/moments/$momentId"
-        params={{ momentId: day.momentId }}
-        aria-label={`${t("calendar.day", { date: momentDayLabel(day.date, i18n.language) })} (${late})`}
-        className="pressable relative block aspect-[3/4] overflow-hidden rounded-2xl bg-surface-3"
-        style={{ background: day.back?.dominantColor || undefined }}
-        data-testid="day-moment"
-      >
-        {picture && (
-          <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />
-        )}
-        <span className="absolute inset-x-0 bottom-0 truncate bg-black/50 px-2 py-1.5 text-xs font-bold text-white">
+    <Link
+      to="/moments/$momentId"
+      params={{ momentId: day.momentId }}
+      aria-label={`${t("calendar.day", { date: momentDayLabel(day.date, i18n.language) })} (${late})`}
+      className="pressable relative block aspect-[3/4] overflow-hidden rounded-2xl bg-surface-3"
+      style={{ background: day.back?.dominantColor || undefined }}
+      data-testid="day-moment"
+    >
+      {picture && <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />}
+      <span className="absolute inset-x-0 bottom-0 bg-black/50 px-2 py-1.5 text-xs font-bold text-white">
+        {dated && <span className="block truncate">{momentDayLabel(day.date, i18n.language)}</span>}
+        <span className="block truncate">
           {Number(day.lateSeconds) <= 0 && "⚡ "}
           {late}
         </span>
-      </Link>
-    </div>
+      </span>
+    </Link>
   );
 }
 

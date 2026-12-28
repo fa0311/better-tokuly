@@ -1,12 +1,12 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, geo, social } from "@tokuly/api";
 import { applyFeedEvent } from "@tokuly/core/happenings";
 import { ME_PARTS } from "@tokuly/core/map";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet } from "react-native";
+import { AccessibilityInfo, Linking, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { testQueryClient } from "#/testing/query";
@@ -16,6 +16,19 @@ import lifecycle from "../lifecycle";
 import { useLocations } from "../locations-store";
 import { MapScreen } from "../map-screen";
 import { useSharing } from "../sharing";
+
+// The system says yes to "while using the app"; whether to "always" is the test's.
+const mockAlways = jest.fn(() => false);
+jest.mock("expo-location", () => {
+  const granted = async () => ({ granted: true, status: "granted", android: { accuracy: "fine" } });
+  return {
+    ...jest.requireActual("expo-location"),
+    hasServicesEnabledAsync: async () => true,
+    getForegroundPermissionsAsync: granted,
+    requestForegroundPermissionsAsync: granted,
+    getBackgroundPermissionsAsync: async () => ({ granted: mockAlways(), canAskAgain: true }),
+  };
+});
 
 // The map is the device's.
 const mockFitBounds = jest.fn();
@@ -174,11 +187,41 @@ describe("MapScreen", () => {
     );
   });
 
-  it("shows the sharing state without opening anything, and opens its card on a tap", async () => {
+  it("shows the sharing state without opening anything, and opens its card on a tap on the words", async () => {
     await renderMap();
     expect(screen.queryByTestId("map-sheet")).toBeNull();
     await fireEvent.press(screen.getByTestId("sharing-status-needsConsent"));
     expect(screen.getByTestId("sharing-needsConsent")).toBeOnTheScreen();
+    expect(useSharing.getState().choice).toBeNull();
+  });
+
+  it("turns sharing on from its notice at once, then offers to go on with the app closed", async () => {
+    await renderMap();
+    expect(screen.queryByTestId("map-sheet")).toBeNull();
+    await fireEvent.press(screen.getByTestId("sharing-status-act"));
+    await waitFor(() => expect(useSharing.getState().choice).toBe("on"));
+    expect(await screen.findByTestId("sharing-always")).toBeOnTheScreen();
+    expect(screen.queryByTestId("sharing-status-needsConsent")).toBeNull();
+  });
+
+  it("opens nothing after sharing is turned on where it already goes on with the app closed", async () => {
+    mockAlways.mockReturnValueOnce(true).mockReturnValueOnce(true);
+    await renderMap();
+    await fireEvent.press(screen.getByTestId("sharing-status-act"));
+    await waitFor(() => expect(screen.queryByTestId("sharing-status-needsConsent")).toBeNull());
+    expect(useSharing.getState().access?.background).toBe(true);
+    await act(async () => undefined);
+    expect(screen.queryByTestId("map-sheet")).toBeNull();
+  });
+
+  it("leads to the system's settings where the permission was refused", async () => {
+    const settings = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+    const access = useSharing.getState().access;
+    if (access) useSharing.setState({ access: { ...access, foreground: "denied" }, choice: "on" });
+    await renderMap();
+    expect(screen.getByTestId("sharing-status-blocked")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("sharing-status-act"));
+    expect(settings).toHaveBeenCalledTimes(1);
   });
 
   it("says that positions do not get through within the room of the status line, so that nothing moves", async () => {

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ConnectError, media, moments } from "@tokuly/api";
 import { AFTER, momentThings } from "@tokuly/core/actions";
 import { MOMENT_FOR } from "@tokuly/core/audience/moments";
+import { lookbackHref } from "@tokuly/core/lookback";
 import { beingChecked } from "@tokuly/core/media";
 import {
   CAPTION_MAX,
@@ -329,7 +330,7 @@ function MomentComposer() {
           variant="secondary"
           block
           icon={<CalendarDays size={16} color={colors.ink} />}
-          onPress={() => router.push("/moments/calendar")}
+          onPress={() => router.push(lookbackHref({ kind: "moment" }))}
         >
           {t("calendar.open")}
         </Button>
@@ -372,7 +373,7 @@ function MomentComposer() {
           variant="secondary"
           block
           icon={<CalendarDays size={16} color={colors.ink} />}
-          onPress={() => router.push("/moments/calendar")}
+          onPress={() => router.push(lookbackHref({ kind: "moment" }))}
         >
           {t("calendar.open")}
         </Button>
@@ -485,7 +486,7 @@ function MomentComposer() {
           variant="secondary"
           block
           icon={<CalendarDays size={16} color={colors.ink} />}
-          onPress={() => router.push("/moments/calendar")}
+          onPress={() => router.push(lookbackHref({ kind: "moment" }))}
         >
           {t("calendar.open")}
         </Button>

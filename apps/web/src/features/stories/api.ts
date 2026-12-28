@@ -1,6 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
-import { yearAndMonth } from "@tokuly/core/format";
 import { storyQueries } from "@tokuly/core/stories";
 import { api } from "#/lib/api";
 import { useGuest } from "#/stores/session";
@@ -38,12 +37,6 @@ export function useStory(storyId: string) {
 /** Who watched one of the viewer's stories and how they reacted, most recent first. */
 export function useStoryViewers(storyId: string) {
   return useInfiniteQuery(storyQueries.viewers(storyClient, storyId));
-}
-
-/** The days of a month on which the viewer posted stories. */
-export function useStoryCalendar(of: string) {
-  const { year, month } = yearAndMonth(of);
-  return useQuery(storyQueries.calendar(storyClient, year, month));
 }
 
 /** The viewer's own stories, live and archived, newest first; `date` (`YYYY-MM-DD`) narrows to one day. */

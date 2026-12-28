@@ -118,7 +118,6 @@ export default {
   calendar: {
     title: "Moments calendar",
     open: "See your calendar",
-    lead: "Only you can see your past moments",
     emptyDay: "{{date}}, no Moment",
     summary: "Shared on {{posted}} days · {{onTime}} on time",
     day: "Moment of {{date}}",
@@ -126,7 +125,6 @@ export default {
       title: "No Moments this month",
       body: "The Moments you post will show up here.",
     },
-    recap: "See the year recap",
   },
   recap: {
     title: "Year in Moments",
@@ -210,15 +208,8 @@ export default {
     groupEmptyBody: "When someone films one for this group, it stays here for 24 hours.",
     groupsEmpty: "You have no group chats yet",
     groupsEmptyBody: "Make a group, and everyone's two seconds line up here by the hour.",
-    mineEmpty: "Nothing filmed on this day yet",
-    mineEmptyBody: "Two seconds every hour turns into a log of your day!",
-    previousDay: "Previous day",
-    nextDay: "Next day",
-    calendar: "Calendar",
     next: "Next",
     openCamera: "Open the camera",
-    calendarDay: "{{date}}, clips: {{count}}",
-    dayCount: "Clips: {{count}}",
     playDay: "Play the day",
     dayVideo: {
       make: "Make the day one video",

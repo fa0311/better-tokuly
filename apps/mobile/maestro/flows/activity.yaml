@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: The log lists the own note by day, then the friends and reports tabs
+name: The log in ふりかえり lists the own note by day, and leads to what friends do and the reports
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -14,13 +14,21 @@ env:
 
 - openLink: "tokuly://activity"
 - extendedWaitUntil:
-    visible: { id: "activity-mine" }
+    visible: { id: "lookback-friends-log" }
     timeout: 15000
-- extendedWaitUntil:
-    visible: "(今日|Today)"
+# Under the month and its chips.
+- scrollUntilVisible:
+    element: "(今日|Today)"
+    direction: DOWN
     timeout: 15000
 - takeScreenshot: activity
-- tapOn: { id: "activity-tab-friends" }
-- assertVisible: { id: "activity-tab-friends" }
+- scrollUntilVisible:
+    element: { id: "lookback-friends-log" }
+    direction: UP
+    timeout: 15000
+- tapOn: { id: "lookback-friends-log" }
+- extendedWaitUntil:
+    visible: { id: "activity-tab-friends" }
+    timeout: 15000
 - tapOn: { id: "activity-tab-reports" }
 - assertVisible: "(通報したものはないよ|You haven't reported anything)"

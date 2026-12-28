@@ -98,7 +98,7 @@ export function ShareInScreen({ text }: { text?: string }) {
             hint={t("shareIn.storyHint")}
             onChoose={() => {
               hand("story");
-              void navigate({ to: "/stories/archive", replace: true });
+              void navigate({ to: "/lookback", search: { kind: "story" }, replace: true });
             }}
           />
         )}
