@@ -1,7 +1,7 @@
 import type { geo } from "@tokuly/api";
 import type { TurfSpot } from "@tokuly/core/footprints/turf";
 import type { FlagSubject, Happening } from "@tokuly/core/happenings";
-import type { MapPoint, PostRef } from "@tokuly/core/map";
+import type { MapPoint, MePart, PostRef } from "@tokuly/core/map";
 import type { Middle } from "@tokuly/core/meet";
 import { create } from "zustand";
 
@@ -11,11 +11,9 @@ export type Panel =
   | { kind: "friends"; memberIds?: readonly string[] }
   | { kind: "friend"; userId: string }
   | { kind: "gathering"; id: string }
-  | { kind: "me" }
-  | { kind: "ghost" }
-  | { kind: "trips" }
-  | { kind: "safety" }
-  | { kind: "shares" }
+  /** One's own sheet, at the part of how one is seen that is asked for. */
+  | { kind: "me"; part: MePart }
+  | { kind: "sos" }
   | { kind: "story"; userId: string }
   /** A place, as the server showed it when it was opened. */
   | { kind: "place"; place: geo.Place }
@@ -48,6 +46,8 @@ interface MapUiStore {
   open(panel: Panel): void;
   /** Opens on top of the current panel, so "back" returns to it. */
   push(panel: Panel): void;
+  /** In the place of the one on top: another part of the same sheet. */
+  turn(panel: Panel): void;
   back(): void;
   close(): void;
   setInset(id: string, side: Side, size: number | null): void;
@@ -58,6 +58,7 @@ export const useMapUi = create<MapUiStore>((set) => ({
   insets: {},
   open: (panel) => set({ stack: [panel] }),
   push: (panel) => set((state) => ({ stack: [...state.stack, panel] })),
+  turn: (panel) => set((state) => ({ stack: [...state.stack.slice(0, -1), panel] })),
   back: () => set((state) => ({ stack: state.stack.slice(0, -1) })),
   close: () => set({ stack: [] }),
   setInset: (id, side, size) =>

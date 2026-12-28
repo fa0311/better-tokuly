@@ -1,25 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { reelQuery } from "@tokuly/core/happenings";
-import { alertsAskingMe, ghostSummary } from "@tokuly/core/map";
-import { BellRing, ChevronRight, Ghost, Link2, MapPinOff, Navigation, Play } from "lucide-react";
-import type { ReactNode } from "react";
+import { ME_PARTS, type MePart, meCounts, meSubtitle } from "@tokuly/core/map";
+import { ChevronRight, Ghost, MapPinOff, Play } from "lucide-react";
+import type { ComponentType } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import {
-  useActiveTrips,
-  useGhostSettings,
-  useLiveShares,
-  useMapViews,
-  useNow,
-  usePlaceAlerts,
-} from "./data";
+import { useActiveTrips, useLiveShares, useMapViews, useNow, usePlaceAlerts } from "./data";
+import { GhostPart, useGhostText } from "./ghost";
 import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
+import { SafetyPart } from "./safety";
+import { SharesPart } from "./shares";
 import { MapSheet, SheetSection } from "./sheet";
 import { mapStoryClient } from "./stories-api";
-import { type Panel, useMapUi } from "./ui-store";
+import { TripsPart } from "./trips";
+import { useMapUi } from "./ui-store";
 
 /** What each sharing state reads as, and what the button offers. */
 export function SharingStatus() {
@@ -83,66 +81,33 @@ export function SharingStatus() {
   );
 }
 
-function HubRow({
-  icon,
-  label,
-  value,
-  panel,
-}: {
-  icon: ReactNode;
-  label: string;
-  value?: ReactNode;
-  panel: Panel;
-}) {
-  const push = useMapUi((state) => state.push);
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => push(panel)}
-        className="flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left hover:bg-surface-2"
-      >
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2">
-          {icon}
-        </span>
-        <span className="min-w-0 flex-1 truncate font-bold">{label}</span>
-        {value && <span className="shrink-0 text-xs font-bold text-ink-soft">{value}</span>}
-        <ChevronRight className="size-4 shrink-0 text-ink-faint" />
-      </button>
-    </li>
-  );
-}
-
-/** My own sheet: whether I am sharing, who looked, and the way to everything about my own position. */
-export function MeSheet() {
-  const nameOf = useNameOf();
+/** Whether my position goes out and how, who looked, and how it looks to them. */
+function SharingPart() {
   const { t } = useTranslation("map");
-  const me = useMe();
-  const { stack, back, close, push } = useMapUi();
+  const myId = useMe()?.user?.id ?? "";
+  const { push, turn } = useMapUi();
+  const ghost = useGhostText();
   const { data: views } = useMapViews();
-  const { data: ghost } = useGhostSettings();
-  const { data: trips } = useActiveTrips();
-  const { data: shares } = useLiveShares();
-  const { data: alerts } = usePlaceAlerts();
-  const now = useNow(60_000);
-  const myId = me?.user?.id ?? "";
   const { data: reel } = useQuery({
     ...reelQuery(mapStoryClient, myId, myId),
     enabled: Boolean(myId),
   });
-  const summary = ghostSummary(ghost, now);
-  const pendingAlerts = alertsAskingMe(alerts);
-
   return (
-    <MapSheet
-      testId="me-sheet"
-      title={nameOf({ user: me?.user }) || t("you")}
-      subtitle={t("me.subtitle")}
-      leading={<Avatar user={me?.user} size="md" outlined />}
-      onBack={stack.length > 1 ? back : undefined}
-      onClose={close}
-    >
+    <div data-testid="sharing-panel">
       <SharingStatus />
+      {/* Shared, and yet not seen as one is: the switch for it is the next tab. */}
+      {ghost && (
+        <button
+          type="button"
+          data-testid="sharing-ghost"
+          onClick={() => turn({ kind: "me", part: "ghost" })}
+          className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-2xl bg-ink px-3 text-left text-sm font-black text-surface"
+        >
+          <Ghost className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">{ghost.text}</span>
+          <ChevronRight className="size-4 shrink-0" />
+        </button>
+      )}
 
       <SheetSection title={t("me.views")}>
         <div
@@ -163,35 +128,6 @@ export function MeSheet() {
         </div>
       </SheetSection>
 
-      <SheetSection>
-        <ul>
-          <HubRow
-            icon={<Ghost className="size-5 text-brand" />}
-            label={t("ghost.title")}
-            value={summary ? t("ghost.onShort") : t("ghost.offShort")}
-            panel={{ kind: "ghost" }}
-          />
-          <HubRow
-            icon={<Navigation className="size-5 text-sky" />}
-            label={t("trips.title")}
-            value={trips?.length ? t("me.count", { count: trips.length }) : undefined}
-            panel={{ kind: "trips" }}
-          />
-          <HubRow
-            icon={<BellRing className="size-5 text-coral" />}
-            label={t("safety.title")}
-            value={pendingAlerts ? t("me.waiting", { count: pendingAlerts }) : undefined}
-            panel={{ kind: "safety" }}
-          />
-          <HubRow
-            icon={<Link2 className="size-5 text-success" />}
-            label={t("shares.title")}
-            value={shares?.length ? t("me.count", { count: shares.length }) : undefined}
-            panel={{ kind: "shares" }}
-          />
-        </ul>
-      </SheetSection>
-
       {reel && reel.items.length > 0 && (
         <SheetSection title={t("stories.mine")}>
           <Button
@@ -204,6 +140,55 @@ export function MeSheet() {
           </Button>
         </SheetSection>
       )}
+    </div>
+  );
+}
+
+const PARTS: Record<MePart, ComponentType> = {
+  sharing: SharingPart,
+  ghost: GhostPart,
+  trips: TripsPart,
+  shares: SharesPart,
+  safety: SafetyPart,
+};
+
+/** My own sheet, the one place for how I am seen: each part of it is a tab. */
+export function MeSheet({ part }: { part: MePart }) {
+  const nameOf = useNameOf();
+  const { t } = useTranslation("map");
+  const me = useMe();
+  const { stack, back, close, turn } = useMapUi();
+  const { data: trips } = useActiveTrips();
+  const { data: shares } = useLiveShares();
+  const { data: alerts } = usePlaceAlerts();
+  const counts = meCounts(useNow(60_000), { trips, shares, alerts });
+  const Part = PARTS[part];
+
+  return (
+    <MapSheet
+      testId="me-sheet"
+      tall
+      title={nameOf({ user: me?.user }) || t("you")}
+      subtitle={t(meSubtitle(part))}
+      leading={<Avatar user={me?.user} size="md" outlined />}
+      tabs={
+        <div className="px-4 pt-1 pb-3">
+          <Tabs
+            items={ME_PARTS.map((value) => ({
+              value,
+              label: t(`me.parts.${value}`),
+              badge: counts[value],
+            }))}
+            value={part}
+            onChange={(next) => turn({ kind: "me", part: next })}
+          />
+        </div>
+      }
+      view={part}
+      onBack={stack.length > 1 ? back : undefined}
+      onClose={close}
+    >
+      <Part />
     </MapSheet>
   );
 }

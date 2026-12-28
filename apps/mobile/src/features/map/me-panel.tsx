@@ -1,21 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { reelQuery } from "@tokuly/core/happenings";
-import { alertsAskingMe, ghostSummary, runningShares } from "@tokuly/core/map";
-import {
-  BellRing,
-  ChevronRight,
-  Ghost,
-  Link2,
-  type LucideIcon,
-  Navigation,
-  Play,
-} from "lucide-react-native";
+import { type MapPoint, ME_PARTS, type MePart, meCounts } from "@tokuly/core/map";
+import { ChevronRight, Ghost, Play } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
+import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
-import { type ColorName, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
+import { SafetyPanel } from "./alerts";
 import {
   mapStoryClient,
   useActiveTrips,
@@ -24,75 +18,106 @@ import {
   useMapViews,
   usePlaceAlerts,
 } from "./data";
+import { GhostPanel, ghostChipText } from "./ghost";
 import { PanelSection } from "./panel-parts";
+import { SharesPanel } from "./shares";
 import { SharingCard } from "./sharing-card";
+import { TripsPanel } from "./trips";
 
-/** What one's own sheet leads to. */
-export type MyPanel = "ghost" | "trips" | "safety" | "shares";
-
-/** My own sheet: whether I am sharing, who looked, and the way to everything about my own position. */
-export function MePanel({
+/** The parts of my own sheet, each with what runs or waits in it. */
+export function MeTabs({
   now,
-  onOpen,
-  onReel,
+  part,
+  onPart,
 }: {
   now: number;
-  onOpen(panel: MyPanel): void;
-  onReel(userId: string): void;
+  part: MePart;
+  onPart(part: MePart): void;
 }) {
   const { t } = useTranslation("map");
-  const { colors } = useTheme();
-  const myId = useMe()?.user?.id ?? "";
-  const { data: views } = useMapViews();
-  const { data: ghost } = useGhostSettings();
   const { data: trips } = useActiveTrips();
   const { data: shares } = useLiveShares();
   const { data: alerts } = usePlaceAlerts();
+  const counts = meCounts(now, { trips, shares, alerts });
+  return (
+    <Tabs
+      testID="me"
+      items={ME_PARTS.map((value) => ({
+        value,
+        label: t(`me.parts.${value}`),
+        badge: counts[value],
+      }))}
+      value={part}
+      onChange={onPart}
+    />
+  );
+}
+
+/** My own sheet, the one place for how I am seen, at one of its parts. */
+export function MePanel({
+  now,
+  part,
+  onPart,
+  onReel,
+  onShow,
+}: {
+  now: number;
+  part: MePart;
+  onPart(part: MePart): void;
+  onReel(userId: string): void;
+  /** A trip's way on the map. */
+  onShow(points: MapPoint[]): void;
+}) {
+  switch (part) {
+    case "sharing":
+      return <SharingPart now={now} onGhost={() => onPart("ghost")} onReel={onReel} />;
+    case "ghost":
+      return <GhostPanel now={now} />;
+    case "trips":
+      return <TripsPanel now={now} onShow={onShow} />;
+    case "shares":
+      return <SharesPanel now={now} />;
+    case "safety":
+      return <SafetyPanel />;
+  }
+}
+
+/** Whether my position goes out and how, who looked, and how it looks to them. */
+function SharingPart({
+  now,
+  onGhost,
+  onReel,
+}: {
+  now: number;
+  onGhost(): void;
+  onReel(userId: string): void;
+}) {
+  const { t, i18n } = useTranslation("map");
+  const { colors } = useTheme();
+  const myId = useMe()?.user?.id ?? "";
+  const { data: views } = useMapViews();
+  const { data: settings } = useGhostSettings();
   const { data: reel } = useQuery({
     ...reelQuery(mapStoryClient, myId, myId),
     enabled: Boolean(myId),
   });
-  const asking = alertsAskingMe(alerts);
-  const count = (many: number | undefined) => (many ? t("me.count", { count: many }) : undefined);
-  const rows: {
-    panel: MyPanel;
-    label: string;
-    icon: LucideIcon;
-    tint: ColorName;
-    value?: string;
-  }[] = [
-    {
-      panel: "ghost",
-      label: t("ghost.title"),
-      icon: Ghost,
-      tint: "brand",
-      value: t(ghostSummary(ghost, now) ? "ghost.onShort" : "ghost.offShort"),
-    },
-    {
-      panel: "trips",
-      label: t("trips.title"),
-      icon: Navigation,
-      tint: "sky",
-      value: count(trips?.length),
-    },
-    {
-      panel: "safety",
-      label: t("safety.title"),
-      icon: BellRing,
-      tint: "coral",
-      value: asking ? t("me.waiting", { count: asking }) : undefined,
-    },
-    {
-      panel: "shares",
-      label: t("shares.title"),
-      icon: Link2,
-      tint: "success",
-      value: count(runningShares(shares, now).length),
-    },
-  ];
+  const ghost = ghostChipText(settings, now, t, i18n.language);
   return (
-    <View testID="me-panel" className="gap-4">
+    <View testID="sharing-panel" className="gap-4">
       <SharingCard />
+      {/* Shared, and yet not seen as one is: the switch for it is the next tab. */}
+      {ghost && (
+        <Pressable
+          testID="sharing-ghost"
+          accessibilityRole="button"
+          onPress={onGhost}
+          className="min-h-11 flex-row items-center gap-2 rounded-2xl bg-ink px-3 active:opacity-80"
+        >
+          <Ghost size={16} color={colors.surface} />
+          <Text className="min-w-0 flex-1 text-sm font-black text-surface">{ghost}</Text>
+          <ChevronRight size={16} color={colors.surface} />
+        </Pressable>
+      )}
       <PanelSection title={t("me.views")}>
         <View
           testID="map-views"
@@ -112,26 +137,6 @@ export function MePanel({
           </View>
         </View>
       </PanelSection>
-      <View>
-        {rows.map(({ panel, label, icon: Icon, tint, value }) => (
-          <Pressable
-            key={panel}
-            testID={`me-${panel}`}
-            accessibilityRole="button"
-            onPress={() => onOpen(panel)}
-            className="min-h-14 flex-row items-center gap-3 rounded-2xl px-2 active:bg-surface-2"
-          >
-            <View className="size-9 items-center justify-center rounded-xl bg-surface-2">
-              <Icon size={20} color={colors[tint]} />
-            </View>
-            <Text numberOfLines={1} className="min-w-0 flex-1 font-bold text-ink">
-              {label}
-            </Text>
-            {value && <Text className="text-xs font-bold text-ink-soft">{value}</Text>}
-            <ChevronRight size={16} color={colors["ink-soft"]} />
-          </Pressable>
-        ))}
-      </View>
       {reel && reel.items.length > 0 && (
         <PanelSection title={t("stories.mine")}>
           <Button

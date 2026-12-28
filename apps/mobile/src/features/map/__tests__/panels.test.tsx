@@ -9,7 +9,7 @@ import { testQueryClient } from "#/testing/query";
 import { SafetyPanel } from "../alerts";
 import { GhostPanel } from "../ghost";
 import { useLocations } from "../locations-store";
-import { MePanel } from "../me-panel";
+import { MePanel, MeTabs } from "../me-panel";
 import { SharesPanel } from "../shares";
 import { TripsPanel } from "../trips";
 
@@ -67,25 +67,32 @@ beforeEach(() => {
 });
 
 describe("one's own sheet", () => {
-  it("says who looked and what is going on, and leads to each", async () => {
+  it("says who looked and that ghost mode is on, which leads to its part", async () => {
     serve({
       getMapViews: create(social.GetMapViewsResponseSchema, { viewerCount: 3, viewers: [AOI] }),
       getGhostSettings: create(geo.GetGhostSettingsResponseSchema, {
         everyone: { mode: geo.GhostMode.FROZEN },
       }),
+    });
+    const onPart = jest.fn();
+    await show(
+      <MePanel now={NOW} part="sharing" onPart={onPart} onReel={jest.fn()} onShow={jest.fn()} />,
+    );
+    expect(await screen.findByText("この24時間で3人があなたのピンを見たよ")).toBeOnTheScreen();
+    expect(await screen.findByText(/フリーズ中/)).toBeOnTheScreen();
+    await press("sharing-ghost");
+    expect(onPart).toHaveBeenLastCalledWith("ghost");
+  });
+
+  it("has what waits and what runs on its tabs", async () => {
+    serve({
       listPlaceAlerts: create(geo.ListPlaceAlertsResponseSchema, {
         aboutMe: [{ id: "a", owner: AOI, status: geo.AlertStatus.PENDING_APPROVAL }],
       }),
     });
-    const onOpen = jest.fn();
-    await show(<MePanel now={NOW} onOpen={onOpen} onReel={jest.fn()} />);
-    expect(await screen.findByText("この24時間で3人があなたのピンを見たよ")).toBeOnTheScreen();
-    expect(await screen.findByText("オン")).toBeOnTheScreen();
-    expect(await screen.findByText("1件の確認待ち")).toBeOnTheScreen();
-    for (const panel of ["ghost", "trips", "safety", "shares"]) {
-      await press(`me-${panel}`);
-      expect(onOpen).toHaveBeenLastCalledWith(panel);
-    }
+    await show(<MeTabs now={NOW} part="sharing" onPart={jest.fn()} />);
+    expect(await screen.findByText("みまもり 1")).toBeOnTheScreen();
+    expect(screen.getByTestId("me-trips")).toHaveTextContent("おでかけ");
   });
 });
 

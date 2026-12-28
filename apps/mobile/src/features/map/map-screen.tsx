@@ -14,6 +14,8 @@ import {
   type FoundSubject,
   hereOnMap,
   type MapPoint,
+  type MePart,
+  meSubtitle,
   type PostRef,
   pressedPoint,
   replayDayOf,
@@ -61,7 +63,6 @@ import { useNow } from "#/lib/clock";
 import { sideOf, useLayout } from "#/lib/layout";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
-import { SafetyPanel } from "./alerts";
 import { boundsOf, boundsOfPoints, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
 import {
   useActiveSos,
@@ -75,7 +76,7 @@ import { FlagCard } from "./flag-card";
 import { FriendCard } from "./friend-card";
 import { FriendList } from "./friend-list";
 import { CrowdPin, FriendPin, GatheringPin, OwnPin } from "./friend-pin";
-import { GhostPanel, ghostChipText } from "./ghost";
+import { ghostChipText } from "./ghost";
 import {
   Echoes,
   HappeningEcho,
@@ -102,18 +103,16 @@ import {
 import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
-import { MePanel, type MyPanel } from "./me-panel";
+import { MePanel, MeTabs } from "./me-panel";
 import { MeetBar, MeetLayer, MeetPanel } from "./meet";
 import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
 import { endReplay, isReplaying, openReplay, useReplay, useReplaying } from "./replay-store";
-import { SharesPanel } from "./shares";
 import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
-import { SharingCard } from "./sharing-card";
 import { SosAnswer, SosLine, SosPanel } from "./sos";
 import { PLACES_ZOOM, PlacesLayer } from "./spot/places-layer";
 import { PlaceSpot, PointBubble, PointSpot } from "./spot/sheets";
 import { useMapSubject } from "./subject";
-import { TripChips, TripLayer, TripsPanel } from "./trips";
+import { TripChips, TripLayer } from "./trips";
 import type { TurfView } from "./turf/layer";
 import { TurfLine, TurfPanel } from "./turf/panel";
 import { setTurf, useTurf } from "./turf/store";
@@ -166,26 +165,13 @@ type Panel =
   | { kind: "meet"; middle: Middle }
   /** Who knows a cell of turf. */
   | { kind: "turf"; spot: TurfSpot }
-  /** My own sheet, and what it leads to. */
-  | { kind: "me" }
-  | { kind: MyPanel }
-  | { kind: "sharing" }
+  /** My own sheet, at the part of how I am seen that is asked for. */
+  | { kind: "me"; part: MePart }
   | { kind: "sos" }
   | { kind: "more" };
 
 /** The sheets about now: what they are opened from is the live map, so a replay ends with them. */
-const ABOUT_NOW: ReadonlySet<Panel["kind"]> = new Set([
-  "friend",
-  "list",
-  "gathering",
-  "me",
-  "ghost",
-  "trips",
-  "safety",
-  "shares",
-  "sharing",
-  "sos",
-]);
+const ABOUT_NOW: ReadonlySet<Panel["kind"]> = new Set(["friend", "list", "gathering", "me", "sos"]);
 
 const NO_PADDING = { top: 0, right: 0, bottom: 0, left: 0 };
 /** What the bar of a replay, or of meeting halfway, needs beside a sheet to have a place of its own there, and its widest. */
@@ -212,19 +198,10 @@ const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
 ]);
 
 /** Those whose content arrives late have their height from the start. */
-const TALL: ReadonlySet<Panel["kind"]> = new Set([
-  "meet",
-  "place",
-  "point",
-  "drop",
-  "me",
-  "trips",
-  "safety",
-  "shares",
-]);
+const TALL: ReadonlySet<Panel["kind"]> = new Set(["meet", "place", "point", "drop", "me"]);
 
 /** Those with a text field in them make room for the keyboard. */
-const TYPED_IN: ReadonlySet<Panel["kind"]> = new Set(["list", "ghost", "shares"]);
+const TYPED_IN: ReadonlySet<Panel["kind"]> = new Set(["list", "me"]);
 
 /**
  * Pins are `Marker`s, real native views: Android draws a `ViewAnnotation`'s
@@ -241,7 +218,6 @@ export function MapScreen() {
   const friendName = useFriendName();
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
-  const { t: mobile } = useTranslation("mobile");
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const overlayBottom = insets.bottom + 76;
@@ -268,7 +244,10 @@ export function MapScreen() {
   const panel = stack.at(-1) ?? null;
   const recap = stack.findLast((open) => open.kind === "recap")?.thing;
   const setPanel = (next: Panel) => setStack([next]);
+  const openMe = (part: MePart) => setPanel({ kind: "me", part });
   const pushPanel = (next: Panel) => setStack((open) => [...open, next]);
+  /** Another part of my own sheet, in the place of the one that is open. */
+  const turnMe = (part: MePart) => setStack((open) => [...open.slice(0, -1), { kind: "me", part }]);
   /** How far down each sheet of the stack was read: back leads to the same line of it. */
   const read = useRef(new WeakMap<Panel, number>()).current;
   const { data: gatherings = [] } = useGatherings();
@@ -392,7 +371,8 @@ export function MapScreen() {
     if (!kind) return;
     if (kind === "replay") startReplay(replayDayOf({ day }));
     else if (kind === "meet") meet();
-    else setStack([{ kind }]);
+    else if (kind === "turf") setTurf(true);
+    else setStack([kind === "sos" ? { kind } : { kind: "me", part: kind }]);
     router.setParams({ panel: undefined, day: undefined });
   }, [asked, day]);
 
@@ -697,11 +677,6 @@ export function MapScreen() {
         ? friendName(friends[panel.userId])
         : t("stories.title"),
     me: nameOf({ user: me }) || t("you"),
-    ghost: t("ghost.title"),
-    trips: t("trips.title"),
-    safety: t("safety.title"),
-    shares: t("shares.title"),
-    sharing: mobile("map.sharingTitle"),
     meet: t("meet.places"),
     turf: t("turf.knows"),
     more: t("controls.more"),
@@ -731,11 +706,7 @@ export function MapScreen() {
       ]
         .filter(Boolean)
         .join(" · "),
-    me: t("me.subtitle"),
-    ghost: t("ghost.subtitle"),
-    trips: t("trips.subtitle"),
-    safety: t("safety.subtitle"),
-    shares: t("shares.subtitle"),
+    me: panel?.kind === "me" ? t(meSubtitle(panel.part)) : undefined,
   };
   const ownPin = !replaying && own && me && (
     <Marker
@@ -749,7 +720,7 @@ export function MapScreen() {
         user={me}
         sos={Boolean(sos?.mine)}
         hidden={ghostChip !== null}
-        onPress={() => setPanel({ kind: "me" })}
+        onPress={() => openMe("sharing")}
       />
     </Marker>
   );
@@ -967,10 +938,10 @@ export function MapScreen() {
                   tone="ink"
                   icon={<Ghost size={16} color={theme.colors.surface} />}
                   label={ghostChip}
-                  onPress={() => setPanel({ kind: "ghost" })}
+                  onPress={() => openMe("ghost")}
                 />
               )}
-              <SharingStatus onPress={() => setPanel({ kind: "sharing" })} />
+              <SharingStatus onPress={() => openMe("sharing")} />
               {readAloud && (
                 <StatusPill
                   testID="happenings-list"
@@ -980,7 +951,7 @@ export function MapScreen() {
                   onPress={() => setPanel({ kind: "happenings" })}
                 />
               )}
-              <SharingStatus undelivered onPress={() => setPanel({ kind: "sharing" })} />
+              <SharingStatus undelivered onPress={() => openMe("sharing")} />
             </View>
           )}
         </View>
@@ -1024,7 +995,7 @@ export function MapScreen() {
           label={t("ghost.title")}
           icon={<Ghost size={20} color={ghostChip ? theme.colors["on-brand"] : theme.colors.ink} />}
           active={Boolean(ghostChip)}
-          onPress={() => setPanel({ kind: "ghost" })}
+          onPress={() => openMe("ghost")}
         />
         <MapAction
           testID="map-more"
@@ -1072,7 +1043,7 @@ export function MapScreen() {
           {/* On top, over room for the chips: neither the line nor a trip that starts moves what is there. */}
           {turf && <TurfLine />}
           <View pointerEvents="box-none" className={turf ? "min-h-[52px] justify-end" : ""}>
-            <TripChips now={now} onPress={() => setPanel({ kind: "trips" })} />
+            <TripChips now={now} onPress={() => openMe("trips")} />
           </View>
           <FriendCarousel
             friends={friends}
@@ -1165,6 +1136,8 @@ export function MapScreen() {
                     : sheetMax
               }
               tall={TALL.has(panel.kind)}
+              tabs={panel.kind === "me" && <MeTabs now={now} part={panel.part} onPart={turnMe} />}
+              view={panel.kind === "me" ? panel.part : undefined}
               startsAt={read.get(panel)}
               onScroll={(y) => read.set(panel, y)}
               onBack={stack.length > 1 ? backPanel : undefined}
@@ -1265,40 +1238,26 @@ export function MapScreen() {
                 <DropPanel
                   key={panel.id}
                   id={panel.id}
-                  onSharing={() => pushPanel({ kind: "sharing" })}
+                  onSharing={() => pushPanel({ kind: "me", part: "sharing" })}
                   onGone={closePanel}
                 />
-              ) : panel.kind === "ghost" ? (
-                <GhostPanel now={now} />
               ) : panel.kind === "me" ? (
                 <MePanel
                   now={now}
-                  onOpen={(kind) => pushPanel({ kind })}
+                  part={panel.part}
+                  onPart={turnMe}
                   onReel={(userId) => pushPanel({ kind: "reel", userId })}
-                />
-              ) : panel.kind === "trips" ? (
-                <TripsPanel
-                  now={now}
                   onShow={(points) => {
                     closePanel();
                     showAll(points);
                   }}
                 />
-              ) : panel.kind === "safety" ? (
-                <SafetyPanel />
-              ) : panel.kind === "shares" ? (
-                <SharesPanel now={now} />
-              ) : panel.kind === "sharing" ? (
-                <SharingCard />
               ) : panel.kind === "sos" ? (
                 <SosPanel />
               ) : (
                 <View className="gap-1">
                   <MoreRow testID="map-sos" danger onPress={() => setPanel({ kind: "sos" })}>
                     {t("sos.title")}
-                  </MoreRow>
-                  <MoreRow testID="map-me" onPress={() => setPanel({ kind: "me" })}>
-                    {t("me.menu")}
                   </MoreRow>
                   <MoreRow testID="map-replay" onPress={() => startReplay()}>
                     {t("replay.open")}
@@ -1316,21 +1275,6 @@ export function MapScreen() {
                     }}
                   >
                     {t(turfOn && !calm ? "turf.hide" : "turf.show")}
-                  </MoreRow>
-                  <MoreRow testID="map-trips" onPress={() => setPanel({ kind: "trips" })}>
-                    {t("trips.title")}
-                  </MoreRow>
-                  <MoreRow testID="map-safety" onPress={() => setPanel({ kind: "safety" })}>
-                    {t("safety.title")}
-                  </MoreRow>
-                  <MoreRow testID="map-shares" onPress={() => setPanel({ kind: "shares" })}>
-                    {t("shares.title")}
-                  </MoreRow>
-                  <MoreRow testID="map-sharing" onPress={() => setPanel({ kind: "sharing" })}>
-                    {mobile("map.sharingTitle")}
-                  </MoreRow>
-                  <MoreRow testID="map-moments" onPress={() => router.push("/moments/friends")}>
-                    {t("moments.feed")}
                   </MoreRow>
                 </View>
               )}
@@ -1404,6 +1348,32 @@ function MapAction({
   );
 }
 
+/** What scrolls in a sheet: a sheet with several views has one of these for each. */
+function SheetView({
+  startsAt,
+  onScroll,
+  children,
+}: {
+  startsAt: number;
+  onScroll(y: number): void;
+  children: React.ReactNode;
+}) {
+  // Only where it opens: given again, it would scroll there again.
+  const [from] = useState(() => ({ x: 0, y: startsAt }));
+  return (
+    <ScrollView
+      className="shrink"
+      contentContainerClassName="px-4 pb-4 pt-1"
+      contentOffset={from}
+      onScroll={({ nativeEvent: { contentOffset } }) => onScroll(contentOffset.y)}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 /** Keep the sheet controls reachable while its content scrolls. */
 function Sheet({
   title,
@@ -1411,6 +1381,8 @@ function Sheet({
   leading,
   maxHeight,
   tall = false,
+  tabs,
+  view,
   startsAt = 0,
   onScroll,
   onBack,
@@ -1426,6 +1398,10 @@ function Sheet({
    * above it moves when it does.
    */
   tall?: boolean;
+  /** Between the header and what scrolls: the tabs of a sheet that has several views. */
+  tabs?: React.ReactNode;
+  /** Which of its views it shows: another one starts at its own top. */
+  view?: string;
   /** How far down it opens. */
   startsAt?: number;
   onScroll(y: number): void;
@@ -1435,8 +1411,6 @@ function Sheet({
 }) {
   const { colors } = useTheme();
   const { t } = useTranslation("common");
-  // Only where it opens: given again, it would scroll there again.
-  const [from] = useState(() => ({ x: 0, y: startsAt }));
   return (
     <View
       className="shrink rounded-[32px] bg-surface/95"
@@ -1466,16 +1440,10 @@ function Sheet({
           onPress={onClose}
         />
       </View>
-      <ScrollView
-        className="shrink"
-        contentContainerClassName="px-4 pb-4 pt-1"
-        contentOffset={from}
-        onScroll={({ nativeEvent: { contentOffset } }) => onScroll(contentOffset.y)}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      >
+      {tabs && <View className="px-4 pt-1 pb-2">{tabs}</View>}
+      <SheetView key={view} startsAt={startsAt} onScroll={onScroll}>
         {children}
-      </ScrollView>
+      </SheetView>
     </View>
   );
 }

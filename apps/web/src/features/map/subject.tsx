@@ -92,7 +92,7 @@ export function OpenSubject({
               toast(t("subject.gone"));
               break;
             case "mySos":
-              open({ kind: "safety" });
+              open({ kind: "sos" });
               break;
             case "friend":
               openAnd({ kind: "friend", userId: found.userId }, [found.userId]);
