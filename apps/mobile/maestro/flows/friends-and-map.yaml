@@ -60,6 +60,12 @@ env:
 - tapOn: { id: "map-sheet-close" }
 - assertNotVisible: { id: "map-sheet" }
 - tapOn: { id: "map-friend-list" }
+# Dragged down by its top it goes too.
+- swipe:
+    from: { id: "map-sheet-grabber" }
+    direction: DOWN
+- assertNotVisible: { id: "map-sheet" }
+- tapOn: { id: "map-friend-list" }
 - tapOn: { id: "${'map-friend-' + output.friend}" }
 - tapOn: { id: "friend-card-profile" }
 - extendedWaitUntil:

@@ -433,6 +433,8 @@ full screen, for viewers), `Menu`, `ContextActions` and `SelectField` (a list by
 picture, as the player's gear: submenus of radio items, a page per setting in the `ChoiceSheet`); the exceptions
 are their `dismissible` prop. Sheets over the map are `MapSheet` (`features/map`): a `Sheet` that leaves the map usable on phones, where
 a tap on the map itself is the tap outside.
+The app's are its own `MapSheet` (`apps/mobile/src/features/map/map-sheet.tsx`). On a phone both rest at their full height, at which
+they open, and at a lower one, and are dragged between the two and on down to close.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
