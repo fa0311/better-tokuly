@@ -5,10 +5,11 @@ import { formatMonth } from "@tokuly/core/format";
 import {
   CALENDAR_KINDS,
   type CalendarKind,
+  calendarIcsEvents,
   calendarKindOf,
   entriesByDay,
   entryTitle,
-  planQueries,
+  monthPlans,
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CalendarPlus, ChevronRight, Download, Hourglass } from "lucide-react";
@@ -32,7 +33,6 @@ import { formatDay, formatTime, monthOf, planTimeZone, todayYmd } from "../dates
 import { setPlanDraft } from "../draft";
 import { buildIcs, downloadIcs } from "../ics";
 import { RsvpChip } from "../plan/plan-card";
-import { calendarIcsEvents } from "./ics-events";
 
 /** The dot of each kind of entry (its colour in `@tokuly/core/plans`), as classes Tailwind can see. */
 const DOT: Record<CalendarKind["key"], string> = {
@@ -74,23 +74,7 @@ export function CalendarScreen({
 
   const exportMonth = useMutation({
     mutationFn: async () => {
-      // A calendar entry only knows when a plan starts; the plan itself has its end, place and notes.
-      const planIds = [
-        ...new Set(
-          entries
-            .filter((entry) => entry.kind === plans.CalendarEntryKind.PLAN && entry.refId)
-            .map((entry) => entry.refId),
-        ),
-      ];
-      const loaded = await Promise.all(
-        planIds.map((planId) =>
-          queryClient
-            .fetchQuery({ ...planQueries.plan(planClient, planId), staleTime: 30_000 })
-            // A plan that cannot be read is written from its entry.
-            .catch(() => null),
-        ),
-      );
-      const plansById = new Map(loaded.flatMap((plan) => (plan ? [[plan.id, plan] as const] : [])));
+      const plansById = await monthPlans(queryClient, planClient, entries);
       downloadIcs(
         `tokuly-${month}.ics`,
         await buildIcs(
