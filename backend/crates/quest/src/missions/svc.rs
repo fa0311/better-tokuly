@@ -5,6 +5,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::quest::*;
 
+use super::MissionRow;
 use crate::{Quest, clock};
 
 #[protovalidate_buffa::connect_impl]
@@ -24,9 +25,13 @@ impl MissionService for Quest {
             self.pay_unpaid_of(user_id).await;
             let board = self.mission_board(user_id, zone, now).await?;
             let today = calendar::day_of(now, zone);
+            let shown = |mission: &MissionRow| Mission {
+                rerollable: board.rerollable.contains(&mission.id),
+                ..mission.to_proto(zone, now)
+            };
             ok(ListMissionsResponse {
-                daily: board.daily.iter().map(|mission| mission.to_proto(zone, now)).collect(),
-                weekly: board.weekly.as_ref().map(|mission| mission.to_proto(zone, now)).into(),
+                daily: board.daily.iter().map(shown).collect(),
+                weekly: board.weekly.as_ref().map(shown).into(),
                 daily_bonus: board.daily_bonus().into(),
                 rerolls_left: board.rerolls_left(),
                 unclaimed: board.unclaimed.iter().map(|mission| mission.to_proto(zone, now)).collect(),

@@ -163,7 +163,7 @@ time.
 | `with_user_ids` | "with" avatars; block filtering; bump and new-friend statistics in recaps |
 | `where_id` (`ActivityEntry::happened_at`) | puts the entry on the map and in the map stories; "areas" in recaps |
 | `needs_where` (`ActivityEntry::needing_where`) | the entry itself says where its author was (rule 6) |
-| `data.place_name` (or `data.name` on a place subject), `data.region_code`, `data.region_name` | place and region names in recaps |
+| `data.place_name` (or `data.name` on a place subject), `data.region_code`, `data.region_name` | place and region names in recaps. A region is named by its code, in the reader's language; `region_name` is for a code that is not in geo's tables |
 
 The card type (`ActivityCardType`) comes from the kind (`account.joined`,
 `social.bumped`, `social.friend_added`, `geo.new_region`/`geo.region`,

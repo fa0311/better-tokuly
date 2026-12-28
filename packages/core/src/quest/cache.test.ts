@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { QueryClient } from "@tanstack/query-core";
 import { quest } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { applyQuestEvent, showClaim, showReroll } from "./cache";
+import { applyQuestEvent, rerollLine, showClaim, showReroll } from "./cache";
 import { questKeys } from "./keys";
 import { questQueries } from "./queries";
 
@@ -14,7 +14,10 @@ function withMissions() {
   queryClient.setQueryData(
     questKeys.missions,
     create(quest.ListMissionsResponseSchema, {
-      daily: [mission("d1", quest.MissionState.COMPLETED), mission("d2")],
+      daily: [
+        mission("d1", quest.MissionState.COMPLETED),
+        create(quest.MissionSchema, { id: "d2", rerollable: true }),
+      ],
       weekly: mission("w1"),
       unclaimed: [mission("old", quest.MissionState.COMPLETED)],
       rerollsLeft: 1,
@@ -59,12 +62,23 @@ describe("mission cache edits", () => {
   it("a reroll puts the new mission in the slot and counts the reroll", () => {
     const { queryClient, missions } = withMissions();
     const next = create(quest.MissionSchema, { id: "w1", key: "other" });
+    expect(rerollLine(missions())).toBe("rerollLeft");
     showReroll(
       queryClient,
       create(quest.RerollMissionResponseSchema, { mission: next, rerollsLeft: 0 }),
     );
     expect(missions().weekly?.key).toBe("other");
     expect(missions().rerollsLeft).toBe(0);
+    expect(rerollLine(missions())).toBe("rerollUsed");
+    expect(missions().daily.some((each) => each.rerollable)).toBe(false);
+  });
+
+  it("a swap that is left but fits no mission is not said to be one to use", () => {
+    const board = create(quest.ListMissionsResponseSchema, {
+      daily: [mission("d1")],
+      rerollsLeft: 1,
+    });
+    expect(rerollLine(board)).toBe("rerollNone");
   });
 
   it("a completed mission pushed by the server shows at once", () => {

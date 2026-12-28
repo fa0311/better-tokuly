@@ -1,5 +1,5 @@
 import { type quest, toMillis } from "@tokuly/api";
-import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
+import { fraction, levelFraction, rerollLine, xpToNextLevel } from "@tokuly/core/quest";
 import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import {
@@ -265,7 +265,6 @@ function Missions() {
 
   if (notRead(query) || !data) return <NotRead query={query} namespace="quest" />;
 
-  const canReroll = data.rerollsLeft > 0;
   const card = (mission: quest.Mission) => (
     <MissionCard
       key={mission.id}
@@ -274,7 +273,7 @@ function Missions() {
       claiming={claiming === mission.id}
       rerolling={reroll.rerolling === mission.id}
       onClaim={() => claim(mission)}
-      onReroll={canReroll ? () => reroll.ask(mission) : undefined}
+      onReroll={mission.rerollable ? () => reroll.ask(mission) : undefined}
     />
   );
   const bonus = data.dailyBonus;
@@ -323,7 +322,7 @@ function Missions() {
         <View className="flex-row items-center gap-1.5 px-1">
           <Shuffle size={16} color={colors["ink-soft"]} />
           <Text className="flex-1 text-sm font-bold text-ink-soft">
-            {canReroll ? t("missions.rerollLeft") : t("missions.rerollUsed")}
+            {t(`missions.${rerollLine(data)}`)}
           </Text>
         </View>
       </View>

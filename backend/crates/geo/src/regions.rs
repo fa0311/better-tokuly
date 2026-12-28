@@ -244,6 +244,11 @@ impl Geo {
         self.regions.cells.invalidate_all();
     }
 
+    /// The name of the region `id`, in Japanese or in English; `None` of one that is not in the tables.
+    pub async fn region_name(&self, id: &str, ja: bool) -> AppResult<Option<String>> {
+        Ok(self.region_index().await?.get(id).map(|region| region.display_name(ja).to_owned()))
+    }
+
     /// Names, kinds, areas and centers of every region.
     pub(crate) async fn region_index(&self) -> AppResult<Arc<RegionIndex>> {
         if let Some(index) = self.regions.index.read().clone() {

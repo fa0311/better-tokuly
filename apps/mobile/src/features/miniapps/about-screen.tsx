@@ -51,7 +51,7 @@ function About({
   granted: string[];
   mine: boolean;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [removing, setRemoving] = useState(false);
@@ -89,7 +89,7 @@ function About({
             testID="mini-app-open"
             onPress={() => router.push(miniAppHref(appId) as never)}
           >
-            {t("miniApps.about.open")}
+            {t("about.open")}
           </Button>
         </View>
         <View className="flex-1">
@@ -105,18 +105,16 @@ function About({
               })
             }
           >
-            {t("miniApps.about.send")}
+            {t("about.send")}
           </Button>
         </View>
       </View>
       <Panel className="gap-3 p-4">
         <Text accessibilityRole="header" className="font-black text-ink">
-          {t("miniApps.about.grants")}
+          {t("about.grants")}
         </Text>
         <Text className="text-sm leading-5 text-ink-soft">
-          {miniApp.scopes.length === 0
-            ? t("miniApps.about.noGrants")
-            : t("miniApps.about.grantsLead")}
+          {miniApp.scopes.length === 0 ? t("about.noGrants") : t("about.grantsLead")}
         </Text>
         {miniApp.scopes.map(({ scope, description, sensitive }) => {
           const grant = grantOf(scope, granted);
@@ -127,9 +125,7 @@ function About({
                 <View className="flex-row flex-wrap gap-2">
                   {sensitive && <Sensitive />}
                   {grant && (
-                    <Chip>
-                      {t(grant === "all" ? "miniApps.about.granted" : "miniApps.about.readGranted")}
-                    </Chip>
+                    <Chip>{t(grant === "all" ? "about.granted" : "about.readGranted")}</Chip>
                   )}
                 </View>
               )}
@@ -139,11 +135,11 @@ function About({
       </Panel>
       <Panel className="gap-3 p-4">
         <Text accessibilityRole="header" className="font-black text-ink">
-          {t("miniApps.about.developer")}
+          {t("about.developer")}
         </Text>
         <UserRow user={miniApp.developer} />
         <Text className="text-sm text-ink-soft">
-          {t("miniApps.about.site")}: {shownAddress(miniApp.origin)}
+          {t("about.site")}: {shownAddress(miniApp.origin)}
         </Text>
       </Panel>
       <View className="flex-row justify-between">
@@ -154,7 +150,7 @@ function About({
           disabled={!mine && granted.length === 0}
           onPress={() => setRemoving(true)}
         >
-          {t("miniApps.about.remove")}
+          {t("about.remove")}
         </Button>
         <Button
           variant="ghost"
@@ -162,7 +158,7 @@ function About({
           icon={<Flag size={16} color={colors.ink} />}
           onPress={() => setReporting(true)}
         >
-          {t("miniApps.menu.report")}
+          {t("menu.report")}
         </Button>
       </View>
       <ReportSheet
@@ -172,9 +168,9 @@ function About({
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
-        title={t("miniApps.about.removeTitle", { name })}
-        description={t("miniApps.about.removeLead")}
-        confirmLabel={t("miniApps.about.remove")}
+        title={t("about.removeTitle", { name })}
+        description={t("about.removeLead")}
+        confirmLabel={t("about.remove")}
         danger
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}

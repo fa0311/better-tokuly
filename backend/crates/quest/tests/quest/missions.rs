@@ -311,6 +311,7 @@ async fn one_reroll_a_day_brings_a_mission_that_starts_from_zero() {
 
     let board = ctx.missions(&alice).await;
     assert_eq!((board.daily[0].key.as_str(), board.daily[0].progress, board.rerolls_left), ("stamps_5", 2, 1));
+    assert!(board.daily[0].rerollable, "what the swap below answers is offered");
 
     let rerolled = ctx.reroll(&alice, &board.daily[0].id).await.unwrap();
     let new = rerolled.mission.as_option().unwrap();
@@ -335,6 +336,7 @@ async fn one_reroll_a_day_brings_a_mission_that_starts_from_zero() {
     // It stays at zero until something new is done, and the others are untouched.
     let board = ctx.missions(&alice).await;
     assert_eq!((board.daily[0].key.as_str(), board.daily[0].progress, board.rerolls_left), (new.key.as_str(), 0, 0));
+    assert!(!board.daily.iter().chain(board.weekly.as_option()).any(|mission| mission.rerollable), "the swap is used");
     assert_eq!((board.daily[2].key.as_str(), board.daily[2].progress), ("likes_3", 1));
 
     // One reroll a day.

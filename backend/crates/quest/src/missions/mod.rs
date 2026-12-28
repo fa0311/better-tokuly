@@ -83,6 +83,14 @@ impl MissionRow {
         period_end(self.period, self.period_start)
     }
 
+    /// Whether it is of the current day or week and still to be done.
+    fn open_on(&self, today: NaiveDate) -> bool {
+        self.period_start <= today
+            && today <= self.last_day()
+            && self.completed_at.is_none()
+            && self.claimed_at.is_none()
+    }
+
     /// When the mission's period is over for a player living in `zone`.
     fn ends_at(&self, zone: Tz) -> DateTime<Utc> {
         calendar::end_of_day(self.last_day(), zone)
@@ -205,6 +213,8 @@ pub(crate) struct MissionBoard {
     pub daily: Vec<MissionRow>,
     pub weekly: Option<MissionRow>,
     pub unclaimed: Vec<MissionRow>,
+    /// The missions a swap would replace now.
+    pub rerollable: HashSet<Uuid>,
     pub rerolls_used: i16,
     pub bonus_granted: bool,
 }
@@ -342,6 +352,39 @@ impl Quest {
         Ok(completed)
     }
 
+    /// The mission a swap puts in the place of `mission`, beside the rest of its set, which counts
+    /// `taken`. What is offered as swappable and what a swap answers are both this.
+    async fn replacement_for(
+        &self,
+        mission: &MissionRow,
+        taken: &[Metric],
+        player: &mut draw::Player,
+    ) -> AppResult<Option<&'static pool::MissionDef>> {
+        let period = if mission.period == WEEKLY {
+            MissionPeriod::MISSION_PERIOD_WEEKLY
+        } else {
+            MissionPeriod::MISSION_PERIOD_DAILY
+        };
+        let difficulty = pool::find(&mission.mission_key)
+            .map(|def| def.difficulty)
+            .unwrap_or(MissionDifficulty::MISSION_DIFFICULTY_NORMAL);
+        let seed = draw::seed(mission.user_id, mission.period_start, period, 1 + mission.slot as u32);
+        let suiting = |player: &draw::Player| match Metric::from_key(&mission.metric) {
+            Some(metric) => draw::replacement(period, difficulty, &mission.mission_key, metric, taken, player, seed),
+            // A metric that left the code cannot be drawn again anyway.
+            None => draw::draw(period, 1, player, seed).into_iter().find(|def| !taken.contains(&def.metric)),
+        };
+        if let Some(found) = suiting(player) {
+            return Ok(Some(found));
+        }
+        // The live rules are cached per process, and only the process that saw a rule fire
+        // forgets its copy at once (the worker, where the API runs apart from it): read them
+        // afresh before saying that nothing else suits.
+        self.live_rules.invalidate(&()).await;
+        player.live_rules = self.live_rule_keys().await?.as_ref().clone();
+        Ok(suiting(player))
+    }
+
     /// The player's missions for `today`, drawn if needed.
     pub(crate) async fn mission_board(&self, user_id: Uuid, zone: Tz, now: DateTime<Utc>) -> AppResult<MissionBoard> {
         let today = calendar::day_of(now, zone);
@@ -374,6 +417,7 @@ impl Quest {
             daily: Vec::new(),
             weekly: None,
             unclaimed: Vec::new(),
+            rerollable: HashSet::new(),
             rerolls_used,
             bonus_granted: bonus_granted_at.is_some(),
         };
@@ -384,6 +428,18 @@ impl Quest {
                 board.weekly = Some(row);
             } else if row.claimable(zone, now) {
                 board.unclaimed.push(row);
+            }
+        }
+        if board.rerolls_left() > 0 {
+            let mut player = self.player_for_draw(user_id).await?;
+            for set in [&board.daily[..], board.weekly.as_slice()] {
+                for mission in set.iter().filter(|mission| mission.open_on(today)) {
+                    let others = set.iter().filter(|other| other.id != mission.id);
+                    let taken = others.filter_map(|other| Metric::from_key(&other.metric)).collect::<Vec<_>>();
+                    if self.replacement_for(mission, &taken, &mut player).await?.is_some() {
+                        board.rerollable.insert(mission.id);
+                    }
+                }
             }
         }
         Ok(board)
@@ -632,7 +688,7 @@ impl Quest {
         now: DateTime<Utc>,
     ) -> AppResult<(MissionRow, i32)> {
         let today = calendar::day_of(now, zone);
-        let player = self.player_for_draw(user_id).await?;
+        let mut player = self.player_for_draw(user_id).await?;
         let mut tx = self.core.db.begin().await?;
         lock_profile(&mut tx, user_id).await?;
         let mission: Option<MissionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -643,9 +699,8 @@ impl Quest {
         .fetch_optional(&mut *tx)
         .await?;
         let mission = mission.or_not_found("MISSION_NOT_FOUND", "mission not found")?;
-        let current = mission.period_start <= today && today <= mission.last_day();
         ensure!(
-            current && mission.completed_at.is_none() && mission.claimed_at.is_none(),
+            mission.open_on(today),
             precondition,
             "MISSION_NOT_ACTIVE",
             "only an open mission of the current day or week can be rerolled"
@@ -682,30 +737,7 @@ impl Quest {
         .fetch_all(&mut *tx)
         .await?;
         let taken: Vec<Metric> = others.iter().filter_map(|key| Metric::from_key(key)).collect();
-        let period = if mission.period == WEEKLY {
-            MissionPeriod::MISSION_PERIOD_WEEKLY
-        } else {
-            MissionPeriod::MISSION_PERIOD_DAILY
-        };
-        let difficulty = pool::find(&mission.mission_key)
-            .map(|def| def.difficulty)
-            .unwrap_or(MissionDifficulty::MISSION_DIFFICULTY_NORMAL);
-        // A metric that left the code cannot be drawn again anyway.
-        let replaced_metric = Metric::from_key(&mission.metric);
-        let seed = draw::seed(user_id, mission.period_start, period, 1 + mission.slot as u32);
-        let replacement_for = |player: &draw::Player| match replaced_metric {
-            Some(metric) => draw::replacement(period, difficulty, &mission.mission_key, metric, &taken, player, seed),
-            None => draw::draw(period, 1, player, seed).into_iter().find(|def| !taken.contains(&def.metric)),
-        };
-        let mut replacement = replacement_for(&player);
-        if replacement.is_none() {
-            // The live rules are cached per process, and only the process that saw a rule fire
-            // forgets its copy at once (the worker, where the API runs apart from it): read them
-            // afresh before saying that nothing else suits.
-            self.live_rules.invalidate(&()).await;
-            let fresh = draw::Player { live_rules: self.live_rule_keys().await?.as_ref().clone(), ..player };
-            replacement = replacement_for(&fresh);
-        }
+        let replacement = self.replacement_for(&mission, &taken, &mut player).await?;
         let Some(new) = replacement else {
             bail!(precondition, "NO_OTHER_MISSION", "no other mission suits you right now");
         };

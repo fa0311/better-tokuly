@@ -315,6 +315,9 @@ message Mission {
   bool rerolled = 16;
   // Where in the app the mission is done, e.g. `/chat`; empty if anywhere.
   string path = 17;
+  // `RerollMission` would swap it now: a reroll is left today, the mission is
+  // open and another one suits the caller.
+  bool rerollable = 18;
 }
 
 // The reward for finishing the whole day.
