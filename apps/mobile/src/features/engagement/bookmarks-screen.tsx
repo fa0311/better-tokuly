@@ -105,22 +105,24 @@ function Saved({
         }
         header={
           <>
-            <View className="flex-row flex-wrap items-center gap-2">
-              {collections.data && (
-                <ChoiceChips
-                  testID="bookmarks-collection"
-                  label={t("bookmarks.collections")}
-                  value={collectionId}
-                  onChange={setCollectionId}
-                  options={collections.data.map((each) => ({
-                    value: holdsEverything(each) ? "" : each.id,
-                    label: `${collectionName(each)} ${each.itemCount}`,
-                  }))}
-                />
-              )}
+            {collections.data && (
+              <ChoiceChips
+                rail
+                testID="bookmarks-collection"
+                label={t("bookmarks.collections")}
+                value={collectionId}
+                onChange={setCollectionId}
+                options={collections.data.map((each) => ({
+                  value: holdsEverything(each) ? "" : each.id,
+                  label: `${collectionName(each)} ${each.itemCount}`,
+                }))}
+              />
+            )}
+            <View className="items-start">
               <Button
                 testID="bookmarks-new-collection"
                 variant="secondary"
+                size="sm"
                 onPress={() => setCreating(true)}
               >
                 {t("bookmarks.newCollection")}

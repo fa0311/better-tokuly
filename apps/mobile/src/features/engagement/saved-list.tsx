@@ -67,6 +67,7 @@ export function SavedList({
             {header}
             {!gone && (
               <ChoiceChips<SavedKind | "all">
+                rail
                 testID="saved-kind"
                 label={t("bookmarks.kinds")}
                 value={kind ?? "all"}
