@@ -71,8 +71,8 @@ export function useNights() {
   return useInfiniteQuery(historyQueries.nights(historyClient));
 }
 
-export function useStats(from: Date | null) {
-  return useQuery(historyQueries.stats(historyClient, from));
+export function useStats(range: { from?: Date; to?: Date }) {
+  return useQuery(historyQueries.stats(historyClient, range));
 }
 
 /** The caller's places: each carries how often they have been there. */

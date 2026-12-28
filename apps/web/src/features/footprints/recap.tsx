@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type geo, toDate } from "@tokuly/api";
-import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
+import type { geo } from "@tokuly/api";
+import { footprintQueries, footprintsFacts, footprintsSince } from "@tokuly/core/footprints";
 import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { cellArt } from "@tokuly/core/footprints/hexes";
-import type { TFunction } from "i18next";
 import { Share2, Sparkles } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -19,9 +18,8 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { footprintClient, footprintKeys, regionName } from "./api";
+import { footprintClient, footprintKeys } from "./api";
 import { celebrate } from "./celebrate";
-import { flagEmoji } from "./meter";
 
 /** What was uncovered since the person last looked. Shared by the teaser and the dialog. */
 export function useRecap(enabled = true) {
@@ -90,8 +88,8 @@ export function RecapDialog({
       const blob = await drawRecapImage(recap!, {
         title: t("recap.cardTitle"),
         headline: t("recap.cardHeadline", { count }),
-        since: sinceText(recap!, i18n.language, t),
-        lines: recapLines(recap!, t, i18n.language, formatDistance),
+        since: footprintsSince(i18n, recap!, accountTimeZone()),
+        lines: footprintsFacts(i18n, recap!, formatDistance),
         by: handleOf({ user: me?.user }),
       });
       const file = new File([blob], "tokuly-footprints.png", { type: "image/png" });
@@ -146,42 +144,6 @@ export function RecapDialog({
   );
 }
 
-type Translate = TFunction<"footprints">;
-
-function sinceText(recap: geo.GetRecapResponse, language: string, t: Translate): string {
-  const since = toDate(recap.since);
-  return since
-    ? t("recap.since", {
-        date: since.toLocaleDateString(language, {
-          timeZone: accountTimeZone(),
-          month: "short",
-          day: "numeric",
-        }),
-      })
-    : "";
-}
-
-/** The facts of a recap as short lines, the same on the card and on the image. */
-function recapLines(
-  recap: geo.GetRecapResponse,
-  t: Translate,
-  language: string,
-  formatDistance: (meters: number) => string,
-): string[] {
-  const lines: string[] = [];
-  if (recap.distanceMeters >= 10)
-    lines.push(`👟 ${t("recap.distance", { distance: formatDistance(recap.distanceMeters) })}`);
-  for (const region of recap.newRegions.slice(0, 3))
-    lines.push(
-      `${flagEmoji(region.countryCode)} ${t("recap.newRegion", { region: regionName(region, language) })}`,
-    );
-  for (const stat of recap.regions.slice(0, 2))
-    lines.push(
-      `📈 ${t("recap.regionNow", { region: regionName(stat.region, language), percent: formatPercent(stat.percent) })}`,
-    );
-  return lines;
-}
-
 function RecapCard({ recap }: { recap: geo.GetRecapResponse }) {
   const { t, i18n } = useTranslation("footprints");
   const formatDistance = useFormatDistance();
@@ -190,7 +152,9 @@ function RecapCard({ recap }: { recap: geo.GetRecapResponse }) {
   return (
     <div className="sticker overflow-hidden rounded-card bg-brand text-on-brand">
       <div className="px-5 pt-5">
-        <p className="text-sm font-black opacity-80">{sinceText(recap, i18n.language, t)}</p>
+        <p className="text-sm font-black opacity-80">
+          {footprintsSince(i18n, recap, accountTimeZone())}
+        </p>
         <p className="mt-1 text-3xl font-black leading-tight">
           {t("recap.cardHeadline", { count })}
         </p>
@@ -214,7 +178,7 @@ function RecapCard({ recap }: { recap: geo.GetRecapResponse }) {
         </svg>
       )}
       <ul className="flex flex-col gap-1.5 bg-surface px-5 py-4 text-sm font-bold text-ink">
-        {recapLines(recap, t, i18n.language, formatDistance).map((line) => (
+        {footprintsFacts(i18n, recap, formatDistance).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>

@@ -8,6 +8,7 @@ import {
   pastFacts,
   pastPicture,
   pastTitle,
+  recapHref,
 } from "@tokuly/core/lookback";
 import type { FirstRead } from "@tokuly/core/query";
 import { Image } from "expo-image";
@@ -151,7 +152,7 @@ export function usePastRows({
   return {
     head: !pending && (
       <>
-        <Summary kind={kind} days={days} />
+        <Summary month={month} kind={kind} days={days} />
         {/* What could be read is shown; what could not says so over it. */}
         {failed.length > 0 && <NotRead query={failed} compact />}
       </>
@@ -268,7 +269,15 @@ function DayRow({ day, kind }: { day: PastDay; kind: LookbackKind | undefined })
 }
 
 /** The month of a kind in numbers, and where more of it is. */
-function Summary({ kind, days }: { kind: LookbackKind | undefined; days: PastDay[] }) {
+function Summary({
+  month,
+  kind,
+  days,
+}: {
+  month: string;
+  kind: LookbackKind | undefined;
+  days: PastDay[];
+}) {
   const { t } = useTranslation("lookback");
   const formatDistance = useFormatDistance();
   if (kind === "moment")
@@ -279,7 +288,11 @@ function Summary({ kind, days }: { kind: LookbackKind | undefined; days: PastDay
           onTime: days.filter((day) => Number(day.moment?.lateSeconds) <= 0).length,
         })}
       >
-        <More testID="lookback-moment-year" to="/moments/recap" label="yearOfMoments" />
+        <More
+          testID="lookback-moment-year"
+          to={recapHref({ p: month.slice(0, 4), chapter: "moments" })}
+          label="yearOfMoments"
+        />
       </Line>
     );
   if (kind === "vlog")
@@ -308,8 +321,15 @@ function Summary({ kind, days }: { kind: LookbackKind | undefined; days: PastDay
           : undefined
       }
     >
-      <More testID="lookback-numbers" to="/history" label="numbers" />
-      {!kind && <More testID="lookback-recap" to="/recap" label="recap" />}
+      {kind ? (
+        <More
+          testID="lookback-numbers"
+          to={recapHref({ p: month, chapter: "numbers" })}
+          label="numbers"
+        />
+      ) : (
+        <More testID="lookback-recap" to={recapHref({ p: month })} label="recapOfMonth" />
+      )}
     </Line>
   );
 }
@@ -333,7 +353,7 @@ function More({
   testID,
 }: {
   to: Href;
-  label: "friendsLog" | "reports" | "yearOfMoments" | "vlogs" | "numbers" | "recap";
+  label: "friendsLog" | "reports" | "yearOfMoments" | "vlogs" | "numbers" | "recapOfMonth";
   testID: string;
 }) {
   const { t } = useTranslation("lookback");
@@ -345,9 +365,7 @@ function More({
       onPress={() => router.push(to)}
       className="min-h-11 flex-row items-center gap-0.5 active:opacity-70"
     >
-      <Text className="text-sm font-black text-brand-strong">
-        {t(label === "recap" ? "common:nav.recap" : label)}
-      </Text>
+      <Text className="text-sm font-black text-brand-strong">{t(label)}</Text>
       <ChevronRight size={16} color={colors["brand-strong"]} />
     </Pressable>
   );

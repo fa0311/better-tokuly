@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
-import { RecapScreen } from "#/features/notes/recap/recap-screen";
+import { RecapScreen } from "#/features/lookback/recap-screen";
 
 export default function Recap() {
-  const { p } = useLocalSearchParams<{ p?: string }>();
-  return <RecapScreen p={p} />;
+  return <RecapScreen {...useLocalSearchParams<{ p?: string; chapter?: string }>()} />;
 }

@@ -8,10 +8,6 @@ import type { LinkTarget } from "#/seams/links";
 export default [
   { path: /^\/notes$/, screen: () => "/notes" },
   { path: /^\/settings\/notes$/, screen: () => "/settings/notes" },
-  // The recap of this month, or of the period in its query (`?p=2026-10`)…
-  { path: /^\/recap\/?$/, screen: () => "/recap" },
-  // …and the address the "your recap is ready" notice carries (`/recap/2026-10`, `/recap/2026`).
-  { path: /^\/recap\/([^/]+)\/?$/, screen: (match) => `/recap?p=${match[1]}` },
   { path: /^\/notes\/compose$/, takesWords: true, screen: () => "/notes/compose" },
   { path: /^\/notes\/drafts$/, screen: () => "/notes/drafts" },
   // Earlier addresses: a clip became the collection with its ID.

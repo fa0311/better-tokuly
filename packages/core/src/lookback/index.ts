@@ -20,6 +20,24 @@ export {
   pastDays,
   pastPicture,
   plansOfDay,
+  recapRange,
 } from "./month";
 export { type PastClients, pastMonth, pastQueries } from "./queries";
+export {
+  isCurrentRecap,
+  parseRecap,
+  RECAP_CHAPTERS,
+  RECAP_SPANS,
+  type RecapChapter,
+  type RecapPeriod,
+  type RecapSearch,
+  type RecapSpan,
+  recapHref,
+  recapOf,
+  recapParam,
+  recapPeriod,
+  recapSpan,
+  recapStart,
+  shiftRecap,
+} from "./recap";
 export { pastFacts, pastLabel, pastTitle } from "./text";

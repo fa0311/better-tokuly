@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { kindEmoji, recapQuery } from "@tokuly/core/feed";
+import { lookbackDay, type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { lightFormat } from "date-fns";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -10,10 +11,9 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
 import { type PictureHandle, pictureFile } from "#/components/picture-file";
 import { toast } from "#/components/toast";
 import { openPath } from "#/features/history/open";
@@ -22,87 +22,49 @@ import { errorMessage } from "#/lib/errors";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { recapClient } from "./data";
-import {
-  anchorDate,
-  isCurrent,
-  type Period,
-  parsePeriod,
-  periodParam,
-  shift,
-  toKind,
-} from "./period";
 import { RECAP_SIZE, RecapPicture } from "./picture";
 
 /**
- * `/recap`: "your month, your year on Tokuly" — the numbers of the viewer's own log as cards to
- * swipe through, ending in a picture to share, as on the web. The period is the route's `p`
- * (`2026-10`, `2026`; this month without it), so the "your recap is ready" notice opens its month.
+ * "Your month, your year on Tokuly": the numbers of the viewer's own log as cards to swipe
+ * through, ending in a picture to share, as on the web.
  */
-export function RecapScreen({ p }: { p?: string }) {
+export function RecapHighlights({ period }: { period: RecapPeriod }) {
   const { t } = useTranslation("notes");
-  const { colors } = useTheme();
-  const period = parsePeriod(p);
-  const recap = useQuery(recapQuery(recapClient, period.period, anchorDate(period)));
-  const go = (next: Period) => router.setParams({ p: periodParam(next) });
-
-  return (
-    <Page testID="recap" refresh={() => recap.refetch()}>
-      <View className="flex-row items-center gap-2">
-        <ChoiceChips<"month" | "year">
-          label={t("common:choose.period")}
-          testID="recap-kind"
-          value={period.month ? "month" : "year"}
-          onChange={(kind) => go(toKind(period, kind))}
-          options={[
-            { value: "month", label: t("recap.month") },
-            { value: "year", label: t("recap.year") },
-          ]}
-        />
-        {/* The rail is as wide as its two words; the steps sit at the other end. */}
-        <View className="flex-1" />
-        <IconButton
-          testID="recap-previous"
-          label={t("recap.previous")}
-          icon={<ChevronLeft size={22} color={colors.ink} />}
-          onPress={() => go(shift(period, -1))}
-        />
-        <IconButton
-          testID="recap-next"
-          label={t("recap.next")}
-          icon={<ChevronRight size={22} color={colors.ink} />}
-          disabled={isCurrent(period)}
-          onPress={() => go(shift(period, 1))}
-        />
-      </View>
-
-      {notRead(recap) || !recap.data ? (
-        <NotRead
-          query={recap}
-          testID="recap-failed"
-          namespace="notes"
-          loading={
-            <View testID="recap-loading">
-              <Skeleton className="aspect-[4/5] w-full max-w-md self-center rounded-[32px]" />
-            </View>
-          }
-        />
-      ) : recap.data.activityCount === 0 ? (
-        <View testID="recap-empty">
-          <EmptyState
-            emoji="🌱"
-            title={t("recap.empty", { title: recap.data.title })}
-            body={t("recap.emptyBody")}
-            action={
-              <Button testID="recap-to-notes" onPress={() => openPath("/notes")}>
-                {t("recap.toNotes")}
-              </Button>
-            }
-          />
-        </View>
-      ) : (
-        <RecapCards key={`${recap.data.startDate}:${recap.data.period}`} recap={recap.data} />
-      )}
-    </Page>
+  const recap = useQuery(
+    recapQuery(
+      recapClient,
+      period.month ? feed.RecapPeriod.MONTH : feed.RecapPeriod.YEAR,
+      recapStart(period),
+    ),
+  );
+  if (notRead(recap) || !recap.data)
+    return (
+      <NotRead
+        query={recap}
+        testID="recap-failed"
+        namespace="notes"
+        loading={
+          <View testID="recap-loading">
+            <Skeleton className="aspect-[4/5] w-full max-w-md self-center rounded-[32px]" />
+          </View>
+        }
+      />
+    );
+  return recap.data.activityCount === 0 ? (
+    <View testID="recap-empty">
+      <EmptyState
+        emoji="🌱"
+        title={t("recap.empty", { title: recap.data.title })}
+        body={t("recap.emptyBody")}
+        action={
+          <Button testID="recap-to-notes" onPress={() => openPath("/notes")}>
+            {t("recap.toNotes")}
+          </Button>
+        }
+      />
+    </View>
+  ) : (
+    <RecapCards key={`${recap.data.startDate}:${recap.data.period}`} recap={recap.data} />
   );
 }
 
@@ -369,6 +331,7 @@ function BigNumber({
 /** One square per day of the period, darker the more happened: where the busy days were. */
 function Heat({ recap }: { recap: feed.Recap }) {
   const { t, i18n } = useTranslation("notes");
+  const { colors } = useTheme();
   const counts = new Map(recap.days.map((day) => [day.date, day.count]));
   const most = Math.max(1, ...recap.days.map((day) => day.count));
   const isYear = recap.period === feed.RecapPeriod.YEAR;
@@ -419,15 +382,23 @@ function Heat({ recap }: { recap: feed.Recap }) {
         ))}
       </View>
       {busiest && (
-        <Text className="mt-3 text-center text-sm font-black text-ink">
-          {t("recap.busiest", {
-            date: new Date(`${busiest.date}T00:00:00`).toLocaleDateString(i18n.language, {
-              month: "long",
-              day: "numeric",
-            }),
-            count: busiest.count,
-          })}
-        </Text>
+        <Pressable
+          testID="recap-busiest"
+          accessibilityRole="link"
+          onPress={() => router.push(lookbackDay(busiest.date))}
+          className="mt-1 min-h-11 flex-row items-center gap-0.5"
+        >
+          <Text className="shrink text-center text-sm font-black text-brand-strong">
+            {t("recap.busiest", {
+              date: new Date(`${busiest.date}T00:00:00`).toLocaleDateString(i18n.language, {
+                month: "long",
+                day: "numeric",
+              }),
+              count: busiest.count,
+            })}
+          </Text>
+          <ChevronRight size={16} color={colors["brand-strong"]} />
+        </Pressable>
       )}
     </>
   );
