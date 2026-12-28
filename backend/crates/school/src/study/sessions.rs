@@ -15,7 +15,7 @@ use chrono::{DateTime, Duration, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
-    outbound::{self, ActivityAudience, ActivityEntry, Localized},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized},
     prelude::*,
 };
 use tokuly_proto::school::{SessionSource, SessionState, StudySession};
@@ -428,7 +428,7 @@ impl School {
                 ),
                 None => Localized::new(format!("{minutes}分勉強したよ"), format!("Studied for {minutes} min")),
             };
-            let entry = ActivityEntry::new(user_id, "school.studied", ActivityAudience::Friends, summary)
+            let entry = ActivityEntry::new(user_id, ActivityKind::Studied, ActivityAudience::Friends, summary)
                 .path(tokuly_core::pages::SCHOOL_STUDY)
                 .data(serde_json::json!({
                     "session_id": session.id,

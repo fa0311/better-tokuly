@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use h3o::CellIndex;
 use tokuly_core::{
-    outbound::{self, ActivityAudience, ActivityEntry, Localized, NotificationRequest},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest},
     prelude::*,
 };
 use tokuly_identity::settings;
@@ -277,7 +277,7 @@ impl Geo {
                                 owner.trip.as_ref(),
                             )
                             .await?;
-                        let entry = ActivityEntry::new(user_id, "geo.new_region", audience, title.clone())
+                        let entry = ActivityEntry::new(user_id, ActivityKind::NewRegion, audience, title.clone())
                             .path(tokuly_core::pages::FOOTPRINTS)
                             .happened_at(Some(where_id))
                             .needing_where()

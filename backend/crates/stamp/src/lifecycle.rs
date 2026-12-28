@@ -19,7 +19,7 @@
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     events,
-    outbound::{self, ActivityAudience, ActivityEntry, Localized, NotificationRequest},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest},
     prelude::*,
 };
 use tokuly_proto::{common::SubjectType, stamp::ReviewDecision};
@@ -135,9 +135,10 @@ pub async fn publish(
             format!("スタンプ「{}」を公開したよ！", published.name),
             format!("Published the stamp pack “{}”", published.name),
         );
-        let mut entry = ActivityEntry::new(creator_id, "stamp.pack.published", ActivityAudience::Public, summary)
-            .subject(SubjectType::SUBJECT_TYPE_STAMP_PACK, published.id)
-            .path(published.path());
+        let mut entry =
+            ActivityEntry::new(creator_id, ActivityKind::StampPackPublished, ActivityAudience::Public, summary)
+                .subject(SubjectType::SUBJECT_TYPE_STAMP_PACK, published.id)
+                .path(published.path());
         if let Some(url) = published.cover_url() {
             entry = entry.image(url);
         }

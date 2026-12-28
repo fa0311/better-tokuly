@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 use tokuly_core::{
     events, geoindex,
-    outbound::{self, ActivityAudience, ActivityEntry, Localized},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized},
     prelude::*,
     takedown,
     wheres::{NamedPlace, ReadNumber, Route, Source, Spot, SubjectKey, Where, Whereabouts},
@@ -62,8 +62,6 @@ pub const RECAP_DELETED: &str = "geo.recap.deleted";
 /// `geo.where.withdrawn`: these `Where`s were deleted. The activity log tells
 /// the open maps they may be on.
 pub const WHERE_WITHDRAWN: &str = "geo.where.withdrawn";
-/// The kind of a recap's activity entry.
-pub const RECAP_KIND: &str = "geo.trip";
 
 /// The points left out of a route lie within this distance of it...
 pub const ROUTE_TOLERANCE_M: f64 = 20.0;
@@ -930,7 +928,7 @@ impl Geo {
                 Localized::new(format!("{destination}までおでかけしたよ！"), format!("Went to {destination}"))
             };
             let audience = if own_only { ActivityAudience::Private } else { ActivityAudience::Friends };
-            let entry = ActivityEntry::new(trip.user_id, RECAP_KIND, audience, summary)
+            let entry = ActivityEntry::new(trip.user_id, ActivityKind::TripEnded, audience, summary)
                 .path(tokuly_core::pages::MAP)
                 .data(serde_json::json!({ "trip_id": trip.id, "mode": trip.mode }))
                 .happened_at(Some(where_id))

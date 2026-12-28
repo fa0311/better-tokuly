@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::pages::PagePath;
 
+pub use crate::activity_kinds::ActivityKind;
 use crate::{
     error::AppResult,
     events::{self, Key},
@@ -323,8 +324,8 @@ pub enum ActivityAudience {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActivityEntry {
     pub user_id: Uuid,
-    /// Dotted kind, e.g. `account.joined`, `note.posted`, `live.started`,
-    /// `social.bumped`, `geo.new_region`.
+    /// The name of an [`ActivityKind`]. A string, since an event may be older
+    /// or newer than the server that reads it.
     pub kind: String,
     pub audience: ActivityAudience,
     /// What it is about, as `(SubjectType as i32, id)`.
@@ -352,10 +353,10 @@ pub struct ActivityEntry {
 }
 
 impl ActivityEntry {
-    pub fn new(user_id: Uuid, kind: &str, audience: ActivityAudience, summary: Localized) -> Self {
+    pub fn new(user_id: Uuid, kind: ActivityKind, audience: ActivityAudience, summary: Localized) -> Self {
         Self {
             user_id,
-            kind: kind.to_owned(),
+            kind: kind.as_str().to_owned(),
             audience,
             subject: None,
             with_user_ids: Vec::new(),

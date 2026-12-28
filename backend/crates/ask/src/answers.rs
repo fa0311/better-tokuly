@@ -12,7 +12,7 @@ use buffa::EnumValue;
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     events,
-    outbound::{self, ActivityAudience, ActivityEntry, Localized, SearchDoc},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized, SearchDoc},
     prelude::*,
     text::excerpt,
     text_tables::TextTable,
@@ -49,8 +49,6 @@ pub(crate) const IMAGE_PURPOSES: &[AssetPurpose] =
 
 /// Kind of the search documents of public answers.
 pub(crate) const SEARCH_KIND: &str = "answer";
-/// Kind of the activity entry of a published answer.
-const ACTIVITY_KIND: &str = "ask.answered";
 /// Answers one owner may write or edit per hour.
 const ANSWERS_PER_HOUR: u32 = 120;
 
@@ -448,7 +446,7 @@ impl Ask {
             let audience = if answer.is_public() { ActivityAudience::Public } else { ActivityAudience::Friends };
             let entry = ActivityEntry::new(
                 answer.owner_id,
-                ACTIVITY_KIND,
+                ActivityKind::QuestionAnswered,
                 audience,
                 Localized::new("質問に答えたよ！", "Answered a question"),
             )

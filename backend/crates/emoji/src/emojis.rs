@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{
     events,
-    outbound::{self, ActivityAudience, ActivityEntry, Localized, NotificationRequest, SearchDoc},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest, SearchDoc},
     prelude::*,
 };
 use tokuly_media::assets;
@@ -409,7 +409,7 @@ async fn joined_catalog(tx: &mut Tx<'_>, fx: &mut Effects, emoji: &EmojiRow, via
             format!("絵文字 {} を作ったよ！", emoji.shortcode()),
             format!("made the emoji {}", emoji.shortcode()),
         );
-        let mut entry = ActivityEntry::new(author_id, "emoji.added", ActivityAudience::Public, summary)
+        let mut entry = ActivityEntry::new(author_id, ActivityKind::EmojiAdded, ActivityAudience::Public, summary)
             .subject(SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, emoji.id)
             .path(emoji.path())
             .data(serde_json::json!({ "name": emoji.name }));

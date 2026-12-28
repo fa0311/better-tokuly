@@ -183,9 +183,14 @@ async fn a_place_somebody_named_follows_the_thing() {
         let spot = core.wheres.named(place(venue.0, venue.1));
         let where_id = core.wheres.record(&mut tx, aoi.id, Some(subject), spot).await.unwrap();
         let summary = tokuly_core::outbound::Localized::new("投稿したよ", "Posted");
-        let entry = tokuly_core::outbound::ActivityEntry::new(aoi.id, "note.posted", audience, summary)
-            .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
-            .happened_at(where_id);
+        let entry = tokuly_core::outbound::ActivityEntry::new(
+            aoi.id,
+            tokuly_core::outbound::ActivityKind::NotePosted,
+            audience,
+            summary,
+        )
+        .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
+        .happened_at(where_id);
         tokuly_core::outbound::activity(&mut *tx, &entry).await.unwrap();
         tx.commit().await.unwrap();
         ctx.deliver_activity(aoi.id).await;

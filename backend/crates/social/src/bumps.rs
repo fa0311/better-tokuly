@@ -19,7 +19,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events, geoindex,
-    outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, NotificationRequest},
     prelude::*,
 };
 use tokuly_identity::{settings, users};
@@ -539,7 +539,7 @@ impl Social {
                     &mut *tx,
                     &ActivityEntry::new(
                         user_id,
-                        "social.bumped",
+                        ActivityKind::Bumped,
                         ActivityAudience::Friends,
                         copy::bumped_activity(&partner_name),
                     )

@@ -4,7 +4,7 @@ use crate::common;
 
 use chrono::{Duration, Utc};
 use common::*;
-use tokuly_core::outbound::{ActivityAudience, ActivityEntry, Localized};
+use tokuly_core::outbound::{ActivityAudience, ActivityEntry, ActivityKind, Localized};
 use tokuly_feed::IngestOutcome;
 use tokuly_proto::{common::SubjectType, feed::*};
 use tokuly_testkit::TestUser;
@@ -190,7 +190,7 @@ async fn summaries_and_labels_follow_the_readers_language() {
     ctx.befriend(&alice, &bob).await;
     let posted = ActivityEntry::new(
         alice.id,
-        "social.bumped",
+        ActivityKind::Bumped,
         ActivityAudience::Public,
         Localized::new("ボブさんとバンプしました！", "Bumped with Bob!"),
     );

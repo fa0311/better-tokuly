@@ -2,7 +2,7 @@
 //! their wording, the activity entry of a public room, and search
 //! documents.
 use tokuly_core::{
-    outbound::{ActivityAudience, ActivityEntry, Localized, NotificationRequest, SearchDoc},
+    outbound::{ActivityAudience, ActivityEntry, ActivityKind, Localized, NotificationRequest, SearchDoc},
     prelude::*,
 };
 use tokuly_proto::common::{SubjectType, UserSummary};
@@ -19,8 +19,6 @@ pub const KIND_INVITED: &str = "spaces.invited";
 /// A friend is the first one inside a shared hangout.
 pub const KIND_HANGOUT_JOINED: &str = "spaces.hangout_joined";
 
-/// Kind of the activity entry a public room leaves when it starts.
-pub const ACTIVITY_STARTED: &str = "spaces.started";
 /// `SearchDoc::kind` of public rooms.
 pub const SEARCH_KIND: &str = "space";
 
@@ -158,7 +156,7 @@ pub(crate) fn hangout_joined(
 pub(crate) fn started_activity(space: &SpaceRow) -> ActivityEntry {
     ActivityEntry::new(
         space.host_id,
-        ACTIVITY_STARTED,
+        ActivityKind::RoomStarted,
         ActivityAudience::Public,
         Localized::new(format!("ルーム「{}」を始めたよ！", space.title), format!("Started a room: “{}”", space.title)),
     )

@@ -35,7 +35,7 @@ use sqlx::PgExecutor;
 use tokuly_core::{
     events as core_events,
     jobs::{self, EnqueueOptions, Turns},
-    outbound::{self, ActivityAudience, ActivityEntry, Localized},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized},
     prelude::*,
 };
 use tokuly_proto::live::{EndReason, live_event::Event};
@@ -186,7 +186,7 @@ impl Live {
             };
             let mut entry = ActivityEntry::new(
                 stream.owner_id,
-                "live.started",
+                ActivityKind::LiveStarted,
                 audience,
                 Localized::new(
                     format!("ライブ配信を始めたよ！「{}」", stream.title),

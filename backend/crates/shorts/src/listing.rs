@@ -404,10 +404,11 @@ fn activity_entry(row: &ShortRow, channel: &ChannelRow, held: &Held) -> outbound
     } else {
         outbound::ActivityAudience::Friends
     };
-    let mut entry = outbound::ActivityEntry::new(row.owner_id, "short.published", audience, summary)
-        .subject(SubjectType::SUBJECT_TYPE_SHORT, row.id)
-        .path(row.path())
-        .data(short_data(row, channel));
+    let mut entry =
+        outbound::ActivityEntry::new(row.owner_id, outbound::ActivityKind::ShortPublished, audience, summary)
+            .subject(SubjectType::SUBJECT_TYPE_SHORT, row.id)
+            .path(row.path())
+            .data(short_data(row, channel));
     if let Some(url) = row.cover_url() {
         entry = entry.image(url);
     }
