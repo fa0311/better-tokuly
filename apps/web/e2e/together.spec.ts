@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
+import { createCommunity, createThread, firstChannelId, join } from "./communities";
 import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel, type Video } from "./videos";
 
@@ -230,6 +231,42 @@ test("a friend who hides being online leads nobody to somebody else's room", asy
   await expect(page.getByTestId("now-room")).toHaveCount(0);
   await page.goto("/spaces");
   await expect(page.getByTestId("together")).toContainText("今はだれも");
+});
+
+test("a followed thread with news is over the conversations until it is read", async ({
+  page,
+  request,
+  me,
+}) => {
+  const owner = await createAccount(request, "sora");
+  const community = await createCommunity(request, owner);
+  await join(request, community, owner, me);
+  const channelId = await firstChannelId(request, community, owner);
+  const thread = await createThread(request, channelId, owner, "文化祭の出し物");
+  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await page.getByRole("button", { name: "フォローする" }).click();
+  await page.goto("/chat");
+  await expect(page.getByTestId("free-row")).toBeVisible();
+  await expect(page.getByTestId("now-threads")).toHaveCount(0);
+
+  await rpc(
+    request,
+    "tokuly.community.v1.CommunityBoardService/CreateReply",
+    { threadId: thread.id, body: "たこ焼きがいい！" },
+    owner,
+  );
+  await page.reload();
+  await expect(page.getByTestId("now-threads")).toContainText("新しい返信");
+  await page.getByTestId("now-threads").click();
+  await expect(page).toHaveURL(/\/communities/);
+  await page
+    .getByRole("link", { name: /文化祭の出し物/ })
+    .first()
+    .click();
+  await expect(page.getByText("たこ焼きがいい！")).toBeVisible();
+  await page.goto("/chat");
+  await expect(page.getByTestId("free-row")).toBeVisible();
+  await expect(page.getByTestId("now-threads")).toHaveCount(0);
 });
 
 test("one form starts any kind, and keeps what was written while another is looked at", async ({

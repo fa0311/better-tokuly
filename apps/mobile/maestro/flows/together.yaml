@@ -71,3 +71,25 @@ env:
     visible: { id: "room-start" }
     timeout: 20000
 - assertVisible: "mock exam"
+
+# A followed thread somebody answered in is over the chats too, and leads to the communities.
+- openLink: "tokuly://${output.threadPath}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "thread-follow" }
+    timeout: 20000
+- tapOn: { id: "thread-follow" }
+- extendedWaitUntil:
+    visible: { id: "thread-follow", text: "フォロー中|Following" }
+    timeout: 10000
+- runScript: ../scripts/together-reply.js
+- openLink: "tokuly://chat"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "now-threads" }
+    timeout: 20000
+- takeScreenshot: 121-threads
+- tapOn: { id: "now-threads" }
+- extendedWaitUntil:
+    visible: "e2e thread.*"
+    timeout: 15000

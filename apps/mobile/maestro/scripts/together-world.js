@@ -24,7 +24,8 @@ function signUp(prefix) {
 }
 
 // `me`, a `friend` who studies in a room of their own, and a stranger (`host`), whose public room
-// the friend listens in on later (together-room.js).
+// the friend listens in on later (together-room.js). The stranger also has a community `me` is in, with
+// a thread (answered by together-reply.js).
 const me = signUp("me");
 const friend = signUp("fr");
 const host = signUp("ho");
@@ -39,6 +40,27 @@ call(
   { title: "e2e study", audience: "ROOM_AUDIENCE_FRIENDS" },
   friend.token,
 );
+const BOARD = "tokuly.community.v1.CommunityBoardService";
+const suffix = `${Date.now().toString(36).slice(-5)}${Math.floor(Math.random() * 1000)}`;
+const { community } = call(
+  "tokuly.community.v1.CommunityService/CreateCommunity",
+  {
+    name: `e2e club ${suffix}`,
+    handle: `e2e_${suffix}`,
+    category: "COMMUNITY_CATEGORY_CLUB",
+    visibility: "COMMUNITY_VISIBILITY_PUBLIC",
+  },
+  host.token,
+);
+call("tokuly.community.v1.CommunityService/JoinCommunity", { communityId: community.id }, me.token);
+const { channels } = call(`${BOARD}/ListChannels`, { communityId: community.id }, host.token);
+const { thread } = call(
+  `${BOARD}/CreateThread`,
+  { channelId: channels[0].id, title: `e2e thread ${suffix}`, body: "What shall we sell?" },
+  host.token,
+);
+output.threadId = thread.id;
+output.threadPath = `g/${community.handle}/t/${thread.shortId}`;
 output.me = me.handle;
 output.friendToken = friend.token;
 output.hostToken = host.token;
