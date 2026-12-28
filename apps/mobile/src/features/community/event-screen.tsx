@@ -17,7 +17,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserName, UserRow } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { Gone, NotRead, notRead } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { CommentThread } from "#/features/comments";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
@@ -62,8 +62,7 @@ export function EventScreen({
   const arrived = useRef(false);
   const toComments = () => scroll.current?.scrollTo({ y: commentsAt.current, animated: true });
   if (notRead(query)) return <NotRead query={query} />;
-  if (!event || (c && event.communityId !== c.id))
-    return <EmptyState emoji="🫥" title={t("event.gone")} />;
+  if (!event || (c && event.communityId !== c.id)) return <Gone />;
   const phase = eventPhase(event, Date.now());
   const left = placesLeft(event);
   const chip = (fill: string, label: string, light = false) => (

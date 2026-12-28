@@ -25,11 +25,11 @@ import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { canCopy, copyText } from "#/lib/clipboard";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { conversationClient, inviteClient, useConversation } from "./data";
 import { dateTime } from "./text";
@@ -111,8 +111,7 @@ export function GroupInvitesScreen({ conversationId }: { conversationId: string 
   if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
   if (notRead(invites)) return <NotRead query={invites} namespace="chat" />;
   const group = conversation.data;
-  if (notThere(conversation.error) || !group || !canInvite(group))
-    return <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />;
+  if (!group || !canInvite(group)) return <Gone />;
   const asked = settings.isPending ? settings.variables : undefined;
 
   return (
@@ -210,8 +209,7 @@ export function GroupInviteDetailScreen({
   if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
   if (notRead(invites)) return <NotRead query={invites} namespace="chat" />;
   const invite = invites.data?.find((each) => each.id === inviteId);
-  if (notThere(conversation.error) || !conversation.data || !invite)
-    return <EmptyState emoji="💔" title={t("invite.ended")} />;
+  if (!conversation.data || !invite) return <EmptyState emoji="💔" title={t("invite.ended")} />;
   return <InviteDetail conversation={conversation.data} invite={invite} />;
 }
 
