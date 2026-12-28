@@ -50,6 +50,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -66,10 +67,11 @@ import { useTextInLine } from "#/features/engagement/link-target";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
-import { PostTextArea, ReplyComposer } from "./composer";
+import { ReplyComposer } from "./composer";
 import { useCurrentCommunity } from "./context";
 import { ContentHistoryDialog, ReasonDialog, RevealAuthorDialog } from "./mod-dialogs";
 import { Notice, PostAuthor, PostBody, PostImages, TagList } from "./parts";
@@ -494,6 +496,12 @@ function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClo
       }
     },
   });
+  const body = useComposerField({
+    initial: before.body,
+    completes: { mentions: "handles" },
+    onChange: (text) => form.setFieldValue("body", text),
+  });
+  const people = usePeopleSuggestions(body);
   return (
     <form.AppForm>
       <FormDialog
@@ -517,12 +525,14 @@ function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClo
         <form.AppField name="body" validators={{ onChange: threadBodyRule }}>
           {(field) => (
             <div>
-              <PostTextArea
-                label={t("compose.body")}
-                value={field.state.value}
-                onChange={field.handleChange}
-                maxLength={THREAD_BODY_LENGTH}
+              <MessageComposer
+                look="box"
                 rows={6}
+                field={body}
+                label={t("compose.body")}
+                max={THREAD_BODY_LENGTH}
+                inputMax={THREAD_BODY_LENGTH}
+                suggestions={people}
               />
               <field.Errors namespace={NS} />
             </div>
@@ -772,31 +782,42 @@ function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): 
       }
     },
   });
+  const body = useComposerField({
+    initial: defaultValues.body,
+    completes: { mentions: "handles" },
+    onChange: (text) => form.setFieldValue("body", text),
+  });
+  const people = usePeopleSuggestions(body);
+  const { input } = body;
+  // The person just chose "edit".
+  useEffect(() => focusOnOpen(input.current), [input]);
   return (
     <form.AppForm>
-      <form.Form className="mt-2 flex flex-col gap-2">
-        <form.AppField name="body" validators={{ onChange: replyBodyRule }}>
-          {(field) => (
-            <div>
-              <PostTextArea
-                label={t("reply.editLabel")}
-                value={field.state.value}
-                onChange={field.handleChange}
-                maxLength={REPLY_BODY_LENGTH}
-                rows={3}
-                onSubmit={() => void form.handleSubmit()}
-              />
-              <field.Errors namespace={NS} />
-            </div>
-          )}
-        </form.AppField>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {t("cancel")}
-          </Button>
-          <form.SubmitButton size="sm">{t("save")}</form.SubmitButton>
-        </div>
-      </form.Form>
+      <form.AppField name="body" validators={{ onChange: replyBodyRule }}>
+        {(field) => (
+          <div>
+            <form.Subscribe selector={({ canSubmit, isSubmitting }) => [canSubmit, isSubmitting]}>
+              {([canSubmit = false, isSubmitting = false]) => (
+                <MessageComposer
+                  look="box"
+                  className="mt-2"
+                  field={body}
+                  label={t("reply.editLabel")}
+                  sendLabel={t("save")}
+                  max={REPLY_BODY_LENGTH}
+                  inputMax={REPLY_BODY_LENGTH}
+                  suggestions={people}
+                  about={{ kind: "edit", title: t("reply.editLabel"), onCancel: onClose }}
+                  canSend={canSubmit}
+                  sending={isSubmitting}
+                  onSend={() => void form.handleSubmit()}
+                />
+              )}
+            </form.Subscribe>
+            <field.Errors namespace={NS} />
+          </div>
+        )}
+      </form.AppField>
     </form.AppForm>
   );
 }

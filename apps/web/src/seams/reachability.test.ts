@@ -61,7 +61,7 @@ const OPENED_FROM: Record<string, string> = {
   "/notes/clips": "/bookmarks",
   "/moments/calendar": "/lookback",
   "/moments/camera": "/moments",
-  "/moments/year": "/lookback",
+  "/moments/year": "/recap",
   "/vlog/new": "/vlog",
   "/news/interests": "/news",
   "/news/sources": "/news",

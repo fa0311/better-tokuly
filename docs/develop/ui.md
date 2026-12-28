@@ -220,6 +220,10 @@ channel and a community.
   kind is an entry of `LOOKBACK_KINDS` and a read of `pastQueries`. The addresses the kinds had before lead there with
   their kind chosen, and what is done to all of one's past (deleting the history, clearing the log, who sees it) is in
   the page's menu.
+- **One recap of a month or a year** (まとめ, `/recap?p=2026-10&chapter=…` in both apps, `@tokuly/core/lookback`): its
+  chapters are tabs (the highlights, going about, moments) and the period above them stays from one to the next. What
+  sums up a stretch of one's own past is a chapter here, not a page of its own. A chapter leads to the days it is made
+  of, and a day to the recap of its month.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns

@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { geo, toDate } from "@tokuly/api";
+import { geo } from "@tokuly/api";
 import {
   explorerLevel,
+  flagEmoji,
   footprintsWithheld,
   formatPercent,
   regionLevel,
@@ -21,25 +22,16 @@ import { UserFace, UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { useAccountTimeZone } from "#/features/history/data";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
-import { useFormatDistance } from "#/features/settings/preferences";
 import { profileClient } from "#/lib/api";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { NS, useFootprintStats, useLeaderboard, useMarkRecapSeen, useRecap } from "./data";
+import { NS, useFootprintStats, useLeaderboard } from "./data";
 import { useNewLevels } from "./level-ups";
 import { Meter } from "./meter";
+import { FootprintsRecap } from "./recap";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
-
-/** The flag of a country code as an emoji. */
-const flagEmoji = (code: string) =>
-  /^[A-Za-z]{2}$/.test(code)
-    ? String.fromCodePoint(
-        ...[...code.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65),
-      )
-    : "🌏";
 
 /** The parts of one's own numbers, a tab of the sheet each. */
 export type NumbersPart = "record" | "regions" | "ranking";
@@ -95,7 +87,7 @@ export function MyNumbers({
   return (
     <View className="gap-4">
       <Hero stats={stats.data} />
-      <RecapCard />
+      <FootprintsRecap />
       <PrivacyNote />
     </View>
   );
@@ -213,54 +205,6 @@ function Fact({ label, value }: { label: string; value: string }) {
       </Text>
       <Text className="text-[11px] font-bold text-ink-faint">{label}</Text>
     </View>
-  );
-}
-
-/** What was uncovered since the account last looked; "見たよ" starts the next one from now. */
-function RecapCard() {
-  const { t, i18n } = useTranslation(NS);
-  const formatDistance = useFormatDistance();
-  const zone = useAccountTimeZone();
-  const recap = useRecap();
-  const seen = useMarkRecapSeen();
-  const count = Number(recap.data?.newCellCount ?? 0);
-  if (notRead(recap)) return <NotRead compact query={recap} namespace={NS} loading={null} />;
-  if (count === 0) return null;
-  const since = toDate(recap.data.since);
-  return (
-    <Card testID="footprints-recap" tone="sun" className="gap-2 p-4">
-      <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT }}>
-        🎁 {t("recap.title")}
-        {since
-          ? `・${t("recap.since", { date: since.toLocaleDateString(i18n.language, { timeZone: zone, month: "short", day: "numeric" }) })}`
-          : ""}
-      </Text>
-      <Text className="text-2xl font-black" style={{ color: INK_ON_BRIGHT }}>
-        {t("recap.cardHeadline", { count })}
-      </Text>
-      {recap.data.distanceMeters > 0 && (
-        <Text className="font-bold" style={{ color: INK_ON_BRIGHT }}>
-          👟 {t("recap.distance", { distance: formatDistance(recap.data.distanceMeters) })}
-        </Text>
-      )}
-      {recap.data.newRegions.map((region) => (
-        <Text key={region.id} className="font-bold" style={{ color: INK_ON_BRIGHT }}>
-          {flagEmoji(region.countryCode)}{" "}
-          {t("recap.newRegion", { region: regionName(region, i18n.language) })}
-        </Text>
-      ))}
-      <View className="items-end">
-        <Button
-          testID="footprints-recap-seen"
-          variant="secondary"
-          size="sm"
-          loading={seen.isPending}
-          onPress={() => seen.mutate()}
-        >
-          {t("mobile:footprints.recapSeen")}
-        </Button>
-      </View>
-    </Card>
   );
 }
 

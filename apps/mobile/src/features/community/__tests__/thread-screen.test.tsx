@@ -119,8 +119,8 @@ describe("ThreadScreen", () => {
     expect(await screen.findByText("ねこ好き集まれ")).toBeOnTheScreen();
     expect(await screen.findByText("よろしく！")).toBeOnTheScreen();
     await fireEvent.press(screen.getByLabelText("#1に返信する"));
-    await fireEvent.changeText(screen.getByTestId("reply-input"), "こちらこそ！");
-    await fireEvent.press(screen.getByTestId("reply-send"));
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "こちらこそ！");
+    await fireEvent.press(screen.getByTestId("composer-send"));
     await waitFor(() =>
       expect(written).toEqual([
         { threadId: "t1", body: "こちらこそ！", assetIds: [], stampId: "", replyToId: "r1" },
@@ -153,7 +153,7 @@ describe("ThreadScreen", () => {
     expect(await screen.findByTestId("reply-blocked")).toHaveTextContent(
       "参加すると返信できるよ！",
     );
-    expect(screen.queryByTestId("reply-input")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("composer-input")).not.toBeOnTheScreen();
   });
 
   it("reads on to the reply a link leads to, and shows the replies then, with it lit", async () => {

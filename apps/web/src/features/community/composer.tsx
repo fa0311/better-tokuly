@@ -7,6 +7,7 @@ import {
   parseTags,
   pollInput,
   pseudonymName,
+  REPLY_BODY_LENGTH,
   THREAD_BODY_LENGTH,
   THREAD_TAGS_MAX,
   THREAD_TITLE_LENGTH,
@@ -21,159 +22,64 @@ import {
   threadTagsRule,
 } from "@tokuly/core/community/rules";
 import { newPoll, type PollDraft, THREAD_POLL } from "@tokuly/core/polls";
-import { BarChart3, Smile, Sticker, VenetianMask, X } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { BarChart3, ImagePlus, VenetianMask } from "lucide-react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import {
+  Attached,
+  MessageComposer,
+  useComposerField,
+  usePeopleSuggestions,
+} from "#/components/message";
+import { PictureVeil } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
-import { EmojiPicker, recordEmojiUse, shortcodesIn } from "#/features/emoji";
-import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
+import { recordEmojiUse, shortcodesIn } from "#/features/emoji";
+import { useAddMedia } from "#/features/media";
 import { PollEditor } from "#/features/polls/poll-editor";
-import { StampImage, StampPicker } from "#/features/stamps";
-import { cn } from "#/lib/cn";
+import { StampImage } from "#/features/stamps";
 import { errorMessage } from "#/lib/errors";
-import { isInputMethodKey } from "#/lib/input-method";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS } from "./api";
-import {
-  ImageAttachmentRow,
-  ImagePickButton,
-  Notice,
-  useDurationLabel,
-  useImageAttachments,
-} from "./parts";
+import { Notice, useDurationLabel, useImageAttachments } from "./parts";
 import { noteSlowPost, useSlowWait } from "./slow-mode";
 
-/** A multi-line field with `:shortcode:` suggestions and an emoji picker. */
-export function PostTextArea({
-  value,
-  onChange,
-  label,
-  placeholder,
-  maxLength,
-  rows = 4,
-  toolbar,
-  onSubmit,
+/** The pictures and the stamp of the post being written, each with the cross that takes it off. */
+function PickedMedia({
+  images,
+  stamp,
+  onRemoveStamp,
 }: {
-  value: string;
-  onChange(value: string): void;
-  /** Accessible name of the field. */
-  label: string;
-  placeholder?: string;
-  maxLength: number;
-  rows?: number;
-  /** Buttons next to the emoji picker (pictures, stamps). */
-  toolbar?: ReactNode;
-  /** Ctrl/Cmd+Enter. */
-  onSubmit?(): void;
-}) {
-  const { t } = useTranslation(NS);
-  const field = useRef<HTMLTextAreaElement>(null);
-  const [caret, setCaret] = useState(0);
-  const put = (text: string, at: number) => {
-    onChange(text);
-    setCaret(at);
-    requestAnimationFrame(() => {
-      field.current?.focus({ preventScroll: true });
-      field.current?.setSelectionRange(at, at);
-    });
-  };
-  return (
-    <div className="flex flex-col gap-1.5">
-      <EmojiSuggestBar
-        text={value}
-        caret={caret}
-        onComplete={(next) => put(next.text, next.caret)}
-      />
-      <textarea
-        ref={field}
-        aria-label={label}
-        value={value}
-        rows={rows}
-        maxLength={maxLength}
-        placeholder={placeholder}
-        onChange={(event) => {
-          onChange(event.target.value);
-          setCaret(event.target.selectionStart);
-        }}
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-        onKeyDown={(event) => {
-          // Not mid-conversion: the text sent would still be unconfirmed.
-          if (isInputMethodKey(event)) return;
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && onSubmit) {
-            event.preventDefault();
-            onSubmit();
-          }
-        }}
-        className="w-full resize-y rounded-control border-2 border-line bg-surface px-4 py-3 text-[15px] leading-relaxed text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none"
-      />
-      <div className="flex items-center gap-0.5">
-        <EmojiPicker
-          keepOpen
-          onPick={(emoji) =>
-            put(value.slice(0, caret) + emoji + value.slice(caret), caret + emoji.length)
-          }
-          trigger={
-            <button
-              type="button"
-              aria-label={t("compose.emoji")}
-              className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-            >
-              <Smile className="size-5" />
-            </button>
-          }
-        />
-        {toolbar}
-        <span className="ml-auto text-xs font-bold text-ink-faint">
-          {value.length}/{maxLength}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function StampButton({
-  onPick,
-  disabled,
-}: {
-  onPick(stamp: common.StampRef): void;
-  disabled?: boolean;
+  images: ReturnType<typeof useImageAttachments>;
+  stamp?: common.StampRef;
+  onRemoveStamp?(): void;
 }) {
   const { t } = useTranslation(NS);
   return (
-    <StampPicker
-      onPick={onPick}
-      trigger={
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={t("compose.stamp")}
-          className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 disabled:opacity-40"
+    <div className="flex flex-wrap items-end gap-3 px-3 py-2">
+      {images.images.map((image) => (
+        <Attached
+          key={image.key}
+          label={t("compose.removeImage")}
+          onRemove={() => images.remove(image.key)}
         >
-          <Sticker className="size-5" />
-        </button>
-      }
-    />
-  );
-}
-
-function PickedStamp({ stamp, onRemove }: { stamp: common.StampRef; onRemove(): void }) {
-  const { t } = useTranslation(NS);
-  return (
-    <div className="relative w-fit">
-      <StampImage stamp={stamp} size={88} />
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={t("compose.removeStamp")}
-        className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border-2 border-ink bg-surface"
-      >
-        <X className="size-4" />
-      </button>
+          <img
+            src={image.url}
+            alt=""
+            className="size-20 rounded-2xl border-2 border-line object-cover"
+          />
+          <PictureVeil picture={image} className="rounded-2xl" />
+        </Attached>
+      ))}
+      {stamp && (
+        <Attached label={t("compose.removeStamp")} onRemove={() => onRemoveStamp?.()}>
+          <StampImage stamp={stamp} size={88} />
+        </Attached>
+      )}
     </div>
   );
 }
@@ -242,6 +148,10 @@ export function ThreadComposer({
   const queryClient = useQueryClient();
   const postable = channels.filter((channel) => channel.canPost);
   const attachments = useImageAttachments(4);
+  const pictures = useAddMedia({
+    rules: { kinds: ["image"], max: attachments.room },
+    onAdd: attachments.add,
+  });
   const form = useAppForm({
     defaultValues: {
       channelId: "",
@@ -272,6 +182,7 @@ export function ThreadComposer({
         queryClient.setQueryData(communityKeys.thread(thread.shortId), thread);
         announcePost(thread.state, "thread");
         formApi.reset();
+        body.put(share ?? "");
         attachments.reset();
         onOpenChange(false);
         onCreated(thread);
@@ -281,8 +192,16 @@ export function ThreadComposer({
       }
     },
   });
-  const [chosen, written] = useStore(form.store, ({ values }) => [
+  const body = useComposerField({
+    initial: share,
+    completes: { mentions: "handles" },
+    onChange: (text) => form.setFieldValue("body", text),
+  });
+  const people = usePeopleSuggestions(body);
+  const [chosen, stamp, polled, written] = useStore(form.store, ({ values }) => [
     values.channelId,
+    values.stamp,
+    Boolean(values.poll),
     Boolean(values.body.trim() || values.stamp || values.poll),
   ]);
   const channel =
@@ -343,58 +262,47 @@ export function ThreadComposer({
             <form.AppField name="body" validators={{ onChange: threadBodyRule }}>
               {(field) => (
                 <div>
-                  <PostTextArea
+                  <MessageComposer
+                    look="box"
+                    rows={5}
+                    field={body}
                     label={t("compose.body")}
                     placeholder={t("compose.bodyPlaceholder")}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    maxLength={THREAD_BODY_LENGTH}
-                    rows={5}
-                    toolbar={
-                      <>
-                        <ImagePickButton
-                          label={t("compose.addImage")}
-                          disabled={attachments.full}
-                          room={attachments.room}
-                          onPick={attachments.add}
+                    max={THREAD_BODY_LENGTH}
+                    inputMax={THREAD_BODY_LENGTH}
+                    suggestions={people}
+                    adds={[
+                      {
+                        key: "photo",
+                        label: t("compose.addImage"),
+                        icon: <ImagePlus />,
+                        disabled: attachments.full,
+                        onSelect: pictures.open,
+                      },
+                      {
+                        key: "poll",
+                        label: t("polls:title"),
+                        icon: <BarChart3 />,
+                        disabled: polled,
+                        onSelect: () => form.setFieldValue("poll", newPoll(THREAD_POLL)),
+                      },
+                    ]}
+                    stamp={{ onPick: (stamp) => form.setFieldValue("stamp", stamp) }}
+                    attached={
+                      (stamp || attachments.images.length > 0) && (
+                        <PickedMedia
+                          images={attachments}
+                          stamp={stamp}
+                          onRemoveStamp={() => form.setFieldValue("stamp", undefined)}
                         />
-                        <StampButton onPick={(stamp) => form.setFieldValue("stamp", stamp)} />
-                        <form.Subscribe selector={(state) => state.values.poll}>
-                          {(poll) => (
-                            <button
-                              type="button"
-                              aria-label={t(poll ? "polls:remove" : "polls:add")}
-                              aria-pressed={Boolean(poll)}
-                              onClick={() =>
-                                form.setFieldValue("poll", poll ? undefined : newPoll(THREAD_POLL))
-                              }
-                              className={cn(
-                                "grid size-10 place-items-center rounded-full hover:bg-surface-2",
-                                poll ? "text-brand" : "text-ink-soft",
-                              )}
-                            >
-                              <BarChart3 className="size-5" />
-                            </button>
-                          )}
-                        </form.Subscribe>
-                      </>
+                      )
                     }
                   />
                   <field.Errors namespace={NS} />
                 </div>
               )}
             </form.AppField>
-            <ImageAttachmentRow images={attachments.images} onRemove={attachments.remove} />
-            <form.AppField name="stamp">
-              {(field) =>
-                field.state.value && (
-                  <PickedStamp
-                    stamp={field.state.value}
-                    onRemove={() => field.handleChange(undefined)}
-                  />
-                )
-              }
-            </form.AppField>
+            {pictures.node}
             <form.AppField name="poll" validators={{ onChange: threadPollRule }}>
               {(field) =>
                 field.state.value && (
@@ -444,8 +352,18 @@ export function ReplyComposer({
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [body, setBody] = useState("");
+  const field = useComposerField({ completes: { mentions: "handles" } });
+  const body = field.text;
+  const people = usePeopleSuggestions(field);
   const attachments = useImageAttachments(4);
+  const pictures = useAddMedia({
+    rules: { kinds: ["image"], max: attachments.room },
+    onAdd: attachments.add,
+  });
+  // Someone pressed "reply": the field is ready to write in.
+  useEffect(() => {
+    if (replyTo) field.focus();
+  }, [replyTo]);
   const wait = useSlowWait(thread.channelId);
 
   const send = useMutation({
@@ -461,7 +379,7 @@ export function ReplyComposer({
       if (!reply) return;
       if (!stamp) {
         recordEmojiUse(shortcodesIn(body));
-        setBody("");
+        field.put("");
         attachments.reset();
       }
       onClearReplyTo();
@@ -480,9 +398,6 @@ export function ReplyComposer({
   });
 
   const ready = (Boolean(body.trim()) || attachments.assetIds.length > 0) && !attachments.uploading;
-  const submit = () => {
-    if (ready && wait === 0 && !send.isPending) send.mutate(undefined);
-  };
   const quoted =
     replyTo &&
     (replyTo.pseudonym
@@ -490,58 +405,60 @@ export function ReplyComposer({
       : nameOf({ user: replyTo.author }) || "");
 
   return (
-    <section
-      aria-label={t("compose.replyTitle")}
-      className="sticker mt-4 flex flex-col gap-2 rounded-card bg-surface p-3"
-    >
-      {thread.pseudonym && (
-        <p className="flex items-center gap-1.5 px-1 text-xs font-bold text-ink-soft">
-          <VenetianMask className="size-4" />
-          {t("anonymous.replyHint")}
-        </p>
-      )}
-      {replyTo && (
-        <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1 truncate">
-            {t("compose.replyingTo", { number: replyTo.number, name: quoted })}
-          </span>
-          <button type="button" onClick={onClearReplyTo} aria-label={t("compose.cancelReplyTo")}>
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
-      <PostTextArea
+    <section aria-label={t("compose.replyTitle")} className="mt-4">
+      <MessageComposer
+        look="box"
+        field={field}
         label={t("compose.reply")}
         placeholder={t("compose.replyPlaceholder")}
-        value={body}
-        onChange={setBody}
-        maxLength={2000}
-        rows={2}
-        onSubmit={submit}
-        toolbar={
-          <>
-            <ImagePickButton
-              label={t("compose.addImage")}
-              disabled={attachments.full}
-              room={attachments.room}
-              onPick={attachments.add}
-            />
-            <StampButton
-              disabled={wait > 0 || send.isPending}
-              onPick={(stamp) => send.mutate(stamp)}
-            />
-          </>
+        sendLabel={t("compose.send")}
+        max={REPLY_BODY_LENGTH}
+        inputMax={REPLY_BODY_LENGTH}
+        suggestions={people}
+        adds={[
+          {
+            key: "photo",
+            label: t("compose.addImage"),
+            icon: <ImagePlus />,
+            disabled: attachments.full,
+            onSelect: pictures.open,
+          },
+        ]}
+        stamp={{ onPick: (stamp) => send.mutate(stamp), disabled: wait > 0 || send.isPending }}
+        about={
+          replyTo && {
+            kind: "reply",
+            title: t("compose.replyingTo", { number: replyTo.number, name: quoted ?? "" }),
+            body: replyTo.body,
+            onCancel: onClearReplyTo,
+          }
         }
+        above={
+          (thread.pseudonym || (channel && channel.slowModeSeconds > 0)) && (
+            <div className="flex flex-col gap-1 px-4 pt-2">
+              {thread.pseudonym && (
+                <p className="flex items-center gap-1.5 text-xs font-bold text-ink-soft">
+                  <VenetianMask className="size-4" />
+                  {t("anonymous.replyHint")}
+                </p>
+              )}
+              {channel && <SlowModeLine channel={channel} wait={wait} />}
+            </div>
+          )
+        }
+        attached={attachments.images.length > 0 && <PickedMedia images={attachments} />}
+        wait={
+          wait > 0 ? (
+            <Button size="sm" disabled>
+              {t("slow.button", { count: wait })}
+            </Button>
+          ) : undefined
+        }
+        canSend={ready}
+        sending={send.isPending}
+        onSend={() => send.mutate(undefined)}
       />
-      <ImageAttachmentRow images={attachments.images} onRemove={attachments.remove} />
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          {channel && <SlowModeLine channel={channel} wait={wait} />}
-        </div>
-        <Button size="sm" loading={send.isPending} disabled={!ready || wait > 0} onClick={submit}>
-          {wait > 0 ? t("slow.button", { count: wait }) : t("compose.send")}
-        </Button>
-      </div>
+      {pictures.node}
     </section>
   );
 }

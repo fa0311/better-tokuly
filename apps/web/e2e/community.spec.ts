@@ -110,7 +110,8 @@ test("create a community, post a thread with a poll; a friend joins by invite co
   const composer = page.getByRole("dialog");
   await composer.getByLabel("タイトル").fill("次の集まり、いつにする？");
   await composer.getByLabel("本文").fill("みんなの都合を教えて！");
-  await composer.getByRole("button", { name: "アンケートをつける" }).click();
+  await composer.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("menuitem", { name: "アンケート" }).click();
   await composer.getByLabel("選択肢1").fill("土曜");
   await composer.getByLabel("選択肢2").fill("日曜");
   await composer.getByRole("button", { name: "投稿する" }).click();
@@ -137,8 +138,9 @@ test("create a community, post a thread with a poll; a friend joins by invite co
   await theirs.getByRole("link", { name: "次の集まり、いつにする？" }).click();
   await expect(theirs).toHaveURL(new RegExp(`${threadUrl}$`));
   const theirPoll = theirs.getByRole("region", { name: "アンケート" });
-  await expect(theirPoll.getByText("投票すると結果が見られるよ")).toBeHidden();
+  await expect(theirPoll.getByText("投票すると結果が見られるよ")).toBeVisible();
   await theirPoll.getByRole("button", { name: "日曜" }).click();
+  await expect(theirPoll.getByText("投票すると結果が見られるよ")).toBeHidden();
   await expect(theirPoll.getByText("100%（1票）")).toBeVisible();
   await expect(theirPoll.getByText("1人が投票")).toBeVisible();
 

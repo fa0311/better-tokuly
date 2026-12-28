@@ -255,7 +255,6 @@ export default {
     bodyPlaceholder: "くわしく書いてみよう（画像・スタンプ・アンケートだけでもOK）",
     tags: "タグ",
     tagsHint: "スペースで区切って5個まで",
-    emoji: "絵文字",
     stamp: "スタンプ",
     removeStamp: "スタンプをはずす",
     addImage: "画像を追加",
@@ -269,7 +268,6 @@ export default {
     reply: "返信",
     replyPlaceholder: "返信を書こう…",
     replyingTo: "#{{number}} {{name}} に返信",
-    cancelReplyTo: "返信先をはずす",
     send: "返信する",
   },
   poll: {

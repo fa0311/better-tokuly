@@ -19,7 +19,6 @@ describe("moments links", () => {
   it("opens the web's pages on the app's screens", () => {
     expect(open("/moments")).toBe("/moments");
     expect(open("/moments/camera")).toBe("/moments");
-    expect(open("/moments/year")).toBe("/moments/recap");
     expect(open("/moments/friends")).toBe("/moments/friends");
   });
 

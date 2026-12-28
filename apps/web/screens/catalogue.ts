@@ -199,14 +199,12 @@ export const WEB_SCREENS: Record<string, Entry> = {
     }),
     "share.$token.tsx": guest({ params: (w) => ({ token: w.liveShareToken }) }),
     "_app/footprints.tsx": redirect("/map?footprints=me"),
-    "_app/history.index.tsx": member({ search: () => "tab=stats" }),
+    "_app/history.index.tsx": redirect("/lookback?kind=route"),
     "_app/history.$date.tsx": redirect("/lookback/<date>"),
     "_app/places.index.tsx": member(),
     "_app/places.new.tsx": member(),
     "_app/places.$placeId.index.tsx": member({ params: (w) => ({ placeId: w.place }) }),
     "_app/places.$placeId.edit.tsx": owner({ params: (w) => ({ placeId: w.place }) }),
-    "_app/recap.tsx": member(),
-    "_app/recap_.$period.tsx": redirect("/recap?p=<period>"),
   }),
 
   ...area("lookback", {
@@ -220,6 +218,18 @@ export const WEB_SCREENS: Record<string, Entry> = {
             : `kind=${variant}`,
     }),
     "_app/lookback.$date.tsx": member({ params: (w) => ({ date: w.historyDate }) }),
+    "_app/recap.tsx": member({
+      variants: ["highlights", "year", "numbers", "all-time", "moments", "moments-year"],
+      search: (_, variant) =>
+        ({
+          year: `p=${new Date().getFullYear()}`,
+          numbers: "chapter=numbers",
+          "all-time": "chapter=numbers&p=all",
+          moments: "chapter=moments",
+          "moments-year": `chapter=moments&p=${new Date().getFullYear()}`,
+        })[variant],
+    }),
+    "_app/recap_.$period.tsx": redirect("/recap?p=<period>"),
   }),
 
   ...area("chat", {
@@ -299,7 +309,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/vlog.new.tsx": owner(),
     "_app/vlog.$vlogId.tsx": owner({ params: (w) => ({ vlogId: w.vlog }) }),
     "_app/moments.calendar.tsx": redirect("/lookback?kind=moment"),
-    "_app/moments.year.tsx": owner(),
+    "_app/moments.year.tsx": redirect("/recap?p=<year>&chapter=moments"),
     "_app/moments.camera.tsx": owner(),
   }),
 

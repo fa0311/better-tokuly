@@ -44,6 +44,7 @@ export {
   reactionBlocker,
   realmojiGlyph,
 } from "./rules";
+export { spreadDays } from "./spread";
 export {
   countdownText,
   latenessText,

@@ -61,9 +61,9 @@ export const historyQueries = {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   }),
-  /** Totals since `from` (all time when `null`). */
-  stats: (client: History, from: Date | null) => ({
-    queryKey: keys.stats(from?.getTime() ?? null, null),
-    queryFn: () => client().getStats({ from: from ? fromDate(from) : undefined }),
+  /** Totals of a stretch of time; without an end, up to now; without either, of all time. */
+  stats: (client: History, { from, to }: { from?: Date; to?: Date }) => ({
+    queryKey: keys.stats(from?.getTime() ?? null, to?.getTime() ?? null),
+    queryFn: () => client().getStats({ from: from && fromDate(from), to: to && fromDate(to) }),
   }),
 };

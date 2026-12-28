@@ -58,7 +58,7 @@ export function PastDays({
         </Held>
       ) : (
         <>
-          <Summary kind={kind} days={days} />
+          <Summary month={month} kind={kind} days={days} />
           {/* What could be read is shown; what could not says so over it. */}
           {failed.length > 0 && (
             <div className="mb-3">
@@ -181,12 +181,23 @@ function DayRow({ day, kind }: { day: PastDay; kind: LookbackKind | undefined })
 }
 
 /** The month of a kind in numbers, and where more of it is. */
-function Summary({ kind, days }: { kind: LookbackKind | undefined; days: PastDay[] }) {
+function Summary({
+  month,
+  kind,
+  days,
+}: {
+  month: string;
+  kind: LookbackKind | undefined;
+  days: PastDay[];
+}) {
   const { t } = useTranslation("lookback");
   const formatDistance = useFormatDistance();
   if (kind === "moment")
     return (
-      <Line more={{ to: "/moments/year" }} label={t("yearOfMoments")}>
+      <Line
+        more={{ to: "/recap", search: { p: Number(month.slice(0, 4)), chapter: "moments" } }}
+        label={t("yearOfMoments")}
+      >
         {t("moments:calendar.summary", {
           posted: days.length,
           onTime: days.filter((day) => Number(day.moment?.lateSeconds) <= 0).length,
@@ -198,7 +209,10 @@ function Summary({ kind, days }: { kind: LookbackKind | undefined; days: PastDay
   const out = days.flatMap((day) => day.outing ?? []);
   const cells = out.reduce((sum, day) => sum + day.newCellCount, 0);
   return (
-    <Line more={{ to: "/history", search: { tab: "stats" } }} label={t("numbers")}>
+    <Line
+      more={{ to: "/recap", search: { p: month, ...(kind && { chapter: "numbers" }) } }}
+      label={t(kind ? "numbers" : "recapOfMonth")}
+    >
       {out.length > 0 &&
         t("history:calendar.totals", {
           days: out.length,
