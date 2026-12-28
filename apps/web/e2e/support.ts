@@ -360,6 +360,24 @@ export async function signInOnce(page: Page, account: Account) {
   await page.evaluate(() => window.localStorage.setItem("tokuly.signedIn", "1"));
 }
 
+/** What slides, rises or fades in `part` has come to its end, itself too: it stands where it stays. */
+export const atRest = (part: Locator): Promise<void> =>
+  expect
+    .poll(() =>
+      part.evaluate((element) => {
+        const above = [element, element.parentElement, ...element.querySelectorAll("*")];
+        return above.some((each) =>
+          each
+            ?.getAnimations()
+            .some(
+              ({ playState, effect }) =>
+                playState === "running" && effect?.getComputedTiming().endTime !== Infinity,
+            ),
+        );
+      }),
+    )
+    .toBe(false);
+
 /** The live map has found where it opens, drawn it and named it, and is not on its way elsewhere. */
 export async function mapAtRest(page: Page): Promise<void> {
   await expect(page.locator("[data-map-frame] .maplibregl-map:not([aria-busy])")).toBeVisible({

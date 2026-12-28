@@ -1,7 +1,8 @@
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { buyCoins } from "./coins";
 import {
   type Account,
+  atRest,
   befriend,
   createSharingAccount,
   expect,
@@ -120,7 +121,7 @@ test("a friend's drop is sealed until one is there, and tells its author who ope
   await page.goto(`/map?drop=${here}`);
   await expect(sheet.getByTestId("drop-says")).toHaveText("着いたね！ひらいてみよう");
   const openButton = sheet.getByRole("button", { name: "ひらく" });
-  await slidIn(sheet);
+  await atRest(sheet);
   const before = await openButton.boundingBox();
   await page.waitForTimeout(1_500);
   expect(await openButton.boundingBox()).toEqual(before);
@@ -145,24 +146,6 @@ test("a friend's drop is sealed until one is there, and tells its author who ope
   await expect(sheet).toBeHidden({ timeout: 15_000 });
   await expect(page.getByText("このドロップはもうないよ")).toBeVisible();
 });
-
-/** The sheet stands where it stays: beside the map it slides in by a few pixels. */
-const slidIn = (sheet: Locator) =>
-  expect
-    .poll(() =>
-      sheet.evaluate((element) => {
-        const above = [element, element.parentElement, ...element.querySelectorAll("*")];
-        return above.some((part) =>
-          part
-            ?.getAnimations()
-            .some(
-              ({ playState, effect }) =>
-                playState === "running" && effect?.getComputedTiming().endTime !== Infinity,
-            ),
-        );
-      }),
-    )
-    .toBe(false);
 
 const coinsOf = async (request: APIRequestContext, who: Account) => {
   const { balance } = await rpc<{ balance: { coins?: string; earnings?: string } }>(
@@ -266,7 +249,7 @@ test("a friend's drop says that there is a gift in it, and the first one there f
   await expect(note).toHaveText(/コインのギフトが入ってるよ！/, { timeout: 20_000 });
   await expect(sheet).not.toContainText("100");
   const open = sheet.getByRole("button", { name: "ひらく" });
-  await slidIn(sheet);
+  await atRest(sheet);
   const before = await open.boundingBox();
   await page.waitForTimeout(1_500);
   expect(await open.boundingBox()).toEqual(before);
