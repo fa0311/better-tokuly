@@ -10,6 +10,7 @@
  * screens.
  */
 
+import type { MePart } from "../map/me";
 import { type Destination, isShownTo, type Tint, type Viewer } from "./types";
 
 // ── Primary items ────────────────────────────────────────────────────────────────────────────
@@ -810,12 +811,52 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
     label: "map:safety.title",
     icon: "BellRing",
     keywords: {
-      ja: ["見守り", "到着通知", "着いたら通知", "とうちゃく", "SOS", "緊急", "きんきゅう"],
-      en: ["arrival alert", "place alert", "tell me when they arrive", "emergency", "sos"],
+      ja: ["見守り", "到着通知", "着いたら通知", "とうちゃく"],
+      en: ["arrival alert", "place alert", "tell me when they arrive"],
+    },
+  },
+  {
+    id: "trips",
+    path: "/map?panel=trips",
+    label: "map:trips.title",
+    icon: "Navigation",
+    keywords: {
+      ja: ["お出かけ", "向かう", "いま向かってる", "到着時間", "何時に着く"],
+      en: ["trip", "on my way", "eta", "arrival time", "heading to"],
+    },
+  },
+  {
+    id: "shares",
+    path: "/map?panel=shares",
+    label: "map:shares.title",
+    icon: "Link2",
+    keywords: {
+      ja: ["位置のリンク", "場所のリンク", "位置情報を送る", "むかえに来て", "ライブ共有"],
+      en: ["location link", "live link", "share my location", "pick me up"],
+    },
+  },
+  {
+    id: "turf",
+    path: "/map?panel=turf",
+    label: "map:turf.title",
+    icon: "Hexagon",
+    keywords: {
+      ja: ["縄張り", "陣地", "くわしい場所", "ともだちが行ったところ"],
+      en: ["turf", "territory", "who knows this area"],
+    },
+  },
+  {
+    id: "sos",
+    path: "/map?panel=sos",
+    label: "map:sos.title",
+    icon: "Siren",
+    keywords: {
+      ja: ["緊急", "きんきゅう", "助けて", "たすけて", "エスオーエス"],
+      en: ["emergency", "help me"],
     },
   },
 ];
-export type MapPanelId = "ghost" | "replay" | "meet" | "safety";
+export type MapPanelId = Exclude<MePart, "sharing"> | "replay" | "meet" | "turf" | "sos";
 
 /** The panel an address of the map asks for, if it is one of them. */
 export function mapPanel(value: unknown): MapPanelId | undefined {

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   applyInboxChange,
+  entryReceived,
   NOTIFY_CATEGORIES,
   notifyKeys,
   rereadInbox,
@@ -81,7 +82,7 @@ export function useNotificationsSync(): void {
       const event = frame.body.value.event;
       switch (event.case) {
         case "received": {
-          const entry = event.value.notification;
+          const entry = entryReceived(event.value, i18n.language);
           if (entry) applyInboxChange(queryClient, (pages, f) => withReceived(pages, entry, f));
           break;
         }

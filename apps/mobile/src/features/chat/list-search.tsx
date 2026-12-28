@@ -117,7 +117,7 @@ export function SearchItemRow({
           testID={`friend-${item.user.handle}`}
           user={item.user}
           online={item.online}
-          detail={item.nickname || undefined}
+          nickname={item.nickname}
           disabled={direct.opening}
           onPress={() => direct.open(item.user.id)}
         />

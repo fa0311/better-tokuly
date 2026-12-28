@@ -231,9 +231,6 @@ export default {
     noMatch: "見つからなかったよ",
     notOnMap: "まだマップにいない",
   },
-  moments: {
-    feed: "ともだちの瞬間一覧を見る",
-  },
   friend: {
     gone: "見つからないよ",
     goneBody: "ともだちじゃなくなったみたい",
@@ -349,8 +346,6 @@ export default {
     timers: { forever: "ずっと", h1: "1時間", h4: "4時間", h8: "8時間", h24: "24時間" },
     exception: "この人だけ別の設定",
     noFriends: "ともだちがまだいないよ",
-    onShort: "オン",
-    offShort: "オフ",
   },
   sharing: {
     turnedOnThisVisit:
@@ -409,13 +404,17 @@ export default {
   },
   me: {
     open: "じぶんのメニュー",
-    menu: "じぶん",
     subtitle: "じぶんの位置のこと、ぜんぶここ",
     views: "あなたを見た人",
     viewers: "この24時間で{{count}}人があなたのピンを見たよ",
     noViewers: "この24時間はまだ誰も見てないみたい",
-    count: "{{count}}件",
-    waiting: "{{count}}件の確認待ち",
+    parts: {
+      sharing: "共有",
+      ghost: "ゴースト",
+      trips: "おでかけ",
+      shares: "リンク",
+      safety: "みまもり",
+    },
   },
   stories: {
     title: "マップストーリー",

@@ -18,8 +18,7 @@ import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { locationClient, useLiveShares, useNow } from "./data";
 import { useSharingState } from "./own-location";
-import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
-import { useMapUi } from "./ui-store";
+import { SheetEmpty, SheetSection } from "./sheet";
 
 /** The link as it works from where the app is open (the server names its own public address). */
 export function shareLink(share: geo.LiveShare): string {
@@ -31,10 +30,9 @@ export function shareLink(share: geo.LiveShare): string {
 }
 
 /** Live shares: my position for someone outside Tokuly, by link, for a set time. */
-export function SharesPanel() {
+export function SharesPart() {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
-  const { stack, back, close } = useMapUi();
   const { data: shares, isPending } = useLiveShares();
   const sharing = useSharingState();
   const now = useNow(30_000);
@@ -66,13 +64,7 @@ export function SharesPanel() {
 
   const active = runningShares(shares, now);
   return (
-    <MapSheet
-      testId="shares-panel"
-      title={t("shares.title")}
-      subtitle={t("shares.subtitle")}
-      onBack={stack.length > 1 ? back : undefined}
-      onClose={close}
-    >
+    <div data-testid="shares-panel">
       <SheetSection title={t("shares.new")}>
         <form.AppForm>
           <form.Form className="rounded-2xl bg-surface-2 p-3">
@@ -210,6 +202,6 @@ export function SharesPanel() {
           title={t("shares.chatTitle")}
         />
       )}
-    </MapSheet>
+    </div>
   );
 }

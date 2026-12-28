@@ -160,7 +160,7 @@ impl WalletAdminService for Wallet {
             self.core.staff_looks.record(&ctx, Look::at_person(LookKind::Wallet, user_id)).await?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
             // Worded in the language of the person reading it, not the account owner's.
-            let locale = self.user_prefs(staff_id).await?.locale;
+            let locale = self.core.reply_language(&ctx).await?;
             // Staff trace payments: they are shown both parties, also a counterpart the owner is not told
             // (unless it was kept from the staff member themselves).
             let (entries, page) = self

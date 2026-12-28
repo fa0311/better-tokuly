@@ -8,7 +8,7 @@
  * domain, holding the decoded event.
  *
  *     client.onFrame((frame) => {
- *       if (frame.body.case === "wallet") applyWalletEvent(frame.body.value); // a WalletEvent
+ *       if (frame.body.case === "wallet") applyWalletEvent(queryClient, frame.body.value, language); // a WalletEvent
  *     });
  *
  * In a browser a domain's schemas are loaded with the first event of that

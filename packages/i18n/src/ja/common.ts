@@ -205,6 +205,39 @@ export default {
     ownerOnly: "あなただけに見えているよ",
     links: "ほかのページ",
   },
+  /**
+   * Who is who, and what is done about it, in the same words in every kind of room: a group, a
+   * community, a hangout, a live room, a watch party, a study room (docs/develop/ui.md).
+   */
+  people: {
+    role: {
+      owner: "オーナー",
+      admin: "管理者",
+      moderator: "モデレーター",
+      host: "ホスト",
+      cohost: "共同ホスト",
+      speaker: "スピーカー",
+      listener: "リスナー",
+      guest: "ゲスト",
+      member: "メンバー",
+    },
+    you: "（あなた）",
+    menu: "{{name}}のメニュー",
+    makeCohost: "共同ホストにする",
+    removeCohost: "共同ホストからはずす",
+    makeAdmin: "管理者にする",
+    removeAdmin: "管理者からはずす",
+    giveOwner: "オーナーをゆずる",
+    giveOwnerTitle: "{{name}}にオーナーをゆずる？",
+    giveHost: "ホストをゆずる",
+    giveHostTitle: "{{name}}にホストをゆずる？",
+    remove: "退出させる",
+    removeTitle: "{{name}}を退出させる？",
+    removed: "{{name}}を退出させたよ",
+    leave: "退出する",
+    leaveTitle: "{{name}}から退出する？",
+    left: "退出したよ",
+  },
   identity: {
     verified: "認証済み",
     bot: "Bot",

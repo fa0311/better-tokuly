@@ -138,7 +138,7 @@ impl CommentService for Engagement {
             let owners = Owners::from([(found.subject.key, found.owner_id())]);
             let mut rendered = self.render_comments(&rows, viewer, &owners).await?.into_iter();
             let mut subject = found.subject.preview();
-            self.name_links_in(viewer, &ctx.reading_language(), [&mut subject]).await;
+            self.name_links_in(viewer, &self.core.reply_language(&ctx).await?, [&mut subject]).await;
             ok(GetCommentResponse {
                 comment: rendered.next().into(),
                 parent: rendered.next().into(),
@@ -247,7 +247,7 @@ impl CommentService for Engagement {
             };
             let (rows, info) = self.comments_by(user_id, &page).await?;
             ok(ListMyCommentsResponse {
-                comments: self.in_context(&rows, user_id, &ctx.reading_language()).await?,
+                comments: self.in_context(&rows, user_id, &self.core.reply_language(&ctx).await?).await?,
                 page: info.into(),
                 ..Default::default()
             })

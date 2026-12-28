@@ -378,7 +378,7 @@ impl Chat {
     }
 
     pub(crate) async fn fixed_text(&self, fixed: Fixed, asker: Uuid) -> AppResult<String> {
-        Ok(fixed.text(&self.locale_of(asker).await?).to_owned())
+        Ok(fixed.text(&self.core.account_language(asker).await?).to_owned())
     }
 
     /// Answers with one of the server's own texts, which repeats nobody.
@@ -664,10 +664,6 @@ impl Chat {
             .execute(&self.core.db)
             .await?;
         Ok(())
-    }
-
-    pub(super) async fn locale_of(&self, user_id: Uuid) -> AppResult<String> {
-        Ok(tokuly_identity::users::find_by_id(&self.core, user_id).await?.map(|user| user.locale).unwrap_or_default())
     }
 }
 

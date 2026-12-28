@@ -78,7 +78,9 @@ export function MemberMenu({
         .setMemberRole({ communityId: c.id, userId, role }),
     (answer, role) => {
       store(answer);
-      toast.success(t("members.roleDone", { name, role: t(`role.${ROLE_KEYS[role]}`) }));
+      toast.success(
+        t("members.roleDone", { name, role: t(`common:people.role.${ROLE_KEYS[role]}`) }),
+      );
     },
     { once: true },
   );
@@ -131,7 +133,7 @@ export function MemberMenu({
       else dropMember(queryClient, c.id, userId);
       if (kind === "ban")
         void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
-      toast(t(`members.${kind}Done`, { name }));
+      toast(t(kind === "remove" ? "common:people.removed" : `members.${kind}Done`, { name }));
     },
   );
 
@@ -145,21 +147,21 @@ export function MemberMenu({
       case "role":
         return {
           key: `role-${ROLE_KEYS[action.role]}`,
-          label: t("members.makeRole", { role: t(`role.${ROLE_KEYS[action.role]}`) }),
+          label: t("members.makeRole", { role: t(`common:people.role.${ROLE_KEYS[action.role]}`) }),
           icon: <Shield size={20} color={colors.ink} />,
           onPress: () => setRole.write(action.role),
         };
       case "transfer":
         return {
           key: "transfer",
-          label: t("members.transfer"),
+          label: t("common:people.giveOwner"),
           icon: <Crown size={20} color={colors.ink} />,
           onPress: () =>
             transfer.ask(
               {
-                title: t("members.transferTitle", { name }),
+                title: t("common:people.giveOwnerTitle", { name }),
                 description: t("members.transferBody"),
-                confirmLabel: t("members.transfer"),
+                confirmLabel: t("common:people.giveOwner"),
                 danger: true,
               },
               "transfer",
@@ -182,7 +184,7 @@ export function MemberMenu({
       case "remove":
         return {
           key: "remove",
-          label: t("members.remove"),
+          label: t("common:people.remove"),
           icon: <UserMinus size={20} color={colors.danger} />,
           destructive: true,
           onPress: () => ask("remove", 0),
@@ -231,9 +233,11 @@ export function MemberMenu({
       {asking && (
         <ReasonDialog
           testID={`member-${asking}`}
-          title={t(`members.${asking}Title`, { name })}
+          title={t(asking === "remove" ? "common:people.removeTitle" : `members.${asking}Title`, {
+            name,
+          })}
           description={t(`members.${asking}Body`)}
-          confirmLabel={t(`members.${asking}`)}
+          confirmLabel={t(asking === "remove" ? "common:people.remove" : `members.${asking}`)}
           required={asking === "ban"}
           danger={asking !== "timeout"}
           onConfirm={(reason) => sanction.send({ kind: asking, reason, seconds })}

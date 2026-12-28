@@ -129,6 +129,7 @@ function FriendList({ onFind }: { onFind(name: string): void }) {
                 <UserRow
                   key={friend.user.id}
                   user={friend.user}
+                  nickname={friend.nickname}
                   note={
                     friend.status?.text ? `${friend.status.emoji} ${friend.status.text}` : undefined
                   }

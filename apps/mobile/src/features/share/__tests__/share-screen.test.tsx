@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
 import { router } from "expo-router";
-import { useIncomingShare } from "expo-sharing";
+import { getSharedPayloads, useIncomingShare } from "expo-sharing";
 import { toast } from "#/components/toast";
 import ShareBackground from "../background";
 import { ShareScreen } from "../share-screen";
@@ -142,13 +142,20 @@ describe("the share chooser", () => {
   });
 });
 
-describe("a share that arrives", () => {
-  it("opens the chooser, and nothing opens without one", async () => {
-    incoming([]);
+describe("what waits when an account is there", () => {
+  it("opens the chooser once", async () => {
+    (getSharedPayloads as jest.Mock).mockReturnValue([text]);
     const view = await render(<ShareBackground />);
-    expect(router.push).not.toHaveBeenCalled();
-    incoming([text]);
     await view.rerender(<ShareBackground />);
+    expect(router.push).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenCalledWith("/share");
+  });
+
+  it("opens nothing without a share, nor for one that arrives: its link does", async () => {
+    (getSharedPayloads as jest.Mock).mockReturnValue([]);
+    const view = await render(<ShareBackground />);
+    (getSharedPayloads as jest.Mock).mockReturnValue([text]);
+    await view.rerender(<ShareBackground />);
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

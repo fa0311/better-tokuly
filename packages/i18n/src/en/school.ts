@@ -383,7 +383,6 @@ export default {
     nobodyHere: "Nobody is here yet",
     invitedBadge: "You're invited",
     joinedBadge: "You're in",
-    hostBadge: "Host",
     hostAway: "The host is away",
     sharedTimer: "Shared timer",
     waitingForHost: "Waiting for {{name}} to start the timer",
@@ -391,7 +390,6 @@ export default {
     join: "Enter",
     full: "Full",
     joinEndsSession: "Entering logs and ends your current timer",
-    leave: "Leave the room",
     leftToast: "Nice work! You studied {{time}}",
     reactionsLabel: "Reactions",
     reactions: {
@@ -401,8 +399,6 @@ export default {
       coffee: "Break time?",
       wave: "Hey!",
     },
-    reactTo: "Send a reaction",
-    removeMember: "Remove from the room",
     menu: "Room menu",
     shareToChat: "Invite in chat",
     invite: "Invite friends",
@@ -556,7 +552,7 @@ export default {
     TIME_RANGE_INVALID: "That time doesn't work (between a minute and 24 hours, in the past)",
     SESSION_NOT_FOUND: "That session wasn't found",
     ALREADY_HOSTING: "You already have a room open. Close that one first",
-    CANNOT_REMOVE_SELF: 'You can\'t remove yourself. Use "Leave the room"',
+    CANNOT_REMOVE_SELF: "You can't remove yourself. Use “Leave” instead",
     PERIOD_INVALID: "The period must be 1-12",
   },
 } as const;

@@ -869,4 +869,7 @@ message BalanceChanged {
   Balance balance = 1;
   // The movement that caused the change, ready for the history list.
   LedgerEntry entry = 2;
+  // The description of `entry` in both languages: its own is in the account's,
+  // and a client that is in another shows this one.
+  tokuly.common.v1.LocalizedText entry_description = 3;
 }

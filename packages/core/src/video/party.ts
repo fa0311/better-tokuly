@@ -1,4 +1,5 @@
 import { type Timestamp, toMillis, video } from "@tokuly/api";
+import type { PersonLike, PersonRole } from "../identity";
 import type { SharedPlayback } from "./party-sync";
 
 const { PartyLeaveReason, PartyRole, PartyEndReason } = video;
@@ -272,6 +273,15 @@ export function partyChatEntries(
       (notice): PartyChatEntry => ({ kind: "notice", atMs: notice.atMs, notice }),
     ),
   ].sort((a, b) => a.atMs - b.atMs);
+}
+
+/** Who a member is drawn as: their account, or the name a guest came in with, which has no page. */
+export const partyPerson = (member: video.PartyMember): PersonLike =>
+  member.user ?? { id: member.id, displayName: member.name };
+
+/** What a member is in the party; whether they are a guest is told apart from it. */
+export function partyRole({ role }: Pick<video.PartyMember, "role">): PersonRole {
+  return role === PartyRole.HOST ? "host" : role === PartyRole.COHOST ? "cohost" : "member";
 }
 
 /** What one member may do to another (never to themselves). */

@@ -252,13 +252,14 @@ impl Geo {
     }
 
     /// The search on the map: Tokuly places the viewer may see, their own first, then by distance (from `near`)
-    /// and popularity; then the geocoder, the external one when configured, the bundled gazetteer otherwise.
+    /// and popularity; then the geocoder, the external one when configured, the bundled gazetteer otherwise, in Japanese or not (`ja`).
     pub(crate) async fn find_places(
         &self,
         viewer: Uuid,
         query: &str,
         near: Option<Point>,
         limit: usize,
+        ja: bool,
     ) -> AppResult<FoundPlaces> {
         let friends = graph::friend_ids(&self.core, viewer).await?;
         let hidden = graph::blocked_ids_either(&self.core, viewer).await?;
@@ -289,7 +290,6 @@ impl Geo {
         if query.is_empty() || wanted == 0 {
             return Ok(FoundPlaces { known, elsewhere: Vec::new() });
         }
-        let ja = self.speaks_japanese(viewer).await?;
         let mut params = vec![("q", query.to_owned()), ("limit", wanted.to_string())];
         if let Some((lat, lng)) = near {
             params.push(("lat", lat.to_string()));
@@ -581,7 +581,8 @@ impl PlaceService for Geo {
             if query.is_empty() && near.is_none() {
                 return ok(SearchPlacesResponse::default());
             }
-            let FoundPlaces { known: rows, elsewhere } = self.find_places(viewer, query, near, limit).await?;
+            let FoundPlaces { known: rows, elsewhere } =
+                self.find_places(viewer, query, near, limit, self.replies_in_japanese(&ctx).await?).await?;
             let mut visited = self.friends_visited(viewer, &rows.iter().map(|row| row.id).collect::<Vec<_>>()).await?;
             let distance_from = |position: Point| near.map(|near| math::distance(near, position));
             let mut results: Vec<PlaceSearchResult> = rows
@@ -635,7 +636,7 @@ impl PlaceService for Geo {
     ) -> ServiceResult<ListPlaceSuggestionsResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            let ja = self.speaks_japanese(user_id).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             let suggestions = self
                 .place_suggestions(user_id)
                 .await?

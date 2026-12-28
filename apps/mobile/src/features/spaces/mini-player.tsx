@@ -101,7 +101,7 @@ function Pill({ active }: { active: ActiveVenue }) {
       <Pressable
         testID="spaces-inside-bar-leave"
         accessibilityRole="button"
-        accessibilityLabel={t("mini.leave")}
+        accessibilityLabel={t(active.kind === "space" ? "common:people.leave" : "hangout.leave")}
         onPress={() => void leaveVenue(queryClient)}
         hitSlop={4}
         className="size-9 items-center justify-center rounded-full bg-danger"

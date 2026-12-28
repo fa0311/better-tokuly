@@ -147,7 +147,7 @@ export function useConversationMenu(
   if (isGroup(conversation))
     entries.push({
       key: "leave",
-      label: t("menu.leave"),
+      label: t("common:people.leave"),
       icon: icon(LogOut, true),
       destructive: true,
       onPress: () => onDialog({ type: "leave", conversation }),

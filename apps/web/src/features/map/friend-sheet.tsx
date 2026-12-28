@@ -261,7 +261,9 @@ export function FriendSheet({ userId }: { userId: string }) {
       <SheetSection
         title={t("ghost.forThisFriend", { name })}
         action={
-          <TextButton onClick={() => push({ kind: "ghost" })}>{t("ghost.openSettings")}</TextButton>
+          <TextButton onClick={() => push({ kind: "me", part: "ghost" })}>
+            {t("ghost.openSettings")}
+          </TextButton>
         }
       >
         <GhostQuickPick userIds={[userId]} current={myRule} />

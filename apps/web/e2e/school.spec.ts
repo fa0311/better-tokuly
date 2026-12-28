@@ -431,7 +431,7 @@ test("two people in a study room follow one timer, see each other and react", as
   expect(await timerSeconds(theirs)).toBe(paused);
 
   // The friend leaves; the host sees them go.
-  await theirs.getByRole("button", { name: "部屋を出る" }).click();
+  await theirs.getByRole("button", { name: "退出する" }).click();
   await expect(theirs).toHaveURL(/\/school\/rooms$/);
   await expect(members.getByRole("listitem")).toHaveCount(1);
   await theirs.context().close();
