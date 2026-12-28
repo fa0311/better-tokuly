@@ -1,5 +1,5 @@
 import type { IdentityProps, PersonRole } from "@tokuly/core/identity";
-import { type ReactNode, Suspense } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import type { AvatarProps } from "#/components/ui/avatar";
 import type { MenuAction } from "#/components/ui/menu";
@@ -104,6 +104,7 @@ export function UserRow({
     ) : (
       own || detail
     );
+  const [asked, setAsked] = useState(false);
   const menuLabel = t("people.menu", { name: called });
   const body = (
     <>
@@ -141,8 +142,8 @@ export function UserRow({
       </span>
       {children}
       {menu && menu.length > 0 && (
-        <Suspense fallback={<MoreButton aria-label={menuLabel} />}>
-          <RowMenu name={called} label={menuLabel} actions={menu} />
+        <Suspense fallback={<MoreButton aria-label={menuLabel} onClick={() => setAsked(true)} />}>
+          <RowMenu name={called} label={menuLabel} actions={menu} asked={asked} />
         </Suspense>
       )}
     </>

@@ -6,10 +6,20 @@ export function RowMenu({
   name,
   label,
   actions,
+  asked,
 }: {
   name: string;
   label: string;
   actions: MenuAction[];
+  /** The ⋯ was pressed while this was loading. */
+  asked: boolean;
 }) {
-  return <Menu title={name} actions={actions} trigger={<MoreButton aria-label={label} />} />;
+  return (
+    <Menu
+      title={name}
+      actions={actions}
+      defaultOpen={asked}
+      trigger={<MoreButton aria-label={label} />}
+    />
+  );
 }
