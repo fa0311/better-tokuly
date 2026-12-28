@@ -16,7 +16,7 @@ import { useAnswerFree } from "../free/answer";
 import { FreeFriendSheet } from "../free/friend-sheet";
 import { useNow } from "../parts";
 
-export interface ProfilePlansProps {
+interface ProfilePlansProps {
   /** `Profile.cards` of the profile on show; cards of other domains are ignored. */
   cards: identity.ProfileCard[];
   /** Whose profile it is. */

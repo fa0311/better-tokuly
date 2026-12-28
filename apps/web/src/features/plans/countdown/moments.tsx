@@ -19,18 +19,12 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
+import { useExams } from "#/features/school";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import {
-  anniversaryClient,
-  keys,
-  useAnniversaries,
-  useBirthdays,
-  useCountdowns,
-  useExams,
-} from "../api";
+import { anniversaryClient, keys, useAnniversaries, useBirthdays, useCountdowns } from "../api";
 import { todayYmd } from "../dates";
 import { DayLines } from "../days/day-lines";
 import { SectionTitle } from "../parts";

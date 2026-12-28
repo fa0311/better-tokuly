@@ -1,8 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { plans, school } from "@tokuly/api";
+import { plans } from "@tokuly/api";
 import { type FreeBoardPage, planKeys as keys, planQueries } from "@tokuly/core/plans";
 import { journal } from "@tokuly/core/query";
-import { schoolQueries } from "@tokuly/core/school";
 import { api } from "#/lib/api";
 import { planTimeZone } from "./dates";
 
@@ -133,11 +132,6 @@ export function useAnniversaries() {
     queryKey: keys.anniversaries,
     queryFn: async () => (await anniversaryClient().listAnniversaries({})).anniversaries,
   });
-}
-
-/** The viewer's exams, as あと◯日 counts to them: the school's own list, under its key. */
-export function useExams() {
-  return useQuery(schoolQueries.exams(() => api().service(school.ExamService)));
 }
 
 export function useBirthdays() {

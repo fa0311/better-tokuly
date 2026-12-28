@@ -8,12 +8,13 @@ import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
+import { useExams } from "#/features/school/data";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { BirthdaysSection } from "../anniversaries/birthdays";
 import { StartCounterSheet } from "../anniversaries/start-counter-sheet";
 import { CountdownSheet } from "../countdowns/countdown-sheet";
-import { useAnniversaries, useCountdowns, useExams, usePlanZone } from "../data";
+import { useAnniversaries, useCountdowns, usePlanZone } from "../data";
 import { DayLines } from "./day-lines";
 
 /**
