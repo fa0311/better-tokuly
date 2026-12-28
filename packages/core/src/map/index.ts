@@ -119,6 +119,7 @@ export {
   postedPlaceStartsOff,
   postingFixQuery,
 } from "./posted-place";
+export { reactionForce, reactionLook, reactionRecap } from "./reactions";
 export {
   awaitsAnswer,
   type Delivery,

@@ -33,7 +33,10 @@ export const MAP_ANSWERS = answers("map", {
   ...onlyOn("web", "a private window forgets the choice; the phone keeps it", {
     "sharing.turnedOnThisVisit": { tone: "done", staysMs: 8000 },
   }),
-  ...onlyOn("app", "the web draws the meeting over its map, in the same words", {
+  ...onlyOn("app", "the web draws them over its map, in the same words", {
     "reactions.bumped": "done",
+    "reactions.received": { tone: "told", icon: "💌" },
+    "reactions.recap": { tone: "told", icon: "💌", staysMs: 7000 },
+    "reactions.recapMany": { tone: "told", icon: "💌", staysMs: 7000 },
   }),
 });
