@@ -223,6 +223,32 @@ test("a name changed while the reader was away is on every row once they are bac
   expect(new Set(after.values())).toEqual(new Set(["ねむいクマ"]));
 });
 
+test("who may not post in a group votes in its poll all the same", async ({
+  page,
+  request,
+  me,
+}) => {
+  const owner = await createAccount(request, "Aoi");
+  const { conversationId } = await groupOf(request, owner, me);
+  await rpc(request, `${SERVICE}/UpdateGroup`, { conversationId, onlyManagersPost: true }, owner);
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId,
+      clientId: crypto.randomUUID(),
+      text: "次はいつ？",
+      poll: { choices: ["土曜", "日曜"], durationSeconds: "3600" },
+    },
+    owner,
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const poll = page.getByTestId("poll");
+  await poll.getByRole("button", { name: "日曜" }).click();
+  await expect(poll.getByTestId("poll-share")).toHaveText(["0%（0票）", "100%（1票）"]);
+  await expect(poll.getByRole("button", { name: "締め切る" })).toHaveCount(0);
+});
+
 test("who may not know a persona is sent nothing of its new name", async ({
   page,
   browser,

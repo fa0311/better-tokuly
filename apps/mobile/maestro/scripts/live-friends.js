@@ -44,7 +44,7 @@ call(
   friend.token,
 );
 const title = `e2e live ${Date.now().toString(36)}`;
-call(
+const { stream } = call(
   "tokuly.live.v1.LiveStreamService/CreateStream",
   {
     title,
@@ -55,3 +55,5 @@ call(
 );
 output.me = me.handle;
 output.title = title;
+output.stream = stream.summary.id;
+output.friendToken = friend.token;

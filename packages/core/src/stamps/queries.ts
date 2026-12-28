@@ -1,6 +1,20 @@
-import type { stamp } from "@tokuly/api";
+import { stamp } from "@tokuly/api";
 import { type ClientSource, nextCursor } from "../query";
 import { stampKeys } from "./keys";
+import type { Price, Section } from "./shelves";
+
+/** A shelf of the store and a price, as the server names them. */
+export const SECTION_VALUE: Record<Section, stamp.StoreSection> = {
+  popular: stamp.StoreSection.POPULAR,
+  new: stamp.StoreSection.NEW,
+  featured: stamp.StoreSection.FEATURED,
+  official: stamp.StoreSection.OFFICIAL,
+};
+export const PRICE_VALUE: Record<Price, stamp.PriceFilter> = {
+  all: stamp.PriceFilter.UNSPECIFIED,
+  free: stamp.PriceFilter.FREE,
+  paid: stamp.PriceFilter.PAID,
+};
 
 type Store = ClientSource<typeof stamp.StampStoreService>;
 type Library = ClientSource<typeof stamp.StampLibraryService>;

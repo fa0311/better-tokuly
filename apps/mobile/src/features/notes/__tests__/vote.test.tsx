@@ -55,6 +55,6 @@ it("a poll whose choices changed is loaded again, and the vote is asked for anew
   const cached = queryClient.getQueryData<notes.Note>(key);
   expect(cached?.poll).toEqual(now);
   await rerender(shown(now));
-  expect(screen.getByRole("checkbox", { name: "とり" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /^とり/ })).not.toBeChecked();
   expect(screen.getByTestId("poll-vote")).toBeDisabled();
 });

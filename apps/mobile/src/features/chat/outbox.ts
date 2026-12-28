@@ -10,9 +10,11 @@ import {
   isSecret,
   type OutgoingMessage,
   type OutgoingPlace,
+  type OutgoingPoll,
   type PendingState,
   patchConversation,
   placeOf,
+  pollOf,
   previewMessage as preview,
   readConversation,
   SEND_TRIES,
@@ -317,6 +319,7 @@ function deliver(
             attachmentAssetIds: assetIds,
             stampId: item.stamp?.id ?? "",
             location: item.location ? placeOf(item.location) : undefined,
+            poll: item.poll && pollOf(item.poll),
             replyToMessageId: item.replyTo?.id ?? "",
             viewOnce: item.viewOnce ?? false,
             asGroup: item.asGroup ?? false,
@@ -365,6 +368,7 @@ export function send(
     files?: OutgoingFile[];
     stamp?: common.StampRef;
     location?: OutgoingPlace;
+    poll?: OutgoingPoll;
     replyTo?: chat.Message;
     /** The POV request this answers. */
     povRequestId?: string;
@@ -385,6 +389,7 @@ export function send(
     files: draft.files ?? [],
     stamp: draft.stamp,
     location: draft.location,
+    poll: draft.poll,
     replyTo: draft.replyTo,
     povRequestId: draft.povRequestId,
     viewOnce: draft.viewOnce,

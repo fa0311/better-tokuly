@@ -9139,6 +9139,7 @@ dependencies = [
  "tokuly-core",
  "tokuly-identity",
  "tokuly-media",
+ "tokuly-polls",
  "tokuly-proto",
  "tokuly-social",
  "tokuly-stamp",
@@ -9869,6 +9870,19 @@ dependencies = [
  "tokuly-social",
  "tokuly-testkit",
  "tracing",
+ "unicode-segmentation",
+ "uuid",
+]
+
+[[package]]
+name = "tokuly-polls"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "sqlx",
+ "tokuly-core",
+ "tokuly-proto",
+ "tokuly-testkit",
  "unicode-segmentation",
  "uuid",
 ]

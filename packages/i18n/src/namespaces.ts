@@ -38,6 +38,7 @@ export const NAMESPACES = [
   "permissions",
   "places",
   "plans",
+  "polls",
   "profile",
   "profileBook",
   "quest",

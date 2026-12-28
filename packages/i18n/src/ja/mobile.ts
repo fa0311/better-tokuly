@@ -371,7 +371,6 @@ export default {
   },
   emoji: {
     pick: "絵文字",
-    deckEmptyBody: "絵文字をひらいて「デッキにピンどめ」しよう！",
     submit: "絵文字を申請する",
     submissions: "じぶんの申請",
   },

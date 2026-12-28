@@ -114,6 +114,15 @@ writing assistant and Tokuly Bot.
   - A notification that quotes it ends with it ([notify](notify.md#behaviour)): Android takes it down about ten
     seconds later (a sleeping phone when it is picked up), iOS and browsers when Tokuly is
     opened. A picture somebody saved and a screenshot are out of reach. The setting says both.
+- **Polls** (`polls.rs`, `MESSAGE_KIND_POLL`; the votes are [`tokuly_polls`](../../backend/crates/polls/src/lib.rs)'s): a
+  message with 2 to 10 choices whose text, if any, is the question. It is sent as a text is, by whoever may write there, also
+  in a message request, and takes what a note's poll takes.
+  - Everyone who may react to the message votes, so also a member of a group where only managers post. A vote can be
+    changed and taken back until the poll ends. Who voted for what is told to nobody; in an anonymous group that holds for the
+    personas too.
+  - It ends at its time, or when somebody who may unsend the message ends it (`ClosePoll`). Nobody is notified.
+  - It cannot be edited or forwarded, and goes with its message. A secret talk has none: the server counts the votes, so
+    it would have to read them.
 - **Photos and videos that open once** (`view_once.rs`, `MESSAGE_KIND_VIEW_ONCE`): one photo or video without text, which
   each person it was sent to opens one time. Not in a secret talk or in a message request (which carry no photos).
   - The message says that there is one, whether it is a video, how it stands and who opened it (`view_once`). No answer
@@ -613,7 +622,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   drops what an unsent message said, and the edits of it, when it hears of it; one that was away asks first, whenever
   it brings the talk up to date, for what was unsent after the last number it knows (`ListUnsent`), so also a message
   it read long before goes, and no reply quotes it. Plain messages, server reactions, pins, forwards,
-  search, link previews, calls, POV requests, photos to open once, the AI assistant and Tokuly Bot are refused
+  search, link previews, polls, calls, POV requests, photos to open once, the AI assistant and Tokuly Bot are refused
   (`NOT_IN_SECRET_TALK`).
 - **Files** are photos, videos, voice messages and any other file, up to `max_secret_file_mb` each and five in a message.
   - *Format.* The device encrypts each file with a key of its own in the `aes128gcm` content coding of RFC 8188
@@ -776,6 +785,8 @@ who declined a conversation receive nothing from it. Contract and ordering:
   see it. Its first words are a `message_created`, its end is a `message_updated` with reason ANSWERED.
 - `messages_expired` — messages disappeared: their IDs, once the job settled them.
 - `reaction_changed` — a reaction was added or removed, with the new count of that emoji.
+- `poll_changed` — a vote in the poll of a message, or its end: the counts to everyone who can read it, and with their own
+  choices to every device of whoever voted.
 - `read_receipt` — another member's read cursor moved forward, to the accepted members but the reader; reading a
   message request tells nobody. In an anonymous group it says from where to where, and not whose.
 - `read_state` — what is unread for the member changed by reading or by the unread mark, to their own devices.

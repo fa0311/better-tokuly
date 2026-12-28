@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useNameOf } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import { NS } from "./data";
 
 /** Who made a pack: Tokuly, a creator, or someone who left. */
@@ -69,19 +70,33 @@ export const openPack = (pack: stamp.PackSummary) =>
 export const openCreator = (userId: string) =>
   router.push({ pathname: "/stamps/creator/[id]", params: { id: userId } });
 
-/** A pack on a store shelf: its cover over its name, who made it and the price. */
-export function PackCard({ pack }: { pack: stamp.PackSummary }) {
+/** A pack on a store shelf: its cover over its name, who made it and the price; its `rank` in a ranking. */
+export function PackCard({ pack, rank }: { pack: stamp.PackSummary; rank?: number }) {
   const creatorName = useCreatorName();
   const { t } = useTranslation(NS);
   return (
     <Pressable
       testID={`pack-${pack.id}`}
       accessibilityRole="button"
-      accessibilityLabel={pack.name}
+      accessibilityLabel={rank ? `${rank}. ${pack.name}` : pack.name}
       onPress={() => openPack(pack)}
       className="w-32 gap-1"
     >
       <PackCover pack={pack} size={128} />
+      {rank !== undefined && (
+        <View
+          className={`absolute -top-1 -left-1 size-8 items-center justify-center rounded-full border-2 border-ink ${
+            rank <= 3 ? "bg-sun" : "bg-surface"
+          }`}
+        >
+          <Text
+            className="text-sm font-black text-ink"
+            style={rank <= 3 ? { color: INK_ON_BRIGHT } : undefined}
+          >
+            {rank}
+          </Text>
+        </View>
+      )}
       <Text numberOfLines={1} className="font-black text-ink">
         {pack.name}
       </Text>
@@ -93,14 +108,16 @@ export function PackCard({ pack }: { pack: stamp.PackSummary }) {
   );
 }
 
-/** Packs side by side under a heading; `onMore` leads to all of them. */
+/** Packs side by side under a heading, numbered when `ranked`; `onMore` leads to all of them. */
 export function Shelf({
   title,
   packs,
+  ranked = false,
   onMore,
 }: {
   title: string;
   packs: stamp.PackSummary[];
+  ranked?: boolean;
   onMore?: () => void;
 }) {
   const { t } = useTranslation(NS);
@@ -118,10 +135,12 @@ export function Shelf({
       <FlatList
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-3 px-4"
+        contentContainerClassName="gap-3 px-4 pt-1"
         data={packs}
         keyExtractor={(pack) => pack.id}
-        renderItem={({ item }) => <PackCard pack={item} />}
+        renderItem={({ item, index }) => (
+          <PackCard pack={item} rank={ranked ? index + 1 : undefined} />
+        )}
       />
     </View>
   );

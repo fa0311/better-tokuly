@@ -16,7 +16,7 @@ import { useGuest, useMe } from "#/stores/session";
 import { chatClient, useBlockedIds, useGiftTiers } from "../api";
 import { GiftDialog } from "../gifts/gift-dialog";
 import { useNow } from "../parts";
-import { CreatePollDialog, PollCard } from "../polls";
+import { CreatePollDialog, StreamPoll } from "../polls";
 import { useChatMessages } from "../room";
 import { GiftBubble } from "./chat-line";
 import { ChatList } from "./chat-list";
@@ -197,7 +197,7 @@ export function LiveChat({
       <PinnedMessage stream={stream} />
       <Highlights stream={stream} tiers={tiers} />
       {poll && (
-        <PollCard
+        <StreamPoll
           poll={poll}
           canVote={Boolean(viewer) && writable}
           canManage={Boolean(viewer?.isModerator)}
@@ -248,7 +248,7 @@ export function LiveChat({
       {viewer?.isModerator && (
         <>
           <ViewersDialog stream={stream} open={viewers} onOpenChange={setViewers} />
-          <CreatePollDialog streamId={streamId} open={polling} onOpenChange={setPolling} />
+          {polling && <CreatePollDialog streamId={streamId} onClose={() => setPolling(false)} />}
         </>
       )}
       <StampSheet stampId={stampId} onClose={() => setStampId(undefined)} />

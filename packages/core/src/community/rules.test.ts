@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
+import { newPoll, THREAD_POLL } from "../polls";
 import {
   checkInCodeRule,
   cleanLine,
@@ -86,10 +87,10 @@ describe("the rules of threads, events and the staff's pages", () => {
   });
 
   it("take no poll, or one of two different options", () => {
-    const poll = { options: ["はい", "いいえ"], multiple: false, hours: 0 };
+    const poll = { ...newPoll(THREAD_POLL), choices: ["はい", "いいえ"] };
     expect(reason(threadPollRule, undefined)).toBeUndefined();
     expect(reason(threadPollRule, poll)).toBeUndefined();
-    expect(reason(threadPollRule, { ...poll, options: ["はい", " はい"] })).toBe("POLL_INVALID");
+    expect(reason(threadPollRule, { ...poll, choices: ["はい", " はい"] })).toBe("POLL_INVALID");
   });
 
   it("say which end of an event's times is wrong", () => {

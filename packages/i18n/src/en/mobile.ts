@@ -366,7 +366,6 @@ export default {
   },
   emoji: {
     pick: "Emoji",
-    deckEmptyBody: "Open an emoji and pin it to your deck!",
     submit: "Submit an emoji",
     submissions: "Your submissions",
   },

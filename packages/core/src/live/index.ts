@@ -7,6 +7,7 @@
  * across a read, and what every pushed `LiveEvent` changes.
  * Players, the realtime subscription and the studio stay in each app.
  */
+
 export {
   type ClipsOf,
   checkStanding,
@@ -112,16 +113,7 @@ export {
   overlaySettings,
 } from "./overlays";
 export { asPlayer, recordingUrl } from "./player";
-export {
-  checkPoll,
-  cleanPollText,
-  POLL_DURATION_DEFAULT,
-  POLL_DURATIONS,
-  POLL_RULES,
-  type PollCheck,
-  type PollProblem,
-  pollTextLength,
-} from "./poll-rules";
+export { pollOfStream } from "./poll";
 export { RAID_POLICIES, type RaidPolicyKey, raidPolicyKey } from "./raids";
 export {
   audienceMissing,

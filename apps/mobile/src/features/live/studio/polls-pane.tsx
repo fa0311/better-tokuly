@@ -7,8 +7,7 @@ import { Button } from "#/components/button";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { usePolls } from "../data";
-import { PollCard } from "../poll-card";
-import { PollSheet } from "../poll-sheet";
+import { StreamPoll, StreamPollSheet } from "../poll";
 
 /** A stream's polls: the open one, a way to start the next, and the ones before. */
 export function PollsPane({ stream }: { stream: live.Stream }) {
@@ -37,14 +36,14 @@ export function PollsPane({ stream }: { stream: live.Stream }) {
           </Button>
         </View>
       )}
-      {open && <PollCard poll={open} canVote={false} canManage />}
+      {open && <StreamPoll poll={open} canVote={false} canManage />}
       {past.length > 0 && (
         <Text accessibilityRole="header" className="px-4 pt-2 text-sm font-black text-ink-soft">
           {t("poll.past")}
         </Text>
       )}
       {past.map((poll) => (
-        <PollCard key={poll.id} poll={poll} canVote={false} canManage={false} />
+        <StreamPoll key={poll.id} poll={poll} canVote={false} canManage={false} />
       ))}
       {query.isPending ? (
         <Spinner />
@@ -62,7 +61,9 @@ export function PollsPane({ stream }: { stream: live.Stream }) {
           <EmptyState emoji="📊" title={t("poll.emptyTitle")} body={t("poll.emptyBody")} />
         )
       )}
-      {creating && writable && <PollSheet streamId={streamId} onClose={() => setCreating(false)} />}
+      {creating && writable && (
+        <StreamPollSheet streamId={streamId} onClose={() => setCreating(false)} />
+      )}
     </ScrollView>
   );
 }

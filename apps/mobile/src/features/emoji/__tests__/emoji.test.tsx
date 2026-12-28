@@ -10,7 +10,7 @@ import { forgetEmojiUses } from "#/features/emoji/data";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { BrowseScreen } from "../browse-screen";
 import { syncCatalog, useCatalogStore } from "../catalog";
@@ -47,7 +47,7 @@ const custom = (
   });
 
 /** The emoji service of one account; `switchOnSave` lets the person switch before the deck is saved. */
-function server({ switchOnSave = false, deck = [] as string[] } = {}) {
+function server({ switchOnSave = false, deck = [] as string[], recent = [] as string[] } = {}) {
   let switched = false;
   const calls: string[] = [];
   const service = {
@@ -87,7 +87,22 @@ function server({ switchOnSave = false, deck = [] as string[] } = {}) {
       items: deck.map((item) => ({ emoji: item })),
       isDefault: !deck.length,
     }),
-    listRecentEmoji: async () => ({ items: [] }),
+    listRecentEmoji: async () => ({ items: recent.map((item) => ({ emoji: item })) }),
+    recordUse: async () => ({}),
+    searchEmoji: async (request: { query: string; category?: string }) => {
+      calls.push(`search:${request.query}:${request.category ?? "every"}`);
+      return { emojis: request.query === "ne" ? [custom("neko", { category: "どうぶつ" })] : [] };
+    },
+    listPopularEmoji: async () => ({ emojis: [custom("inu")] }),
+    listNewestEmoji: async () => ({ emojis: [custom("neko", { category: "どうぶつ" })] }),
+    resetDeck: async () => {
+      calls.push("reset");
+      return {};
+    },
+    clearRecentEmoji: async () => {
+      calls.push("clear recent");
+      return {};
+    },
     getEmoji: async () => ({
       emoji: {
         emoji: custom("neko", { aliases: ["ねこ"] }),
@@ -262,7 +277,45 @@ describe("DetailScreen", () => {
   });
 });
 
+describe("the catalogue page", () => {
+  it("lists by category, popularity and age, and asks the server for a search", async () => {
+    const calls = server();
+    await syncCatalog();
+    await show(<BrowseScreen />);
+    expect(await screen.findByTestId("emoji-neko")).toBeOnTheScreen();
+    expect(screen.getByTestId("emoji-inu")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("emoji-category-c-どうぶつ"));
+    expect(screen.queryByTestId("emoji-inu")).toBeNull();
+    await fireEvent.press(screen.getByTestId("emoji-category-c-"));
+    expect(screen.getByTestId("emoji-inu")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("emoji-category-every"));
+    await fireEvent.press(screen.getByTestId("emoji-sort-popular"));
+    await waitFor(() => expect(screen.queryByTestId("emoji-neko")).toBeNull());
+    expect(await screen.findByTestId("emoji-inu")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("emoji-sort-new"));
+    expect(await screen.findByTestId("emoji-neko")).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByTestId("emoji-search"), "zz");
+    expect(await screen.findByText("「zz」は見つからなかった…")).toBeOnTheScreen();
+    expect(calls).toContain("search:zz:every");
+  });
+});
+
 describe("the deck", () => {
+  it("pins what was used last, and forgets the pins and the history when told to", async () => {
+    const calls = server({ deck: ["😀"], recent: ["🍙", "😀"] });
+    await show(<BrowseScreen />);
+    await fireEvent.press(screen.getByTestId("emoji-tab-deck"));
+    await fireEvent.press(await screen.findByTestId("recent-🍙"));
+    await waitFor(() => expect(calls).toContain("deck:😀,🍙"));
+    await fireEvent.press(await screen.findByTestId("deck-reset"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(calls).toContain("reset"));
+    await fireEvent.press(screen.getByTestId("recent-clear"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(calls).toContain("clear recent"));
+    await waitFor(() => expect(screen.queryByTestId("recent-🍙")).toBeNull());
+  });
+
   it("saves the order the person gave it", async () => {
     const calls = server({ deck: ["😀", "🎉", "🍙"] });
     await show(<BrowseScreen />);
@@ -277,7 +330,7 @@ describe("the deck", () => {
 describe("emoji links", () => {
   it("open the catalogue, the deck and an emoji in the app; and submissions", () => {
     expect(screenFor("/emoji")).toBe("/emoji");
-    expect(screenFor("/emoji/my-deck")).toBe("/emoji");
+    expect(screenFor("/emoji/my-deck")).toBe("/emoji?tab=deck");
     expect(screenFor("/emoji/neko")).toBe("/emoji/neko");
     expect(screenFor("/emoji/new-emoji")).toBe("/emoji/new-emoji");
     expect(screenFor("/emoji/submissions")).toBe("/emoji/submissions");

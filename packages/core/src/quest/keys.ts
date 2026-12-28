@@ -15,8 +15,6 @@ export const questKeys = {
   profiles: ["quest", "profile"] as const,
   profile: (userId: string) => ["quest", "profile", userId] as const,
   streaks: ["quest", "streaks"] as const,
-  streakList: ["quest", "streaks", "list"] as const,
-  streak: (userId: string) => ["quest", "streaks", "with", userId] as const,
   boards: ["quest", "boards"] as const,
   leaderboards: ["quest", "leaderboard"] as const,
   leaderboard: (board: string, period: quest.LeaderboardPeriod) =>

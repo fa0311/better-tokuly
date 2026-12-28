@@ -57,9 +57,7 @@ export function Tabs<T extends string>({
       <BaseTabs.List
         ref={list}
         className={cn(
-          "scrollbar-none inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-surface-2 p-1",
-          "data-[more-left]:[--fade-left:1.75rem] data-[more-right]:[--fade-right:1.75rem]",
-          "[mask-image:linear-gradient(to_right,transparent,black_var(--fade-left,0px),black_calc(100%-var(--fade-right,0px)),transparent)]",
+          "scrollbar-none rail-fade inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-surface-2 p-1",
           className,
         )}
       >

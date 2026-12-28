@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type CatalogEmoji, emojiKeys, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
+import { type CatalogEmoji, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
 import { ClipboardList, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PersonFilter } from "#/components/profile";
@@ -260,9 +260,7 @@ function SearchResults({ query, category }: { query: string; category: string | 
   const { t } = useTranslation("emoji");
   // The server ranks equal matches by popularity, which this browser's copy does not know.
   const results = useQuery({
-    queryKey: emojiKeys.search(query, category),
-    queryFn: async () =>
-      (await emojiClient().searchEmoji({ query, category, limit: 100 })).emojis.map(toCatalogEmoji),
+    ...emojiQueries.search(emojiClient, query, category),
     placeholderData: (previous) => previous,
   });
   if (results.isPending) return <TileSkeletons />;
@@ -280,11 +278,7 @@ function SearchResults({ query, category }: { query: string; category: string | 
 
 function PopularResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
   const { t } = useTranslation("emoji");
-  const popular = useQuery({
-    queryKey: emojiKeys.popular,
-    queryFn: async () =>
-      (await emojiClient().listPopularEmoji({ limit: 100 })).emojis.map(toCatalogEmoji),
-  });
+  const popular = useQuery(emojiQueries.popular(emojiClient));
   if (popular.isPending) return <TileSkeletons />;
   if (notRead(popular)) return <NotRead query={popular} namespace="emoji" />;
   const emojis = popular.data.filter(keep);
@@ -295,13 +289,7 @@ function PopularResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
 
 function NewestResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
   const { t } = useTranslation("emoji");
-  const newest = useInfiniteQuery({
-    queryKey: emojiKeys.newest,
-    queryFn: ({ pageParam }) =>
-      emojiClient().listNewestEmoji({ page: { limit: 60, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const newest = useInfiniteQuery(emojiQueries.newest(emojiClient));
   if (newest.isPending) return <TileSkeletons />;
   if (notRead(newest)) return <NotRead query={newest} namespace="emoji" />;
   const emojis = newest.data.pages

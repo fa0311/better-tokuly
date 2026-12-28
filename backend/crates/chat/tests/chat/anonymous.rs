@@ -214,7 +214,13 @@ async fn heard(listener: &mut FrameListener) -> Vec<Push> {
 
 /// Every chat RPC, asked by a member about the group and what is in it. The
 /// ones that take something away come last.
-fn every_rpc(group: &Group, theirs: &str, own: &str, persona: &str) -> Vec<(&'static str, &'static str, Value)> {
+fn every_rpc(
+    group: &Group,
+    theirs: &str,
+    own: &str,
+    poll: &str,
+    persona: &str,
+) -> Vec<(&'static str, &'static str, Value)> {
     let conv = || json!({ "conversationId": group.id });
     let with = |more: Value| {
         let mut request = conv();
@@ -273,6 +279,8 @@ fn every_rpc(group: &Group, theirs: &str, own: &str, persona: &str) -> Vec<(&'st
         ("Message", "ListReactions", json!({ "messageId": theirs, "page": small })),
         ("Message", "ListReactions", message.clone()),
         ("Message", "RemoveReaction", json!({ "messageId": theirs, "emoji": "👍" })),
+        ("Message", "VotePoll", json!({ "messageId": poll, "choices": [0] })),
+        ("Message", "ClosePoll", json!({ "messageId": poll })),
         ("Message", "PinMessage", message.clone()),
         ("Message", "ListPinnedMessages", conv()),
         ("Message", "UnpinMessage", message.clone()),
@@ -413,6 +421,12 @@ async fn nothing_tells_who_a_persona_is() {
         }
     }
     ctx.json("Message", "PinMessage", &friend, json!({ "messageId": said[2] })).await;
+    let asked = json!({
+        "conversationId": group.id, "clientId": client_id(), "text": "ねむれる？",
+        "poll": { "choices": ["はい", "いいえ"], "durationSeconds": 3600 },
+    });
+    let poll = ctx.json("Message", "SendMessage", &victim, asked).await["message"]["id"].as_str().unwrap().to_owned();
+    ctx.json("Message", "VotePoll", &removed, json!({ "messageId": poll, "choices": [1] })).await;
     // And of the group itself, answered by somebody.
     let news = ctx.as_group(&owner, &group, json!({ "text": "ねむれない人へ" })).await;
     ctx.as_group(&owner, &group, json!({ "attachmentAssetIds": [ctx.photo(&owner).await] })).await;
@@ -473,7 +487,7 @@ async fn nothing_tells_who_a_persona_is() {
 
     // The list above is every RPC there is.
     let target = ctx.persona(&victim, &group).await.id;
-    let walked: BTreeSet<String> = every_rpc(&group, &said[1], &said[0], &target)
+    let walked: BTreeSet<String> = every_rpc(&group, &said[1], &said[0], &poll, &target)
         .iter()
         .map(|(service, method, _)| format!("tokuly.chat.v1.{service}Service/{method}"))
         .collect();
@@ -489,7 +503,7 @@ async fn nothing_tells_who_a_persona_is() {
     for (viewer, own, theirs) in
         [(&stranger, &said[2], &said[1]), (&friend, &said[1], &said[0]), (&owner, &said[0], &said[3])]
     {
-        for (service, method, request) in every_rpc(&group, theirs, own, &target) {
+        for (service, method, request) in every_rpc(&group, theirs, own, &poll, &target) {
             let place = format!("{service}/{method}");
             let answer = match ctx.call::<_, Value>(service, method, viewer, &request).await {
                 Ok(answer) => {
@@ -523,6 +537,8 @@ async fn nothing_tells_who_a_persona_is() {
         "Message/SearchAllMessages",
         "Message/ForwardMessages",
         "Message/ListReactions",
+        "Message/VotePoll",
+        "Message/ClosePoll",
         "Message/ListPinnedMessages",
         "Message/ListReadReceipts",
         "Message/ListSharedMedia",
@@ -1071,7 +1087,13 @@ async fn only_managers_post_and_the_members_are_a_number() {
         assert_eq!(ctx.refusal("Message", method, &member, request).await, "ONLY_MANAGERS_POST", "{method}");
     }
     let news = ctx.text(&owner, &group.id, "おしらせ").await;
-    // They still react, and take back what they said.
+    // They still react, vote, and take back what they said.
+    let poll = json!({ "choices": ["はい", "いいえ"], "durationSeconds": "3600" });
+    let ask = |client_id: String| json!({ "conversationId": group.id, "clientId": client_id, "poll": poll });
+    assert_eq!(ctx.refusal("Message", "SendMessage", &member, ask(client_id())).await, "ONLY_MANAGERS_POST");
+    let asked = ctx.json("Message", "SendMessage", &owner, ask(client_id())).await;
+    let vote = json!({ "messageId": asked["message"]["id"], "choices": [1] });
+    assert_eq!(ctx.json("Message", "VotePoll", &member, vote).await["poll"]["voterCount"], json!("1"));
     ctx.json("Message", "AddReaction", &member, json!({ "messageId": news.id, "emoji": "👍" })).await;
     ctx.json("Message", "DeleteMessage", &member, json!({ "messageId": own.id })).await;
 

@@ -76,13 +76,13 @@ export function useSubscribedStreams() {
 }
 
 /** Public streams on air, most watched first, narrowed to a genre. */
-export function useLiveNow(category: video.VideoCategory) {
+export function useLiveNow(category: video.VideoCategory, game: string) {
   return useInfiniteQuery({
-    queryKey: liveKeys.liveNow(category, ""),
+    queryKey: liveKeys.liveNow(category, game),
     queryFn: ({ pageParam }) =>
       streamClient().listLiveStreams({
         category,
-        game: "",
+        game,
         page: { cursor: pageParam, limit: 20 },
       }),
     initialPageParam: "",

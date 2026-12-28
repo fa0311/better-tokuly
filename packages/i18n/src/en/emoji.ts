@@ -37,6 +37,7 @@ export default {
     sort: { all: "All", popular: "Popular", new: "New" },
     count: "{{count}} emoji",
     categories: "Categories",
+    sortLabel: "Order",
     allCategories: "All",
     uncategorized: "Uncategorized",
     empty: "No emoji yet",

@@ -238,6 +238,7 @@ impl Chat {
         }
 
         let mut view_once = self.view_once_of(rows).await?;
+        let mut polls = self.polls_of(rows, view.user_id).await?;
 
         let pinned: HashSet<Uuid> = sqlx::query_scalar("SELECT message_id FROM chat_pins WHERE message_id = ANY($1)")
             .bind(&ids)
@@ -325,6 +326,7 @@ impl Chat {
             message.big_emoji_count = if row.kind == msg::TEXT { content::big_emoji_count(&row.text) } else { 0 };
             message.stamp = row.stamp_id.and_then(|id| stamps.get(&id).cloned()).into();
             message.attachments = row.attachments();
+            message.poll = polls.remove(&row.id).into();
             message.view_once = view_once.remove(&row.id).into();
             message.location =
                 row.location.clone().and_then(|value| serde_json::from_value::<pb::LocationShare>(value).ok()).into();

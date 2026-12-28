@@ -1,6 +1,7 @@
 import { community, create, fromDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  endsPoll,
   memberActions,
   replyActions,
   threadActions,
@@ -83,7 +84,6 @@ describe("the menu on a post", () => {
       "pin",
       "unlock",
       "announce",
-      "closePoll",
       "history",
       "reveal",
       "delete",
@@ -108,9 +108,9 @@ describe("the menu on a post", () => {
   it("offers an author to close their poll only while they are a member", () => {
     const thread = create(community.ThreadSchema, { poll: {}, viewer: { mine: true } });
     const seen = (status: community.MembershipStatus) =>
-      threadActions(create(community.CommunitySchema, { viewer: { status } }), thread);
-    expect(seen(community.MembershipStatus.MEMBER)).toEqual(["closePoll"]);
-    expect(seen(community.MembershipStatus.NONE)).toEqual([]);
+      endsPoll(create(community.CommunitySchema, { viewer: { status } }), thread);
+    expect(seen(community.MembershipStatus.MEMBER)).toBe(true);
+    expect(seen(community.MembershipStatus.NONE)).toBe(false);
   });
 
   it("looks up the author of an anonymous reply only", () => {
