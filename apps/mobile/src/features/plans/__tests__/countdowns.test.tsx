@@ -3,8 +3,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, plans } from "@tokuly/api";
 import { combine } from "@tokuly/core/plans";
 import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { NewButton } from "#/components/new-button";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { answerNextConfirm } from "#/testing/overlays";
@@ -14,6 +15,10 @@ import { CountdownScreen } from "../countdowns/countdown-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
+      options?.headerRight?.() ?? null,
+  },
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
 }));
 jest.mock("@react-native-community/datetimepicker", () =>
@@ -75,6 +80,21 @@ function server() {
   return { sent, service };
 }
 
+const NEW = "あたらしくつくる";
+
+/** The tab as its screen holds it, with the button of the screen's header. */
+function Countdowns() {
+  const [making, setMaking] = useState(false);
+  return (
+    <>
+      <NewButton testID="countdowns-new" onPress={() => setMaking(true)}>
+        {NEW}
+      </NewButton>
+      <CountdownList making={making} onMaking={setMaking} />
+    </>
+  );
+}
+
 async function show(children: ReactNode) {
   await render(
     <SafeAreaProvider
@@ -97,7 +117,7 @@ afterEach(() => jest.useRealTimers());
 describe("countdowns", () => {
   it("shows mine and a friend's, with the days left", async () => {
     server();
-    await show(<CountdownList />);
+    await show(<Countdowns />);
     expect(await screen.findByTestId("countdown-card-cd-1")).toHaveTextContent(
       /文化祭.*あと.*23.*日/,
     );
@@ -106,7 +126,7 @@ describe("countdowns", () => {
 
   it("makes one from a preset, on a day picked from the calendar", async () => {
     const { sent } = server();
-    await show(<CountdownList />);
+    await show(<Countdowns />);
     await act(() => fireEvent.press(screen.getByTestId("countdowns-new")));
     await act(() => fireEvent.press(screen.getByTestId("countdown-preset-exam")));
     await act(() => fireEvent.press(screen.getByTestId("countdown-date")));
@@ -132,7 +152,7 @@ describe("countdowns", () => {
 
   it("says what is missing where it is missing, and sends nothing", async () => {
     const { sent } = server();
-    await show(<CountdownList />);
+    await show(<Countdowns />);
     await act(() => fireEvent.press(screen.getByTestId("countdowns-new")));
     await act(() => fireEvent.press(screen.getByTestId("countdown-sharing")));
     await act(async () => fireEvent.press(await screen.findByTestId("countdown-sharing-chosen")));

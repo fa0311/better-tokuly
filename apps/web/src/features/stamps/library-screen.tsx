@@ -16,7 +16,7 @@ import {
   usageDays,
 } from "@tokuly/core/stamps";
 import { LIBRARY_TABS, type LibraryTab } from "@tokuly/core/stamps/tabs";
-import { GripVertical, MoreHorizontal, Plus, Smile, Trash2, X } from "lucide-react";
+import { GripVertical, MoreHorizontal, Smile, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -49,6 +49,7 @@ export function LibraryScreen({ tab }: { tab: LibraryTab }) {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [openStamp, setOpenStamp] = useState<string>();
+  const [making, setMaking] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 250);
     return () => clearTimeout(timer);
@@ -90,7 +91,9 @@ export function LibraryScreen({ tab }: { tab: LibraryTab }) {
               items={LIBRARY_TABS.map((value) => ({ value, label: t(`library.tabs.${value}`) }))}
             />
             {tab === "packs" && <InstalledPacks />}
-            {tab === "personal" && <PersonalStamps onOpen={setOpenStamp} />}
+            {tab === "personal" && (
+              <PersonalStamps onOpen={setOpenStamp} making={making} onMaking={setMaking} />
+            )}
             {tab === "favorites" && <Favorites onOpen={setOpenStamp} />}
             {tab === "recents" && <Recents onOpen={setOpenStamp} />}
             {tab === "purchased" && <Purchased />}
@@ -269,10 +272,18 @@ function InstalledPacks() {
 
 // ───────────────────────────── Personal stamps ─────────────────────────────
 
-function PersonalStamps({ onOpen }: { onOpen: OpenStamp }) {
+function PersonalStamps({
+  onOpen,
+  making,
+  onMaking: setMaking,
+}: {
+  onOpen: OpenStamp;
+  /** The maker is open: its button is in the page's header. */
+  making: boolean;
+  onMaking(making: boolean): void;
+}) {
   const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
-  const [making, setMaking] = useState(false);
   const personal = useQuery(stampQueries.personal(libraryClient));
 
   const reorder = useMutation({
@@ -289,19 +300,9 @@ function PersonalStamps({ onOpen }: { onOpen: OpenStamp }) {
   const stamps = personal.data ?? [];
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 px-1 text-xs font-bold text-ink-faint">
-          {stamps.length > 1 ? t("library.personalHint") : t("library.personalLead")}
-        </p>
-        <Button
-          size="sm"
-          className="shrink-0"
-          icon={<Plus className="size-4" />}
-          onClick={() => setMaking(true)}
-        >
-          {t("library.make")}
-        </Button>
-      </div>
+      <p className="px-1 text-xs font-bold text-ink-faint">
+        {stamps.length > 1 ? t("library.personalHint") : t("library.personalLead")}
+      </p>
       {personal.isPending ? (
         <GridSkeleton />
       ) : stamps.length === 0 ? (

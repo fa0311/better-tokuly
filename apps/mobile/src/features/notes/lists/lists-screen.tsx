@@ -1,18 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { listKeys } from "@tokuly/core/notes";
 import { router } from "expo-router";
-import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { NotRead } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { useTheme } from "#/lib/theme";
 import { useFollowedLists, useLists, useListsContainingMe } from "./data";
 import { ListCard } from "./list-card";
 import { ListEditor } from "./list-editor";
@@ -24,12 +22,14 @@ const NS = { namespace: "notelists" };
 /** `/notes/lists`: the viewer's lists, the lists they follow, and the public lists they are on. */
 export function ListsScreen() {
   const { t } = useTranslation("notelists");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<ListsTab>("mine");
   const [creating, setCreating] = useState(false);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <NewButton testID="lists-new" onPress={() => setCreating(true)}>
+        {t("lists.new")}
+      </NewButton>
       <ScrollView
         testID="lists-screen"
         contentContainerClassName="gap-3 px-4 pt-4 pb-12"
@@ -52,14 +52,6 @@ export function ListsScreen() {
               { value: "containing", label: t("lists.tabs.containing") },
             ]}
           />
-          <Button
-            testID="lists-new"
-            size="sm"
-            icon={<Plus size={16} color={colors["on-brand"]} />}
-            onPress={() => setCreating(true)}
-          >
-            {t("lists.new")}
-          </Button>
         </View>
         <TabSwipe
           values={["mine", "followed", "containing"] as const}

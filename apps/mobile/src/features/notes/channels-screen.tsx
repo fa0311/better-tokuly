@@ -15,17 +15,16 @@ import {
   NAMED_FIELD_OF_REASON,
 } from "@tokuly/core/notes/rules";
 import { router } from "expo-router";
-import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
-import { Button } from "#/components/button";
 import { ColorSwatches } from "#/components/color-swatches";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { SearchField } from "#/components/search-field";
@@ -69,32 +68,23 @@ export function ChannelsScreen() {
   const tabs: ChannelTab[] = signedIn ? ["featured", "followed", "managed"] : ["featured"];
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      {signedIn && (
+        <NewButton testID="channels-create" onPress={() => router.push("/notes/new-channel")}>
+          {t("create")}
+        </NewButton>
+      )}
       <ScrollView
         testID="channels"
         contentContainerClassName="gap-3 px-4 pt-4 pb-12"
         keyboardShouldPersistTaps="handled"
       >
         <Text className="px-1 text-sm font-bold text-ink-soft">{t("lead")}</Text>
-        <View className="flex-row items-center gap-2">
-          <View className="flex-1">
-            <SearchField
-              testID="channels-search"
-              value={typed}
-              onChange={setTyped}
-              placeholder={t("search")}
-            />
-          </View>
-          {signedIn && (
-            <Button
-              testID="channels-create"
-              size="sm"
-              icon={<Plus size={16} color={colors["on-brand"]} />}
-              onPress={() => router.push("/notes/new-channel")}
-            >
-              {t("create")}
-            </Button>
-          )}
-        </View>
+        <SearchField
+          testID="channels-search"
+          value={typed}
+          onChange={setTyped}
+          placeholder={t("search")}
+        />
         {tabs.length > 1 && (
           <Tabs
             testID="channels-tab"

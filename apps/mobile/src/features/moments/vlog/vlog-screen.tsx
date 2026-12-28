@@ -12,17 +12,17 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { CalendarDays, ChevronLeft, ChevronRight, Film, Play, X } from "lucide-react-native";
+import { CalendarDays, ChevronLeft, ChevronRight, Play, X } from "lucide-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -49,12 +49,20 @@ type Tab = "friends" | "groups" | "mine";
  */
 export function VlogScreen() {
   const { t } = useTranslation("moments");
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("friends");
   const [group, setGroup] = useState<string>();
   return (
     <View className="flex-1 bg-bg" testID="vlog-screen">
+      <NewButton
+        testID="vlog-capture"
+        onPress={() =>
+          router.push(
+            tab === "groups" && group ? { pathname: "/vlog/new", params: { group } } : "/vlog/new",
+          )
+        }
+      >
+        {t("vlog.capture")}
+      </NewButton>
       <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="vlog-tab"
@@ -75,25 +83,6 @@ export function VlogScreen() {
         ) : (
           <MyVlogs />
         )}
-      </View>
-      <View
-        className="border-t border-line bg-bg px-4 pt-3"
-        style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-      >
-        <Button
-          testID="vlog-capture"
-          block
-          icon={<Film size={18} color={colors["on-brand"]} />}
-          onPress={() =>
-            router.push(
-              tab === "groups" && group
-                ? { pathname: "/vlog/new", params: { group } }
-                : "/vlog/new",
-            )
-          }
-        >
-          {t("vlog.capture")}
-        </Button>
       </View>
     </View>
   );
