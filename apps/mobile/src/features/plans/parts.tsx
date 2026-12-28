@@ -15,6 +15,7 @@ const RSVP_TONE: Record<number, { box: string; ink?: string }> = {
   [plans.Rsvp.DECLINED]: { box: "bg-surface-3" },
   [plans.Rsvp.INVITED]: { box: "bg-pink", ink: "#ffffff" },
   [plans.Rsvp.WAITLISTED]: { box: "bg-sky", ink: INK_ON_BRIGHT },
+  [plans.Rsvp.INTERESTED]: { box: "bg-mint", ink: INK_ON_BRIGHT },
 };
 
 /** A small pill: a word on a colour ("中止", "あした"). */
@@ -37,6 +38,11 @@ export function RsvpChip({ rsvp }: { rsvp: plans.Rsvp }) {
   const { t } = useTranslation("plans");
   const tone = RSVP_TONE[rsvp] ?? RSVP_TONE[plans.Rsvp.INVITED]!;
   return <Chip label={t(`rsvp.short.${rsvpKey(rsvp)}`)} box={tone.box} ink={tone.ink} />;
+}
+
+/** The viewer's own answer to a plan; nothing where nobody asked them for one (a community's plan). */
+export function MyAnswerChip({ plan }: { plan: plans.Plan }) {
+  return rsvpKey(plan.myRsvp) === "none" ? null : <RsvpChip rsvp={plan.myRsvp} />;
 }
 
 /** A few faces overlapping, and how many more there are. */

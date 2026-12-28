@@ -24,7 +24,7 @@ export default function CommunityBackground() {
     );
     // What changed while the connection was down was not announced: the lists on screen (my
     // communities, invitations, queues) are read again. An open community's boards read
-    // themselves again when its topic is back (`CommunityLayout`).
+    // themselves again when its topic is back (`useCommunityTopic`).
     const stop = rereadOnWelcome(
       queryClient,
       client,

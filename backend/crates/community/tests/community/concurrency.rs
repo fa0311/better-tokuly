@@ -20,7 +20,6 @@ use uuid::Uuid;
 const SVC: &str = "CommunityService";
 const BOARD: &str = "CommunityBoardService";
 const MODERATION: &str = "CommunityModerationService";
-const EVENTS: &str = "CommunityEventService";
 
 /// Longer than any burst here takes, shorter than the pool's acquire
 /// timeout (10 s): a burst that waits for connections runs into it.
@@ -51,6 +50,16 @@ fn fire<'a, Req: Serialize + 'a>(
 ) -> LocalBoxFuture<'a, Result<(), RpcError>> {
     async move { ctx.call::<_, serde_json::Value>(service, method, Some(user), &request).await.map(|_| ()) }
         .boxed_local()
+}
+
+/// [`fire`] for an RPC about plans.
+fn fire_plans<'a, Req: Serialize + 'a>(
+    ctx: &'a Ctx,
+    method: &'static str,
+    user: &'a TestUser,
+    request: Req,
+) -> LocalBoxFuture<'a, Result<(), RpcError>> {
+    async move { ctx.plans::<_, serde_json::Value>(method, Some(user), &request).await.map(|_| ()) }.boxed_local()
 }
 
 /// Panics unless every request succeeded.
@@ -151,16 +160,16 @@ async fn the_workers_hold_one_connection_at_a_time() {
     let news = ctx.thread(&owner, &general, "お知らせ", "みんな読んでね").await;
     let announce = SetAnnouncementRequest { thread_id: news.id.clone(), announcement: true, ..Default::default() };
     let _: SetAnnouncementResponse = ctx.call(BOARD, "SetAnnouncement", Some(&owner), &announce).await.unwrap();
-    let event = ctx.event(&owner, &community).await;
-    ctx.rsvp(&reporters[1], &event, RsvpAnswer::RSVP_ANSWER_GOING).await;
-    ctx.move_event(&event.id, chrono::Duration::minutes(40), chrono::Duration::hours(2)).await;
+    let plan = ctx.plan(&owner, &community).await;
+    ctx.answer(&reporters[1], &plan, Rsvp::RSVP_GOING).await;
+    ctx.move_plan(&plan.id, chrono::Duration::minutes(40), chrono::Duration::hours(2)).await;
 
     // The report consumer, the announcement job and the reminder timer,
     // each many times at once — more than the pool has connections.
     let kind = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD;
     let reports = join_all(reporters[1..].iter().map(|reporter| ctx.report(reporter, kind, &thread.id)));
     let announcements = join_all((0..8).map(|_| ctx.community.run_announcement(id_of(&news.id))));
-    let reminders = join_all((0..8).map(|_| ctx.community.send_due_reminders()));
+    let reminders = join_all((0..8).map(|_| ctx.plans_of.run_due_work()));
     let ((), announced, reminded) = tokio::time::timeout(PROMPT, async {
         let (_, announced, reminded) = tokio::join!(reports, announcements, reminders);
         ((), announced, reminded)
@@ -188,15 +197,15 @@ async fn the_last_seats_go_to_as_many_as_fit_and_the_waitlist_moves_up_in_order(
     let owner = ctx.app.user("Owner").await;
     let community = ctx.public(&owner).await;
     // Three places; the organiser holds one.
-    let event = ctx.try_event(&owner, &CreateEventRequest { capacity: 3, ..ctx.new_event(&community) }).await.unwrap();
+    let plan = ctx.try_plan(&owner, &CreatePlanRequest { capacity: 3, ..ctx.new_plan(&community) }).await.unwrap();
     let users = joined(&ctx, &community, 8).await;
     let seats = |status: i32| {
-        let (ctx, event_id) = (&ctx, id_of(&event.id));
+        let (ctx, plan_id) = (&ctx, id_of(&plan.id));
         async move {
             let ids: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT user_id FROM community_event_attendees WHERE event_id = $1 AND status = $2 ORDER BY queued_at, user_id",
+                "SELECT user_id FROM plan_participants WHERE plan_id = $1 AND rsvp = $2 ORDER BY waitlisted_at, user_id",
             )
-            .bind(event_id)
+            .bind(plan_id)
             .bind(status)
             .fetch_all(&ctx.app.core.db)
             .await
@@ -206,32 +215,27 @@ async fn the_last_seats_go_to_as_many_as_fit_and_the_waitlist_moves_up_in_order(
     };
 
     // Eight want the two places that are left, at the same moment.
-    let answers = join_all(users.iter().map(|user| ctx.try_rsvp(user, &event.id, RsvpAnswer::RSVP_ANSWER_GOING))).await;
-    let statuses: Vec<_> = answers.into_iter().map(|answer| answer.expect("an answer").viewer.status).collect();
-    assert_eq!(statuses.iter().filter(|status| **status == AttendanceStatus::ATTENDANCE_STATUS_GOING).count(), 2);
-    assert_eq!(statuses.iter().filter(|status| **status == AttendanceStatus::ATTENDANCE_STATUS_WAITLISTED).count(), 6);
+    let answers = join_all(users.iter().map(|user| ctx.try_answer(user, &plan.id, Rsvp::RSVP_GOING))).await;
+    let statuses: Vec<_> = answers.into_iter().map(|answer| answer.expect("an answer").my_rsvp).collect();
+    assert_eq!(statuses.iter().filter(|status| **status == Rsvp::RSVP_GOING).count(), 2);
+    assert_eq!(statuses.iter().filter(|status| **status == Rsvp::RSVP_WAITLISTED).count(), 6);
     // The counters say what the rows say.
-    let seen = ctx.get_event(Some(&owner), &event.id).await.unwrap();
-    assert_eq!((seen.going_count, seen.waitlist_count), (3, 6));
-    let queue = seats(2).await;
-    assert_eq!((seats(1).await.len(), queue.len()), (3, 6));
+    let seen = ctx.get_plan(Some(&owner), &plan.id).await.unwrap();
+    assert_eq!((seen.counts.going, seen.counts.waitlisted), (3, 6));
+    let queue = seats(5).await;
+    assert_eq!((seats(2).await.len(), queue.len()), (3, 6));
 
     // The two who got in give their places up together: the two who have
     // waited longest move up, nobody else, nobody twice.
-    let holders: Vec<&TestUser> = users
-        .iter()
-        .zip(&statuses)
-        .filter(|(_, status)| **status == AttendanceStatus::ATTENDANCE_STATUS_GOING)
-        .map(|(user, _)| user)
-        .collect();
-    let given_up =
-        join_all(holders.iter().map(|user| ctx.try_rsvp(user, &event.id, RsvpAnswer::RSVP_ANSWER_NOT_GOING))).await;
+    let holders: Vec<&TestUser> =
+        users.iter().zip(&statuses).filter(|(_, status)| **status == Rsvp::RSVP_GOING).map(|(user, _)| user).collect();
+    let given_up = join_all(holders.iter().map(|user| ctx.try_answer(user, &plan.id, Rsvp::RSVP_DECLINED))).await;
     assert!(given_up.iter().all(Result::is_ok));
-    let seen = ctx.get_event(Some(&owner), &event.id).await.unwrap();
-    assert_eq!((seen.going_count, seen.waitlist_count), (3, 4));
-    let going: HashSet<Uuid> = seats(1).await.into_iter().collect();
+    let seen = ctx.get_plan(Some(&owner), &plan.id).await.unwrap();
+    assert_eq!((seen.counts.going, seen.counts.waitlisted), (3, 4));
+    let going: HashSet<Uuid> = seats(2).await.into_iter().collect();
     assert_eq!(going, HashSet::from([owner.id, queue[0], queue[1]]));
-    assert_eq!(seats(2).await, queue[2..].to_vec(), "the rest of the queue kept its order");
+    assert_eq!(seats(5).await, queue[2..].to_vec(), "the rest of the queue kept its order");
     for promoted in &queue[..2] {
         let told = ctx.notifications(*promoted, "community.event_update").await;
         assert_eq!(told.len(), 1, "told once that a place is theirs");
@@ -490,15 +494,14 @@ async fn checking_in_twice_at_once_counts_once() {
     let community = ctx.public(&owner).await;
     let guest = ctx.app.user("Guest").await;
     ctx.join(&guest, &community).await;
-    let event = ctx.event(&owner, &community).await;
-    ctx.rsvp(&guest, &event, RsvpAnswer::RSVP_ANSWER_GOING).await;
-    ctx.move_event(&event.id, chrono::Duration::minutes(-10), chrono::Duration::hours(2)).await;
+    let plan = ctx.plan(&owner, &community).await;
+    ctx.answer(&guest, &plan, Rsvp::RSVP_GOING).await;
+    ctx.move_plan(&plan.id, chrono::Duration::minutes(-10), chrono::Duration::hours(2)).await;
     let shown: GetCheckInCodeResponse = ctx
-        .call(
-            EVENTS,
+        .plans(
             "GetCheckInCode",
             Some(&owner),
-            &GetCheckInCodeRequest { event_id: event.id.clone(), ..Default::default() },
+            &GetCheckInCodeRequest { plan_id: plan.id.clone(), ..Default::default() },
         )
         .await
         .unwrap();
@@ -507,16 +510,16 @@ async fn checking_in_twice_at_once_counts_once() {
     // them off by hand at the same moment.
     let mut check_ins = Vec::new();
     for _ in 0..5 {
-        let request = CheckInRequest { event_id: event.id.clone(), code: shown.code.clone(), ..Default::default() };
-        check_ins.push(fire(&ctx, EVENTS, "CheckIn", &guest, request));
+        let request = CheckInRequest { plan_id: plan.id.clone(), code: shown.code.clone(), ..Default::default() };
+        check_ins.push(fire_plans(&ctx, "CheckIn", &guest, request));
     }
     let by_hand =
-        CheckInAttendeeRequest { event_id: event.id.clone(), user_id: guest.id.to_string(), ..Default::default() };
-    check_ins.push(fire(&ctx, EVENTS, "CheckInAttendee", &owner, by_hand));
+        CheckInParticipantRequest { plan_id: plan.id.clone(), user_id: guest.id.to_string(), ..Default::default() };
+    check_ins.push(fire_plans(&ctx, "CheckInParticipant", &owner, by_hand));
     let results = join_all(check_ins).await;
     all_succeeded(&results);
 
-    assert_eq!(ctx.get_event(Some(&owner), &event.id).await.unwrap().attended_count, 1);
+    assert_eq!(ctx.get_plan(Some(&owner), &plan.id).await.unwrap().counts.attended, 1);
     let recorded = ctx.app.events_by("activity.recorded", guest.id).await;
     let attended = recorded.iter().filter(|event| event.data["kind"] == "community.event_attended").count();
     assert_eq!(attended, 1, "one attendance goes into their log");

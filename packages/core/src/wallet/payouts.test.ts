@@ -19,6 +19,7 @@ describe("the period of the earnings", () => {
     const now = new Date(2026, 2, 3, 15, 30);
     expect(earningsPeriod("7d", now).from).toEqual(new Date(2026, 1, 25));
     expect(earningsPeriod("30d", now).from).toEqual(new Date(2026, 1, 2));
+    expect(earningsPeriod("90d", now).bucket).toBe(wallet.EarningsBucket.DAY);
     expect(earningsPeriod("12m", now)).toEqual({
       from: new Date(2025, 3, 1),
       bucket: wallet.EarningsBucket.MONTH,

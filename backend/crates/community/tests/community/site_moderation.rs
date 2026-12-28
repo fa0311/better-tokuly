@@ -11,7 +11,6 @@ use crate::common::*;
 
 const COMMUNITY: &str = "CommunityService";
 const BOARD: &str = "CommunityBoardService";
-const EVENTS: &str = "CommunityEventService";
 const MODERATION: &str = "CommunityModerationService";
 
 fn id_of(value: &str) -> Uuid {
@@ -29,7 +28,7 @@ struct Scene {
     /// Held back for its staff.
     hidden_thread: Thread,
     hidden_reply: Reply,
-    event: CalendarEvent,
+    plan: Plan,
     anonymous: Thread,
 }
 
@@ -46,9 +45,12 @@ async fn scene(ctx: &Ctx, visibility: CommunityVisibility) -> Scene {
     let hidden_thread = ctx.thread(&author, &general, "ひどいスレ", "x").await;
     let quiet = ctx.thread(&author, &general, "返信のあるスレ", "x").await;
     let hidden_reply = ctx.reply(&author, &quiet, "ひどい返信").await;
-    let event = ctx.event(&owner, &community).await;
-    Scene { owner, author, community, thread, reply, hidden_thread, hidden_reply, event, anonymous }
+    let plan = ctx.plan(&owner, &community).await;
+    Scene { owner, author, community, thread, reply, hidden_thread, hidden_reply, plan, anonymous }
 }
+
+/// The plans of a community are of another package.
+const PLANS: &str = "PlanService";
 
 /// A way for a site moderator to read a community.
 struct WayIn {
@@ -81,9 +83,9 @@ fn ways_in(s: &Scene) -> Vec<WayIn> {
         way(BOARD, "GetReply", json!({ "replyId": s.hidden_reply.id }), &[Content, Hidden], &[Hidden]),
         way(BOARD, "ListReplies", in_thread(&s.thread.id), &[Content], &[]),
         way(BOARD, "ListReplies", in_thread(&s.hidden_reply.thread_id), &[Content, Hidden], &[Hidden]),
-        way(EVENTS, "GetEvent", json!({ "eventId": s.event.id }), &[Content], &[]),
-        way(EVENTS, "ListEvents", community.clone(), &[Content], &[]),
-        way(EVENTS, "ListAttendees", json!({ "eventId": s.event.id }), &[Content, Members], &[Members]),
+        way(PLANS, "GetPlan", json!({ "planId": s.plan.id }), &[Content], &[]),
+        way(PLANS, "ListCommunityPlans", community.clone(), &[Content], &[]),
+        way(PLANS, "ListPlanParticipants", json!({ "planId": s.plan.id }), &[Content, Members], &[Members]),
         way(COMMUNITY, "ListMembers", community.clone(), &[Members], &[Members]),
         way(
             COMMUNITY,
@@ -104,7 +106,10 @@ fn ways_in(s: &Scene) -> Vec<WayIn> {
 }
 
 async fn read(ctx: &Ctx, viewer: Option<&TestUser>, way: &WayIn) -> Result<Value, RpcError> {
-    ctx.call(way.service, way.method, viewer, &way.request).await
+    match way.service {
+        PLANS => ctx.plans(way.method, viewer, &way.request).await,
+        service => ctx.call(service, way.method, viewer, &way.request).await,
+    }
 }
 
 /// What `reader` left on record since `before` looks.
@@ -223,7 +228,7 @@ async fn a_subject_resolves_by_the_role_only_when_it_is_asked_for() {
         (SUBJECT_TYPE_COMMUNITY, &s.community.id),
         (SUBJECT_TYPE_COMMUNITY_THREAD, &s.thread.id),
         (SUBJECT_TYPE_COMMUNITY_REPLY, &s.reply.id),
-        (SUBJECT_TYPE_COMMUNITY_EVENT, &s.event.id),
+        (SUBJECT_TYPE_PLAN, &s.plan.id),
     ] {
         let before = ctx.app.looks_of(&moderator).len();
         assert!(subjects.resolve(kind, id, Some(moderator.id)).await.is_err(), "{kind:?}");

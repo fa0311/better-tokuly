@@ -4,17 +4,18 @@ syntax = "proto3";
 // free-time status, plans with RSVP, checklist and cost split (割り勘), date
 // polls (日程調整), countdowns, anniversaries and a calendar of all of it.
 //
-// Everything here is among friends; nothing is public. Every RPC needs a
-// signed-in caller. Things the caller may not see are reported as not found
-// (PLAN_NOT_FOUND, POLL_NOT_FOUND...), never as forbidden.
+// Everything here is among friends, except a plan whose circle is a community:
+// whoever may read the community may read it. Every RPC needs a signed-in
+// caller, except the ones that read such a plan. Things the caller may not see
+// are reported as not found (PLAN_NOT_FOUND, POLL_NOT_FOUND...).
 //
 // Conventions of this package:
 // - A day without a time is a `*_date` string, YYYY-MM-DD, and means that day
 //   in the time zone it was written in.
 // - Inside a plan or a poll people are referred to by user ID. Their names and
-//   avatars are in the `participants` list of the plan or poll. A block
-//   between two participants is not visible there, to either of them: both
-//   stay listed like everyone else. (No notification goes between the two.)
+//   avatars are in the `participants` list of the plan or poll. Among friends
+//   a block between two participants is not visible there, to either of them:
+//   both stay listed like everyone else. (No notification goes between the two.)
 // - Reasons every RPC may return besides its own: INVALID_ID (a malformed
 //   ID), RATE_LIMITED (the overall request limit; RPCs with a limit of their
 //   own list it).
@@ -216,35 +217,75 @@ message ListFreeAlertsResponse {
 
 // ───────────────────────────── Plans ─────────────────────────────
 
-// Plans (あそぶ予定): invitations, RSVP, reminders, a checklist and the cost
-// split. A plan is visible to its participants only.
+// Plans (予定): something to do, with whoever is in its circle, a time, a place
+// or an address online, an answer from everybody, a checklist, a cost split
+// and check-in.
 //
-// Roles: the host and co-hosts edit the plan, invite and remove people.
-// Guests invite their own friends only when the host allows it. "Anyone
-// going" (the host, co-hosts and guests who answered GOING) works on the
+// The circle of a plan is one of two:
+//
+// - **Friends one names** (`community` unset). It is visible to the people in
+//   it only. The host and co-hosts edit it, invite and remove people. Guests
+//   invite their own friends only when the host allows it.
+// - **A community** (`community` set): one of its events. Who reads it, who
+//   answers and who runs it is what the community says, now: whoever may read
+//   the community reads it (a guest too, when it is public), its members
+//   answer, and the plan's host (while a member) and members with
+//   MODERATE_CONTENT edit it, call it off, delete it and check people in.
+//   Nobody is invited to it, and it has no co-hosts (OF_A_COMMUNITY). An RPC
+//   on it also answers NOT_A_MEMBER, PERMISSION_DENIED or TIMED_OUT, as the
+//   community's own do.
+//
+// "Anyone going" (the host, co-hosts and whoever answered GOING) works on the
 // checklist and the expenses.
+//
+// With an API token, a plan among friends takes the `plans` scopes and a
+// community's plan the `community` scopes; a list has the plans of the scopes
+// the token has.
 service PlanService {
-  // Creates a plan hosted by the caller and invites friends to it.
+  // Creates a plan hosted by the caller and invites friends to it, or puts it
+  // on a community's calendar (needs CREATE_EVENT there; `invitee_ids` is for
+  // friends).
   // Errors: TITLE_REQUIRED, TITLE_TOO_LONG, EMOJI_INVALID,
   // DESCRIPTION_TOO_LONG, TIME_INVALID, TIME_ZONE_INVALID, PLACE_INVALID,
-  // CAPACITY_INVALID, REMINDER_INVALID, CURRENCY_INVALID, NOT_FRIENDS (an
-  // invitee is not a friend of the caller), TOO_MANY_PARTICIPANTS, RATE_LIMITED.
+  // CAPACITY_INVALID, REMINDER_INVALID, CURRENCY_INVALID, URL_INVALID,
+  // ASSET_NOT_FOUND, ASSET_NOT_READY, ASSET_NOT_IMAGE, ASSET_WRONG_PURPOSE,
+  // NOT_FRIENDS (an invitee is not a friend of the caller),
+  // TOO_MANY_PARTICIPANTS, COMMUNITY_NOT_FOUND, OF_A_COMMUNITY, RATE_LIMITED.
   rpc CreatePlan(CreatePlanRequest) returns (CreatePlanResponse);
-  // A plan with its participants and checklist. Errors: PLAN_NOT_FOUND.
+  // A plan with its participants and checklist. A community's plan may be read
+  // without an account when the community is public. Errors: PLAN_NOT_FOUND,
+  // NOT_A_MEMBER.
   rpc GetPlan(GetPlanRequest) returns (GetPlanResponse);
   // Changes a plan (host and co-hosts). Participants who have not declined
   // are notified when the time or the place changes; such announcements are
   // limited per plan. Reminders are sent again only for a new start
-  // time, and attendance is counted once per plan.
+  // time, and attendance is counted once per plan. What the title, the
+  // description, the place and the address of a community's plan said before
+  // stays on file for its staff (GetContentHistory).
   // Errors: PLAN_NOT_FOUND, NOT_A_HOST, PLAN_CANCELLED, RATE_LIMITED, and the
   // validation errors of CreatePlan.
   rpc UpdatePlan(UpdatePlanRequest) returns (UpdatePlanResponse);
-  // Calls a plan off (host only). Everyone who had not declined is notified;
+  // Calls a plan off (host only; a community's: whoever runs it). Everyone who had not declined is notified;
   // the plan stays readable. Errors: PLAN_NOT_FOUND, NOT_THE_HOST,
   // PLAN_CANCELLED, REASON_TOO_LONG, RATE_LIMITED.
   rpc CancelPlan(CancelPlanRequest) returns (CancelPlanResponse);
-  // The caller's plans: upcoming, waiting for an answer, or past.
+  // Takes a community's plan off its calendar, for good (whoever runs it).
+  // A plan among friends is called off instead (OF_FRIENDS): it holds what
+  // they owe each other. Errors: PLAN_NOT_FOUND, OF_FRIENDS, RATE_LIMITED.
+  rpc DeletePlan(DeletePlanRequest) returns (DeletePlanResponse);
+  // The caller's plans, of both circles: upcoming, waiting for an answer, or
+  // past. A community's plan is among them once the caller answered it, while
+  // they are a member.
   rpc ListPlans(ListPlansRequest) returns (ListPlansResponse);
+  // The calendar of a community: its plans overlapping a time range, earliest
+  // first. Without a range: those not over yet, the undated last (or past
+  // ones, latest first).
+  // Errors: COMMUNITY_NOT_FOUND, NOT_A_MEMBER, RANGE_INVALID.
+  rpc ListCommunityPlans(ListCommunityPlansRequest) returns (ListCommunityPlansResponse);
+  // Who gave which answer, one answer at a time. For a community's plan, its
+  // members see it; who checked in is for whoever runs the plan.
+  // Errors: PLAN_NOT_FOUND, NOT_A_MEMBER, PERMISSION_DENIED.
+  rpc ListPlanParticipants(ListPlanParticipantsRequest) returns (ListPlanParticipantsResponse);
   // Invites more friends of the caller. Hosts and co-hosts always may; guests
   // only when the plan allows it. People already in the plan are skipped,
   // and so is anyone who left it by their own choice (LeavePlan).
@@ -265,12 +306,30 @@ service PlanService {
   // (role HOST: the previous host becomes a co-host). Host only.
   // Errors: PLAN_NOT_FOUND, NOT_THE_HOST, PARTICIPANT_NOT_FOUND, RATE_LIMITED.
   rpc SetPlanRole(SetPlanRoleRequest) returns (SetPlanRoleResponse);
-  // RSVP: going, maybe or declined, with a short comment. When the plan is
+  // RSVP: going, maybe, declined or interested, with a short comment. When the plan is
   // full, GOING puts the caller on the waitlist; a place that frees up goes
-  // to whoever has waited longest. The host is told (collapsed per plan).
+  // to whoever has waited longest. The host is told (collapsed per plan),
+  // except by a community. A member answers a community's plan without being
+  // invited, and its host may take any answer.
   // Errors: PLAN_NOT_FOUND, PLAN_CANCELLED, PLAN_OVER, HOST_IS_GOING (the
   // host cannot decline their own plan), COMMENT_TOO_LONG, RATE_LIMITED.
   rpc RespondToPlan(RespondToPlanRequest) returns (RespondToPlanResponse);
+  // The code shown where people meet, by whoever runs the plan. It changes
+  // every minute or so; the people going enter the one on screen.
+  // Errors: PLAN_NOT_FOUND, NOT_A_HOST, PLAN_CANCELLED, CHECK_IN_CLOSED (opens 1
+  // hour before the start, closes 6 hours after the end; a plan without a time
+  // has none).
+  rpc GetCheckInCode(GetCheckInCodeRequest) returns (GetCheckInCodeResponse);
+  // Checks the caller in with the code on the host's screen. Anyone who is
+  // going may check in; checking in twice changes nothing.
+  // Errors: PLAN_NOT_FOUND, NOT_GOING, PLAN_CANCELLED, CHECK_IN_CLOSED,
+  // CODE_INVALID, RATE_LIMITED.
+  rpc CheckIn(CheckInRequest) returns (CheckInResponse);
+  // Checks somebody in by hand (a dead phone): someone who answered that they
+  // are going. Whoever runs the plan confirms that answer and cannot give one
+  // for them. Errors: PLAN_NOT_FOUND, NOT_A_HOST, PARTICIPANT_NOT_FOUND, NOT_GOING,
+  // PLAN_CANCELLED, CHECK_IN_CLOSED, RATE_LIMITED.
+  rpc CheckInParticipant(CheckInParticipantRequest) returns (CheckInParticipantResponse);
 
   // Adds something to bring (持ち物) or to do (やること). Anyone going.
   // Errors: PLAN_NOT_FOUND, NOT_GOING, PLAN_CANCELLED, TEXT_REQUIRED,
@@ -345,6 +404,8 @@ enum Rsvp {
   RSVP_DECLINED = 4;
   // Wants to go, but the plan is full.
   RSVP_WAITLISTED = 5;
+  // Would like to know how it goes (気になる), without saying they come.
+  RSVP_INTERESTED = 6;
 }
 
 // When a plan happens. No start at all means "to be decided" (未定).
@@ -366,7 +427,7 @@ message PlanTime {
 
 // Where a plan happens. Only the name is required.
 message PlanPlace {
-  // At most 80 characters.
+  // At most 100 characters.
   string name = 1;
   tokuly.common.v1.LatLng location = 2;
   // A place ID of the geo domain, when the place was picked from the map.
@@ -382,6 +443,31 @@ message PlanCounts {
   // Invited and not answered.
   int32 invited = 4;
   int32 waitlisted = 5;
+  int32 interested = 6;
+  // People who checked in.
+  int32 attended = 7;
+}
+
+// The community whose plan it is.
+message PlanCommunity {
+  string id = 1;
+  string handle = 2;
+  string name = 3;
+  tokuly.common.v1.Image icon = 4;
+}
+
+// What the caller may do with a plan right now.
+message PlanRights {
+  // Edit it, call it off, show the check-in code and check people in.
+  bool run = 1;
+  // Call it off.
+  bool cancel = 2;
+  // Delete it.
+  bool delete = 3;
+  // Answer it. False once it is over or called off.
+  bool answer = 4;
+  // See who gave which answer.
+  bool see_people = 5;
 }
 
 message PlanParticipant {
@@ -396,6 +482,8 @@ message PlanParticipant {
   string invited_by_user_id = 6;
   // 1 = next in line; 0 when not waitlisted.
   int32 waitlist_position = 7;
+  // When they checked in: only for them and for whoever runs the plan.
+  google.protobuf.Timestamp checked_in_at = 9;
 }
 
 message Plan {
@@ -409,32 +497,52 @@ message Plan {
   // is pushed.
   tokuly.media.v1.LinkPreview link_preview = 29;
   PlanTime time = 5;
-  // Unset when no place was given.
+  // Unset when no place was given, and for a plan online.
   PlanPlace place = 6;
+  // It happens online, at `online_url`.
+  bool online = 30;
+  // Where to join it (http or https); may be empty. For the people in a plan
+  // among friends; in a community, for whoever is going or runs it.
+  string online_url = 31;
+  tokuly.common.v1.Image cover = 32;
+  // Whose plan it is. Unset: friends the host named.
+  PlanCommunity community = 33;
   PlanStatus status = 7;
   string host_user_id = 8;
   // Guests may invite their own friends.
   bool guests_can_invite = 9;
   // Most people who can be GOING; 0 = no limit.
   int32 capacity = 10;
-  // Remind people going or maybe the day before / this many minutes before
-  // the start (0 = no such reminder).
+  // Free places, whoever holds the others. Unset without a capacity.
+  optional int32 places_left = 34;
+  // Remind people going, maybe or interested the day before / this many
+  // minutes before the start (0 = no such reminder).
   bool remind_day_before = 11;
   int32 remind_minutes_before = 12;
   // Currency offered for new expenses.
   string currency = 13;
+  // In a community: without the people in a block with the caller, as
+  // ListPlanParticipants has them.
   PlanCounts counts = 14;
-  // Everyone in the plan (GetPlan and every RPC returning one plan). Lists
-  // carry a preview: the host and the first few people going.
+  // Everyone in a plan among friends (GetPlan and every RPC returning one
+  // plan). Lists carry a preview: the host and the first few people going. Of
+  // a community's plan always the host, the caller and, for its members, the
+  // first few going and whoever its checklist or its cost split names; the
+  // rest is in ListPlanParticipants.
   repeated PlanParticipant participants = 15;
   PlanRole my_role = 16;
   Rsvp my_rsvp = 17;
+  // The caller's place on the waitlist from 1; 0 when not on it.
+  int32 my_waitlist_position = 35;
+  google.protobuf.Timestamp my_checked_in_at = 36;
+  PlanRights my_rights = 37;
   // Filled by GetPlan and the RPCs returning one plan; empty in lists.
   repeated ChecklistItem checklist = 18;
   int32 checklist_count = 19;
   int32 checklist_done_count = 20;
   int32 expense_count = 21;
   int32 comment_count = 22;
+  int64 like_count = 38;
   // The date poll this plan came out of, if any.
   string poll_id = 23;
   string cancel_reason = 24;
@@ -446,10 +554,10 @@ message Plan {
 }
 
 message CreatePlanRequest {
-  // 1 to 80 characters.
+  // 1 to 100 characters.
   string title = 1;
   string emoji = 2;
-  // At most 2000 characters.
+  // At most 3000 characters.
   string description = 3;
   // Unset or empty: to be decided.
   PlanTime time = 4;
@@ -457,7 +565,7 @@ message CreatePlanRequest {
   // Friends of the caller.
   repeated string invitee_ids = 6;
   bool guests_can_invite = 7;
-  // 0 = no limit; otherwise 1 or more (the host takes one place).
+  // 0 = no limit; otherwise 1 to 100000 (the host takes one place).
   int32 capacity = 8;
   // Defaults: the day before, and 60 minutes before.
   optional bool remind_day_before = 9;
@@ -465,6 +573,14 @@ message CreatePlanRequest {
   optional int32 remind_minutes_before = 10;
   // Empty: JPY.
   string currency = 11;
+  // The community whose plan it is, by ID or handle; empty: friends.
+  string community_id = 12;
+  // An online plan has no place.
+  bool online = 13;
+  string online_url = 14;
+  // Image upload (purpose COMMUNITY_BANNER, BANNER, CHANNEL_BANNER, NOTE_IMAGE
+  // or THUMBNAIL).
+  string cover_asset_id = 15;
 }
 
 message CreatePlanResponse {
@@ -486,13 +602,19 @@ message UpdatePlanRequest {
   optional string description = 4;
   // When set, replaces the time; an empty message makes it "to be decided".
   PlanTime time = 5;
-  // When set, replaces the place; an empty name removes it.
+  // When set, replaces the place; an empty name removes it. A place makes an
+  // online plan one in person.
   PlanPlace place = 6;
   optional bool guests_can_invite = 7;
   optional int32 capacity = 8;
   optional bool remind_day_before = 9;
   optional int32 remind_minutes_before = 10;
   optional string currency = 11;
+  // True makes it an online plan (the place is dropped).
+  optional bool online = 12;
+  optional string online_url = 13;
+  // Empty string removes the cover.
+  optional string cover_asset_id = 14;
 }
 
 message UpdatePlanResponse {
@@ -501,12 +623,78 @@ message UpdatePlanResponse {
 
 message CancelPlanRequest {
   string plan_id = 1;
-  // Optional, at most 200 characters; shown to the participants.
+  // Optional, at most 300 characters; shown to the participants.
   string reason = 2;
 }
 
 message CancelPlanResponse {
   Plan plan = 1;
+}
+
+message DeletePlanRequest {
+  string plan_id = 1;
+}
+
+message DeletePlanResponse {}
+
+message ListCommunityPlansRequest {
+  // ID or handle.
+  string community_id = 1;
+  // A range (both or neither); at most 92 days.
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+  // Without a range: plans that are over, latest first.
+  bool past = 4;
+  tokuly.common.v1.PageRequest page = 5;
+}
+
+message ListCommunityPlansResponse {
+  repeated Plan plans = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message ListPlanParticipantsRequest {
+  string plan_id = 1;
+  // Only this answer; unspecified = GOING.
+  Rsvp rsvp = 2;
+  // Only people who checked in (for whoever runs the plan).
+  bool checked_in_only = 3;
+  tokuly.common.v1.PageRequest page = 4;
+}
+
+message ListPlanParticipantsResponse {
+  repeated PlanParticipant participants = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message GetCheckInCodeRequest {
+  string plan_id = 1;
+}
+
+message GetCheckInCodeResponse {
+  // 6 digits.
+  string code = 1;
+  // When this code stops being shown; ask again then. (A code is accepted a
+  // little longer than it is shown.)
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message CheckInRequest {
+  string plan_id = 1;
+  string code = 2;
+}
+
+message CheckInResponse {
+  Plan plan = 1;
+}
+
+message CheckInParticipantRequest {
+  string plan_id = 1;
+  string user_id = 2;
+}
+
+message CheckInParticipantResponse {
+  PlanParticipant participant = 1;
 }
 
 enum PlanListFilter {
@@ -576,13 +764,14 @@ message SetPlanRoleResponse {
 
 message RespondToPlanRequest {
   string plan_id = 1;
-  // GOING, MAYBE or DECLINED.
+  // GOING, MAYBE, DECLINED or INTERESTED.
   Rsvp rsvp = 2 [
     (buf.validate.field).enum = {
       in: [
         2,
         3,
-        4
+        4,
+        6
       ]
     },
     (tokuly.common.v1.reason) = "RSVP_INVALID"
@@ -1448,12 +1637,13 @@ message UpdatePlansSettingsResponse {
 service CalendarService {
   // Everything dated for the caller in a month, in one list sorted by day and
   // time: plans, poll deadlines, countdowns, anniversary milestones and
-  // birthdays; the community events the caller goes to; their exams and the
-  // assignments they have not done; and the audio rooms and live streams
-  // planned for a time that they host or asked to be reminded of. Only what
-  // the caller may open now. With an API token, events, school, rooms and
-  // streams are there only when it also has `community:read`, `school:read`,
-  // `spaces:read` and `live:read`. Errors: MONTH_INVALID, TIME_ZONE_INVALID.
+  // birthdays; their exams and the assignments they have not done; and the
+  // audio rooms and live streams planned for a time that they host or asked to
+  // be reminded of. A community's plans are among the plans: those the caller
+  // is going to, maybe going to or waiting for. Only what the caller may open
+  // now. With an API token, communities' plans, school, rooms and streams are
+  // there only when it also has `community:read`, `school:read`, `spaces:read`
+  // and `live:read`. Errors: MONTH_INVALID, TIME_ZONE_INVALID.
   rpc GetCalendar(GetCalendarRequest) returns (GetCalendarResponse);
 }
 
@@ -1464,8 +1654,8 @@ enum CalendarEntryKind {
   CALENDAR_ENTRY_KIND_COUNTDOWN = 3;
   CALENDAR_ENTRY_KIND_ANNIVERSARY = 4;
   CALENDAR_ENTRY_KIND_BIRTHDAY = 5;
-  // An event of a community.
-  CALENDAR_ENTRY_KIND_EVENT = 6;
+  reserved 6;
+  reserved "CALENDAR_ENTRY_KIND_EVENT";
   CALENDAR_ENTRY_KIND_EXAM = 7;
   // When it is due.
   CALENDAR_ENTRY_KIND_ASSIGNMENT = 8;
@@ -1480,11 +1670,11 @@ message CalendarEntry {
   // The day it is on, in the requested time zone; the first of several
   // (`end_date`), which may lie before the month.
   string date = 2;
-  // Set for entries with a time (plans with a start time, deadlines, events);
+  // Set for entries with a time (plans with a start time, deadlines);
   // unset entries are all-day and sort first within their day.
   google.protobuf.Timestamp start_at = 3;
   // User-written title: the plan, poll or countdown title, the name of an
-  // anniversary, what an event, exam, assignment, room or stream is called.
+  // anniversary, what an exam, assignment, room or stream is called.
   // Empty for birthdays.
   string title = 4;
   // Server-written description: "100日記念日", "〇〇の誕生日", "回答しめきり".
@@ -1499,10 +1689,10 @@ message CalendarEntry {
   string path = 9;
   // Plans only: the caller's answer.
   Rsvp rsvp = 10;
-  // The last day of an entry that is on several days in a row (a trip, an
-  // event that lasts a weekend, an exam period); empty when it is on one.
+  // The last day of an entry that is on several days in a row (a trip, a
+  // festival, an exam period); empty when it is on one.
   string end_date = 11;
-  // When it is over, for a plan or an event with a start time that says so.
+  // When it is over, for a plan with a start time that says so.
   google.protobuf.Timestamp end_at = 12;
 }
 
@@ -1522,6 +1712,8 @@ message GetCalendarResponse {
 // Pushed over the realtime gateway (as a tokuly.realtime.v1.Event),
 // always to individual users. Plan and poll events carry IDs and counters,
 // never names or comments, so the same event is right for every participant.
+// Of a community's plan nothing is pushed here: what changes in it is said on
+// the community's topic (tokuly.community.v1.CommunityPlanChanged).
 message PlansEvent {
   oneof event {
     // A friend's status the recipient may see was set, changed or ended.

@@ -2579,12 +2579,9 @@ async fn takedowns_of_named_posts_that_were_stored_as_hiding_somebody_are_carrie
          WHERE target_id = '22:{thread}';"
     );
     sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
-    for migration in [
-        include_str!("../../../migrations/1620_admin_without_erased.sql"),
-        include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql"),
-    ] {
-        sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
-    }
+    let without_erased = include_str!("../../../migrations/1620_admin_without_erased.sql");
+    sqlx::raw_sql(without_erased).execute(&app.core.db).await.unwrap();
+    name_nobody(app).await;
     let hides = async |id: &str| -> Vec<bool> {
         sqlx::query_scalar(
             "SELECT target_hidden FROM moderation_actions WHERE subject_id = $1::uuid
@@ -3053,9 +3050,16 @@ impl Board {
     }
 
     async fn carry_over(&self) {
-        let migration = include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql");
-        sqlx::raw_sql(migration).execute(&self.app.core.db).await.unwrap();
+        name_nobody(&self.app).await;
     }
+}
+
+/// Migration 1621, beside the table it read: a community's events were not plans yet.
+async fn name_nobody(app: &TestApp) {
+    let migration = include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql");
+    let of_then =
+        format!("CREATE TEMP TABLE community_events (id uuid); {migration}; DROP TABLE pg_temp.community_events;");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(of_then)).execute(&app.core.db).await.unwrap();
 }
 
 /// The entries of the audit log about the thing `$1`: its takedown, appeals against that, and what came of them.
@@ -3132,27 +3136,27 @@ async fn an_appeal_against_a_takedown_of_a_named_post_is_carried_over() {
     assert_eq!(board.on_record(thread).await, named);
 }
 
-/// An upload was always taken for one that hides its owner, and an event and a community when theirs was erased. They
+/// An upload was always taken for one that hides its owner, and a plan and a community when theirs was erased. They
 /// are carried over as posts are. What hides somebody, by itself or in a case, goes on doing so.
 #[tokio::test]
-async fn takedowns_of_named_uploads_events_and_communities_are_carried_over() {
+async fn takedowns_of_named_uploads_plans_and_communities_are_carried_over() {
     let _alone = CARRYING_OVER.lock().await;
     let board = board().await;
     let app = &board.app;
     let channel = board.named_channel().await;
     let starts = (chrono::Utc::now() + chrono::Duration::days(3)).to_rfc3339();
     let event = json!({
-        "communityId": board.community, "title": "あつまり", "startsAt": starts, "online": true,
+        "communityId": board.community, "title": "あつまり", "time": { "startAt": starts }, "online": true,
         "onlineUrl": "https://meet.example/1",
     });
-    let event = done(app, &board.owner, "community.v1.CommunityEventService/CreateEvent", event).await;
-    let event: Uuid = event["event"]["id"].as_str().unwrap().parse().unwrap();
+    let event = done(app, &board.owner, "plans.v1.PlanService/CreatePlan", event).await;
+    let event: Uuid = event["plan"]["id"].as_str().unwrap().parse().unwrap();
     let upload = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
     let in_a_case = board.thread_in(&channel).await;
     let community: Uuid = board.community.parse().unwrap();
     let erased = "UPDATE users SET deleted_at = now() WHERE id = $1";
     sqlx::query(erased).bind(board.owner.id).execute(&app.core.db).await.unwrap();
-    let named = [("UPLOAD", 31, upload), ("COMMUNITY_EVENT", 24, event), ("COMMUNITY", 21, community)];
+    let named = [("UPLOAD", 31, upload), ("PLAN", 19, event), ("COMMUNITY", 21, community)];
     // Whose it is would say who reported.
     let handed_in = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE).await;
     let hiding = [
@@ -3175,7 +3179,8 @@ async fn takedowns_of_named_uploads_events_and_communities_are_carried_over() {
     }
     let now: Vec<bool> = before.iter().map(|record| hides(record)).collect();
     assert_eq!(now, [true, true, true, true, false, false, false]);
-    for (_, number, id) in named {
+    // A plan of a community was no plan then, and what it was is on no record any more.
+    for (_, number, id) in named.into_iter().filter(|(kind, ..)| *kind != "PLAN") {
         board.hide_as_before(number, id).await;
         assert!(hides(&board.on_record(id).await));
     }

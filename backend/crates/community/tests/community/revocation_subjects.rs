@@ -8,6 +8,7 @@ use crate::common::*;
 use pb::{RemoveMemberRequest, RemoveMemberResponse};
 use tokuly_community::Community;
 use tokuly_engagement::{Engagement, EngagementConfig};
+use tokuly_plans::{Plans, PlansConfig};
 use tokuly_proto::{
     common::{SubjectRef, SubjectType},
     engagement::{
@@ -34,16 +35,19 @@ async fn a_removed_member_stops_hearing_the_reactions_of_its_threads() {
         let stamp =
             Stamp::new(core.clone(), identity.clone(), StampConfig { seed_official: false, ..Default::default() })
                 .expect("stamp domain");
-        let community = Community::new(core.clone(), identity.clone(), test_config()).expect("community domain");
+        let plans = Plans::new(core.clone(), identity.clone(), PlansConfig::default()).expect("plans domain");
+        let community =
+            Community::new(core.clone(), identity.clone(), plans.clone(), test_config()).expect("community domain");
         let engagement =
             Engagement::new(core.clone(), identity.clone(), EngagementConfig::default()).expect("engagement domain");
-        let router =
-            engagement.register(community.register(stamp.register(social.register(identity.register(router)))));
-        domain = Some(community);
+        let router = engagement
+            .register(community.register(plans.register(stamp.register(social.register(identity.register(router))))));
+        domain = Some((community, plans));
         router
     })
     .await;
-    let ctx = Ctx { app, community: domain.expect("register ran") };
+    let (community, plans_of) = domain.expect("register ran");
+    let ctx = Ctx { app, community, plans_of };
     let gateway = TestGateway::start(&ctx.app.core).await;
     let owner = ctx.app.user("Owner").await;
     let community = ctx.restricted(&owner).await;

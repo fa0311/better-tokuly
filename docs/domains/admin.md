@@ -119,7 +119,7 @@ back. The domain that puts the content back tells its author when it is there ag
 
 It covers notes, stories, comments, shorts, videos, community threads and replies, questions, answers, prompts and
 responses to them, and uploads. Everything else that
-can be taken down (a community, a channel, a playlist, a stream, an event, a plan, a place, a chat message, a stamp pack
+can be taken down (a community, a channel, a playlist, a stream, a plan, a place, a chat message, a stamp pack
 and so on) does not come back (`NEVER`), and the mark on their record goes all the same. The same holds for what was removed before this
 existed. What does not come back with content that does: clips cut from a video, watch parties, a pinned comment's
 pin, a story's place in a highlight that was left empty, comment texts kept for moderators, and the copies other servers
@@ -355,8 +355,8 @@ who is a member, a friend or the owner reads as one, and what is public is no lo
 
 | Action | Recorded when the role opens |
 |---|---|
-| `community.viewed` | a community that is for its members: that a hidden one exists, its channels, threads, replies, announcements and events, and the comments and reactions under its events |
-| `community.members_viewed` | the member directory and who comes to an event, of a public community too |
+| `community.viewed` | a community that is for its members: that a hidden one exists, its channels, threads, replies, announcements and plans, and the comments and reactions under its plans |
+| `community.members_viewed` | the member directory and who comes to a plan, of a public community too |
 | `community.hidden_viewed` | hidden posts, removed ones and what a post said before (`GetContentHistory`), of a public community too |
 | `community.log_viewed` | the community's own moderation log |
 | `community.author_revealed` | the author of an anonymous post (`RevealAuthor`), withheld in the log ([community](community.md#anonymous-channels)) |

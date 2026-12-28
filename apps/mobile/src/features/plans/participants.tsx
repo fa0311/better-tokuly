@@ -23,13 +23,15 @@ import { useWrite } from "#/features/session/use-write";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
+import { CheckedIn } from "./checked-in";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
 
-/** Who is in the plan, by answer: going first, then maybe, waiting, not answered, declined. */
+/** Who is in the plan, by answer: going first, then maybe, waiting, interested, not answered, declined. */
 const ORDER = [
   plans.Rsvp.GOING,
   plans.Rsvp.MAYBE,
   plans.Rsvp.WAITLISTED,
+  plans.Rsvp.INTERESTED,
   plans.Rsvp.INVITED,
   plans.Rsvp.DECLINED,
 ];
@@ -205,7 +207,9 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                 }
                 menu={entriesFor(participant)}
                 menuBusy={setRole.isPending || remove.isPending}
-              />
+              >
+                <CheckedIn plan={plan} participant={participant} />
+              </UserRow>
             );
           })}
         </View>

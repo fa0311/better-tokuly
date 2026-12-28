@@ -1,13 +1,11 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { feed, plans, social } from "@tokuly/api";
-import { communityQueries } from "@tokuly/core/community";
 import { friendKeys, friendQueries } from "@tokuly/core/friends";
 import {
   type Area,
   applyFeedEvent,
   callHappenings,
   dropSubject,
-  eventHappenings,
   HAPPENING_KEYS,
   type Happening,
   happeningQueries,
@@ -27,7 +25,6 @@ import { useEffect, useMemo } from "react";
 import { useNewest } from "#/components/identity";
 import { useActiveCallId } from "#/features/chat/calls/session";
 import { useLive } from "#/features/chat/live";
-import { eventClient } from "#/features/community/data";
 import { useFriendStreams } from "#/features/live/data";
 import { planClient, usePlanZone } from "#/features/plans/data";
 import { useFriendsInRooms } from "#/features/spaces/data";
@@ -72,7 +69,6 @@ export function useHappeningSources(
   const stories = useStoryTray();
   // The first page is enough: the soonest come first, and only the next days are on the map.
   const planned = useInfiniteQuery(planQueries.list(planClient, plans.PlanListFilter.UPCOMING));
-  const events = useInfiniteQuery(communityQueries.myEvents(eventClient));
   const zone = usePlanZone();
   const callId = useActiveCallId();
   const call = useLive((state) => (callId ? state.calls[callId] : undefined));
@@ -115,7 +111,7 @@ export function useHappeningSources(
   }, [queryClient, watched]);
 
   const answered =
-    [newest, streams, stories, planned, events].every((query) => query.isFetched) &&
+    [newest, streams, stories, planned].every((query) => query.isFetched) &&
     // Of other ground than before, what was there stays until it is read.
     (here.data !== undefined || here.isLoadingError);
 
@@ -132,7 +128,6 @@ export function useHappeningSources(
               listedHappenings(newest.data ?? [], standing),
               listedHappenings(here.data ?? [], standing),
               planHappenings(planned.data?.pages[0]?.plans ?? [], zone),
-              eventHappenings(events.data?.pages[0]?.items ?? []),
             ),
             newestCopy,
           )
@@ -149,7 +144,6 @@ export function useHappeningSources(
     inRooms.data,
     listening.data,
     planned.data,
-    events.data,
     zone,
     call,
     venueKind,

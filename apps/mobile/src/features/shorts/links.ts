@@ -1,3 +1,4 @@
+import { numbersHref, parseShortNumbers } from "@tokuly/core/video/numbers";
 import type { LinkTarget } from "#/seams/links";
 
 /**
@@ -14,8 +15,17 @@ export default [
     screen: (match) => `/shorts/tag/${match[1]}`,
   },
   { path: /^\/shorts\/studio\/?$/, screen: () => "/shorts/mine" },
-  // `?short=` is one short's numbers.
-  { path: /^\/shorts\/studio\/analytics\/?$/, screen: () => "/shorts/studio/analytics" },
+  // Where the shorts' numbers were: they are a tab of the channel's.
+  {
+    path: /^\/shorts\/studio\/analytics\/?$/,
+    takesLink: true,
+    screen: (_match, link) =>
+      numbersHref(
+        parseShortNumbers(
+          Object.fromEntries(new URLSearchParams(link.replace(/^[^?]*|#.*$/g, ""))),
+        ),
+      ),
+  },
   { path: /^\/shorts\/studio\/([^/]+)\/?$/, screen: (match) => `/shorts/studio/${match[1]}` },
   {
     path: /^\/shorts\/(?!(?:mine|new|saved|shared|sound|studio|tag|tags|watch)\/?$)([A-Za-z0-9_-]+)\/?$/,

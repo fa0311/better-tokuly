@@ -128,6 +128,9 @@ describe("the recap of a month or a year", () => {
     expect(recapRange("7d", today, "Asia/Tokyo")).toEqual({
       from: at("2026-12-23T00:00:00+09:00"),
     });
+    expect(recapRange("12m", today, "Asia/Tokyo")).toEqual({
+      from: at("2026-01-01T00:00:00+09:00"),
+    });
     expect(recapRange("all", today, "Asia/Tokyo")).toEqual({});
   });
 });

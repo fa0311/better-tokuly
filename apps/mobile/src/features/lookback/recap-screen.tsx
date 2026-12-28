@@ -6,11 +6,9 @@ import {
   isCurrentRecap,
   parseRecap,
   RECAP_CHAPTERS,
-  RECAP_SPANS,
   type RecapChapter,
   type RecapPeriod,
   type RecapSearch,
-  type RecapSpan,
   recapOf,
   recapParam,
   recapPeriod,
@@ -20,13 +18,14 @@ import {
 } from "@tokuly/core/lookback";
 import { momentKeys } from "@tokuly/core/moments";
 import { placeKeys } from "@tokuly/core/places";
+import { SPANS } from "@tokuly/core/span";
 import { router } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { Page } from "#/components/page";
+import { SpanPicker } from "#/components/span-picker";
 import { Tabs } from "#/components/tabs";
 import { FootprintsRecap } from "#/features/footprints/recap";
 import { useAccountTimeZone, useAccountToday } from "#/features/history/data";
@@ -83,8 +82,7 @@ export function RecapScreen(asked: { p?: string; chapter?: string }) {
         // The last days are of the numbers alone: any other chapter is of a month or a year.
         onChange={(next) => go({ p: span ? undefined : p, chapter: next })}
       />
-      <ChoiceChips<"month" | "year" | RecapSpan>
-        label={t("common:choose.period")}
+      <SpanPicker
         testID="recap-kind"
         value={span ?? (period.month ? "month" : "year")}
         onChange={(next) =>
@@ -92,13 +90,11 @@ export function RecapScreen(asked: { p?: string; chapter?: string }) {
             ? show(recapOf(next, period, today))
             : go({ p: next, chapter })
         }
-        options={[
+        before={[
           { value: "month", label: t("notes:recap.month") },
           { value: "year", label: t("notes:recap.year") },
-          ...(chapter === "numbers"
-            ? RECAP_SPANS.map((value) => ({ value, label: t(`span.${value}`) }))
-            : []),
         ]}
+        spans={chapter === "numbers" ? SPANS : []}
       />
       <View className="flex-row items-center gap-1">
         <IconButton
@@ -116,7 +112,7 @@ export function RecapScreen(asked: { p?: string; chapter?: string }) {
           className="min-w-0 flex-1 text-center text-lg font-black text-ink"
         >
           {span
-            ? t(`span.${span}`)
+            ? t(`common:span.${span}`)
             : period.month
               ? formatMonth(
                   `${period.year}-${String(period.month).padStart(2, "0")}`,

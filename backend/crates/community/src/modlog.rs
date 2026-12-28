@@ -22,7 +22,7 @@ pub struct LogEntry {
     thread_id: Option<Uuid>,
     reply_id: Option<Uuid>,
     channel_id: Option<Uuid>,
-    event_id: Option<Uuid>,
+    plan_id: Option<Uuid>,
     reason: String,
     details: serde_json::Map<String, serde_json::Value>,
 }
@@ -40,7 +40,7 @@ impl LogEntry {
             thread_id: None,
             reply_id: None,
             channel_id: None,
-            event_id: None,
+            plan_id: None,
             reason: String::new(),
             details: serde_json::Map::new(),
         }
@@ -87,8 +87,8 @@ impl LogEntry {
         self
     }
 
-    pub fn event(mut self, event_id: Uuid) -> Self {
-        self.event_id = Some(event_id);
+    pub fn plan(mut self, plan_id: Uuid) -> Self {
+        self.plan_id = Some(plan_id);
         self
     }
 
@@ -111,7 +111,7 @@ pub async fn record<'e, E: PgExecutor<'e>>(executor: E, entry: &LogEntry) -> App
     sqlx::query(
         "INSERT INTO community_moderation_log
              (community_id, action, actor_id, site_moderation, target_user_id, target_anonymous,
-              thread_id, reply_id, channel_id, event_id, reason, details)
+              thread_id, reply_id, channel_id, plan_id, reason, details)
          VALUES ($1, $2, $3, $4, CASE WHEN $6 THEN $5 ELSE existing_account($5) END, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(entry.community_id)
@@ -123,7 +123,7 @@ pub async fn record<'e, E: PgExecutor<'e>>(executor: E, entry: &LogEntry) -> App
     .bind(entry.thread_id)
     .bind(entry.reply_id)
     .bind(entry.channel_id)
-    .bind(entry.event_id)
+    .bind(entry.plan_id)
     .bind(&entry.reason)
     .bind(serde_json::Value::Object(entry.details.clone()))
     .execute(executor)
@@ -142,7 +142,7 @@ struct LogRow {
     thread_id: Option<Uuid>,
     reply_id: Option<Uuid>,
     channel_id: Option<Uuid>,
-    event_id: Option<Uuid>,
+    plan_id: Option<Uuid>,
     reason: String,
     details: serde_json::Value,
     created_at: Time,
@@ -159,7 +159,7 @@ impl Community {
         let after: Option<Uuid> = page.decode()?;
         let mut rows: Vec<LogRow> = sqlx::query_as(
             "SELECT id, action, actor_id, site_moderation, target_user_id, target_anonymous, thread_id, reply_id,
-                    channel_id, event_id, reason, details, created_at
+                    channel_id, plan_id, reason, details, created_at
              FROM community_moderation_log
              WHERE community_id = $1 AND ($2 = 0 OR action = $2) AND ($3::uuid IS NULL OR id < $3)
              ORDER BY id DESC LIMIT $4",
@@ -212,7 +212,7 @@ impl Community {
                     thread_id: row.thread_id.map(|id| id.to_string()).unwrap_or_default(),
                     reply_id: row.reply_id.map(|id| id.to_string()).unwrap_or_default(),
                     channel_id: row.channel_id.map(|id| id.to_string()).unwrap_or_default(),
-                    event_id: row.event_id.map(|id| id.to_string()).unwrap_or_default(),
+                    plan_id: row.plan_id.map(|id| id.to_string()).unwrap_or_default(),
                     reason: row.reason,
                     details,
                     created_at: ts(row.created_at),

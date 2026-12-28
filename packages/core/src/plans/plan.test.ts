@@ -1,19 +1,23 @@
-import { create, fromDate, plans } from "@tokuly/api";
+import { common, create, fromDate, plans } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { testI18n } from "../testing/i18n";
 import {
   canInvite,
+  checkInOpen,
   EMPTY_FORM,
   formFromPlan,
   PLAN_MAX_LENGTH_DAYS,
   type PlanFormValue,
   participantActions,
+  planPhase,
   planStartRange,
   planTimeText,
   timeProblem,
   toCreateRequest,
+  toPlanPlace,
   toUpdateRequest,
   untilText,
+  wayToPlan,
   withEndTime,
 } from "./plan";
 
@@ -34,8 +38,8 @@ const timed = (startIso: string, endIso?: string) =>
   });
 
 describe("the plan form", () => {
-  it("uses the server's accepted start-date range", () => {
-    expect(planStartRange("2026-11-27")).toEqual({ min: "2026-10-27", max: "2029-11-29" });
+  it("starts as far back as the server takes it", () => {
+    expect(planStartRange("2026-11-27")).toEqual({ min: "2026-10-27" });
     expect(PLAN_MAX_LENGTH_DAYS).toBe(31);
   });
 
@@ -195,7 +199,13 @@ describe("the time of a plan in words", () => {
 
 describe("who may invite", () => {
   const plan = (myRole: plans.PlanRole, myRsvp: plans.Rsvp, guestsCanInvite = true) =>
-    create(plans.PlanSchema, { status: plans.PlanStatus.ACTIVE, myRole, myRsvp, guestsCanInvite });
+    create(plans.PlanSchema, {
+      status: plans.PlanStatus.ACTIVE,
+      myRole,
+      myRsvp,
+      guestsCanInvite,
+      myRights: { run: myRole !== plans.PlanRole.GUEST },
+    });
 
   it("is the hosts, and guests who have not said no while the plan lets them", () => {
     expect(canInvite(plan(plans.PlanRole.HOST, plans.Rsvp.GOING, false))).toBe(true);
@@ -206,6 +216,120 @@ describe("who may invite", () => {
 
   it("is not a guest who declined (the server refuses them)", () => {
     expect(canInvite(plan(plans.PlanRole.GUEST, plans.Rsvp.DECLINED))).toBe(false);
+  });
+});
+
+describe("a community's plan", () => {
+  const circle = { id: "c1", handle: "cats", name: "ねこ" };
+
+  it("is sent as the community's, asking nobody by name", () => {
+    const yui = create(common.UserSummarySchema, { id: "yui" });
+    expect(toCreateRequest(form({ circle, invitees: [yui] }), TOKYO)).toMatchObject({
+      communityId: "c1",
+      inviteeIds: [],
+    });
+    expect(toCreateRequest(form({ invitees: [yui] }), TOKYO)).toMatchObject({
+      communityId: "",
+      inviteeIds: ["yui"],
+    });
+  });
+
+  it("invites nobody, whoever runs it, and nobody asks who is on their way", () => {
+    const plan = create(plans.PlanSchema, {
+      status: plans.PlanStatus.ACTIVE,
+      community: circle,
+      myRole: plans.PlanRole.HOST,
+      myRsvp: plans.Rsvp.GOING,
+      guestsCanInvite: true,
+      place: { name: "駅前", location: { lat: 35, lng: 139 } },
+      myRights: { run: true },
+    });
+    expect(canInvite(plan)).toBe(false);
+    expect(wayToPlan(plan)?.planId).toBeUndefined();
+    const { community: _, ...amongFriends } = plan;
+    expect(wayToPlan(amongFriends as plans.Plan)?.planId).toBe(plan.id);
+  });
+});
+
+describe("where a plan is", () => {
+  const at = { lat: 35, lng: 139 };
+  const place = {
+    placeName: "図書室",
+    picked: { name: "図書室", placeId: "p1", location: at },
+    pin: at,
+    pinning: true,
+  };
+
+  it("keeps a chosen place only while its name and its pin stay", () => {
+    const sent = (value: Partial<PlanFormValue>) => toPlanPlace(form({ ...place, ...value }));
+    expect(sent({})).toMatchObject({ placeId: "p1", location: at });
+    const moved = { lat: 36, lng: 139 };
+    expect(sent({ pin: moved })).toMatchObject({ placeId: "", location: moved });
+    expect(sent({ pinning: false })).toMatchObject({ placeId: "", location: undefined });
+    expect(sent({ placeName: "屋上" })).toMatchObject({ placeId: "", location: at });
+    expect(sent({ placeName: "" })).toMatchObject({ name: "", location: undefined });
+  });
+
+  it("is an address to join at for one online, and says so when that changes", () => {
+    const online = form({ ...place, online: true, onlineUrl: " https://example.com/r " });
+    expect(toCreateRequest(online, TOKYO)).toMatchObject({
+      online: true,
+      onlineUrl: "https://example.com/r",
+      place: undefined,
+    });
+    expect(toUpdateRequest("p", online, { ...online, online: false }, TOKYO)).toMatchObject({
+      online: false,
+      onlineUrl: "",
+      place: { name: "図書室" },
+    });
+    expect(toUpdateRequest("p", form(place), form({ ...place, title: "別" }), TOKYO)).toEqual({
+      planId: "p",
+      title: "別",
+      coverAssetId: undefined,
+    });
+  });
+
+  it("has a cover set, taken off, or left as it was", () => {
+    const cover = (value: PlanFormValue["cover"]) =>
+      toUpdateRequest("p", form({}), form({ cover: value }), TOKYO).coverAssetId;
+    expect(cover(undefined)).toBeUndefined();
+    expect(cover(null)).toBe("");
+    expect(cover({ assetId: "a1", preview: "" })).toBe("a1");
+  });
+});
+
+describe("a plan's time", () => {
+  const plan = (time?: plans.PlanTime, more: object = {}) =>
+    create(plans.PlanSchema, { status: plans.PlanStatus.ACTIVE, time, ...more });
+  const party = timed("2026-12-24T10:00:00Z", "2026-12-24T12:00:00Z");
+  const on = (iso: string) => new Date(iso);
+  const day = create(plans.PlanTimeSchema, {
+    start: { case: "startDate", value: "2026-12-24" },
+    timeZone: TOKYO,
+  });
+
+  it("knows the phase", () => {
+    expect(planPhase(plan(), TOKYO)).toBeUndefined();
+    expect(planPhase(plan(party), TOKYO, on("2026-12-24T09:00:00Z"))).toBe("upcoming");
+    expect(planPhase(plan(party), TOKYO, on("2026-12-24T11:00:00Z"))).toBe("running");
+    expect(planPhase(plan(party, { over: true }), TOKYO)).toBe("over");
+    expect(planPhase(plan(day), TOKYO, on("2026-12-23T14:59:00Z"))).toBe("upcoming");
+    expect(planPhase(plan(day), TOKYO, on("2026-12-23T15:00:00Z"))).toBe("running");
+  });
+
+  it("opens check-in an hour before and closes it six hours after", () => {
+    const open = (time: plans.PlanTime | undefined, iso: string, more: object = {}) =>
+      checkInOpen(plan(time, more), TOKYO, on(iso));
+    expect(open(party, "2026-12-24T08:30:00Z")).toBe(false);
+    expect(open(party, "2026-12-24T09:30:00Z")).toBe(true);
+    expect(open(party, "2026-12-24T17:30:00Z")).toBe(true);
+    expect(open(party, "2026-12-24T18:30:00Z")).toBe(false);
+    // One that gives no end lasts three hours, as the server takes it.
+    expect(open(timed("2026-12-24T10:00:00Z"), "2026-12-24T18:30:00Z")).toBe(true);
+    expect(open(day, "2026-12-23T14:30:00Z")).toBe(true);
+    expect(open(day, "2026-12-24T21:30:00Z")).toBe(false);
+    expect(open(undefined, "2026-12-24T11:00:00Z")).toBe(false);
+    expect(open(party, "2026-12-24T11:00:00Z", { status: plans.PlanStatus.CANCELLED })).toBe(false);
   });
 });
 

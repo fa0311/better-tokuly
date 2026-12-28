@@ -1,6 +1,8 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { type Timestamp, wallet } from "@tokuly/api";
+import { formatDay, parseDay } from "../format";
 import { reread } from "../query";
+import { type SpanOfAYear, spanStart } from "../span";
 import { rememberBalance, rememberPayout } from "./cache";
 import { walletKeys } from "./keys";
 
@@ -8,24 +10,14 @@ import { walletKeys } from "./keys";
 
 const { PayoutStatus: S } = wallet;
 
-/** The periods earnings are looked at in. */
-export const EARNINGS_RANGES = ["7d", "30d", "12m"] as const;
-export type EarningsRange = (typeof EARNINGS_RANGES)[number];
-
-/** The period a range covers, ending `now`, cut on local day (or month) boundaries so buckets are whole. */
+/** The period a span covers, ending `now`, cut on local day (or month) boundaries so buckets are whole. */
 export function earningsPeriod(
-  range: EarningsRange,
+  span: SpanOfAYear,
   now = new Date(),
 ): { from: Date; bucket: wallet.EarningsBucket } {
-  if (range === "12m")
-    return {
-      from: new Date(now.getFullYear(), now.getMonth() - 11, 1),
-      bucket: wallet.EarningsBucket.MONTH,
-    };
-  const days = range === "7d" ? 7 : 30;
   return {
-    from: new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)),
-    bucket: wallet.EarningsBucket.DAY,
+    from: parseDay(spanStart(span, formatDay(now)))!,
+    bucket: span === "12m" ? wallet.EarningsBucket.MONTH : wallet.EarningsBucket.DAY,
   };
 }
 

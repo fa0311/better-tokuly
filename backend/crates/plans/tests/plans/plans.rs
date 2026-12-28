@@ -7,6 +7,7 @@ use tokuly_core::subject::SubjectState;
 use tokuly_plans::PlansConfig;
 use tokuly_proto::{
     common::{LatLng, PageRequest, SubjectType},
+    media::AssetPurpose,
     plans::{plans_event::Event as Push, *},
 };
 use tokuly_testkit::TestUser;
@@ -180,9 +181,9 @@ async fn invalid_plans_are_rejected() {
 
     let cases = [
         (CreatePlanRequest { title: "   ".into(), ..base() }, "TITLE_REQUIRED"),
-        (CreatePlanRequest { title: "あ".repeat(81), ..base() }, "TITLE_TOO_LONG"),
+        (CreatePlanRequest { title: "あ".repeat(101), ..base() }, "TITLE_TOO_LONG"),
         (CreatePlanRequest { emoji: "karaoke".into(), ..base() }, "EMOJI_INVALID"),
-        (CreatePlanRequest { description: "あ".repeat(2001), ..base() }, "DESCRIPTION_TOO_LONG"),
+        (CreatePlanRequest { description: "あ".repeat(3001), ..base() }, "DESCRIPTION_TOO_LONG"),
         (CreatePlanRequest { time: at(in_days(3), in_days(2)).into(), ..base() }, "TIME_INVALID"),
         (CreatePlanRequest { time: at(in_days(-60), in_days(-59)).into(), ..base() }, "TIME_INVALID"),
         (
@@ -218,7 +219,6 @@ async fn invalid_plans_are_rejected() {
     // Every RPC of the service needs a signed-in caller.
     let methods = [
         "CreatePlan",
-        "GetPlan",
         "UpdatePlan",
         "CancelPlan",
         "ListPlans",
@@ -227,6 +227,10 @@ async fn invalid_plans_are_rejected() {
         "LeavePlan",
         "SetPlanRole",
         "RespondToPlan",
+        "DeletePlan",
+        "GetCheckInCode",
+        "CheckIn",
+        "CheckInParticipant",
         "AddChecklistItem",
         "UpdateChecklistItem",
         "RemoveChecklistItem",
@@ -337,7 +341,7 @@ async fn hosts_change_and_cancel_plans() {
         CancelPlanRequest { plan_id: plan.id.clone(), reason: "雨予報のため".into(), ..Default::default() };
     assert_eq!(ctx.refusal(PLANS, "CancelPlan", yui, &cancel).await, "NOT_THE_HOST");
     assert_eq!(
-        ctx.refusal(PLANS, "CancelPlan", mika, &CancelPlanRequest { reason: "あ".repeat(201), ..cancel.clone() }).await,
+        ctx.refusal(PLANS, "CancelPlan", mika, &CancelPlanRequest { reason: "あ".repeat(301), ..cancel.clone() }).await,
         "REASON_TOO_LONG"
     );
     let cancelled: CancelPlanResponse = ctx.call(PLANS, "CancelPlan", mika, &cancel).await.unwrap();
@@ -1043,4 +1047,46 @@ async fn plans_are_subjects_for_comments_and_reports() {
     assert!(
         !subjects.resolve(SubjectType::SUBJECT_TYPE_PLAN, &plan.id, Some(yui.id)).await.unwrap().interactions_enabled
     );
+}
+
+/// What only an event of a community had: a place online, a cover, 気になる and check-in.
+#[tokio::test]
+async fn a_plan_among_friends_is_online_has_a_cover_and_is_checked_in_to() {
+    let ctx = start().await;
+    let users = ctx.group(&["Mika", "Yui", "Sota"]).await;
+    let (mika, yui, sota) = (&users[0], &users[1], &users[2]);
+    let outsider = ctx.app.user("Outsider").await;
+    let cover = tokuly_media::testing::ready_image(&ctx.app.core, mika.id, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE)
+        .await
+        .unwrap()
+        .id;
+    let request = CreatePlanRequest {
+        online: true,
+        online_url: "https://meet.example.com/room".into(),
+        cover_asset_id: cover.to_string(),
+        ..plan_at("オンライン飲み", tokuly_core::time::now() + Duration::minutes(30), &[yui, sota])
+    };
+    let plan = ctx.create_plan(mika, request).await;
+    assert!(plan.online && plan.place.is_unset() && plan.community.is_unset());
+    assert_eq!(plan.cover.asset_id, cover.to_string());
+    // Whoever is in it may join it: they were asked by name.
+    assert_eq!(ctx.get_plan(yui, &plan.id).await.online_url, "https://meet.example.com/room");
+
+    assert_eq!(ctx.rsvp(sota, &plan.id, Rsvp::RSVP_INTERESTED).await, Rsvp::RSVP_INTERESTED);
+    assert_eq!(ctx.rsvp(yui, &plan.id, Rsvp::RSVP_GOING).await, Rsvp::RSVP_GOING);
+    assert_eq!(ctx.get_plan(mika, &plan.id).await.counts.interested, 1);
+
+    let show = GetCheckInCodeRequest { plan_id: plan.id.clone(), ..Default::default() };
+    assert_eq!(ctx.refusal(PLANS, "GetCheckInCode", yui, &show).await, "NOT_A_HOST");
+    let shown: GetCheckInCodeResponse = ctx.call(PLANS, "GetCheckInCode", mika, &show).await.unwrap();
+    let enter = CheckInRequest { plan_id: plan.id.clone(), code: shown.code, ..Default::default() };
+    assert_eq!(ctx.refusal(PLANS, "CheckIn", sota, &enter).await, "NOT_GOING");
+    assert_eq!(ctx.refusal(PLANS, "CheckIn", &outsider, &enter).await, "PLAN_NOT_FOUND");
+    let checked: CheckInResponse = ctx.call(PLANS, "CheckIn", yui, &enter).await.unwrap();
+    assert!(checked.plan.my_checked_in_at.is_set());
+    assert_eq!(checked.plan.counts.attended, 1);
+
+    // Only a community's plan is deleted; one among friends is called off.
+    let delete = DeletePlanRequest { plan_id: plan.id.clone(), ..Default::default() };
+    assert_eq!(ctx.refusal(PLANS, "DeletePlan", mika, &delete).await, "OF_FRIENDS");
 }

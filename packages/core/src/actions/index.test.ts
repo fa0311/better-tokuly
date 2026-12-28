@@ -86,16 +86,6 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
     subject: { id: "l1", at: HERE },
     said: { myRole: plans.PlanRole.GUEST, status: plans.PlanStatus.ACTIVE, over: false },
   },
-  event: {
-    subject: { id: "e1", community: "cats", at: HERE },
-    said: {
-      cancelled: false,
-      endsAt: timestampFromMs(NOW + 1000),
-      viewer: MEMBER,
-      visibility: PUBLIC,
-      now: NOW,
-    },
-  },
   community: {
     subject: { handle: "cats" },
     said: { viewer: MEMBER, visibility: PUBLIC, posts: true, now: NOW },
@@ -141,9 +131,8 @@ describe("the actions of each subject", () => {
       post: "react answer comments share save showOnMap place author open takeOff delete report",
       start:
         "findFriends findCommunities findPlaces findChannels findVideos readNotes watchShorts watchLive openMap openChat openFriends openQuestions praise missions stampStore bonus buyCoins announcements newChat community addPlace datePoll makeEmoji countdown circle noteList antenna noteChannel askBox prompt space spaceLater term assignment exam studyRoom studyLog makeStamp",
-      plan: "join wayThere directions comments share showOnMap",
-      event: "joinCommunity join wayThere directions comments share showOnMap",
-      community: "joinCommunity thread event plan invite share report",
+      plan: "joinCommunity join wayThere directions comments share showOnMap",
+      community: "joinCommunity thread communityPlan plan invite share report",
       group: "message call plan showOnMap invite",
       gathering: "wayThere react plan showOnMap",
       ownPin: "checkIn note plan reel shareLocation ghost",
@@ -445,7 +434,7 @@ describe("offers", () => {
       }).slots.map((slot) => slot.id);
     expect(ids(community.MembershipStatus.MEMBER)).toEqual([
       "thread",
-      "event",
+      "communityPlan",
       "plan",
       "invite",
       "share",
@@ -456,45 +445,72 @@ describe("offers", () => {
   });
 
   it("shares nothing of a hidden community", () => {
-    const hidden = community.CommunityVisibility.HIDDEN;
-    for (const kind of ["community", "event"] as const) {
-      const full = FULL[kind];
-      const { slots } = all<typeof kind>(kind, "page", "web", {
-        ...full,
-        said: { ...full.said, visibility: hidden } as Said[typeof kind],
-      });
-      expect(slots.map((slot) => slot.id)).not.toContain("share");
-    }
+    const visibility = community.CommunityVisibility.HIDDEN;
+    const ids = [
+      all("community", "page", "web", {
+        ...FULL.community,
+        said: { ...FULL.community.said, visibility },
+      }),
+      all("plan", "page", "web", {
+        ...FULL.plan,
+        said: { ...FULL.plan.said, community: { viewer: MEMBER, visibility, now: NOW } },
+      }),
+    ].map(({ slots }) => slots.map((slot) => slot.id));
+    for (const each of ids) expect(each).not.toContain("share");
   });
 
-  it("puts a plan's and an event's actions on their page and their cards alike", () => {
-    for (const client of CLIENTS) {
-      const plan = { page: all("plan", "page", client), row: all("plan", "row", client) };
-      expect(plan.page.own.map((slot) => slot.id)).toEqual(["join"]);
-      const inFront = ["wayThere", "comments", "share", "showOnMap"];
-      expect(plan.page.front.map((slot) => slot.id)).toEqual(inFront);
-      expect(plan.row.front.map((slot) => slot.id)).toEqual(["join"]);
-      expect(plan.row.more.map((slot) => slot.id)).toEqual(inFront);
-      const event = all("event", "page", client);
-      expect(event.own.map((slot) => slot.id)).toEqual(["join"]);
-      expect(event.front.map((slot) => slot.id)).toEqual(inFront);
-    }
+  it("puts a plan's actions on its page and its cards alike, whoever's it is", () => {
+    const { subject, said } = FULL.plan;
+    const inCommunity = { viewer: MEMBER, visibility: PUBLIC, now: NOW };
+    for (const client of CLIENTS)
+      for (const circle of [undefined, inCommunity]) {
+        const full = { subject, said: { ...said, community: circle } };
+        const plan = {
+          page: all("plan", "page", client, full),
+          row: all("plan", "row", client, full),
+        };
+        expect(plan.page.own.map((slot) => slot.id)).toEqual(["join"]);
+        const inFront = ["wayThere", "comments", "share", "showOnMap"];
+        expect(plan.page.front.map((slot) => slot.id)).toEqual(inFront);
+        expect(plan.row.front.map((slot) => slot.id)).toEqual(["join"]);
+        expect(plan.row.more.map((slot) => slot.id)).toEqual(inFront);
+      }
   });
 
-  it("looks a place up in a map app when a plan or an event only has words for it", () => {
-    const ids = (kind: "plan" | "event", where: { at?: typeof HERE; called?: string }) => {
-      const { subject, said } = FULL[kind];
-      const slots = all<typeof kind>(kind, "page", "web", {
-        said,
-        subject: { ...subject, at: undefined, ...where } as Subjects[typeof kind],
+  it("lets a community's plan be answered by its members, its host too, and by nobody else", () => {
+    const own = (status: community.MembershipStatus, more: Partial<Said["plan"]> = {}) =>
+      all("plan", "page", "web", {
+        subject: FULL.plan.subject,
+        said: {
+          ...FULL.plan.said,
+          ...more,
+          community: { viewer: viewer(status), visibility: PUBLIC, now: NOW },
+        },
+      }).own.map(({ id, dimmed }) => [id, dimmed?.key]);
+    const S = community.MembershipStatus;
+    expect(own(S.MEMBER, { myRole: plans.PlanRole.HOST })).toEqual([["join", undefined]]);
+    expect(own(S.NONE)).toEqual([["joinCommunity", undefined]]);
+    expect(own(S.BANNED)).toEqual([]);
+    expect(own(S.MEMBER, { over: true })).toEqual([["join", "errors:PLAN_OVER"]]);
+    expect(
+      all("plan", "page", "web", {
+        subject: FULL.plan.subject,
+        said: { ...FULL.plan.said, myRole: plans.PlanRole.HOST },
+      }).own,
+    ).toEqual([]);
+  });
+
+  it("looks a place up in a map app when a plan only has words for it", () => {
+    const ids = (where: { at?: typeof HERE; called?: string }) => {
+      const slots = all("plan", "page", "web", {
+        said: FULL.plan.said,
+        subject: { ...FULL.plan.subject, at: undefined, ...where },
       }).slots;
       return slots.map((slot) => slot.id).filter((id) => /wayThere|directions|showOnMap/.test(id));
     };
-    for (const kind of ["plan", "event"] as const) {
-      expect(ids(kind, { called: "駅前" }), kind).toEqual(["directions"]);
-      expect(ids(kind, { called: "駅前", at: HERE }), kind).toEqual(["wayThere", "showOnMap"]);
-      expect(ids(kind, {}), kind).toEqual([]);
-    }
+    expect(ids({ called: "駅前" })).toEqual(["directions"]);
+    expect(ids({ called: "駅前", at: HERE })).toEqual(["wayThere", "showOnMap"]);
+    expect(ids({})).toEqual([]);
   });
 
   it("dims asking a community none of whose channels takes the viewer's post", () => {

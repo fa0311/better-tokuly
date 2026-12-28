@@ -58,14 +58,11 @@ const FORMS: Form[] = [
     },
   },
   {
-    name: "an event's cover",
+    name: "a plan's cover",
     async open(page, request, me) {
       const community = await createCommunity(request, me);
       await page.goto(`/g/${community.handle}?tab=events`);
-      await page
-        .getByTestId("nothing-communityEvents")
-        .getByRole("button", { name: "イベント作成" })
-        .click();
+      await page.getByTestId("nothing-communityPlans").getByRole("link").click();
       return { id: "media-library" };
     },
   },
