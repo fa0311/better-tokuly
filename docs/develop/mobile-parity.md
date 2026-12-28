@@ -33,7 +33,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/birthdate` | `settings/birthdate` (opened from `settings/profile`; also from the notice of an account that is too young) | same |
 | `/settings/accounts` | `accounts` | same |
 | `/settings/account` | `settings/account` | same |
-| `/settings/security` | `settings/security`, `settings/totp` | partial |
+| `/settings/security` | `settings/security` (a passkey is made in the app where the server names it, `TOKULY_ANDROID_CERT_SHA256` and `TOKULY_IOS_APP_ID`; else the browser opens for it), `settings/totp` | same |
 | `/settings/security/log` | `settings/security-log` | same |
 | `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
