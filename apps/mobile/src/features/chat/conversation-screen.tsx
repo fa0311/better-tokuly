@@ -54,7 +54,7 @@ import { UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { ListRow } from "#/components/list-row";
 import { OfflineLine, useOnline } from "#/components/offline-note";
-import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
@@ -147,11 +147,7 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
     return (
       <Screen>
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
-        {notRead(conversation) ? (
-          <NotRead query={conversation} namespace="chat" gone={back} />
-        ) : (
-          <Gone action={back} />
-        )}
+        <NotRead query={conversation} namespace="chat" gone={back} />
       </Screen>
     );
   }

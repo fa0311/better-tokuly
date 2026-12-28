@@ -18,6 +18,7 @@ export function WelcomeScreen() {
   const { t } = useTranslation("auth");
   const { t: tm } = useTranslation("mobile");
   const { t: tc } = useTranslation("common");
+  // Unread is quiet: the ways in are whole without the accounts kept on this device.
   const { data } = useDeviceAccounts();
   const parked = data?.accounts ?? [];
   return (

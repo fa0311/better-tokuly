@@ -20,11 +20,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useNowUntil } from "#/lib/clock";
-import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, complimentClient } from "./data";
 import { showAskError } from "./parts";
@@ -65,18 +64,13 @@ export function PollsScreen() {
     queryClient.setQueryData(askKeys.round, next);
   };
 
-  if (query.isPending) return <Spinner />;
   if (reason === "NOT_ENOUGH_FRIENDS") return <Nothing of="praisePolls" />;
-  if (!round)
+  if (reason === "POLLS_UNAVAILABLE")
     return (
       <EmptyState
         emoji="😴"
         title={t("polls.unavailable")}
-        body={
-          reason === "POLLS_UNAVAILABLE"
-            ? t("polls.unavailableBody")
-            : errorMessage(query.error, { namespace: "ask" })
-        }
+        body={t("polls.unavailableBody")}
         action={
           <Button variant="secondary" onPress={() => query.refetch()}>
             {t("common:actions.retry")}
@@ -84,6 +78,7 @@ export function PollsScreen() {
         }
       />
     );
+  if (notRead(query) || !round) return <NotRead query={query} namespace="ask" />;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView testID="ask-polls" contentContainerClassName="gap-4 px-4 pt-4 pb-12">

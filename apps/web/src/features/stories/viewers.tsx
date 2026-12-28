@@ -2,6 +2,7 @@ import { toMillis } from "@tokuly/api";
 import { UserLink, UserRow } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -26,11 +27,16 @@ export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose()
           : undefined
       }
     >
-      {query.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-12" />
-          <Skeleton className="h-12" />
-        </div>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          loading={
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          }
+        />
       ) : viewers.length === 0 ? (
         <EmptyState emoji="👀" title={t("viewers.empty")} body={t("viewers.emptyBody")} />
       ) : (

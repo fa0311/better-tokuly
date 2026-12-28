@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
-import { isNotFound } from "@tokuly/api";
 import { Inbox, Share2 } from "lucide-react";
 import { useState } from "react";
 import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
@@ -8,8 +7,8 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
@@ -63,30 +62,29 @@ export function BoxScreen({ handle }: { handle: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const me = useMe();
-  const { data: box, isPending, error, refetch } = useBox(handle);
+  const boxRead = useBox(handle);
+  const box = boxRead.data;
   const answers = useAnswers(box?.owner?.id);
   const [draft] = useState(() => takeDraft(handle));
   const [sharing, setSharing] = useState(false);
   const isSelf = Boolean(box?.owner && box.owner.id === me?.user?.id);
   // A friend's open prompts sit next to their box; for anyone else the list is empty.
+  // Unread is quiet: the page is the box; whether there are prompts beside it only this read tells.
   const prompts = usePromptsOf(box?.owner?.id ?? "", Boolean(box?.owner) && !isSelf);
 
-  if (isPending) {
-    return (
-      <Page title={t("title")} back="/ask" wide>
-        <Skeleton className="h-24" />
-        <Skeleton className="mt-4 h-56" />
-      </Page>
-    );
-  }
   if (!box?.owner) {
     return (
-      <Page title={t("title")} back="/ask">
-        {error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="ask" />
-        ) : (
-          <EmptyState emoji="📪" title={t("box.notFound")} body={t("box.notFoundBody")} />
-        )}
+      <Page title={t("title")} back="/ask" wide>
+        <NotRead
+          query={boxRead}
+          loading={
+            <>
+              <Skeleton className="h-24" />
+              <Skeleton className="mt-4 h-56" />
+            </>
+          }
+          namespace="ask"
+        />
       </Page>
     );
   }
@@ -161,8 +159,8 @@ export function BoxScreen({ handle }: { handle: string }) {
           >
             {t("box.answers")}
           </SectionTitle>
-          {answers.isPending ? (
-            <Skeleton className="h-40" />
+          {notRead(answers) ? (
+            <NotRead query={answers} loading={<Skeleton className="h-40" />} />
           ) : questions.length === 0 ? (
             isSelf ? (
               <Nothing of="answers" />

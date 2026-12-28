@@ -3,7 +3,6 @@ export default {
   lead: "What the team decided about you: removed posts, warnings and suspensions.",
   empty: "There are no decisions about you",
   emptyBody: "If a post of yours is removed or you get a warning, the reason is shown here.",
-  gone: "This decision could not be found",
   toList: "See all decisions",
   kinds: {
     REMOVE_CONTENT: "We removed your post",

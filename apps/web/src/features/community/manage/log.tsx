@@ -10,8 +10,8 @@ import { History } from "lucide-react";
 import { useState } from "react";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { useTranslation } from "#/lib/use-translation";
@@ -45,10 +45,8 @@ export function LogSection({ community: c }: { community: community.Community })
           })),
         ]}
       />
-      {log.isPending ? (
-        <Skeleton className="h-40" />
-      ) : log.isLoadingError ? (
-        <LoadFailed error={log.error} retry={() => void log.refetch()} namespace={NS} />
+      {notRead(log) ? (
+        <NotRead query={log} loading={<Skeleton className="h-40" />} namespace={NS} />
       ) : log.items?.length === 0 ? (
         <EmptyState emoji="📒" title={t("log.empty")} />
       ) : (

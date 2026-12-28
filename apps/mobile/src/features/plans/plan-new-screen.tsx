@@ -46,6 +46,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
+  // Unread is quiet: the form opens with nobody chosen, and its picker reads the friends itself.
   const friends = useAllFriends();
   const place = usePlace(start.placeId ?? "");
   const people = useQuery(startPeople(api, start, myId));

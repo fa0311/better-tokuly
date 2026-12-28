@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { NotRead } from "#/components/page";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
@@ -77,6 +78,7 @@ export function FreeRow() {
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const zone = usePlanZone();
+  // Unread is quiet: the row then offers to say ひま oneself, as it does while nobody is free.
   const free = useFreeNow();
   const { mine, statuses, now } = free;
   // One height for either state, as tall as the text the person asked for needs.
@@ -284,8 +286,13 @@ export function FreeStrip() {
           );
         })}
       </ScrollView>
-      {board.paging.data !== undefined && statuses.length === 0 && (
-        <Text className="px-1 text-xs font-bold text-ink-soft">{t("free.emptyBody")}</Text>
+      {board.paging.isLoadingError ? (
+        <NotRead query={board.paging} namespace="plans" compact />
+      ) : (
+        board.paging.data !== undefined &&
+        statuses.length === 0 && (
+          <Text className="px-1 text-xs font-bold text-ink-soft">{t("free.emptyBody")}</Text>
+        )
       )}
       {free.sheets}
     </View>

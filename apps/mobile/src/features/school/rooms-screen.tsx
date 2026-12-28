@@ -14,7 +14,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName } from "#/components/identity";
-import { LoadFailed, Page, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -65,13 +65,17 @@ export function RoomsScreen() {
             { value: "public", label: t("rooms.tabs.public") },
           ]}
         />
-        {rooms.isPending || mine.isLoading ? (
-          <>
-            <Skeleton className="h-28 w-full" />
-            <Skeleton className="h-28 w-full" />
-          </>
-        ) : rooms.error && !rooms.data ? (
-          <LoadFailed error={rooms.error} namespace={NS} retry={() => void rooms.refetch()} />
+        {notRead(rooms) || notRead(mine) ? (
+          <NotRead
+            query={[rooms, mine]}
+            namespace={NS}
+            loading={
+              <>
+                <Skeleton className="h-28 w-full" />
+                <Skeleton className="h-28 w-full" />
+              </>
+            }
+          />
         ) : others.length === 0 ? (
           <Nothing
             of={tab === "friends" ? "studyRooms" : "studyRoomsPublic"}

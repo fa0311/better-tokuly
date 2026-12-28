@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, community, isNotFound } from "@tokuly/api";
+import { common, community } from "@tokuly/api";
 import { AFTER, type Slot } from "@tokuly/core/actions";
 import {
   can,
@@ -39,10 +39,10 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import {
   CommentThread,
   commentsPart,
@@ -60,7 +60,6 @@ import {
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useAttendees, useEvent } from "./api";
 import { useCurrentCommunity } from "./context";
@@ -85,23 +84,12 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const query = useEvent(eventId);
   const event = query.data;
   const back = communityHref(c.handle);
-  if (query.isPending)
+  if (notRead(query) || !event || event.communityId !== c.id)
     return (
       <Page title={t("event.title")} back={back}>
-        <Skeleton className="h-64" />
+        <NotRead query={query} namespace={NS} loading={<Skeleton className="h-64" />} />
       </Page>
     );
-  if (!event || event.communityId !== c.id) {
-    return (
-      <Page title={t("event.title")} back={back}>
-        {query.error && !isNotFound(query.error) ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace={NS} />
-        ) : (
-          <EmptyState emoji="🫥" title={t("event.gone")} />
-        )}
-      </Page>
-    );
-  }
   return (
     <Page title={t("event.title")} back={back} actions={<EventActions event={event} />}>
       <EventBody event={event} />
@@ -502,14 +490,8 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
         onChange={setList}
       />
       <div className="mt-2 rounded-card bg-surface p-1.5">
-        {attendees.isPending ? (
-          <Skeleton className="h-14" />
-        ) : readFailed(attendees) ? (
-          <LoadFailed
-            error={attendees.error}
-            retry={() => void attendees.refetch()}
-            namespace={NS}
-          />
+        {notRead(attendees) ? (
+          <NotRead query={attendees} loading={<Skeleton className="h-14" />} namespace={NS} />
         ) : attendees.items?.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-ink-faint">{t("event.nobody")}</p>
         ) : (

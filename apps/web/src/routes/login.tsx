@@ -54,6 +54,7 @@ function Login() {
   const [appealToken, setAppealToken] = useState<string>();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const passkeys = usePasskeysAvailable();
+  // Unread is quiet: the form is whole without what this server also offers.
   const capabilities = useAuthCapabilities();
   // The server's HTML: a press of the passkey button does nothing before the code is there.
   const hydrating = useHydrating();

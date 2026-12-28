@@ -70,6 +70,7 @@ function Block({
 /** Hashtags many people are using in notes right now. */
 function TrendingHashtags() {
   const { t } = useTranslation("search");
+  // Unread is quiet: an extra beside the search, which is whole without it.
   const trending = useQuery({
     queryKey: ["notes", "hashtags", "trending", 12],
     queryFn: () => noteClient().listTrendingHashtags({ limit: 12 }),
@@ -107,6 +108,7 @@ function TrendingHashtags() {
 /** Friend suggestions from the social graph, with a one-tap request. */
 function PeopleYouMayKnow() {
   const { t } = useTranslation("search");
+  // Unread is quiet: an extra beside the search, which is whole without it.
   const suggestions = useQuery({
     queryKey: friendKeys.suggestionList(8),
     queryFn: () => friendClient().listSuggestions({ limit: 8 }),
@@ -172,6 +174,7 @@ function PersonCard({ suggestion }: { suggestion: social.Suggestion }) {
 /** The stamp store's most popular packs of the week. */
 function PopularPacks() {
   const { t } = useTranslation("search");
+  // Unread is quiet: an extra beside the search, which is whole without it.
   const packs = useQuery({
     queryKey: ["stamp", "store", "explore", "popular"],
     queryFn: () =>

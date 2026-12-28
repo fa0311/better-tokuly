@@ -29,11 +29,10 @@ import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
-import { notThere } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, boxClient, promptClient } from "./data";
@@ -48,22 +47,11 @@ import { PromptState } from "./prompt-card";
  */
 export function PromptScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation("ask");
   const me = useMe();
   const query = useQuery(promptQueries.prompt(promptClient, id));
   const prompt = query.data?.prompt;
-  if (query.isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (query.isLoadingError && !notThere(query.error))
-    return <LoadFailed error={query.error} retry={() => void query.refetch()} />;
-  if (notThere(query.error) || !prompt?.owner)
-    return (
-      <EmptyState
-        emoji="🍃"
-        title={t("prompts.page.notFound")}
-        body={t("prompts.page.notFoundBody")}
-      />
-    );
+  if (notRead(query)) return <NotRead query={query} loading={<Spinner />} />;
+  if (!prompt?.owner) return <Gone />;
   return prompt.owner.id === me?.user?.id ? (
     <OwnerView prompt={prompt} />
   ) : (
@@ -182,8 +170,8 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
           onChange={setTab}
         />
         <View className="gap-3" testID="responses">
-          {query.isPending ? (
-            <Spinner />
+          {notRead(query) ? (
+            <NotRead query={query} compact />
           ) : responses.length === 0 ? (
             <EmptyState
               emoji={tab === "received" ? "📭" : tab === "published" ? "📌" : "🧹"}
@@ -422,8 +410,8 @@ function FriendView({
           )
         )}
         <Text className="px-1 text-lg font-black text-ink">{t("prompts.page.publishedTitle")}</Text>
-        {published.isPending ? (
-          <Spinner />
+        {notRead(published) ? (
+          <NotRead query={published} loading={<Spinner />} />
         ) : responses.length === 0 ? (
           <Text className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
             {`🫧 ${t("prompts.page.publishedEmpty")}`}

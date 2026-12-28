@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -54,6 +55,7 @@ export function ChannelsScreen({
     <Page
       title={t("common:nav.notes")}
       section="notes"
+      oneColumn
       actions={
         signedIn && (
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
@@ -86,11 +88,15 @@ export function ChannelsScreen({
         />
       )}
       <div className="mt-4 flex flex-col gap-3">
-        {channels.isPending &&
-          Array.from({ length: 3 }, (_, index) => (
-            <Skeleton key={index} className="h-24 rounded-card" />
-          ))}
-        {!channels.isPending &&
+        {notRead(channels) && (
+          <NotRead
+            query={channels}
+            loading={Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-24 rounded-card" />
+            ))}
+          />
+        )}
+        {channels.isSuccess &&
           rows.length === 0 &&
           (query ? (
             <EmptyState emoji="📺" title={t("empty.search", { query })} />

@@ -325,8 +325,6 @@ export default {
     },
   },
   gone: {
-    title: "このトークはひらけないよ",
-    body: "退出したか、もう存在しないみたい。",
     back: "チャットにもどる",
   },
   empty: {

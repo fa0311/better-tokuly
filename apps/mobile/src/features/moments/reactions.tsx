@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
 import { UserFace } from "#/components/identity";
+import { NotRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { pickFromLibrary } from "#/features/media/pick";
@@ -285,8 +286,11 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
     }
   };
 
+  const faceKnown = (emoji: moments.RealmojiEmoji) =>
+    library.data !== undefined || emoji === moments.RealmojiEmoji.INSTANT;
   const chooseFace = (emoji: moments.RealmojiEmoji) => {
-    if (busy || library.isPending) return;
+    // A face kept in the library is taken anew only when it is known that there is none.
+    if (busy || !faceKnown(emoji)) return;
     if (mine?.case === "realmoji" && mine.value.emoji === emoji) return removeReaction();
     if (emoji === moments.RealmojiEmoji.INSTANT || !pictures.has(emoji)) {
       setTaking(emoji);
@@ -337,8 +341,8 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
               testID={`moment-react-${emoji}`}
               accessibilityRole="button"
               accessibilityLabel={label}
-              accessibilityState={{ selected: chosen, disabled: busy || library.isPending }}
-              disabled={busy || library.isPending}
+              accessibilityState={{ selected: chosen, disabled: busy || !faceKnown(emoji) }}
+              disabled={busy || !faceKnown(emoji)}
               onPress={() => chooseFace(emoji)}
               className={`h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 bg-surface-2 ${chosen ? "border-brand" : "border-line"}`}
             >
@@ -374,6 +378,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
           )}
         </Pressable>
       </View>
+      {library.isLoadingError && <NotRead query={library} compact />}
       {moment.myReaction && (
         <Pressable
           testID="moment-react-remove"

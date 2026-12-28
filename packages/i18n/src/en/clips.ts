@@ -14,8 +14,6 @@ export default {
   publicHint: "Public clips show on your profile and anyone can see them",
   noteCount: "{{count}} notes",
   by: "A clip by @{{handle}}",
-  notFound: "Clip not found",
-  notFoundBody: "It's gone, or it's private",
   notesEmpty: "This clip has no notes yet",
   notesEmptyBody: "Add notes from their menu with “Add to clip”!",
   edit: "Edit",

@@ -6,7 +6,7 @@ import { addDays, combine, planStartRange, todayYmd } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import type { ReactNode } from "react";
-import { Platform } from "react-native";
+import { Keyboard, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -394,6 +394,7 @@ describe("PlanNewScreen", () => {
     const today = todayYmd(zone);
     const { min, max } = planStartRange(today);
     jest.mocked(DateTimePickerAndroid.open).mockClear();
+    const keyboardAway = jest.spyOn(Keyboard, "dismiss");
 
     await withPlatform("android", async () => {
       signIn();
@@ -401,6 +402,8 @@ describe("PlanNewScreen", () => {
       await act(() => fireEvent.press(screen.getByTestId("plan-when-date")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
       await waitFor(() => expect(DateTimePickerAndroid.open).toHaveBeenCalledTimes(1));
+      // Or the dialog gives the focus back to the field, and the keyboard covers the form.
+      expect(keyboardAway).toHaveBeenCalled();
 
       const options = jest.mocked(DateTimePickerAndroid.open).mock.calls[0]?.[0];
       expect(options).toMatchObject({

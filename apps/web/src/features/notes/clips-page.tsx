@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { isNotFound } from "@tokuly/api";
 import { clipKeys } from "@tokuly/core/notes";
 import { Globe, Lock, Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
@@ -10,11 +9,10 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { clipClient, storeClip, useClip, useClipNotes } from "./clips-api";
@@ -53,14 +51,10 @@ export function ClipPage({ clipId }: { clipId: string }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "clips" })),
   });
 
-  if (readFailed(clip)) {
+  if (notRead(clip) && !clip.isPending) {
     return (
       <Page title={t("title")} back="/notes/clips">
-        {clip.error && !isNotFound(clip.error) ? (
-          <LoadFailed error={clip.error} retry={() => void clip.refetch()} namespace="clips" />
-        ) : (
-          <EmptyState emoji="📎" title={t("notFound")} body={t("notFoundBody")} />
-        )}
+        <NotRead query={clip} namespace="clips" />
       </Page>
     );
   }
@@ -121,10 +115,15 @@ export function ClipPage({ clipId }: { clipId: string }) {
         </section>
       )}
       <div className="mt-4 flex flex-col gap-2.5" data-testid="clip-notes">
-        {notes.isPending &&
-          Array.from({ length: 3 }, (_, index) => (
-            <Skeleton key={index} className="h-28 rounded-[1.25rem]" />
-          ))}
+        {notRead(notes) && (
+          <NotRead
+            query={notes}
+            compact
+            loading={Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-28 rounded-[1.25rem]" />
+            ))}
+          />
+        )}
         {notes.isSuccess && rows.length === 0 && (
           <EmptyState
             emoji="🗒️"

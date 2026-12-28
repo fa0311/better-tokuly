@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
@@ -208,8 +209,8 @@ export function CalendarScreen({
               )}
             </h2>
           </div>
-          {calendar.isPending ? (
-            <Skeleton className="h-24 rounded-card" />
+          {notRead(calendar) ? (
+            <NotRead query={calendar} loading={<Skeleton className="h-24 rounded-card" />} />
           ) : dayEntries.length === 0 ? (
             <p className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
               {t("calendar.emptyDay")}

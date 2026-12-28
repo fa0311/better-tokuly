@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { NotRead } from "#/components/ui/not-read";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -61,6 +62,9 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
 
   const pictures = new Map(library.data?.map((entry) => [entry.emoji, entry.image]));
   const busy = react.isPending || takeBack.isPending || shot.isPending;
+  // A face of the library is taken anew only when it is known that there is none.
+  const faceKnown = (emoji: moments.RealmojiEmoji) =>
+    library.data !== undefined || emoji === moments.RealmojiEmoji.INSTANT;
   const chooseFace = (emoji: moments.RealmojiEmoji) => {
     if (
       mine?.case === "realmoji" &&
@@ -82,6 +86,11 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
       aria-busy={busy || undefined}
       data-testid="moment-react"
     >
+      {library.isLoadingError && (
+        <div className="w-full">
+          <NotRead query={library} compact />
+        </div>
+      )}
       {[...REALMOJI_FACES, moments.RealmojiEmoji.INSTANT].map((emoji) => {
         const picture = pictures.get(emoji);
         const chosen = mine?.case === "realmoji" && mine.value.emoji === emoji;
@@ -89,7 +98,7 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
           <button
             key={emoji}
             type="button"
-            disabled={busy}
+            disabled={busy || !faceKnown(emoji)}
             aria-pressed={chosen}
             aria-label={`${realmojiGlyph(emoji)} ${t(faceKey(emoji))}`}
             onClick={() => chooseFace(emoji)}

@@ -1,4 +1,5 @@
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
@@ -28,13 +29,18 @@ export function ConversationPicker({
   const { t } = useTranslation("deck");
   const myId = useMe()?.user?.id ?? "";
   const list = useConversationList("inbox");
-  if (list.isPending)
+  if (notRead(list))
     return (
-      <div className="flex flex-col gap-2" aria-busy>
-        {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="h-14" />
-        ))}
-      </div>
+      <NotRead
+        query={list}
+        loading={
+          <div className="flex flex-col gap-2" aria-busy>
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} className="h-14" />
+            ))}
+          </div>
+        }
+      />
     );
   const conversations = list.data?.pages.flatMap((page) => page.conversations) ?? [];
   if (conversations.length === 0)

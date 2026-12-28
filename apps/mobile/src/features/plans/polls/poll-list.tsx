@@ -14,7 +14,7 @@ export function PollList() {
   const { t } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
   const zone = usePlanZone();
-  const { polls, paging } = usePolls();
+  const list = usePolls();
   return (
     <View testID="poll-list" className="gap-3">
       <Button
@@ -24,19 +24,19 @@ export function PollList() {
       >
         {t("plans:poll.new")}
       </Button>
-      {notRead(paging) ? (
-        <NotRead query={paging} compact />
-      ) : polls?.length ? (
+      {notRead(list.paging) ? (
+        <NotRead query={list.paging} compact />
+      ) : list.polls?.length ? (
         <>
-          {polls.map((poll) => (
+          {list.polls.map((poll) => (
             <PollCard key={poll.id} poll={poll} zone={zone} />
           ))}
-          {paging.hasNextPage && (
+          {list.paging.hasNextPage && (
             <Button
               variant="secondary"
               block
-              loading={paging.isFetchingNextPage}
-              onPress={() => void paging.fetchNextPage()}
+              loading={list.paging.isFetchingNextPage}
+              onPress={() => void list.paging.fetchNextPage()}
             >
               {t("mobile:plans.more")}
             </Button>

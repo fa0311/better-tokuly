@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { useMyCommunities } from "./data";
 import { CommunityIcon } from "./parts";
 
@@ -16,11 +16,7 @@ import { CommunityIcon } from "./parts";
 export function ShareToThreadScreen({ url }: { url: string }) {
   const { t } = useTranslation("community");
   const mine = useMyCommunities();
-  if (mine.isPending) return <Spinner />;
-  if (mine.isLoadingError)
-    return (
-      <LoadFailed error={mine.error} namespace="community" retry={() => void mine.refetch()} />
-    );
+  if (notRead(mine)) return <NotRead query={mine} loading={<Spinner />} namespace="community" />;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="share-thread-screen">
       <FlashList

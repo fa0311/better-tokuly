@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings, useAssistSettingsChange } from "./ai-settings";
@@ -29,7 +30,8 @@ export function AiMessageConsentSwitch() {
   const settings = useAssistSettings();
   const answer = useAnswer();
   const data = settings.data;
-  if (!data) return settings.isLoading ? <Held /> : null;
+  if (notRead(settings) || !data)
+    return <NotRead query={settings} namespace="chat" loading={<Held />} compact />;
   if (data.messageUseAnswered)
     return (
       <SwitchRow

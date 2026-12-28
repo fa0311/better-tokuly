@@ -13,8 +13,8 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
 import { formatDateTime, Pane, staffErrorMessage } from "./parts";
@@ -114,13 +114,18 @@ export function BlockedTerms() {
         </form.AppForm>
       </Pane>
       <Pane title={t("staff.blocked.listTitle")}>
-        {list.isPending ? (
-          <div className="flex flex-col gap-2 p-4" aria-busy>
-            <Skeleton className="h-12" />
-            <Skeleton className="h-12" />
-          </div>
-        ) : readFailed(list) ? (
-          <EmptyState emoji="🌀" title={staffErrorMessage(list.error)} />
+        {notRead(list) ? (
+          <NotRead
+            query={list}
+            namespace="search"
+            loading={
+              <div className="flex flex-col gap-2 p-4" aria-busy>
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+              </div>
+            }
+            compact
+          />
         ) : terms.length === 0 ? (
           <EmptyState
             emoji="🕊️"

@@ -13,7 +13,8 @@ import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { Page } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -61,6 +62,13 @@ export function MutesScreen() {
   });
   const typed = useStore(form.store, (state) => state.values.word.trim() !== "");
 
+  // Saving sends the whole list, so nothing is added before it has been read.
+  if (notRead(settings))
+    return (
+      <Page title={t("mutes.title")} back="/settings">
+        <NotRead query={settings} loading={<Skeleton className="h-48" />} />
+      </Page>
+    );
   return (
     <Page title={t("mutes.title")} back="/settings">
       <section className="rounded-card bg-surface p-4">

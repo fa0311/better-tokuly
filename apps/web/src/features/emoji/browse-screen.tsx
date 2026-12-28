@@ -52,7 +52,6 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
     <Page
       title={t("common:nav.stampsAndEmoji")}
       section="stamps"
-      wide
       actions={
         <>
           <HeaderLink to="/emoji/my-deck" label={t("deck.title")}>

@@ -331,6 +331,10 @@ phone, an unfolded phone is not. Only whether the app may be turned goes by the 
   `Page`. In the app the navigator puts every screen in its column (`width` of `ScreenEntry` and `TabEntry`,
   `narrow` when it says nothing), so no screen caps its own width; `own` is for a page that has the whole window and
   arranges it itself (the map, the chat).
+- **A section has one width.** The pages its switcher goes between have the same column, so the title, the controls
+  beside it and the switcher stand still from page to page. On the web it is `SECTION_WIDTH` of
+  `components/ui/page.tsx`, and a page of a section says no width; one that is read in a single column
+  (`oneColumn`) starts where the title does. In the app a test holds the screens of a section to one `width`.
 - **The app has Android's three width classes**: `compact` below 600 dp, `medium` below 840, `expanded` from there
   on. `useLayout()` of `lib/layout.tsx` is the one place that reads the window: it gives the class, the fold, and
   the width the caller has, which in a column, a pane or a sheet is that one's. A window's width read anywhere else
@@ -508,12 +512,12 @@ an icon, a description or a third choice.
   toast.
 - **A read that failed is not "not found" and not "nothing here".** Every screen draws a read through `NotRead`
   while `notRead(query)` (`components/ui/not-read.tsx` on the web, `components/page.tsx` in the app; the rule is
-  `packages/core/src/query/first-read.ts`): the skeleton while it is on its way, `LoadFailed` when it failed, which
-  says what went wrong and offers another try, `Gone` when it is not there. An empty state is only for a read that
-  came back empty. In a sheet, a panel of the map or a card among others it is `compact`.
-  `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a list of it, and says nothing when it
-  fails. A part that is an extra to its page may stay away then, and says so above the read:
-  `// Unread is quiet: <why>`.
+  `packages/core/src/query/first-read.ts`): the skeleton while it is on its way, `LoadFailed` when it failed,
+  which says what went wrong and offers another try, `Gone` when it is not there (also when the read came
+  without it). An empty state is only for a read that came back empty. In a sheet, a panel of the map or a card
+  among others it is `compact`. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
+  list of it, and says nothing when it fails. A part that is an extra to its page may stay away then, and says
+  so above the read: `// Unread is quiet: <why>`.
 - **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
   words everywhere, since the server does not always tell which. It takes the way on as its `action`; no screen has
   a "not found" of its own. A link or a code that was never good (an invite, a sign-in code) says that instead.

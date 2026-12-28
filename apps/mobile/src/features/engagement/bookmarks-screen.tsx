@@ -20,7 +20,7 @@ import { ConfirmDialog, confirm } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -145,10 +145,8 @@ function Saved({ collection }: { collection: string }) {
               title={t("bookmarks.collectionGone")}
               action={<Button onPress={() => setCollectionId("")}>{t("bookmarks.showAll")}</Button>}
             />
-          ) : query.isPending ? (
-            <ListSkeleton rows={4} />
-          ) : query.isLoadingError ? (
-            <LoadFailed error={query.error} retry={() => void query.refetch()} />
+          ) : notRead(query) ? (
+            <NotRead query={query} loading={<ListSkeleton rows={4} />} />
           ) : collectionId ? (
             <EmptyState
               emoji="🗂️"
@@ -393,10 +391,8 @@ function Reacted() {
       ItemSeparatorComponent={() => <View className="h-4" />}
       onEndReached={() => loadMore(query)}
       ListEmptyComponent={
-        query.isPending ? (
-          <ListSkeleton rows={4} />
-        ) : query.isLoadingError ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        notRead(query) ? (
+          <NotRead query={query} loading={<ListSkeleton rows={4} />} />
         ) : (
           <Nothing of="reactions" />
         )

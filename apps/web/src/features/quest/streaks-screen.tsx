@@ -111,7 +111,7 @@ export function StreaksScreen() {
   });
 
   return (
-    <Page title={t("title")} section="quest" wide actions={<BalancePill />}>
+    <Page title={t("title")} section="quest" actions={<BalancePill />}>
       {query.isPending ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-24" />

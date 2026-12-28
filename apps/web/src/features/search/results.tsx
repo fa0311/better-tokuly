@@ -16,18 +16,16 @@ import {
   sortValue,
   toTagQuery,
 } from "@tokuly/core/search";
-import { ArrowUpDown, Check, ChevronRight, Hash, RotateCw, X } from "lucide-react";
+import { ArrowUpDown, Check, ChevronRight, Hash, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   refreshRecentSearches,
@@ -114,14 +112,18 @@ export function Results({
         ownerHint={hits.find((hit) => hit.owner?.id === params.owner)?.owner}
       />
       <InAppResults entries={inApp} />
-      {list.isPending ? (
-        <div className="grid grid-cols-1 gap-2 lg:grid-cols-2" aria-busy>
-          {Array.from({ length: 6 }, (_, index) => (
-            <HitSkeleton key={index} />
-          ))}
-        </div>
-      ) : readFailed(list) ? (
-        <Problem error={list.error} onRetry={() => void list.refetch()} />
+      {notRead(list) ? (
+        <NotRead
+          query={list}
+          namespace="search"
+          loading={
+            <div className="grid grid-cols-1 gap-2 lg:grid-cols-2" aria-busy>
+              {Array.from({ length: 6 }, (_, index) => (
+                <HitSkeleton key={index} />
+              ))}
+            </div>
+          }
+        />
       ) : hits.length === 0 ? (
         inApp.length === 0 && <NoResults params={params} kind={kind} counts={counts} />
       ) : kind === ALL ? (
@@ -419,6 +421,7 @@ function NoResults({
 }) {
   const { t } = useTranslation("search");
   const queryClient = useQueryClient();
+  // Unread is quiet: an extra beside the search, which is whole without it.
   const trending = useTrending();
   const otherKinds = KINDS.filter((candidate) => candidate !== kind && counts.has(candidate));
   const tagsOnly = isTagQuery(params.q);
@@ -522,23 +525,5 @@ function Idea({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-2 text-sm font-black">{title}</h2>
       {children}
     </section>
-  );
-}
-
-function Problem({ error, onRetry }: { error: unknown; onRetry(): void }) {
-  const { t } = useTranslation("common");
-  return (
-    <div role="alert" className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-      <div className="text-5xl">🌀</div>
-      <p className="max-w-sm font-bold">{errorMessage(error)}</p>
-      <Button
-        size="sm"
-        variant="secondary"
-        icon={<RotateCw className="size-4" />}
-        onClick={onRetry}
-      >
-        {t("actions.retry")}
-      </Button>
-    </div>
   );
 }

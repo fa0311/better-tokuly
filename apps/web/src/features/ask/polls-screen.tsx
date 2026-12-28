@@ -18,16 +18,16 @@ import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useBurst } from "#/features/engagement";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { complimentClient } from "./api";
 import { localized } from "./model";
-import { askError, toastError } from "./parts";
+import { toastError } from "./parts";
 
 /** Tile colours of the four choices, in order. */
 const TINTS = ["bg-sky", "bg-pink", "bg-lime", "bg-sun"] as const;
@@ -68,7 +68,7 @@ export function PollsScreen() {
       setCoolingUntil(stillCooling(answer.data, serverNow()));
   };
   const round = query.data;
-  const reason = errorReason(query.error);
+  const reason = query.isLoadingError ? errorReason(query.error) : undefined;
 
   const apply = (next: ask.Round | undefined) => {
     if (!next) return;
@@ -93,26 +93,32 @@ export function PollsScreen() {
         </Link>
       }
     >
-      {query.isPending ? (
-        <div>
-          <Skeleton className="h-40" />
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {TINTS.map((tint) => (
-              <Skeleton key={tint} className="h-36" />
-            ))}
-          </div>
-        </div>
-      ) : reason === "NOT_ENOUGH_FRIENDS" ? (
+      {reason === "NOT_ENOUGH_FRIENDS" ? (
         <Nothing of="praisePolls" />
-      ) : readFailed(query) || !round ? (
+      ) : reason === "POLLS_UNAVAILABLE" ? (
         <EmptyState
           emoji="😴"
           title={t("polls.unavailable")}
-          body={reason === "POLLS_UNAVAILABLE" ? t("polls.unavailableBody") : askError(query.error)}
+          body={t("polls.unavailableBody")}
           action={
             <Button variant="secondary" onClick={() => query.refetch()}>
               {t("actions.retry", { ns: "common" })}
             </Button>
+          }
+        />
+      ) : notRead(query) || !round ? (
+        <NotRead
+          query={query}
+          namespace="ask"
+          loading={
+            <div>
+              <Skeleton className="h-40" />
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                {TINTS.map((tint) => (
+                  <Skeleton key={tint} className="h-36" />
+                ))}
+              </div>
+            </div>
           }
         />
       ) : round.state === ask.RoundState.ACTIVE && round.poll ? (

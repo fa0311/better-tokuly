@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { chat, common, errorReason, notThere, toMillis } from "@tokuly/api";
+import { chat, common, errorReason, toMillis } from "@tokuly/api";
 import {
   buildRows,
   goneRowsAfter,
@@ -35,6 +35,7 @@ import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FillPage } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { useCreateSubject } from "#/features/create/store";
@@ -139,55 +140,31 @@ export function ConversationScreen({
   const navigate = useNavigate();
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
-  // A read that failed for another reason (no network) says nothing: what was kept stays.
-  const gone = notThere(conversation.error) || (conversation.isSuccess && !conversation.data);
 
-  // The conversation is not (or no longer) the viewer's: left, removed, hidden or declined meanwhile.
-  // The header keeps its place while the conversation is read, and when it is not there.
-  if (!me || conversation.isPending) {
+  // It may be no longer the viewer's (left, removed, hidden or declined meanwhile). The header keeps
+  // its place while the conversation is read, and when it is not there.
+  if (!me || notRead(conversation) || !conversation.data)
     return (
       <ScreenFrame>
         <FillPage width="full" back="/chat" beside className="min-w-0 flex-1">
-          <PaneSpinner />
+          {!me || conversation.isPending ? (
+            <PaneSpinner />
+          ) : (
+            <div className="grid min-h-0 flex-1 place-items-center">
+              <NotRead
+                query={conversation}
+                namespace="chat"
+                gone={
+                  <Button onClick={() => void navigate({ to: "/chat", search: {} })}>
+                    {t("gone.back")}
+                  </Button>
+                }
+              />
+            </div>
+          )}
         </FillPage>
       </ScreenFrame>
     );
-  }
-  if (!gone && !conversation.data) {
-    return (
-      <ScreenFrame>
-        <FillPage width="full" back="/chat" beside className="min-w-0 flex-1">
-          <div className="grid min-h-0 flex-1 place-items-center">
-            <LoadFailed
-              error={conversation.error}
-              retry={() => void conversation.refetch()}
-              namespace="chat"
-            />
-          </div>
-        </FillPage>
-      </ScreenFrame>
-    );
-  }
-  if (gone || !conversation.data) {
-    return (
-      <ScreenFrame>
-        <FillPage width="full" back="/chat" beside className="min-w-0 flex-1">
-          <div className="grid min-h-0 flex-1 place-items-center">
-            <EmptyState
-              emoji="🫥"
-              title={t("gone.title")}
-              body={t("gone.body")}
-              action={
-                <Button onClick={() => void navigate({ to: "/chat", search: {} })}>
-                  {t("gone.back")}
-                </Button>
-              }
-            />
-          </div>
-        </FillPage>
-      </ScreenFrame>
-    );
-  }
   return <OpenConversation conversation={conversation.data} account={me} opening={opening} />;
 }
 
@@ -222,6 +199,7 @@ function OpenConversation({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const capabilities = useCapabilities();
+  // Unread is quiet: what this server offers is only waited for, and the conversation is whole without it.
   const capabilitiesRead = useCapabilitiesRead();
   const actions = useMessageActions();
   // Looked at: the page is in front, and on the deck the column is in view.

@@ -40,6 +40,7 @@ export function FreeFriendSheet({
   const { t, i18n } = useTranslation("plans");
   const navigate = useNavigate();
   const now = useNow();
+  // Unread is quiet: the switch of an extra waits; the screen of ひま says it, with another try.
   const alerts = useFreeAlerts();
   const [serverDraft, setServerDraft] = useState<PlanDraft | undefined>();
   // Kept while the sheet slides away, so its content does not vanish first.
@@ -119,7 +120,7 @@ export function FreeFriendSheet({
           }
           hint={t("free.alerts.toggleHint", { name: nameOf({ user }) })}
           checked={alertOn}
-          disabled={alerts.isPending || alerts.set.isPending}
+          disabled={!alerts.query.data || alerts.set.isPending}
           onChange={(enabled) => alerts.set.mutate({ userIds: [user.id], enabled })}
         />
       </div>

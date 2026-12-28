@@ -285,7 +285,8 @@ export function Gone({
 /**
  * In place of the content while `notRead(query)`: `loading` (a spinner, or the screen's own
  * skeleton) while it is on its way, `Gone` when it is not there for this person, `LoadFailed` with
- * its other try when the read failed. Every screen draws its reads through it, so that none can say
+ * its other try when the read failed. A read that has come without the thing in it says `Gone` too.
+ * Every screen draws its reads through it, so that none can say
  * "nothing here" of what it could not read (`tools/ci/failed-reads.mjs`).
  */
 export function NotRead({
@@ -303,8 +304,6 @@ export function NotRead({
 } & Pick<Parameters<typeof LoadFailed>[0], "namespace" | "compact" | "testID">) {
   const reads: readonly FirstRead[] = "refetch" in query ? [query] : query;
   switch (unreadBecause(...reads)) {
-    case "gone":
-      return <Gone action={gone} compact={compact} />;
     case "failed": {
       const missing = reads.filter((read) => read.isLoadingError);
       return (
@@ -318,8 +317,10 @@ export function NotRead({
         />
       );
     }
-    default:
+    case "loading":
       return loading;
+    default:
+      return <Gone action={gone} compact={compact} />;
   }
 }
 

@@ -45,7 +45,7 @@ import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
-import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { BotMentionHint } from "#/features/chat/bot";
 import {
@@ -99,7 +99,7 @@ const COUNT_FROM = NOTE_MAX_CHARS - 200;
  * before the agreement, and the rules then come up over what was written.
  */
 export function ComposeScreen(params: ComposeParams) {
-  const { t } = useTranslation("notes");
+  // Unread is quiet: without them the words can be written all the same (see above).
   const rules = useNoteRules();
   const draft = useDraft(params.draft);
   // A draft of a reply or a quote brings its note along: the reply rule and the card need it.
@@ -123,7 +123,7 @@ export function ComposeScreen(params: ComposeParams) {
     (params.quote && !quote.data) ||
     (params.draft && !draft.data)
   )
-    return <EmptyState emoji="🫥" title={t("thread.notFound")} body={t("thread.notFoundBody")} />;
+    return <Gone />;
   return (
     <Composer
       rules={rules.data}
@@ -349,6 +349,7 @@ function Composer({
   // One that can no longer be used (its pack taken out, the stamp deleted) is left out.
   const [stamp, setStamp] = useState<common.StampRef>();
   const [keptStampId, setKeptStampId] = useState(content?.stampId ?? "");
+  // Unread is quiet: the stamp stays on the draft and is looked up again when it is posted.
   const lookup = useStamp(stamp ? "" : keptStampId);
   const keptGone =
     (lookup.isSuccess && !lookup.data.stamp?.usable) ||

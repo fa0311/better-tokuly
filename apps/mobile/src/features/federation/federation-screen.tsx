@@ -20,7 +20,7 @@ import { submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, Page, Row, Section } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -168,7 +168,9 @@ function Following() {
         ) : null}
       </Section>
       <Section title={t("following.title")}>
-        {rows.length === 0 ? (
+        {notRead(following) ? (
+          <NotRead query={following} namespace="federation" compact />
+        ) : rows.length === 0 ? (
           <Text className="px-4 py-3 text-sm text-ink-soft">{t("following.empty")}</Text>
         ) : (
           rows.map((account) => (
@@ -189,6 +191,12 @@ function HiddenServers() {
   const query = useQueryClient();
   const hidden = useInfiniteQuery(federationQueries.hiddenServers(() => service(api())));
   const hosts = hidden.data?.pages.flatMap((page) => page.hosts) ?? [];
+  if (hidden.isLoadingError)
+    return (
+      <Section title={t("servers.title")}>
+        <NotRead query={hidden} namespace="federation" compact />
+      </Section>
+    );
   if (hosts.length === 0) return null;
   const show = async (host: string) => {
     const account = currentAccount();

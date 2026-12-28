@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead } from "#/components/ui/not-read";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
@@ -48,49 +49,57 @@ export function RealmojiLibraryDialog({ open, onClose }: { open: boolean; onClos
         title={t("library.title")}
         description={t("library.lead")}
       >
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="realmoji-library">
-          {REALMOJI_FACES.map((emoji) => {
-            const picture = pictures.get(emoji);
-            const name = `${realmojiGlyph(emoji)} ${t(faceKey(emoji))}`;
-            return (
-              <li
-                key={emoji}
-                className="flex flex-col items-center gap-2 rounded-card bg-surface-2 p-3"
-                aria-label={name}
-              >
-                <span className="relative grid size-20 place-items-center overflow-hidden rounded-full border-2 border-line bg-surface text-3xl">
-                  {picture ? (
-                    <img src={pictureUrl(picture, 80)} alt="" className="size-full object-cover" />
-                  ) : (
-                    <span aria-hidden>{realmojiGlyph(emoji)}</span>
-                  )}
-                </span>
-                <span className="text-xs font-black">{name}</span>
-                <div className="flex gap-1">
-                  <Button
-                    size="sm"
-                    variant={picture ? "secondary" : "lime"}
-                    icon={<Camera className="size-4" />}
-                    loading={save.isPending && save.variables?.emoji === emoji}
-                    onClick={() => setTaking(emoji)}
-                  >
-                    {picture ? t("library.retake") : t("library.take")}
-                  </Button>
-                  {picture && (
+        {library.isLoadingError ? (
+          <NotRead query={library} compact />
+        ) : (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="realmoji-library">
+            {REALMOJI_FACES.map((emoji) => {
+              const picture = pictures.get(emoji);
+              const name = `${realmojiGlyph(emoji)} ${t(faceKey(emoji))}`;
+              return (
+                <li
+                  key={emoji}
+                  className="flex flex-col items-center gap-2 rounded-card bg-surface-2 p-3"
+                  aria-label={name}
+                >
+                  <span className="relative grid size-20 place-items-center overflow-hidden rounded-full border-2 border-line bg-surface text-3xl">
+                    {picture ? (
+                      <img
+                        src={pictureUrl(picture, 80)}
+                        alt=""
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <span aria-hidden>{realmojiGlyph(emoji)}</span>
+                    )}
+                  </span>
+                  <span className="text-xs font-black">{name}</span>
+                  <div className="flex gap-1">
                     <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`${t("library.delete")}: ${name}`}
-                      onClick={() => remove.mutate(emoji)}
+                      size="sm"
+                      variant={picture ? "secondary" : "lime"}
+                      icon={<Camera className="size-4" />}
+                      loading={save.isPending && save.variables?.emoji === emoji}
+                      onClick={() => setTaking(emoji)}
                     >
-                      <Trash2 className="size-4" />
+                      {picture ? t("library.retake") : t("library.take")}
                     </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                    {picture && (
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`${t("library.delete")}: ${name}`}
+                        onClick={() => remove.mutate(emoji)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </Dialog>
       <SelfieDialog
         emoji={taking}

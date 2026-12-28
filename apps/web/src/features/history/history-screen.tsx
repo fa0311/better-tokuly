@@ -24,7 +24,6 @@ export function HistoryScreen({ tab }: { tab: HistoryTab }) {
     <Page
       title={t("common:nav.map")}
       section="map"
-      wide
       actions={
         <Menu
           title={t("title")}

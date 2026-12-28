@@ -1,6 +1,6 @@
 import { contextOfSearch, validateShortSearch } from "@tokuly/core/shorts";
 import { View } from "react-native";
-import { Gone, NotRead, notRead } from "#/components/page";
+import { NotRead } from "#/components/page";
 import { DarkStage } from "#/components/stage";
 import { useShort } from "./data";
 import { ShortsFeed } from "./feed";
@@ -16,7 +16,7 @@ export function SharedShortScreen({ id, via }: { id: string; via?: string }) {
         <ShortsFeed context={context} pinned={short} />
       ) : (
         <View className="flex-1 justify-center">
-          {notRead(query) ? <NotRead query={query} namespace="shorts" /> : <Gone />}
+          <NotRead query={query} namespace="shorts" />
         </View>
       )}
     </DarkStage>

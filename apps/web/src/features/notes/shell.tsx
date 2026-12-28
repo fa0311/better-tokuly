@@ -3,9 +3,11 @@ import { RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   HeaderButton,
+  OneColumn,
   PageBody,
   PageHeader,
   PageHeaderRow,
+  pageWidth,
   useDefaultBack,
 } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
@@ -73,7 +75,7 @@ export function NotesPage({
     return () => observer.disconnect();
   }, [scroller, header]);
   const pull = usePullToRefresh(scroller, onRefresh);
-  const width = aside ? "medium" : "narrow";
+  const width = pageWidth(section, aside ? "medium" : "narrow");
 
   const refresh = async () => {
     if (!onRefresh || busy) return;
@@ -135,9 +137,13 @@ export function NotesPage({
         width={width}
         className={aside ? "lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-6" : undefined}
       >
-        <div className={cn("min-w-0", aside && "mx-auto w-full max-w-2xl lg:mx-0 lg:max-w-none")}>
-          {children}
-        </div>
+        {aside ? (
+          <div className="mx-auto w-full min-w-0 max-w-2xl lg:mx-0 lg:max-w-none">{children}</div>
+        ) : section ? (
+          <OneColumn>{children}</OneColumn>
+        ) : (
+          <div className="min-w-0">{children}</div>
+        )}
         {aside && <aside className="beside-lg hidden lg:block">{aside}</aside>}
       </PageBody>
     </Scroller>

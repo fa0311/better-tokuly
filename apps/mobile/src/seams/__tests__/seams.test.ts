@@ -1,11 +1,11 @@
-import { MAX_PRIMARY_ITEMS, SETTINGS_GROUPS, settingsOf } from "@tokuly/core/navigation";
+import { MAX_PRIMARY_ITEMS, SETTINGS_GROUPS, SUB_PAGES, settingsOf } from "@tokuly/core/navigation";
 import { navLabelOf } from "#/features/navigation/destinations";
 import { targetOf } from "#/features/notifications/target";
 import { SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
 import { HUB, waitingInHub } from "../hub";
 import { screenFor } from "../links";
-import { SCREENS } from "../screens";
+import { coversTabBar, SCREENS, widthOf } from "../screens";
 import { rowsOf, SETTINGS_ROWS } from "../settings";
 import { TABS } from "../tabs";
 
@@ -357,6 +357,20 @@ describe("the features on the seams", () => {
       (screen) => navLabelOf(screen.name) && "title" in (screen.options?.() ?? {}),
     );
     expect(own.map((screen) => screen.name)).toEqual([]);
+  });
+
+  it("the pages of a section are one width: its switcher stands still from page to page", () => {
+    for (const [section, pages] of Object.entries(SUB_PAGES)) {
+      const paths = new Set((pages ?? []).map((page) => page.path.slice(1)));
+      // A camera (いまの瞬間) takes the whole window.
+      const own = SCREENS.filter(
+        (screen) => paths.has(screen.name.replace(/\/index$/, "")) && !coversTabBar(screen),
+      );
+      expect({ section, widths: [...new Set(own.map(widthOf))] }).toEqual({
+        section,
+        widths: own.length ? [expect.any(String)] : [],
+      });
+    }
   });
 
   it("the server's paths that have a screen here", () => {

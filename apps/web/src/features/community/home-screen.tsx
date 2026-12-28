@@ -1,5 +1,6 @@
 import { isMember } from "@tokuly/core/community";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -73,7 +74,8 @@ function AnnouncementsTab() {
   const c = useCurrentCommunity();
   const announcements = useAnnouncements(c.id);
   const make = useMakeHere(c, "thread");
-  if (announcements.isPending) return <Skeleton className="h-28" />;
+  if (notRead(announcements))
+    return <NotRead query={announcements} loading={<Skeleton className="h-28" />} />;
   if (announcements.items?.length === 0)
     return make ? (
       <Nothing of="communityNews" {...make} />

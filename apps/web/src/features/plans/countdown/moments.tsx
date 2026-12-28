@@ -14,6 +14,7 @@ import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
@@ -45,11 +46,16 @@ export function Moments() {
         >
           {t("countdown.listTitle")}
         </SectionTitle>
-        {countdowns.isPending ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Skeleton className="h-36 rounded-card" />
-            <Skeleton className="h-36 rounded-card" />
-          </div>
+        {notRead(countdowns) ? (
+          <NotRead
+            query={countdowns}
+            loading={
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <Skeleton className="h-36 rounded-card" />
+                <Skeleton className="h-36 rounded-card" />
+              </div>
+            }
+          />
         ) : countdowns.data?.length ? (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {countdowns.data.map((countdown) => (
@@ -80,8 +86,8 @@ export function Moments() {
         >
           {t("anniv.listTitle")}
         </SectionTitle>
-        {anniversaries.isPending ? (
-          <Skeleton className="h-24 rounded-card" />
+        {notRead(anniversaries) ? (
+          <NotRead query={anniversaries} loading={<Skeleton className="h-24 rounded-card" />} />
         ) : anniversaries.data?.length ? (
           <ul className="grid gap-3 lg:grid-cols-2">
             {anniversaries.data.map((anniversary) => (
@@ -136,8 +142,8 @@ function Birthdays() {
     <section>
       <SectionTitle>{t("birthday.title")}</SectionTitle>
       <div className="rounded-card bg-surface p-1.5">
-        {birthdays.isPending ? (
-          <Skeleton className="m-1.5 h-12" />
+        {notRead(birthdays) ? (
+          <NotRead query={birthdays} loading={<Skeleton className="m-1.5 h-12" />} />
         ) : birthdays.data?.length ? (
           <ul>
             {birthdays.data.map((birthday) => (
@@ -175,13 +181,17 @@ function Birthdays() {
           <p className="px-3 py-4 text-sm font-bold text-ink-soft">{t("birthday.empty")}</p>
         )}
         <div className="mt-1 border-t-2 border-line pt-1">
-          <SwitchRow
-            label={t("birthday.share")}
-            hint={t("birthday.shareHint")}
-            checked={settings.data?.shareBirthday ?? false}
-            disabled={settings.isPending}
-            onChange={(checked) => share.mutate(checked)}
-          />
+          {settings.isLoadingError ? (
+            <NotRead query={settings} compact />
+          ) : (
+            <SwitchRow
+              label={t("birthday.share")}
+              hint={t("birthday.shareHint")}
+              checked={settings.data?.shareBirthday ?? false}
+              disabled={!settings.data}
+              onChange={(checked) => share.mutate(checked)}
+            />
+          )}
         </div>
       </div>
     </section>

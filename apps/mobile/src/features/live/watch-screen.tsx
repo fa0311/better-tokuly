@@ -14,7 +14,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace, useHeldChannel, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { Gone, NotRead, notRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { FloatingBack } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
@@ -68,7 +68,7 @@ export function WatchLiveScreen({ streamId }: { streamId: string }) {
       <SafeAreaView className="flex-1 bg-bg">
         <View className="flex-1 justify-center">
           <FloatingBack fallback="/live" />
-          {notRead(query) ? <NotRead query={query} gone={onward} /> : <Gone action={onward} />}
+          <NotRead query={query} gone={onward} />
         </View>
       </SafeAreaView>
     );

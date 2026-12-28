@@ -302,7 +302,7 @@ test("the host removes a listener: they land on a clear notice and are not recon
   await expect(theirs.getByTestId("exit-notice")).toContainText("このルームには入れなくなったよ");
   await expect(theirs.getByRole("button", { name: "もう一度入る" })).toHaveCount(0);
   await theirs.reload();
-  await expect(theirs.getByText("このルームは見つからないよ")).toBeVisible();
+  await expect(theirs.getByText("もう見られないみたい")).toBeVisible();
 
   // The host finds them under "banned" and can lift it.
   await page.getByRole("button", { name: "その他" }).click();

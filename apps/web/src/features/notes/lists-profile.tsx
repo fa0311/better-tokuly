@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -58,7 +59,7 @@ function ListChoices({ user }: { user: common.UserSummary }) {
     },
     onError: (error) => toast.error(errorMessage(error, LISTS_NS)),
   });
-  if (lists.isPending) return null;
+  if (notRead(lists)) return <NotRead query={lists} compact loading={null} />;
   const rows = lists.data ?? [];
   return (
     <div className="flex flex-col gap-1">
@@ -109,7 +110,7 @@ export function ProfileLists({ user }: { user: common.UserSummary }) {
   const { t } = useTranslation("notelists");
   const lists = useLists(user.id);
   const shown = (lists.data ?? []).filter((list) => list.public);
-  if (lists.isPending) return <Skeleton className="h-24" />;
+  if (notRead(lists)) return <NotRead query={lists} loading={<Skeleton className="h-24" />} />;
   if (shown.length === 0) return <EmptyState emoji="🗂️" title={t("profile.noPublicLists")} />;
   return (
     <section data-testid="profile-lists" aria-label={t("profile.publicLists")}>

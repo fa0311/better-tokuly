@@ -3,9 +3,8 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
-import { notThere } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useClip, useClipNotes, useClips } from "./data";
 import { NoteList } from "./note-list";
@@ -16,7 +15,7 @@ export function ClipsScreen() {
   const clips = useClips();
   const refresh = usePullRefresh(() => clips.refetch());
   const list = clips.data?.pages.flatMap((page) => page.clips) ?? [];
-  if (clips.isPending) return <Spinner />;
+  if (notRead(clips)) return <NotRead query={clips} loading={<Spinner />} />;
   return (
     <View className="flex-1 bg-bg" testID="clips-screen">
       <FlashList
@@ -62,11 +61,8 @@ export function ClipScreen({ clipId }: { clipId: string }) {
   const clip = useClip(clipId);
   const notes = useClipNotes(clipId);
   const refresh = usePullRefresh(() => notes.refetch());
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (clip.isLoadingError && !notThere(clip.error))
-    return <LoadFailed error={clip.error} retry={() => void clip.refetch()} />;
-  if (notThere(clip.error) || clip.data === null)
-    return <EmptyState emoji="📎" title={t("notFound")} body={t("notFoundBody")} />;
+  if (notRead(clip) && !clip.isPending) return <NotRead query={clip} namespace="clips" />;
+  if (clip.data === null) return <Gone />;
   return (
     <View className="flex-1 bg-bg" testID="clip-screen">
       <NoteList

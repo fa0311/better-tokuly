@@ -17,6 +17,7 @@ import { useDebounce } from "use-debounce";
 import { UserName, UserRow } from "#/components/identity";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { messageClient } from "./api";
@@ -65,6 +66,7 @@ export function ListSearch({
   return (
     <>
       <FriendMatches friends={matches} onOpen={onOpen} />
+      {friends.isLoadingError && <NotRead query={friends} compact />}
       {friends.isPending ? (
         <HitsSkeleton key="everything" />
       ) : reading ? (
@@ -90,7 +92,7 @@ export function ListSearch({
           ))}
           <LoadMore query={messages} />
         </section>
-      ) : empty && matches.length === 0 ? (
+      ) : empty && matches.length === 0 && !friends.isLoadingError ? (
         <EmptyState
           emoji="🔍"
           title={t("list.empty.search.title")}

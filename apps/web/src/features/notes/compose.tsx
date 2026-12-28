@@ -234,6 +234,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   }, []);
 
   const completion = completionAt(text, caret);
+  // Unread is quiet: a name can be typed without the list that offers it.
   const suggestions = useSuggestions(completion);
   const suggesting =
     Boolean(completion) && suggestions.length > 0 && dismissedAt !== completion?.start;

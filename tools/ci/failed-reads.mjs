@@ -36,7 +36,9 @@ import {
   isObjectLiteralExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isPropertyAssignment,
   isReturnStatement,
+  isShorthandPropertyAssignment,
   isSpreadAssignment,
   isVariableDeclaration,
 } from "typescript/ast/is";
@@ -49,66 +51,51 @@ const WAITS = new Set(["isPending", "isLoading"]);
 const QUIET = /\bUnread is quiet: \S/;
 /** Areas whose screens are not brought to it yet (#3052). Only ever shorter; gone with the last. */
 const WAITING = [
-  "apps/mobile/src/features/ask/",
-  "apps/mobile/src/features/chat/",
-  "apps/mobile/src/features/community/",
-  "apps/mobile/src/features/engagement/",
-  "apps/mobile/src/features/federation/",
+  "apps/mobile/src/features/community/manage/sheets.tsx",
   "apps/mobile/src/features/footprints/",
   "apps/mobile/src/features/live/",
   "apps/mobile/src/features/map/",
   "apps/mobile/src/features/miniapps/",
-  "apps/mobile/src/features/moments/",
   "apps/mobile/src/features/news/",
-  "apps/mobile/src/features/notes/",
   "apps/mobile/src/features/places/",
-  "apps/mobile/src/features/plans/",
-  "apps/mobile/src/features/profile/",
   "apps/mobile/src/features/quest/",
-  "apps/mobile/src/features/school/",
-  "apps/mobile/src/features/search/",
-  "apps/mobile/src/features/session/",
+  "apps/mobile/src/features/school/room-screen.tsx",
   "apps/mobile/src/features/shorts/",
-  "apps/mobile/src/features/spaces/",
+  "apps/mobile/src/features/spaces/room-screen.tsx",
   "apps/mobile/src/features/stamps/",
-  "apps/mobile/src/features/stories/",
+  "apps/mobile/src/features/stories/tray.tsx",
+  "apps/mobile/src/features/stories/viewer-screen.tsx",
   "apps/mobile/src/features/video/",
   "apps/mobile/src/features/wallet/",
-  "apps/web/src/components/friend-picker.tsx",
   "apps/web/src/features/admin/",
-  "apps/web/src/features/ask/",
-  "apps/web/src/features/chat/",
-  "apps/web/src/features/comments/",
-  "apps/web/src/features/community/",
-  "apps/web/src/features/create/",
-  "apps/web/src/features/decisions/",
+  "apps/web/src/features/chat/info-panel.tsx",
+  "apps/web/src/features/community/discover-screen.tsx",
+  "apps/web/src/features/community/mod-dialogs.tsx",
+  "apps/web/src/features/creator-studio/",
   "apps/web/src/features/dev/",
   "apps/web/src/features/emoji/",
-  "apps/web/src/features/engagement/",
-  "apps/web/src/features/federation/",
   "apps/web/src/features/footprints/",
-  "apps/web/src/features/guest/",
   "apps/web/src/features/live/",
   "apps/web/src/features/map/",
   "apps/web/src/features/miniapps/",
-  "apps/web/src/features/moments/",
+  "apps/web/src/features/moments/today-screen.tsx",
   "apps/web/src/features/news/",
-  "apps/web/src/features/notes/",
+  "apps/web/src/features/notifications/settings/push-card.tsx",
   "apps/web/src/features/places/",
-  "apps/web/src/features/plans/",
-  "apps/web/src/features/profile/",
-  "apps/web/src/features/pwa/",
   "apps/web/src/features/quest/",
-  "apps/web/src/features/school/",
-  "apps/web/src/features/search/",
+  "apps/web/src/features/school/room-screen.tsx",
   "apps/web/src/features/shorts/",
-  "apps/web/src/features/spaces/",
+  "apps/web/src/features/spaces/hangout/hangout-screen.tsx",
+  "apps/web/src/features/spaces/room/live-room.tsx",
+  "apps/web/src/features/spaces/room/other-states.tsx",
   "apps/web/src/features/stamps/",
-  "apps/web/src/features/stories/",
+  "apps/web/src/features/stories/archive-screen.tsx",
+  "apps/web/src/features/stories/highlights.tsx",
+  "apps/web/src/features/stories/story-screen.tsx",
+  "apps/web/src/features/stories/tray.tsx",
+  "apps/web/src/features/stories/viewer.tsx",
   "apps/web/src/features/video/",
   "apps/web/src/features/wallet/",
-  "apps/web/src/routes/login.tsx",
-  "apps/web/src/routes/signup.tsx",
 ];
 
 const strip = (node) => {
@@ -138,7 +125,10 @@ const called = (node) => {
     : undefined;
 };
 
-/** The hooks among the sources that give a query back whole, by name: reading through one is a read. */
+/**
+ * The hooks among the sources that give back a query, whole or in parts (`{ rows, paging: query }`), by
+ * name: reading through one is a read.
+ */
 function readingHooks(sources) {
   const hooks = new Set(READS);
   const candidates = [];
@@ -156,20 +146,48 @@ function readingHooks(sources) {
     for (const [name, body] of candidates) {
       if (!/^use[A-Z]/.test(name) || hooks.has(name)) continue;
       const held = new Set();
+      const made = new Set();
+      // The query, or what it has read (`query.data?.rows ?? []`).
+      const partOf = (value) => {
+        let found = false;
+        // What it does, or a sheet it opens, is not what it has read.
+        if (isFunction(strip(value)) || /<[A-Z]/.test(value.getText())) return false;
+        walk(value, (node) => {
+          if (isIdentifier(node) && (held.has(node.text) || made.has(node.text))) found = true;
+        });
+        return found;
+      };
       const isRead = (value) => {
         const node = strip(value);
         if (!node) return false;
         if (hooks.has(called(node)) || (isIdentifier(node) && held.has(node.text))) return true;
         return (
           isObjectLiteralExpression(node) &&
-          node.properties.some((part) => isSpreadAssignment(part) && isRead(part.expression))
+          node.properties.some(
+            (part) =>
+              (isSpreadAssignment(part) && isRead(part.expression)) ||
+              (isPropertyAssignment(part) && partOf(part.initializer)) ||
+              (isShorthandPropertyAssignment(part) &&
+                (held.has(part.name.text) || made.has(part.name.text))),
+          )
         );
       };
       let gives = !isBlock(body) && isRead(body);
       walk(body, (node) => {
         if (isVariableDeclaration(node) && isIdentifier(node.name) && isRead(node.initializer))
           held.add(node.name.text);
-        if (isBlock(body) && isReturnStatement(node) && isRead(node.expression)) gives = true;
+        else if (
+          isVariableDeclaration(node) &&
+          isIdentifier(node.name) &&
+          node.initializer &&
+          !/^use[A-Z]/.test(called(node.initializer) ?? "") &&
+          partOf(node.initializer)
+        )
+          made.add(node.name.text);
+        if (!isReturnStatement(node) || !isRead(node.expression)) return;
+        let within = node.parent;
+        while (within !== body && !isFunction(within)) within = within.parent;
+        if (within === body) gives = true;
       });
       if (gives) {
         hooks.add(name);
@@ -238,6 +256,9 @@ function isQuiet(declaration) {
   return QUIET.test(comments.join(" "));
 }
 
+/** Whether it is asked by `notRead(…)`: also one part of what a hook gives back (`list.paging`). */
+const isAsked = (node) => called(node.parent) === "notRead" && node.parent.arguments.includes(node);
+
 /** The reads of a file whose failure is neither drawn, handed on nor said to be quiet. */
 function unsaid({ file, name }, hooks) {
   const found = [];
@@ -266,7 +287,7 @@ function unsaid({ file, name }, hooks) {
         const parent = use.parent;
         if (isPropertyAccessExpression(parent)) {
           if (parent.expression !== use) return;
-          if (parent.name.text === "isLoadingError") answered = true;
+          if (parent.name.text === "isLoadingError" || isAsked(parent)) answered = true;
           if (WAITS.has(parent.name.text)) decides = true;
         } else if (isCallExpression(parent)) {
           if (parent.arguments.includes(use)) answered = true;
@@ -298,6 +319,7 @@ function unsaid({ file, name }, hooks) {
       walk(scope, (use) => {
         if (!isIdentifier(use) || !names.has(use.text)) return;
         const parent = use.parent;
+        if (isAsked(use)) answered = true;
         if (isPropertyAccessExpression(parent) && parent.expression === use) {
           if (parent.name.text === "isLoadingError") answered = true;
           if (WAITS.has(parent.name.text)) decides = true;
@@ -306,6 +328,14 @@ function unsaid({ file, name }, hooks) {
       if (names.has("isLoadingError")) answered = true;
       for (const waits of WAITS) if (names.delete(waits)) decides = true;
     }
+    // Asked of a part of what a hook gives back (`board.paging.isLoadingError`).
+    const held = new Set(isIdentifier(node.name) ? [node.name.text] : names);
+    walk(scope, (use) => {
+      if (!isPropertyAccessExpression(use) || use.name.text !== "isLoadingError") return;
+      let root = use.expression;
+      while (isPropertyAccessExpression(root)) root = strip(root.expression);
+      if (isIdentifier(root) && held.has(root.text)) answered = true;
+    });
     if (answered || isQuiet(node)) return;
     if (decides || drawsList(scope, names)) {
       const { line } = file.getLineAndCharacterOfPosition(node.getStart());

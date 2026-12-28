@@ -137,7 +137,6 @@ export default {
     remindMinutes: "{{count}}分前にお知らせ",
     hostedBy: "主催：{{name}}",
     notFound: "この予定は見つからなかったよ",
-    notFoundBody: "中止になったか、もうメンバーじゃないのかも。",
     backToPlans: "予定にもどる",
     cancelTitle: "この予定を中止する？",
     cancelBody: "参加するみんなにお知らせが届くよ。中止した予定はもとに戻せないよ。",
@@ -349,8 +348,6 @@ export default {
   },
   poll: {
     title: "日程調整",
-    notFound: "この日程調整は見つからなかったよ",
-    notFoundBody: "削除されたか、あなたは参加者じゃないのかも。",
     new: "日程調整をつくる",
     newTitle: "あたらしい日程調整",
     create: "この候補で聞いてみる！",
@@ -488,8 +485,6 @@ export default {
     celebrate: "もう一回お祝いする",
     momentKicker: "今日がその日！",
     momentClose: "やったー！",
-    notFound: "このカウントダウンは見つからなかったよ",
-    notFoundBody: "削除されたか、共有がおわったのかも。",
     presets: {
       exam: "テスト",
       festival: "文化祭",
@@ -560,8 +555,6 @@ export default {
     ended: "カウンターをおわりにしたよ",
     momentKicker: "{{name}}と",
     momentDetail: "{{days}}日、おめでとう！",
-    notFound: "この記念日は見つからなかったよ",
-    notFoundBody: "おわりになったか、おさそいが取り消されたのかも。",
   },
   birthday: {
     title: "ともだちの誕生日",

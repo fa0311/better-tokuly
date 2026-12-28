@@ -46,6 +46,7 @@ export function CollectionChooser({
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const collections = useCollectionsFor(subject, visible);
+  // Unread is quiet: the collections say what is saved; this only offers to take it out of all of them.
   const { data: state } = useEngagement(subject, visible);
   const bookmark = useBookmark(subject);
   const [busy, setBusy] = useState(false);

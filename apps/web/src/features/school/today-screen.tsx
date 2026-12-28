@@ -16,6 +16,7 @@ import { ChevronLeft, ChevronRight, Timer } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -55,7 +56,7 @@ export function TodayScreen() {
   });
 
   return (
-    <SchoolPage section="today" wide>
+    <SchoolPage section="today">
       <div className="grid gap-x-6 lg:grid-cols-2 lg:items-start">
         <div className="min-w-0">
           <ClassNowCard />
@@ -124,13 +125,20 @@ export function TodayScreen() {
                 <ChevronRight className="size-5" />
               </Button>
             </div>
-            {day.isPending ? (
-              <Held>
-                <Skeleton className="h-64" />
-              </Held>
-            ) : day.data ? (
+            {notRead(day) || !day.data ? (
+              <NotRead
+                query={day}
+                namespace="school"
+                loading={
+                  <Held>
+                    <Skeleton className="h-64" />
+                  </Held>
+                }
+                compact
+              />
+            ) : (
               <DayView day={day.data} editable nowMs={date === today ? now : undefined} />
-            ) : null}
+            )}
             {day.data?.kind === school.DayKind.SCHOOL_DAY && (
               <p className="mt-2 px-1 text-xs text-ink-faint">{t("today.changeHint")}</p>
             )}
@@ -174,6 +182,9 @@ function StudyStrip() {
   const progress = useProgress();
   const session = useActiveSession((state) => state.session);
   const now = useNow(1000);
+  // A timer that runs has its own time to show; the streak beside it is the study screen's.
+  if (!session && progress.isLoadingError)
+    return <NotRead query={progress} namespace="school" compact />;
   return (
     <Link
       to="/school/study"
@@ -203,14 +214,14 @@ function StudyStrip() {
           <>
             <span className="block text-xs font-black text-ink-soft">{t("study.today")}</span>
             <span className="block text-2xl font-black leading-tight">
-              {studyTime(progress.data?.todaySeconds ?? 0, i18n.language)}
+              {progress.data ? studyTime(progress.data.todaySeconds, i18n.language) : "–"}
             </span>
           </>
         )}
       </span>
       <span className="shrink-0 text-right text-sm font-bold">
         <span className="block">
-          🔥 {t("study.streakDays", { count: progress.data?.streakDays ?? 0 })}
+          🔥 {progress.data ? t("study.streakDays", { count: progress.data.streakDays }) : "–"}
         </span>
         {!session && <span className="block text-brand">{t("today.startTimer")}</span>}
       </span>

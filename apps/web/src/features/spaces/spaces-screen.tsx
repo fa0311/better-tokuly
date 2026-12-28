@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -99,6 +100,7 @@ function Discover({
   const friends = useLiveSpaces(spaces.LiveScope.FRIENDS);
   const trending = useLiveSpaces(spaces.LiveScope.PUBLIC, tag, language);
   const upcoming = useUpcomingSpaces(tag, language, remindersOnly);
+  // Unread is quiet: a filter; the rooms are listed without it.
   const tags = usePopularTags(language);
   const withFriends = friends.data?.pages.flatMap((page) => page.spaces) ?? [];
   // A tag that is being filtered by stays on offer, also when nothing is live under it.
@@ -111,7 +113,9 @@ function Discover({
     <div className="flex flex-col gap-8">
       <FriendsInRoomsStrip />
 
-      {friends.isLoading && <Held />}
+      {notRead(friends) && (
+        <NotRead query={friends} namespace="spaces" loading={<Held />} compact />
+      )}
       {withFriends.length > 0 && (
         <Section title={t("discover.friends")}>
           <Grid>
@@ -251,14 +255,19 @@ function SpaceList({
   action?(space: spaces.Space): ReactNode;
   empty: ReactNode;
 }) {
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <Held>
-        <Grid>
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-        </Grid>
-      </Held>
+      <NotRead
+        query={query}
+        loading={
+          <Held>
+            <Grid>
+              <Skeleton className="h-40" />
+              <Skeleton className="h-40" />
+            </Grid>
+          </Held>
+        }
+      />
     );
   const rooms = query.data?.pages.flatMap((page) => page.spaces) ?? [];
   if (rooms.length === 0) return empty;

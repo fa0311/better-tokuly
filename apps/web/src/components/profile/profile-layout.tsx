@@ -1,10 +1,11 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
+import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { NotRead } from "#/components/ui/not-read";
 import { OfflineLine } from "#/components/ui/offline-line";
-import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
+import { FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
@@ -155,7 +156,7 @@ export function ProfileLayout({
  * each where the profile will put it. What a profile adds beyond those (a bio, facts, cards)
  * comes in under the fold of what is drawn here.
  */
-export function ProfileSkeleton({ wide }: { wide?: boolean }) {
+function ProfileSkeleton({ wide }: { wide?: boolean }) {
   return (
     <Scroller className="pb-32 md:pb-10" aria-busy>
       <div className="relative">
@@ -176,48 +177,22 @@ export function ProfileSkeleton({ wide }: { wide?: boolean }) {
   );
 }
 
-/** A profile that is not there, with the way back. */
-export function ProfileMissing({
-  emoji,
-  title,
-  body,
-  action,
-}: {
-  emoji: string;
-  title: string;
-  body?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <Scroller className="relative">
-      <FloatingBack />
-      <div className="grid min-h-full place-items-center">
-        <EmptyState emoji={emoji} title={title} body={body} action={action} />
-      </div>
-    </Scroller>
-  );
-}
-
-/** A profile whose read failed, with the way back and another try (`LoadFailed`). */
-export function ProfileFailed({
-  error,
-  retry,
+/** A profile that has nothing to show, for whatever reason (`NotRead`), with the way back. */
+export function ProfileNotRead({
+  query,
+  wide,
   namespace,
 }: {
-  error: unknown;
-  retry(): void;
+  query: FirstRead;
+  wide?: boolean;
   namespace?: string;
 }) {
+  if (unreadBecause(query) === "loading") return <ProfileSkeleton wide={wide} />;
   return (
     <Scroller className="relative">
       <FloatingBack />
       <div className="grid min-h-full place-items-center">
-        <LoadFailed
-          data-testid="profile-failed"
-          error={error}
-          retry={retry}
-          namespace={namespace}
-        />
+        <NotRead query={query} namespace={namespace} data-testid="profile-failed" />
       </div>
     </Scroller>
   );

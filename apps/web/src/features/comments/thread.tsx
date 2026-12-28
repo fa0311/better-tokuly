@@ -7,10 +7,9 @@ import { useEffect, useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { isUuid } from "./address";
@@ -209,13 +208,8 @@ export function CommentThread({
           <Held>
             <CommentsSkeleton />
           </Held>
-        ) : readFailed(query) ? (
-          <p
-            role="alert"
-            className="rounded-2xl bg-surface-2 px-4 py-6 text-center text-sm font-bold text-ink-soft"
-          >
-            {errorMessage(query.error, { namespace: "comments" })}
-          </p>
+        ) : notRead(query) ? (
+          <NotRead query={query} namespace="comments" compact />
         ) : ordered.length === 0 ? (
           commentsEnabled && (
             <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />

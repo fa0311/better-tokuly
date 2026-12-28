@@ -16,6 +16,7 @@ import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
@@ -120,10 +121,15 @@ function Servers() {
       </div>
 
       <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
-        {instances.isPending ? (
-          <Held>
-            <Skeleton className="h-40" />
-          </Held>
+        {notRead(instances) ? (
+          <NotRead
+            query={instances}
+            loading={
+              <Held>
+                <Skeleton className="h-40" />
+              </Held>
+            }
+          />
         ) : rows.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-ink-soft">{t("staff.empty")}</p>
         ) : (
@@ -191,10 +197,15 @@ function Decisions() {
   return (
     <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
       <h2 className="border-b-2 border-line px-4 py-2 text-sm font-black">{t("staff.log")}</h2>
-      {actions.isPending ? (
-        <Held>
-          <Skeleton className="h-24" />
-        </Held>
+      {notRead(actions) ? (
+        <NotRead
+          query={actions}
+          loading={
+            <Held>
+              <Skeleton className="h-24" />
+            </Held>
+          }
+        />
       ) : rows.length === 0 ? (
         <p className="px-4 py-4 text-sm text-ink-soft">{t("staff.logEmpty")}</p>
       ) : (
