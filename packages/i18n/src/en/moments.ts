@@ -128,20 +128,13 @@ export default {
   },
   recap: {
     title: "Year in Moments",
-    previousYear: "Previous year",
-    nextYear: "Next year",
     posted: "Posted",
     onTime: "On time",
     activeMonths: "Active months",
     loadingMonth: "Loading {{month}}",
-    monthLoadError: "Couldn't load {{month}}",
     monthSummary: "{{month}}, {{posted}} Moments, {{onTime}} on time",
     upcomingMonth: "{{month}}, not yet",
     soon: "Later",
-    notReady: {
-      title: "Today's prompt hasn't arrived yet",
-      body: "The year recap will be available after you receive a prompt.",
-    },
     empty: {
       title: "No Moments for this year",
       body: "The Moments you post will fill this year with memories.",

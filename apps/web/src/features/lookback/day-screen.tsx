@@ -211,6 +211,15 @@ function Day({ date }: { date: string }) {
               <LogRows activities={entries} />
               <LoadMore query={log} />
             </Part>
+            <Link
+              to="/recap"
+              search={{ p: month }}
+              data-testid="day-recap"
+              className="flex min-h-11 items-center gap-0.5 self-start font-bold text-brand-strong"
+            >
+              {t("lookback:recapOfMonth")}
+              <ChevronRight className="size-4" aria-hidden />
+            </Link>
           </div>
         </div>
       )}

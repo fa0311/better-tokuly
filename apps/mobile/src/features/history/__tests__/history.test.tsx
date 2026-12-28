@@ -11,8 +11,8 @@ import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { LookbackDayScreen } from "../../lookback/day-screen";
+import { RecapScreen } from "../../lookback/recap-screen";
 import { DeleteHistoryScreen } from "../delete-screen";
-import { HistoryScreen } from "../history-screen";
 import { VisitsList } from "../lists";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -174,7 +174,7 @@ describe("the numbers and the visits", () => {
   it("says when the account keeps no history", async () => {
     mockRecordHistory = false;
     historyOf();
-    await show(<HistoryScreen />);
+    await show(<RecapScreen chapter="numbers" />);
     expect(screen.getByTestId("history-recording-off")).toBeTruthy();
   });
 

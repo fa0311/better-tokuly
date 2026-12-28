@@ -87,10 +87,6 @@ export default {
     emptyAway: "No nights away from home yet",
   },
   stats: {
-    week: "7 days",
-    month: "30 days",
-    year: "This year",
-    all: "All time",
     distance: "Distance travelled",
     maxSpeed: "Top speed {{speed}} km/h",
     visits: "Visits",

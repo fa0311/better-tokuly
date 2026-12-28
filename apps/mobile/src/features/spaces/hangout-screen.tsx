@@ -28,10 +28,10 @@ import { confirm } from "#/components/confirm";
 import { HeadsetButton } from "#/components/headset-button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
-import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { InviteSheet } from "#/features/invites/sheet";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -456,26 +456,25 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
         )}
       </View>
       <ActionSheet visible={sheet === "menu"} actions={menu} onClose={() => setSheet(null)} />
-      <PeoplePickerSheet
-        visible={sheet === "invite"}
-        testID="hangout-invite"
-        title={t("hangout.invite")}
-        description={t("hangout.inviteBody")}
-        taken={hangout.members.flatMap((member) => (member.user ? [member.user.id] : []))}
-        confirmLabel={t("invites.send")}
-        loading={change.isPending}
-        onConfirm={(users) => {
-          if (users.length === 0) return setSheet(null);
-          change.mutate({
-            call: () =>
-              hangoutClient().inviteToHangout({
-                hangoutId: hangout.id,
-                userIds: users.map((user) => user.id),
-              }),
-            said: () => say(SPACES_ANSWERS, "toast.invited", { count: users.length }),
-          });
+      <InviteSheet
+        view={sheet === "invite" ? "invite" : undefined}
+        onView={(view) => !view && setSheet(null)}
+        room={{
+          name: hangout.name,
+          lead: t("hangout.inviteBody"),
+          namespace: "spaces",
+          friends: {
+            taken: hangout.members.flatMap((member) => (member.user ? [member.user.id] : [])),
+            invite: async (userIds) => {
+              const { invitedCount } = await answerHangout(
+                queryClient,
+                hangout.id,
+                hangoutClient().inviteToHangout({ hangoutId: hangout.id, userIds }),
+              );
+              return invitedCount;
+            },
+          },
         }}
-        onClose={() => setSheet(null)}
       />
       <HangoutForm visible={sheet === "edit"} hangout={hangout} onClose={() => setSheet(null)} />
       <ReportSheet

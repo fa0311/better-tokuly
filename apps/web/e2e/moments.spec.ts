@@ -292,7 +292,7 @@ test("an admin sends a region's moment now from the console, once a day", async 
   ).rejects.toMatchObject({ reason: "PROMPT_ALREADY_SENT" });
 });
 
-test("the year's page counts my moments and opens a month of ふりかえり", async ({
+test("the year's recap counts my moments and opens a month of ふりかえり", async ({
   page,
   me,
   request,
@@ -302,12 +302,12 @@ test("the year's page counts my moments and opens a month of ふりかえり", a
 
   await page.goto("/moments/calendar");
   await page.getByRole("link", { name: "瞬間の一年" }).click();
-  await expect(page).toHaveURL(/\/moments\/year$/);
-  await expect(page.getByTestId("moment-year-posted")).toHaveText("1");
-  await expect(page.getByTestId("moment-year-on-time")).toHaveText("1");
-  await expect(page.getByTestId("moment-year-months")).toHaveText("1");
+  await expect(page).toHaveURL(/\/recap\?p=\d{4}&chapter=moments$/);
+  await expect(page.getByTestId("recap-posted")).toHaveText("1");
+  await expect(page.getByTestId("recap-on-time")).toHaveText("1");
+  await expect(page.getByTestId("recap-active-months")).toHaveText("1");
 
-  await page.getByTestId("moment-year-month").last().click();
+  await page.getByTestId("recap-moment-month").last().click();
   await expect(page).toHaveURL(/\/lookback\?kind=moment/);
   await expect(page.getByText("1日シェア・時間内 1回")).toBeVisible();
 });

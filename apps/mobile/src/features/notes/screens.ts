@@ -4,7 +4,6 @@ import type { ScreenEntry } from "#/seams/screens";
 export default [
   // Titled by the screen.
   { name: "activity" },
-  { name: "recap/index" },
   { name: "notes/[id]", options: () => ({ title: i18n.t("notes:thread.title") }) },
   {
     name: "notes/compose",

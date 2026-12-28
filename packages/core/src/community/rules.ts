@@ -1,11 +1,11 @@
 import { community } from "@tokuly/api";
 import * as v from "valibot";
+import { INVITE_NOTE_LENGTH } from "../invites";
 import { checkPoll, type PollDraft, THREAD_POLL } from "../polls";
 import { protoMaxItems } from "../proto-rules";
 import {
   CHANNEL_DESCRIPTION_LENGTH,
   CHANNEL_NAME_LENGTH,
-  INVITE_NOTE_LENGTH,
   MUTED_WORD_LENGTH,
   REPLY_BODY_LENGTH,
   STAFF_REASON_LENGTH,

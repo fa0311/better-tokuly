@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, community } from "@tokuly/api";
 import {
@@ -42,13 +43,14 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { refuseFields, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
+import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { FormError } from "#/components/text-field";
+import { Field, FormError } from "#/components/text-field";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import type { Account } from "#/features/session/account";
@@ -442,6 +444,12 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
       }
     },
   });
+  const body = useComposerField({
+    initial: before.body,
+    completes: { mentions: "handles" },
+    onChange: (text) => form.setFieldValue("body", text),
+  });
+  const people = usePeopleSuggestions(body);
   return (
     <EditSheet
       testID="thread-edit"
@@ -462,13 +470,18 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
       </form.AppField>
       <form.AppField name="body" validators={{ onChange: threadBodyRule }}>
         {(field) => (
-          <field.TextField
-            namespace={NS}
-            testID="thread-edit-body"
-            label={t("compose.body")}
-            maxLength={THREAD_BODY_LENGTH}
-            multiline
-          />
+          <Field label={t("compose.body")}>
+            <MessageComposer
+              look="box"
+              rows={5}
+              field={body}
+              label={t("compose.body")}
+              max={THREAD_BODY_LENGTH}
+              inputMax={THREAD_BODY_LENGTH}
+              suggestions={people}
+            />
+            <field.Errors namespace={NS} />
+          </Field>
         )}
       </form.AppField>
       <form.AppField name="tags" validators={{ onChange: threadTagsRule }}>
@@ -519,6 +532,13 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
       }
     },
   });
+  const sendable = useStore(form.store, ({ canSubmit }) => canSubmit);
+  const body = useComposerField({
+    initial: before.body,
+    completes: { mentions: "handles" },
+    onChange: (text) => form.setFieldValue("body", text),
+  });
+  const people = usePeopleSuggestions(body);
   return (
     <EditSheet
       testID="reply-edit"
@@ -528,21 +548,25 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
     >
       <form.AppField name="body" validators={{ onChange: replyBodyRule }}>
         {(field) => (
-          <field.TextField
-            namespace={NS}
-            testID="reply-edit-body"
-            label={t("reply.editLabel")}
-            maxLength={REPLY_BODY_LENGTH}
-            multiline
-          />
+          <View>
+            <MessageComposer
+              look="box"
+              rows={3}
+              field={body}
+              label={t("reply.editLabel")}
+              sendLabel={t("save")}
+              max={REPLY_BODY_LENGTH}
+              inputMax={REPLY_BODY_LENGTH}
+              suggestions={people}
+              canSend={sendable}
+              sending={save.isPending}
+              onSend={() => void form.handleSubmit()}
+            />
+            <field.Errors namespace={NS} />
+          </View>
         )}
       </form.AppField>
       <FormError testID="reply-edit-error">{error}</FormError>
-      <form.AppForm>
-        <form.SubmitButton testID="reply-edit-save" block>
-          {t("save")}
-        </form.SubmitButton>
-      </form.AppForm>
     </EditSheet>
   );
 }

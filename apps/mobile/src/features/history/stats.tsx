@@ -1,47 +1,35 @@
 import { geo } from "@tokuly/api";
-import { compactDuration, kmh, shiftDate, zonedMoment } from "@tokuly/core/format";
+import { flagEmoji } from "@tokuly/core/footprints";
+import { compactDuration, kmh } from "@tokuly/core/format";
 import { activityMeta } from "@tokuly/core/history";
 import { placeEmoji } from "@tokuly/core/places";
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Card } from "#/components/card";
-import { ChoiceChips } from "#/components/choice-chips";
 import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
-import { NS, useAccountTimeZone, useAccountToday, useMyPlaces, useStats } from "./data";
+import { NS, useMyPlaces, useStats } from "./data";
 import { openPath } from "./open";
 
-type Period = "week" | "month" | "year" | "all";
-
-/** The flag of a country code as an emoji. */
-const flag = (code: string) =>
-  /^[A-Za-z]{2}$/.test(code)
-    ? String.fromCodePoint(
-        ...[...code.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65),
-      )
-    : "🌏";
-
-/** The numbers of a stretch of time: how far, how many places, how the person got around, where they keep going. */
-export function StatsPanel() {
+/**
+ * The numbers of a stretch of time: how far, how many places, how the person got around, where they
+ * keep going. `children` stand below them once they are all there, so that nothing pushes them down.
+ */
+export function StatsPanel({
+  from,
+  to,
+  children,
+}: {
+  from?: Date;
+  to?: Date;
+  children?: ReactNode;
+}) {
   const { t, i18n } = useTranslation(NS);
   const formatDistance = useFormatDistance();
-  const zone = useAccountTimeZone();
-  const today = useAccountToday();
-  const [period, setPeriod] = useState<Period>("month");
-  // Days begin at the account's midnight.
-  const startOf = (day: string) => new Date(zonedMoment(day, 0, zone));
-  const from =
-    period === "week"
-      ? startOf(shiftDate(today, -6))
-      : period === "month"
-        ? startOf(shiftDate(today, -29))
-        : period === "year"
-          ? startOf(`${today.slice(0, 4)}-01-01`)
-          : null;
-  const stats = useStats(from);
+  const stats = useStats({ from, to });
   // Unread is quiet: the numbers stand without the list of favourite places.
   const places = useMyPlaces();
   const top = [...(places.data?.places ?? [])]
@@ -63,18 +51,6 @@ export function StatsPanel() {
 
   return (
     <View className="gap-4">
-      <ChoiceChips<Period>
-        label={t("common:choose.period")}
-        testID="history-stats-period"
-        options={[
-          { value: "week", label: t("stats.week") },
-          { value: "month", label: t("stats.month") },
-          { value: "year", label: t("stats.year") },
-          { value: "all", label: t("stats.all") },
-        ]}
-        value={period}
-        onChange={setPeriod}
-      />
       {notRead(stats) ? (
         <NotRead query={stats} loading={<Spinner />} namespace={NS} />
       ) : !data || nothing ? (
@@ -107,7 +83,7 @@ export function StatsPanel() {
               <Text className="font-black text-ink">
                 {t("stats.countriesCount", { count: data.countryCount })}
               </Text>
-              <Text className="text-3xl">{data.countryCodes.map(flag).join(" ")}</Text>
+              <Text className="text-3xl">{data.countryCodes.map(flagEmoji).join(" ")}</Text>
             </Card>
           )}
           {moving.length > 0 && (
@@ -153,6 +129,7 @@ export function StatsPanel() {
           )}
         </>
       )}
+      {!stats.isPending && !places.isPending && children}
     </View>
   );
 }

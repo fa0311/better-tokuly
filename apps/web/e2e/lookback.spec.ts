@@ -93,3 +93,45 @@ test("a day of the past holds everything done on it, each opening the thing itse
   await page.getByRole("dialog").getByRole("button", { name: "消す" }).click();
   await expect(entries).toHaveCount(before - 1);
 });
+
+test("the recap's chapters keep their month, and the day and the recap lead to each other", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.slow();
+  await fullDay(request, me);
+  const month = today().slice(0, 7);
+  await page.goto(`/lookback/${today()}`);
+  await page.getByTestId("day-recap").click();
+  await expect(page).toHaveURL(new RegExp(`/recap\\?p=${month}$`));
+
+  // The highlights: the busiest day is that day, one tap away.
+  const cards = page.getByTestId("recap");
+  await cards
+    .getByRole("button", { name: /^カード \d+\/\d+$/ })
+    .nth(-2)
+    .click();
+  await cards.getByTestId("recap-busiest").click();
+  await expect(page).toHaveURL(new RegExp(`/lookback/${today()}$`));
+  await page.goBack();
+
+  // The numbers of the same month, then of all of time.
+  await page.getByRole("tab", { name: "移動" }).click();
+  await expect(page).toHaveURL(/chapter=numbers/);
+  await expect(page.getByTestId("recap-period")).toHaveText(/\d{4}年\d{1,2}月/);
+  await page.getByRole("radio", { name: "ぜんぶ" }).click();
+  await expect(page.getByTestId("recap-period")).toHaveText("ぜんぶ");
+
+  // Another chapter has no such stretch: it is of this month again, then of the year.
+  await page.getByRole("tab", { name: "瞬間" }).click();
+  await expect(page.getByTestId("recap-posted")).toHaveText("1");
+  await page.getByRole("radio", { name: "年" }).click();
+  await expect(page.getByTestId("recap-moment-month").last()).toBeVisible();
+  await page.getByRole("radio", { name: "月", exact: true }).click();
+  await page.getByTestId("recap-moment-day").click();
+  await expect(page).toHaveURL(new RegExp(`/lookback/${today()}$`));
+
+  await page.goto("/moments/year");
+  await expect(page).toHaveURL(/\/recap\?p=\d{4}&chapter=moments$/);
+});

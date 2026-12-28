@@ -114,12 +114,6 @@ export const communityQueries = {
       return { items: response.members, nextCursor: cursorOf(response) };
     }),
 
-  invites: (client: Communities, communityId: string) =>
-    paged(keys.invites(communityId), async (cursor) => {
-      const response = await client().listInvites({ communityId, page: pageOf(cursor) });
-      return { items: response.invites, nextCursor: cursorOf(response) };
-    }),
-
   joinRequests: (client: Communities, communityId: string) =>
     paged(keys.requests(communityId), async (cursor) => {
       const response = await client().listJoinRequests({ communityId, page: pageOf(cursor) });

@@ -47,6 +47,9 @@ export const PARTY_CHAT_LIMIT = 200;
 export const PARTY_MESSAGE_MAX = 500;
 
 /** The room as a screen holds it, in the query cache so that pushes and reads share it. */
+/** The landing page of a party's link, for anyone; signed in it leads on to `/party/<code>`. */
+export const partyHref = (code: string): string => `/join/party/${encodeURIComponent(code)}`;
+
 export const partyRoomKey = (partyId: string) => ["video", "party-room", partyId] as const;
 
 function latest<T>(entries: T[]): T[] {

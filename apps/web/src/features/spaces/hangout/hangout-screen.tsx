@@ -23,7 +23,6 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserName, UserRow, useNameOf } from "#/components/identity";
-import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -35,6 +34,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
+import { InviteSheet } from "#/features/invites";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -453,24 +453,24 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         )}
       </section>
 
-      <PeoplePickerDialog
+      <InviteSheet
         open={sheet === "invite"}
         onOpenChange={(open) => !open && setSheet(null)}
-        title={t("hangout.invite")}
-        description={t("hangout.inviteBody")}
-        taken={hangout.members.flatMap((member) => (member.user ? [member.user.id] : []))}
-        confirmLabel={t("invites.send")}
-        loading={change.isPending}
-        onConfirm={(users) => {
-          if (users.length === 0) return setSheet(null);
-          change.mutate({
-            call: () =>
-              hangoutClient().inviteToHangout({
+        room={{
+          name: hangout.name,
+          lead: t("hangout.inviteBody"),
+          namespace: "spaces",
+          friends: {
+            taken: hangout.members.flatMap((member) => (member.user ? [member.user.id] : [])),
+            invite: async (userIds) => {
+              const { invitedCount } = await answerHangout(
+                queryClient,
                 hangoutId,
-                userIds: users.map((user) => user.id),
-              }),
-            said: () => say(SPACES_ANSWERS, "toast.invited", { count: users.length }),
-          });
+                hangoutClient().inviteToHangout({ hangoutId, userIds }),
+              );
+              return invitedCount;
+            },
+          },
         }}
       />
       <HangoutForm

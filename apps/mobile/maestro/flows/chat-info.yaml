@@ -30,8 +30,12 @@ env:
 
 # A friend not in the group yet is added from the picker.
 - tapOn: { id: "members-add" }
-- tapOn: { id: "${'members-picker-' + output.mio}" }
-- tapOn: { id: "members-picker-confirm" }
+- tapOn: { id: "${'invite-friend-' + output.mio}" }
+- tapOn: { id: "invite-send" }
+- extendedWaitUntil:
+    visible: "(1人を追加したよ！|1 added!)"
+    timeout: 15000
+- back
 - scrollUntilVisible:
     element: { id: "${'member-' + output.mio}" }
 

@@ -124,9 +124,6 @@ export function itemsOf<T>(data: { pages: { items: T[] }[] } | undefined): T[] {
 
 // ───────────── Staff ─────────────
 
-export const useInvites = (communityId: string) =>
-  useInfiniteQuery(communityQueries.invites(communityClient, communityId));
-
 export const useJoinRequests = (communityId: string) =>
   useInfiniteQuery(communityQueries.joinRequests(communityClient, communityId));
 

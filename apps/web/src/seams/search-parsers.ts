@@ -1,4 +1,5 @@
 import { parseLookback } from "@tokuly/core/lookback/address";
+import { parseRecap } from "@tokuly/core/lookback/recap";
 import { parseConversationSearch } from "#/features/chat/conversation-search";
 import { parseDiscoverSearch } from "#/features/community/discover-search";
 import { parseThreadSearch } from "#/features/community/thread-search";
@@ -24,6 +25,7 @@ export const SEARCH_PARSERS: Record<string, (search: Record<string, unknown>) =>
   "/lookback": (search) => parseLookback(search),
   "/map": parseMapSearch,
   "/notes": parseNotesSearch,
+  "/recap": (search) => parseRecap(search),
   "/reset-password": parseTokenSearch,
   "/school/assignments": parseAssignmentsSearch,
   "/undo-email-change": parseTokenSearch,

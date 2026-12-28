@@ -172,8 +172,8 @@ describe("a group's info", () => {
     const sent = server(group(chat.MemberRole.OWNER));
     await show("g1");
     await fireEvent.press(await screen.findByTestId("members-add"));
-    await fireEvent.press(await screen.findByTestId("members-picker-mio"));
-    await fireEvent.press(screen.getByTestId("members-picker-confirm"));
+    await fireEvent.press(await screen.findByTestId("invite-friend-mio"));
+    await fireEvent.press(screen.getByTestId("invite-send"));
     await waitFor(() =>
       expect(sent).toEqual(['addMembers {"conversationId":"g1","userIds":["mio"]}']),
     );

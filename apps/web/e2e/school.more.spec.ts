@@ -110,7 +110,7 @@ test("the host of a study room invites, renames, removes someone and closes the 
   const inviting = page.getByRole("dialog");
   const invite = async () => {
     await inviting.getByRole("button", { name: friend.displayName }).click();
-    await inviting.getByRole("button", { name: "招待する" }).click();
+    await inviting.getByRole("button", { name: "1人に招待を送る" }).click();
   };
   const invited = inviting.getByRole("button", {
     name: `${friend.displayName}さんの招待を取り消す`,

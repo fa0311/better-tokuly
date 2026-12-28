@@ -36,15 +36,16 @@ export interface MessageComposerProps {
   /** The field's name, and what stands in it while it is empty (its name, unless said otherwise). */
   label: string;
   placeholder?: string;
-  sendLabel: string;
   /** How long a message may be, and how long this one is where the room counts its own way. */
   max: number;
   length?: number;
   /** More than this cannot be typed; without it a text that is too long is marked. */
   inputMax?: number;
-  canSend: boolean;
+  /** Sending. Without `onSend` the words are part of a form, whose own button sends them. */
+  onSend?(): void;
+  sendLabel?: string;
+  canSend?: boolean;
   sending?: boolean;
-  onSend(): void;
 
   // ── What the room takes ── (left out: it does not)
   adds?: ComposerAdd[];
@@ -79,6 +80,8 @@ export interface MessageComposerProps {
    * buttons, in the same order.
    */
   look?: "line" | "box";
+  /** How many lines the empty field of a `box` shows. */
+  rows?: number;
   /** A room whose messages are one line: the keyboard's own key sends. */
   singleLine?: boolean;
   onBlur?(): void;
@@ -133,7 +136,7 @@ export function MessageComposer({
   max,
   length = field.text.length,
   inputMax,
-  canSend,
+  canSend = false,
   sending = false,
   onSend,
   adds: every = [],
@@ -148,6 +151,7 @@ export function MessageComposer({
   attached,
   wait,
   look = "line",
+  rows = 1,
   singleLine = false,
   onBlur,
 }: MessageComposerProps) {
@@ -166,7 +170,7 @@ export function MessageComposer({
   const recording = voice?.recording ?? false;
   const ready = canSend && !sending;
   const send = () => {
-    if (ready) onSend();
+    if (ready) onSend?.();
   };
 
   const adds = every.filter((add) => !editing || add.edits);
@@ -233,7 +237,7 @@ export function MessageComposer({
     wait ??
     (voice && (recording || nothing) ? (
       voice.button
-    ) : (
+    ) : onSend ? (
       <Pressable
         testID="composer-send"
         accessibilityRole="button"
@@ -245,7 +249,7 @@ export function MessageComposer({
       >
         <SendHorizontal size={20} color={ready ? colors["on-brand"] : colors["ink-faint"]} />
       </Pressable>
-    ));
+    ) : undefined);
   const words = (
     <TextInput
       ref={field.input}
@@ -268,7 +272,8 @@ export function MessageComposer({
         submitBehavior: "submit" as const,
         onSubmitEditing: send,
       })}
-      className={`max-h-32 min-h-11 py-2.5 pl-4 text-base text-ink ${line ? "flex-1 pr-1" : "pr-4"}`}
+      style={rows > 1 && { minHeight: rows * 24 + 20, textAlignVertical: "top" }}
+      className={`${line ? "max-h-32 flex-1 pr-1" : "max-h-60 pr-4"} min-h-11 py-2.5 pl-4 text-base text-ink`}
     />
   );
   const count = left !== undefined && (
