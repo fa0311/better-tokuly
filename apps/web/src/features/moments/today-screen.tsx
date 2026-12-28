@@ -38,7 +38,8 @@ export function MomentsTodayScreen() {
       actions={
         <div className="flex items-center gap-1">
           <Link
-            to="/moments/calendar"
+            to="/lookback"
+            search={{ kind: "moment" }}
             aria-label={t("today.calendar")}
             className="pressable grid size-9 place-items-center rounded-full hover:bg-surface-2"
           >

@@ -303,6 +303,7 @@ function GameField({ game, field }: { game: string; field: { TextField: typeof F
     const timer = setTimeout(() => setQuery(game.trim()), 250);
     return () => clearTimeout(timer);
   }, [game]);
+  // Unread is quiet: they are offers while typing; the title is written without them.
   const suggestions = useQuery({
     queryKey: videoKeys.games(query),
     queryFn: () => videoClient().suggestGames({ query, limit: 8 }),

@@ -1,5 +1,6 @@
 import { type moments, toDate } from "@tokuly/api";
 import { yearAndMonth } from "@tokuly/core/format";
+import { lookbackHref } from "@tokuly/core/lookback";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -233,10 +234,9 @@ function MonthTile({
       accessibilityState={{ disabled: !available }}
       disabled={!available}
       onPress={() =>
-        router.push({
-          pathname: "/moments/calendar",
-          params: { year: String(year), month: String(month) },
-        })
+        router.push(
+          lookbackHref({ kind: "moment", month: `${year}-${String(month).padStart(2, "0")}` }),
+        )
       }
       className={`aspect-square w-[31%] gap-1.5 rounded-card bg-surface p-2 ${available ? "" : "opacity-40"}`}
     >

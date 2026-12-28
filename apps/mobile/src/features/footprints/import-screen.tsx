@@ -326,8 +326,8 @@ function ImportSuggestions({ importId }: { importId: string }) {
   const { t: place } = useTranslation("places");
   const queryClient = useQueryClient();
   const [shown, setShown] = useState(SUGGESTIONS_SHOWN);
-  const { data } = useSuggestions();
-  const suggestions = suggestionsOfImport(data?.suggestions ?? [], importId);
+  const query = useSuggestions();
+  const suggestions = suggestionsOfImport(query.data?.suggestions ?? [], importId);
   const nameOf = (suggestion: geo.PlaceSuggestion) =>
     suggestion.suggestedName || place(`labels.${labelMeta(suggestion.suggestedLabel).key}`);
   // The address the export gave, else how often it was visited (a GPX waypoint has neither).
@@ -365,6 +365,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
     onError: fail,
   });
 
+  if (notRead(query)) return <NotRead compact query={query} namespace={NS} loading={null} />;
   if (suggestions.length === 0) return null;
   return (
     <View className="gap-2">

@@ -5,16 +5,16 @@ import { Bell, Pin } from "lucide-react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { CategoryBadge } from "#/features/announcements";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementAdminClient } from "../api";
 import { formatDateTime } from "../format";
 import { announcementStatusKey } from "../labels";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { type Tone, ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
 import type { ManagedAnnouncementsSearch, StatusFilter } from "./list-search";
@@ -149,10 +149,8 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
           { value: "published", label: t("enums.announcementStatus.PUBLISHED") },
         ]}
       />
-      {list.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(list) ? (
-        <ErrorState error={list.error} onRetry={() => list.refetch()} />
+      {notRead(list) ? (
+        <NotRead query={list} namespace="admin" loading={<RowsSkeleton />} />
       ) : announcements.length === 0 ? (
         <EmptyState
           emoji="📣"

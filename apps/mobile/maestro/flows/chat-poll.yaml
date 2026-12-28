@@ -17,7 +17,7 @@ env:
     timeout: 20000
 - tapOn: { id: "conversation-houkago" }
 
-- tapOn: { id: "composer-photo" }
+- tapOn: { id: "composer-add" }
 - tapOn: { id: "sheet-poll" }
 - tapOn: { id: "poll-question" }
 - inputText: "lunch?"

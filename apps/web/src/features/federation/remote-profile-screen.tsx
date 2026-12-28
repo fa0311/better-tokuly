@@ -3,9 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { errorReason } from "@tokuly/api";
 import { normalizeAddress } from "@tokuly/core/federation";
 import { Card } from "#/components/ui/card";
-import { NotRead, notRead } from "#/components/ui/not-read";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationQueries } from "./data";
 import { RemoteAccountCard } from "./remote-account";
@@ -17,26 +16,22 @@ export function RemoteProfileScreen({ address }: { address: string }) {
   const off = errorReason(lookup.error) === "FEDERATION_OFF";
   return (
     <Page title={t("account.title")} back={{ fallback: "/settings/federation" }}>
-      {notRead(lookup) ? (
-        <NotRead query={lookup} loading={<Skeleton className="h-40" />} />
-      ) : lookup.data?.account ? (
+      {lookup.data?.account ? (
         <Card className="p-4">
           <RemoteAccountCard account={lookup.data.account} />
         </Card>
-      ) : (
+      ) : off ? (
         <EmptyState
-          emoji={off ? "🌐" : "🔍"}
-          title={
-            off ? t("account.offHint") : errorMessage(lookup.error, { namespace: "federation" })
-          }
+          emoji="🌐"
+          title={t("account.offHint")}
           action={
-            off ? (
-              <Link to="/settings/federation" className="font-bold text-brand hover:underline">
-                {t("title")}
-              </Link>
-            ) : undefined
+            <Link to="/settings/federation" className="font-bold text-brand hover:underline">
+              {t("title")}
+            </Link>
           }
         />
+      ) : (
+        <NotRead query={lookup} namespace="federation" loading={<Skeleton className="h-40" />} />
       )}
     </Page>
   );

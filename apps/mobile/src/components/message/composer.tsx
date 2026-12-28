@@ -27,6 +27,8 @@ import { type Suggestion, Suggestions } from "./suggestions";
 export interface ComposerAdd extends Omit<SheetAction, "icon"> {
   key: AddKey;
   icon: LucideIcon;
+  /** Offered while a message is edited, too: it is about the words, not beside them. */
+  edits?: boolean;
 }
 
 export interface MessageComposerProps {
@@ -110,7 +112,7 @@ function Tool({
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={onPress}
-      className={`h-11 items-center justify-center rounded-full active:bg-surface-2 ${narrow ? "w-9" : "w-10"} ${disabled ? "opacity-40" : ""}`}
+      className={`h-11 items-center justify-center rounded-full active:bg-surface-2 ${narrow ? "w-9" : "w-10"} ${disabled ? "opacity-40" : refused ? "opacity-55" : ""}`}
     >
       <Icon size={22} color={colors["ink-soft"]} />
     </Pressable>
@@ -134,7 +136,7 @@ export function MessageComposer({
   canSend,
   sending = false,
   onSend,
-  adds = [],
+  adds: every = [],
   addsHint,
   adding = false,
   stamp,
@@ -167,8 +169,9 @@ export function MessageComposer({
     if (ready) onSend();
   };
 
+  const adds = every.filter((add) => !editing || add.edits);
   const [only, second] = adds;
-  const tools = !editing && (
+  const tools = (
     <>
       {adding ? (
         <View className="h-11 w-10 items-center justify-center">
@@ -182,9 +185,18 @@ export function MessageComposer({
           onPress={() => setOpen("adds")}
         />
       ) : (
-        only && <Tool testID={`composer-${only.key}`} {...only} />
+        only && (
+          <Tool
+            testID={`composer-${only.key}`}
+            icon={only.icon}
+            label={only.label}
+            disabled={only.disabled}
+            refused={only.refused}
+            onPress={only.onPress}
+          />
+        )
       )}
-      {stamp && (
+      {stamp && !editing && (
         <Tool
           testID="composer-stamp"
           icon={Sticker}

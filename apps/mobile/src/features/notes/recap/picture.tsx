@@ -1,20 +1,16 @@
 import type { feed } from "@tokuly/api";
-import { File, Paths } from "expo-file-system";
 import type { Ref } from "react";
 // `Text` is the drawing's own text element: nothing of React Native's is in a picture.
 import Svg, { Circle, Rect, Text } from "react-native-svg";
+import type { PictureHandle } from "#/components/picture-file";
 import { useTheme } from "#/lib/theme";
 
 const WIDTH = 1080;
 const HEIGHT = 1350;
+export const RECAP_SIZE = { width: WIDTH, height: HEIGHT };
 /** The picture is its own artefact: ink on white whatever theme the app is in. */
 const INK = "#17122b";
 const PAPER = "#ffffff";
-
-/** What the picture can be asked for: its PNG, in base64. */
-export type PictureHandle = {
-  toDataURL(callback: (base64: string) => void, options?: object): void;
-};
 
 export interface PictureLabels {
   /** Captions of the four number tiles. */
@@ -173,23 +169,4 @@ export function RecapPicture({
       </Text>
     </Svg>
   );
-}
-
-/** The picture as a PNG file of the app's cache, ready for the system's share sheet. */
-export async function pictureFile(picture: PictureHandle, name: string): Promise<string> {
-  const base64 = await new Promise<string>((resolve, reject) => {
-    const late = setTimeout(() => reject(new Error("picture export timed out")), 15_000);
-    picture.toDataURL(
-      (data) => {
-        clearTimeout(late);
-        resolve(data);
-      },
-      { width: WIDTH, height: HEIGHT },
-    );
-  });
-  const file = new File(Paths.cache, name);
-  if (file.exists) file.delete();
-  file.create();
-  file.write(base64, { encoding: "base64" });
-  return file.uri;
 }

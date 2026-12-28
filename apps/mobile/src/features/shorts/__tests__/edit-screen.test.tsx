@@ -183,5 +183,5 @@ it("deletes after asking, and leaves", async () => {
 it("has nothing to edit in someone else's short", async () => {
   server({ own: false });
   await open();
-  expect(await screen.findByTestId("short-editor-missing")).toBeTruthy();
+  expect(await screen.findByTestId("gone")).toBeTruthy();
 });

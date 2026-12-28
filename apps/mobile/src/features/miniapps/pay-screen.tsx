@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -84,8 +84,7 @@ export function PayScreen({ id }: { id: string }) {
           body={t("appPayment.page.notFound")}
         />
       );
-    if (read.isError || !read.data.payment)
-      return <LoadFailed error={read.error} namespace={NS} retry={() => void read.refetch()} />;
+    if (notRead(read) || !read.data.payment) return <NotRead query={read} namespace={NS} />;
     const { payment, app, redirectHost, redirectUrl } = read.data;
     const outcome = outcomeOf(payment);
     if (outcome)

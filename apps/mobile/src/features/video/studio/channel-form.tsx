@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, isNotFound, media, video } from "@tokuly/api";
+import { common, media, video } from "@tokuly/api";
 import type { HandleCheck } from "@tokuly/core/profile/rules";
 import { videoKeys } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
@@ -26,7 +26,7 @@ import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
-import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { HandleField, useHandleValidators } from "#/features/session/handle-field";
@@ -61,7 +61,6 @@ export function NewChannelScreen() {
 
 /** `/studio/channels/<id>`: everything about one of the person's channels. */
 export function EditChannelScreen({ channelId }: { channelId: string }) {
-  const { t } = useTranslation("video");
   const { query, channels } = useStudioChannel();
   // Kept while the form is open: deleting it here takes it out of the list first.
   const [opened, setOpened] = useState<video.Channel>();
@@ -73,18 +72,7 @@ export function EditChannelScreen({ channelId }: { channelId: string }) {
   if (channel) return <ChannelForm key={channel.summary?.id} channel={channel} />;
   return (
     <Page testID="channel-form">
-      {query.isPending ? (
-        <Spinner />
-      ) : query.error && !isNotFound(query.error) ? (
-        <LoadFailed
-          testID="channel-form-failed"
-          error={query.error}
-          retry={() => void query.refetch()}
-          namespace="video"
-        />
-      ) : (
-        <EmptyState emoji="📡" title={t("channel.notFound")} />
-      )}
+      <NotRead query={query} namespace="video" testID="channel-form-failed" />
     </Page>
   );
 }

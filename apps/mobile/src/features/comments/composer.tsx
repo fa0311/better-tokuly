@@ -86,7 +86,7 @@ export function CommentComposer({
   const [stamp, setStamp] = useState<common.StampRef>();
   const [moment, setMoment] = useState<number>();
   const [sending, setSending] = useState(false);
-  const photos = usePhotoUploads(1, { purpose: media.AssetPurpose.COMMENT_IMAGE });
+  const photos = usePhotoUploads(1, { purposes: () => [media.AssetPurpose.COMMENT_IMAGE] });
   const pictured = photos.photos.length > 0;
 
   // Unread is quiet: the comment is written as oneself without the channels.

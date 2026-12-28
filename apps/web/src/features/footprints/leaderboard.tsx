@@ -5,6 +5,7 @@ import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
@@ -15,28 +16,31 @@ import { footprintClient, regionName } from "./api";
 const MEDALS = ["🥇", "🥈", "🥉"];
 type Scope = "friends" | "global";
 
+/** Which ranking: of a region (`world`, or its ID), among whom. */
+export interface Board {
+  regionId: string;
+  scope: Scope;
+}
+export const FIRST_BOARD: Board = { regionId: "world", scope: "friends" };
+
 /** Who has explored the most of a region: among friends, or everyone who shows their map. */
 export function Leaderboard({
   regions,
-  regionId,
-  onRegion,
-  scope,
-  onScope,
+  board,
+  onBoard,
 }: {
   /** Regions to choose from (the caller's own); the world is always offered. */
   regions: geo.Region[];
-  regionId: string;
-  onRegion(regionId: string): void;
-  scope: Scope;
-  onScope(scope: Scope): void;
+  board: Board;
+  onBoard(board: Board): void;
 }) {
+  const { regionId, scope } = board;
   const { t, i18n } = useTranslation("footprints");
   const me = useMe();
   const scopeValue =
     scope === "friends" ? geo.LeaderboardScope.FRIENDS : geo.LeaderboardScope.GLOBAL;
-  const { data, isPending, isLoadingError } = useQuery(
-    footprintQueries.leaderboard(footprintClient, regionId, scopeValue),
-  );
+  const query = useQuery(footprintQueries.leaderboard(footprintClient, regionId, scopeValue));
+  const data = query.data;
 
   const entries = data?.entries ?? [];
   const mine = data?.me;
@@ -46,13 +50,11 @@ export function Leaderboard({
 
   return (
     <section aria-label={t("leaderboard.title")}>
-      <h2 className="text-lg font-black">{t("leaderboard.title")}</h2>
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div className="flex flex-col gap-3">
         <SelectField
-          className="sm:flex-1"
           label={t("leaderboard.region")}
           value={regionId}
-          onChange={onRegion}
+          onChange={(next) => onBoard({ ...board, regionId: next })}
           options={[
             { value: "world", label: t("leaderboard.world") },
             ...regions.map((region) => ({
@@ -68,17 +70,23 @@ export function Leaderboard({
             { value: "global", label: t("leaderboard.global") },
           ]}
           value={scope}
-          onChange={onScope}
+          onChange={(next) => onBoard({ ...board, scope: next })}
         />
       </div>
 
       <div className="sticker mt-3 rounded-card bg-surface p-2">
-        {isPending ? (
-          <div className="flex flex-col gap-2 p-2">
-            <Skeleton className="h-12" />
-            <Skeleton className="h-12" />
-          </div>
-        ) : isLoadingError || entries.length === 0 ? (
+        {notRead(query) ? (
+          <NotRead
+            query={query}
+            namespace="footprints"
+            loading={
+              <div className="flex flex-col gap-2 p-2">
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+              </div>
+            }
+          />
+        ) : entries.length === 0 ? (
           <EmptyState emoji="🏝️" title={t("leaderboard.empty")} body={t("leaderboard.emptyBody")} />
         ) : (
           <ol>
@@ -99,7 +107,7 @@ export function Leaderboard({
             )}
           </ol>
         )}
-        {!isPending && lonely && (
+        {!query.isPending && lonely && (
           <div className="m-2 flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
             <span className="text-2xl" aria-hidden>
               👯
@@ -158,8 +166,10 @@ function Row({ entry, self }: { entry: geo.LeaderboardEntry; self: boolean }) {
         <div className={classes}>{body}</div>
       ) : (
         <Link
-          to="/footprints"
-          search={{ user: user.id }}
+          to="/map"
+          search={{ footprints: user.id }}
+          // Another person's on the same layer: back leaves the layer.
+          replace
           className={classes}
           aria-label={t("leaderboard.open", { name: nameOf({ user }) })}
         >

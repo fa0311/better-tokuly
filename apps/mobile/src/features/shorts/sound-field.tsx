@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useNameOf } from "#/components/identity";
+import { NotRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
@@ -134,6 +135,9 @@ export function SoundField({
                   </View>
                 </Pressable>
               ))}
+            {suggestions.isLoadingError && (
+              <NotRead compact query={suggestions} namespace="shorts" />
+            )}
             {suggestions.data?.length === 0 && (
               <Text className="text-sm text-ink-soft">{t("form.sound.none")}</Text>
             )}

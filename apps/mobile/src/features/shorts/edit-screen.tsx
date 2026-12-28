@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, isNotFound, media, shorts } from "@tokuly/api";
+import { common, media, shorts } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
 import { beingChecked } from "@tokuly/core/media";
 import {
@@ -25,7 +25,7 @@ import { useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
-import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { NotRead, Page, Section } from "#/components/page";
 import { ProcessingWords } from "#/components/processing-words";
 import { toast } from "#/components/toast";
 import { uploadPicked } from "#/features/media/upload";
@@ -49,27 +49,13 @@ const { ShortStatus, CoverKind } = shorts;
 
 /** `/shorts/studio/<id>`: change a short's caption, cover and audience, or delete it. */
 export function EditShortScreen({ shortId }: { shortId: string }) {
-  const { t } = useTranslation("shorts");
   const query = useShort(shortId);
   const short = query.data;
   if (short?.studio) return <EditForm key={short.id} short={short} />;
   return (
     <Page testID="short-editor">
-      {query.isPending ? (
-        <Spinner />
-      ) : query.error && !isNotFound(query.error) ? (
-        <LoadFailed
-          testID="short-editor-failed"
-          error={query.error}
-          retry={() => void query.refetch()}
-          namespace="shorts"
-        />
-      ) : (
-        // Someone else's short, or one that is gone: there is nothing to edit.
-        <View testID="short-editor-missing">
-          <EmptyState emoji="🫥" title={t("edit.missing")} />
-        </View>
-      )}
+      {/* Someone else's short, or one that is gone: there is nothing to edit. */}
+      <NotRead query={query} testID="short-editor-failed" namespace="shorts" />
     </Page>
   );
 }

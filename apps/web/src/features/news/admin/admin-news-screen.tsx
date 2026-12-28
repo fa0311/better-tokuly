@@ -9,10 +9,10 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { newsAdminClient } from "../api";
 import { SourceIcon } from "../parts";
@@ -163,15 +163,19 @@ function Sources({
         )
       }
     >
-      {sources.isPending ? (
-        <Held>
-          <div className="flex flex-col gap-2 p-4" aria-busy>
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-          </div>
-        </Held>
-      ) : readFailed(sources) ? (
-        <EmptyState emoji="🌀" title={staffErrorMessage(sources.error)} />
+      {notRead(sources) ? (
+        <NotRead
+          query={sources}
+          namespace="news"
+          loading={
+            <Held>
+              <div className="flex flex-col gap-2 p-4" aria-busy>
+                <Skeleton className="h-20" />
+                <Skeleton className="h-20" />
+              </div>
+            </Held>
+          }
+        />
       ) : list.length === 0 ? (
         <EmptyState
           emoji="📡"

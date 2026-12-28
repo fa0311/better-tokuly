@@ -7,6 +7,8 @@ export const footprintKeys = {
   stats: (userId: string) => ["geo", "footprints", "stats", userId] as const,
   cells: (userId: string, box: readonly number[], zoom: number) =>
     ["geo", "footprints", "cells", userId, ...box, zoom] as const,
+  here: (at: { lat: number; lng: number }) =>
+    ["geo", "footprints", "here", at.lat, at.lng] as const,
   turf: ["geo", "footprints", "turf"] as const,
   turfIn: (box: readonly number[], zoom: number) =>
     ["geo", "footprints", "turf", ...box, zoom] as const,

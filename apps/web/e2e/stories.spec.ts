@@ -251,7 +251,7 @@ test("a story plays from its own address and ends when it was the last", async (
   await rpc(request, `${STORIES}/DeleteStory`, { storyId: story.id }, friend);
   await page.goto(`/stories/${story.id}`);
   // A full page load and a lookup: slow on a busy machine.
-  await expect(page.getByText("この記憶はもう見られないよ")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("gone")).toBeVisible({ timeout: 30_000 });
 });
 
 test("a friend's story is answered in words, which arrive in the chat", async ({
@@ -479,11 +479,12 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
   await expect(tile).toBeVisible();
   await expect(tile).toContainText("公開中");
 
-  // The calendar marks today; picking the day narrows the list to it.
-  const day = page.getByTestId("story-calendar").locator("[data-active]");
+  // The month marks today; the day opened holds the story too.
+  const day = page.getByTestId("lookback-month").locator("[data-active]");
   await expect(day).toHaveCount(1);
   await day.click();
-  await expect(day).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("day-story-part").getByText(title)).toBeVisible();
+  await page.goBack();
   await expect(tile).toBeVisible();
 
   // Open it and delete it from the viewer's menu.

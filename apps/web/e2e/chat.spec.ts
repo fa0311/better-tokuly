@@ -1472,7 +1472,10 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
     route.fulfill(offered(false)),
   );
   await openConversation(page, conversationId);
-  await expect(page.getByRole("button", { name: "AIアシスト" })).toHaveCount(0);
+  await page.getByRole("button", { name: "追加する" }).click();
+  await expect(page.getByRole("menuitem", { name: "位置情報" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "返信のヒントをもらう" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.unroute("**/api/tokuly.chat.v1.ConversationService/GetCapabilities");
 
   // With a server that offers it (its answers stand in for the real ones here).
@@ -1532,7 +1535,7 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
   await expect(page.locator('[data-testid="message-list"][data-ready]')).toBeVisible();
 
   // Nothing is sent before the person has been told what is sent, and agreed.
-  await page.getByRole("button", { name: "AIアシスト" }).click();
+  await page.getByRole("button", { name: "追加する" }).click();
   await page.getByRole("menuitem", { name: "返信のヒントをもらう" }).click();
   const consent = page.getByRole("dialog").filter({ hasText: "AIアシストを使う前に" });
   await expect(consent).toContainText("Anthropic");
@@ -1545,7 +1548,8 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
 
   // The draft is rewritten in a tone, and the original comes back with "undo".
   await composer(page).fill("5時に駅で");
-  await page.getByRole("button", { name: "AIで書きかえる" }).click();
+  await page.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("menuitem", { name: "AIで書きかえる" }).click();
   await page.getByRole("menuitem", { name: "関西弁で" }).click();
   await expect(composer(page)).toHaveValue("ほな5時に駅でな！");
   await pressInToast(page.getByRole("button", { name: "元に戻す" }));

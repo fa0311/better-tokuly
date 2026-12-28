@@ -15,6 +15,7 @@ import {
   tierFor,
 } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
+import { unreadBecause } from "@tokuly/core/query";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -23,6 +24,7 @@ import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { FormError, useAppForm } from "#/components/ui/form";
+import { NotRead } from "#/components/ui/not-read";
 import { useBalance } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -56,6 +58,7 @@ export function GiftDialog({
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const me = useMe();
+  // Unread is quiet: the dialog sends a gift without the shades of its amounts.
   const tiersQuery = useGiftTiers();
   const balance = useBalance();
   const [confirming, setConfirming] = useState(false);
@@ -220,16 +223,20 @@ export function GiftDialog({
         <div className="flex flex-col gap-4">
           {!confirming && (
             <form.Form id={formId} className="flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2.5">
-                <span className="text-sm font-bold text-ink-soft">{t("gift.balance")}</span>
-                {balance.coins === undefined ? (
-                  <span className="text-sm text-ink-faint">…</span>
-                ) : (
-                  <span data-testid="gift-balance" data-coins={String(balance.coins)}>
-                    <Coins amount={balance.coins} />
-                  </span>
-                )}
-              </div>
+              {unreadBecause(balance.read) === "failed" ? (
+                <NotRead compact query={balance.read} />
+              ) : (
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2.5">
+                  <span className="text-sm font-bold text-ink-soft">{t("gift.balance")}</span>
+                  {balance.coins === undefined ? (
+                    <span className="text-sm text-ink-faint">…</span>
+                  ) : (
+                    <span data-testid="gift-balance" data-coins={String(balance.coins)}>
+                      <Coins amount={balance.coins} />
+                    </span>
+                  )}
+                </div>
+              )}
               <fieldset>
                 <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
                   {t("gift.tiers")}

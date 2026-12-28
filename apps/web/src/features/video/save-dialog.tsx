@@ -11,10 +11,10 @@ import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, videoKeys } from "./api";
@@ -95,12 +95,12 @@ function SaveBody({ video: summary }: { video: video.VideoSummary }) {
 
   return (
     <div className="flex flex-col gap-1">
-      {lists.isPending ? (
-        [0, 1, 2].map((row) => <Skeleton key={row} className="h-12" />)
-      ) : readFailed(lists) ? (
-        <p className="py-6 text-center text-sm font-bold text-ink-soft">
-          {errorMessage(lists.error, { namespace: "video" })}
-        </p>
+      {notRead(lists) ? (
+        <NotRead
+          query={lists}
+          namespace="video"
+          loading={[0, 1, 2].map((row) => <Skeleton key={row} className="h-12" />)}
+        />
       ) : (
         playlists.map((playlist) => (
           // biome-ignore lint/a11y/useSemanticElements: a row-sized tick; a native checkbox cannot carry this layout.

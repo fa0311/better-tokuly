@@ -7,7 +7,8 @@ import { Languages, Sparkles, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { ActionSheet } from "#/components/action-sheet";
+import type { ComposerAdd } from "#/components/message";
 import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -30,7 +31,7 @@ const REWRITTEN = "assist-rewritten";
 
 export interface Assistant {
   /** What the assistant offers for the field as it is: rewriting what is typed, or reply ideas while it is empty. */
-  action: SheetAction;
+  add: ComposerAdd;
   /** An answer is on its way. */
   busy: boolean;
   /** Above the field: the reply ideas, once asked for. */
@@ -122,10 +123,11 @@ export function useAssistant({
 
   const typed = text.trim().length > 0;
   return {
-    action: {
+    add: {
       key: "assist",
+      edits: true,
       label: typed || !suggests ? t("assist.rewrite") : t("assist.suggest"),
-      icon: <Sparkles size={20} color={colors.brand} />,
+      icon: Sparkles,
       disabled: rewriting.isPending || suggesting.isPending || (!typed && !suggests),
       onPress: () => (typed ? setChoosing(true) : suggesting.mutate()),
     },

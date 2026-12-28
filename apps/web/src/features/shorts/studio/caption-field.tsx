@@ -34,6 +34,7 @@ export function CaptionField({
   const hashtagPrefix = token?.kind === "hashtag" ? token.query : "";
   const mentionQuery = token?.kind === "mention" ? token.query : "";
 
+  // Unread is quiet: they are offers while typing; the caption is written without them.
   const hashtags = useQuery({
     queryKey: shortKeys.hashtagSuggestions(hashtagPrefix),
     queryFn: async () =>
@@ -41,6 +42,7 @@ export function CaptionField({
     enabled: hashtagPrefix.length > 0,
     staleTime: 60_000,
   });
+  // Unread is quiet: as the tags.
   const people = useQuery({
     queryKey: ["identity", "search", "mention", mentionQuery],
     queryFn: async () =>

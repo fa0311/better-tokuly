@@ -1,3 +1,4 @@
+import { parseLookback } from "@tokuly/core/lookback/address";
 import { parseConversationSearch } from "#/features/chat/conversation-search";
 import { parseDiscoverSearch } from "#/features/community/discover-search";
 import { parseThreadSearch } from "#/features/community/thread-search";
@@ -20,6 +21,7 @@ export const SEARCH_PARSERS: Record<string, (search: Record<string, unknown>) =>
   "/emoji": validateBrowseSearch,
   "/friends": parseFriendsSearch,
   "/g/$handle/t/$threadId": parseThreadSearch,
+  "/lookback": (search) => parseLookback(search),
   "/map": parseMapSearch,
   "/notes": parseNotesSearch,
   "/reset-password": parseTokenSearch,

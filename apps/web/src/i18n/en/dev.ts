@@ -420,7 +420,6 @@ export default {
     services: "Services",
     search: "Search methods",
     noResults: "Nothing found",
-    notFound: "This page does not exist",
     noFields: "No fields",
     oneof: "one of {{name}}",
     streaming: "Streaming",

@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { admin } from "@tokuly/api";
+import { type admin, errorReason } from "@tokuly/api";
 import {
   ACTION_REASON_MAX,
   actionReasonRule,
@@ -13,10 +13,10 @@ import * as v from "valibot";
 import { useHeldAccount } from "#/components/identity";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead } from "#/components/ui/not-read";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
 import { roleKey } from "../labels";
@@ -312,6 +312,8 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
     gcTime: 0,
   });
   const effects = changed ? preview.data : undefined;
+  // An answer about the date itself is the form's to say; anything else is asked again.
+  const refused = errorReason(preview.error) === "BIRTHDATE_INVALID";
 
   return (
     <form.AppForm>
@@ -350,12 +352,15 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
         </form.AppField>
         {/* The answer comes later than the date is typed: under the fields, in room of its own, so that
             nothing moves with it. */}
-        <div className="min-h-36">{effects && <CorrectionEffects effects={effects} />}</div>
+        <div className="min-h-36">
+          {effects && <CorrectionEffects effects={effects} />}
+          {changed && !refused && preview.isLoadingError && (
+            <NotRead compact query={preview} namespace="admin" />
+          )}
+        </div>
         <FormError
           error={
-            changed && readFailed(preview)
-              ? errorMessage(preview.error, { namespace: "admin" })
-              : undefined
+            changed && refused ? errorMessage(preview.error, { namespace: "admin" }) : undefined
           }
         />
       </FormDialog>

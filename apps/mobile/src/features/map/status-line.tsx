@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import type { geo } from "@tokuly/api";
 import type { MePart } from "@tokuly/core/map";
 import { useIsFocused } from "expo-router";
@@ -15,8 +16,16 @@ import {
 import { Urgent } from "#/components/toast";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
+import { openPermissionSettings } from "#/platform/permissions";
 import { useActiveSos } from "./data";
-import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
+import {
+  confirmStop,
+  sharesHere,
+  turnOn,
+  useSharing,
+  useSharingState,
+  useUndeliveredBody,
+} from "./sharing";
 import { FriendSos, MySos } from "./sos";
 import { StatusPill } from "./status-pill";
 import { TripStatus } from "./trips";
@@ -67,7 +76,7 @@ export function StatusLine({
     if (running) line.current?.scrollTo({ x: 0, animated: false });
   }, [running]);
   const sharing = (!inRoom || (undelivered && !stopOwed)) && (
-    <SharingStatus width={box.width} onPress={() => onPart("sharing")} />
+    <SharingStatus width={box.width} onDetails={() => onPart("sharing")} />
   );
   return (
     <View
@@ -83,8 +92,9 @@ export function StatusLine({
           horizontal
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          pointerEvents="box-none"
-          className="grow-0"
+          // As wide as what is in it, so that the map beside it is free: Android does not scroll a
+          // scroller whose own surface lets touches through.
+          className="max-w-full grow-0 self-start"
           contentContainerClassName="items-start gap-2 pb-1"
         >
           {sos?.mine && (
@@ -116,50 +126,57 @@ export function StatusLine({
 }
 
 /**
- * The Web map's sharing notice, with native consent and permissions behind its action. That
- * positions do not get through comes and goes with the connection: it is as high as the room of the
- * line, so that nothing on the map's top moves for it, and my own sheet has the rest of its words.
+ * Says why my own pin is missing, with the one thing to do about it, which its button does at once,
+ * as on the web; a tap beside it opens my own sheet, which says more. The sheet also opens where
+ * sharing, once on, ends with the app closed: it offers to go on. That positions do not get through
+ * comes and goes with the connection: it is as high as the room of the line, so that nothing on the
+ * map's top moves for it.
  */
-function SharingStatus({ width, onPress }: { width: number; onPress(): void }) {
-  const { t } = useTranslation("map");
-  const { t: mobile } = useTranslation("mobile");
+function SharingStatus({ width, onDetails }: { width: number; onDetails(): void }) {
+  const { t } = useTranslation(["map", "mobile"]);
   const { colors } = useTheme();
+  const queryClient = useQueryClient();
   const state = useSharingState();
   const stopOwed = useSharing((s) => s.stopOwed);
   const undelivered = useUndeliveredBody();
   const room = useStatusRoom();
   if (state === "loading" || (!stopOwed && (state === "sharing" || state === "starting")))
     return null;
+  const start = async () => {
+    await turnOn(queryClient);
+    const now = useSharing.getState();
+    if (sharesHere(now) && !now.access?.background) onDetails();
+  };
   const key = stopOwed ? "stopFailed" : state;
   const notice = {
     stopFailed: {
       icon: "⚠️",
       title: t("sharing.stopFailed.title"),
       body: t("sharing.stopFailed.body"),
-      action: t("sharing.tellAgain"),
+      action: { label: t("sharing.tellAgain"), act: confirmStop },
     },
     needsConsent: {
       icon: "📍",
-      title: t("sharing.needsPermission.title"),
-      body: t("sharing.needsPermission.body"),
-      action: t("sharing.turnOn"),
+      title: t("sharing.needsConsent.title"),
+      body: t("sharing.needsConsent.body"),
+      action: { label: t("sharing.turnOn"), act: start },
     },
     stopped: {
       icon: "⏸️",
-      title: mobile("sharing.stopped.title"),
-      body: mobile("sharing.stopped.body"),
-      action: t("sharing.resume"),
+      title: t("sharing.stopped.title"),
+      body: t("sharing.stopped.body"),
+      action: { label: t("sharing.resume"), act: start },
     },
     blocked: {
       icon: "🚫",
-      title: mobile("sharing.blocked.title"),
-      body: mobile("sharing.blocked.body"),
-      action: mobile("map.sharingTitle"),
+      title: t("mobile:sharing.blocked.title"),
+      body: t("mobile:sharing.blocked.body"),
+      action: { label: t("mobile:sharing.openSettings"), act: openPermissionSettings },
     },
     servicesOff: {
       icon: "🚫",
-      title: mobile("sharing.servicesOff.title"),
-      body: mobile("sharing.servicesOff.body"),
+      title: t("mobile:sharing.servicesOff.title"),
+      body: t("mobile:sharing.servicesOff.body"),
       action: null,
     },
     undelivered: {
@@ -172,34 +189,41 @@ function SharingStatus({ width, onPress }: { width: number; onPress(): void }) {
     starting: null,
   }[key];
   if (!notice) return null;
+  const { icon, title, body, action } = notice;
   const short = key === "undelivered";
   return (
     <Pressable
       testID={`sharing-status-${key}`}
+      // A screen reader finds the button in it, not one card that hides it.
+      accessible={action === null}
       accessibilityRole="button"
-      onPress={onPress}
+      onPress={onDetails}
       className={`flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-control px-3 py-2 ${stopOwed ? "bg-danger" : "bg-surface/90"}`}
       style={[sticker(colors, "sm"), { width }, short && { height: room }]}
     >
-      <Text className="text-lg">{notice.icon}</Text>
+      <Text className="text-lg">{icon}</Text>
       <View className="min-w-[130px] flex-1">
         <Text className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
-          {notice.title}
+          {title}
         </Text>
         <Text
           numberOfLines={short ? 2 : undefined}
           className={`text-xs font-bold ${stopOwed ? "text-white" : "text-ink-soft"}`}
         >
-          {notice.body}
+          {body}
         </Text>
       </View>
-      {notice.action && (
-        <View
+      {action && (
+        <Pressable
+          testID="sharing-status-act"
+          accessibilityRole="button"
+          onPress={() => void action.act()}
+          hitSlop={6}
           className="ml-auto min-h-9 justify-center rounded-full bg-lime px-3"
           style={sticker(colors, "sm")}
         >
-          <Text className="text-xs font-black text-[#17122b]">{notice.action}</Text>
-        </View>
+          <Text className="text-xs font-black text-[#17122b]">{action.label}</Text>
+        </Pressable>
       )}
     </Pressable>
   );

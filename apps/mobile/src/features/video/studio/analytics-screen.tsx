@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { ChannelAnalytics, RangePicker } from "./analytics";
 import { ChannelPicker } from "./channel-picker";
 import { useStudioChannel } from "./data";
@@ -15,12 +15,10 @@ export function AnalyticsScreen() {
   const { query, channels, channel, select } = useStudioChannel();
   const [days, setDays] = useState<AnalyticsRange>(28);
   const channelId = channel?.summary?.id;
-  if (query.isLoadingError)
-    return <LoadFailed namespace="video" error={query.error} retry={() => void query.refetch()} />;
   return (
     <Page testID="studio-analytics">
-      {query.isPending ? (
-        <Skeleton className="h-96 w-full" />
+      {notRead(query) ? (
+        <NotRead query={query} namespace="video" loading={<Skeleton className="h-96 w-full" />} />
       ) : !channelId ? (
         <EmptyState
           emoji="📊"

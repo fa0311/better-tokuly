@@ -1,22 +1,21 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
-import { isNotFound, type video } from "@tokuly/api";
+import type { video } from "@tokuly/api";
 import { partyRoomKey } from "@tokuly/core/video";
 import { GUEST_NAME_MAX, guestNameRule } from "@tokuly/core/video/rules";
 import { PartyPopper } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LogoMark } from "#/components/ui/logo";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { partyClient, videoKeys } from "../api";
 import { PartyRoomView } from "./party-room";
-import { PartyGone, PartyPreviewCard, usePartyPreview } from "./party-screen";
+import { PartyEnded, PartyPreviewCard, usePartyPreview } from "./party-screen";
 
 const NAME_KEY = "tokuly.party.guestName";
 const tokenKey = (code: string) => `tokuly.party.guest.${code}`;
@@ -139,18 +138,10 @@ export function PartyGuestScreen({ code }: { code: string }) {
         preview.isPending ||
         (join.isPending && !join.variables.guestName) ? (
           <PaneSpinner />
-        ) : readFailed(preview) || !party ? (
-          preview.isLoadingError && !isNotFound(preview.error) ? (
-            <LoadFailed
-              error={preview.error}
-              retry={() => void preview.refetch()}
-              namespace="video"
-            />
-          ) : (
-            <PartyGone ended={false} />
-          )
+        ) : notRead(preview) || !party ? (
+          <NotRead query={preview} namespace="video" />
         ) : party.endedAt ? (
-          <PartyGone ended />
+          <PartyEnded />
         ) : (
           <PartyPreviewCard preview={preview.data}>
             {left && (

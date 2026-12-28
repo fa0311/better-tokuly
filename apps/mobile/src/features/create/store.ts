@@ -4,7 +4,8 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
 import { create } from "zustand";
 import { toast } from "#/components/toast";
-import { type ComposeParams, composeHref, placeParams } from "#/features/notes/compose-href";
+import { hereHref } from "#/features/here/here-href";
+import { type ComposeParams, composeHref } from "#/features/notes/compose-href";
 
 /** What the page on screen is about, for what is made from it: at most one of these. */
 export interface PageSubject extends Pick<MeNow, "here" | "community"> {
@@ -20,7 +21,7 @@ interface CreateStore {
   read: Read | undefined;
   open: boolean;
   /** The form without a screen of its own that is open. */
-  form: "hangout" | "drop" | "checkIn" | undefined;
+  form: "hangout" | undefined;
   /** What the page was about when the button was pressed. */
   subject: PageSubject;
 }
@@ -53,11 +54,12 @@ export const making = (about: () => PageSubject) =>
   ({
     note: () => {
       const { note, here } = about();
-      router.push(composeHref({ ...note, ...(here && placeParams(here)) }));
+      router.push(here ? hereHref({ kind: "note", spot: here }) : composeHref(note));
     },
     story: () => router.push("/stories/new"),
-    checkIn: () => useCreate.setState({ form: "checkIn", subject: about() }),
-    drop: () => useCreate.setState({ form: "drop", subject: about() }),
+    // Where one is, not what the page is about: the form asks the phone.
+    checkIn: () => router.push(hereHref({ kind: "checkIn" })),
+    drop: () => router.push(hereHref({ kind: "drop", spot: about().here })),
     hangout: () => useCreate.setState({ form: "hangout", subject: about() }),
   }) satisfies Partial<Record<ActionId, () => void>>;
 

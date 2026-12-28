@@ -113,14 +113,6 @@ export default {
     },
     form: {
       opens: "They see what is inside once they come here",
-      lead: "Only friends who come here can open it",
-      where: "Where",
-      point: "The spot you picked",
-      text: "A few words",
-      placeholder: "A secret for whoever comes",
-      addPicture: "Add pictures",
-      addStamp: "Add a stamp",
-      removeStamp: "Remove the stamp",
       choose: "Choose friends",
       chooseTitle: "Who is this drop for?",
       told: "They hear now that you left it, and where. What's inside stays secret!",
@@ -200,11 +192,17 @@ export default {
     withoutPlaceHint: "Make the plan with the friends you picked for now",
     sos: "Someone sent an SOS. Look at that first!",
   },
+  footprints: {
+    title: "Footprints",
+    hide: "Hide footprints",
+    me: "Me",
+    all: "Everyone",
+    numbers: "Numbers",
+  },
   turf: {
     show: "Show everyone's turf",
     hide: "Hide turf",
     title: "Everyone's turf",
-    calm: "Turf takes a break while the map is calm",
     note: {
       shown: "Colored by who knows it best!",
       empty: "No friends have been here yet!",

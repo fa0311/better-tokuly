@@ -5,10 +5,9 @@ import { Timer } from "lucide-react";
 import { useState } from "react";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
-import { PaneSpinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { streamClient } from "../api";
@@ -28,9 +27,7 @@ export function ViewerList({ stream }: { stream: live.Stream }) {
   const total = query.data?.pages[0]?.viewerCount ?? 0n;
   // All signed-in viewers, as the server counts them: the list loads them a page at a time.
   const signedIn = query.data?.pages[0]?.signedInCount ?? 0n;
-  if (query.isPending) return <PaneSpinner />;
-  if (query.isLoadingError)
-    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />;
+  if (notRead(query)) return <NotRead query={query} namespace="live" />;
   return (
     <div>
       <p className="px-1 pb-2 text-sm font-bold text-ink-soft">

@@ -33,13 +33,12 @@ const ROUTES = (await routeTree("reachability-test")).ids
 
 /** Pages opened from inside another page, by the page that has the way in. */
 const OPENED_FROM: Record<string, string> = {
-  "/activity": "/notes",
   "/settings/privacy/blocked": "/settings/privacy",
   "/settings/chat-ai/memory": "/settings/chat-ai",
   // An old address: it moves on to the プロフ帳 part of the profile editor.
   "/settings/profile-book": "/settings/profile",
-  "/recap": "/activity",
-  "/stories/archive": "/activity",
+  // Earlier addresses of the kinds of ふりかえり.
+  "/stories/archive": "/lookback",
   "/ask/inbox": "/ask",
   "/ask/sent": "/ask",
   "/ask/polls": "/ask",
@@ -60,9 +59,9 @@ const OPENED_FROM: Record<string, string> = {
   "/live/gifts": "/studio/live",
   // An old address: a clip is a collection now.
   "/notes/clips": "/bookmarks",
-  "/moments/calendar": "/moments",
+  "/moments/calendar": "/lookback",
   "/moments/camera": "/moments",
-  "/moments/year": "/moments/calendar",
+  "/moments/year": "/lookback",
   "/vlog/new": "/vlog",
   "/news/interests": "/news",
   "/news/sources": "/news",

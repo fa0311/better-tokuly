@@ -1,5 +1,5 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { geo } from "@tokuly/api";
 import {
   type Account,
@@ -7,6 +7,7 @@ import {
   createAccount,
   createSharingAccount,
   expect,
+  mapAtRest,
   openSettingsRow,
   rpc,
   test,
@@ -66,15 +67,41 @@ async function report(request: APIRequestContext, as: Account, samples: object[]
 // The map draws with software WebGL here: give it time before looking at what is on it.
 const MAP_TIMEOUT = 40_000;
 
+/** The map at a point, close enough to see cells. */
+async function flyTo(page: Page, at: Point) {
+  await mapAtRest(page);
+  await page.evaluate(({ lat, lng }) => {
+    const box = document.querySelector("[data-map-frame] .maplibregl-map") as HTMLElement & {
+      tokulyMap: { jumpTo(to: { center: [number, number]; zoom: number }): void };
+    };
+    box.tokulyMap.jumpTo({ center: [lng, lat], zoom: 14 });
+  }, at);
+}
+
+/** The numbers of the layer that is on: beside a wide map they are there, on a phone the bar opens them. */
+async function openNumbers(page: Page, tab?: "エリア" | "ランキング") {
+  const sheet = page.getByTestId("footprints-sheet");
+  // On a phone the open sheet lies over the bar.
+  if (!(await sheet.isVisible()))
+    await page.getByTestId("footprints-bar").getByRole("button", { name: "きろく" }).click();
+  await expect(sheet).toBeVisible();
+  if (tab) await sheet.getByRole("tab", { name: tab }).click();
+  return sheet;
+}
+
 test("a walk lifts the fog: cells on the map, a percentage and a level", async ({
   page,
   request,
   me,
 }) => {
   test.slow();
-  await report(request, me, walk(somewhereInTokyo(), 1200, 1));
+  const from = somewhereInTokyo();
+  await report(request, me, walk(from, 1200, 1));
 
+  // An address from before the map had it.
   await page.goto("/footprints");
+  await expect(page).toHaveURL(/\/map\?footprints=me$/);
+  await openNumbers(page);
   // "東京都を 0.0…% 開拓した！"
   await expect(page.getByTestId("footprint-headline")).toHaveText(
     /東京都を \d+(\.\d+)?% 開拓した！/,
@@ -84,17 +111,23 @@ test("a walk lifts the fog: cells on the map, a percentage and a level", async (
   await expect(hero.getByText(/あと \d+ マスで Lv\.\d+！/)).toBeVisible();
 
   // The prefecture and the country each have their bar.
+  await openNumbers(page, "エリア");
   const regions = page.getByRole("region", { name: "エリアごとの開拓率" });
   await expect(regions.getByText("東京都")).toBeVisible();
   await expect(regions.getByRole("progressbar")).toBeVisible();
   await regions.getByRole("radio", { name: "国" }).click();
   await expect(regions.getByText("日本")).toBeVisible();
 
-  // The map shows the uncovered cells around where the walk ended.
-  const cells = page.getByTestId("footprint-cells");
-  await expect(cells).toBeVisible({ timeout: MAP_TIMEOUT });
-  await expect(cells).toHaveText(/このあたり \d+ マス/);
-  expect(Number(await cells.getAttribute("data-cells"))).toBeGreaterThan(0);
+  // One of them leads to its ranking.
+  await regions.getByRole("button", { name: /日本/ }).click();
+  await expect(page.getByRole("region", { name: "ランキング" })).toContainText("日本");
+
+  // The map shows the uncovered cells around where the walk ended, once it is there.
+  const bar = page.getByTestId("footprints-bar");
+  await flyTo(page, east(from, 1200));
+  await expect(bar).toHaveAttribute("data-state", "shown", { timeout: MAP_TIMEOUT });
+  await expect(page.getByTestId("footprints-note")).toHaveText(/^東京都 .*%・このあたり \d+ マス$/);
+  expect(Number(await bar.getAttribute("data-cells"))).toBeGreaterThan(0);
 });
 
 test("the ranking lists a friend, and leads to their footprints", async ({ page, request, me }) => {
@@ -104,7 +137,8 @@ test("the ranking lists a friend, and leads to their footprints", async ({ page,
   await report(request, friend, walk(somewhereInTokyo(), 2000, 1));
   await report(request, me, walk(somewhereInTokyo(), 600, 1));
 
-  await page.goto("/footprints");
+  await page.goto("/map?footprints=me");
+  await openNumbers(page, "ランキング");
   const board = page.getByRole("region", { name: "ランキング" });
   const rows = board.getByRole("listitem");
   await expect(rows).toHaveCount(2);
@@ -119,34 +153,35 @@ test("the ranking lists a friend, and leads to their footprints", async ({ page,
   await board.getByRole("radio", { name: "ともだち" }).click();
 
   await board.getByRole("link", { name: "Renのあしあとを見る" }).click();
-  await expect(page).toHaveURL(new RegExp(`/footprints\\?user=${friend.userId}`));
+  // On the same layer, whose tabs name them now; the map goes where they were.
+  await expect(page).toHaveURL(new RegExp(`/map\\?footprints=${friend.userId}$`));
   await expect(page.getByRole("heading", { name: "Renのあしあと" })).toBeVisible();
   await expect(page.getByText(/\d+ マス開拓中！/)).toBeVisible();
-  await expect(page.getByTestId("footprint-cells")).toBeVisible({ timeout: MAP_TIMEOUT });
+  const bar = page.getByTestId("footprints-bar");
+  await expect(bar).toHaveAttribute("data-state", "shown", { timeout: MAP_TIMEOUT });
 });
 
-test("the English footprint summary and map fit a narrow phone", async ({
-  page,
-  request,
-  me,
-  baseURL,
-}) => {
+test("the English bar and numbers fit a narrow phone", async ({ page, request, me, baseURL }) => {
   test.slow();
   await page.setViewportSize({ width: 320, height: 640 });
   await page.context().addCookies([{ name: "tokuly_lang", value: "en", url: baseURL ?? "" }]);
   await report(request, me, walk(somewhereInTokyo(), 600, 1));
   await page.goto("/footprints");
-  await expect(page.getByTestId("footprint-headline")).toContainText("You explored");
-  await expect(page.getByTestId("footprint-cells")).toBeVisible({ timeout: MAP_TIMEOUT });
-
-  const summary = page.getByRole("region", { name: "Your exploring so far" });
-  const canvas = page.locator("canvas.maplibregl-canvas");
-  for (const element of [summary, canvas]) {
-    const box = await element.boundingBox();
+  const bar = page.getByTestId("footprints-bar");
+  await expect(bar).toHaveAttribute("data-state", /shown|empty/, { timeout: MAP_TIMEOUT });
+  const inside = async (what: Locator) => {
+    const box = await what.boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.x).toBeGreaterThanOrEqual(16);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(320 - 16);
-  }
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  };
+  await inside(bar);
+  await inside(bar.getByRole("button", { name: "Hide footprints" }));
+  const numbers = bar.getByRole("button", { name: "Numbers" });
+  await inside(numbers);
+  await numbers.click();
+  await expect(page.getByTestId("footprint-headline")).toContainText("You explored");
+  await inside(page.getByRole("region", { name: "Your exploring so far" }));
 });
 
 test("the recap shows what is new and starts over once it was seen", async ({
@@ -156,7 +191,8 @@ test("the recap shows what is new and starts over once it was seen", async ({
 }) => {
   await report(request, me, walk(somewhereInTokyo(), 700, 1));
 
-  await page.goto("/footprints");
+  await page.goto("/map?footprints=me");
+  await openNumbers(page);
   await page.getByRole("button", { name: /新しく \d+ マス開拓したよ！/ }).click();
   const recap = page.getByRole("dialog", { name: "あしあとレポート" });
   await expect(recap.getByText(/\+\d+ マス開拓！/)).toBeVisible();
@@ -168,16 +204,18 @@ test("the recap shows what is new and starts over once it was seen", async ({
   // Closing it marks the recap as seen: the nudge goes away and the next recap starts empty.
   await recap.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(page.getByRole("button", { name: /新しく \d+ マス開拓したよ！/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "レポート" }).click();
+  await page.getByRole("button", { name: "レポート", exact: true }).click();
   await expect(
     page.getByRole("dialog", { name: "あしあとレポート" }).getByText("新しいマスはまだないよ"),
   ).toBeVisible();
 });
 
 test("a new account is told how footprints fill up", async ({ page, me: _me }) => {
-  await page.goto("/footprints");
+  await page.goto("/map?footprints=me");
+  await openNumbers(page);
   await expect(page.getByText("まだ霧の中…!")).toBeVisible();
   await expect(page.getByRole("link", { name: "マップを開く" })).toHaveAttribute("href", "/map");
+  await openNumbers(page, "ランキング");
   // Alone on the board: an invitation instead of a ranking of one.
   await expect(page.getByText("ともだちを追加して、開拓バトルしよう！")).toBeVisible();
 });
@@ -198,8 +236,11 @@ test("footprints someone keeps to themselves are simply not there", async ({
   );
 
   await page.goto(`/footprints?user=${friend.userId}`);
-  await expect(page.getByText("Mioのあしあとはひみつ")).toBeVisible();
-  await expect(page.getByTestId("footprint-cells")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/map\\?footprints=${friend.userId}$`));
+  await expect(page.getByTestId("footprints-note")).toHaveText("Mioのあしあとはひみつ");
+  const sheet = await openNumbers(page);
+  await expect(sheet.getByText("Mioのあしあとはひみつ")).toBeVisible();
+  await expect(page.getByTestId("footprints-bar")).toHaveAttribute("data-cells", "0");
 });
 
 test("a failed request for someone's footprints offers another try, not a verdict", async ({
@@ -217,12 +258,13 @@ test("a failed request for someone's footprints offers another try, not a verdic
   await page.route("**/tokuly.geo.v1.FootprintService/GetStats", (route) =>
     failing ? route.abort() : route.continue(),
   );
-  await page.goto(`/footprints?user=${friend.userId}`);
-  await expect(page.getByText("読み込めなかったよ")).toBeVisible();
+  await page.goto(`/map?footprints=${friend.userId}`);
+  const sheet = await openNumbers(page);
+  await expect(sheet.getByRole("button", { name: "もう一度" })).toBeVisible();
   await expect(page.getByText("Soraのあしあとはひみつ")).toHaveCount(0);
 
   failing = false;
-  await page.getByRole("button", { name: "もう一度" }).click();
+  await sheet.getByRole("button", { name: "もう一度" }).click();
   await expect(page.getByText(/\d+ マス開拓中！/)).toBeVisible();
   // Area names come with their credit.
   await expect(page.getByText("Place names ©")).toBeVisible();
@@ -234,7 +276,8 @@ test("celebrated levels are remembered per account, without naming regions, unti
   me,
 }) => {
   await report(request, me, walk(somewhereInTokyo(), 600, 1));
-  await page.goto("/footprints");
+  await page.goto("/map?footprints=me");
+  await openNumbers(page);
   await expect(page.getByTestId("footprint-headline")).toBeVisible();
 
   const remembered = () =>
@@ -257,12 +300,13 @@ test("celebrated levels are remembered per account, without naming regions, unti
 test("the profile's explored share leads to the footprints", async ({ page, request, me }) => {
   await report(request, me, walk(somewhereInTokyo(), 600, 1));
   await page.goto(`/u/${me.handle}`);
-  // The owner's own block shows the share with its label, and it leads to the scratch map.
+  // The owner's own block shows the share with its label, and it leads to あしあと on the map.
   await page
     .getByTestId("profile-owner-only")
     .getByRole("link", { name: /^\d+(\.\d+)?% 探索$/ })
     .click();
-  await expect(page).toHaveURL(/\/footprints$/);
+  await expect(page).toHaveURL(/\/map\?footprints=me$/);
+  await openNumbers(page);
   await expect(page.getByTestId("footprint-headline")).toBeVisible();
 });
 
@@ -279,6 +323,71 @@ test("the map's menu leads to places, history and footprints", async ({ page, me
       path,
     );
   }
+});
+
+test("a cell gained while the map shows あしあと is told there, and comes out of the fog", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.slow();
+  const from = somewhereInTokyo();
+  // Its regions are no news any more.
+  await report(request, me, walk(from, 600, 30));
+  await page.goto("/map?footprints=me");
+  const bar = page.getByTestId("footprints-bar");
+  await flyTo(page, east(from, 900));
+  await expect(bar).toHaveAttribute("data-state", "shown", { timeout: MAP_TIMEOUT });
+  const before = Number(await bar.getAttribute("data-cells"));
+  await report(request, me, walk(east(from, 600), 1200, 0));
+  const told = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: /新しく \d+ マス開拓したよ！/ });
+  await expect(told).toBeVisible();
+  // It leads to where the person is already.
+  await expect(told.getByRole("button", { name: "見る" })).toHaveCount(0);
+  await expect
+    .poll(async () => Number(await bar.getAttribute("data-cells")))
+    .toBeGreaterThan(before);
+});
+
+test("あしあと is one step over the map: switched on there, turned, and left by its bar and by back", async ({
+  page,
+  me: _me,
+}) => {
+  await page.goto("/map");
+  await mapAtRest(page);
+  const menu = page.getByRole("navigation", { name: "マップのメニュー" });
+  const bar = page.getByTestId("footprints-bar");
+  const open = () => menu.getByRole("link", { name: "あしあと", exact: true }).click();
+
+  await open();
+  await expect(page).toHaveURL(/\/map\?footprints=me$/);
+  await expect(bar.getByRole("tab", { name: "じぶん" })).toHaveAttribute("aria-selected", "true");
+  await expect(menu.getByRole("link", { name: "あしあと" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await bar.getByRole("tab", { name: "みんな" }).click();
+  await expect(page).toHaveURL(/\/map\?footprints=all$/);
+  await bar.getByTestId("footprints-close").click();
+  await expect(bar).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map$/);
+  await expect(menu.getByRole("link", { name: "マップ" })).toHaveAttribute("aria-current", "page");
+
+  // Back leaves it as well.
+  await open();
+  await expect(bar).toBeVisible();
+  await page.goBack();
+  await expect(bar).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map$/);
+
+  // Everyone's was asked for otherwise before.
+  await page.goto("/map?panel=turf");
+  await expect(bar.getByRole("tab", { name: "みんな" })).toHaveAttribute("aria-selected", "true");
+  // Reached from outside: the plain map takes its place.
+  await bar.getByTestId("footprints-close").click();
+  await expect(page).toHaveURL(/\/map$/);
 });
 
 // ── Importing location history (#952) ────────────────────────────────────

@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, isNotFound, media, video } from "@tokuly/api";
+import { common, media, video } from "@tokuly/api";
 import type { HandleCheck } from "@tokuly/core/profile/rules";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
@@ -26,7 +26,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow, TextField } from "#/components/ui/field";
 import { refuseFields, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { selectStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -86,19 +86,15 @@ export function EditChannelScreen({ channelId }: { channelId: string }) {
   );
   return (
     <Page title={t("studio.channel.editTitle")} back="/studio">
-      {channels.isPending ? (
-        <Skeleton className="h-96 rounded-card" />
+      {notRead(channels) ? (
+        <NotRead
+          query={channels}
+          namespace="video"
+          loading={<Skeleton className="h-96 rounded-card" />}
+        />
       ) : channel ? (
         <ChannelForm key={channel.summary?.id} channel={channel} />
-      ) : channels.error && !isNotFound(channels.error) ? (
-        <LoadFailed
-          error={channels.error}
-          retry={() => void channels.refetch()}
-          namespace="video"
-        />
-      ) : (
-        <EmptyState emoji="📡" title={t("channel.notFound")} />
-      )}
+      ) : null}
     </Page>
   );
 }

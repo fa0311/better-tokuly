@@ -2,12 +2,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, fromDate } from "@tokuly/api";
 import { chatKeys } from "@tokuly/core/chat";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { answerConfirm, pendingConfirms } from "#/components/confirm";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { type PermissionKind, requestPermission } from "#/platform/permissions";
+import { said } from "#/testing/overlays";
 import { buttonsIn } from "#/testing/places";
 import { testQueryClient } from "#/testing/query";
 import { CallHistoryScreen } from "../calls/call-history-screen";
@@ -58,6 +60,9 @@ const mockRooms: {
   mic: jest.Mock;
   camera: jest.Mock;
   restartCamera: jest.Mock;
+  share: jest.Mock;
+  stopShare: jest.Mock;
+  remoteParticipants: Map<string, unknown>;
 }[] = [];
 jest.mock("#/lib/livekit", () => ({
   openRoom: async (_owner: unknown, output: string) => {
@@ -68,6 +73,27 @@ jest.mock("#/lib/livekit", () => ({
     const camera = jest.fn(async (enabled: boolean) => {
       if (enabled) cameraTrack ??= { restartTrack: restartCamera };
     });
+    const stopShare = jest.fn();
+    const person = (identity: string) => ({
+      identity,
+      isMicrophoneEnabled: true,
+      isSpeaking: false,
+      isScreenShareEnabled: false,
+    });
+    const localParticipant = {
+      ...person("me"),
+      setMicrophoneEnabled: mic,
+      setCameraEnabled: camera,
+      setScreenShareEnabled: jest.fn(async (on: boolean) => {
+        localParticipant.isScreenShareEnabled = on;
+      }),
+      createScreenTracks: jest.fn(async () => [{ stop: stopShare }]),
+      publishTrack: jest.fn(async () => {
+        localParticipant.isScreenShareEnabled = true;
+      }),
+      getTrackPublication: (source: string) =>
+        source === "camera" && cameraTrack ? { track: cameraTrack } : undefined,
+    };
     const room = {
       on: () => {},
       connect: jest.fn(async () => {}),
@@ -76,11 +102,9 @@ jest.mock("#/lib/livekit", () => ({
       camera,
       restartCamera,
       remoteParticipants: new Map(),
-      localParticipant: {
-        setMicrophoneEnabled: mic,
-        setCameraEnabled: camera,
-        getTrackPublication: () => (cameraTrack ? { track: cameraTrack } : undefined),
-      },
+      localParticipant,
+      share: localParticipant.createScreenTracks,
+      stopShare,
     };
     mockRooms.push(room);
     return room;
@@ -300,6 +324,64 @@ describe("calls", () => {
     expect(buttonsIn("call-screen")).toEqual(controls);
     await act(() => toggleCamera());
     expect(buttonsIn("call-screen")).toEqual(controls);
+    await act(() => callEnded("call-1"));
+  });
+
+  it("shares the screen and stops, and takes a no to the system's question in silence", async () => {
+    const os = jest.replaceProperty(Platform, "OS", "android");
+    signIn(account());
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", false));
+    await act(() => fireEvent.press(screen.getByTestId("call-share-screen")));
+    expect(firstRoom().share).toHaveBeenCalledTimes(1);
+    await act(() => fireEvent.press(screen.getByLabelText("画面共有を止める")));
+    expect(screen.getByLabelText("画面を共有")).toBeOnTheScreen();
+
+    firstRoom().share.mockRejectedValueOnce(new Error("NotAllowedError"));
+    await act(() => fireEvent.press(screen.getByTestId("call-share-screen")));
+    expect(said).not.toHaveBeenCalled();
+    firstRoom().share.mockRejectedValueOnce(new Error("AbortError"));
+    await act(() => fireEvent.press(screen.getByTestId("call-share-screen")));
+    expect(said).toHaveBeenCalledTimes(1);
+    os.restore();
+    await act(() => callEnded("call-1"));
+  });
+
+  it("records nothing where the call ended behind the system's question", async () => {
+    const os = jest.replaceProperty(Platform, "OS", "android");
+    signIn(account());
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", false));
+    const { share, stopShare } = firstRoom();
+    let yes = (_tracks: { stop: jest.Mock }[]) => {};
+    share.mockReturnValueOnce(new Promise((resolve) => (yes = resolve)));
+    await act(() => fireEvent.press(screen.getByTestId("call-share-screen")));
+    await act(() => callEnded("call-1"));
+    expect(stopShare).not.toHaveBeenCalled();
+    await act(async () => yes([{ stop: stopShare }]));
+    expect(stopShare).toHaveBeenCalledTimes(1);
+    os.restore();
+  });
+
+  it("shows everybody alike in a grid, or one of them large", async () => {
+    signIn(account());
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", false));
+    // Two people have nothing to choose between.
+    expect(screen.queryByTestId("call-view")).toBeNull();
+    for (const identity of ["friend", "third"])
+      firstRoom().remoteParticipants.set(identity, {
+        identity,
+        name: identity,
+        isMicrophoneEnabled: true,
+        isSpeaking: false,
+        getTrackPublication: () => undefined,
+      });
+    await act(() => toggleCamera());
+    expect(screen.getByTestId("call-speaker")).toBeOnTheScreen();
+    await act(() => fireEvent.press(screen.getByTestId("call-view")));
+    expect(screen.getByTestId("call-grid")).toBeOnTheScreen();
+    expect(screen.getByText("third")).toBeOnTheScreen();
     await act(() => callEnded("call-1"));
   });
 

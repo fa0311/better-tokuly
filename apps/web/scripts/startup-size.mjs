@@ -151,6 +151,9 @@
  * the tables of the areas whose background features say something came with them; it is at 219.5 kB, and the budget
  * is 223 kB, about 1.5 % above that. The rest of the areas' tables took the heaviest page (the profile, which holds
  * nearly every area's cards) from under 1140 to 1140.7 kB; its budget is 1157 kB, about 1.5 % above.
+ * ふりかえり (#3126) is an entry of the navigation, and the addresses its kinds had read the query of its page before
+ * anything else of it is loaded: the root had almost nothing left of its 287 kB and is at 287.1 kB. Its budget is
+ * 291 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

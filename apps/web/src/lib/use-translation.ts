@@ -18,7 +18,7 @@ import { useMissingWords } from "./words";
  * they are (`WithWords`), since text that comes in later moves everything under it.
  *
  * Until the strings are there `i18n` is another object than afterwards, as `t` is another function:
- * the React Compiler keeps what a helper made of it (`vlogDayLabel(i18n, …)`) for as long as its
+ * the React Compiler keeps what a helper made of it (`vlogHourLabel(i18n, …)`) for as long as its
  * arguments are the same, and would keep the empty text.
  */
 export const useTranslation: typeof useStrings = (namespace, options) => {

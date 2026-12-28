@@ -2,11 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { MapPin } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, scopesQuery } from "./api";
 import { Notice } from "./parts";
@@ -38,9 +37,10 @@ export function ScopePicker({
 }) {
   const { t } = useTranslation("dev");
   const catalogue = useQuery(scopesQuery);
-  if (catalogue.isPending) return <Skeleton className="h-64" />;
-  if (readFailed(catalogue))
-    return <Notice tone="danger">{errorMessage(catalogue.error, { namespace: "dev" })}</Notice>;
+  if (notRead(catalogue))
+    return (
+      <NotRead compact query={catalogue} namespace="dev" loading={<Skeleton className="h-64" />} />
+    );
 
   const groups = groupScopes(catalogue.data.filter((scope) => offered?.(scope) ?? true));
   const location = groups.find((group) => group.domain === LOCATION_DOMAIN);

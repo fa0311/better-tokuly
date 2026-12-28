@@ -25,7 +25,7 @@ import { View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
 import { mediaUrl } from "#/lib/config";
@@ -65,9 +65,7 @@ export function ClipEditorScreen({
 function FromVideo({ videoId, at }: { videoId: string; at: number }) {
   const { t } = useTranslation("live");
   const query = useQuery(liveQueries.archive(videoClient, videoId));
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
-    return <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />;
+  if (notRead(query)) return <NotRead query={query} namespace="live" />;
   const source = query.data;
   if (!source?.playback)
     return (
@@ -173,16 +171,8 @@ function VideoEditor({
 function FromStream({ streamId, at }: { streamId: string; at: number }) {
   const { t } = useTranslation("live");
   const stream = useStream(streamId);
-  if (stream.isPending) return <Spinner />;
-  if (stream.isLoadingError)
-    return <LoadFailed error={stream.error} namespace="live" retry={() => void stream.refetch()} />;
   const summary = stream.data?.summary;
-  if (!stream.data || !summary)
-    return (
-      <Page testID="clip-source-gone">
-        <EmptyState emoji="📡" title={t("notFound.title")} body={t("notFound.body")} />
-      </Page>
-    );
+  if (!stream.data || !summary) return <NotRead query={stream} namespace="live" />;
   const dvrUrl = stream.data.playback?.dvrUrl;
   if (!dvrUrl)
     return (

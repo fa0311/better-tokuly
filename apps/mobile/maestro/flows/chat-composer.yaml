@@ -21,12 +21,12 @@ env:
 - tapOn: { id: "composer-input" }
 - inputText: "hi @"
 - extendedWaitUntil:
-    visible: { id: "mention-all" }
+    visible: { id: "suggestion-all" }
     timeout: 15000
-- assertVisible: { id: "${'mention-' + output.ren}" }
+- assertVisible: { id: "${'suggestion-' + output.ren}" }
 - takeScreenshot: 69-chat-mentions
-- tapOn: { id: "${'mention-' + output.ren}" }
-- assertNotVisible: { id: "mention-list" }
+- tapOn: { id: "${'suggestion-' + output.ren}" }
+- assertNotVisible: { id: "composer-suggestions" }
 - assertVisible: "${'hi @' + output.ren + ' '}"
 - inputText: "see you"
 - takeScreenshot: 70-chat-mention-picked

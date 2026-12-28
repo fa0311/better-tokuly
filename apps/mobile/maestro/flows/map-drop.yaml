@@ -68,9 +68,9 @@ env:
     env:
       WHAT: drop
 - extendedWaitUntil:
-    visible: { id: "leave-drop-text" }
+    visible: { id: "here-text" }
     timeout: 15000
-- tapOn: { id: "leave-drop-text" }
+- tapOn: { id: "here-text" }
 - inputText: "look behind the bench"
 - runFlow: ../subflows/done-typing.yaml
 - takeScreenshot: map-drop-04-form
@@ -79,13 +79,9 @@ env:
     file: ../subflows/tap-in-view.yaml
     env:
       ID: drop-gift-coins-1000
-- scrollUntilVisible:
-    element: { id: "drop-gift-buy" }
+- assertVisible: { id: "drop-gift-buy" }
 - waitForAnimationToEnd
 - takeScreenshot: map-drop-04-short
-- scrollUntilVisible:
-    element: { id: "drop-gift-coins-300" }
-    direction: UP
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env:
@@ -96,10 +92,7 @@ env:
       ID: drop-gift-shares-3
 - waitForAnimationToEnd
 - takeScreenshot: map-drop-05-gift
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env:
-      ID: leave-drop-submit
+- tapOn: { id: "here-submit" }
 - extendedWaitUntil:
     visible: { id: "drop-delete" }
     timeout: 30000

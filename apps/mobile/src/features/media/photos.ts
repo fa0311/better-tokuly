@@ -15,10 +15,17 @@ export interface PendingPhoto {
   kind: "image" | "video";
   /** What the tile shows: the picked file, or a draft's stored image (a video's still). */
   uri: string;
-  /** Set once the upload is processed (or for a draft's photo, from the start). */
+  /**
+   * Set once the upload is processed (or for a draft's photo, from the start): the asset of the
+   * first purpose it is for.
+   */
   assetId?: string;
+  /** The same for each purpose it is for. */
+  assets?: Partial<Record<media.AssetPurpose, string>>;
   /** It can be attached only to what chosen people see. */
   chosenOnly?: boolean;
+  /** Nothing is made of it yet, so it is not sent (`purposes`). */
+  idle?: boolean;
   /** How far the upload is, until `assetId` is set. */
   upload: UploadState;
   error?: unknown;
@@ -32,12 +39,51 @@ interface Picked {
   contentType: string;
 }
 
+/** A photo's upload for one purpose: the server keeps an asset per purpose. */
+type Sent = Pick<PendingPhoto, "assetId" | "chosenOnly" | "upload" | "error">;
+
+/** A photo as it is held: what was picked, for whom, and how far each of its uploads is. */
+interface Held {
+  photo: PendingPhoto;
+  /** Not of a draft's photo, which is up already. */
+  picked?: { account: Account; file: Picked };
+  sent: Partial<Record<media.AssetPurpose, Sent>>;
+}
+
+const uploadKey = (photo: string, purpose: media.AssetPurpose) => `${photo}-${purpose}`;
+
+const START: Sent = { upload: UPLOAD_START };
+
+/** A photo as its tile shows it: as far as the slowest of the uploads it is wanted for. */
+function shown({ photo, picked, sent }: Held, wanted: readonly media.AssetPurpose[]): PendingPhoto {
+  if (!picked) return photo;
+  const parts = wanted.map((purpose) => sent[purpose] ?? START);
+  const [first] = parts;
+  const waiting = parts.find((part) => !part.assetId);
+  return {
+    ...photo,
+    // One nothing is made of yet has nothing to wait for.
+    upload: waiting?.upload ?? sentState(1),
+    idle: parts.length === 0,
+    assetId: waiting ? undefined : first?.assetId,
+    assets: Object.fromEntries(wanted.map((purpose) => [purpose, sent[purpose]?.assetId])),
+    chosenOnly: parts.some((part) => part.chosenOnly),
+    error: parts.find((part) => part.error !== undefined)?.error,
+  };
+}
+
 let counter = 0;
+
+const forNote = (kind: PendingPhoto["kind"]) => [
+  kind === "video" ? media.AssetPurpose.NOTE_VIDEO : media.AssetPurpose.NOTE_IMAGE,
+];
 
 /**
  * The photos of a post being written (a note, a community thread or reply:
- * uploads of purpose NOTE_IMAGE, or the `purpose` given), `max` at most; with `video`, one video instead
- * of them (a note takes either, never both: NOTE_VIDEO). Each goes up as soon as it is picked,
+ * uploads for a note, or for the `purposes` given), `max` at most; with `video`, one video instead
+ * of them (a note takes either, never both). What a form makes of its photos may change while it is
+ * open: a purpose that joins later is uploaded for then, one that leaves is no longer waited for,
+ * and a photo with none waits here. Each goes up as soon as it is picked,
  * as the account that opened the library (captured before the library is
  * awaited: pictures chosen after another account took over, or after the
  * composer closed, are dropped; the upload stops when that account is no
@@ -50,12 +96,19 @@ export function usePhotoUploads(
   {
     initial = [],
     video = false,
-    purpose = media.AssetPurpose.NOTE_IMAGE,
-  }: { initial?: PendingPhoto[]; video?: boolean; purpose?: media.AssetPurpose } = {},
+    purposes = forNote,
+  }: {
+    initial?: PendingPhoto[];
+    video?: boolean;
+    /** What the photo at `index` is uploaded for. */
+    purposes?(kind: PendingPhoto["kind"], index: number): readonly media.AssetPurpose[];
+  } = {},
 ) {
   const videoLimit = useRecordingLimit(media.AssetPurpose.NOTE_VIDEO);
-  const [photos, setPhotos] = useState<PendingPhoto[]>(initial);
+  const [held, setHeld] = useState<Held[]>(() => initial.map((photo) => ({ photo, sent: {} })));
+  /** By upload (`uploadKey`): what is still going, and what has been started for a photo at all. */
   const aborts = useRef(new Map<string, AbortController>());
+  const started = useRef(new Set<string>());
   const closed = useRef(false);
   useEffect(() => {
     const running = aborts.current;
@@ -69,36 +122,60 @@ export function usePhotoUploads(
     };
   }, []);
 
-  const patch = (key: string, change: Partial<PendingPhoto>) =>
-    setPhotos((current) =>
-      current.map((photo) => (photo.key === key ? { ...photo, ...change } : photo)),
+  const patch = (key: string, purpose: media.AssetPurpose, change: Partial<Sent>) =>
+    setHeld((current) =>
+      current.map((one) =>
+        one.photo.key === key
+          ? {
+              ...one,
+              sent: { ...one.sent, [purpose]: { ...START, ...one.sent[purpose], ...change } },
+            }
+          : one,
+      ),
     );
 
-  const upload = async (account: Account, key: string, picked: Picked) => {
+  const upload = async (
+    { account, file: picked }: NonNullable<Held["picked"]>,
+    photoKey: string,
+    purpose: media.AssetPurpose,
+  ) => {
+    const key = uploadKey(photoKey, purpose);
     const abort = new AbortController();
     aborts.current.set(key, abort);
     try {
       const kept = await keepFile(key, picked.uri, picked.name);
       const asset = await uploadFile(
         account,
-        picked.kind === "video" ? media.AssetPurpose.NOTE_VIDEO : purpose,
+        purpose,
         { uri: kept.uri, name: picked.name, contentType: picked.contentType, size: kept.size },
         {
           until: "ready",
           save: () => {},
-          onProgress: (sent) => patch(key, { upload: sentState(sent) }),
-          onUpdate: (update) => patch(key, { upload: assetState(update) }),
+          onProgress: (sent) => patch(photoKey, purpose, { upload: sentState(sent) }),
+          onUpdate: (update) => patch(photoKey, purpose, { upload: assetState(update) }),
           signal: abort.signal,
         },
       );
-      patch(key, { assetId: asset.id, chosenOnly: chosenPeopleOnly(asset) });
+      patch(photoKey, purpose, { assetId: asset.id, chosenOnly: chosenPeopleOnly(asset) });
     } catch (error) {
-      if (!abort.signal.aborted) patch(key, { error });
+      if (!abort.signal.aborted) patch(photoKey, purpose, { error });
     } finally {
       aborts.current.delete(key);
       forgetFiles(key);
     }
   };
+
+  const photos = held.map((one, index) => shown(one, purposes(one.photo.kind, index)));
+  // After every render: what the photos are for may have changed with it.
+  useEffect(() => {
+    for (const [index, { photo, picked }] of held.entries())
+      for (const purpose of picked ? purposes(photo.kind, index) : []) {
+        const key = uploadKey(photo.key, purpose);
+        if (!picked || started.current.has(key)) continue;
+        started.current.add(key);
+        void upload(picked, photo.key, purpose);
+      }
+  });
 
   /** Adds what is already chosen (the sheet's, or shared from another app), for `account`. */
   const add = (account: Account, picked: Picked[]) => {
@@ -115,17 +192,19 @@ export function usePhotoUploads(
         say(NOTES_ANSWERS, "uploads.videoAlone");
       else taken.push(one);
     }
-    const added = taken.map((one) => ({ picked: one, key: `photo-${Date.now()}-${counter++}` }));
-    setPhotos((current) => [
+    setHeld((current) => [
       ...current,
-      ...added.map(({ picked, key }) => ({
-        key,
-        kind: picked.kind,
-        uri: picked.uri,
-        upload: UPLOAD_START,
+      ...taken.map((file) => ({
+        photo: {
+          key: `photo-${Date.now()}-${counter++}`,
+          kind: file.kind,
+          uri: file.uri,
+          upload: UPLOAD_START,
+        },
+        picked: { account, file },
+        sent: {},
       })),
     ]);
-    for (const { picked, key } of added) void upload(account, key, picked);
   };
 
   const full = photos.length >= max || photos.some((photo) => photo.kind === "video");
@@ -141,12 +220,12 @@ export function usePhotoUploads(
   });
 
   const remove = (key: string) => {
-    aborts.current.get(key)?.abort();
-    setPhotos((current) => current.filter((photo) => photo.key !== key));
+    for (const [upload, abort] of aborts.current) if (upload.startsWith(`${key}-`)) abort.abort();
+    setHeld((current) => current.filter(({ photo }) => photo.key !== key));
   };
 
   /** Empties the row once what was written went out (the uploads are used by then). */
-  const clear = () => setPhotos([]);
+  const clear = () => setHeld([]);
 
   return {
     photos,
@@ -157,7 +236,7 @@ export function usePhotoUploads(
     pick: adder.open,
     node: adder.node,
     remove,
-    busy: photos.some((photo) => !photo.assetId && !photo.error),
+    busy: photos.some((photo) => !photo.assetId && !photo.idle && !photo.error),
     failed: photos.some((photo) => photo.error !== undefined),
     assetIds: photos.flatMap((photo) => (photo.assetId ? [photo.assetId] : [])),
   };

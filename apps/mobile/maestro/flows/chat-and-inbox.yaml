@@ -39,7 +39,7 @@ env:
     timeout: 15000
 
 # A photo, through the add-media sheet and the editor: chosen, turned, sent.
-- tapOn: { id: "composer-photo" }
+- tapOn: { id: "composer-add" }
 - tapOn: { id: "sheet-library" }
 - runFlow: ../subflows/pick-first-media.yaml
 - extendedWaitUntil:

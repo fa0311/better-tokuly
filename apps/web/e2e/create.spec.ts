@@ -137,9 +137,9 @@ test("a note from the map carries the spot looked at, and for everyone only its 
   // "Here" is what the map shows, so it has to show something first.
   await mapAtRest(page);
   await make(page, "ノートを書く");
-  const composer = page.getByTestId("composer");
+  const composer = page.getByTestId("here-form");
   await expect(composer.getByText("渋谷区")).toBeVisible();
-  await composer.getByRole("textbox", { name: "今何してる？" }).fill("ここから");
+  await composer.getByRole("textbox", { name: "ひとこと" }).fill("ここから");
   const posted = page.waitForRequest(/NoteService\/CreateNote/);
   await page.getByRole("button", { name: "ノートする", exact: true }).click();
   const body = (await posted).postDataBuffer() ?? Buffer.alloc(0);
@@ -153,8 +153,9 @@ test("a note from the map carries the spot looked at, and for everyone only its 
   await expect(composer.getByText("渋谷区")).toHaveCount(0);
   await page.goto("/notes");
   await make(page, "ノートを書く");
-  await expect(composer).toBeVisible();
-  await expect(composer.getByRole("button", { name: "場所をはずす" })).toHaveCount(0);
+  const elsewhere = page.getByTestId("composer");
+  await expect(elsewhere).toBeVisible();
+  await expect(elsewhere.getByRole("button", { name: "場所をはずす" })).toHaveCount(0);
 });
 
 test("on a friend's page a plan and a hangout start with them, on a stranger's with nobody", async ({

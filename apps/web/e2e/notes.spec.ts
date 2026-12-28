@@ -712,7 +712,7 @@ test("the log lists what I did; an entry can be deleted and a kind hidden from o
   await expect(entry).toBeVisible();
 
   // Hide notes from other people: the entry is marked.
-  await page.getByRole("button", { name: "ログのメニュー" }).click();
+  await page.getByRole("button", { name: "ふりかえりのメニュー" }).click();
   await page.getByRole("menuitem", { name: "見せる種類をえらぶ" }).click();
   const preferences = page.getByRole("dialog");
   await preferences.getByRole("switch").first().waitFor();

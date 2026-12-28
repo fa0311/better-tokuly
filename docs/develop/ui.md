@@ -215,6 +215,11 @@ channel and a community.
   a kind, each entry opening the thing itself, with what can be done to it there. A new kind of record adds a part to
   this page, drawn by its own domain; it makes no calendar and no day page of its own, and whatever leads to a past day
   leads here.
+- **One's own past is one month grid** (`/lookback` in both apps, `@tokuly/core/lookback`): each day marks the kinds it
+  holds and opens to all of them; the chips leave one kind (`?kind=`), with the list and the actions that kind has. A new
+  kind is an entry of `LOOKBACK_KINDS` and a read of `pastQueries`. The addresses the kinds had before lead there with
+  their kind chosen, and what is done to all of one's past (deleting the history, clearing the log, who sees it) is in
+  the page's menu.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -259,18 +264,24 @@ profile and their conversation alike, and never asks again who is meant.
   friend, arrival alerts, trips, links. The own pin opens it at sharing, 👻 at ghost mode, a chip or a notice at what
   it is about, an address at its part (`/map?panel=trips`). A new setting of how one is seen is a part of it or in
   one, never a sheet or a menu entry of its own.
-- **The map's もっと has SOS, then what changes the map** (the replay, meeting halfway, turf, the calm map), the same in
+- **The map's もっと has SOS, then what changes the map** (the replay, meeting halfway, everyone's あしあと, the calm map), the same in
   the web and the app. What leads to a page or to a sheet about oneself is not in it.
 - **One bar for a state of the map.** What the map shows besides who is where now is a state (`MAP_STATES` of
   `@tokuly/core/map`), and `MapStateBar` of `features/map` in either app is its bar: over the tab bar, with the
   state's name, one line about it, the ✕ that leaves it, and under that what works it. One shows at a time
   (`mapState`); what is under it is there again once it is left. Back leaves it too, except the calm map, which is
   kept for the next visit. A new state is an entry of `MAP_STATES`, never a bar or a pressed button of its own.
+- **Where people have been is seen on the one map.** あしあと is one layer of it, turned in its bar: じぶん (one's own
+  cells out of the fog), みんな (the cells by friend), or the person whose あしあと was opened. Its address says whose
+  (`footprintsPath` of `@tokuly/core/map`: `/map?footprints=me`, `all`, a user ID), so its place in the switcher, a
+  profile, the ranking and a toast lead there, and the addresses it had before do. きろく in the bar opens the
+  numbers, the regions and the ranking in a sheet of the map; on a wide screen of the web it stands beside the map. No
+  other page has a map of cells, and a new number about them is a part of that sheet.
 - **One line for what is going on.** Under the name of the place, `StatusLine` has an SOS first, always, then a stop of
   sharing that friends have not heard of, ghost mode, trips, and why one's own pin is missing. It scrolls sideways, comes back to its
   start when an SOS begins, and has its room whatever is in it, so that nothing moves for an SOS or a gap in the
   connection. A tap opens what it is about. A new status is in this line.
-- **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
+- **A day is looked back at in one way.** The replay on the map and the day in ふりかえり use one player, `DayPlayer` of
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.
 - **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an
@@ -359,6 +370,21 @@ written in a screen.
   select. `locks` says what a locked account makes of the wide choices.
 - Who may *do* something (send a message, ask a question, join a community) is another question, with words of
   its own.
+
+## Leaving something at a place
+
+- **"I'm here" is one form**, `features/here` of each app (its rules: `@tokuly/core/here`): the place, a text,
+  pictures, a stamp and people are given once, then the person chooses what it becomes: チェックイン, ノート or ドロップ,
+  one or several. Every way in (a place's sheet and page, a press on the map, ＋) opens it with its kind chosen and,
+  where there is one, its place. No screen draws a form of its own for one of the three. A note that is about no
+  place is written in the composer.
+- **What only one kind has stands on that kind's card**: who sees it, by `AudienceField`; a drop's coins; a note's
+  warning, poll and time. A kind that joins brings a card, never a second field for what was given already.
+- **What a kind does not take is said at the field it is about**: the text says the shortest limit of the kinds
+  chosen, the pictures which kinds carry them.
+- **Each is made by its own call and is a thing of its own**, in its own list and deleted by itself. When one fails,
+  the form stays with what was made and what was not, and offers the failed one again; it takes nothing back.
+- **A check-in has the brand's colour**, on the tile, the button and the badge.
 
 ## Wide windows
 

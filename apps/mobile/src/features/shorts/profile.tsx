@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileRows, useProfileEnd } from "#/components/profile";
 import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
@@ -40,9 +40,7 @@ function ProfileShorts({ user, isSelf }: ProfileSectionProps) {
   // As many tiles a row as the grid: the page's list draws rows, not tiles.
   const { columns } = useShortTiles();
   const rows = useMemo(() => chunk(list, columns), [list, columns]);
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
-    return <LoadFailed error={query.error} namespace="shorts" retry={() => void query.refetch()} />;
+  if (notRead(query)) return <NotRead query={query} namespace="shorts" />;
   if (list.length === 0)
     return isSelf ? (
       <Nothing of="ownShorts" />

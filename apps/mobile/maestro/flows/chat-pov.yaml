@@ -21,7 +21,7 @@ env:
     timeout: 15000
 
 # Asking: a note from the ideas, then the request waits in the conversation and under the header.
-- tapOn: { id: "composer-photo" }
+- tapOn: { id: "composer-add" }
 - tapOn: { id: "sheet-pov" }
 - extendedWaitUntil:
     visible: { id: "pov-request-send" }

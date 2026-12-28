@@ -38,7 +38,7 @@ export const PLACE_ICONS = {
 /** A value read from the map that re-renders only when it changes (zoom thresholds, bearing). */
 export function useMapValue<T>(
   read: (map: ReturnType<typeof useMap>) => T,
-  events: "move" | "zoom" | "rotate" | "rotate pitch" = "move",
+  events: "move" | "moveend" | "zoom" | "rotate" | "rotate pitch" = "move",
 ): T {
   const map = useMap();
   const [value, setValue] = useState(() => read(map));
@@ -46,10 +46,10 @@ export function useMapValue<T>(
     const update = () => setValue(read(map));
     // The map may have moved between the first render and this subscription.
     update();
-    for (const event of events.split(" ") as ("move" | "zoom" | "rotate" | "pitch")[])
+    for (const event of events.split(" ") as ("move" | "moveend" | "zoom" | "rotate" | "pitch")[])
       map.on(event, update);
     return () => {
-      for (const event of events.split(" ") as ("move" | "zoom" | "rotate" | "pitch")[])
+      for (const event of events.split(" ") as ("move" | "moveend" | "zoom" | "rotate" | "pitch")[])
         map.off(event, update);
     };
   }, [map, events]);

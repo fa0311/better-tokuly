@@ -21,13 +21,6 @@ jest.mock("#/features/spaces/hangout-form", () => ({
     return null;
   },
 }));
-const mockDrop = jest.fn();
-jest.mock("#/features/map/drops/leave", () => ({
-  LeaveDropForm: (props: unknown) => {
-    mockDrop(props);
-    return null;
-  },
-}));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 
 const open = async (subject: PageSubject = {}) => {
@@ -55,19 +48,16 @@ describe("the create sheet", () => {
     expect(ids).toEqual(every.map(({ id }) => `sheet-${id}`));
   });
 
-  it("leaves a drop at the spot the map looks at", async () => {
+  it.each(["drop", "note"])("starts a %s at the spot the map looks at", async (kind) => {
     await open({ here: { lat: 35.66, lng: 139.7 } });
-    await choose("drop");
-    expect(useCreate.getState().form).toBe("drop");
-    expect(mockDrop).toHaveBeenLastCalledWith(
-      expect.objectContaining({ visible: true, spot: { lat: 35.66, lng: 139.7 } }),
-    );
+    await choose(kind);
+    expect(router.push).toHaveBeenCalledWith(`/here?kind=${kind}&at=35.66%2C139.7`);
   });
 
-  it("starts a note at the spot the map looks at", async () => {
+  it("checks in where the phone is, whatever the map looks at", async () => {
     await open({ here: { lat: 35.66, lng: 139.7 } });
-    await choose("note");
-    expect(router.push).toHaveBeenCalledWith("/notes/compose?at=35.66%2C139.7");
+    await choose("checkIn");
+    expect(router.push).toHaveBeenCalledWith("/here?kind=checkIn");
   });
 
   it("starts a plan and a hangout with the friend whose card is open", async () => {

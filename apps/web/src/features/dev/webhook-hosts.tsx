@@ -9,12 +9,12 @@ import { Card, Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { appClient, dev, keys, nextCursorOf, PAGE_SIZE, webhookClient } from "./api";
 import { formatDateTime, Notice } from "./parts";
@@ -251,14 +251,19 @@ export function AppWebhookHosts({ appId, disabled }: { appId: string; disabled: 
     initialPageParam: "",
     getNextPageParam: nextCursorOf,
   });
-  if (hosts.isPending)
+  if (notRead(hosts))
     return (
-      <Held>
-        <Skeleton className="h-24" />
-      </Held>
+      <NotRead
+        compact
+        query={hosts}
+        namespace="dev"
+        loading={
+          <Held>
+            <Skeleton className="h-24" />
+          </Held>
+        }
+      />
     );
-  if (readFailed(hosts))
-    return <Notice tone="danger">{errorMessage(hosts.error, { namespace: "dev" })}</Notice>;
   const rows = hosts.data.pages.flatMap((page) => page.hosts);
   if (rows.length === 0) return <Notice>{t("webhooks.host.none")}</Notice>;
   return (

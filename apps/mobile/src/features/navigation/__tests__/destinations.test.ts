@@ -72,8 +72,8 @@ describe("where the app opens a destination", () => {
   it("goes to the tabs at their own paths, and to the web for the rest", () => {
     expect(hrefOf("/chat")).toBe("/chats");
     expect(tabOf("/chat")).toBe("/chats");
-    expect(tabOf("/footprints")).toBeUndefined();
-    expect(hrefOf("/footprints")).toBe("/footprints");
+    expect(tabOf("/footprints")).toBe("/map");
+    expect(hrefOf("/footprints")).toBe("/map?footprints=me");
     expect(hrefOf("/circles")).toBe("/circles");
     expect(hrefOf("/deck")).toBe(`/web?path=${encodeURIComponent("/deck")}`);
   });

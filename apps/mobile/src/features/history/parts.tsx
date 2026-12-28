@@ -81,7 +81,7 @@ export function VisitCard({
             {name}
           </Text>
           {visit.checkIn && (
-            <Text className="overflow-hidden rounded-full bg-lime px-2 py-0.5 text-[10px] font-black text-[#17122b]">
+            <Text className="overflow-hidden rounded-full bg-brand px-2 py-0.5 text-[10px] font-black text-on-brand">
               {t("visit.checkIn")}
             </Text>
           )}

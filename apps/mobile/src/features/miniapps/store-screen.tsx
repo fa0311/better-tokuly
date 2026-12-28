@@ -12,7 +12,10 @@ import { SearchField } from "#/components/search-field";
 import { type dev, miniAppClient } from "./api";
 import { RowContent } from "./parts";
 
-type Line = { key: string; heading: string } | { key: string; miniApp: dev.MiniApp };
+type Line =
+  | { key: string; heading: string }
+  | { key: string; failed: true }
+  | { key: string; miniApp: dev.MiniApp };
 
 /** The mini apps the person uses, then every approved one, newest first, searched by name. */
 export function StoreScreen({ query: initial = "" }: { query?: string }) {
@@ -22,9 +25,11 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
   const mine = useInfiniteQuery(miniAppQueries.mine(miniAppClient));
   const store = useInfiniteQuery(miniAppQueries.store(miniAppClient, query));
   const own = query ? [] : (mine.data?.pages.flatMap((page) => page.miniApps) ?? []);
+  const ownFailed = !query && mine.isLoadingError;
   const all = store.data?.pages.flatMap((page) => page.miniApps) ?? [];
   const lines: Line[] = [
-    ...(own.length > 0 ? [{ key: "mine", heading: t("store.mine") }] : []),
+    ...(own.length > 0 || ownFailed ? [{ key: "mine", heading: t("store.mine") }] : []),
+    ...(ownFailed ? [{ key: "mine:failed", failed: true as const }] : []),
     ...own.map((miniApp) => ({ key: `mine:${miniApp.appId}`, miniApp })),
     { key: "all", heading: t("store.all") },
     ...all.map((miniApp) => ({ key: miniApp.appId, miniApp })),
@@ -41,12 +46,12 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
       </View>
       {/* The person's own stand above the store: it waits until both are known. */}
       {mine.isPending || notRead(store) ? (
-        <NotRead query={store} />
+        <NotRead query={mine.isPending ? [mine, store] : store} />
       ) : (
         <FlashList
           data={lines}
           keyExtractor={(line) => line.key}
-          getItemType={(line) => ("heading" in line ? "heading" : "row")}
+          getItemType={(line) => ("miniApp" in line ? "row" : "heading")}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24 }}
           onEndReached={() => loadMore(store)}
@@ -62,6 +67,8 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
               <Text accessibilityRole="header" className="px-2 pt-4 pb-1 font-black text-ink">
                 {item.heading}
               </Text>
+            ) : "failed" in item ? (
+              <NotRead compact query={mine} />
             ) : (
               <Pressable
                 testID="mini-app-store-item"

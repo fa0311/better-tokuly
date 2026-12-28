@@ -1,6 +1,6 @@
-import { chat, type common } from "@tokuly/api";
-import { callLine } from "@tokuly/core/chat";
-import type { Participant, Track } from "livekit-client";
+import { chat } from "@tokuly/api";
+import { type CallTile, callLine, callTiles, mainTile } from "@tokuly/core/chat";
+import type { Track } from "livekit-client";
 import {
   Check,
   Grid2x2,
@@ -17,7 +17,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type NameOf, useNameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { PermissionHost } from "#/components/permission-host";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
@@ -48,116 +48,10 @@ import {
   useCallSession,
 } from "./session";
 
-// LiveKit's track sources, by value: the client library itself is only loaded when a call starts.
-const CAMERA = "camera" as Track.Source;
-const SCREEN = "screen_share" as Track.Source;
+// LiveKit's track source, by value: the client library itself is only loaded when a call starts.
 const MICROPHONE = "microphone" as Track.Source;
 
-/** One person (or a shared screen) in the call, as drawn. */
-interface Tile {
-  key: string;
-  user: common.UserSummary | undefined;
-  name: string;
-  local: boolean;
-  /** Drawn as in a mirror: one's own picture from a camera facing them. */
-  mirrored: boolean;
-  /** The picture to show: their camera, or the screen they share. */
-  video: Track | undefined;
-  screen: boolean;
-  micOn: boolean;
-  speaking: boolean;
-  /** Being rung: not in the room yet. */
-  waiting: boolean;
-}
-
-function videoOf(participant: Participant, source: Track.Source): Track | undefined {
-  const publication = participant.getTrackPublication(source);
-  return publication && !publication.isMuted ? (publication.track ?? undefined) : undefined;
-}
-
-/** The tiles of the call: everyone connected (shared screens first), then the people still being rung. */
-function tilesOf(
-  call: chat.Call | undefined,
-  me: common.UserSummary,
-  connected: boolean,
-  frontCamera: boolean,
-  nameOf: NameOf,
-): Tile[] {
-  const room = currentRoom();
-  const known = new Map(
-    (call?.participants ?? []).flatMap((participant) =>
-      participant.user ? [[participant.user.id, participant.user] as const] : [],
-    ),
-  );
-  known.set(me.id, me);
-  const tiles: Tile[] = [];
-  const present = new Set<string>([me.id]);
-  if (room && connected) {
-    for (const participant of [room.localParticipant, ...room.remoteParticipants.values()]) {
-      const local = participant === room.localParticipant;
-      const user = known.get(participant.identity);
-      present.add(participant.identity);
-      const base = {
-        user,
-        name: user ? nameOf({ user }) : participant.name || participant.identity,
-        local,
-        micOn: participant.isMicrophoneEnabled,
-        speaking: participant.isSpeaking,
-        waiting: false,
-      };
-      const screen = videoOf(participant, SCREEN);
-      if (screen)
-        tiles.unshift({
-          ...base,
-          key: `${participant.identity}:screen`,
-          video: screen,
-          screen: true,
-          mirrored: false,
-        });
-      tiles.push({
-        ...base,
-        key: participant.identity,
-        video: videoOf(participant, CAMERA),
-        screen: false,
-        mirrored: local && frontCamera,
-      });
-    }
-  } else {
-    tiles.push({
-      key: me.id,
-      user: me,
-      name: nameOf({ user: me }),
-      local: true,
-      mirrored: false,
-      video: undefined,
-      screen: false,
-      micOn: false,
-      speaking: false,
-      waiting: false,
-    });
-  }
-  for (const participant of call?.participants ?? []) {
-    if (
-      !participant.user ||
-      present.has(participant.user.id) ||
-      participant.state !== chat.CallParticipantState.RINGING
-    )
-      continue;
-    tiles.push({
-      key: participant.user.id,
-      user: participant.user,
-      name: nameOf({ user: participant.user }),
-      local: false,
-      mirrored: false,
-      video: undefined,
-      screen: false,
-      micOn: false,
-      speaking: false,
-      waiting: true,
-    });
-  }
-  return tiles;
-}
+type Tile = CallTile<Track>;
 
 /** Remote sound, one element per microphone track. */
 function RemoteAudio() {
@@ -218,7 +112,8 @@ function VideoView({
       muted
       data-mirrored={mirrored || undefined}
       className={cn(
-        "size-full",
+        // Out of the flow: a picture taller than its tile must not make the tile's row taller.
+        "absolute inset-0 size-full",
         contain ? "object-contain" : "object-cover",
         mirrored && "-scale-x-100",
       )}
@@ -333,7 +228,13 @@ export function CallScreen({ active }: { active: ActiveCall }) {
 
   if (!me) return null;
   const connected = active.phase === "connected" || active.phase === "reconnecting";
-  const tiles = tilesOf(call, me, connected, active.frontCamera, nameOf);
+  const tiles: Tile[] = callTiles<Track>({
+    room: (connected && currentRoom()) || undefined,
+    call,
+    me,
+    frontCamera: active.frontCamera,
+    nameOf: (user) => nameOf({ user }),
+  });
   const title = conversation ? titleOf(conversation, me.id) : "";
   const status = line.kind === "talking" ? playTime(elapsed) : t(`call.status.${line.kind}`);
 
@@ -368,13 +269,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   }
 
   // Speaker view: one big tile (a shared screen, else whoever talks, else the other person) and the rest in a strip.
-  const others = tiles.filter((tile) => !tile.local);
-  const main =
-    tiles.find((tile) => tile.screen) ??
-    others.find((tile) => tile.speaking && !tile.waiting) ??
-    others.find((tile) => !tile.waiting) ??
-    others[0] ??
-    tiles[0]!;
+  const main = mainTile(tiles)!;
   const strip = tiles.filter((tile) => tile !== main);
   const grid = view === "grid" && tiles.length > 2;
 
