@@ -20,6 +20,12 @@ export function useMediaQuery(query: string): boolean {
 export const useWideScreen = () => useMediaQuery("(min-width: 640px)");
 
 /**
+ * A pointer that hovers and a keyboard at hand: shortcuts are worth advertising, and quick actions
+ * appear next to a thing instead of in a sheet.
+ */
+export const useHasKeyboard = () => useMediaQuery("(hover: hover) and (pointer: fine)");
+
+/**
  * Whether an overlay is drawn in its wide-screen form: decided as it opens and kept until it
  * closes. Its two forms are two component trees, so changing form while open would throw away what
  * was typed or chosen in it (a phone rotated, a window resized across `sm`); it keeps the form it

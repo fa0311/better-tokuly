@@ -1,9 +1,9 @@
 import type { Slot } from "@tokuly/core/actions";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { HeaderButton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { ActionIcon } from "./action-icon";
 import { type ActionRuns, namespacesOfSlots, useReason } from "./action-tiles";
@@ -52,7 +52,7 @@ export function ActionButtons({
           aria-disabled
           aria-description={reason}
           className={cn(look.className, "opacity-55")}
-          onClick={() => toast(reason)}
+          onClick={() => explain(reason)}
         />
       );
     if (Array.isArray(run))
@@ -78,7 +78,7 @@ export function ActionMain({ slot, runs }: { slot: Slot; runs: ActionRuns }) {
       aria-description={reason}
       className={reason && "opacity-55"}
       onClick={() => {
-        if (reason) toast(reason);
+        if (reason) explain(reason);
         else if (slot.path) openPath(slot.path);
         else if (typeof run === "function") run();
       }}

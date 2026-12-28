@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { momentKeys, vlogKeys } from "@tokuly/core/moments/keys";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
-import { toast } from "sonner";
 import { onFramesLoading, realtime } from "#/lib/realtime";
-import { useTranslation } from "#/lib/use-translation";
+import { say } from "#/lib/say";
 
 /**
  * Runs while someone is signed in: keeps today, friends' moments and the
@@ -15,12 +15,8 @@ import { useTranslation } from "#/lib/use-translation";
 export default function MomentsBackground() {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { i18n } = useTranslation("moments");
 
   useEffect(() => {
-    // The hook's `t` is new whenever any namespace loads; resubscribing then would drop the frames
-    // waiting for their handler. This one stays and reads the current language.
-    const t = i18n.getFixedT(null, "moments");
     const client = realtime();
     // Whatever happened before the connection was up, or while it was down, was not announced.
     const offWelcome = rereadOnWelcome(queryClient, client, [momentKeys.all, vlogKeys.all]);
@@ -28,14 +24,12 @@ export default function MomentsBackground() {
       import("@tokuly/core/moments").then(({ applyMomentsEvent }) => ({ event }) => {
         applyMomentsEvent(queryClient, event);
         if (event.case !== "prompt" || router.state.location.pathname === "/moments/camera") return;
-        toast(t("today.openTitle"), {
-          id: "moments-prompt",
-          duration: 120_000,
-          action: {
-            label: t("today.take"),
-            onClick: () => void router.navigate({ to: "/moments/camera" }),
-          },
-        });
+        say(
+          MOMENTS_ANSWERS,
+          "today.openTitle",
+          {},
+          { id: "moments-prompt", step: () => void router.navigate({ to: "/moments/camera" }) },
+        );
       }),
     );
     client.start();
@@ -43,7 +37,7 @@ export default function MomentsBackground() {
       offWelcome();
       offEvents();
     };
-  }, [queryClient, router, i18n]);
+  }, [queryClient, router]);
 
   return null;
 }

@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type federation, toDate } from "@tokuly/api";
 import { typedAccount } from "@tokuly/core/federation";
+import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { Globe, KeyRound, Search } from "lucide-react";
@@ -18,6 +19,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AddressRow } from "./address-row";
 import { federationClient, federationKeys, federationQueries, unavailableText } from "./data";
@@ -45,7 +47,7 @@ export function FederationScreen() {
     mutationFn: (on: boolean) => federationClient().updateFederationSettings({ enabled: on }),
     onSuccess: (response) => {
       setConfirmOff(false);
-      toast.success(response.settings?.enabled ? t("toast.on") : t("toast.off"));
+      say(FEDERATION_ANSWERS, response.settings?.enabled ? "toast.on" : "toast.off");
       return saved(response.settings);
     },
     onError: (error) => {
@@ -57,7 +59,7 @@ export function FederationScreen() {
     mutationFn: () => federationClient().rotateFederationKey({}),
     onSuccess: (response) => {
       setConfirmRotate(false);
-      toast.success(t("key.rotated"));
+      say(FEDERATION_ANSWERS, "key.rotated");
       return saved(response.settings);
     },
     onError: (error) => {
@@ -248,7 +250,7 @@ function HiddenServers() {
   const unhide = useMutation({
     mutationFn: (host: string) => federationClient().unhideRemoteServer({ host }),
     onSuccess: (_, host) => {
-      toast.success(t("servers.shown", { host: shownName(host) }));
+      say(FEDERATION_ANSWERS, "servers.shown", { host: shownName(host) });
       return queryClient.invalidateQueries({ queryKey: federationKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "federation" })),
@@ -303,7 +305,7 @@ function Followers() {
       federationClient().removeRemoteFollower({ followerId: follower.id, block }),
     onSuccess: (_, { block }) => {
       setRemoval(undefined);
-      toast.success(block ? t("followers.blocked") : t("followers.removed"));
+      say(FEDERATION_ANSWERS, block ? "followers.blocked" : "followers.removed");
       return queryClient.invalidateQueries({ queryKey: federationKeys.all });
     },
     onError: (error) => {

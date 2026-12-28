@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { spaces } from "@tokuly/api";
 import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   PIN_FIELD_OF_REASON,
   PIN_TEXT_MAX,
@@ -22,6 +23,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useBans, useSpaceInvites } from "../api";
 
@@ -42,7 +44,7 @@ export function PinDialog({
   const pin = async (note: { text: string; url: string }) => {
     await answerSpace(queryClient, space.id, spaceClient().setPin({ spaceId: space.id, ...note }));
     onOpenChange(false);
-    toast.success(t(note.text || note.url ? "toast.pinned" : "toast.unpinned"));
+    say(SPACES_ANSWERS, note.text || note.url ? "toast.pinned" : "toast.unpinned");
   };
   const unpin = useMutation({ mutationFn: () => pin({ text: "", url: "" }), onError: fail });
   const form = useAppForm({
@@ -126,11 +128,9 @@ export function InvitesDialog({
     onSuccess: (response) => {
       setPicking(false);
       refresh();
-      toast.success(
-        response.invitedCount > 0
-          ? t("toast.invited", { count: response.invitedCount })
-          : t("toast.invitedNone"),
-      );
+      say(SPACES_ANSWERS, response.invitedCount > 0 ? "toast.invited" : "toast.invitedNone", {
+        count: response.invitedCount,
+      });
       if (!moderator) onOpenChange(false);
     },
     onError: fail,
@@ -220,7 +220,7 @@ export function BansDialog({
     mutationFn: (userId: string) => spaceClient().unbanUser({ spaceId: space.id, userId }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: spacesKeys.bans(space.id) });
-      toast.success(t("toast.unbanned"));
+      say(SPACES_ANSWERS, "toast.unbanned");
     },
     onError: fail,
   });

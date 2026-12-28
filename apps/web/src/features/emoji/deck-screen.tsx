@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DECK_MAX, type EmojiChoice, emojiKeys } from "@tokuly/core/emoji";
+import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { Sortable } from "#/components/ui/sortable";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { emojiClient, useDeck, useRecentEmoji } from "./api";
 import { useCatalog } from "./catalog";
@@ -47,7 +49,7 @@ export function DeckScreen() {
     mutationFn: () => emojiClient().resetDeck({}),
     onSuccess: async () => {
       setResetting(false);
-      toast.success(t("deck.resetDone"));
+      say(EMOJI_ANSWERS, "deck.resetDone");
       await queryClient.invalidateQueries({ queryKey: emojiKeys.deck });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "emoji" })),
@@ -57,7 +59,7 @@ export function DeckScreen() {
     onSuccess: () => {
       setClearing(false);
       queryClient.setQueryData(emojiKeys.recent, []);
-      toast.success(t("deck.recentCleared"));
+      say(EMOJI_ANSWERS, "deck.recentCleared");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "emoji" })),
   });
@@ -66,8 +68,8 @@ export function DeckScreen() {
   const codes = choices.map((choice) => choice.emoji);
   const full = codes.length >= DECK_MAX;
   const pin = (emoji: string) => {
-    if (codes.includes(emoji)) return void toast(t("deck.already"));
-    if (full) return void toast.error(t("errors:DECK_TOO_LONG"));
+    if (codes.includes(emoji)) return void say(EMOJI_ANSWERS, "deck.already");
+    if (full) return void say(EMOJI_ANSWERS, "errors:DECK_TOO_LONG");
     save.mutate([...codes, emoji]);
   };
   const recentChoices = toChoices(recent.data ?? [], catalog);

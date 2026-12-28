@@ -24,6 +24,7 @@ export default {
     sent: "{{name}}に「あそぼ！」を送ったよ",
     answerToast: "{{name}}から「あそぼ！」",
     answerToastOpen: "見る",
+    answerToastMessage: "「{{message}}」",
     profile: "{{name}}は今ひま！",
     friendsTitle: "ひまなともだち",
     emptyBody: "だれかがひまになったら、ここに出てくるよ。",
@@ -566,8 +567,6 @@ export default {
   calendar: {
     title: "カレンダー",
     today: "今日",
-    prev: "前の月",
-    next: "次の月",
     export: "この月を .ics で書き出す",
     exported: "{{count}}件をカレンダーファイルに書き出したよ",
     exportEmpty: "この月には書き出すものがないよ",

@@ -1,65 +1,85 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, type video } from "@tokuly/api";
+import { common, video } from "@tokuly/api";
 import { PLAYLIST_FOR } from "@tokuly/core/audience";
 import { TITLE_MAX, videoKeys } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   PLAYLIST_DESCRIPTION_MAX,
   playlistDescriptionRule,
   playlistTitleRule,
 } from "@tokuly/core/video/rules";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { useHandleOf, useNameOf } from "#/components/identity";
-import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { asAccount } from "#/features/session/as-account";
-import { playlistClient } from "./data";
+import { useWrite } from "#/features/session/use-write";
+import { say } from "#/lib/say";
 import { useMyChannels } from "./studio/data";
 
 const PERSONAL = "personal";
 
-/** A new playlist: its name, description, audience and the channel it is on, as the web's form. */
+/**
+ * Starts a playlist, or, given one, changes its name, description, audience and whether one of the
+ * owner's channels shows it, as the web's `PlaylistFormDialog`. Mounted while it is open.
+ */
 export function PlaylistForm({
+  playlist,
   onSaved,
   onClose,
 }: {
+  playlist?: video.Playlist;
   onSaved(playlist: video.Playlist): void;
   onClose(): void;
 }) {
+  const { t } = useTranslation("video");
   const nameOf = useNameOf();
   const handleOf = useHandleOf();
-  const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const channels = useMyChannels();
-  const owned =
-    channels.data?.channels.flatMap((channel) => (channel.summary ? [channel.summary] : [])) ?? [];
+  const save = useWrite({
+    scope: `playlist-${playlist?.id ?? "new"}`,
+    namespace: "video",
+    send: (
+      account,
+      fields: {
+        title: string;
+        description: string;
+        visibility: common.Visibility;
+        channelId: string;
+      },
+    ): Promise<{ playlist?: video.Playlist }> => {
+      const client = account.api.service(video.PlaylistService);
+      return playlist
+        ? client.updatePlaylist({ playlistId: playlist.id, ...fields })
+        : client.createPlaylist(fields);
+    },
+    done: ({ playlist: saved }) => {
+      void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
+      void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
+      say(VIDEO_ANSWERS, playlist ? "playlist.toast.saved" : "playlist.toast.created");
+      onClose();
+      if (saved) onSaved(saved);
+    },
+  });
   const form = useAppForm({
     defaultValues: {
-      title: "",
-      description: "",
-      visibility: common.Visibility.PRIVATE as common.Visibility,
-      channelId: PERSONAL,
+      title: playlist?.title ?? "",
+      description: playlist?.description ?? "",
+      visibility: playlist?.visibility || common.Visibility.PRIVATE,
+      channelId: playlist?.channel?.id ?? PERSONAL,
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const saved = await asAccount(async () => {
-          const { playlist } = await playlistClient().createPlaylist({
-            title: value.title.trim(),
-            description: value.description.trim(),
-            visibility: value.visibility,
-            channelId: value.channelId === PERSONAL ? "" : value.channelId,
-          });
-          return playlist;
+        await save.send({
+          title: value.title.trim(),
+          description: value.description.trim(),
+          visibility: value.visibility,
+          channelId: value.channelId === PERSONAL ? "" : value.channelId,
         });
-        if (!saved) return;
-        void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
-        void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
-        onClose();
-        onSaved(saved);
       } catch (error) {
         showRefusal(
           formApi,
@@ -71,11 +91,13 @@ export function PlaylistForm({
     },
   });
   const { submitting } = useSubmitting(form);
+  const owned =
+    channels.data?.channels.flatMap((channel) => (channel.summary ? [channel.summary] : [])) ?? [];
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="playlist-form">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text className="text-center text-base font-black text-ink">
-          {t("playlist.form.newTitle")}
+        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+          {playlist ? t("playlist.form.editTitle") : t("playlist.form.newTitle")}
         </Text>
         <SentFields sending={submitting}>
           <form.AppField name="title" validators={{ onChange: playlistTitleRule }}>
@@ -101,44 +123,52 @@ export function PlaylistForm({
               />
             )}
           </form.AppField>
-          <Section>
+          <View className="overflow-hidden rounded-card bg-surface-2">
             <form.AppField name="visibility">
               {(field) => (
-                <AudienceField
-                  testID="playlist-form-visibility"
-                  offer={PLAYLIST_FOR}
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  locks
-                />
+                <field.Control>
+                  {(value: common.Visibility, change) => (
+                    <AudienceField
+                      testID="playlist-form-audience"
+                      offer={PLAYLIST_FOR}
+                      value={value}
+                      onChange={change}
+                      locks
+                    />
+                  )}
+                </field.Control>
               )}
             </form.AppField>
             {owned.length > 0 && (
               <form.AppField name="channelId">
                 {(field) => (
-                  <SelectField
-                    testID="playlist-form-channel"
-                    label={t("playlist.form.channel")}
-                    hint={t("playlist.form.channelHint")}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    options={[
-                      { value: PERSONAL, label: t("playlist.form.personal") },
-                      ...owned.map((channel) => ({
-                        value: channel.id,
-                        label: nameOf({ channel }),
-                        hint: handleOf({ channel }),
-                      })),
-                    ]}
-                  />
+                  <field.Control>
+                    {(value: string, change) => (
+                      <SelectField
+                        testID="playlist-form-channel"
+                        label={t("playlist.form.channel")}
+                        hint={t("playlist.form.channelHint")}
+                        value={value}
+                        onChange={change}
+                        options={[
+                          { value: PERSONAL, label: t("playlist.form.personal") },
+                          ...owned.map((channel) => ({
+                            value: channel.id,
+                            label: nameOf({ channel }),
+                            hint: handleOf({ channel }),
+                          })),
+                        ]}
+                      />
+                    )}
+                  </field.Control>
                 )}
               </form.AppField>
             )}
-          </Section>
+          </View>
         </SentFields>
         <form.AppForm>
           <form.SubmitButton testID="playlist-form-save" block>
-            {t("save.create")}
+            {playlist ? t("actions.save") : t("save.create")}
           </form.SubmitButton>
         </form.AppForm>
       </FormScrollView>

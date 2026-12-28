@@ -27,6 +27,7 @@ export const NAMESPACES = [
   "live",
   "map",
   "media",
+  "miniapps",
   "mobile",
   "moments",
   "news",

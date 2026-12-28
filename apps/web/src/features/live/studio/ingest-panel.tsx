@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveQueries, storeIngest } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { KeyRound, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { streamClient } from "../api";
 import { CopyField, SecretField } from "./shared";
@@ -30,7 +32,7 @@ export function IngestPanel({ streamId }: { streamId: string }) {
     onSuccess: ({ ingest }) => {
       storeIngest(queryClient, streamId, ingest);
       setRotating(false);
-      toast.success(t("ingest.rotated"));
+      say(LIVE_ANSWERS, "ingest.rotated");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });

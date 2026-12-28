@@ -1,4 +1,5 @@
 import type { common, notes } from "@tokuly/api";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { router } from "expo-router";
 import {
   BarChart3,
@@ -25,7 +26,6 @@ import { Pressable } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { useNameOf } from "#/components/identity";
-import { toast } from "#/components/toast";
 import { CollectionChooser } from "#/features/engagement/collection-chooser";
 import {
   ActionButton,
@@ -40,6 +40,7 @@ import { useShowOnMap } from "#/features/engagement/show-on-map";
 import { useMe } from "#/features/session/store";
 import { canCopy } from "#/lib/clipboard";
 import { SERVER_URL } from "#/lib/config";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import {
   noteSubject,
@@ -103,7 +104,9 @@ export function NoteActions({ note }: { note: notes.Note }) {
         pressed={renoted}
         count={Number(note.counters?.renoteCount ?? 0n)}
         onPress={() =>
-          renoteActions.length > 0 ? setRenoting(true) : toast(t("actions.renotePublicOnly"))
+          renoteActions.length > 0
+            ? setRenoting(true)
+            : say(NOTES_ANSWERS, "actions.renotePublicOnly")
         }
         testID="note-renote"
       />

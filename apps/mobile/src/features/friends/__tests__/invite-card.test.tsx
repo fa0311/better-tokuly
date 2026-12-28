@@ -2,13 +2,12 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Share } from "react-native";
 import { api } from "#/lib/api";
-import { copyText } from "#/lib/clipboard";
-import { said } from "#/testing/overlays";
+import { copyAndSay } from "#/lib/clipboard";
 import { testQueryClient } from "#/testing/query";
 import { InviteCard } from "../invite-card";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
+jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyAndSay: jest.fn() }));
 
 const URL = "https://tokuly.example/invite/abc123";
 
@@ -37,8 +36,7 @@ describe("my invite", () => {
     expect(screen.getByText("あなたの招待で 2人が参加したよ")).toBeOnTheScreen();
 
     await act(() => fireEvent.press(screen.getByTestId("my-invite-copy")));
-    expect(copyText).toHaveBeenCalledWith(URL);
-    expect(said).toHaveBeenCalledWith("コピーしたよ！");
+    expect(copyAndSay).toHaveBeenCalledWith(URL);
 
     await act(() => fireEvent.press(screen.getByTestId("my-invite-share")));
     expect(share).toHaveBeenCalledWith({ message: expect.stringContaining(URL) });

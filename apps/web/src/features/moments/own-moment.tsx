@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { moments } from "@tokuly/api";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { latenessText, removeMoment } from "@tokuly/core/moments";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { momentClient } from "./api";
 import { MomentPair } from "./pair";
@@ -24,7 +26,7 @@ export function OwnMoment({ moment }: { moment: moments.Moment }) {
     onSuccess: () => {
       removeMoment(queryClient, moment.id);
       setConfirming(false);
-      toast.success(t("card.deleted"));
+      say(ENGAGEMENT_ANSWERS, "moments:card.deleted");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });

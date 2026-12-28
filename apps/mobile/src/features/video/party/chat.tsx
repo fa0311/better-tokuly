@@ -5,15 +5,14 @@ import {
   partyChatEntries,
   partyPerson,
 } from "@tokuly/core/video";
-import { Flag, SendHorizontal, Smile } from "lucide-react-native";
+import { Flag } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { IconButton } from "#/components/icon-button";
+import { FlatList, Pressable, Text, View } from "react-native";
 import { RoleChip, UserFace } from "#/components/identity";
+import { MessageComposer, useComposerField } from "#/components/message";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
-import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
@@ -52,9 +51,8 @@ export function PartyChat({ room }: { room: PartyRoom }) {
   const entries = partyChatEntries(room.state);
   const list = useRef<FlatList<PartyChatEntry>>(null);
   const pinned = useRef(true);
-  const [text, setText] = useState("");
+  const field = useComposerField();
   const [sending, setSending] = useState(false);
-  const [stamps, setStamps] = useState(false);
   const [reporting, setReporting] = useState<video.PartyMessage | null>(null);
   const emojiText = useEmojiText();
 
@@ -68,7 +66,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
     setSending(true);
     try {
       await room.sendMessage(message);
-      if (message.text) setText("");
+      if (message.text) field.put("");
       pinned.current = true;
     } catch (error) {
       alertError(error);
@@ -78,8 +76,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
   };
   const time = (atMs: number) =>
     new Date(atMs).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
-  const trimmed = text.trim();
-  const ready = trimmed !== "" && !sending;
+  const text = field.text.trim();
 
   return (
     <View className="min-h-0 flex-1">
@@ -162,47 +159,17 @@ export function PartyChat({ room }: { room: PartyRoom }) {
           );
         }}
       />
-      <View className="flex-row items-center gap-2 border-t border-line px-3 py-2">
-        <IconButton
-          testID="party-chat-stamp"
-          icon={<Smile size={22} color={colors["ink-soft"]} />}
-          label={t("party.chat.stamp")}
-          onPress={() => setStamps(true)}
-        />
-        <TextInput
-          testID="party-chat-input"
-          value={text}
-          maxLength={PARTY_MESSAGE_MAX}
-          placeholder={t("party.chat.placeholder")}
-          placeholderTextColor={colors["ink-faint"]}
-          accessibilityLabel={t("party.chat.placeholder")}
-          className="h-11 min-w-0 flex-1 rounded-full border-2 border-line bg-surface px-4 text-[15px] text-ink"
-          returnKeyType="send"
-          submitBehavior="submit"
-          onChangeText={setText}
-          onSubmitEditing={() => {
-            if (ready) void send({ text: trimmed });
-          }}
-        />
-        <Pressable
-          testID="party-chat-send"
-          accessibilityRole="button"
-          accessibilityLabel={t("party.chat.send")}
-          accessibilityState={{ disabled: !ready }}
-          disabled={!ready}
-          onPress={() => void send({ text: trimmed })}
-          className={`size-11 items-center justify-center rounded-full ${ready ? "bg-brand" : "bg-surface-3"}`}
-        >
-          <SendHorizontal size={20} color={ready ? colors["on-brand"] : colors["ink-faint"]} />
-        </Pressable>
-      </View>
-      <StampPicker
-        visible={stamps}
-        onClose={() => setStamps(false)}
-        onPick={(stamp) => {
-          setStamps(false);
-          void send({ stampId: stamp.id });
-        }}
+      <MessageComposer
+        field={field}
+        label={t("party.chat.placeholder")}
+        sendLabel={t("party.chat.send")}
+        max={PARTY_MESSAGE_MAX}
+        inputMax={PARTY_MESSAGE_MAX}
+        singleLine
+        stamp={{ onPick: (stamp) => void send({ stampId: stamp.id }), disabled: sending }}
+        canSend={text !== ""}
+        sending={sending}
+        onSend={() => void send({ text })}
       />
       <ReportSheet
         subject={

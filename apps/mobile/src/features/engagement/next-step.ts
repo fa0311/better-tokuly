@@ -6,7 +6,7 @@ import { hrefOf } from "#/features/navigation/destinations";
 import { openHref } from "#/features/navigation/tabs-under";
 import type { ActionRuns } from "./action-tiles";
 
-/** What `toast.success` takes beside the words. */
+/** What `say` takes beside the line. */
 interface NextStep {
   id: string;
   action: { label: string; onClick(): void };
@@ -57,12 +57,12 @@ export const noteMade = (id: string): void => void made.add(id);
 /** On the screen of a thing: says once that it was just made, with its next step. */
 export function useJustMade(
   id: string,
-  message: string,
+  said: (step?: NextStep) => void,
   next: () => ReturnType<ReturnType<typeof useNextStep>>,
 ): void {
-  const latest = useRef({ message, next });
-  latest.current = { message, next };
+  const latest = useRef({ said, next });
+  latest.current = { said, next };
   useEffect(() => {
-    if (made.delete(id)) toast.success(latest.current.message, latest.current.next());
+    if (made.delete(id)) latest.current.said(latest.current.next());
   }, [id]);
 }

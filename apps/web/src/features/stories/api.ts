@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
+import { yearAndMonth } from "@tokuly/core/format";
 import { storyQueries } from "@tokuly/core/stories";
 import { api } from "#/lib/api";
 import { useGuest } from "#/stores/session";
@@ -40,7 +41,8 @@ export function useStoryViewers(storyId: string) {
 }
 
 /** The days of a month on which the viewer posted stories. */
-export function useStoryCalendar(year: number, month: number) {
+export function useStoryCalendar(of: string) {
+  const { year, month } = yearAndMonth(of);
   return useQuery(storyQueries.calendar(storyClient, year, month));
 }
 

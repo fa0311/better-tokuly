@@ -1,5 +1,5 @@
 import { type moments, toDate } from "@tokuly/api";
-import { monthOfDay } from "@tokuly/core/history";
+import { yearAndMonth } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -30,7 +30,7 @@ export function MomentYearRecapScreen() {
   const { colors } = useTheme();
   const me = useMe();
   const today = useMomentToday();
-  const currentMonth = today.data?.day?.date ? monthOfDay(today.data.day.date) : undefined;
+  const currentMonth = today.data?.day?.date ? yearAndMonth(today.data.day.date) : undefined;
   const currentYear = currentMonth?.year;
   const accountCreatedYear = toDate(me?.createdAt)?.getUTCFullYear();
   const minimumYear =

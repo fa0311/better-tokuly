@@ -15,6 +15,7 @@ import {
   sameGift,
   tierFor,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { walletKeys } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -30,6 +31,7 @@ import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { GiftBubble, tierColors } from "./chat-line";
 import { useCoins, useGiftTiers } from "./data";
 import { keepPendingGift, readPendingGift, settlePendingGift } from "./pending-gift";
@@ -152,10 +154,10 @@ export function GiftSheet({
       void queryClient.invalidateQueries({ queryKey: liveKeys.gifts });
       void queryClient.invalidateQueries({ queryKey: liveKeys.supporters(streamId) });
       // Never claim a gift that was not the one sent: an earlier attempt can come back instead.
-      toast.success(
-        response.gift && !sameGift(attempt, response.gift)
-          ? t("gift.otherSent", { coins: exact(response.gift.coins), name: channelName })
-          : t("gift.sent", { name: channelName }),
+      say(
+        LIVE_ANSWERS,
+        response.gift && !sameGift(attempt, response.gift) ? "gift.otherSent" : "gift.sent",
+        { coins: exact(response.gift?.coins ?? 0n), name: channelName },
       );
       setLast(null);
       setUnanswered(false);

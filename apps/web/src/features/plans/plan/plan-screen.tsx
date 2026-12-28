@@ -13,6 +13,7 @@ import {
   toUpdateRequest,
   untilText,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   CANCEL_REASON_MAX,
   cancelReasonRule,
@@ -52,6 +53,7 @@ import {
 import { ActionTiles, ReportDialog, TextLinkCard } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { answerPlan, planClient, usePlan } from "../api";
 import { formatDay, planTimeZone, ymd } from "../dates";
@@ -124,13 +126,17 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   const { runs, sheets } = usePlanRuns(plan, { comments: showComments });
   useCommentsInAddress();
   const next = useNextStep(AFTER.planMade, runs);
-  useJustMade(plan.id, t("plan.created"), () => next({ plan: planSubject(plan) }));
+  useJustMade(
+    plan.id,
+    (step) => say(PLANS_ANSWERS, "plan.created", {}, step),
+    () => next({ plan: planSubject(plan) }),
+  );
 
   const leave = useMutation({
     mutationFn: () => planClient().leavePlan({ planId: plan.id }),
     onSuccess: () => {
       forgetPlan(queryClient, plan.id);
-      toast(t("plan.left"));
+      say(PLANS_ANSWERS, "plan.left");
       void navigate({ to: "/plans" });
     },
     onError: (error) => {
@@ -369,7 +375,7 @@ function CancelDialog({
           planClient().cancelPlan({ planId, reason: value.reason.trim() }),
         );
         onOpenChange(false);
-        toast(t("plan.cancelledToast"));
+        say(PLANS_ANSWERS, "plan.cancelledToast");
       } catch (error) {
         showRefusal(formApi, error, { REASON_TOO_LONG: "reason" }, "plans");
       }
@@ -422,7 +428,7 @@ function PlanEditDialog({
           planClient().updatePlan(toUpdateRequest(plan.id, before, value, planTimeZone())),
         );
         onClose();
-        toast.success(t("plan.saved"));
+        say(PLANS_ANSWERS, "plan.saved");
       } catch (error) {
         const text = refuseFields(formApi, error, PLAN_FIELD_OF_REASON, "plans");
         if (text) toast.error(text);

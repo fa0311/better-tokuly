@@ -17,8 +17,8 @@ import {
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
-import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
+import { explain } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import type { ConversationDialog } from "./conversation-dialogs";
@@ -141,7 +141,7 @@ export function useConversationMenu(
       label: t("secret.start"),
       icon: icon(Lock),
       refused: notYet,
-      onPress: () => (notYet ? toast(notYet) : void startSecretTalk(peer.id)),
+      onPress: () => (notYet ? explain(notYet) : void startSecretTalk(peer.id)),
     });
   }
   if (isGroup(conversation))

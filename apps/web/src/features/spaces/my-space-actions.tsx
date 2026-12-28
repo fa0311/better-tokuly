@@ -3,12 +3,14 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { spaces } from "@tokuly/api";
 import { pushTo } from "@tokuly/core/query";
 import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { Pencil, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient } from "./api";
 import { adoptSpace, ensureAudioFocus } from "./session";
@@ -57,7 +59,7 @@ export function MySpaceActions({
     onSuccess: () => {
       refreshLists();
       setConfirming(null);
-      toast.success(t("toast.cancelled"));
+      say(SPACES_ANSWERS, "toast.cancelled");
     },
     onError: fail,
   });
@@ -67,7 +69,7 @@ export function MySpaceActions({
       pushTo<spaces.Space | null>(queryClient, spacesKeys.space(space.id), () => null);
       refreshLists();
       setConfirming(null);
-      toast.success(t("toast.deleted"));
+      say(SPACES_ANSWERS, "toast.deleted");
       onDeleted?.();
     },
     onError: fail,

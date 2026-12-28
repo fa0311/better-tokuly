@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { plans, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { freeBadge, freeExpiry, freeWhen, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { BellPlus, BellRing, CalendarPlus, MapPin, MessageCircle, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import { openDirectChat } from "#/features/chat";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFreeAnswers, useFreeBoard } from "../api";
@@ -50,7 +52,8 @@ export function FreeScreen() {
     );
   return (
     <Page title={t("free.title")} back="/plans" wide>
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {/* On a phone the alerts come last: their list is read apart, and its length moves nothing. */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[auto_1fr]">
         <div className="flex flex-col gap-6">
           {notRead(board.paging) ? (
             <NotRead
@@ -68,10 +71,16 @@ export function FreeScreen() {
             <MyStatus status={mine} now={now} onEdit={() => setSetting(true)} />
           )}
           {mine && <Answers />}
-          <Alerts />
         </div>
-        <section>
-          <SectionTitle>{t("free.friendsTitle")}</SectionTitle>
+        <section className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <SectionTitle>
+            {/* Its place is known with the person's own status above it, of the same read. */}
+            {notRead(board.paging) ? (
+              <Skeleton>{t("free.friendsTitle")}</Skeleton>
+            ) : (
+              t("free.friendsTitle")
+            )}
+          </SectionTitle>
           {notRead(board.paging) ? (
             <NotRead
               query={board.paging}
@@ -93,6 +102,10 @@ export function FreeScreen() {
             </>
           )}
         </section>
+        {/* Their place is known with the length of what is above them. */}
+        <div className={board.paging.isPending ? "invisible" : undefined}>
+          <Alerts />
+        </div>
       </div>
       <SetFreeSheet open={setting} onOpenChange={setSetting} current={mine} />
     </Page>
@@ -116,7 +129,7 @@ function MyStatus({
       answerFreeStatus(queryClient, freeClient().clearFreeStatus({}), () => undefined),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.free });
-      toast(t("free.ended"));
+      say(PLANS_ANSWERS, "free.ended");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });

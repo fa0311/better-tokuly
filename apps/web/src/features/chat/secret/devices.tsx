@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, type identity, toDate } from "@tokuly/api";
 import { accountOf, personId } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
@@ -14,6 +15,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
 import { errorMessage } from "../errors";
@@ -95,7 +97,7 @@ export function SecretDevicesDialog({
       }
     },
     onSuccess: () => {
-      toast.success(t("secret.devices.removed"));
+      say(CHAT_ANSWERS, "secret.devices.removed");
       // This device takes it out of the group now, rather than whichever syncs next.
       secretTalks.sync(conversation.id, peopleOf(conversation), me.id);
     },

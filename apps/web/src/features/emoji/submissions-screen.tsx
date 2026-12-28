@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { Link } from "@tanstack/react-router";
 import { emoji as emojiApi, toDate } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
+import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { BadgeCheck, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +18,7 @@ import { Nothing } from "#/features/create/nothing";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient } from "./api";
 import { EmojiImage } from "./emoji";
@@ -126,7 +128,7 @@ function SubmissionCard({ detail }: { detail: emojiApi.EmojiDetail }) {
     mutationFn: () => submissionClient().withdrawSubmission({ emojiId: entry.id }),
     onSuccess: async () => {
       setConfirming(false);
-      toast.success(t("submissions.withdrawn"));
+      say(EMOJI_ANSWERS, "submissions.withdrawn");
       await queryClient.invalidateQueries({ queryKey: emojiKeys.submissions });
       await queryClient.invalidateQueries({ queryKey: emojiKeys.submitter });
     },

@@ -55,9 +55,7 @@ export default {
     hours: "{{count}} h",
     days: "{{count}} d",
   },
-  share: {
-    copied: "Copied!",
-  },
+  share: {},
   discover: {
     my: "My communities",
     find: "Discover",

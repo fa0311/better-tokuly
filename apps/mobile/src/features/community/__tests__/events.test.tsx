@@ -1,15 +1,16 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { community, create, fromDate } from "@tokuly/api";
+import { Code, ConnectError, community, create, fromDate } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { EditEventScreen, NewEventScreen } from "../event-form-screen";
 import { EventScreen } from "../event-screen";
 import { EventsScreen } from "../events-screen";
-import { NewEventScreen } from "../new-event-screen";
 
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = require("react-native");
@@ -27,7 +28,7 @@ jest.mock("expo-router", () => ({
   Stack: jest.requireActual("#/testing/header").Stack,
   useLocalSearchParams: () => ({}),
   useFocusEffect: () => undefined,
-  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
 }));
 
 const club = create(community.CommunitySchema, {
@@ -39,26 +40,37 @@ const club = create(community.CommunitySchema, {
     permissions: [community.Permission.CREATE_EVENT],
   },
 });
-const practice = create(community.CalendarEventSchema, {
+/** Tomorrow at a whole minute, as the form types it. */
+const tomorrow = (Math.floor(Date.now() / 60_000) + 1440) * 60_000;
+const facts = {
   id: "e1",
   communityId: "c1",
   title: "朝練",
-  startsAt: fromDate(new Date(Date.now() + 86_400_000)),
-  endsAt: fromDate(new Date(Date.now() + 90_000_000)),
+  startsAt: fromDate(new Date(tomorrow)),
+  endsAt: fromDate(new Date(tomorrow + 3_600_000)),
   place: { name: "テニスコート" },
   capacity: 8,
   goingCount: 3,
   placesLeft: 5,
+};
+const practice = create(community.CalendarEventSchema, facts);
+
+/** The same event, the caller's own. */
+const mine = create(community.CalendarEventSchema, {
+  ...facts,
+  place: { name: "テニスコート", placeId: "p1", location: { lat: 35, lng: 139 } },
+  viewer: { canManage: true },
 });
 
 /** One account's community and event services; every write is listed. */
-function eventsOf() {
+function eventsOf(event = practice, methods: Record<string, unknown> = {}) {
   const written: { name: string; request: unknown }[] = [];
   const client = {
     service: () => ({
       getCommunity: async () => ({ community: club }),
       listEvents: async () => ({ events: [practice] }),
-      getEvent: async () => ({ event: practice }),
+      getEvent: async () => ({ event }),
+      batchGetEngagement: async () => ({ engagements: [] }),
       listAttendees: async () => ({
         attendees: [{ user: { id: "u1", handle: "aoi", displayName: "あおい" }, status: 1 }],
       }),
@@ -77,6 +89,7 @@ function eventsOf() {
           }),
         };
       },
+      ...methods,
     }),
   };
   jest.mocked(api).mockReturnValue(client as never);
@@ -171,5 +184,68 @@ describe("community events", () => {
         { name: "rsvp", request: { eventId: "e1", answer: community.RsvpAnswer.GOING } },
       ]),
     );
+  });
+
+  it("changes an event: only what was typed differs, and its picture stays as it was", async () => {
+    const updateEvent = jest.fn(async () => ({ event: mine }));
+    eventsOf(mine, { updateEvent });
+    await show(<EditEventScreen handle="tennis" eventId="e1" />);
+    await fireEvent.changeText(await screen.findByTestId("event-title"), "夕練");
+    await fireEvent.press(screen.getByTestId("event-save"));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(updateEvent).toHaveBeenCalledWith({
+      eventId: "e1",
+      title: "夕練",
+      description: "",
+      startsAt: practice.startsAt,
+      endsAt: practice.endsAt,
+      place: { name: "テニスコート", address: "", placeId: "p1", location: { lat: 35, lng: 139 } },
+      online: undefined,
+      onlineUrl: "",
+      capacity: 8,
+      coverAssetId: undefined,
+    });
+  });
+
+  it("calls an event off with its reason, and removes it once that is confirmed", async () => {
+    const cancelEvent = jest.fn(async () => ({ event: { ...mine, cancelled: true } }));
+    const deleteEvent = jest.fn(async () => ({}));
+    eventsOf(mine, { cancelEvent, deleteEvent });
+    await show(<EventScreen handle="tennis" eventId="e1" />);
+    await fireEvent.press(await screen.findByTestId("event-more"));
+    await fireEvent.press(await screen.findByTestId("sheet-cancel"));
+    await fireEvent.changeText(await screen.findByTestId("event-cancel-reason"), "雨");
+    await fireEvent.press(screen.getByTestId("event-cancel-ok"));
+    await waitFor(() => expect(cancelEvent).toHaveBeenCalledWith({ eventId: "e1", reason: "雨" }));
+    expect(await screen.findByText("中止")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("event-more"));
+    expect(screen.queryByTestId("sheet-edit")).toBeNull();
+    await fireEvent.press(await screen.findByTestId("sheet-delete"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/g/tennis/events"));
+    expect(deleteEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks in with the code on show, and says at the field when it is wrong", async () => {
+    const checkIn = jest
+      .fn()
+      .mockRejectedValueOnce(
+        new ConnectError("", Code.InvalidArgument, { "x-tokuly-error": "CODE_INVALID" }),
+      )
+      .mockResolvedValue({});
+    const now = create(community.CalendarEventSchema, {
+      ...facts,
+      startsAt: fromDate(new Date(Date.now() - 60_000)),
+      viewer: { status: community.AttendanceStatus.GOING },
+    });
+    eventsOf(now, { checkIn });
+    await show(<EventScreen handle="tennis" eventId="e1" />);
+    await fireEvent.changeText(await screen.findByTestId("check-in-code"), "12a3456");
+    await fireEvent.press(screen.getByTestId("check-in-send"));
+    expect(await screen.findByText(/^コードがちがうみたい/)).toBeOnTheScreen();
+    expect(checkIn).toHaveBeenCalledWith({ eventId: "e1", code: "123456" });
+    await fireEvent.changeText(screen.getByTestId("check-in-code"), "654321");
+    await fireEvent.press(screen.getByTestId("check-in-send"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("チェックインしたよ！たのしんでね"));
   });
 });

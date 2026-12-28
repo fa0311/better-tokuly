@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { emailSpelling, ownAccount } from "@tokuly/core/hosts";
 import { currentPasswordRule, EMAIL_FIELD_OF_REASON, emailRule } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { BadgeCheck, MailWarning } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { Group, StateChip } from "../shell/settings-page";
 import { FormPasswordField } from "./password-field";
@@ -25,7 +27,7 @@ export function EmailCard({ me }: { me: identity.Me }) {
   const resend = useMutation({
     mutationFn: () => authClient().requestEmailVerification({}),
     onSuccess: () =>
-      toast.success(t("account.email.verificationSent", { email: ownAccount(me.email) })),
+      say(SETTINGS_ANSWERS, "account.email.verificationSent", { email: ownAccount(me.email) }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
 
@@ -108,7 +110,7 @@ function ChangeEmailDialog({
           newEmail: value.email.trim(),
           currentPassword: value.password,
         });
-        toast.success(t("settings:account.email.changeSent"));
+        say(SETTINGS_ANSWERS, "account.email.changeSent");
         onRequested(emailSpelling(value.email.trim()) ?? "");
       } catch (failure) {
         const text = refuseFields(formApi, failure, EMAIL_FIELD_OF_REASON, "settings");

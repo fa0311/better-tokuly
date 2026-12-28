@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { type common, maxItems, video } from "@tokuly/api";
 import { ownAddress } from "@tokuly/core/hosts";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Check, Copy, Send } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
@@ -9,8 +10,9 @@ import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient } from "../api";
 
@@ -71,18 +73,16 @@ export function InviteDialog({
     mutationFn: () =>
       partyClient().inviteToParty({ partyId, userIds: picked.map((user) => user.id) }),
     onSuccess: () => {
-      toast.success(t("party.invite.sent", { count: picked.length }));
+      say(VIDEO_ANSWERS, "party.invite.sent", { count: picked.length });
       setPicked([]);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });
 
   const copy = async () => {
-    if (await copyText(link)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      toast.success(t("actions.copied"));
-    } else toast.error(t("party.invite.copyFailed"));
+    if (!(await copyAndSay(link))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
   return (
     <Dialog

@@ -13,6 +13,7 @@ import {
   RAID_POLICIES,
   raidPolicyKey,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { BANNED_WORD_FIELD_OF_REASON, bannedWordRule } from "@tokuly/core/live/rules";
 import { Plus, UserMinus, X } from "lucide-react";
 import { Fragment } from "react";
@@ -33,6 +34,7 @@ import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, liveKeys, streamClient, useModeratedChannels } from "../api";
 import { formatMoment } from "../parts";
@@ -73,7 +75,7 @@ function Moderators({ channelId }: { channelId: string }) {
         }
         // What was typed for the next one meanwhile stays.
         if (formApi.state.values.handle === value.handle) formApi.reset();
-        toast.success(t("moderation.added", { name: nameOf({ user: response.moderator?.user }) }));
+        say(LIVE_ANSWERS, "moderation.added", { name: nameOf({ user: response.moderator?.user }) });
         void refresh();
       } catch (error) {
         showRefusal(formApi, error, {}, "live");
@@ -84,7 +86,7 @@ function Moderators({ channelId }: { channelId: string }) {
   const remove = useMutation({
     mutationFn: (userId: string) => chatClient().removeModerator({ channelId, userId }),
     onSuccess: () => {
-      toast.success(t("moderation.removed"));
+      say(LIVE_ANSWERS, "moderation.removed");
       void refresh();
     },
     onError: fail,
@@ -144,7 +146,7 @@ function Restrictions({ channelId }: { channelId: string }) {
   const lift = useMutation({
     mutationFn: (userId: string) => chatClient().unrestrictChatUser({ channelId, userId }),
     onSuccess: () => {
-      toast.success(t("moderation.lifted"));
+      say(LIVE_ANSWERS, "moderation.lifted");
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
     },
     onError: (error) => {
@@ -287,7 +289,7 @@ function RaidSettings({ channelId }: { channelId: string }) {
       streamClient().setRaidSettings({ channelId, acceptFrom }),
     onSuccess: ({ settings }) => {
       queryClient.setQueryData(liveKeys.raidSettings(channelId), settings ?? null);
-      toast.success(t("raid.saved"));
+      say(LIVE_ANSWERS, "raid.saved");
     },
     onError: fail,
   });

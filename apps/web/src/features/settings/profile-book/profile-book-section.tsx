@@ -34,6 +34,7 @@ import {
   TAG_NAME_MAX,
   tagNameRule,
 } from "@tokuly/core/profile/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import {
   ArrowDown,
   ArrowUp,
@@ -60,6 +61,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient, api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 
@@ -97,7 +99,6 @@ const NS = "profileBook";
  * refusal is thrown, for the part's form to place (`refused`).
  */
 function usePart(extras: identity.ProfileExtras) {
-  const { t } = useTranslation(NS);
   const [base, setBase] = useState(extras);
   const me = useMe();
   const save = async (patch: ExtrasPatch, audiences: Partial<ExtrasAudiences> = {}) => {
@@ -105,7 +106,7 @@ function usePart(extras: identity.ProfileExtras) {
     const stored = response.extras ?? create(identity.ProfileExtrasSchema);
     if (me) adoptMe({ ...me, extras: stored });
     setBase(stored);
-    toast.success(t("saved"));
+    say(SETTINGS_ANSWERS, "profileBook:saved");
     return stored;
   };
   return { base, save };
@@ -905,7 +906,7 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
   const me = useMe();
   const recheck = useMutation({
     mutationFn: () => accountClient().recheckProfileLinks({}),
-    onSuccess: () => toast.success(t("links.rechecking")),
+    onSuccess: () => say(SETTINGS_ANSWERS, "profileBook:links.rechecking"),
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const form = useAppForm({
@@ -1056,7 +1057,7 @@ function SongGroup({ extras }: { extras: identity.ProfileExtras }) {
       await accountClient().pinSong(request);
       const fresh = await accountClient().getMe({});
       if (fresh.me) adoptMe(fresh.me);
-      toast.success(t("saved"));
+      say(SETTINGS_ANSWERS, "profileBook:saved");
       return true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));

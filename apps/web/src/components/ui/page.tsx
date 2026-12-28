@@ -8,6 +8,7 @@ import { Scroller } from "#/components/ui/scroller";
 import { backFallback } from "#/lib/back-path";
 import { cn } from "#/lib/cn";
 import { tellApp, useEmbedded } from "#/lib/embedded";
+import { isRailOnly } from "#/lib/primary-nav";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -22,7 +23,8 @@ export type BackTarget =
 
 /**
  * Where "back" goes by default, from the route being shown: every page below
- * a top-level destination leads back, the tab pages themselves do not.
+ * a top-level destination leads back, the tab pages themselves do not. A page that only the rail of
+ * wide screens has an item for leads back on a phone (`PageHeader`).
  */
 export function useDefaultBack(): BackTarget | undefined {
   const router = useRouter();
@@ -179,6 +181,9 @@ export function PageHeader({
 }) {
   const width = pageWidth(section, own);
   const defaultBack = useDefaultBack();
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  // The rail beside it is the way to it and away from it; a phone's bar has no item for it.
+  const onRail = section === "notifications" || isRailOnly(path);
   const backTarget =
     back === false ? undefined : (back ?? (section ? sectionBack(section) : defaultBack));
   const leading = start ?? (backTarget !== undefined && <BackButton to={backTarget} />);
@@ -243,7 +248,9 @@ export function PageHeader({
     >
       <div className={cn("mx-auto flex h-16 items-center gap-3 px-4", WIDTH[width])}>
         {leading && (
-          <div className={cn("-ms-2 flex shrink-0", beside && "md:hidden")}>{leading}</div>
+          <div className={cn("-ms-2 flex shrink-0", (beside || onRail) && "md:hidden")}>
+            {leading}
+          </div>
         )}
         {heading ?? (
           <div className="relative flex min-w-0 flex-1 items-center self-stretch">
@@ -312,11 +319,13 @@ export function FillPage({
 }
 
 /**
- * The sub-pages of a primary item (and of the notifications) are side by side, with no way back;
- * those of a hub entry lead back to the hub, whichever of them is open.
+ * The sub-pages of a primary item are side by side, with no way back; those of a hub entry lead back
+ * to the hub, whichever of them is open. The notifications' bell is on many pages: back is the one
+ * they were opened from.
  */
 function sectionBack(section: SectionParent): BackTarget | undefined {
-  return section === "notifications" || PRIMARY_IDS.has(section) ? undefined : "/me";
+  if (PRIMARY_IDS.has(section)) return undefined;
+  return section === "notifications" ? { fallback: "/me" } : "/me";
 }
 
 const PRIMARY_IDS = new Set<string>(PRIMARY_ITEMS.map((item) => item.id));

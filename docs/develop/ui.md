@@ -158,7 +158,8 @@ channel and a community.
   words people use for it (「見えなくする」 for ゴーストモード), beside people, places, communities and posts; it
   is one tap from the map and from じぶん. It reads the lists that draw the navigation and the settings, so a
   new entry brings its `keywords` in every language the apps offer, and what a viewer does not have is not found.
-- Every page below a primary item has a way back in the same place; loading, empty and error states keep the
+- Every page below a primary item has a way back in the same place, and so have さがす, お知らせ and デッキ on a phone,
+  whose bar has no item for them (the rail of a wide screen has); loading, empty and error states keep the
   page's header.
 - **One bar on every page**: the way back, the title and the page's controls have one height, one size and one
   place, whatever the page is (a list, a conversation, a room, a studio, a staff page). A page without a bar (a
@@ -197,6 +198,10 @@ channel and a community.
 - **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
   (`SearchFrame` on the web). It is above the chips and the list it searches.
+- **One month grid** (`MonthGrid` in both apps): the month's name between its two arrows, the weekdays from Sunday, and
+  always six weeks, so that nothing under it moves from month to month. A screen says what a day holds (a picture, a
+  count, a dot) and what pressing it does; the grid draws the rest: today outlined in the brand's colour, a chosen day in
+  ink, the neighbouring months' days fainter.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -515,8 +520,10 @@ an icon, a description or a third choice.
   or when something happened by itself (a level reached, a new cell), is a line of the area's table,
   `packages/core/src/<area>/answers.ts`: the key of its words, how it is meant (done, told, warned, failed) and the
   step on its button. A screen says it with `say(TABLE, key, values)` of `#/lib/say` and calls no `toast` of its own
-  but `toast.error(errorMessage(error))`. `answers/answers.test.ts` there fails when a line is missing in a language,
-  when only one app says it (a line only one of them can say names the reason, `only`), and when a screen of an area
+  but `toast.error` with the words of what went wrong (`errorMessage(error)`). What is copied goes through `copyAndSay`
+  (`#/lib/clipboard`), and why a button cannot be pressed now, in core's words, through `explain`; what
+  core has put into words already (an SOS, a friend's arrival) goes through `tell`. `answers/answers.test.ts` there
+  fails when a line is missing in a language, when only one app says it (a line only one of them can say names the reason, `only`), and when a screen of an area
   that has a table says something past it. When a pushed event is worth telling is a rule in `packages/core` as well
   (`quest/live.ts`, `footprints/live.ts`); an app only draws it.
 - **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
@@ -544,8 +551,10 @@ an icon, a description or a third choice.
   list of it, and says nothing when it fails. A part that is an extra to its page may stay away then, and says
   so above the read: `// Unread is quiet: <why>`.
 - **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
-  words everywhere, since the server does not always tell which. It takes the way on as its `action`; no screen has
-  a "not found" of its own. A link or a code that was never good (an invite, a sign-in code) says that instead.
+  words everywhere, since the server does not always tell which. **A reason the server did tell keeps its own words**
+  (removed from the group, banned, a private list): `NotRead` says them by itself (`saysWhyNot` in `packages/api`), and
+  a screen that draws `Gone` itself for a read hands it the read's `error`. It takes the way on as its `action`; no
+  screen has a "not found" of its own. A link or a code that was never good (an invite, a sign-in code) says that instead.
 - **What is on screen stays when a later read fails.** The error takes the content's place only when nothing
   was read (`isLoadingError`, never `isError`: that one is also true over loaded rows), or when the server says that
   the thing is not there any more. `notRead(query)` knows both, and `apps/web/lint/no-is-error.grit` fails an
@@ -580,6 +589,25 @@ an icon, a description or a third choice.
 
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
 never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
+
+## Writing and reading messages
+
+- **Writing a message is the same act in every room.** Talks, communities, comments, the chat of a stream and of a
+  watch party write in one composer per client, `MessageComposer` (`components/message` in both apps). A room has no
+  field or send button of its own.
+- **The room says what may be sent there; the composer offers exactly that.** What the room does not take is not
+  passed, and so is not there: not greyed out, and nothing else moves into its place.
+- **Each thing is always in the same place**: 「＋」, a stamp, the words with an emoji in them, coins, then send, or the
+  microphone while nothing is written. In 「＋」 stands everything that is chosen and then attached, in the order of
+  `ADDS` in `@tokuly/core/message`; a room that takes one such thing shows that thing instead of a menu of one.
+- **`line` or `box`**: at the foot of a room the composer is one row and Enter sends (with a keyboard; Shift+Enter
+  breaks the line); in a page the field stands over its buttons, Enter breaks the line and Ctrl+Enter sends.
+- What a message answers, or that it is an edit, stands over the field with its cross; Escape does the same. Editing
+  is done in the same composer, with what an edit cannot change left out.
+- `@`, `#` and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
+  How much may still be written is shown only near the end, as what is left.
+- Sending, drafts and the room's rules stay with the room. A secret talk seals what it sends itself; only what a
+  person sees and presses is shared.
 
 ## Gestures
 

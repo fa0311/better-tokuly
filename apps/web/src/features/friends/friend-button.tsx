@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type common, identity, social } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { friendKeys, friendRequestRefused } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { Ban, MessageCircle, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -14,6 +15,7 @@ import type { MenuAction } from "#/components/ui/menu";
 import { requestAnswered } from "#/lib/announced";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useUntilReread } from "#/lib/until-reread";
 import { useTranslation } from "#/lib/use-translation";
 import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
@@ -85,8 +87,8 @@ export function FriendButton({
     onSuccess: (response) => {
       requestAnswered("friend", user.id);
       if (response.relationship === identity.Relationship.FRIENDS)
-        toast.success(t("toast.accepted"), next(user, reach));
-      else toast.success(t("toast.sent"));
+        say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(user, reach) });
+      else say(FRIENDS_ANSWERS, "friends:toast.sent");
       return settle(response.relationship);
     },
     onError: (error) =>
@@ -98,7 +100,7 @@ export function FriendButton({
     mutationFn: () => friendClient().cancelFriendRequest({ toUserId: user.id }),
     onSuccess: () => {
       setWithdrawing(false);
-      toast.success(t("toast.cancelled"));
+      say(FRIENDS_ANSWERS, "friends:toast.cancelled");
       return settle(identity.Relationship.NONE);
     },
     onError: (error) => {
@@ -188,7 +190,7 @@ export function useFriendMenu(
       setAsking(undefined);
       // What every feature loaded of theirs leaves the screen.
       forgetUser(queryClient, user.id);
-      toast.success(t("toast.removed"));
+      say(FRIENDS_ANSWERS, "friends:toast.removed");
       onChange?.(identity.Relationship.NONE);
       return queryClient.invalidateQueries({ queryKey: friendKeys.all });
     },
@@ -199,7 +201,7 @@ export function useFriendMenu(
     onSuccess: () => {
       setAsking(undefined);
       forgetBlockedUser(queryClient, user.id);
-      toast.success(t("toast.blocked"));
+      say(FRIENDS_ANSWERS, "friends:toast.blocked");
       onChange?.(identity.Relationship.BLOCKED);
       void queryClient.invalidateQueries({ queryKey: ["social"] });
       // Nothing of theirs is left to look at.

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type common, plans } from "@tokuly/api";
 import { COUNTDOWN_FOR } from "@tokuly/core/audience/plans";
 import { COUNTDOWN_PRESETS, countdownDayPast } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   COUNTDOWN_FIELD_OF_REASON,
   COUNTDOWN_TITLE_MAX,
@@ -10,7 +11,6 @@ import {
 } from "@tokuly/core/plans/rules";
 import { profileKeys } from "@tokuly/core/profile";
 import { SmilePlus } from "lucide-react";
-import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { FieldRow } from "#/components/ui/field";
@@ -18,6 +18,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { anniversaryClient, keys } from "../api";
 import { todayYmd } from "../dates";
@@ -71,7 +72,7 @@ export function CountdownDialog({
         // Pinned countdowns are drawn on the profile.
         void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
         onOpenChange(false);
-        toast.success(countdown ? t("countdown.saved") : t("countdown.created"));
+        say(PLANS_ANSWERS, countdown ? "countdown.saved" : "countdown.created");
         if (saved) onSaved?.(saved);
       } catch (error) {
         showRefusal(formApi, error, COUNTDOWN_FIELD_OF_REASON, "plans");

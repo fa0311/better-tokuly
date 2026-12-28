@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { countdownParts, formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { Pencil, Pin, PinOff, Repeat, Trash2 } from "lucide-react-native";
@@ -12,6 +13,7 @@ import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
 import { notRead, Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
 import { useCountdown, usePlanZone } from "../data";
@@ -55,10 +57,11 @@ function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
           sharedWithIds: [],
         }),
       ),
-    onSuccess: (response) => {
+    onSuccess: (response, pinned) => {
       if (!response) return;
       queryClient.setQueryData(planKeys.countdown(countdown.id), response.countdown ?? null);
       refresh();
+      say(PLANS_ANSWERS, pinned ? "countdown.pinnedToast" : "countdown.unpinnedToast");
     },
     onError: showPlanError,
   });
@@ -69,6 +72,7 @@ function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
       if (!response) return;
       queryClient.removeQueries({ queryKey: planKeys.countdown(countdown.id) });
       refresh();
+      say(PLANS_ANSWERS, "countdown.deleted");
       if (router.canGoBack()) router.back();
       else router.replace("/plans");
     },

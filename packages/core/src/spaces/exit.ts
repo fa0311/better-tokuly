@@ -115,3 +115,16 @@ export function voicesOf(
   }
   return { speaking, open, connected };
 }
+
+/** What is said of being put outside, wherever the person is; the venue's own page has the rest. */
+export const EXIT_SAID = {
+  removed: "exit.removed.title",
+  banned: "exit.banned.title",
+  ended: "exit.ended.title",
+  closed: "exit.closed.title",
+  elsewhere: "exit.elsewhere.title",
+  lost: "exit.lost.title",
+} as const satisfies Record<ExitReason, string>;
+
+/** Up on the stage, or back from it: one toast, whichever comes first, the answer or the event. */
+export const STAGE_TOAST = "stage";

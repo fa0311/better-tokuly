@@ -2,15 +2,16 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Link, useNavigate } from "@tanstack/react-router";
 import { stamp } from "@tokuly/api";
 import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { toast } from "sonner";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { StudioPage } from "#/features/creator-studio/studio-page";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { formatCount, studioClient } from "./api";
@@ -52,7 +53,7 @@ export function StudioScreen() {
   const create = async (listing: PackListing) => {
     const { pack } = await studioClient().createPack({ ...listing, official });
     await queryClient.invalidateQueries({ queryKey: stampKeys.all });
-    toast.success(t("toast.packCreated"));
+    say(STAMPS_ANSWERS, "toast.packCreated");
     if (pack?.summary)
       await navigate({
         to: "/stamps/studio/$packId",

@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { social } from "@tokuly/api";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { Check, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
@@ -17,6 +18,7 @@ import { Page } from "#/components/ui/page";
 import { RemoteFollowRequests, useRemoteFollowRequests } from "#/features/federation";
 import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
 import { RowsSkeleton, SectionTitle } from "./parts";
@@ -73,7 +75,7 @@ export function FollowRequests() {
         (data: InfiniteData<social.ListFollowRequestsResponse> | undefined) =>
           dropRequest(data, input.request.id),
       );
-      toast.success(input.approve ? t("requests.approved") : t("requests.declined"));
+      say(FRIENDS_ANSWERS, input.approve ? "requests.approved" : "requests.declined");
       return refreshFollows(queryClient);
     },
     onError: (error) => toast.error(errorMessage(error, NS)),
@@ -86,7 +88,7 @@ export function FollowRequests() {
         (data: InfiniteData<social.ListFollowRequestsResponse> | undefined) =>
           dropRequest(data, requestId),
       );
-      toast.success(t("toast.withdrawn"));
+      say(FRIENDS_ANSWERS, "toast.withdrawn");
       return refreshFollows(queryClient);
     },
     onError: (error) => toast.error(errorMessage(error, NS)),

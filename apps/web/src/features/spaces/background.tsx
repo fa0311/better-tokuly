@@ -2,13 +2,20 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { spaces } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
-import { ELSEWHERE_WINDOW_MS, exitReasonOf, onStage, spacesKeys } from "@tokuly/core/spaces";
+import {
+  ELSEWHERE_WINDOW_MS,
+  EXIT_SAID,
+  exitReasonOf,
+  onStage,
+  STAGE_TOAST,
+  spacesKeys,
+} from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { useEffect } from "react";
-import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import { useHoldPage } from "#/lib/use-hold-page";
-import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 
 import { EndCallPrompt } from "./end-call-prompt";
@@ -26,7 +33,6 @@ export default function SpacesBackground() {
   const nameOf = useNameOf();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { i18n } = useTranslation("spaces");
   const myId = useMe()?.user?.id ?? "";
   const activeSpaceId = useAudioSession((state) =>
     state.active?.kind === "space" ? state.active.id : undefined,
@@ -38,7 +44,6 @@ export default function SpacesBackground() {
 
   useEffect(() => {
     if (!myId) return;
-    const t = i18n.getFixedT(null, "spaces");
     const client = realtime();
     /** When this person was last seen entering a room or hangout other than this session's. */
     let enteredElsewhereAt = 0;
@@ -62,9 +67,12 @@ export default function SpacesBackground() {
           const now = onStage(participant.role);
           if (was === now) break;
           roleChanged(queryClient, spaceId, participant.role);
-          toast(t(now ? "toast.youAreOnStage" : "toast.backToAudience"), {
-            icon: now ? "🎤" : "🪑",
-          });
+          say(
+            SPACES_ANSWERS,
+            now ? "toast.youAreOnStage" : "toast.backToAudience",
+            {},
+            { id: STAGE_TOAST },
+          );
           break;
         }
         case "participantLeft":
@@ -82,19 +90,18 @@ export default function SpacesBackground() {
         }
         case "speakerMuted":
           if (event.value.userId === myId && event.value.mutedById !== myId)
-            toast(t("toast.mutedByModerator"), { icon: "🔇" });
+            say(SPACES_ANSWERS, "toast.mutedByModerator");
           break;
         case "stageInvitation": {
           const { spaceId, invited, invitedBy } = event.value;
           // On the room's page the invitation is a banner with its buttons.
           if (!invited || onPage(`/spaces/${spaceId}`)) break;
-          toast(t("toast.stageInvite", { name: nameOf({ user: invitedBy }) }), {
-            icon: "🎤",
-            action: {
-              label: t("toast.open"),
-              onClick: () => void router.navigate({ to: "/spaces/$spaceId", params: { spaceId } }),
-            },
-          });
+          say(
+            SPACES_ANSWERS,
+            "toast.stageInvite",
+            { name: nameOf({ user: invitedBy }) },
+            { step: () => void router.navigate({ to: "/spaces/$spaceId", params: { spaceId } }) },
+          );
           break;
         }
         case "hangoutRemoved":
@@ -134,19 +141,16 @@ export default function SpacesBackground() {
       off();
       stop();
     };
-  }, [queryClient, router, i18n, myId]);
+  }, [queryClient, router, myId]);
 
   // Being put outside is said wherever the person is; the venue's page then shows the details.
   useEffect(() => {
-    const t = i18n.getFixedT(null, "spaces");
     return useAudioSession.subscribe((state, previous) => {
       const exit = state.exit;
       if (!exit || (previous.exit?.kind === exit.kind && previous.exit.id === exit.id)) return;
-      toast(t(`exit.${exit.reason}.title`), {
-        description: t(`exit.${exit.reason}.body`),
-      });
+      say(SPACES_ANSWERS, EXIT_SAID[exit.reason]);
     });
-  }, [i18n]);
+  }, []);
 
   return (
     <>

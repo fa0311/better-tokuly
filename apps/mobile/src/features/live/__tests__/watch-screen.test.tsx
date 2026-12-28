@@ -219,9 +219,9 @@ describe("WatchLiveScreen", () => {
     expect(screen.queryByText("あらし")).not.toBeOnTheScreen();
 
     // A line goes out as the account that pressed send, and shows at once.
-    await fireEvent.changeText(screen.getByTestId("live-chat-input"), "はじめまして");
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "はじめまして");
     // Two presses in the same frame send it once.
-    const sendButton = screen.getByTestId("live-chat-send");
+    const sendButton = screen.getByTestId("composer-send");
     // The press handler itself, twice in one task: no render (and no `sending`) in between.
     const { onClick } = sendButton.props as { onClick: (event: object) => void };
     await act(async () => {

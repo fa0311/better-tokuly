@@ -10,6 +10,7 @@ import {
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { Bell, CheckCheck, Clock, DoorOpen, Settings, ShieldAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, communityClient, NS } from "./api";
 import { CommunityActions } from "./community-actions";
@@ -186,7 +188,7 @@ export function useMembership(c: community.Community): {
     onSuccess: () => {
       setLeaving(false);
       refreshMembership(queryClient, c.id);
-      toast(t("common:people.left"));
+      say(COMMUNITY_ANSWERS, "common:people.left");
       if (c.visibility === V.HIDDEN) void navigate({ to: "/communities" });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
@@ -195,7 +197,7 @@ export function useMembership(c: community.Community): {
     mutationFn: () => boardClient().markRead({ target: { case: "communityId", value: c.id } }),
     onSuccess: () => {
       refreshMembership(queryClient, c.id);
-      toast.success(t("read.done"));
+      say(COMMUNITY_ANSWERS, "read.done");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

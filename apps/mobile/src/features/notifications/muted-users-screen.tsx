@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common, notify } from "@tokuly/api";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { UserPlus, VolumeX } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { muteUsers, unmuteUser, useMutedUsers } from "./preferences";
 
@@ -28,7 +30,7 @@ export function MutedUsersScreen() {
     mutationFn: (picked: common.UserSummary[]) => muteUsers(queryClient, picked),
     onSuccess: (done, picked) => {
       if (!done) return;
-      toast.success(t("muted.toast.muted", { count: picked.length }));
+      say(NOTIFICATIONS_ANSWERS, "muted.toast.muted", { count: picked.length });
       setAdding(false);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notifications" })),
@@ -85,7 +87,6 @@ export function MutedUsersScreen() {
 
 function MutedUserRow({ entry }: { entry: notify.MutedUser }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const user = entry.user;
@@ -94,7 +95,10 @@ function MutedUserRow({ entry }: { entry: notify.MutedUser }) {
   const unmute = () => {
     setBusy(true);
     unmuteUser(queryClient, user.id)
-      .then((done) => done && toast(t("muted.toast.unmuted", { name: nameOf({ user }) })))
+      .then(
+        (done) =>
+          done && say(NOTIFICATIONS_ANSWERS, "muted.toast.unmuted", { name: nameOf({ user }) }),
+      )
       .catch((error) => toast.error(errorMessage(error, { namespace: "notifications" })))
       .finally(() => setBusy(false));
   };

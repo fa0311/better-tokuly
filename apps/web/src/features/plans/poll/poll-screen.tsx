@@ -10,6 +10,7 @@ import {
   slotText,
   takesAnswers,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   ANSWER_COMMENT_MAX,
   answerCommentRule,
@@ -60,6 +61,7 @@ import { EmojiPicker, TextLinkCard } from "#/features/engagement";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPoll, keys, pollClient, rememberPlan, usePoll } from "../api";
@@ -147,25 +149,23 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
   const close = useMutation({
     mutationFn: () => answered(pollClient().closePoll({ pollId: poll.id })),
     onSuccess: () => {
-      toast(t("poll.closed"));
+      say(PLANS_ANSWERS, "poll.closed");
     },
     onError,
   });
   const reopen = useMutation({
     mutationFn: () => answered(pollClient().reopenPoll({ pollId: poll.id })),
     onSuccess: () => {
-      toast.success(t("poll.reopened"));
+      say(PLANS_ANSWERS, "poll.reopened");
     },
     onError,
   });
   const remind = useMutation({
     mutationFn: () => pollClient().remindPollParticipants({ pollId: poll.id }),
     onSuccess: (response) =>
-      toast.success(
-        response.remindedCount > 0
-          ? t("poll.reminded", { count: response.remindedCount })
-          : t("poll.remindedNone"),
-      ),
+      say(PLANS_ANSWERS, response.remindedCount > 0 ? "poll.reminded" : "poll.remindedNone", {
+        count: response.remindedCount,
+      }),
     onError,
   });
   const invite = useMutation({
@@ -173,11 +173,9 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
       answered(pollClient().inviteToPoll({ pollId: poll.id, userIds })),
     onSuccess: (response) => {
       setInviting(false);
-      toast.success(
-        response.invitedCount > 0
-          ? t("people.invited", { count: response.invitedCount })
-          : t("people.invitedNone"),
-      );
+      say(PLANS_ANSWERS, response.invitedCount > 0 ? "people.invited" : "people.invitedNone", {
+        count: response.invitedCount,
+      });
     },
     onError,
   });
@@ -186,14 +184,14 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
       answered(pollClient().removePollParticipant({ pollId: poll.id, userId })),
     onSuccess: () => {
       setConfirming(undefined);
-      toast(t("people.removed"));
+      say(PLANS_ANSWERS, "people.removed");
     },
     onError,
   });
   const leave = useMutation({
     mutationFn: () => pollClient().leavePoll({ pollId: poll.id }),
     onSuccess: () => {
-      toast(t("poll.left"));
+      say(PLANS_ANSWERS, "poll.left");
       gone();
     },
     onError,
@@ -201,14 +199,14 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
   const destroy = useMutation({
     mutationFn: () => pollClient().deletePoll({ pollId: poll.id }),
     onSuccess: () => {
-      toast(t("poll.deleted"));
+      say(PLANS_ANSWERS, "poll.deleted");
       gone();
     },
     onError,
   });
 
   const copyLink = async () => {
-    await copyAndSay(link, t("poll.linkCopied"));
+    await copyAndSay(link, "plans:poll.linkCopied");
   };
   const actions: MenuAction[] = [
     { label: t("poll.menu.copyLink"), icon: <Link2 />, onSelect: () => void copyLink() },
@@ -518,7 +516,7 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
         );
         // From here on it follows what is stored again.
         formApi.reset(value, { keepDefaultValues: true });
-        toast.success(t("poll.answerSaved"));
+        say(PLANS_ANSWERS, "poll.answerSaved");
       } catch (error) {
         showRefusal(formApi, error, POLL_ANSWER_FIELD_OF_REASON, "plans");
       }
@@ -803,7 +801,7 @@ function FinalizeDialog({
         // The plan it became is new: nothing reads it yet.
         rememberPlan(queryClient, plan);
         onOpenChange(false);
-        toast.success(t("poll.finalized"));
+        say(PLANS_ANSWERS, "poll.finalized");
         if (plan) void navigate({ to: "/plans/$planId", params: { planId: plan.id } });
       } catch (error) {
         showRefusal(formApi, error, POLL_FINALIZE_FIELD_OF_REASON, "plans");
@@ -927,7 +925,7 @@ function EditPollDialog({
           }),
         );
         onOpenChange(false);
-        toast.success(t("poll.saved"));
+        say(PLANS_ANSWERS, "poll.saved");
       } catch (error) {
         showRefusal(formApi, error, POLL_EDIT_FIELD_OF_REASON, "plans");
       }

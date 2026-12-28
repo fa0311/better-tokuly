@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, live } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { CLIP_TITLE_LENGTH, liveKeys, storeClip } from "@tokuly/core/live";
-
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { router, Stack } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -33,6 +33,7 @@ import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useRenditionLimit } from "#/lib/playback";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { ClipStrip, useClip } from "./clips";
 import { clipClient } from "./data";
@@ -122,7 +123,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
       const done = await asAccount(() => clipClient().deleteClip({ clipId: clip.id }), owner);
       if (!done) return;
       void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
-      toast.success(t("clip.deleted"));
+      say(LIVE_ANSWERS, "clip.deleted");
       router.back();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "live" }));
@@ -248,7 +249,7 @@ function RenameDialog({ clip, onClose }: { clip: live.Clip; onClose(): void }) {
         if (!answer?.clip) return;
         storeClip(queryClient, answer.clip);
         onClose();
-        toast.success(t("clip.renamed"));
+        say(LIVE_ANSWERS, "clip.renamed");
       } catch (error) {
         showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");
       }

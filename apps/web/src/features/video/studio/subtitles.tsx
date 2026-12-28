@@ -6,6 +6,7 @@ import {
   SUBTITLE_SAMPLE as SAMPLE,
   SUBTITLE_FILE_MAX_BYTES,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   SUBTITLE_FIELD_OF_REASON,
   SUBTITLE_LABEL_MAX,
@@ -27,6 +28,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
 import { scriptUrl } from "../player/media-url";
@@ -54,8 +56,9 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
       videoClient().updateSubtitle({ subtitleId: track.id, isDefault }),
     onSuccess: (_response, { isDefault }) => {
       refresh();
-      toast.success(
-        isDefault ? t("studio.subtitles.defaultSet") : t("studio.subtitles.defaultCleared"),
+      say(
+        VIDEO_ANSWERS,
+        isDefault ? "studio.subtitles.defaultSet" : "studio.subtitles.defaultCleared",
       );
     },
     onError,
@@ -66,7 +69,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
     onSuccess: () => {
       setDeleting(null);
       refresh();
-      toast.success(t("studio.subtitles.deleted"));
+      say(VIDEO_ANSWERS, "studio.subtitles.deleted");
     },
     onError: (error) => {
       setDeleting(null);
@@ -216,7 +219,7 @@ function SubtitleForm({
     onPick: async ([file]) => {
       if (!file) return;
       if (file.size > SUBTITLE_FILE_MAX_BYTES) {
-        toast.error(t("errors:SUBTITLE_TOO_LARGE"));
+        say(VIDEO_ANSWERS, "errors:SUBTITLE_TOO_LARGE");
         return;
       }
       form.setFieldValue("content", await file.text());
@@ -260,7 +263,7 @@ function SubtitleForm({
             source: content === saved ? { case: undefined } : source,
           });
         else await videoClient().addSubtitle({ videoId, ...fields, source });
-        toast.success(track ? t("studio.subtitles.saved") : t("studio.subtitles.added"));
+        say(VIDEO_ANSWERS, track ? "studio.subtitles.saved" : "studio.subtitles.added");
         onDone();
       } catch (error) {
         showRefusal(formApi, error, SUBTITLE_FIELD_OF_REASON, "video");

@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { assistClient, chatKeys } from "./api";
 import { errorMessage } from "./errors";
 
@@ -51,7 +53,7 @@ export function useStoreAssistSettings() {
 /** A mutation of the caller's settings that stores what the server answers; no answer: nothing was changed. */
 export function useAssistSettingsChange<T>(
   change: (input: T) => Promise<{ settings?: chat.AssistSettings } | undefined>,
-  done?: string,
+  said?: () => void,
 ) {
   const store = useStoreAssistSettings();
   return useMutation({
@@ -59,7 +61,7 @@ export function useAssistSettingsChange<T>(
     onSuccess: (response) => {
       if (!response) return;
       store(response.settings);
-      if (done) toast.success(done);
+      said?.();
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -84,7 +86,7 @@ export function useAssistInstanceChange<T>(
       queryClient.setQueryData(aiKeys.instance, response.instance);
       void queryClient.invalidateQueries({ queryKey: aiKeys.settings });
       void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
-      toast.success(i18n.t("chat:aiAdmin.saved"));
+      say(CHAT_ANSWERS, "aiAdmin.saved");
     },
   });
 }

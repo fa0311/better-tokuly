@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import { chatKeys, memberLimitOf, personId, putAnswer } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { groupMembersRule } from "@tokuly/core/chat/rules";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { conversationClient, useCapabilities } from "./data";
 import { useMembers } from "./members";
 import { afterMembersChanged } from "./secret/talk";
@@ -47,7 +49,7 @@ export function useAddMembers(conversation: chat.Conversation): { open(): void; 
       );
       if (!answer) return;
       if (me) afterMembersChanged(conversation, me);
-      toast.success(t("toast.membersAdded", { count: answer.added.length }));
+      say(CHAT_ANSWERS, "toast.membersAdded", { count: answer.added.length });
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
     } catch (error) {

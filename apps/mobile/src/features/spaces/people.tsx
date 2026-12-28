@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import type { Voices } from "@tokuly/core/spaces";
 import { answerSpace, isModerator, onStage, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { router } from "expo-router";
 import { MicOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { spaceClient } from "./data";
 
@@ -32,14 +34,14 @@ export function roleKey(role: spaces.SpaceRole): "host" | "cohost" | "speaker" |
  */
 export function useRoomAction(spaceId: string) {
   const queryClient = useQueryClient();
-  return async (call: () => Promise<unknown>, done?: string) => {
+  return async (call: () => Promise<unknown>, said?: () => void) => {
     try {
       const answered = await asAccount(async () => {
         await call();
         return true;
       });
       if (!answered) return;
-      if (done) toast.success(done);
+      said?.();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
     }
@@ -188,7 +190,7 @@ export function PersonSheet({
       () =>
         void run(
           () => service.removeParticipant({ spaceId, userId, ban }),
-          t(ban ? "toast.banned" : "common:people.removed", { name }),
+          () => say(SPACES_ANSWERS, ban ? "toast.banned" : "common:people.removed", { name }),
         ),
     );
 
@@ -206,7 +208,10 @@ export function PersonSheet({
       onPress: () =>
         void run(
           () => service.inviteToStage({ spaceId, userId }),
-          t(participant.handRaisedAt ? "toast.onStage" : "toast.stageInvited", { name }),
+          () =>
+            say(SPACES_ANSWERS, participant.handRaisedAt ? "toast.onStage" : "toast.stageInvited", {
+              name,
+            }),
         ),
     });
     if (participant.stageInvited || participant.handRaisedAt)
@@ -222,7 +227,10 @@ export function PersonSheet({
         key: "mute",
         label: t("person.mute"),
         onPress: () =>
-          void run(() => service.muteSpeaker({ spaceId, userId }), t("toast.muted", { name })),
+          void run(
+            () => service.muteSpeaker({ spaceId, userId }),
+            () => say(SPACES_ANSWERS, "toast.muted", { name }),
+          ),
       },
       {
         key: "audience",
@@ -243,7 +251,9 @@ export function PersonSheet({
             void run(
               () =>
                 service.setCohost({ spaceId, userId, cohost: participant.role !== Role.COHOST }),
-              participant.role === Role.COHOST ? undefined : t("toast.cohostNamed", { name }),
+              participant.role === Role.COHOST
+                ? undefined
+                : () => say(SPACES_ANSWERS, "toast.cohostNamed", { name }),
             ),
         },
         {
@@ -263,7 +273,7 @@ export function PersonSheet({
                       service.transferHost({ spaceId, userId }),
                     );
                   },
-                  t("toast.transferred", { name }),
+                  () => say(SPACES_ANSWERS, "toast.transferred", { name }),
                 ),
             ),
         },

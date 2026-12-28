@@ -4,6 +4,7 @@ import { shorts } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { beingChecked } from "@tokuly/core/media";
 import { imageUrl } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import {
   BarChart3,
   Eye,
@@ -38,6 +39,7 @@ import { compactCount } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
@@ -221,7 +223,7 @@ function MyShortRow({ short }: { short: shorts.Short }) {
     onSuccess: (updated, pinned) => {
       if (updated) patchShortEverywhere(queryClient, short.id, () => updated);
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
-      toast.success(pinned ? t("studio.pinned") : t("studio.unpinned"));
+      say(SHORTS_ANSWERS, pinned ? "studio.pinned" : "studio.unpinned");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "shorts" })),
   });
@@ -230,7 +232,7 @@ function MyShortRow({ short }: { short: shorts.Short }) {
     onSuccess: () => {
       setDeleting(false);
       removeShortEverywhere(queryClient, short.id);
-      toast.success(t("studio.deleted"));
+      say(SHORTS_ANSWERS, "studio.deleted");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "shorts" })),
   });

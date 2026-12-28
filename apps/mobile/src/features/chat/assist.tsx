@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { isNotAgreed, REWRITE_TONES } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { type Language, LOCALE_METADATA } from "@tokuly/i18n/language";
 import { Languages, Sparkles, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { assistClient } from "./ai-settings";
 import { useAssistAgreement } from "./assist-consent";
@@ -21,6 +23,9 @@ import { useAssistAgreement } from "./assist-consent";
 
 /** How long an answer is waited for: the server gives the AI service 45 seconds, and says so if it takes longer. */
 const ASSIST_LIMIT_MS = 60_000;
+
+/** The toast with the undo of a rewriting: it goes with what it would undo. */
+const REWRITTEN = "assist-rewritten";
 
 export interface Assistant {
   /** What the assistant offers for the field as it is: rewriting what is typed, or reply ideas while it is empty. */
@@ -59,10 +64,10 @@ export function useAssistant({
   const [choosing, setChoosing] = useState(false);
   const now = useRef({ field, text, onText });
   now.current = { field, text, onText };
-  const undo = useRef<string | number | undefined>(undefined);
+  const undo = useRef(false);
   const forgetUndo = () => {
-    if (undo.current !== undefined) toast.dismiss(undo.current);
-    undo.current = undefined;
+    if (undo.current) toast.dismiss(REWRITTEN);
+    undo.current = false;
   };
   // What is undone belongs to the field it was written in.
   useEffect(() => forgetUndo, [field]);
@@ -86,17 +91,19 @@ export function useAssistant({
           return;
         now.current.onText(answer.text);
         forgetUndo();
-        undo.current = toast.success(t("assist.rewritten"), {
-          // Long enough to read the new words before deciding.
-          duration: 10_000,
-          action: {
-            label: t("assist.undo"),
-            onClick: () => {
+        undo.current = true;
+        say(
+          CHAT_ANSWERS,
+          "assist.rewritten",
+          {},
+          {
+            id: REWRITTEN,
+            step: () => {
               forgetUndo();
               now.current.onText(before.text);
             },
           },
-        });
+        );
       },
       onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
     });

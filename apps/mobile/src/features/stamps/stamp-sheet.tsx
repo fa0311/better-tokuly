@@ -9,6 +9,7 @@ import {
   stampQueries,
   stampTextChanges,
 } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { ChevronRight, Download, Heart, Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,9 +20,9 @@ import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, setFavorite, storeClient } from "./data";
 import { StampMetaFields } from "./meta-form";
@@ -183,10 +184,10 @@ function OthersStamp({
       }
       onClose();
       if (outcome === stamp.SaveOutcome.PACK_INSTALLED)
-        toast.success(t("toast.savedPack", { name: from?.name ?? "" }));
+        say(STAMPS_ANSWERS, "toast.savedPack", { name: from?.name ?? "" });
       else if (outcome === stamp.SaveOutcome.SAVED_AS_PERSONAL)
-        toast.success(t("toast.savedPersonal"));
-      else toast(t("toast.alreadySaved"));
+        say(STAMPS_ANSWERS, "toast.savedPersonal");
+      else say(STAMPS_ANSWERS, "toast.alreadySaved");
     },
     failed: (error) => setProblem(errorMessage(error, { namespace: NS })),
   });
@@ -306,7 +307,7 @@ function PersonalStamp({
       if (saved) patchStamp(queryClient, stampId, saved);
       void refreshHoldings(queryClient);
       onClose();
-      toast.success(t("toast.renamed"));
+      say(STAMPS_ANSWERS, "toast.renamed");
     },
   });
   const remove = useWrite({
@@ -318,7 +319,7 @@ function PersonalStamp({
     done: () => {
       void refreshHoldings(queryClient);
       onClose();
-      toast.success(t("toast.deleted"));
+      say(STAMPS_ANSWERS, "toast.deleted");
     },
     failed,
   });

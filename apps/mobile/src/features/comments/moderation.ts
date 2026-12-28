@@ -7,13 +7,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { create, engagement } from "@tokuly/api";
+import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import { journal, nextCursor, pushTo } from "@tokuly/core/query";
 import { useNameOf } from "#/components/identity";
-import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
-import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { commentClient, showCommentError } from "./data";
 
 /**
@@ -108,10 +108,10 @@ export function useBlockedCommenters() {
 export type Decision = "approve" | "hide" | "delete" | "block";
 
 const DONE = {
-  approve: "comments:toast.approved",
-  hide: "comments:toast.hidden",
-  delete: "comments:toast.deleted",
-  block: "comments:toast.blocked",
+  approve: "toast.approved",
+  hide: "toast.hidden",
+  delete: "toast.deleted",
+  block: "toast.blocked",
 } as const;
 
 function decide(account: Account, decision: Decision, commentId: string): Promise<unknown> {
@@ -145,7 +145,7 @@ export function useDecision() {
     }) => {
       const done = await asAccount((account) => decide(account, decision, comment.id));
       if (!done) return;
-      toast.success(i18n.t(DONE[decision], { name: nameOf(comment) }));
+      say(COMMENTS_ANSWERS, DONE[decision], { name: nameOf(comment) });
       await queryClient.invalidateQueries({ queryKey: ALL });
     },
     onError: showCommentError,
@@ -175,9 +175,7 @@ export function useUnblockCommenter() {
             })),
           },
       );
-      toast.success(
-        i18n.t("comments:toast.unblocked", { name: nameOf({ author: blocked.commenter }) }),
-      );
+      say(COMMENTS_ANSWERS, "toast.unblocked", { name: nameOf({ author: blocked.commenter }) });
     },
     onError: showCommentError,
   });

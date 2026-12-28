@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type common, school } from "@tokuly/api";
 import { TIMETABLE_FOR } from "@tokuly/core/audience/school";
 import { refreshSchool } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
@@ -11,7 +12,7 @@ import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { asAccount, NS, timetableClient } from "./data";
 
 /** Who may see a term: nobody, chosen friends, or every friend. */
@@ -52,8 +53,9 @@ function ShareForm({ term, onDone }: { term: school.Term; onDone(): void }) {
           }),
         );
         if (!answer) return;
-        toast.success(
-          audience === school.TimetableAudience.NOBODY ? t("share.savedPrivate") : t("share.saved"),
+        say(
+          SCHOOL_ANSWERS,
+          audience === school.TimetableAudience.NOBODY ? "share.savedPrivate" : "share.saved",
         );
         refreshSchool(queryClient, "timetable");
         onDone();

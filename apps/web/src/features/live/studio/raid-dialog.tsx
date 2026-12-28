@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { live } from "@tokuly/api";
 import { liveQueries, raidTargetGone } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { Swords } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { liveKeys, storeStream, streamClient } from "../api";
 import { formatCount, StreamPicture } from "../parts";
@@ -40,13 +42,11 @@ export function RaidDialog({
     mutationFn: () => streamClient().raidStream({ streamId, targetStreamId: target?.id ?? "" }),
     onSuccess: (response) => {
       storeStream(queryClient, response.stream);
-      toast.success(
-        t("raid.done", {
-          count: Number(response.viewerCount),
-          name: nameOf({ channel: response.target?.channel }),
-          formatted: formatCount(response.viewerCount, i18n.language),
-        }),
-      );
+      say(LIVE_ANSWERS, "raid.done", {
+        count: Number(response.viewerCount),
+        name: nameOf({ channel: response.target?.channel }),
+        formatted: formatCount(response.viewerCount, i18n.language),
+      });
       onOpenChange(false);
     },
     onError: (error) => {

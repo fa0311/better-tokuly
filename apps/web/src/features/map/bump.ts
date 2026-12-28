@@ -5,11 +5,13 @@ import {
   claimProblem,
   PRECISE_ENOUGH_METERS,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { nameAsGiven } from "#/components/identity";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, reasonText } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { interactionClient } from "./data";
@@ -20,7 +22,7 @@ let bumping = false;
 
 /** A refused position, with a retry. */
 function showClaimProblem(problem: ClaimProblem, retry: () => void): void {
-  toast.error(i18n.t(problem, { ns: "errors" }), {
+  toast.error(reasonText(problem) ?? "", {
     action: { label: i18n.t("actions.retry"), onClick: retry },
   });
 }
@@ -32,7 +34,7 @@ function showClaimProblem(problem: ClaimProblem, retry: () => void): void {
 export async function tryBump(myId: string | undefined, intensity = 1.5): Promise<boolean> {
   const t = (key: string) => i18n.t(key, { ns: "map" });
   if (!useLocations.getState().own) {
-    toast.error(t("bump.needLocation"));
+    say(MAP_ANSWERS, "bump.needLocation");
     return false;
   }
   if (bumping) return false;
@@ -42,7 +44,7 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
     // The server takes a shake only where our own latest fix puts us: send a fresh one first.
     const own = (await reportFreshFix()) ?? useLocations.getState().own;
     if (!own) {
-      toast.error(t("bump.needLocation"));
+      say(MAP_ANSWERS, "bump.needLocation");
       return false;
     }
     // Approximate location (an OS setting) is refused anyway: say so without asking.
@@ -55,9 +57,7 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
     if (bump) {
       const other = bump.participants.find((participant) => participant.id !== myId);
       if (bump.friendRequestCreated)
-        toast.success(
-          i18n.t("bump.requestSent", { ns: "map", name: nameAsGiven({ user: other }) }),
-        );
+        say(MAP_ANSWERS, "bump.requestSent", { name: nameAsGiven({ user: other }) });
       else if (other)
         emitEffect({
           kind: "bump",
@@ -68,7 +68,7 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
         });
       return true;
     }
-    toast(t("bump.nobody"), { icon: "🤷" });
+    say(MAP_ANSWERS, "bump.nobody");
     return false;
   } catch (error) {
     const problem = claimProblem(errorReason(error));

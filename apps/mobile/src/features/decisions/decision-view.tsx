@@ -8,6 +8,7 @@ import {
   waitsForCheck,
   withDecision,
 } from "@tokuly/core/decisions";
+import { DECISIONS_ANSWERS } from "@tokuly/core/decisions/answers";
 import {
   APPEAL_FIELD_OF_REASON,
   APPEAL_TEXT_MAX,
@@ -19,8 +20,8 @@ import { Pressable, Text, View } from "react-native";
 import { Panel } from "#/components/card";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { openLegal } from "#/lib/legal";
+import { say } from "#/lib/say";
 import { decisionClient, NS, useMoment } from "./data";
 
 /**
@@ -106,7 +107,7 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
         decisionKeys.list(appealToken),
         withDecision(appealed),
       );
-      toast.success(t("appeal.sent"));
+      say(DECISIONS_ANSWERS, "appeal.sent");
     },
   });
   const form = useAppForm({

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -11,6 +12,7 @@ import { toast } from "#/components/toast";
 import { SongLine } from "#/features/profile/profile-book";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { refreshMe } from "../data";
 import { NS, type PartProps } from "./shared";
 
@@ -32,7 +34,7 @@ export function SongPart({ extras }: PartProps) {
       if (!done) return;
       setTrack("");
       void query.invalidateQueries({ queryKey: profileKeys.profiles });
-      toast.success(t("saved"));
+      say(SETTINGS_ANSWERS, "profileBook:saved");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

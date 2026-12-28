@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common, plans } from "@tokuly/api";
 import { formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { STARTED_DAY_FIELD_OF_REASON, startedDayRule } from "@tokuly/core/plans/rules";
 import { ChevronRight, X } from "lucide-react-native";
 import { useState } from "react";
@@ -13,7 +14,7 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asCountdownViewer } from "../actions";
 import { usePlanZone } from "../data";
@@ -54,8 +55,9 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
       void queryClient.invalidateQueries({ queryKey: planKeys.anniversaries });
       void queryClient.invalidateQueries({ queryKey: planKeys.calendars });
       onClose();
-      if (kind === "couple")
-        toast.success(t("plans:anniv.invited", { name: nameOf({ user: friend }) }));
+      say(PLANS_ANSWERS, kind === "couple" ? "anniv.invited" : "anniv.started", {
+        name: nameOf({ user: friend }),
+      });
     },
   });
   const form = useAppForm({

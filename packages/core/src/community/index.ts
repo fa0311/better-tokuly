@@ -40,6 +40,7 @@ export {
 } from "./draft";
 export {
   type EventDraft,
+  eventDraftOf,
   eventFields,
   eventMoment,
   newEventDraft,
@@ -76,6 +77,7 @@ export {
 } from "./manage";
 export {
   assignableRoles,
+  attendanceAnswer,
   CATEGORIES,
   can,
   canRead,

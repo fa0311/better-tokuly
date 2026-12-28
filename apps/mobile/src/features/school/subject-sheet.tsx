@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
 import { nextSubjectColor, refreshSchool, SUBJECT_COLORS } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   SCHOOL_NAME_MAX,
   SUBJECT_FIELD_OF_REASON,
@@ -23,6 +24,7 @@ import { Sheet } from "#/components/sheet";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { asAccount, NS, timetableClient, useSubjects } from "./data";
 
 /** What the sheet is open on: a new subject, or one there is. */
@@ -117,7 +119,7 @@ function SubjectForm({
       asAccount(() => timetableClient().deleteSubject({ subjectId })),
     onSuccess: (answer) => {
       if (!answer) return;
-      toast.success(answer.archived ? t("subjects.archivedToast") : t("subjects.deletedToast"));
+      say(SCHOOL_ANSWERS, answer.archived ? "subjects.archivedToast" : "subjects.deletedToast");
       changed();
       onClose();
     },

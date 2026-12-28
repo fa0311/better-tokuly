@@ -7,7 +7,9 @@ import {
   rememberPurchase,
   walletKeys,
 } from "@tokuly/core/wallet";
+import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { asAccount } from "./data";
 
 /** The claim in the mutation cache of the account. */
@@ -136,7 +138,11 @@ export function usePurchaseActions(
         account.api.service(wallet.WalletService).cancelPurchase({ purchaseId }),
       ),
     onSuccess: (response) => {
-      if (response) rememberPurchase(queryClient, response.purchase);
+      if (!response) return;
+      rememberPurchase(queryClient, response.purchase);
+      // Paid before it could be cancelled: the page shows the coins.
+      if (response.purchase?.status !== wallet.PurchaseStatus.COMPLETED)
+        say(WALLET_ANSWERS, "purchase.toast.cancelled");
     },
     onError: (error) => onError(errorMessage(error, { namespace: "wallet" })),
   });

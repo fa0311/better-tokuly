@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import { refreshHoldings, stampKeys } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text } from "react-native";
@@ -10,6 +11,7 @@ import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { NS, usePersonal } from "./data";
 import { useStampMaker } from "./maker";
 import { StampImage } from "./stamp-image";
@@ -25,7 +27,7 @@ export function usePersonalStampMaker(made?: () => void) {
     send: (account, stampMade) =>
       account.api.service(stamp.StampLibraryService).createPersonalStamp(stampMade),
     done: () => {
-      toast.success(t("toast.personalCreated"));
+      say(STAMPS_ANSWERS, "toast.personalCreated");
       void refreshHoldings(queryClient);
       made?.();
     },

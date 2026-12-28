@@ -17,9 +17,11 @@ import {
   rateVideo,
   videoKeys,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { toast } from "#/components/toast";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 
 /**
  * Videos in the query cache. Keys, pages, cache edits and the watch page's
@@ -177,6 +179,21 @@ export function useChannelPlaylists(handle: string, channelId: string | undefine
   });
 }
 
+/** Who subscribes to a channel, newest first: for its owner only. */
+export function useChannelSubscribers(channelId: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: videoKeys.subscribers(channelId ?? ""),
+    queryFn: ({ pageParam }) =>
+      channelClient().listSubscribers({
+        channelId: channelId ?? "",
+        page: { limit: 30, cursor: pageParam },
+      }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: Boolean(channelId),
+  });
+}
+
 export function useSubscriptions() {
   return useInfiniteQuery({
     queryKey: videoKeys.subscriptions,
@@ -226,15 +243,17 @@ export function useSaveTo(): (
   playlistId: string,
   summary: Pick<video.VideoSummary, "id">,
   add: boolean,
+  said: () => void,
 ) => Promise<boolean> {
   const queryClient = useQueryClient();
-  return async (playlistId, summary, add) => {
+  return async (playlistId, summary, add, said) => {
     const client = playlistClient();
     try {
       if (add) await client.addPlaylistItem({ playlistId, videoId: summary.id });
       else await client.removePlaylistItem({ playlistId, videoId: summary.id });
       void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
       if (playlistId === "WL") void queryClient.invalidateQueries({ queryKey: videoKeys.videos });
+      said();
       return true;
     } catch (error) {
       alertError(error);
@@ -250,6 +269,7 @@ export function useCreatePlaylist(): (title: string, videoId: string) => Promise
     const client = playlistClient();
     try {
       await client.createPlaylist({ title, videoId, visibility: common.Visibility.PRIVATE });
+      say(VIDEO_ANSWERS, "save.added", { name: title });
       void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
       return true;
     } catch (error) {
@@ -302,6 +322,7 @@ export function useForget(): (videoId: string) => Promise<void> {
         resumePositionSeconds: 0,
         watched: false,
       }));
+      say(VIDEO_ANSWERS, "history.removed");
     } catch (error) {
       alertError(error);
     }
@@ -317,6 +338,7 @@ export function useHistorySettings() {
       const client = playbackClient();
       try {
         await client.setWatchHistoryPaused({ paused });
+        say(VIDEO_ANSWERS, paused ? "history.pausedToast" : "history.resumedToast");
         refresh();
       } catch (error) {
         alertError(error);
@@ -326,6 +348,7 @@ export function useHistorySettings() {
       const client = playbackClient();
       try {
         await client.clearWatchHistory({});
+        say(VIDEO_ANSWERS, "history.cleared");
         refresh();
       } catch (error) {
         alertError(error);

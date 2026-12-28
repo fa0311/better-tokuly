@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { spaces } from "@tokuly/api";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { BellOff } from "lucide-react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -12,6 +13,7 @@ import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { hangoutClient, useHangouts } from "../api";
 import { Faces } from "../parts";
@@ -162,7 +164,6 @@ function Invitation({ hangout }: { hangout: spaces.Hangout }) {
 
 /** Accepts or declines an invitation to a hangout. */
 export function useRespondToInvite(hangoutId: string) {
-  const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (accept: boolean) =>
@@ -173,7 +174,7 @@ export function useRespondToInvite(hangoutId: string) {
       ),
     onSuccess: (_response, accept) => {
       if (accept) {
-        toast.success(t("toast.hangoutJoined"));
+        say(SPACES_ANSWERS, "toast.hangoutJoined");
       } else forgetHangout(queryClient, hangoutId);
       void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
     },

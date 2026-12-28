@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import type { common, social } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf, useNameOf } from "#/components/identity";
@@ -16,6 +17,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { relationChanged } from "#/seams/relation-changed";
 import { friendClient, keys } from "../data";
@@ -57,7 +59,7 @@ export function BlockedUsersScreen() {
               }
             : data,
       );
-      toast.success(t("privacy.blocked.unblocked", { name: nameOf({ user }) }));
+      say(SETTINGS_ANSWERS, "privacy.blocked.unblocked", { name: nameOf({ user }) });
       close();
       relationChanged(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["social"] });

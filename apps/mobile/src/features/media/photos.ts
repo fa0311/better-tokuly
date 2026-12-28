@@ -1,10 +1,10 @@
 import { media } from "@tokuly/api";
 import { chosenPeopleOnly } from "@tokuly/core/media";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { toast } from "#/components/toast";
 import { uploadFile } from "#/features/media/upload";
 import type { Account } from "#/features/session/account";
+import { say } from "#/lib/say";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useAddMedia } from "./add-media";
 import { useRecordingLimit } from "./limits";
@@ -53,7 +53,6 @@ export function usePhotoUploads(
     purpose = media.AssetPurpose.NOTE_IMAGE,
   }: { initial?: PendingPhoto[]; video?: boolean; purpose?: media.AssetPurpose } = {},
 ) {
-  const { t } = useTranslation("notes");
   const videoLimit = useRecordingLimit(media.AssetPurpose.NOTE_VIDEO);
   const [photos, setPhotos] = useState<PendingPhoto[]>(initial);
   const aborts = useRef(new Map<string, AbortController>());
@@ -107,10 +106,13 @@ export function usePhotoUploads(
     const taken: Picked[] = [];
     for (const one of picked) {
       const beside = [...photos, ...taken];
-      if (beside.length >= max) break;
+      if (beside.length >= max) {
+        say(NOTES_ANSWERS, "uploads.tooMany", { count: max });
+        break;
+      }
       // A video goes alone: the first thing added says which of the two the post has.
       if (beside.length > 0 && [one, ...beside].some((item) => item.kind === "video"))
-        toast.error(t("uploads.videoAlone"));
+        say(NOTES_ANSWERS, "uploads.videoAlone");
       else taken.push(one);
     }
     const added = taken.map((one) => ({ picked: one, key: `photo-${Date.now()}-${counter++}` }));

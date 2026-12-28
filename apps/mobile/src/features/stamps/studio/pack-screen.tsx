@@ -8,6 +8,7 @@ import {
   packState,
   stampKeys,
 } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router, Stack } from "expo-router";
 import { Clock, Crown, MoreHorizontal, Pencil, Send, Trash2, Undo2 } from "lucide-react-native";
 import { useState } from "react";
@@ -23,6 +24,7 @@ import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { errorMessage, notThere } from "#/lib/errors";
 import { tilesAcross, useLayout } from "#/lib/layout";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, usePack } from "../data";
 import { PackCover } from "../parts";
@@ -94,7 +96,7 @@ function PackPage({ pack, summary, openAs }: PackProps) {
       ),
     onSuccess: (answer) => {
       if (!answer) return;
-      toast.success(t("toast.packDeleted"));
+      say(STAMPS_ANSWERS, "toast.packDeleted");
       router.dismissTo("/stamps/studio" as never);
       void queryClient.invalidateQueries({ queryKey: stampKeys.all });
     },
@@ -203,12 +205,11 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
     onSuccess: (answer) => {
       if (!answer) return;
       void packChanged(queryClient, answer.pack, openAs);
-      toast.success(
-        t(
-          answer.pack?.summary?.status === PackStatus.PUBLISHED
-            ? "toast.published"
-            : "toast.submitted",
-        ),
+      say(
+        STAMPS_ANSWERS,
+        answer.pack?.summary?.status === PackStatus.PUBLISHED
+          ? "toast.published"
+          : "toast.submitted",
       );
     },
     onError: failed,
@@ -221,7 +222,7 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
     onSuccess: (answer) => {
       if (!answer) return;
       void packChanged(queryClient, answer.pack, openAs);
-      toast.success(t("toast.unpublished"));
+      say(STAMPS_ANSWERS, "toast.unpublished");
     },
     onError: failed,
   });
@@ -332,7 +333,7 @@ function Listing({ pack, summary, openAs }: PackProps) {
     );
     if (!answer) return;
     void packChanged(queryClient, answer.pack, openAs);
-    toast.success(t("toast.packSaved"));
+    say(STAMPS_ANSWERS, "toast.packSaved");
   };
   return (
     <Card accessibilityLabel={t("studio.pack.listing")} className="gap-3 p-4">

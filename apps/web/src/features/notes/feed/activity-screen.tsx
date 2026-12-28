@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type feed, fromDate, toMillis } from "@tokuly/api";
 import { CLEAR_RANGES, type ClearRange, filterKinds, rangeStart } from "@tokuly/core/feed";
 import { groupByDay } from "@tokuly/core/format";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { CalendarHeart, Ellipsis, EyeOff, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import { Nothing } from "#/features/create/nothing";
 import { ReportsList } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { ActivityCardView, ActivityRow } from "./activity-card";
 import type { ActivityTab } from "./activity-search";
@@ -150,7 +152,7 @@ function MyLog() {
     onSuccess: async () => {
       setRemoving(undefined);
       await queryClient.invalidateQueries({ queryKey: feedKeys.all });
-      toast(t("activity.deleted"));
+      say(NOTES_ANSWERS, "activity.deleted");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
@@ -289,7 +291,7 @@ function ClearDialog({ onClose }: { onClose(): void }) {
     },
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: feedKeys.all });
-      toast(t("activity.clear.done", { count: response.deletedCount }));
+      say(NOTES_ANSWERS, "activity.clear.done", { count: response.deletedCount });
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),

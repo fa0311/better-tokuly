@@ -17,6 +17,7 @@ import {
   type Whom,
 } from "@tokuly/core/drops";
 import { dropPath } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { formatCoins } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { type Href, router } from "expo-router";
@@ -30,12 +31,12 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { asAccount } from "#/features/session/as-account";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { GiftFields, useGiftChoice } from "./gift";
 
@@ -98,7 +99,7 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
           leaveDrop(queryClient, () => account.api.service(geo.DropService), attempt),
         );
         if (!drop) return;
-        toast.success(t("drops.form.done"));
+        say(MAP_ANSWERS, "drops.form.done");
         onDone();
         router.push(dropPath(drop.id) as Href);
       } catch (error) {

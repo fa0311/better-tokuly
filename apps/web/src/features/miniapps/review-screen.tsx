@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { miniAppKeys, miniAppQueries } from "@tokuly/core/miniapps";
+import { MINIAPPS_ANSWERS } from "@tokuly/core/miniapps/answers";
 import { Ban } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -25,6 +26,7 @@ import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { dev, localized, miniAppClient, NS, reviewClient } from "./api";
@@ -289,7 +291,7 @@ function Decide({ review }: { review: dev.MiniAppReview }) {
           approve,
           note: value.note.trim(),
         });
-        toast.success(t(approve ? "review.approved" : "review.rejected"));
+        say(MINIAPPS_ANSWERS, approve ? "review.approved" : "review.rejected");
       } catch (error) {
         showRefusal(formApi, error, NOTE_REASONS, NS);
       }
@@ -342,7 +344,7 @@ function TakeDown({ appId, name }: { appId: string; name: string }) {
       try {
         await reviewClient().takeDownMiniApp({ appId, reason: value.note.trim() });
         setOpen(false);
-        toast.success(t("review.takenDown"));
+        say(MINIAPPS_ANSWERS, "review.takenDown");
       } catch (error) {
         showRefusal(formApi, error, NOTE_REASONS, NS);
       }

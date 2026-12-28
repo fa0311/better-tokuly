@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { errorReason } from "@tokuly/api";
 import { deviceAccountsQuery } from "@tokuly/core/session";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useEffect } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -11,6 +11,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useSwitchAccount } from "../accounts/use-switch-account";
@@ -57,11 +58,9 @@ export function ConnectionCallbackScreen({
   useEffect(() => {
     if (!connected) return;
     const t = i18n.getFixedT(null, "settings");
-    toast.success(
-      t("connections.connectedToast", {
-        provider: t(`connections.providers.${provider as Provider}.name`),
-      }),
-    );
+    say(SETTINGS_ANSWERS, "connections.connectedToast", {
+      provider: t(`connections.providers.${provider as Provider}.name`),
+    });
     void queryClient.invalidateQueries({ queryKey: keys.connections });
     void navigate({ to: "/settings/connections", replace: true });
   }, [connected, provider, navigate, queryClient, i18n]);

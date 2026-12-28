@@ -7,6 +7,7 @@ import {
   typedAccount,
   unavailableText,
 } from "@tokuly/core/federation";
+import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { KeyRound, MoreHorizontal, Share2 } from "lucide-react-native";
@@ -25,6 +26,7 @@ import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { RemoteAccountRow, RemoteAccountView } from "./remote-account";
 
@@ -54,7 +56,7 @@ export function FederationScreen() {
       const response = await service(account.api).updateFederationSettings({ enabled });
       if (!isActive(account)) return;
       query.setQueryData(federationKeys.settings, response);
-      toast(enabled ? t("toast.on") : t("toast.off"));
+      say(FEDERATION_ANSWERS, enabled ? "toast.on" : "toast.off");
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     } finally {
@@ -205,7 +207,7 @@ function HiddenServers() {
       await service(account.api).unhideRemoteServer({ host });
       if (!isActive(account)) return;
       void query.invalidateQueries({ queryKey: federationKeys.all });
-      toast(t("servers.shown", { host: shownName(host) }));
+      say(FEDERATION_ANSWERS, "servers.shown", { host: shownName(host) });
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     }
@@ -243,7 +245,7 @@ function Followers() {
       await service(account.api).removeRemoteFollower({ followerId: follower.id, block });
       if (!isActive(account)) return;
       void query.invalidateQueries({ queryKey: federationKeys.all });
-      toast(block ? t("followers.blocked") : t("followers.removed"));
+      say(FEDERATION_ANSWERS, block ? "followers.blocked" : "followers.removed");
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     }
@@ -329,7 +331,7 @@ function SigningKey({ settings }: { settings: federation.FederationSettings }) {
         (old: federation.GetFederationSettingsResponse | undefined) =>
           old && { ...old, settings: response.settings },
       );
-      toast.success(t("key.rotated"));
+      say(FEDERATION_ANSWERS, "key.rotated");
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     }

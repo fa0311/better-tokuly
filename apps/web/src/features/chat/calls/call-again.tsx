@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { callAgain, type Told } from "@tokuly/core/actions";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { useReason } from "#/features/engagement/action-tiles";
 import { cn } from "#/lib/cn";
+import { explain } from "#/lib/say";
 import { startCall, useCallSession } from "./session";
 
 /**
@@ -47,7 +47,7 @@ export function CallAgain({
       aria-description={refused}
       className={cn(reading ? "invisible" : refused && "opacity-55", className)}
       onClick={() =>
-        refused ? void toast(refused) : void startCall(queryClient, conversationId, video)
+        refused ? void explain(refused) : void startCall(queryClient, conversationId, video)
       }
     >
       {children}

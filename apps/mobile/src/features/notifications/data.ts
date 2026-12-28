@@ -37,12 +37,12 @@ export function useInbox(filter: InboxFilter) {
  * Marks entries read: these, or everything up to the newest one on screen
  * (`upToId`: nothing that arrives meanwhile is swept along unseen). Shown at
  * once; a list read while the write was on its way, or a refusal, has the
- * lists read again.
+ * lists read again. Answers how many were unread.
  */
 export async function markRead(
   queryClient: QueryClient,
   target: { ids: string[] } | { upToId: string },
-): Promise<void> {
+): Promise<number> {
   const sweeping = "upToId" in target;
   const apply = (pages: InboxPages, filter: InboxFilter) =>
     withRead(pages, sweeping ? "all" : new Set(target.ids), filter);
@@ -55,6 +55,7 @@ export async function markRead(
     });
     storeUnread(queryClient, response.unread);
     reread = sweeping || updateInboxLists(queryClient, apply) || reread;
+    return response.markedCount;
   } catch (error) {
     reread = true;
     throw error;

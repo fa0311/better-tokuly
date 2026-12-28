@@ -1,8 +1,9 @@
 import type { common } from "@tokuly/api";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { toast } from "sonner";
 import { nameAsGiven } from "#/components/identity";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { interactionClient } from "./data";
 
 /**
@@ -30,7 +31,7 @@ async function send(
 ): Promise<void> {
   try {
     await request();
-    toast.success(i18n.t(done, { ns: "map", ...words }));
+    say(MAP_ANSWERS, done, words);
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "map" }));
   }

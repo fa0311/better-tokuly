@@ -107,13 +107,13 @@ describe("the calendar", () => {
       request: { month: "2026-12", timeZone: "Asia/Tokyo" },
     });
 
-    await act(() => fireEvent.press(screen.getByTestId("calendar-month.day_2026-12-24")));
+    await act(() => fireEvent.press(screen.getByTestId("calendar-month-2026-12-24")));
     const items = screen.getAllByTestId("calendar-entry");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent(/文化祭.*カウントダウン.*終日/);
     expect(items[1]).toHaveTextContent(/あおいの誕生日.*誕生日.*終日/);
 
-    await act(() => fireEvent.press(screen.getByTestId("calendar-month.day_2026-12-05")));
+    await act(() => fireEvent.press(screen.getByTestId("calendar-month-2026-12-05")));
     expect(screen.getByTestId("calendar-today")).toBeOnTheScreen();
     expect(screen.getByTestId("calendar-entry")).toHaveTextContent(/カラオケ.*予定.*18:00/);
     await act(() => fireEvent.press(screen.getByTestId("calendar-entry")));
@@ -123,9 +123,7 @@ describe("the calendar", () => {
   it("starts a plan or a countdown on the tapped day", async () => {
     const sent = server();
     await show(<CalendarScreen />);
-    await act(async () =>
-      fireEvent.press(await screen.findByTestId("calendar-month.day_2026-12-24")),
-    );
+    await act(async () => fireEvent.press(await screen.findByTestId("calendar-month-2026-12-24")));
     await act(() => fireEvent.press(screen.getByTestId("calendar-plan-on-day")));
     expect(router.push).toHaveBeenCalledWith("/plans/new?day=2026-12-24");
 

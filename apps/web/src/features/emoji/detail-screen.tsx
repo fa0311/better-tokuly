@@ -8,6 +8,7 @@ import {
   shortcode,
   toCatalogEmoji,
 } from "@tokuly/core/emoji";
+import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { formatterLocale } from "@tokuly/i18n/language";
 import {
   Check,
@@ -32,10 +33,11 @@ import { TextArea } from "#/components/ui/field";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { ReportButton } from "#/features/engagement";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient, useDeck, useEmojiDetail } from "./api";
 import { useSaveDeck } from "./deck";
@@ -247,9 +249,8 @@ function CopyCode({ code }: { code: string }) {
   const { t } = useTranslation("emoji");
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    if (!(await copyText(code))) return void toast.error(t("detail.copyFailed"));
+    if (!(await copyAndSay(code, "emoji:detail.copied", { code }))) return;
     setCopied(true);
-    toast.success(t("detail.copied", { code }));
     setTimeout(() => setCopied(false), 1600);
   };
   return (
@@ -277,9 +278,9 @@ function DeckButton({ code }: { code: string }) {
   const items = deck.data?.items.map((item) => item.emoji) ?? [];
   const pinned = items.includes(code);
   const toggle = () => {
-    if (!pinned && items.length >= DECK_MAX) return void toast.error(t("errors:DECK_TOO_LONG"));
+    if (!pinned && items.length >= DECK_MAX) return void say(EMOJI_ANSWERS, "errors:DECK_TOO_LONG");
     save.mutate(pinned ? items.filter((item) => item !== code) : [...items, code], {
-      onSuccess: () => toast.success(t(pinned ? "deck.unpinned" : "deck.pinned")),
+      onSuccess: () => say(EMOJI_ANSWERS, pinned ? "deck.unpinned" : "deck.pinned"),
     });
   };
   return (
@@ -306,7 +307,7 @@ function OwnerActions({ emojiId, name }: { emojiId: string; name: string }) {
   const withdraw = useMutation({
     mutationFn: () => submissionClient().withdrawSubmission({ emojiId }),
     onSuccess: async () => {
-      toast.success(t("submissions.withdrawn"));
+      say(EMOJI_ANSWERS, "submissions.withdrawn");
       await queryClient.invalidateQueries({ queryKey: emojiKeys.all });
       await navigate({ to: "/emoji/submissions" });
     },

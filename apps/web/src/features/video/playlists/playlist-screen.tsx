@@ -9,6 +9,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, toMillis, video } from "@tokuly/api";
 import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
 import { playlistTitle } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { GripVertical, ListVideo, ListX, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -24,6 +25,7 @@ import { CommentThread } from "#/features/comments";
 import { ContentActions, MoreAction, SaveAction, ShareAction } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playlistClient, videoKeys } from "../api";
 import { formatAge } from "../format";
@@ -102,7 +104,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
     mutationFn: (videoId: string) => playlistClient().removePlaylistItem({ playlistId, videoId }),
     onMutate: (videoId) => setRows(rows.filter((row) => row.video?.id !== videoId)),
     onSuccess: () => {
-      toast.success(t("playlist.toast.itemRemoved"));
+      say(VIDEO_ANSWERS, "playlist.toast.itemRemoved");
       refresh();
     },
     onError: (error) => {
@@ -115,7 +117,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
     onSuccess: () => {
       setDeleting(false);
       refresh();
-      toast.success(t("playlist.toast.deleted"));
+      say(VIDEO_ANSWERS, "playlist.toast.deleted");
       void navigate({ to: "/watch/playlists" });
     },
     onError: (error) => {

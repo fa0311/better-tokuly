@@ -12,6 +12,7 @@ import {
   momentPhase,
   rememberPostedMoment,
 } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
@@ -37,6 +38,7 @@ import { AccountChanged, currentAccount, ensureActive } from "#/features/session
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentToday } from "./data";
@@ -167,7 +169,7 @@ function MomentComposer() {
         forgetFiles(draftId);
         return;
       }
-      toast.error(t("composer.captureFailed"));
+      say(MOMENTS_ANSWERS, "composer.captureFailed");
     } finally {
       setSavingCapture(false);
       if (saved && side === "back" && !photos.front) setCameraFor("front");
@@ -186,7 +188,7 @@ function MomentComposer() {
       await capture(side, picked, account);
     } catch (error) {
       if (error instanceof AccountChanged) return;
-      toast.error(t("composer.captureFailed"));
+      say(MOMENTS_ANSWERS, "composer.captureFailed");
     }
   };
 
@@ -244,9 +246,7 @@ function MomentComposer() {
         queryClient.getQueryData<moments.GetTodayResponse>(momentKeys.today)?.day,
       );
       if (latestPromptKey !== submittedPromptKey) {
-        toast(t("camera.promptChangedTitle"), {
-          description: t("camera.promptChangedBody"),
-        });
+        say(MOMENTS_ANSWERS, "camera.promptChangedTitle");
         return;
       }
 
@@ -265,10 +265,10 @@ function MomentComposer() {
       ensureActive(account);
       setPosted(true);
       forgetFiles(draftId);
-      if (map.onMap && !response.moment?.where) toast(t("camera.locationFailed"));
+      if (map.onMap && !response.moment?.where) say(MOMENTS_ANSWERS, "camera.locationFailed");
       if (response.moment) {
         rememberPostedMoment(queryClient, response.moment);
-        toast.success(t("camera.posted"), next(momentThings(response.moment)));
+        say(MOMENTS_ANSWERS, "camera.posted", {}, { ...next(momentThings(response.moment)) });
       } else void queryClient.invalidateQueries({ queryKey: momentKeys.all });
     } catch (error) {
       if (error instanceof AccountChanged || abort.signal.aborted) return;
@@ -285,7 +285,7 @@ function MomentComposer() {
           return;
         }
       }
-      toast.error(t("composer.postFailed"), { description: errorMessage(error) });
+      toast.error(errorMessage(error));
     } finally {
       controller.current = null;
       posting.current = false;

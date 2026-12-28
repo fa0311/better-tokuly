@@ -21,6 +21,7 @@ import {
   payoutStatusKey,
   walletKeys,
 } from "@tokuly/core/wallet";
+import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -30,6 +31,7 @@ import { FormError, reasonOf, refuseFields, useAppForm } from "#/components/ui/f
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { earningsClient } from "./api";
 import { StatusChip, type Tone } from "./parts";
@@ -76,7 +78,7 @@ export function PayoutRequestDialog({
     mutationFn: (request: PayoutAttempt) => earningsClient().requestPayout(request),
     onSuccess: (answer) => {
       payoutAnswered(queryClient, answer);
-      toast.success(t("payout.toast.requested"));
+      say(WALLET_ANSWERS, "payout.toast.requested");
       onOpenChange(false);
     },
     onError: async (error) => {
@@ -269,13 +271,12 @@ export function PayoutRequestDialog({
 
 /** Withdrawing the user's own pending request; the coins return to their earnings. */
 export function useCancelPayout() {
-  const { t } = useTranslation("wallet");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payoutId: string) => earningsClient().cancelPayoutRequest({ payoutId }),
     onSuccess: (response) => {
       payoutAnswered(queryClient, response);
-      toast.success(t("payout.toast.cancelled"));
+      say(WALLET_ANSWERS, "payout.toast.cancelled");
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "wallet" }));

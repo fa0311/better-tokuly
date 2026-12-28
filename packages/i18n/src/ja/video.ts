@@ -7,7 +7,6 @@ export default {
     save: "保存する",
     close: "閉じる",
     copy: "コピー",
-    copied: "コピーしたよ！",
   },
   age: {
     now: "たった今",
@@ -346,7 +345,6 @@ export default {
       leadMembers: "このリンクを送ろう！参加にはログインが必要だよ。",
       qr: "招待リンクのQRコード",
       copy: "リンクをコピー",
-      copyFailed: "コピーできなかったよ。リンクを長押ししてコピーしてね",
       friends: "ともだちを招待する",
       pick: "招待する人をえらんでね",
       send: "{{count}}人に招待を送る",

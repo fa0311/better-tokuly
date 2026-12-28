@@ -92,8 +92,6 @@ export default {
     webNote: "アプリのアカウントのまま、Webでひらくよ！",
     signOut: "ログアウト",
     signOutAll: "すべての端末からログアウト",
-    signOutAllPending:
-      "オフラインだったので、ほかの端末のログアウトはスマホがオンラインに戻ったときにやるよ！",
     signOutDevice: "この端末のすべてのアカウントからログアウト",
     signOutDeviceConfirm:
       "この端末のすべてのアカウントからログアウトする？切り替えで入っているほかのアカウントもログアウトするよ。ほかの端末はそのまま！",
@@ -241,8 +239,6 @@ export default {
     posting: "もうすぐ完了…",
     paused: "アカウントを切り替えたからお休み中。もどったら続きからやるよ！",
     interrupted: "とちゅうで止まっちゃった。つながったら続きからやるよ",
-    doneStory: "記憶をのこしたよ！",
-    doneShort: "アップしたよ！処理がおわったら公開されるよ ⚡",
     videoFile: "動画の差し替え",
     doneVideoFile: "アップしたよ！処理がおわったら自動で差し替わるよ 🔁",
     retry: "もう一度",
@@ -311,7 +307,6 @@ export default {
     keepsAttachment: "つけてある画像・スタンプはそのままだよ",
     report: {
       title: "どうして通報する？",
-      sent: "通報したよ。教えてくれてありがとう！",
       categories: {
         SPAM: "スパム・宣伝",
         HARASSMENT: "いやがらせ・いじめ",
@@ -371,6 +366,7 @@ export default {
   places: {
     noRecentPosition: "現在地がわからないよ。位置情報をオンにして、もう一度ためしてね",
     pinHint: "マップを動かして、ピンを場所に合わせてね",
+    tapPinHint: "マップをタップすると、そこにピンが立つよ",
   },
   footprints: {
     recapSeen: "見たよ！",
@@ -409,7 +405,6 @@ export default {
       remove: "はずす",
       removeTitle: "「{{name}}」をはずす？",
       removeLead: "「さいきん使った」から消えて、許可したことも取り消すよ。",
-      removed: "はずしたよ",
     },
     store: {
       mine: "さいきん使った",
@@ -427,7 +422,6 @@ export default {
       open: "メニュー",
       reload: "読みこみなおす",
       revoke: "許可を取り消す",
-      revoked: "許可を取り消したよ",
       report: "通報する",
     },
     consent: {

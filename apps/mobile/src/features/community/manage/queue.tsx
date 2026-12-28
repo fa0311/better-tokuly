@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import { can, communityKeys, dropFromList, reviewedPost } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { router } from "expo-router";
 import { Eye, History } from "lucide-react-native";
 import { useState } from "react";
@@ -8,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS, useReviewQueue } from "../data";
 import { Byline, Notice } from "../parts";
@@ -66,7 +67,10 @@ function QueueItem({
       );
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
-      toast(t(decision === RESTORE ? "manage.queue.restored" : "manage.queue.removed"));
+      say(
+        COMMUNITY_ANSWERS,
+        decision === RESTORE ? "manage.queue.restored" : "manage.queue.removed",
+      );
     },
     { once: true },
   );

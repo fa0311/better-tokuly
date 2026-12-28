@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { errorReason, identity, social } from "@tokuly/api";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { profileQuery } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -25,6 +26,7 @@ import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { FollowButton } from "./follow-button";
 import { followClient, followKeys, refreshFollows } from "./follow-data";
@@ -132,7 +134,7 @@ function FollowList({
           : data,
       );
       setConfirmOpen(false);
-      toast.success(t("toast.removed"));
+      say(FRIENDS_ANSWERS, "toast.removed");
       return refreshFollows(queryClient);
     },
     onError: (error) => {

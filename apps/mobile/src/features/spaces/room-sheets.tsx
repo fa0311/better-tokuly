@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { spaces } from "@tokuly/api";
 import { answerSpace, parseTags, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   PIN_FIELD_OF_REASON,
   PIN_TEXT_MAX,
@@ -29,6 +30,7 @@ import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { spaceClient, useSpaceInvites, useSpacesConfig } from "./data";
 
@@ -59,7 +61,7 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
       answerSpace(queryClient, space.id, spaceClient().setPin({ spaceId: space.id, ...pin })),
     onSuccess: (_response, pin) => {
       onDone();
-      toast.success(t(pin.text || pin.url ? "toast.pinned" : "toast.unpinned"));
+      say(SPACES_ANSWERS, pin.text || pin.url ? "toast.pinned" : "toast.unpinned");
     },
   });
   const form = useAppForm({
@@ -181,7 +183,7 @@ function SettingsFields({ space, onDone }: { space: spaces.Space; onDone(): void
         );
         if (!answer) return;
         onDone();
-        toast.success(t("toast.saved"));
+        say(SPACES_ANSWERS, "toast.saved");
       } catch (error) {
         showRefusal(formApi, error, SPACE_FIELD_OF_REASON, "spaces");
       }
@@ -272,11 +274,9 @@ export function InvitesSheet({
     onSuccess: (response) => {
       setPicking(false);
       refresh();
-      toast.success(
-        response.invitedCount > 0
-          ? t("toast.invited", { count: response.invitedCount })
-          : t("toast.invitedNone"),
-      );
+      say(SPACES_ANSWERS, response.invitedCount > 0 ? "toast.invited" : "toast.invitedNone", {
+        count: response.invitedCount,
+      });
       if (!moderator) onClose();
     },
     onError: fail,

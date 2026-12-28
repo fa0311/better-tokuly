@@ -9,6 +9,7 @@ import {
   shortFormChanges,
   soundTitle,
 } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { BarChart3, Music2, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture, useTakesLong } from "#/lib/withheld";
@@ -134,7 +136,7 @@ function EditForm({
       // Chosen since, it is not the one that was sent.
       setCover((now) => (now === sent.cover ? undefined : now));
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
-      toast.success(t("edit.saved"));
+      say(SHORTS_ANSWERS, "edit.saved");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "shorts" })),
   });
@@ -142,7 +144,7 @@ function EditForm({
     mutationFn: () => shortClient().deleteShort({ shortId: short.id }),
     onSuccess: () => {
       removeShortEverywhere(queryClient, short.id);
-      toast.success(t("studio.deleted"));
+      say(SHORTS_ANSWERS, "studio.deleted");
       void guard.leave(() => navigate({ to: "/shorts/studio" }));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "shorts" })),

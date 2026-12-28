@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { emoji } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode } from "@tokuly/core/emoji";
+import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { EMOJI_FIELD_OF_REASON } from "@tokuly/core/emoji/rules";
 import { type Href, router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -12,10 +13,10 @@ import { confirm } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
 import { notThere } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { syncCatalog } from "./catalog";
 import { NS, useEmojiDetail, useSubmitterProfile } from "./data";
 import { EMPTY_DRAFT, type EmojiDraft, EmojiFields } from "./emoji-form";
@@ -79,10 +80,10 @@ export function SubmitScreen() {
     if (made?.state === emoji.EmojiState.APPROVED && made.emoji) {
       // A trusted submitter's emoji is in the catalogue already: bring this phone's copy along.
       void syncCatalog();
-      toast.success(t("submit.added", { code: shortcode(made.emoji.name) }));
+      say(EMOJI_ANSWERS, "submit.added", { code: shortcode(made.emoji.name) });
       leave({ pathname: "/emoji/[name]", params: { name: emojiPageParam(made.emoji.name) } });
     } else {
-      toast.success(t("submit.sent"));
+      say(EMOJI_ANSWERS, "submit.sent");
       leave("/emoji/submissions");
     }
   };
@@ -186,7 +187,7 @@ function EditForm({ detail, current }: { detail: emoji.EmojiDetail; current: emo
           }),
         );
         if (!answer) return;
-        toast.success(t(rejected ? "submissions.resubmitted" : "submissions.saved"));
+        say(EMOJI_ANSWERS, rejected ? "submissions.resubmitted" : "submissions.saved");
         void queryClient.invalidateQueries({ queryKey: emojiKeys.all });
         leave("/emoji/submissions");
       } catch (error) {

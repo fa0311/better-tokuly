@@ -20,6 +20,7 @@ import {
   toPeriodDrafts,
   WEEKDAYS,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   endDateRule,
   MAX_PERIODS,
@@ -32,7 +33,6 @@ import {
 } from "@tokuly/core/school/rules";
 import { Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { useNameOf } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
@@ -47,6 +47,7 @@ import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError } from "./api";
 import { Segmented } from "./parts";
@@ -93,7 +94,7 @@ export function TermDialog({
             })
           : await timetableClient().createTerm({ ...shared, current: value.current });
         if ("removedEntryCount" in response && response.removedEntryCount > 0)
-          toast(t("terms.removedEntries", { count: response.removedEntryCount }));
+          say(SCHOOL_ANSWERS, "terms.removedEntries", { count: response.removedEntryCount });
         refreshSchool(queryClient, "timetable");
         if (response.term) onSaved?.(response.term);
         onOpenChange(false);
@@ -112,7 +113,7 @@ export function TermDialog({
   const remove = useMutation({
     mutationFn: () => timetableClient().deleteTerm({ termId: term?.id ?? "" }),
     onSuccess: () => {
-      toast.success(t("terms.deleted"));
+      say(SCHOOL_ANSWERS, "terms.deleted");
       refreshSchool(queryClient, "timetable");
       setDeleting(false);
       onOpenChange(false);
@@ -421,10 +422,9 @@ export function ShareDialog({
                 : [],
           },
         });
-        toast.success(
-          value.audience === school.TimetableAudience.NOBODY
-            ? t("share.savedPrivate")
-            : t("share.saved"),
+        say(
+          SCHOOL_ANSWERS,
+          value.audience === school.TimetableAudience.NOBODY ? "share.savedPrivate" : "share.saved",
         );
         refreshSchool(queryClient, "timetable");
         onOpenChange(false);
@@ -714,12 +714,12 @@ export function CopyDialog({
           name: target ? "" : name,
           overwrite: Boolean(target) && overwrite,
         });
-        toast.success(t("copy.done", { count: response.copiedEntryCount }), {
-          description:
-            response.skippedEntryCount > 0
-              ? t("copy.skipped", { count: response.skippedEntryCount })
-              : undefined,
-        });
+        say(
+          SCHOOL_ANSWERS,
+          "copy.done",
+          { count: response.copiedEntryCount },
+          { detail: response.skippedEntryCount > 0 && { count: response.skippedEntryCount } },
+        );
         refreshSchool(queryClient, "timetable", "subjects");
         onOpenChange(false);
         void navigate({ to: "/school/timetable", search: { term: response.term?.id } });

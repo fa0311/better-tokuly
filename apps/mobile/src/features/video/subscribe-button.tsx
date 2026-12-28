@@ -1,9 +1,11 @@
 import { type common, video } from "@tokuly/api";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Bell } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useSubscribe } from "./data";
 
@@ -47,7 +49,12 @@ export function SubscribeButton({
 
   const set = async (next: boolean, level?: video.NotificationLevel) => {
     setLocal({ subscribed: next, basis });
-    if (!(await change(channel.id, next, { level, sourceVideoId }))) setLocal(null);
+    if (!(await change(channel.id, next, { level, sourceVideoId }))) return setLocal(null);
+    // Another level of the same subscription shows on its button.
+    if (next !== isSubscribed)
+      say(VIDEO_ANSWERS, next ? "subscribe.done" : "subscribe.undone", {
+        name: nameOf({ channel }),
+      });
   };
 
   return (

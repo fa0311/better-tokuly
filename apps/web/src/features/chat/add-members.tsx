@@ -2,11 +2,13 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { memberLimitOf, personId } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { groupMembersRule, MEMBERS_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import { toast } from "sonner";
 import { PeoplePicker } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, conversationClient } from "./api";
 import { useConversationContext } from "./conversation-context";
@@ -41,7 +43,7 @@ export function AddMembersDialog({
             userIds: value.members.map((user) => user.id),
           }),
         );
-        toast.success(t("toast.membersAdded", { count: response.added.length }));
+        say(CHAT_ANSWERS, "toast.membersAdded", { count: response.added.length });
         formApi.reset();
         afterMembersChanged(conversation, me.id);
         void queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });

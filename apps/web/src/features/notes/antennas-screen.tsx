@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
 import { ANTENNAS_MAX, antennaSourceKey, antennaWords, dropAntenna } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { MoreHorizontal, Pencil, Radio, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AntennaEditor } from "./antennas-editor";
 import { antennaClient, useAntenna, useAntennas } from "./lists-api";
@@ -158,7 +160,7 @@ function AntennaMenu({ antenna }: { antenna: notes.Antenna }) {
     mutationFn: () => antennaClient().deleteAntenna({ antennaId: antenna.id }),
     onSuccess: async () => {
       setDeleting(false);
-      toast.success(t("toast.antennaDeleted"));
+      say(NOTES_ANSWERS, "notelists:toast.antennaDeleted");
       await dropAntenna(queryClient, antenna.id);
       void navigate({ to: "/notes/antennas" });
     },

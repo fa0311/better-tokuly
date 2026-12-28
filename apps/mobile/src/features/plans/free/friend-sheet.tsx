@@ -1,6 +1,7 @@
 import type { plans } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { draftFromFreeStatus, freeExpiry, freeWhen, type PlanDraft } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { FREE_ANSWER_MAX } from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
 import { CalendarPlus, MapPin, MessageCircle } from "lucide-react-native";
@@ -12,9 +13,9 @@ import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { messageFriend } from "#/features/friends/message";
 import { useNow } from "#/lib/clock";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
 import { setPlanDraft } from "../draft";
@@ -61,7 +62,7 @@ export function FreeFriendSheet({
           if (!response) return;
           setAnswered(response.planDraft);
           setMessage("");
-          toast.success(t("free.sent", { name }));
+          say(PLANS_ANSWERS, "free.sent", { name });
         },
       },
     );

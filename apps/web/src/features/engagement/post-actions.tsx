@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, geo } from "@tokuly/api";
 import { deletable, type Offers, offers, type Said, type Surface } from "@tokuly/core/actions";
 import { postSubject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { takeOffMap } from "@tokuly/core/happenings";
 import type { PostRef } from "@tokuly/core/map";
 import { momentReply } from "@tokuly/core/moments";
@@ -14,6 +15,7 @@ import { useFriendReach } from "#/features/map/data";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import type { ActionRuns } from "./action-tiles";
@@ -74,7 +76,7 @@ export function usePostActions(
   const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: "map" }));
   const takeOff = useMutation({
     mutationFn: () => takeOffMap(queryClient, () => api().service(geo.WhereService), whereId ?? ""),
-    onSuccess: () => toast.success(t("map:happenings.takenOff")),
+    onSuccess: () => say(ENGAGEMENT_ANSWERS, "map:happenings.takenOff"),
     onError: complain,
   });
 

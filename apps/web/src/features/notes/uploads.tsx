@@ -1,6 +1,7 @@
 import type { media } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
 import { beingChecked, chosenPeopleOnly } from "@tokuly/core/media";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Film, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import {
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { uploadFile, waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -41,9 +43,6 @@ export interface UploadRules {
 
 const fileKind = (file: File): Upload["kind"] | undefined =>
   file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : undefined;
-const say = (key: string, options?: Record<string, unknown>) =>
-  i18n.t(key, { ns: "notes", ...options });
-
 /**
  * Pictures and videos being attached: each picked file is uploaded and
  * processed in the background while its preview shows, can be taken out
@@ -97,11 +96,11 @@ export function useUploads(rules: UploadRules) {
     } catch (error) {
       if (controller.signal.aborted) return;
       remove(upload.key);
-      toast.error(
+      const why =
         error instanceof AssetFailedError && error.reason === "PROCESSING_FAILED"
-          ? say("uploads.failed")
-          : errorMessage(error, { namespace: "notes" }),
-      );
+          ? i18n.t("uploads.failed", { ns: "notes" })
+          : errorMessage(error, { namespace: "notes" });
+      toast.error(why);
     } finally {
       controllers.current.delete(upload.key);
     }
@@ -112,11 +111,11 @@ export function useUploads(rules: UploadRules) {
       const kind = fileKind(file);
       const existing = current.current;
       if (!kind) {
-        toast.error(say("uploads.unsupported"));
+        say(NOTES_ANSWERS, "uploads.unsupported");
         continue;
       }
       if (existing.length >= rules.maxItems) {
-        toast.error(say("uploads.tooMany", { count: rules.maxItems }));
+        say(NOTES_ANSWERS, "uploads.tooMany", { count: rules.maxItems });
         break;
       }
       if (
@@ -124,7 +123,7 @@ export function useUploads(rules: UploadRules) {
         existing.length > 0 &&
         (kind === "video" || existing.some((item) => item.kind === "video"))
       ) {
-        toast.error(say("uploads.videoAlone"));
+        say(NOTES_ANSWERS, "uploads.videoAlone");
         continue;
       }
       const upload: Upload = {

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { engagement } from "@tokuly/api";
 import { isFavorites } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { Ellipsis, FolderOpen, Globe, Lock, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { bookmarkClient, refreshBookmarks } from "./api";
 import { useCollectionName } from "./collection-chooser";
@@ -39,7 +41,7 @@ export function CollectionHeader({
       setDeleting(false);
       onDeleted();
       await refreshBookmarks(queryClient);
-      toast(t("bookmarks.collectionDeleted"));
+      say(ENGAGEMENT_ANSWERS, "bookmarks.collectionDeleted");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "engagement" })),
   });

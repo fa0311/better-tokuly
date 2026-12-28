@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { spaces } from "@tokuly/api";
 import { answerSpace, patchSpace, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { Bell, BellRing } from "lucide-react";
 import { toast } from "sonner";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient } from "./api";
 
@@ -43,7 +45,7 @@ export function ReminderButton({
     },
     onSuccess: (_response, next) => {
       void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
-      toast.success(t(next ? "toast.reminderOn" : "toast.reminderOff"));
+      say(SPACES_ANSWERS, next ? "toast.reminderOn" : "toast.reminderOff");
     },
     onError: (error, next) => {
       patchSpace(queryClient, space.id, (loaded) =>

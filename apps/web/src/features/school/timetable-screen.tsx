@@ -15,6 +15,7 @@ import {
   type Slot,
   schoolKeys,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   SCHOOL_MEMO_MAX,
   SCHOOL_NAME_MAX,
@@ -50,6 +51,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError, useSubjects, useTerm, useTerms } from "./api";
 import { TimetableGrid } from "./grid";
@@ -133,19 +135,19 @@ export function TimetableScreen({
   };
 
   /** Offers to take back the paint or erase that just went through (one toast: the last tap is the one that can be undone). */
-  const offerUndo = (message: string, input: UndoInput) =>
-    toast(message, {
+  const offerUndo = (
+    line: "timetable.placed" | "timetable.cleared",
+    values: { subject?: string },
+    input: UndoInput,
+  ) =>
+    say(SCHOOL_ANSWERS, line, values, {
       id: UNDO_TOAST,
-      duration: 6000,
-      action: {
-        label: t("timetable.undo"),
-        onClick: (event) => {
-          // Keep this toast open: the answer replaces it in place (same id). Letting it close
-          // first would make a quick answer update a toast that is already leaving, so the
-          // confirmation never showed.
-          event.preventDefault();
-          if (!undo.isPending) undo.mutate(input);
-        },
+      step: (event) => {
+        // Keep this toast open: the answer replaces it in place (same id). Letting it close
+        // first would make a quick answer update a toast that is already leaving, so the
+        // confirmation never showed.
+        event.preventDefault();
+        if (!undo.isPending) undo.mutate(input);
       },
     });
 
@@ -199,11 +201,15 @@ export function TimetableScreen({
         ),
         ...response.entries,
       ]);
-      offerUndo(t("timetable.placed", { subject: input.subject.name }), {
-        termId: input.termId,
-        removeIds: response.entries.map((entry) => entry.id),
-        restore: context.displaced.filter(isSaved),
-      });
+      offerUndo(
+        "timetable.placed",
+        { subject: input.subject.name },
+        {
+          termId: input.termId,
+          removeIds: response.entries.map((entry) => entry.id),
+          restore: context.displaced.filter(isSaved),
+        },
+      );
     },
     // Only this tap is taken back (the slot as it was), so taps made since stay on the grid.
     onError: (error, input, context) => {
@@ -229,11 +235,15 @@ export function TimetableScreen({
       return { removed };
     },
     onSuccess: (_response, input, context) =>
-      offerUndo(t("timetable.cleared"), {
-        termId: input.termId,
-        removeIds: [],
-        restore: context.removed,
-      }),
+      offerUndo(
+        "timetable.cleared",
+        {},
+        {
+          termId: input.termId,
+          removeIds: [],
+          restore: context.removed,
+        },
+      ),
     onError: (error, input, context) => {
       if (context)
         patchEntries(input.termId, (current) => [
@@ -276,7 +286,7 @@ export function TimetableScreen({
         ...input.restore,
       ]);
     },
-    onSuccess: () => toast.success(t("timetable.undone"), { id: UNDO_TOAST }),
+    onSuccess: () => say(SCHOOL_ANSWERS, "timetable.undone", {}, { id: UNDO_TOAST }),
     onError: (error) => {
       toast.dismiss(UNDO_TOAST);
       toastError(error);

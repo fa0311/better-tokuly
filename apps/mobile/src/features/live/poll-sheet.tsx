@@ -9,6 +9,7 @@ import {
   type PollProblem,
   storePoll,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { Plus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,8 +21,8 @@ import { IconButton } from "#/components/icon-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FieldRow, FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 
 /**
@@ -43,7 +44,7 @@ export function PollSheet({ streamId, onClose }: { streamId: string; onClose(): 
       onClose();
       if (!answer) return;
       storePoll(queryClient, answer.poll);
-      toast.success(t("poll.created"));
+      say(LIVE_ANSWERS, "poll.created");
     },
   });
   const [refused, setRefused] = useState<string>();

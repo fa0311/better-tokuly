@@ -1,10 +1,11 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { engagement, type shorts } from "@tokuly/api";
 import { SHORT_SHARE_TARGET, shortSubject } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { toast } from "sonner";
 import { type ShareWay, useEngagement, useReact } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
-import { useTranslation } from "#/lib/use-translation";
+import { say } from "#/lib/say";
 import {
   feedClient,
   patchShortEverywhere,
@@ -63,7 +64,6 @@ export function useShortShareRecord(short: shorts.Short): (way: ShareWay) => Pro
  * offers to take it back, which puts the lists back as they were.
  */
 export function useNotInterested(short: shorts.Short) {
-  const { t } = useTranslation("shorts");
   const queryClient = useQueryClient();
   return async () => {
     const before: [QueryKey, unknown][] = queryClient.getQueriesData({ queryKey: shortKeys.all });
@@ -75,10 +75,12 @@ export function useNotInterested(short: shorts.Short) {
     };
     try {
       await feedClient().markNotInterested({ shortId: short.id });
-      toast.message(t("notInterested.done"), {
-        action: {
-          label: t("notInterested.undo"),
-          onClick: () => {
+      say(
+        SHORTS_ANSWERS,
+        "notInterested.done",
+        {},
+        {
+          step: () => {
             restore();
             feedClient()
               .undoNotInterested({ shortId: short.id })
@@ -89,7 +91,7 @@ export function useNotInterested(short: shorts.Short) {
               });
           },
         },
-      });
+      );
     } catch (error) {
       restore();
       toast.error(errorMessage(error, { namespace: "shorts" }));

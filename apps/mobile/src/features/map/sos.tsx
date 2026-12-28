@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type geo, identity, type social, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { mapKeys, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded, sosTold } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useIsFocused } from "expo-router";
 import { Siren } from "lucide-react-native";
 import { useEffect } from "react";
@@ -33,6 +34,7 @@ import { useFriendActions } from "#/features/friends/actions";
 import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { useLayout } from "#/lib/layout";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { safetyClient, useActiveSos, useFriendName } from "./data";
 import { useOverSheet } from "./map-sheet";
@@ -220,7 +222,7 @@ function MySos({ sos }: { sos: geo.Sos }) {
     mutationFn: () => safetyClient().resolveSos({ sosId: sos.id }, { timeoutMs: SOS_TIMEOUT_MS }),
     onSuccess: () => {
       sosEnded(queryClient, sos.id);
-      toast.success(t("sos.resolved"));
+      say(MAP_ANSWERS, "sos.resolved");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });

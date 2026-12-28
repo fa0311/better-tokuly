@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { CHAT_AUDIENCES, defaultChatSettings, SLOW_MODES } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -8,6 +9,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, patchStream } from "../api";
 
@@ -96,7 +98,7 @@ export function ChatSettingsDialog({
     mutationFn: () => chatClient().updateChatSettings({ streamId, chat: value }),
     onSuccess: ({ chat }) => {
       if (chat) patchStream(queryClient, streamId, (current) => ({ ...current, chat }));
-      toast.success(t("chatSettings.saved"));
+      say(LIVE_ANSWERS, "chatSettings.saved");
       setDraft(null);
       onOpenChange(false);
     },

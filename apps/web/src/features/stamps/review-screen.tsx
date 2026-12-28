@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, stamp, toDate } from "@tokuly/api";
 import { patchPack, stampKeys } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { PACK_REJECTION_MAX, packRejectionRule } from "@tokuly/core/stamps/rules";
 import {
   BadgeCheck,
@@ -31,6 +32,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { reviewClient, storeClient } from "./api";
@@ -123,13 +125,12 @@ function Queue({
 }
 
 function useTrust() {
-  const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { userId: string; trusted: boolean }) =>
       reviewClient().setCreatorTrusted(input),
     onSuccess: (_, input) => {
-      toast.success(input.trusted ? t("toast.trusted") : t("toast.untrusted"));
+      say(STAMPS_ANSWERS, input.trusted ? "toast.trusted" : "toast.untrusted");
       return queryClient.invalidateQueries({ queryKey: stampKeys.review });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "stamps" })),
@@ -165,7 +166,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
   const approve = useMutation({
     mutationFn: () => reviewClient().approvePack({ packId: summary.id }),
     onSuccess: () => {
-      toast.success(t("toast.approved", { name: summary.name }));
+      say(STAMPS_ANSWERS, "toast.approved", { name: summary.name });
       return decided();
     },
     onError,
@@ -181,7 +182,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
         return queryClient.invalidateQueries({ queryKey: stampKeys.review });
       }
       setRejecting(false);
-      toast.success(t("toast.rejected", { name: summary.name }));
+      say(STAMPS_ANSWERS, "toast.rejected", { name: summary.name });
       await decided();
     },
   });
@@ -483,11 +484,7 @@ function ShelfCard({ pack }: { pack: stamp.PackSummary }) {
       const updated = response.pack;
       if (updated)
         patchPack(queryClient, pack.id, (summary) => ({ ...summary, featured: updated.featured }));
-      toast.success(
-        featured
-          ? t("toast.featured", { name: pack.name })
-          : t("toast.unfeatured", { name: pack.name }),
-      );
+      say(STAMPS_ANSWERS, featured ? "toast.featured" : "toast.unfeatured", { name: pack.name });
       return queryClient.invalidateQueries({ queryKey: stampKeys.store });
     },
     onError: (error, featured) => {

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type stamp } from "@tokuly/api";
 import { stampKeys, stampQueries } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { toast } from "#/components/toast";
 import { useBalance } from "#/features/wallet/data";
 import { coinText } from "#/features/wallet/parts";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { NS, purchasePack, storeClient } from "./data";
 
 /**
@@ -46,7 +48,7 @@ export function PurchaseSheet({
     setRepriced(false);
     try {
       if (await purchasePack(queryClient, pack.id, offered)) {
-        toast.success(t("toast.purchased", { name: pack.name }));
+        say(STAMPS_ANSWERS, "toast.purchased", { name: pack.name });
         onOpenChange(false);
       }
       void balance.refetch();

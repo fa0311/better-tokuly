@@ -8,6 +8,7 @@ import {
   rememberPurchase,
   safeCheckoutUrl,
 } from "@tokuly/core/wallet";
+import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { CircleCheck, CircleX, Clock3, ExternalLink, FlaskConical, Hourglass } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +16,7 @@ import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { CoinBurst, useCoinBurst } from "./celebration";
@@ -66,7 +68,6 @@ export function DevelopmentNote({ className }: { className?: string }) {
 
 /** Confirming and cancelling a purchase, with the results written to the cache. */
 export function usePurchaseActions(purchaseId: string) {
-  const { t } = useTranslation("wallet");
   const queryClient = useQueryClient();
   const confirm = useMutation({
     mutationFn: (providerProof: string) =>
@@ -83,7 +84,7 @@ export function usePurchaseActions(purchaseId: string) {
       rememberPurchase(queryClient, response.purchase);
       // Paid before it could be cancelled: the page shows the coins.
       if (response.purchase?.status !== wallet.PurchaseStatus.COMPLETED)
-        toast(t("purchase.toast.cancelled"));
+        say(WALLET_ANSWERS, "purchase.toast.cancelled");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
   });
@@ -92,7 +93,7 @@ export function usePurchaseActions(purchaseId: string) {
     confirm.mutate(providerProof, {
       onSuccess: (response) => {
         if (response.purchase?.status === wallet.PurchaseStatus.PENDING)
-          toast(t("purchase.toast.stillPending"));
+          say(WALLET_ANSWERS, "purchase.toast.stillPending");
       },
     });
   return { confirm, cancel, check };

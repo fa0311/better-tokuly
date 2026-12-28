@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { ownAccount } from "@tokuly/core/hosts";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Download, PackageOpen, TriangleAlert } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Linking, Text, View } from "react-native";
@@ -11,6 +12,7 @@ import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 
 /** How long a finished archive can be downloaded (`DATA_EXPORT_STATE_EXPIRED` after that). */
@@ -38,7 +40,7 @@ export function ExportSection({ me }: { me: identity.Me }) {
       asAccount((account) => account.api.service(identity.AccountService).requestDataExport({})),
     onSuccess: (asked) => {
       if (!asked) return;
-      toast.success(t("data.export.requestedToast"));
+      say(SETTINGS_ANSWERS, "data.export.requestedToast");
       return queryClient.invalidateQueries({ queryKey: exportsKey });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
