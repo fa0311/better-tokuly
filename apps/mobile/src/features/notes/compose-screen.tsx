@@ -20,7 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
-import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
+import { KeyboardFormWithBar } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -376,163 +376,167 @@ function Composer({
         : t("compose.title.new");
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
   if (mustAgree) return <RulesAgreement rules={rules} />;
-  // The toolbar stays on the keyboard; the field being typed in scrolls above it.
+  // The toolbar stays on the keyboard; the field being typed in scrolls above both.
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-composer">
-      <KeyboardAvoidingView className="flex-1">
-        <KeyboardAwareScrollView contentContainerClassName="gap-3 px-4 pt-4 pb-6">
-          {replyTo && (
-            <ContextNote
-              note={replyTo}
-              label={t("compose.replyingTo", {
-                handle: newest({ user: replyTo.author }).user?.handle ?? "",
-              })}
-            />
-          )}
-          {restored && (
-            <View
-              testID="note-restored"
-              className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
-            >
-              <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
-                {t("compose.draftRestored")}
-              </Text>
-              <Pressable
-                testID="note-restored-discard"
-                accessibilityRole="button"
-                onPress={() => {
-                  words.clear();
-                  options.forget();
-                  setRestored(false);
-                  forgetUnsent();
-                }}
-                className="min-h-11 justify-center px-2"
-              >
-                <Text className="text-sm font-bold text-brand">{t("compose.discardDraft")}</Text>
-              </Pressable>
+      <KeyboardFormWithBar
+        contentContainerClassName="gap-3 px-4 pt-4 pb-6"
+        bar={
+          <>
+            <View className="border-t border-line bg-surface px-2 pt-2">
+              <NoteSwitches options={options} />
             </View>
-          )}
-          <NoteAudience options={options} />
-          <NoteWords
-            words={words}
-            testID="note-text"
-            autoFocus
-            placeholder={replyTo ? t("compose.replyPlaceholder") : t("compose.placeholder")}
-            className="min-h-[120px]"
-          />
-          <WarningField options={options} />
-          <PhotoStrip
-            photos={photos.photos}
-            onRemove={photos.remove}
-            everyone={everyone}
-            below={(photo, index) => (
-              <PhotoFields options={options} photo={photo.key} index={index} />
-            )}
-          />
-          {shownStamp && (
-            <View className="self-start">
-              <StampImage stamp={shownStamp} size={112} />
+            {/* The tools, then what is done with the note; on a narrow phone the two wrap. */}
+            <View className="flex-row flex-wrap items-center gap-1 bg-surface px-2 py-2">
               <Pressable
-                testID="note-remove-stamp"
+                testID="note-add-photo"
                 accessibilityRole="button"
-                accessibilityLabel={tm("stamps.remove")}
+                accessibilityLabel={t("compose.addMedia")}
+                disabled={photos.full}
                 onPress={() => {
-                  setStamp(undefined);
-                  setKeptStampId("");
+                  photos.pick();
                   setTouched(true);
                 }}
-                className="absolute -top-1 -right-2 rounded-full bg-ink p-1"
+                className="rounded-full p-2.5"
               >
-                <X color={colors.surface} size={14} />
+                <ImagePlus color={colors.brand} size={22} />
               </Pressable>
-            </View>
-          )}
-          <NoteExtras
-            options={options}
-            place={place}
-            onPlace={(next) => {
-              setPlace(next);
-              setTouched(true);
-            }}
-            placing={placing}
-            onPlacing={setPlacing}
-          />
-          {quote && <ContextNote note={quote} />}
-        </KeyboardAwareScrollView>
-        <View className="border-t border-line bg-surface px-2 pt-2">
-          <NoteSwitches options={options} />
-        </View>
-        {/* The tools, then what is done with the note; on a narrow phone the two wrap. */}
-        <View className="flex-row flex-wrap items-center gap-1 bg-surface px-2 py-2">
-          <Pressable
-            testID="note-add-photo"
-            accessibilityRole="button"
-            accessibilityLabel={t("compose.addMedia")}
-            disabled={photos.full}
-            onPress={() => {
-              photos.pick();
-              setTouched(true);
-            }}
-            className="rounded-full p-2.5"
-          >
-            <ImagePlus color={colors.brand} size={22} />
-          </Pressable>
-          {photos.node}
-          <Pressable
-            testID="note-add-emoji"
-            accessibilityRole="button"
-            accessibilityLabel={tm("emoji.pick")}
-            onPress={() => setPickingEmoji(true)}
-            className="rounded-full p-2.5"
-          >
-            <Smile color={colors.brand} size={22} />
-          </Pressable>
-          <Pressable
-            testID="note-add-stamp"
-            accessibilityRole="button"
-            accessibilityLabel={tm("stamps.pick")}
-            onPress={() => setPickingStamp(true)}
-            className="rounded-full p-2.5"
-          >
-            <Sticker color={colors.brand} size={22} />
-          </Pressable>
-          <NoteTools
-            options={options}
-            placed={Boolean(place) || placing}
-            onPlace={() => setPlacing(!placing)}
-          />
-          <View className="ml-auto flex-row items-center gap-1">
-            <Text className={`mr-2 text-sm font-black ${over ? "text-danger" : "text-coral"}`}>
-              {length > COUNT_FROM ? `${length}/${NOTE_MAX_CHARS}` : ""}
-            </Text>
-            {scheduleAt === undefined && (
-              <Button
-                testID="note-save-draft"
-                variant="ghost"
-                size="sm"
-                disabled={!hasContent || over || photos.busy || Boolean(busy)}
-                loading={busy === "draft"}
-                onPress={() => void keepAsDraft()}
+              {photos.node}
+              <Pressable
+                testID="note-add-emoji"
+                accessibilityRole="button"
+                accessibilityLabel={tm("emoji.pick")}
+                onPress={() => setPickingEmoji(true)}
+                className="rounded-full p-2.5"
               >
-                {t("compose.saveDraft")}
-              </Button>
-            )}
-            <Button
-              testID="note-post"
-              size="sm"
-              disabled={!canPost}
-              loading={busy === "post" || (scheduleAt !== undefined && busy === "draft")}
-              onPress={() => void (scheduleAt === undefined ? post() : keepAsDraft())}
+                <Smile color={colors.brand} size={22} />
+              </Pressable>
+              <Pressable
+                testID="note-add-stamp"
+                accessibilityRole="button"
+                accessibilityLabel={tm("stamps.pick")}
+                onPress={() => setPickingStamp(true)}
+                className="rounded-full p-2.5"
+              >
+                <Sticker color={colors.brand} size={22} />
+              </Pressable>
+              <NoteTools
+                options={options}
+                placed={Boolean(place) || placing}
+                onPlace={() => setPlacing(!placing)}
+              />
+              <View className="ml-auto flex-row items-center gap-1">
+                <Text className={`mr-2 text-sm font-black ${over ? "text-danger" : "text-coral"}`}>
+                  {length > COUNT_FROM ? `${length}/${NOTE_MAX_CHARS}` : ""}
+                </Text>
+                {scheduleAt === undefined && (
+                  <Button
+                    testID="note-save-draft"
+                    variant="ghost"
+                    size="sm"
+                    disabled={!hasContent || over || photos.busy || Boolean(busy)}
+                    loading={busy === "draft"}
+                    onPress={() => void keepAsDraft()}
+                  >
+                    {t("compose.saveDraft")}
+                  </Button>
+                )}
+                <Button
+                  testID="note-post"
+                  size="sm"
+                  disabled={!canPost}
+                  loading={busy === "post" || (scheduleAt !== undefined && busy === "draft")}
+                  onPress={() => void (scheduleAt === undefined ? post() : keepAsDraft())}
+                >
+                  {scheduleAt !== undefined
+                    ? t("compose.schedule.submit")
+                    : replyTo
+                      ? t("compose.reply")
+                      : t("compose.post")}
+                </Button>
+              </View>
+            </View>
+          </>
+        }
+      >
+        {replyTo && (
+          <ContextNote
+            note={replyTo}
+            label={t("compose.replyingTo", {
+              handle: newest({ user: replyTo.author }).user?.handle ?? "",
+            })}
+          />
+        )}
+        {restored && (
+          <View
+            testID="note-restored"
+            className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
+          >
+            <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
+              {t("compose.draftRestored")}
+            </Text>
+            <Pressable
+              testID="note-restored-discard"
+              accessibilityRole="button"
+              onPress={() => {
+                words.clear();
+                options.forget();
+                setRestored(false);
+                forgetUnsent();
+              }}
+              className="min-h-11 justify-center px-2"
             >
-              {scheduleAt !== undefined
-                ? t("compose.schedule.submit")
-                : replyTo
-                  ? t("compose.reply")
-                  : t("compose.post")}
-            </Button>
+              <Text className="text-sm font-bold text-brand">{t("compose.discardDraft")}</Text>
+            </Pressable>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        )}
+        <NoteAudience options={options} />
+        <NoteWords
+          words={words}
+          testID="note-text"
+          autoFocus
+          placeholder={replyTo ? t("compose.replyPlaceholder") : t("compose.placeholder")}
+          className="min-h-[120px]"
+        />
+        <WarningField options={options} />
+        <PhotoStrip
+          photos={photos.photos}
+          onRemove={photos.remove}
+          everyone={everyone}
+          below={(photo, index) => (
+            <PhotoFields options={options} photo={photo.key} index={index} />
+          )}
+        />
+        {shownStamp && (
+          <View className="self-start">
+            <StampImage stamp={shownStamp} size={112} />
+            <Pressable
+              testID="note-remove-stamp"
+              accessibilityRole="button"
+              accessibilityLabel={tm("stamps.remove")}
+              onPress={() => {
+                setStamp(undefined);
+                setKeptStampId("");
+                setTouched(true);
+              }}
+              className="absolute -top-1 -right-2 rounded-full bg-ink p-1"
+            >
+              <X color={colors.surface} size={14} />
+            </Pressable>
+          </View>
+        )}
+        <NoteExtras
+          options={options}
+          place={place}
+          onPlace={(next) => {
+            setPlace(next);
+            setTouched(true);
+          }}
+          placing={placing}
+          onPlacing={setPlacing}
+        />
+        {quote && <ContextNote note={quote} />}
+      </KeyboardFormWithBar>
       <EmojiPicker
         visible={pickingEmoji}
         onPick={words.insertEmoji}

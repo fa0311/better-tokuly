@@ -48,7 +48,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
-import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
+import { KeyboardFormWithBar } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Spinner } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
@@ -384,267 +384,269 @@ export function HereScreen({ context }: { context: HereContext }) {
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="here-form">
-      <KeyboardAvoidingView className="flex-1">
-        <KeyboardAwareScrollView contentContainerClassName="gap-5 px-4 pt-4 pb-6">
-          {restored && (
-            <View
-              testID="here-restored"
-              className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
-            >
-              <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
-                {t("notes:compose.draftRestored")}
-              </Text>
-              <Pressable
-                testID="here-restored-discard"
-                accessibilityRole="button"
-                onPress={() => {
-                  words.clear();
-                  options.forget();
-                  setRestored(false);
-                  keepUnsent(UNSENT, "");
-                }}
-                className="min-h-11 justify-center px-2"
+      <KeyboardFormWithBar
+        contentContainerClassName="gap-5 px-4 pt-4 pb-6"
+        bar={
+          <View className="border-t border-line bg-surface px-4 py-3">
+            {short ? (
+              <Button
+                testID="drop-gift-buy"
+                size="lg"
+                variant="lime"
+                block
+                onPress={() => router.push("/wallet/buy")}
               >
-                <Text className="text-sm font-bold text-brand">
-                  {t("notes:compose.discardDraft")}
-                </Text>
-              </Pressable>
-            </View>
-          )}
-
-          <HerePlaceField place={place} />
-
-          <Field
-            label={t("checkIn.message")}
-            hint={shortest && t("here.textMax", { count: HERE_TEXT_MAX[shortest] })}
-            error={long && t(`here.tooLong.${long}`, { count: HERE_TEXT_MAX[long] })}
+                {t("map:drops.gift.buy")}
+              </Button>
+            ) : (
+              <Button
+                testID="here-submit"
+                size="lg"
+                block
+                disabled={!ready}
+                loading={sending}
+                onPress={() => void send(make, left)}
+              >
+                {submitLabel}
+              </Button>
+            )}
+          </View>
+        }
+      >
+        {restored && (
+          <View
+            testID="here-restored"
+            className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
           >
-            <View
-              className={`rounded-control border-2 bg-surface px-4 py-1 ${long ? "border-danger" : "border-line"}`}
-            >
-              <NoteWords
-                words={words}
-                plain={!chosen("note")}
-                testID="here-text"
-                accessibilityLabel={t("checkIn.message")}
-                placeholder={t("checkIn.messagePlaceholder")}
-                className="min-h-[72px]"
-              />
-              <Pressable
-                testID="here-add-emoji"
-                accessibilityRole="button"
-                accessibilityLabel={tm("emoji.pick")}
-                onPress={() => setPickingEmoji(true)}
-                className="-mr-2 size-11 items-center justify-center self-end"
-              >
-                <Smile color={colors.brand} size={22} />
-              </Pressable>
-            </View>
-          </Field>
-
-          <View className="gap-1.5">
-            <HerePictures
-              photos={photos}
-              everyone={chosen("note") ? options.everyone : undefined}
-              stamp={stamp}
-              onStamp={setStamp}
-            />
-            <Text className="px-1 text-xs text-ink-faint">
-              {t("here.picturesHint", { count: DROP_PICTURES_MAX })}
+            <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
+              {t("notes:compose.draftRestored")}
             </Text>
+            <Pressable
+              testID="here-restored-discard"
+              accessibilityRole="button"
+              onPress={() => {
+                words.clear();
+                options.forget();
+                setRestored(false);
+                keepUnsent(UNSENT, "");
+              }}
+              className="min-h-11 justify-center px-2"
+            >
+              <Text className="text-sm font-bold text-brand">
+                {t("notes:compose.discardDraft")}
+              </Text>
+            </Pressable>
           </View>
+        )}
 
-          <View className="gap-1.5">
-            <PeopleField
-              testID="here-with"
-              label={t("checkIn.with")}
-              title={t("checkIn.with")}
-              limit={MAX_WITH}
-              picked={people}
-              onChange={setPeople}
-            />
-            <Text className="px-1 text-xs text-ink-faint">{t("here.withHint")}</Text>
-          </View>
+        <HerePlaceField place={place} />
 
-          <Field
-            label={t("here.becomes")}
-            hint={offered.length < HERE_KINDS.length ? t("here.onlyCheckIn") : undefined}
-            error={undefined}
+        <Field
+          label={t("checkIn.message")}
+          hint={shortest && t("here.textMax", { count: HERE_TEXT_MAX[shortest] })}
+          error={long && t(`here.tooLong.${long}`, { count: HERE_TEXT_MAX[long] })}
+        >
+          <View
+            className={`rounded-control border-2 bg-surface px-4 py-1 ${long ? "border-danger" : "border-line"}`}
           >
-            <View className="flex-row flex-wrap gap-2">
-              {HERE_KINDS.map((kind) => (
-                <FilterChip
-                  key={kind}
-                  testID={`here-kind-${kind}`}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: chosen(kind) }}
-                  active={chosen(kind)}
-                  disabled={sending || !offered.includes(kind) || isMade(outcome, kind)}
-                  leading={
-                    <View style={{ opacity: chosen(kind) ? 1 : 0 }}>
-                      <Check color={colors["on-brand"]} size={16} strokeWidth={3} />
-                    </View>
-                  }
-                  label={t(`here.kinds.${kind}`)}
-                  onPress={() => setWanted(withKind(wanted, kind))}
-                />
-              ))}
-            </View>
-          </Field>
-
-          {chosen("checkIn") && (
-            <Kind
-              kind="checkIn"
-              made={isMade(outcome, "checkIn") ? t("checkIn.done") : undefined}
-              {...status("checkIn")}
+            <NoteWords
+              words={words}
+              plain={!chosen("note")}
+              testID="here-text"
+              accessibilityLabel={t("checkIn.message")}
+              placeholder={t("checkIn.messagePlaceholder")}
+              className="min-h-[72px]"
+            />
+            <Pressable
+              testID="here-add-emoji"
+              accessibilityRole="button"
+              accessibilityLabel={tm("emoji.pick")}
+              onPress={() => setPickingEmoji(true)}
+              className="-mr-2 size-11 items-center justify-center self-end"
             >
-              <Text className="text-sm text-ink-soft">{t("checkIn.audience")}</Text>
-            </Kind>
-          )}
+              <Smile color={colors.brand} size={22} />
+            </Pressable>
+          </View>
+        </Field>
 
-          {chosen("note") && (
-            <Kind
-              kind="note"
-              made={
-                isMade(outcome, "note")
-                  ? t(
-                      noteKept
-                        ? noteKept === "scheduled"
-                          ? "notes:toast.scheduled"
-                          : "notes:toast.draftSaved"
-                        : "notes:toast.posted",
-                    )
-                  : undefined
-              }
-              {...status("note", noteHasSomething || mustAgree ? undefined : t("here.empty"))}
-            >
-              {rules.isPending ? (
-                <Spinner />
-              ) : mustAgree && rules.data ? (
-                <View testID="note-rules" className="gap-3">
-                  <RulesText rules={rules.data} />
-                  <RulesButtons
-                    rules={rules.data}
-                    onLater={() => setWanted(withKind(wanted, "note"))}
-                  />
-                </View>
-              ) : (
-                <>
-                  <NoteAudience options={options} />
-                  <View className="flex-row flex-wrap items-center gap-1">
-                    <NoteTools
-                      options={options}
-                      placed={Boolean(notePlace) || placing}
-                      onPlace={() => setPlacing(!placing)}
-                    />
+        <View className="gap-1.5">
+          <HerePictures
+            photos={photos}
+            everyone={chosen("note") ? options.everyone : undefined}
+            stamp={stamp}
+            onStamp={setStamp}
+          />
+          <Text className="px-1 text-xs text-ink-faint">
+            {t("here.picturesHint", { count: DROP_PICTURES_MAX })}
+          </Text>
+        </View>
+
+        <View className="gap-1.5">
+          <PeopleField
+            testID="here-with"
+            label={t("checkIn.with")}
+            title={t("checkIn.with")}
+            limit={MAX_WITH}
+            picked={people}
+            onChange={setPeople}
+          />
+          <Text className="px-1 text-xs text-ink-faint">{t("here.withHint")}</Text>
+        </View>
+
+        <Field
+          label={t("here.becomes")}
+          hint={offered.length < HERE_KINDS.length ? t("here.onlyCheckIn") : undefined}
+          error={undefined}
+        >
+          <View className="flex-row flex-wrap gap-2">
+            {HERE_KINDS.map((kind) => (
+              <FilterChip
+                key={kind}
+                testID={`here-kind-${kind}`}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: chosen(kind) }}
+                active={chosen(kind)}
+                disabled={sending || !offered.includes(kind) || isMade(outcome, kind)}
+                leading={
+                  <View style={{ opacity: chosen(kind) ? 1 : 0 }}>
+                    <Check color={colors["on-brand"]} size={16} strokeWidth={3} />
                   </View>
-                  <WarningField options={options} />
-                  {photos.photos.map(({ key, kind, uri }, index) => (
-                    <View key={key} className="flex-row items-center gap-3">
-                      <View className="size-20 overflow-hidden rounded-2xl bg-surface-3">
-                        {kind === "video" ? (
-                          <VideoStill uri={uri} />
-                        ) : (
-                          <Image source={uri} contentFit="cover" style={{ flex: 1 }} />
-                        )}
-                      </View>
-                      <View className="min-w-0 flex-1 gap-1">
-                        <PhotoFields options={options} photo={key} index={index} />
-                      </View>
-                    </View>
-                  ))}
-                  <NoteExtras
-                    options={options}
-                    place={notePlace}
-                    onPlace={(next) => setNotePlace({ place: next })}
-                    placing={placing}
-                    onPlacing={setPlacing}
-                  />
-                  <NoteSwitches options={options} />
-                  {options.scheduleAt === undefined && (
-                    <View className="items-start">
-                      <Button
-                        testID="here-keep-note"
-                        variant="ghost"
-                        size="sm"
-                        disabled={!mayKeepNote}
-                        onPress={keepNote}
-                      >
-                        {t("here.keepNote")}
-                      </Button>
-                    </View>
-                  )}
-                </>
-              )}
-            </Kind>
-          )}
+                }
+                label={t(`here.kinds.${kind}`)}
+                onPress={() => setWanted(withKind(wanted, kind))}
+              />
+            ))}
+          </View>
+        </Field>
 
-          {chosen("drop") && (
-            <Kind
-              kind="drop"
-              made={isMade(outcome, "drop") ? t("map:drops.form.done") : undefined}
-              {...status("drop", dropHasSomething ? undefined : t("here.empty"))}
-            >
-              <View className="overflow-hidden rounded-2xl bg-surface-2">
-                <AudienceField<Whom>
-                  testID="here-whom"
-                  offer={DROP_FOR}
-                  value={whom}
-                  onChange={(value) => {
-                    // The people given for all of it are who a drop for chosen people starts with.
-                    if (value === "people" && dropPeople.length === 0) setDropPeople(people);
-                    setWhom(value);
-                  }}
-                  note={t("map:drops.form.opens")}
-                  circle={{ id: circleId, onChange: setCircleId }}
-                  people={
-                    <PeopleField
-                      testID="here-whom-friend"
-                      addLabel={t("map:drops.form.choose")}
-                      title={t("map:drops.form.chooseTitle")}
-                      limit={DROP_PEOPLE_MAX}
-                      picked={dropPeople}
-                      onChange={setDropPeople}
-                    />
-                  }
+        {chosen("checkIn") && (
+          <Kind
+            kind="checkIn"
+            made={isMade(outcome, "checkIn") ? t("checkIn.done") : undefined}
+            {...status("checkIn")}
+          >
+            <Text className="text-sm text-ink-soft">{t("checkIn.audience")}</Text>
+          </Kind>
+        )}
+
+        {chosen("note") && (
+          <Kind
+            kind="note"
+            made={
+              isMade(outcome, "note")
+                ? t(
+                    noteKept
+                      ? noteKept === "scheduled"
+                        ? "notes:toast.scheduled"
+                        : "notes:toast.draftSaved"
+                      : "notes:toast.posted",
+                  )
+                : undefined
+            }
+            {...status("note", noteHasSomething || mustAgree ? undefined : t("here.empty"))}
+          >
+            {rules.isPending ? (
+              <Spinner />
+            ) : mustAgree && rules.data ? (
+              <View testID="note-rules" className="gap-3">
+                <RulesText rules={rules.data} />
+                <RulesButtons
+                  rules={rules.data}
+                  onLater={() => setWanted(withKind(wanted, "note"))}
                 />
               </View>
-              <GiftFields
-                coins={giftCoins}
-                shares={giftShares}
-                short={short}
-                onCoins={setGiftCoins}
-                onShares={setGiftShares}
+            ) : (
+              <>
+                <NoteAudience options={options} />
+                <View className="flex-row flex-wrap items-center gap-1">
+                  <NoteTools
+                    options={options}
+                    placed={Boolean(notePlace) || placing}
+                    onPlace={() => setPlacing(!placing)}
+                  />
+                </View>
+                <WarningField options={options} />
+                {photos.photos.map(({ key, kind, uri }, index) => (
+                  <View key={key} className="flex-row items-center gap-3">
+                    <View className="size-20 overflow-hidden rounded-2xl bg-surface-3">
+                      {kind === "video" ? (
+                        <VideoStill uri={uri} />
+                      ) : (
+                        <Image source={uri} contentFit="cover" style={{ flex: 1 }} />
+                      )}
+                    </View>
+                    <View className="min-w-0 flex-1 gap-1">
+                      <PhotoFields options={options} photo={key} index={index} />
+                    </View>
+                  </View>
+                ))}
+                <NoteExtras
+                  options={options}
+                  place={notePlace}
+                  onPlace={(next) => setNotePlace({ place: next })}
+                  placing={placing}
+                  onPlacing={setPlacing}
+                />
+                <NoteSwitches options={options} />
+                {options.scheduleAt === undefined && (
+                  <View className="items-start">
+                    <Button
+                      testID="here-keep-note"
+                      variant="ghost"
+                      size="sm"
+                      disabled={!mayKeepNote}
+                      onPress={keepNote}
+                    >
+                      {t("here.keepNote")}
+                    </Button>
+                  </View>
+                )}
+              </>
+            )}
+          </Kind>
+        )}
+
+        {chosen("drop") && (
+          <Kind
+            kind="drop"
+            made={isMade(outcome, "drop") ? t("map:drops.form.done") : undefined}
+            {...status("drop", dropHasSomething ? undefined : t("here.empty"))}
+          >
+            <View className="overflow-hidden rounded-2xl bg-surface-2">
+              <AudienceField<Whom>
+                testID="here-whom"
+                offer={DROP_FOR}
+                value={whom}
+                onChange={(value) => {
+                  // The people given for all of it are who a drop for chosen people starts with.
+                  if (value === "people" && dropPeople.length === 0) setDropPeople(people);
+                  setWhom(value);
+                }}
+                note={t("map:drops.form.opens")}
+                circle={{ id: circleId, onChange: setCircleId }}
+                people={
+                  <PeopleField
+                    testID="here-whom-friend"
+                    addLabel={t("map:drops.form.choose")}
+                    title={t("map:drops.form.chooseTitle")}
+                    limit={DROP_PEOPLE_MAX}
+                    picked={dropPeople}
+                    onChange={setDropPeople}
+                  />
+                }
               />
-              <Text className="text-xs leading-5 text-ink-soft">{t("map:drops.form.told")}</Text>
-            </Kind>
-          )}
-        </KeyboardAwareScrollView>
-        <View className="border-t border-line bg-surface px-4 py-3">
-          {short ? (
-            <Button
-              testID="drop-gift-buy"
-              size="lg"
-              variant="lime"
-              block
-              onPress={() => router.push("/wallet/buy")}
-            >
-              {t("map:drops.gift.buy")}
-            </Button>
-          ) : (
-            <Button
-              testID="here-submit"
-              size="lg"
-              block
-              disabled={!ready}
-              loading={sending}
-              onPress={() => void send(make, left)}
-            >
-              {submitLabel}
-            </Button>
-          )}
-        </View>
-      </KeyboardAvoidingView>
+            </View>
+            <GiftFields
+              coins={giftCoins}
+              shares={giftShares}
+              short={short}
+              onCoins={setGiftCoins}
+              onShares={setGiftShares}
+            />
+            <Text className="text-xs leading-5 text-ink-soft">{t("map:drops.form.told")}</Text>
+          </Kind>
+        )}
+      </KeyboardFormWithBar>
       <EmojiPicker
         visible={pickingEmoji}
         onPick={words.insertEmoji}

@@ -24,7 +24,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
-import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
+import { KeyboardFormWithBar } from "#/components/keyboard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
 import { TextField } from "#/components/text-field";
@@ -273,163 +273,162 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <KeyboardAvoidingView className="flex-1">
-        <KeyboardAwareScrollView
-          testID="studio-upload-screen"
-          className="flex-1"
-          contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-        >
-          {children}
-          <View className="gap-3 rounded-card bg-surface p-4">
-            <View className="flex-row items-center gap-3">
-              <View
-                className={`size-11 items-center justify-center rounded-2xl border-2 border-ink ${
-                  stage === "ready" ? "bg-lime" : "bg-surface-2"
-                }`}
-              >
-                {stage === "ready" ? (
-                  <CircleCheck size={24} color={INK_ON_BRIGHT} />
-                ) : (
-                  <Film size={24} color={colors.ink} />
-                )}
-              </View>
-              <View className="flex-1">
-                <Text testID="upload-file" numberOfLines={1} className="font-bold text-ink">
-                  {file?.name}
-                </Text>
-                {/* Two lines of room: what it says never moves what is under it. */}
-                <SteadyText
-                  testID="upload-status"
-                  accessibilityLiveRegion="polite"
-                  numberOfLines={2}
-                  others={["\n"]}
-                  className={`text-sm leading-5 ${wrong ? "font-bold text-danger" : "text-ink-soft"}`}
-                >
-                  {line}
-                </SteadyText>
-              </View>
-              {stage === "failed" ? (
-                <IconButton
-                  testID="upload-retry"
-                  label={t("actions.retry")}
-                  icon={<RotateCw size={20} color={colors.ink} />}
-                  onPress={() => retryPost(id)}
-                />
-              ) : (
-                <View className="size-11" />
-              )}
-              <IconButton
-                testID="upload-discard"
-                label={t("studio.upload.cancel")}
-                icon={<X size={20} color={colors.ink} />}
-                disabled={publishing}
-                onPress={discard}
-              />
-            </View>
-            <View
-              accessibilityRole="progressbar"
-              accessibilityLabel={t("studio.upload.progress")}
-              accessibilityValue={{ min: 0, max: 100, now: percent }}
-              className="h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
+      <KeyboardFormWithBar
+        testID="studio-upload-screen"
+        contentContainerClassName="gap-4 px-4 pt-4 pb-12"
+        bar={
+          <View className="gap-2 border-t border-line bg-bg px-4 py-3">
+            <SteadyText
+              testID="upload-note"
+              accessibilityLiveRegion="polite"
+              others={NOTES.map((key) => t(`studio.upload.note.${key}`))}
+              className={`text-sm leading-5 font-bold ${missing ? "text-danger" : "text-ink"}`}
             >
-              <View
-                className={`h-full ${wrong ? "bg-danger" : "bg-lime"}`}
-                style={{ width: `${percent}%` }}
-              />
-            </View>
+              {note}
+            </SteadyText>
+            <OnTheMapSwitch place={map} disabled={publishing} />
+            <Button
+              testID="upload-publish"
+              block
+              size="lg"
+              variant={details.publish ? "secondary" : "primary"}
+              disabled={stage === "unusable"}
+              loading={publishing}
+              onPress={details.publish ? () => keepVideoPost(id) : publish}
+            >
+              {t(details.publish ? "studio.upload.undo" : "studio.publish.action")}
+            </Button>
           </View>
-
-          <Section title={t("studio.upload.detailsTitle")} lead={t("studio.upload.detailsLead")}>
-            <View className="gap-2 p-4">
-              <TextField
-                ref={titleField}
-                testID="upload-title"
-                label={t("studio.editor.title")}
-                value={details.title}
-                maxLength={TITLE_MAX}
-                placeholder={t("studio.editor.titlePlaceholder")}
-                onChangeText={(title) => editVideoPost(id, { title })}
-              />
-              {suggestion ? (
-                <View
-                  // Its room stays once it was taken.
-                  className={details.title ? "opacity-0" : undefined}
-                  pointerEvents={details.title ? "none" : "auto"}
-                  accessibilityElementsHidden={details.title !== ""}
-                  importantForAccessibility={details.title ? "no-hide-descendants" : "auto"}
-                >
-                  <Pressable
-                    testID="title-suggestion"
-                    accessibilityRole="button"
-                    onPress={() => editVideoPost(id, { title: suggestion })}
-                    className="min-h-11 max-w-full justify-center self-start rounded-full bg-brand-soft px-4 active:opacity-70"
-                  >
-                    <Text numberOfLines={1} className="text-sm font-bold text-brand-strong">
-                      {t("studio.upload.suggestion", { title: suggestion })}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
+        }
+      >
+        {children}
+        <View className="gap-3 rounded-card bg-surface p-4">
+          <View className="flex-row items-center gap-3">
+            <View
+              className={`size-11 items-center justify-center rounded-2xl border-2 border-ink ${
+                stage === "ready" ? "bg-lime" : "bg-surface-2"
+              }`}
+            >
+              {stage === "ready" ? (
+                <CircleCheck size={24} color={INK_ON_BRIGHT} />
+              ) : (
+                <Film size={24} color={colors.ink} />
+              )}
             </View>
-            <AudienceField
-              testID="upload-audience"
-              offer={PUBLISHED_FOR}
-              value={details.visibility}
-              onChange={(visibility) => editVideoPost(id, { visibility, audienceChosen: true })}
-              circle={{
-                id: details.circleId,
-                onChange: (circleId) => editVideoPost(id, { circleId, audienceChosen: true }),
-              }}
-              locks
+            <View className="flex-1">
+              <Text testID="upload-file" numberOfLines={1} className="font-bold text-ink">
+                {file?.name}
+              </Text>
+              {/* Two lines of room: what it says never moves what is under it. */}
+              <SteadyText
+                testID="upload-status"
+                accessibilityLiveRegion="polite"
+                numberOfLines={2}
+                others={["\n"]}
+                className={`text-sm leading-5 ${wrong ? "font-bold text-danger" : "text-ink-soft"}`}
+              >
+                {line}
+              </SteadyText>
+            </View>
+            {stage === "failed" ? (
+              <IconButton
+                testID="upload-retry"
+                label={t("actions.retry")}
+                icon={<RotateCw size={20} color={colors.ink} />}
+                onPress={() => retryPost(id)}
+              />
+            ) : (
+              <View className="size-11" />
+            )}
+            <IconButton
+              testID="upload-discard"
+              label={t("studio.upload.cancel")}
+              icon={<X size={20} color={colors.ink} />}
+              disabled={publishing}
+              onPress={discard}
             />
-            <View className="p-4">
-              <TextField
-                testID="upload-description"
-                label={t("studio.editor.description")}
-                value={details.description}
-                maxLength={DESCRIPTION_MAX}
-                multiline
-                placeholder={t("studio.editor.descriptionPlaceholder")}
-                onChangeText={(description) => editVideoPost(id, { description })}
-              />
-            </View>
-            <View className="px-4 pb-4">
-              <AdultsOnlySwitch
-                value={details.adultsOnly}
-                onChange={(adultsOnly) => editVideoPost(id, { adultsOnly })}
-              />
-            </View>
-          </Section>
-
-          <Section title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
-            <View className="p-4">
-              <ThumbnailField video={item} videoKey={shortId} />
-            </View>
-          </Section>
-        </KeyboardAwareScrollView>
-        <View className="gap-2 border-t border-line bg-bg px-4 py-3">
-          <SteadyText
-            testID="upload-note"
-            accessibilityLiveRegion="polite"
-            others={NOTES.map((key) => t(`studio.upload.note.${key}`))}
-            className={`text-sm leading-5 font-bold ${missing ? "text-danger" : "text-ink"}`}
+          </View>
+          <View
+            accessibilityRole="progressbar"
+            accessibilityLabel={t("studio.upload.progress")}
+            accessibilityValue={{ min: 0, max: 100, now: percent }}
+            className="h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
           >
-            {note}
-          </SteadyText>
-          <OnTheMapSwitch place={map} disabled={publishing} />
-          <Button
-            testID="upload-publish"
-            block
-            size="lg"
-            variant={details.publish ? "secondary" : "primary"}
-            disabled={stage === "unusable"}
-            loading={publishing}
-            onPress={details.publish ? () => keepVideoPost(id) : publish}
-          >
-            {t(details.publish ? "studio.upload.undo" : "studio.publish.action")}
-          </Button>
+            <View
+              className={`h-full ${wrong ? "bg-danger" : "bg-lime"}`}
+              style={{ width: `${percent}%` }}
+            />
+          </View>
         </View>
-      </KeyboardAvoidingView>
+
+        <Section title={t("studio.upload.detailsTitle")} lead={t("studio.upload.detailsLead")}>
+          <View className="gap-2 p-4">
+            <TextField
+              ref={titleField}
+              testID="upload-title"
+              label={t("studio.editor.title")}
+              value={details.title}
+              maxLength={TITLE_MAX}
+              placeholder={t("studio.editor.titlePlaceholder")}
+              onChangeText={(title) => editVideoPost(id, { title })}
+            />
+            {suggestion ? (
+              <View
+                // Its room stays once it was taken.
+                className={details.title ? "opacity-0" : undefined}
+                pointerEvents={details.title ? "none" : "auto"}
+                accessibilityElementsHidden={details.title !== ""}
+                importantForAccessibility={details.title ? "no-hide-descendants" : "auto"}
+              >
+                <Pressable
+                  testID="title-suggestion"
+                  accessibilityRole="button"
+                  onPress={() => editVideoPost(id, { title: suggestion })}
+                  className="min-h-11 max-w-full justify-center self-start rounded-full bg-brand-soft px-4 active:opacity-70"
+                >
+                  <Text numberOfLines={1} className="text-sm font-bold text-brand-strong">
+                    {t("studio.upload.suggestion", { title: suggestion })}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+          <AudienceField
+            testID="upload-audience"
+            offer={PUBLISHED_FOR}
+            value={details.visibility}
+            onChange={(visibility) => editVideoPost(id, { visibility, audienceChosen: true })}
+            circle={{
+              id: details.circleId,
+              onChange: (circleId) => editVideoPost(id, { circleId, audienceChosen: true }),
+            }}
+            locks
+          />
+          <View className="p-4">
+            <TextField
+              testID="upload-description"
+              label={t("studio.editor.description")}
+              value={details.description}
+              maxLength={DESCRIPTION_MAX}
+              multiline
+              placeholder={t("studio.editor.descriptionPlaceholder")}
+              onChangeText={(description) => editVideoPost(id, { description })}
+            />
+          </View>
+          <View className="px-4 pb-4">
+            <AdultsOnlySwitch
+              value={details.adultsOnly}
+              onChange={(adultsOnly) => editVideoPost(id, { adultsOnly })}
+            />
+          </View>
+        </Section>
+
+        <Section title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
+          <View className="p-4">
+            <ThumbnailField video={item} videoKey={shortId} />
+          </View>
+        </Section>
+      </KeyboardFormWithBar>
     </SafeAreaView>
   );
 }

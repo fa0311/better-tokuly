@@ -28,7 +28,7 @@ export const TOKEN_GROUPS = [
   { group: "surfaces", tokens: ["bg", "surface", "surface-2", "surface-3", "line", "shadow"] },
   { group: "text", tokens: ["ink", "ink-soft", "ink-faint"] },
   { group: "brand", tokens: ["brand", "brand-strong", "brand-soft", "on-brand"] },
-  { group: "fills", tokens: ["lime", "pink", "sky", "sun", "coral", "mint"] },
+  { group: "fills", tokens: ["lime", "pink", "sky", "sun", "coral", "mint", "cobalt"] },
   { group: "states", tokens: ["danger", "success", "live"] },
 ] as const satisfies readonly { group: string; tokens: readonly ColorName[] }[];
 
