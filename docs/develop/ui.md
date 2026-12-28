@@ -191,6 +191,8 @@ channel and a community.
   - **chips** sort or filter a list, or choose its period: outlined one by one, a chosen one in the brand's colour and
     no other (`ChoiceChips` for one of a few, `FilterChip` for those that may be on together).
 
+  Switcher and tabs scroll sideways where they do not fit, and fade at the edge where more follow.
+
   They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
   chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
   narrowed or over another time is a chip. Two choices for one list are a field over the chips (`SelectField`), not two

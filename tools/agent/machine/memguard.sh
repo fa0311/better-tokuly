@@ -49,14 +49,14 @@ test_browser() {
   done
   echo "$best"
 }
-# The server of a worktree (pid files web-<name>.pid; the shared web is web.pid).
+# The server of a worktree (pid files web-<name>.pid; the shared web is web.pid): its PID and `web-<name>`.
 extra_web() {
-  local f name
+  local f name pid
   for f in "$RUN"/web-*.pid; do
     [ -f "$f" ] || continue
     name=${f##*/}; name=${name%.pid}
     case "$name" in web-build) continue ;; esac
-    recorded_pid "$name" && return
+    pid=$(recorded_pid "$name") && { echo "$pid $name"; return; }
   done
 }
 compiler() { # $1: minimum RSS in KB; the youngest
@@ -92,8 +92,8 @@ while sleep 2; do
   [ -n "$DRY" ] || export_counters "$MEMORY_LEFT"
   [ $((SECONDS - beat)) -ge 3600 ] && { say "memguard alive: $MEMORY_SAYS, oom $prev_oom, oom_kill $prev_kill, nothing stopped"; beat=$SECONDS; }
   [ "$MEMORY_STATE" = ok ] && { said=; continue; }
-  victim=$(test_browser); what="test browser"
-  if [ -z "$victim" ]; then victim=$(extra_web); what="extra web server"; fi
+  server=; victim=$(test_browser); what="test browser"
+  if [ -z "$victim" ]; then read -r victim server < <(extra_web); what="extra web server"; fi
   if [ -z "$victim" ]; then victim=$(compiler 1048576); what="compiler"; fi
   if [ -z "$victim" ] && [ "$MEMORY_STATE" = critical ]; then victim=$(compiler 0); what="compiler"; fi
   if [ -n "$DRY" ]; then
@@ -106,6 +106,8 @@ while sleep 2; do
   elif [ -n "$victim" ]; then
     say "$MEMORY_SAYS: stopping $what $(describe "$victim") pid $victim"
     kill_tree "$victim"
+    # Where whoever finds it gone looks: a process that is killed writes nothing itself.
+    [ -z "$server" ] || say "memguard stopped this server: $MEMORY_SAYS (tools/agent/machine/memguard.sh). Start it again with the command that started it." >>"$LOGS/$server.log"
     sleep 4
   fi
 done

@@ -84,6 +84,14 @@ is "one in a round" "$(grep -c stopping "$T/guard.log"), $(kill -0 "$older" && e
 [ -d /proc/self ] || is "another project's compiler is left alone" "$(kill -0 "$stranger" && echo runs)" runs
 is "a database is left alone" "$(kill -0 "$postgres" && echo runs)" runs
 
+sleep 300 & made+=($!); web=$!; disown
+echo "$web" >"$D/run/web-mine.pid"; LC_ALL=C ps -o lstart= -p "$web" | tr -s ' ' >"$D/run/web-mine.start"
+mkdir -p "$D/logs"; echo "Listening" >"$D/logs/web-mine.log"
+guard 5 >/dev/null
+is "a checkout's web server that is stopped has it in its own log" \
+  "$(kill -0 "$web" 2>/dev/null || echo gone), $(grep -c Listening "$D/logs/web-mine.log"), $(grep -c "memguard stopped this server" "$D/logs/web-mine.log")" "gone, 1, 1"
+rm "$D"/run/web-mine.*
+
 # --- macOS: how long a warning lasts, and how fast swap grows
 if [ ! -d /proc/self ]; then
   is "a warning counts when it lasts a minute, and so does fast swap" "$(
