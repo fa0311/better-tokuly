@@ -362,6 +362,8 @@ export default {
     file: "📎 ファイル",
     files: "📎 ファイル {{count}}件",
     location: "📍 位置情報",
+    poll: "📊 アンケート",
+    pollAsks: "📊 {{question}}",
     hello: "👋 手を振ったよ",
     povRequest: "📸 POVリクエスト",
     povReply: "📸 POVが届いたよ",
@@ -487,6 +489,7 @@ export default {
       files: "ファイルはまだないよ",
     },
   },
+  poll: { title: "アンケートを送る" },
   location: {
     why: "ピンを、いまいるところに置くのに使うよ。",
     shareTitle: "位置情報を送る",

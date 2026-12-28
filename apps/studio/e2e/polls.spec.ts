@@ -18,10 +18,10 @@ test("a streamer runs a poll and watches the votes come in", async ({ page, requ
   await polls.getByRole("button", { name: "アンケートをはじめる" }).click();
   const dialog = page.getByRole("dialog", { name: "アンケートを作る" });
   await dialog.getByRole("textbox", { name: "質問" }).fill("次はなにする？");
-  await dialog.getByRole("textbox", { name: "選択肢 1", exact: true }).fill("ゲーム");
-  await dialog.getByRole("textbox", { name: "選択肢 2", exact: true }).fill("雑談");
-  await dialog.getByRole("button", { name: "選択肢をふやす" }).click();
-  await dialog.getByRole("textbox", { name: "選択肢 3", exact: true }).fill("歌");
+  await dialog.getByRole("textbox", { name: "選択肢1", exact: true }).fill("ゲーム");
+  await dialog.getByRole("textbox", { name: "選択肢2", exact: true }).fill("雑談");
+  await dialog.getByRole("button", { name: "選択肢を追加" }).click();
+  await dialog.getByRole("textbox", { name: "選択肢3", exact: true }).fill("歌");
   await dialog.getByRole("button", { name: "1分" }).click();
   await dialog.getByRole("button", { name: "スタート！" }).click();
   await expect(page.getByText("アンケートをはじめたよ！")).toBeVisible();
@@ -45,13 +45,13 @@ test("a streamer runs a poll and watches the votes come in", async ({ page, requ
     { pollId: listed.polls[0]?.id, option: 2 },
     viewer,
   );
-  await expect(poll.getByTestId("poll-votes")).toHaveText("1票");
+  await expect(poll.getByTestId("poll-facts")).toContainText("1人が投票");
   await expect(poll.getByTestId("poll-share").nth(1)).toContainText("100%");
 
   // Closed early: its result stays, and the next one can start.
   await poll.getByRole("button", { name: "締め切る" }).click();
   await expect(poll).toHaveAttribute("data-closed", "true");
-  await expect(poll).toContainText("結果");
+  await expect(poll).toContainText("終了");
   await expect(polls.getByRole("button", { name: "アンケートをはじめる" })).toBeVisible();
 });
 
@@ -71,7 +71,7 @@ test("a poll says what is wrong before it is sent, counting characters as the se
   const dialog = page.getByRole("dialog", { name: "アンケートを作る" });
   const start = dialog.getByRole("button", { name: "スタート！" });
   const option = (number: number) =>
-    dialog.getByRole("textbox", { name: `選択肢 ${number}`, exact: true });
+    dialog.getByRole("textbox", { name: `選択肢${number}`, exact: true });
 
   // The same option twice (the server compares them cleaned): said, and nothing to send.
   await dialog.getByRole("textbox", { name: "質問" }).fill("どれにする？");

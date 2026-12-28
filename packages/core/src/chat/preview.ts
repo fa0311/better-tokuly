@@ -249,6 +249,10 @@ export function chatSentences(i18n: I18n) {
         return message.viewOnce?.video ? t("preview.onceVideo") : t("preview.oncePhoto");
       case chat.MessageKind.LOCATION:
         return t("preview.location");
+      case chat.MessageKind.POLL: {
+        const question = textInLine(message.text, link);
+        return question ? t("preview.pollAsks", { question }) : t("preview.poll");
+      }
       case chat.MessageKind.HELLO:
         return t("preview.hello");
       case chat.MessageKind.SYSTEM:

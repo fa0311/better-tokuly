@@ -1,6 +1,6 @@
 //! How the generic domains see chat: messages as reportable subjects, and
 //! the chat section of a personal data export.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use connectrpc::ErrorCode;
@@ -112,9 +112,16 @@ pub(crate) const MAX_EDITED_TEXTS: i64 = 20;
 const TITLE_CHARS: usize = 80;
 
 /// What a message says, as a report is filed with it: its text in full, with
-/// the words notifications describe the rest of it with.
-pub(crate) fn reported_text(row: &MessageRow) -> String {
-    notices::described(row, row.text.trim().to_owned()).ja
+/// the words notifications describe the rest of it with, and the choices of a
+/// poll.
+pub(crate) async fn reported_text(conn: &mut PgConnection, row: &MessageRow) -> AppResult<String> {
+    let said = notices::described(row, row.text.trim().to_owned()).ja;
+    if row.kind != msg::POLL {
+        return Ok(said);
+    }
+    let poll = tokuly_polls::load(conn, &[row.id]).await?.remove(&row.id);
+    let choices = poll.into_iter().flat_map(|poll| poll.choices).map(|choice| format!("［{choice}］"));
+    Ok([said].into_iter().chain(choices).collect::<Vec<_>>().join(" "))
 }
 
 /// The title of a report about a message that had several versions, oldest
@@ -193,11 +200,11 @@ impl MessageSubjects {
                 let Some(deleted) = deleted else { return Ok(None) };
                 versions.push(deleted);
             } else {
-                versions.push(reported_text(&row));
+                versions.push(reported_text(&mut *self.core.db.acquire().await?, &row).await?);
             }
             report_title(&versions, truncated)
         } else {
-            excerpt(&reported_text(&row), TITLE_CHARS)
+            excerpt(&reported_text(&mut *self.core.db.acquire().await?, &row).await?, TITLE_CHARS)
         };
         // What engagement holds back because of who owns it (the card of a link,
         // from a blocked account) would tell who a persona is. Only they are told
@@ -275,6 +282,40 @@ impl Chat {
     }
 }
 
+/// The polls a person asked and what they voted for, as their export says it.
+async fn polls_of(db: &sqlx::PgPool, user_id: Uuid) -> AppResult<(Vec<serde_json::Value>, Vec<serde_json::Value>)> {
+    let asked: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM chat_live_messages WHERE sender_id = $1 AND kind = $2 AND deleted_at IS NULL ORDER BY id",
+    )
+    .bind(user_id)
+    .bind(msg::POLL)
+    .fetch_all(db)
+    .await?;
+    let polls = tokuly_polls::load(db, &asked).await?;
+    let votes = tokuly_polls::votes_of_person(db, user_id).await?;
+    let voted_in: Vec<Uuid> = votes.iter().map(|vote| vote.poll_id).collect();
+    let there: HashSet<Uuid> = sqlx::query_scalar("SELECT id FROM chat_live_messages WHERE id = ANY($1)")
+        .bind(&voted_in)
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .collect();
+    Ok((
+        asked
+            .iter()
+            .filter_map(|id| polls.get(id))
+            .map(|poll| serde_json::json!({ "message_id": poll.id, "choices": poll.choices }))
+            .collect(),
+        votes
+            .iter()
+            .filter(|vote| there.contains(&vote.poll_id))
+            .map(|vote| {
+                serde_json::json!({ "message_id": vote.poll_id, "choices": vote.choices, "voted_at": vote.voted_at })
+            })
+            .collect(),
+    ))
+}
+
 struct ChatExporter {
     core: Core,
     identity: Identity,
@@ -292,6 +333,7 @@ impl DataExporter for ChatExporter {
             let rows: Vec<serde_json::Value> = sqlx::query_scalar(sql).bind(user_id).fetch_all(db).await?;
             AppResult::Ok(serde_json::Value::Array(rows))
         };
+        let (polls, poll_votes) = polls_of(db, user_id).await?;
         let answer = message_use_answers(&self.core, &self.identity, &[user_id]).await?;
         let answer = answer.get(&user_id).and_then(|answer| answer.said);
         Ok(serde_json::json!({
@@ -321,6 +363,8 @@ impl DataExporter for ChatExporter {
                  FROM chat_reactions r JOIN chat_live_messages x ON x.id = r.message_id
                  WHERE r.user_id = $1 ORDER BY r.created_at, r.message_id"
             ).await?,
+            "polls": polls,
+            "poll_votes": poll_votes,
             "view_once_opened": section(
                 "SELECT jsonb_build_object('message_id', r.message_id, 'conversation_id', r.conversation_id, 'opened_at', r.opened_at, 'screenshot_at', r.screenshot_at)
                  FROM chat_view_once_recipients r JOIN chat_live_messages x ON x.id = r.message_id

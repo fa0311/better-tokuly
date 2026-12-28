@@ -3,13 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, community } from "@tokuly/api";
 import {
   communityKeys,
-  emptyThreadPoll,
   parseTags,
   pollInput,
   THREAD_BODY_LENGTH,
   THREAD_TAGS_MAX,
   THREAD_TITLE_LENGTH,
-  type ThreadPollDraft,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
@@ -19,6 +17,7 @@ import {
   threadPollRule,
   threadTagsRule,
 } from "@tokuly/core/community/rules";
+import { newPoll, type PollDraft, THREAD_POLL } from "@tokuly/core/polls";
 import { router } from "expo-router";
 import { BarChart3, ImagePlus, Sticker, X } from "lucide-react-native";
 import { useState } from "react";
@@ -30,13 +29,13 @@ import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
+import { PollEditor } from "#/features/polls";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, boardClient, MAX_IMAGES, NS, useChannels, useCommunity } from "./data";
 import { CommunityMissing } from "./parts";
-import { ThreadPollEditor } from "./poll-editor";
 
 /**
  * `/g/<handle>/new`: starting a thread in one of the channels the caller
@@ -85,7 +84,7 @@ export function ComposeThreadScreen({
       body: share ?? "",
       tags: "",
       stamp: undefined as common.StampRef | undefined,
-      poll: undefined as ThreadPollDraft | undefined,
+      poll: undefined as PollDraft | undefined,
     },
     onSubmit: async ({ value, formApi }) => {
       if (!chosen) return;
@@ -187,9 +186,9 @@ export function ComposeThreadScreen({
         <Pressable
           testID="compose-add-poll"
           accessibilityRole="button"
-          accessibilityLabel={t("poll.add")}
+          accessibilityLabel={t(poll ? "polls:remove" : "polls:add")}
           accessibilityState={{ selected: Boolean(poll) }}
-          onPress={() => form.setFieldValue("poll", poll ? undefined : emptyThreadPoll())}
+          onPress={() => form.setFieldValue("poll", poll ? undefined : newPoll(THREAD_POLL))}
           className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
         >
           <BarChart3 color={colors.brand} size={22} />
@@ -213,11 +212,12 @@ export function ComposeThreadScreen({
       <form.AppField name="poll" validators={{ onChange: threadPollRule }}>
         {(field) =>
           poll && (
-            <ThreadPollEditor
+            <PollEditor
+              place={THREAD_POLL}
               poll={poll}
               onChange={field.handleChange}
               onRemove={() => field.handleChange(undefined)}
-              problem={<field.Errors namespace={NS} />}
+              note={<field.Errors namespace={NS} />}
             />
           )
         }

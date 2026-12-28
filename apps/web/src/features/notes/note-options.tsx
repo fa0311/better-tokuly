@@ -7,16 +7,14 @@ import {
   audienceOption,
   isOpenAudience,
   type NotePlace,
-  newPoll,
   noteAudience,
   notesKeys,
-  type PollDraft,
   placeTag,
   pollInput,
-  pollReady,
   replyAudience,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
+import { checkPoll, NOTE_POLL, newPoll, type PollDraft } from "@tokuly/core/polls";
 import { BarChart3, CalendarClock, ChevronDown, EyeOff, MapPin, MapPinned, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AdultsOnlySwitch } from "#/components/adults-only";
@@ -26,6 +24,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { placeClient, placeKeys } from "#/features/places/api";
 import { PickPlaceDialog } from "#/features/places/find-place";
+import { PollEditor } from "#/features/polls/poll-editor";
 import { useSettings } from "#/features/settings";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
@@ -37,7 +36,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { type NewNote, postNote } from "./actions";
 import { draftClient } from "./api";
-import { PollEditor, ScheduleField } from "./compose-extras";
+import { ResultsElsewhere, ScheduleField } from "./compose-extras";
 import type { Draft } from "./drafts";
 import type { Upload } from "./uploads";
 import { VisibilityChoices } from "./visibility-choices";
@@ -159,7 +158,7 @@ export function useNoteOptions({
     map,
     idempotencyKey,
     /** What was set is whole: a poll has its choices, a time was chosen. */
-    ready: (!poll || pollReady(poll)) && (!scheduleOpen || scheduleAt !== undefined),
+    ready: (!poll || checkPoll(poll, NOTE_POLL).ready) && (!scheduleOpen || scheduleAt !== undefined),
   };
 }
 
@@ -325,12 +324,20 @@ export function NoteExtras({ options }: { options: NoteOptions }) {
   return (
     <>
       {poll && (
-        <PollEditor
-          poll={poll}
-          forEveryone={(everyone === "fixed" || audience.key === "public") && !adultsOnly}
-          onChange={options.setPoll}
-          onRemove={() => options.setPoll(undefined)}
-        />
+        <div className="mt-3">
+          <PollEditor
+            place={NOTE_POLL}
+            poll={poll}
+            onChange={options.setPoll}
+            onRemove={() => options.setPoll(undefined)}
+            note={
+              // Everyone may see the note, so it goes to other servers if the account federates.
+              (everyone === "fixed" || audience.key === "public") &&
+              !adultsOnly &&
+              poll.results === "afterVoting" && <ResultsElsewhere />
+            }
+          />
+        </div>
       )}
       {scheduleOpen && <ScheduleField value={scheduleAt} onChange={options.setScheduleAt} />}
     </>
@@ -374,9 +381,9 @@ export function NoteTools({
         <EyeOff className="size-5" />
       </ToolButton>
       <ToolButton
-        label={t("compose.poll.title")}
+        label={t("polls:title")}
         pressed={poll !== undefined}
-        onClick={() => options.setPoll(poll ? undefined : newPoll())}
+        onClick={() => options.setPoll(poll ? undefined : newPoll(NOTE_POLL))}
       >
         <BarChart3 className="size-5" />
       </ToolButton>

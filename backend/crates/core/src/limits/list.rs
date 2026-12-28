@@ -87,6 +87,7 @@ limits! {
             CHAT_POV_GROUP = "chat-pov-group",
             CHAT_PRESENCE = "chat-presence",
             CHAT_REACT = "chat-react",
+            CHAT_VOTE = "chat-vote",
             CHAT_ROLE = "chat-role",
             CHAT_SEARCH = "chat-search",
             CHAT_SEARCH_ALL = "chat-search-all",

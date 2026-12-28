@@ -738,16 +738,16 @@ function Open({
     });
   const translate = useTranslate(showTranslation);
 
-  const abilities = menuFor
-    ? abilitiesOf(menuFor, {
-        myId: me.id,
-        role: viewer?.role,
-        writable,
-        open: isOpen(conversation),
-        accepted,
-        editWindowSeconds,
-      })
-    : null;
+  const abilitiesFor = (message: chat.Message) =>
+    abilitiesOf(message, {
+      myId: me.id,
+      role: viewer?.role,
+      writable,
+      open: isOpen(conversation),
+      accepted,
+      editWindowSeconds,
+    });
+  const abilities = menuFor ? abilitiesFor(menuFor) : null;
   const icon = (Icon: typeof Pin, danger = false) => (
     <Icon size={20} color={danger ? colors.danger : colors.ink} />
   );
@@ -887,6 +887,8 @@ function Open({
               pending={item.pending}
               canCall={canCall}
               once={once}
+              mayVote={item.message.poll && abilitiesFor(item.message).react}
+              mayEndPoll={item.message.poll && abilitiesFor(item.message).delete}
               canCallAgain={
                 canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls))
               }

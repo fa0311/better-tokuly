@@ -34,9 +34,16 @@ export default function EmojiBackground() {
       const event = frame.body.value.event;
       if (event.case !== "catalogChanged") return;
       void syncCatalog(event.value.version);
-      // The deck and an emoji's page may show what changed.
-      void queryClient.invalidateQueries({ queryKey: emojiKeys.deck });
-      void queryClient.invalidateQueries({ queryKey: emojiKeys.details });
+      // Lists drawn from the server, the deck and an emoji's page may show what changed.
+      for (const queryKey of [
+        emojiKeys.popular,
+        emojiKeys.newest,
+        ["emoji", "search"],
+        ["emoji", "author"],
+        emojiKeys.details,
+        emojiKeys.deck,
+      ])
+        void queryClient.invalidateQueries({ queryKey });
     });
     client.start();
     return () => {

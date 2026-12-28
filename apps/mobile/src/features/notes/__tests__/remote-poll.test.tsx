@@ -39,7 +39,7 @@ const show = (poll: PollInit) => render(shown(poll));
 
 it("a poll of another server says where a vote goes, how old its counts are, and nothing of an end it has not", async () => {
   await show({});
-  expect(screen.getByText("9票 · たった今の集計だよ")).toBeTruthy();
+  expect(screen.getByText("9票 · 受付中 · たった今の集計だよ")).toBeTruthy();
   expect(screen.getByText("投票は相手のサーバーに送られて、あとから変えられないよ")).toBeTruthy();
   await fireEvent.press(screen.getByText("ねこ"));
   expect(mockVote).toHaveBeenCalledWith(
@@ -51,16 +51,16 @@ it("a poll of another server says where a vote goes, how old its counts are, and
 
 it("a vote that did not arrive says so under the poll", async () => {
   await show({ myChoices: [0], voteUndelivered: true });
-  expect(screen.getByTestId("poll-undelivered")).toHaveTextContent(
+  expect(screen.getByTestId("poll-problem")).toHaveTextContent(
     "相手のサーバーに届かなくて、投票できなかったよ",
   );
-  expect(screen.queryByTestId("poll-choice-0")).toBeNull();
+  expect(screen.getByTestId("poll-choice-0")).toBeDisabled();
 });
 
 it("ticks go when the choices are others than were ticked", async () => {
   const { rerender } = await show({ multiple: true });
   await fireEvent.press(screen.getByText("ねこ"));
-  expect(screen.getByRole("checkbox", { name: "ねこ" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /^ねこ/ })).toBeChecked();
   const choices = [{ text: "いぬ" }, { text: "とり" }];
   await rerender(shown({ multiple: true, choices, choicesVersion: "2" }));
   for (const box of screen.getAllByRole("checkbox")) expect(box).not.toBeChecked();

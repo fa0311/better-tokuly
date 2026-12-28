@@ -37,7 +37,6 @@ export const NOTES_ANSWERS = answers("notes", {
   "mutes.threadMuted": "done",
   "mutes.threadUnmuted": "done",
   "mutes.renotesHidden": "done",
-  "poll.voted": "done",
   "uploads.tooMany": "failed",
   "uploads.videoAlone": "failed",
   "channels:form.saved": "done",

@@ -2,6 +2,7 @@ import { chat, create, toMillis } from "@tokuly/api";
 import { grown, withLaterAnswer } from "./answer";
 import { reachedSeq } from "./model";
 import { personId } from "./person";
+import { laterPoll } from "./poll";
 
 /**
  * The messages of one conversation the client holds: one unbroken stretch,
@@ -151,7 +152,7 @@ export function withCreated(timeline: Timeline, message: chat.Message): Timeline
 /**
  * The stored copy of a message after an event about it. Events are built for
  * everyone, so what only this viewer knows (how many read it, which reactions
- * are theirs) is carried over from the copy already held.
+ * are theirs, what they voted for) is carried over from the copy already held.
  */
 export function mergeMessage(held: chat.Message, incoming: chat.Message): chat.Message {
   const latest = withLaterAnswer(held, incoming);
@@ -161,6 +162,7 @@ export function mergeMessage(held: chat.Message, incoming: chat.Message): chat.M
   return {
     ...latest,
     readCount: Math.max(held.readCount, latest.readCount),
+    poll: laterPoll(held.poll, latest.poll, false),
     reactions: latest.reactions.map((reaction) =>
       mine.has(reaction.emoji) && !reaction.reactedByMe
         ? { ...reaction, reactedByMe: true }
@@ -182,7 +184,7 @@ export function withUpdated(
       held.id === message.id
         ? fromEvent
           ? mergeMessage(held, message)
-          : withLaterAnswer(held, message)
+          : { ...withLaterAnswer(held, message), poll: laterPoll(held.poll, message.poll, true) }
         : held,
     ),
   };

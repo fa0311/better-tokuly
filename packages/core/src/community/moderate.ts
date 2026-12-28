@@ -63,7 +63,6 @@ export type ThreadAction =
   | "unlock"
   | "announce"
   | "unannounce"
-  | "closePoll"
   | "history"
   | "reveal"
   | "delete";
@@ -78,12 +77,14 @@ export function threadActions(c: Viewed, thread: community.Thread): ThreadAction
   // A thread waiting for review is not announced, nor its mark taken back, until it is restored.
   if (can(c, P.ANNOUNCE) && thread.state !== community.PostState.HIDDEN)
     actions.push(thread.announcement ? "unannounce" : "announce");
-  if (thread.poll && !thread.poll.closed && ((viewer?.mine && isMember(c)) || viewer?.canModerate))
-    actions.push("closePoll");
   actions.push(...readActions(c, thread));
   if (viewer?.canDelete) actions.push("delete");
   return actions;
 }
+
+/** Whether the viewer may end the thread's poll: its author and the moderators. */
+export const endsPoll = (c: Viewed, thread: community.Thread): boolean =>
+  Boolean((thread.viewer?.mine && isMember(c)) || thread.viewer?.canModerate);
 
 export type ReplyAction = Extract<ThreadAction, "edit" | "history" | "reveal" | "delete">;
 

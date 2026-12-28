@@ -1,16 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { live, toMillis } from "@tokuly/api";
+import { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
+import { liveQueries, pollOfStream, storePoll } from "@tokuly/core/live";
 import {
   checkPoll,
-  liveQueries,
-  POLL_DURATION_DEFAULT,
-  POLL_DURATIONS,
-  POLL_RULES,
+  newPoll,
+  POLL_MIN_CHOICES,
+  type PollDraft,
   type PollProblem,
-  pollShares,
-  storePoll,
-} from "@tokuly/core/live";
+  pollDuration,
+  pollFacts,
+  pollRows,
+  STREAM_POLL,
+} from "@tokuly/core/polls";
 import { formatCount } from "@tokuly/core/video";
 import { BarChart3, Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -46,7 +48,7 @@ export function PollsPanel({ stream }: { stream: live.Stream }) {
   return (
     <section className="flex flex-col gap-3 rounded-card bg-surface p-4" data-testid="polls">
       <header className="flex items-center gap-2">
-        <h2 className="flex-1 font-black">{t("poll.title")}</h2>
+        <h2 className="flex-1 font-black">{t("polls:title")}</h2>
         {writable && !open && (
           <Button size="sm" icon={<Plus />} onClick={() => setCreating(true)}>
             {t("poll.create")}
@@ -71,15 +73,21 @@ export function PollsPanel({ stream }: { stream: live.Stream }) {
   );
 }
 
-/** A poll's question, each option's share as a bar, the votes, and the time left. */
+/** A poll as the streamer sees it, by the shared model (`@tokuly/core/polls`) and in its words. */
 function PollResult({ poll, canEnd }: { poll: live.Poll; canEnd: boolean }) {
-  const { t, i18n } = useTranslation("live");
+  const { t, i18n } = useTranslation("polls");
   const queryClient = useQueryClient();
   const closed = poll.endedAt !== undefined;
   const now = useSecondTicks(!closed);
-  const left = poll.endsAt ? Math.max(0, Math.ceil((toMillis(poll.endsAt) - now) / 1000)) : 0;
-  const shares = pollShares(poll);
-  const leading = Math.max(...poll.options.map((option) => Number(option.voteCount)));
+  const view = pollOfStream(poll, false);
+  const formatted = (count: number) => formatCount(i18n.language, count);
+  // A stream's poll runs half an hour at most: what is left is always a clock.
+  const facts = pollFacts(view, now).map((fact) =>
+    t(`facts.${fact.key}`, {
+      formatted: "count" in fact ? formatted(fact.count) : undefined,
+      clock: "seconds" in fact ? durationClock(fact.seconds) : undefined,
+    }),
+  );
   const end = useMutation({
     mutationFn: () => pollClient().endPoll({ pollId: poll.id }),
     onSuccess: ({ poll: ended }) => storePoll(queryClient, ended),
@@ -94,13 +102,9 @@ function PollResult({ poll, canEnd }: { poll: live.Poll; canEnd: boolean }) {
       <div className="flex items-start gap-2">
         <BarChart3 className="mt-0.5 size-4 shrink-0 text-brand" />
         <h4 className="min-w-0 flex-1 text-sm leading-snug font-black">{poll.question}</h4>
-        <span className="shrink-0 text-xs font-bold text-ink-soft tabular-nums">
-          {closed ? t("poll.closed") : t("poll.left", { clock: durationClock(left) })}
-        </span>
       </div>
       <ul className="mt-2 flex flex-col gap-1.5">
-        {poll.options.map((option, index) => {
-          const wins = closed && leading > 0 && Number(option.voteCount) === leading;
+        {pollRows(view, now).map((row, index) => {
           return (
             <li
               // Options never change once a poll is open.
@@ -110,22 +114,22 @@ function PollResult({ poll, canEnd }: { poll: live.Poll; canEnd: boolean }) {
               <span
                 className={cn(
                   "absolute inset-y-0 left-0 transition-[width] duration-500 ease-out",
-                  wins ? "bg-lime" : "bg-brand-soft",
+                  row.won ? "bg-lime/60" : "bg-surface-3",
                 )}
-                style={{ width: `${shares[index]}%` }}
+                style={{ width: `${row.percent}%` }}
                 aria-hidden
               />
-              <span className="relative min-w-0 flex-1 truncate">{option.text}</span>
+              <span className="relative min-w-0 flex-1 truncate">{row.text}</span>
               <span className="relative shrink-0 tabular-nums" data-testid="poll-share">
-                {formatCount(i18n.language, option.voteCount)} · {shares[index]}%
+                {t("card.result", { percent: row.percent, votes: formatted(row.votes) })}
               </span>
             </li>
           );
         })}
       </ul>
       <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="text-xs font-bold text-ink-faint" data-testid="poll-votes">
-          {t("poll.votes", { formatted: formatCount(i18n.language, poll.totalVotes) })}
+        <span className="text-xs text-ink-soft tabular-nums" data-testid="poll-facts">
+          {facts.join(" · ")}
         </span>
         {canEnd && !closed && (
           <Button
@@ -134,7 +138,7 @@ function PollResult({ poll, canEnd }: { poll: live.Poll; canEnd: boolean }) {
             loading={end.isPending}
             onClick={() => end.mutate()}
           >
-            {t("poll.end")}
+            {t("card.end")}
           </Button>
         )}
       </div>
@@ -154,26 +158,25 @@ function CreatePollDialog({
 }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const [question, setQuestion] = useState("");
-  const [options, setOptions] = useState(["", ""]);
-  const [duration, setDuration] = useState<number>(POLL_DURATION_DEFAULT);
+  const [poll, setPoll] = useState(() => newPoll(STREAM_POLL));
+  const { question, choices } = poll;
+  const set = (change: Partial<PollDraft>) => setPoll({ ...poll, ...change });
   // The server's rules, checked as the streamer types (graphemes, repeated options).
-  const check = checkPoll(question, options);
+  const check = checkPoll(poll, STREAM_POLL);
   const problem = (kind: PollProblem | undefined, max: number) =>
-    kind === "tooLong" ? t("poll.tooLong", { max }) : kind ? t(`poll.${kind}`) : undefined;
+    kind && t(`polls:editor.${kind}`, { max });
   const create = useMutation({
     mutationFn: () =>
       pollClient().createPoll({
         streamId,
         question: check.question,
-        options: check.options,
-        durationSeconds: duration,
+        options: check.choices,
+        durationSeconds: poll.seconds,
       }),
-    onSuccess: ({ poll }) => {
-      storePoll(queryClient, poll);
+    onSuccess: ({ poll: started }) => {
+      storePoll(queryClient, started);
       toast.success(t("poll.created"));
-      setQuestion("");
-      setOptions(["", ""]);
+      setPoll(newPoll(STREAM_POLL));
       onClose();
     },
     onError: fail,
@@ -192,67 +195,67 @@ function CreatePollDialog({
     >
       <div className="flex flex-col gap-3">
         <TextInput
-          label={t("poll.question")}
+          label={t("polls:editor.question")}
           value={question}
-          error={problem(check.questionProblem, POLL_RULES.maxQuestion)}
-          onChange={(event) => setQuestion(event.target.value)}
+          error={problem(check.questionProblem, STREAM_POLL.question?.max ?? 0)}
+          onChange={(event) => set({ question: event.target.value })}
         />
-        {options.map((option, index) => (
+        {choices.map((choice, index) => (
           // Aligned to the top: a message under a field must not move the remove button.
           <div key={index} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <TextInput
-                label={t("poll.option", { number: index + 1 })}
-                value={option}
-                error={problem(check.optionProblems[index], POLL_RULES.maxOption)}
+                label={t("polls:editor.choice", { index: index + 1 })}
+                value={choice}
+                error={problem(check.choiceProblems[index], STREAM_POLL.choiceMax)}
                 onChange={(event) =>
-                  setOptions(
-                    options.map((value, at) => (at === index ? event.target.value : value)),
-                  )
+                  set({
+                    choices: choices.map((each, at) => (at === index ? event.target.value : each)),
+                  })
                 }
               />
             </div>
-            {options.length > 2 && (
+            {choices.length > POLL_MIN_CHOICES && (
               <IconButton
-                label={t("poll.removeOption", { number: index + 1 })}
+                label={t("polls:editor.removeChoice", { index: index + 1 })}
                 // The label's line and gap above the input, then centred on it.
                 className="mt-8"
-                onClick={() => setOptions(options.filter((_, at) => at !== index))}
+                onClick={() => set({ choices: choices.filter((_, at) => at !== index) })}
               >
                 <X />
               </IconButton>
             )}
           </div>
         ))}
-        {options.length < POLL_RULES.maxOptions && (
+        {choices.length < STREAM_POLL.maxChoices && (
           <Button
             variant="ghost"
             size="sm"
             className="self-start"
             icon={<Plus />}
-            onClick={() => setOptions([...options, ""])}
+            onClick={() => set({ choices: [...choices, ""] })}
           >
-            {t("poll.addOption")}
+            {t("polls:editor.addChoice")}
           </Button>
         )}
         <fieldset className="flex flex-wrap gap-2">
-          <legend className="mb-2 text-sm font-bold">{t("poll.duration")}</legend>
-          {POLL_DURATIONS.map((seconds) => (
+          <legend className="mb-2 text-sm font-bold">{t("polls:editor.duration")}</legend>
+          {STREAM_POLL.durations.map((seconds) => (
             <button
               key={seconds}
               type="button"
-              aria-pressed={duration === seconds}
-              onClick={() => setDuration(seconds)}
+              aria-pressed={poll.seconds === seconds}
+              onClick={() => set({ seconds })}
               className={cn(
                 "h-9 rounded-full border-2 px-3.5 text-sm font-black",
-                duration === seconds
+                poll.seconds === seconds
                   ? "border-ink bg-sun text-[#17122b]"
                   : "border-line text-ink-soft hover:text-ink",
               )}
             >
-              {seconds < 60
-                ? t("poll.seconds", { count: seconds })
-                : t("poll.minutes", { count: seconds / 60 })}
+              {t(`polls:duration.${pollDuration(seconds).key}`, {
+                count: pollDuration(seconds).count,
+              })}
             </button>
           ))}
         </fieldset>

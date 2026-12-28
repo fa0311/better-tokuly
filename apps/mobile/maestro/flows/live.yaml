@@ -43,3 +43,15 @@ env:
 - extendedWaitUntil:
     visible: "たのしみ！"
     timeout: 10000
+
+# A poll the friend opens comes in by itself; a tap is the vote, and the card shows it.
+- runScript: ../scripts/live-poll.js
+- extendedWaitUntil:
+    visible: { id: "poll" }
+    timeout: 15000
+- runFlow: ../subflows/done-writing.yaml
+- tapOn: { id: "poll-choice-1" }
+- extendedWaitUntil:
+    visible: ".*(1人が投票|1 voted).*"
+    timeout: 15000
+- takeScreenshot: 75-live-poll

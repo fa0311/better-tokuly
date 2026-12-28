@@ -48,7 +48,7 @@ const AREAS: [string, Forget, QueryKey[]][] = [
   ["places", forgetUserPlaces, [placeKeys.place("cafe")]],
   ["plans", forgetUserPlans, [planKeys.freeStatus("ex"), planKeys.birthdays]],
   ["profile", forgetUserProfile, [profileKeys.byId("ex")]],
-  ["quest", forgetUserQuest, [questKeys.streak("ex"), questKeys.streakList]],
+  ["quest", forgetUserQuest, [[...questKeys.streaks, "pages"]]],
   ["school", forgetUserSchool, [schoolKeys.friendTimetable("ex"), schoolKeys.friendTimetables]],
   ["spaces", forgetUserSpaces, [spacesKeys.hangout("h"), spacesKeys.lists]],
   ["video", forgetUserVideo, [videoKeys.home]],

@@ -268,6 +268,22 @@
   overscroll-behavior-x: contain;
 }
 
+/* A row that scrolls sideways, faded at the edges it goes on past: `useRailEdges` says which. */
+@utility rail-fade {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-left, 0px),
+    black calc(100% - var(--fade-right, 0px)),
+    transparent
+  );
+  &[data-more-left] {
+    --fade-left: 1.75rem;
+  }
+  &[data-more-right] {
+    --fade-right: 1.75rem;
+  }
+}
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {
