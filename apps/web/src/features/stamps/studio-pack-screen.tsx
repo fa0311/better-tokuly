@@ -35,12 +35,12 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { useFilePicker } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { studioClient, usePack } from "./api";
@@ -184,17 +184,23 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     setUpload(null);
   };
 
-  if (read.isPending) {
+  if (notRead(read) || !pack || !summary) {
     return (
-      <Page title=" " back="/stamps/studio" wide>
-        <div className="grid gap-5 md:grid-cols-[22rem_1fr]">
-          <Skeleton className="h-80" />
-          <Skeleton className="h-96" />
-        </div>
+      <Page title={read.isPending ? " " : t("studio.title")} back="/stamps/studio" wide>
+        <NotRead
+          query={read}
+          namespace="stamps"
+          loading={
+            <div className="grid gap-5 md:grid-cols-[22rem_1fr]">
+              <Skeleton className="h-80" />
+              <Skeleton className="h-96" />
+            </div>
+          }
+        />
       </Page>
     );
   }
-  if (readFailed(read) || !pack || !summary || !summary.viewer?.canManage) {
+  if (!summary.viewer?.canManage) {
     return (
       <Page title={t("studio.title")} back="/stamps/studio" wide>
         <EmptyState

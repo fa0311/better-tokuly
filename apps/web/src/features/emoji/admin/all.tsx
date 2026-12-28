@@ -19,11 +19,11 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "../emoji";
 import { StateChip } from "../parts";
@@ -193,17 +193,17 @@ export function AllEmoji({
       )}
 
       <div className="mt-3 overflow-hidden rounded-2xl border-2 border-line bg-surface">
-        {list.isPending ? (
-          <div className="flex flex-col gap-2 p-3">
-            <Skeleton className="h-14" />
-            <Skeleton className="h-14" />
-            <Skeleton className="h-14" />
-          </div>
-        ) : readFailed(list) ? (
-          <EmptyState
-            emoji="😵‍💫"
-            title={t("browse.error")}
-            body={errorMessage(list.error, { namespace: "emoji" })}
+        {notRead(list) ? (
+          <NotRead
+            query={list}
+            namespace="emoji"
+            loading={
+              <div className="flex flex-col gap-2 p-3">
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+              </div>
+            }
           />
         ) : items.length === 0 ? (
           <EmptyState emoji="🫥" title={t("admin.listEmpty")} />

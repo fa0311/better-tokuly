@@ -4,6 +4,7 @@ import type { stamp } from "@tokuly/api";
 import { stampQueries } from "@tokuly/core/stamps";
 import { BadgeCheck, ChevronRight, LibraryBig, Palette } from "lucide-react";
 import { type ComponentType, useState } from "react";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { BalancePill } from "#/features/wallet";
@@ -19,7 +20,8 @@ export function StoreScreen() {
   const { t } = useTranslation("stamps");
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const { data, isPending, isLoadingError } = useQuery(stampQueries.storeHome(storeClient));
+  const home = useQuery(stampQueries.storeHome(storeClient));
+  const data = home.data;
   const empty = data && data.featured.length + data.popular.length + data.newest.length === 0;
 
   return (
@@ -53,14 +55,10 @@ export function StoreScreen() {
           </div>
         </div>
 
-        {isPending ? (
-          <StoreSkeleton />
-        ) : isLoadingError || empty || !data ? (
-          <EmptyState
-            emoji="🧸"
-            title={isLoadingError ? t("store.error") : t("store.empty")}
-            body={isLoadingError ? undefined : t("store.emptyBody")}
-          />
+        {!data ? (
+          <NotRead query={home} namespace="stamps" loading={<StoreSkeleton />} />
+        ) : empty ? (
+          <EmptyState emoji="🧸" title={t("store.empty")} body={t("store.emptyBody")} />
         ) : (
           <>
             {data.tags.length > 0 && (

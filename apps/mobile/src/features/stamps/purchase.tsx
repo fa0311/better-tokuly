@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type stamp } from "@tokuly/api";
+import { unreadBecause } from "@tokuly/core/query";
 import { stampKeys, stampQueries } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router } from "expo-router";
@@ -7,6 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ConfirmDialog } from "#/components/confirm";
+import { NotRead } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useBalance } from "#/features/wallet/data";
@@ -35,6 +37,7 @@ export function PurchaseSheet({
   // Kept current by the wallet's pushes: coins bought meanwhile show up on their own.
   const balance = useBalance();
   const coins = balance.data?.coins;
+  const failed = unreadBecause(balance) === "failed";
   // The price this confirmation is for, whatever the store says since.
   const [offered, setOffered] = useState(pack.price);
   /** The server refused the price shown before: the one shown now is new. */
@@ -88,17 +91,22 @@ export function PurchaseSheet({
     >
       <View className="gap-2.5 rounded-2xl bg-surface-2 p-4">
         <Line label={t("purchase.price")} value={coinText(price)} testID="purchase-price" />
-        <Line
-          label={t("purchase.balance")}
-          value={coins === undefined ? "…" : coinText(coins)}
-          testID="purchase-balance"
-        />
-        <Line
-          label={t("purchase.after")}
-          value={coins === undefined ? "…" : short > 0n ? "－" : coinText(coins - price)}
-          testID="purchase-after"
-        />
+        {!failed && (
+          <>
+            <Line
+              label={t("purchase.balance")}
+              value={coins === undefined ? "…" : coinText(coins)}
+              testID="purchase-balance"
+            />
+            <Line
+              label={t("purchase.after")}
+              value={coins === undefined ? "…" : short > 0n ? "－" : coinText(coins - price)}
+              testID="purchase-after"
+            />
+          </>
+        )}
       </View>
+      {failed && <NotRead compact query={balance} />}
       <FormError testID="purchase-wrong">
         {short > 0n
           ? t("purchase.short", { count: Number(short) })

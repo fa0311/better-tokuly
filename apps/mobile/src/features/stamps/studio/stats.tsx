@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ChartCard, ColumnChart, RankedBars, StatTile, StatTiles } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
-import { LoadFailed, Skeleton } from "#/components/page";
+import { NotRead, Skeleton } from "#/components/page";
 import { NS } from "../data";
 import { StampImage } from "../stamp-image";
 import { usePackStats } from "./data";
@@ -33,15 +33,14 @@ export function PackStats({
   const [chosen, setMetric] = useState<Metric>("sends");
   const query = usePackStats(packId, days);
   const { data } = query;
-  if (query.isPending) return <Skeleton className="h-72 w-full" />;
   if (!data)
     return (
-      <LoadFailed
+      <NotRead
         compact
         testID="pack-stats-error"
-        error={query.error}
+        query={query}
         namespace={NS}
-        retry={() => void query.refetch()}
+        loading={<Skeleton className="h-72 w-full" />}
       />
     );
   const count = (value: bigint | number) => compactCount(Number(value), i18n.language);
