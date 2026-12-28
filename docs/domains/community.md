@@ -3,7 +3,7 @@
 Crate `tokuly-community`, migrations `2300_community.sql` to `2316_community_moderated_without_erased.sql`, API `tokuly.community.v1` (`CommunityService`,
 `CommunityBoardService`, `CommunityModerationService`, `CommunityEventService`, `CommunityDiscoveryService`),
 realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images,
-event covers) and `stamp` (stamps in posts).
+event covers), `stamp` (stamps in posts) and `invites`.
 
 Places for a class, a club, a game, an 推し, a neighbourhood, a study group, a tech topic: members with roles,
 boards (channels holding threads and replies, optionally anonymous), events with RSVP, announcements and the
@@ -20,7 +20,7 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
   included, and may look up the author of an anonymous post. They hold no other community permission. Only calls that
   read one community ask for the role, last of all (`Caller::reading_with`), and what it opens is in the audit log
   ([looks of staff](admin.md#behaviour)); a moderator who is a member reads as one.
-- **Invites** are their creator's word and do not outlive their standing: an invite works only while its creator is a
+- **Invites** ([kept with every room's](invites.md)) are their creator's word and do not outlive their standing: an invite works only while its creator is a
   member who may still invite. They are revoked when the creator leaves, is removed or banned, or is demoted below the
   right to invite; turning "members can invite" off disables members' invites until it is on again.
 - **Reports hide posts.** For threads and replies, a report counts once per reporting member who joined before the

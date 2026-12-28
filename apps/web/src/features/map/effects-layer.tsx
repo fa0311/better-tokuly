@@ -336,6 +336,7 @@ export function EffectsLayer() {
   }, [motion]);
 
   // Reactions that arrived while away: once per visit, as a recap.
+  // Unread is quiet: the recap plays once more is read, and nobody is told that none came.
   const { data: pending } = useQuery({
     queryKey: ["social", "pendingMapReactions"],
     queryFn: async () => (await interactionClient().listPendingMapReactions({})).reactions,

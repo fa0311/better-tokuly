@@ -839,6 +839,25 @@ test("blocked notifications are explained instead of asked for again", async ({
   await expect(page.getByRole("button", { name: "プッシュ通知をオンにする" })).toHaveCount(0);
 });
 
+test("push that could not be read is said once on its card, and read again from there", async ({
+  page,
+  me: _me,
+}, testInfo) => {
+  let failing = true;
+  await page.route(/PushService\/(GetPushConfig|ListDevices)/, (route) =>
+    failing ? route.abort() : route.continue(),
+  );
+  await page.goto("/notifications/settings");
+  const retry = page.getByRole("button", { name: "もう一度" });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await expect(retry).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath("unread.png"), fullPage: true });
+  failing = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "通知が届くデバイス" })).toBeVisible();
+});
+
 test("a server without Web Push is shown as unavailable", async ({ page, me: _me }) => {
   // An empty GetPushConfig response: no VAPID key, no channels.
   await page.route("**/api/tokuly.notify.v1.PushService/GetPushConfig", (route) =>

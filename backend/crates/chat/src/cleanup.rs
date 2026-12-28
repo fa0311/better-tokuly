@@ -4,6 +4,7 @@
 //! are delivered at least once).
 use tokuly_core::{events::Event, prelude::*};
 use tokuly_identity::maintenance::UserRef;
+use tokuly_invites::{RoomKind, links};
 use tokuly_media::assets;
 use tokuly_proto::{
     chat as pb,
@@ -196,16 +197,17 @@ impl Chat {
         // What they asked to join (with the use of the invite it held), the
         // invites they joined by, and where they were removed. The invites
         // they made ended with their memberships.
-        sqlx::query(
+        let mut tx = core.db.begin().await?;
+        let held: Vec<Uuid> = sqlx::query_scalar(
             "WITH gone AS (DELETE FROM chat_join_requests WHERE user_id = $1 RETURNING invite_id, declined_at)
-             UPDATE chat_invites i SET use_count = i.use_count - held.uses
-             FROM (SELECT invite_id, count(*)::int AS uses FROM gone WHERE declined_at IS NULL GROUP BY invite_id) held
-             WHERE i.id = held.invite_id",
+             SELECT invite_id FROM gone WHERE declined_at IS NULL",
         )
         .bind(user_id)
-        .execute(&core.db)
+        .fetch_all(&mut *tx)
         .await?;
-        sqlx::query("DELETE FROM chat_invite_uses WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        links::give_back(&mut *tx, &held).await?;
+        links::forget_person(&mut *tx, RoomKind::Group, user_id).await?;
+        tx.commit().await?;
         sqlx::query("DELETE FROM chat_removed_members WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         // Where they were in calls (after the loop above took them out of
         // live ones); the calls themselves stay for the others.

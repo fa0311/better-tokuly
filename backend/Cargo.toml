@@ -58,6 +58,7 @@ tokuly-plans = { path = "crates/plans" }
 tokuly-school = { path = "crates/school" }
 tokuly-spaces = { path = "crates/spaces" }
 tokuly-polls = { path = "crates/polls" }
+tokuly-invites = { path = "crates/invites" }
 tokuly-moments = { path = "crates/moments" }
 tokuly-community = { path = "crates/community" }
 tokuly-dev = { path = "crates/dev" }

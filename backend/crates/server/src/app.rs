@@ -24,6 +24,7 @@ use tokuly_federation::{Federation, FederationConfig};
 use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig};
 use tokuly_identity::{Identity, IdentityConfig};
+use tokuly_invites::Invites;
 use tokuly_live::{Live, LiveConfig};
 use tokuly_media::{Media, MediaConfig};
 use tokuly_moments::{Moments, MomentsConfig};
@@ -138,6 +139,7 @@ pub struct Domains {
     pub live: Live,
     pub shorts: Shorts,
     pub spaces: Spaces,
+    pub invites: Invites,
     pub moments: Moments,
     pub community: Community,
     pub dev: Dev,
@@ -173,6 +175,9 @@ impl Domains {
         let live = Live::new(core.clone(), identity.clone(), cfg.live, wallet.clone(), media.clone())?;
         let shorts = Shorts::new(core.clone(), identity.clone(), cfg.shorts, media.ffmpeg())?;
         let spaces = Spaces::new(core.clone(), identity.clone(), cfg.spaces)?;
+        let invites = Invites::new(core.clone());
+        spaces.open_to_links(&invites);
+        school.open_to_links(&invites);
         let moments = Moments::new(core.clone(), identity.clone(), cfg.moments, media.clone())?;
         let community = Community::new(core.clone(), identity.clone(), cfg.community)?;
         // From here on `tkl_…` bearer tokens authenticate.
@@ -208,6 +213,7 @@ impl Domains {
             live,
             shorts,
             spaces,
+            invites,
             moments,
             community,
             dev,
@@ -243,6 +249,7 @@ impl Domains {
         router = self.live.register(router);
         router = self.shorts.register(router);
         router = self.spaces.register(router);
+        router = self.invites.register(router);
         router = self.moments.register(router);
         router = self.community.register(router);
         router = self.dev.register(router);
@@ -1043,7 +1050,12 @@ mod tests {
                 Access::AnyToken => (vec![vec!["realtime:read".to_owned()]], Vec::new()),
                 Access::AnyScope(scopes) => {
                     let domain = scopes[0].split_once(':').expect("a domain and a power").0;
-                    let too_little = vec![vec!["emoji:read".to_owned()], vec![format!("{domain}:read")]];
+                    let mut too_little = vec![vec!["emoji:read".to_owned()]];
+                    // Reading is too little for a call that writes; for one that reads it is one of those enough.
+                    let read = format!("{domain}:read");
+                    if !scopes.contains(&read) {
+                        too_little.push(vec![read]);
+                    }
                     (scopes.into_iter().map(|scope| vec![scope]).collect(), too_little)
                 }
                 Access::Scopes(scopes) | Access::OwnToken(scopes) => {

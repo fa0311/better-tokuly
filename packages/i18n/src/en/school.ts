@@ -247,7 +247,9 @@ export default {
     stopwatch: "Stopwatch",
     pomodoro: "Pomodoro",
     stopwatchHint: "Counts your study time until you stop it",
-    pomodoroHint:
+    pomodoroHint_one:
+      "{{work}} min of focus, {{rest}} min of break, {{rounds}} round. Breaks don't count as study time.",
+    pomodoroHint_other:
       "{{work}} min of focus, {{rest}} min of break, {{rounds}} rounds. Breaks don't count as study time.",
     changeLengths: "Change lengths",
     memo: "Note",
@@ -443,8 +445,10 @@ export default {
     emptyBody: "Add one and the countdown begins!",
     subjectCount: "subjects: {{count}}",
     until: "in",
-    days: "days",
-    daysUntil: "in {{count}} days",
+    days_one: "day",
+    days_other: "days",
+    daysUntil_one: "in {{count}} day",
+    daysUntil_other: "in {{count}} days",
     startsToday: "Starts today!",
     ongoing: "Exams on (days left: {{count}})",
     finished: "Finished",

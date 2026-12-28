@@ -63,8 +63,8 @@ import {
   placeClient,
   useActiveSos,
   useFriendName,
+  useFriends,
   useFriendsById,
-  useFriendsKnown,
   useGatherings,
   useGhostExpiryRefetch,
   useGhostSettings,
@@ -510,6 +510,7 @@ function FriendLayer() {
   const map = useMap();
   const friends = useFriendsById();
   const locations = useLocations((state) => state.friends);
+  // Unread is quiet: the status line says it.
   const { data: gatherings } = useGatherings();
   const { data: sos } = useActiveSos();
   const focusedId = useFocusedUserId();
@@ -1126,10 +1127,11 @@ function BottomChrome() {
   const wide = useIsWide();
   const sheetOpen = useMapUi((state) => state.stack.length > 0);
   const friends = useFriendsById();
-  const friendsKnown = useFriendsKnown();
+  const { isSuccess: friendsKnown } = useFriends();
   const locations = useLocations((state) => state.friends);
   const online = useLocations((state) => state.online);
   const own = useLocations((state) => state.own);
+  // Unread is quiet: only a distance hangs on it, and the status line says it.
   const { data: ghost } = useGhostSettings();
   const flyToUser = useFlyToUser();
   const { open } = useMapUi();

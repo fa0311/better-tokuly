@@ -22,7 +22,8 @@ export default {
     noMatch: "Not among your friends",
     noMatchBody: "Not friends yet? Look for them among everyone!",
     searchEveryone: "Search everyone",
-    count: "{{count}} friends",
+    count_one: "{{count}} friend",
+    count_other: "{{count}} friends",
   },
   find: {
     label: "Search by name",
@@ -43,7 +44,8 @@ export default {
     accept: "Accept",
     decline: "Decline",
     cancel: "Cancel",
-    mutual: "{{count}} mutual friends",
+    mutual_one: "{{count}} mutual friend",
+    mutual_other: "{{count}} mutual friends",
     mutualNamed: "Friends with {{names}}",
     mutualNamedMore: "Friends with {{names}} and {{count}} more",
     nameSeparator: ", ",
@@ -59,7 +61,8 @@ export default {
   },
   suggestions: {
     title: "People you may know",
-    mutual: "{{count}} mutual friends",
+    mutual_one: "{{count}} mutual friend",
+    mutual_other: "{{count}} mutual friends",
     dismiss: "Hide",
   },
   nearby: {
@@ -76,7 +79,8 @@ export default {
     lead: "Let a friend scan this code, or share your link!",
     copy: "Copy link",
     share: "Share this link with others!",
-    intros: "{{count}} people joined through your invite",
+    intros_one: "{{count}} person joined through your invite",
+    intros_other: "{{count}} people joined through your invite",
   },
   scan: {
     title: "Scan a QR code",

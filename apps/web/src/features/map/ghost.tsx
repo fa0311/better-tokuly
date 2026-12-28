@@ -14,6 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
@@ -24,8 +25,8 @@ import {
   locationClient,
   mapKeys,
   useFriendName,
+  useFriends,
   useFriendsById,
-  useFriendsKnown,
   useGhostSettings,
   useNow,
 } from "./data";
@@ -76,9 +77,10 @@ export function GhostPart() {
   const friendName = useFriendName();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
-  const { data: settings, isPending } = useGhostSettings();
+  const read = useGhostSettings();
+  const settings = read.data;
   const friends = useFriendsById();
-  const friendsKnown = useFriendsKnown();
+  const friendsRead = useFriends();
   const now = useNow(30_000);
   const [timer, setTimer] = useState(0);
   const [search, setSearch] = useState("");
@@ -101,8 +103,8 @@ export function GhostPart() {
 
   return (
     <div data-testid="ghost-panel">
-      {isPending ? (
-        <Skeleton className="h-24" />
+      {notRead(read) ? (
+        <NotRead compact query={read} namespace="map" loading={<Skeleton className="h-24" />} />
       ) : (
         <>
           <SheetSection title={t("ghost.everyone")}>
@@ -143,7 +145,9 @@ export function GhostPart() {
                 onChange={setSearch}
               />
             )}
-            {!friendsKnown ? null : rows.length === 0 ? (
+            {notRead(friendsRead) ? (
+              <NotRead compact query={friendsRead} namespace="map" />
+            ) : rows.length === 0 ? (
               <p className="py-4 text-center text-sm text-ink-soft">{t("ghost.noFriends")}</p>
             ) : (
               <ul className="space-y-1">

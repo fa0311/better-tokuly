@@ -150,15 +150,8 @@ export function usePush() {
 
   return {
     status,
-    /** What this server offers, or whether this browser is registered, could not be read; `retry` asks again. */
-    error: config.isLoadingError
-      ? config.error
-      : status === "loading" && devices.isLoadingError
-        ? devices.error
-        : null,
-    retry: () => {
-      for (const read of [config, devices]) if (read.isLoadingError) void read.refetch();
-    },
+    /** What `status` is waiting for and could not be read: what this server offers, whether this browser is registered. */
+    unread: status === "loading" ? [config, devices].filter((read) => read.isLoadingError) : [],
     /** The browser refuses notifications for this site, known before the server has answered. */
     blocked: supported && permission === "denied",
     devices,

@@ -180,10 +180,10 @@ export { type FoundSubject, findSubject, type SubjectClients } from "./subject";
 export {
   type FriendPositions,
   friendsTold,
-  keepSnapshots,
+  keepPositions,
   type MapConnection,
   type MapFrame,
-  readPositions,
+  positionsQuery,
 } from "./sync";
 export { travelTime } from "./travel";
 export {

@@ -122,7 +122,7 @@ export function GiftBubble({
           </div>
           <div
             className="flex items-center gap-1 text-base font-black"
-            title={t("gift.coinsLabel", { coins })}
+            title={t("gift.coinsLabel", { count: Number(gift?.coins ?? 0n), coins })}
           >
             <CoinIcon className="size-4 text-[9px]" />
             {coins}
@@ -167,6 +167,7 @@ export function ChatLine({
         <p className="flex items-center justify-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 text-center text-sm font-black text-brand-strong">
           <Swords className="size-4 shrink-0" />
           {t("chat.raidNotice", {
+            count: Number(notice.viewerCount),
             name: nameOf({ channel: notice.channel }),
             formatted: formatCount(notice.viewerCount, i18n.language),
           })}

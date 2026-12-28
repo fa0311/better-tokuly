@@ -284,6 +284,7 @@ function Summary({
     return (
       <Line
         said={t("moments:calendar.summary", {
+          count: days.length,
           posted: days.length,
           onTime: days.filter((day) => Number(day.moment?.lateSeconds) <= 0).length,
         })}
@@ -310,9 +311,11 @@ function Summary({
         out.length > 0
           ? [
               t("history:calendar.totals", {
-                days: out.length,
+                days: t("history:calendar.daysOut", { count: out.length }),
                 distance: formatDistance(out.reduce((sum, day) => sum + day.distanceMeters, 0)),
-                visits: out.reduce((sum, day) => sum + day.visitCount, 0),
+                visits: t("history:day.visits", {
+                  count: out.reduce((sum, day) => sum + day.visitCount, 0),
+                }),
               }),
               cells > 0 && t("history:calendar.totalsCells", { count: cells }),
             ]

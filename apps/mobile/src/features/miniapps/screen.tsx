@@ -32,7 +32,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
-import { NotRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { useTitleOf } from "#/features/chat/text";
@@ -730,6 +730,7 @@ function Host({
         miniApp={miniApp}
         card={waiting?.kind === "share" ? waiting.card : undefined}
         to={target.data && me?.user ? titleOf(target.data, me.user.id) : ""}
+        unread={notRead(target) && <NotRead query={target} loading={null} compact />}
         busy={busy}
         onShare={() => void handing(share)}
         onCancel={() => cancel("CANCELLED")}

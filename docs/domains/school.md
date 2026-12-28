@@ -2,7 +2,7 @@
 
 Crate `tokuly-school`, migrations `2100`–`2102`, API `tokuly.school.v1` (`SchoolService`, `TimetableService`,
 `StudyService`, `StudyRoomService`, `ExamService`, `AssignmentService`; realtime `SchoolEvent`). Depends on
-`identity` and `social`.
+`identity`, `social` and `invites`.
 
 School life: a shared timetable, a study timer with rankings and rooms, exams and assignments.
 
@@ -17,6 +17,8 @@ School life: a shared timetable, a study timer with rankings and rooms, exams an
   "勉強中" shown to friends, a weekly ranking among friends.
 - Study rooms (もくもく部屋): a shared timer everyone in the room follows, presence, cheers and reactions; public or
   friends-only. A room's members are the active sessions pointing at it, so presence and counted time are one fact.
+- The host invites friends by name, or anyone they could with [a link](invites.md): it lets their friends in, and
+  whoever the room is open to.
 - Tokuly Bot answers about timetables (`tokuly_school::assistant`, read by the chat domain's bridge): a person's own, and
   friends' as `Calendar::load` shows them, without their memos.
 - Exams and assignments: exam periods with countdowns ("テスト期間" on the profile), assignments with due dates and

@@ -13,7 +13,8 @@ export default {
   needsCode: "Switching asks for a two-factor code",
   add: "Add an account",
   create: "Create a new account",
-  full: "A device can hold up to {{count}} accounts",
+  full_one: "A device can hold up to {{count}} account",
+  full_other: "A device can hold up to {{count}} accounts",
   privacyNote:
     "Your accounts are never linked: nobody else, and none of the accounts, can tell they are the same person.",
   codeTitle: "Code for @{{handle}}",

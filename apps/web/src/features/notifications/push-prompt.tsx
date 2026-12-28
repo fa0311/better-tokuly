@@ -16,9 +16,11 @@ import { usePush } from "./use-push";
  */
 export function PushPrompt({ placeholder }: { placeholder: ReactNode }) {
   const { t } = useTranslation("notifications");
+  // Unread is quiet: it is an offer, made once it is known that push is off; the settings say what was not read.
   const push = usePush();
   const resting = useNudgeResting("push");
-  if (!resting && push.status === "loading" && !push.error) return <Held>{placeholder}</Held>;
+  if (!resting && push.status === "loading" && push.unread.length === 0)
+    return <Held>{placeholder}</Held>;
   if (resting || (push.status !== "off" && push.status !== "denied")) return null;
 
   const dismiss = () => nudgeDismissed("push");

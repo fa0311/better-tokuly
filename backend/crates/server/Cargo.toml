@@ -41,6 +41,7 @@ tokuly-quest.workspace = true
 tokuly-live.workspace = true
 tokuly-shorts.workspace = true
 tokuly-spaces.workspace = true
+tokuly-invites.workspace = true
 tokuly-moments.workspace = true
 tokuly-community.workspace = true
 tokuly-dev.workspace = true

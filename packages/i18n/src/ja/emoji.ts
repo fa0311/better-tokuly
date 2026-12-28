@@ -42,8 +42,6 @@ export default {
     uncategorized: "未分類",
     empty: "まだ絵文字がないよ",
     emptyBody: "最初の1個をつくってみない？みんなで使える絵文字になるよ！",
-    error: "絵文字をよみこめなかったよ",
-    errorBody: "通信状況をたしかめて、もういちど試してね。",
     noResults: "「{{query}}」は見つからなかった…",
     noResultsBody: "べつのことばでさがすか、自分でつくっちゃおう！",
     noPopular: "にんきの絵文字はこれから！",

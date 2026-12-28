@@ -54,12 +54,6 @@ const WAITS = new Set(["isPending", "isLoading"]);
 /** What stands in a screen in place of what is still read. */
 const IN_ITS_PLACE = /^[({\s]*(return\s*)?[({\s]*<\w*(Skeleton|Spinner|ActivityIndicator)\b/;
 const QUIET = /\bUnread is quiet: \S/;
-/** Areas whose screens are not brought to it yet (#3052). Only ever shorter; gone with the last. */
-const WAITING = [
-  "apps/mobile/src/features/map/",
-  "apps/mobile/src/features/video/channel-screen.tsx",
-  "apps/web/src/features/map/",
-];
 
 const strip = (node) => {
   let inner = node;
@@ -405,14 +399,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const asked = process.argv
     .slice(2)
     .map((file) => relative(REPOSITORY, join(process.cwd(), file)));
-  const waiting = (name) => WAITING.some((area) => name.startsWith(area));
   const found = APPS.flatMap((app) =>
     failedReads(
       filesUnder(join(REPOSITORY, app)).map((path) => ({
         name: relative(REPOSITORY, path),
         text: readFileSync(path, "utf8"),
       })),
-      (name) => (asked.length ? asked.some((file) => name.startsWith(file)) : !waiting(name)),
+      (name) => asked.length === 0 || asked.some((file) => name.startsWith(file)),
     ),
   );
   for (const line of found) console.log(line);

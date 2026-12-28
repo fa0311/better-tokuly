@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
+import { NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -19,7 +20,7 @@ import {
   usePlaceAlerts,
 } from "./data";
 import { GhostPanel, ghostChipText } from "./ghost";
-import { PanelSection } from "./panel-parts";
+import { PanelLoading, PanelSection } from "./panel-parts";
 import { SharesPanel } from "./shares";
 import { SharingCard } from "./sharing-card";
 import { TripsPanel } from "./trips";
@@ -95,9 +96,10 @@ function SharingPart({
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const myId = useMe()?.user?.id ?? "";
-  const { data: views } = useMapViews();
+  const views = useMapViews();
+  // Unread is quiet: the map's status line says it, and so does the tab for it.
   const { data: settings } = useGhostSettings();
-  const { data: reel } = useQuery({
+  const reel = useQuery({
     ...reelQuery(mapStoryClient, myId, myId),
     enabled: Boolean(myId),
   });
@@ -119,37 +121,45 @@ function SharingPart({
         </Pressable>
       )}
       <PanelSection title={t("me.views")}>
-        <View
-          testID="map-views"
-          className="min-h-14 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3"
-        >
-          <Text className="text-2xl">👀</Text>
-          <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
-            {views &&
-              (views.viewerCount
-                ? t("me.viewers", { count: views.viewerCount })
-                : t("me.noViewers"))}
-          </Text>
-          <View className="flex-row gap-1">
-            {views?.viewers.slice(0, 5).map((viewer) => (
-              <UserFace key={viewer.id} user={viewer} size="xs" />
-            ))}
-          </View>
-        </View>
-      </PanelSection>
-      {reel && reel.items.length > 0 && (
-        <PanelSection title={t("stories.mine")}>
-          <Button
-            testID="me-reel"
-            block
-            wrap
-            variant="secondary"
-            icon={<Play size={16} color={colors.ink} />}
-            onPress={() => onReel(myId)}
+        {notRead(views) ? (
+          <NotRead compact query={views} namespace="map" loading={<PanelLoading />} />
+        ) : (
+          <View
+            testID="map-views"
+            className="min-h-14 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3"
           >
-            {t("stories.playMine", { count: reel.items.length })}
-          </Button>
-        </PanelSection>
+            <Text className="text-2xl">👀</Text>
+            <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
+              {views.data.viewerCount
+                ? t("me.viewers", { count: views.data.viewerCount })
+                : t("me.noViewers")}
+            </Text>
+            <View className="flex-row gap-1">
+              {views.data.viewers.slice(0, 5).map((viewer) => (
+                <UserFace key={viewer.id} user={viewer} size="xs" />
+              ))}
+            </View>
+          </View>
+        )}
+      </PanelSection>
+      {notRead(reel) ? (
+        <NotRead compact query={reel} namespace="map" loading={null} />
+      ) : (
+        reel.data &&
+        reel.data.items.length > 0 && (
+          <PanelSection title={t("stories.mine")}>
+            <Button
+              testID="me-reel"
+              block
+              wrap
+              variant="secondary"
+              icon={<Play size={16} color={colors.ink} />}
+              onPress={() => onReel(myId)}
+            >
+              {t("stories.playMine", { count: reel.data.items.length })}
+            </Button>
+          </PanelSection>
+        )
       )}
     </View>
   );

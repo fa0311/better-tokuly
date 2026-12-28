@@ -13,12 +13,12 @@ export function countdownParts(
     return {
       lead: t(i18n, "countdown.leftLead"),
       number: String(daysLeft),
-      unit: daysLeft === 1 ? t(i18n, "countdown.leftUnitOne") : t(i18n, "countdown.leftUnit"),
+      unit: t(i18n, "countdown.leftUnit", { count: daysLeft }),
     };
   return {
     lead: "",
     number: String(-daysLeft),
-    unit: daysLeft === -1 ? t(i18n, "countdown.agoUnitOne") : t(i18n, "countdown.agoUnit"),
+    unit: t(i18n, "countdown.agoUnit", { count: -daysLeft }),
   };
 }
 

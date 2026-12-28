@@ -102,6 +102,7 @@ export function GroupInviteScreen({ code }: { code: string }) {
               <Text className="text-4xl leading-[52px]">👥</Text>
             </View>
           ),
+          inviter: group.inviter && { user: group.inviter },
           name: group.name,
           facts: [t("invite.members", { count: group.memberCount })],
           about: group.anonymous && group.standing !== Standing.MEMBER && <AnonymousNotice />,

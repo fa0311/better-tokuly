@@ -20,7 +20,7 @@ export function useMiniApp(appId: string, draft = false) {
 /**
  * The conversation a mini app was opened from, as far as the caller may see
  * it: where a card would go. Asked of the server, not the chat cache: one
- * the person cannot see is no conversation at all. Never retried.
+ * the person cannot see is no conversation at all.
  */
 export function useShareTarget(conversationId: string) {
   return useQuery({
@@ -28,7 +28,6 @@ export function useShareTarget(conversationId: string) {
     queryFn: async () =>
       (await conversationClient().getConversation({ conversationId })).conversation ?? null,
     enabled: Boolean(conversationId),
-    retry: false,
   });
 }
 

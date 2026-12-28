@@ -37,7 +37,8 @@ export default {
   },
   toast: {
     markedRead: "Marked {{count}} as read",
-    cleared: "Deleted {{count}} notifications",
+    cleared_one: "Deleted {{count}} notification",
+    cleared_other: "Deleted {{count}} notifications",
     nothingToClear: "There was nothing to delete",
     dismiss: "Dismiss",
   },
@@ -90,7 +91,8 @@ export default {
       enabled: "Push notifications are on!",
       disabled: "Push notifications are off",
       deviceRemoved: "Device removed",
-      testSent: "Test notification sent to {{count}} device(s)!",
+      testSent_one: "Test notification sent to {{count}} device!",
+      testSent_other: "Test notification sent to {{count}} devices!",
     },
     failure: {
       unsupported: "This browser doesn't support push notifications",

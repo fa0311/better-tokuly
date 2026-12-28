@@ -157,6 +157,7 @@ impl DataExporter for SchoolExporter {
                           ORDER BY i.created_at), '[]'::jsonb) FROM school_room_invites i WHERE i.room_id = r.id)
                  ) ORDER BY r.id), '[]'::jsonb)
                  FROM school_rooms r WHERE r.host_id = $1", user_id).await?,
+            "study_room_links": tokuly_invites::links::export(&self.core.db, tokuly_invites::RoomKind::StudyRoom, user_id).await?,
             "study_room_invitations": self.json(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('room_id', room_id, 'at', created_at, 'withdrawn_at', withdrawn_at)
                      ORDER BY created_at), '[]'::jsonb)

@@ -137,6 +137,7 @@ function Idle() {
       <Text className="px-1 text-sm text-ink-soft">
         {mode === "pomodoro"
           ? t("timer.pomodoroHint", {
+              count: pomodoro?.rounds || 4,
               work: pomodoro?.workMinutes || 25,
               rest: pomodoro?.breakMinutes || 5,
               rounds: pomodoro?.rounds || 4,
@@ -294,7 +295,10 @@ function Running({ session }: { session: school.StudySession }) {
       {running && reminders.permission !== undefined && reminders.permission !== "granted" ? (
         <View testID="timer-reminder-off" className="gap-2 rounded-2xl bg-sun p-3">
           <Text className="text-sm font-bold" style={{ color: INK_ON_BRIGHT }}>
-            {t("mobile:school.reminderOff", { minutes: Math.round(idleSeconds / 60) })}
+            {t("mobile:school.reminderOff", {
+              count: Math.round(idleSeconds / 60),
+              minutes: Math.round(idleSeconds / 60),
+            })}
           </Text>
           <Button
             testID="timer-reminder-on"
@@ -307,7 +311,10 @@ function Running({ session }: { session: school.StudySession }) {
         </View>
       ) : (
         <Text className="text-center text-xs text-ink-faint">
-          {t("mobile:school.timerNote", { minutes: Math.round(idleSeconds / 60) })}
+          {t("mobile:school.timerNote", {
+            count: Math.round(idleSeconds / 60),
+            minutes: Math.round(idleSeconds / 60),
+          })}
         </Text>
       )}
       <Sheet visible={sheet === "stop"} onClose={() => setSheet(undefined)} testID="timer-stopping">

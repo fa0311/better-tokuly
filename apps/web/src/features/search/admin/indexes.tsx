@@ -138,6 +138,7 @@ export function Indexes() {
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="font-bold tabular-nums">
                     {t("staff.indexes.documents", {
+                      count: registered,
                       indexed: data.healthy ? indexed.toLocaleString() : "—",
                       registered: registered.toLocaleString(),
                     })}

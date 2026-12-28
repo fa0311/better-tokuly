@@ -110,6 +110,7 @@ describe("every address the server publishes", () => {
        "/g/{handle}/t/{thread}": "screen",
        "/g/{handle}/t/{thread}{?reply}": "screen",
        "/join/group/{id}": "screen",
+       "/join/room/{id}": "screen",
        "/join/{code}": "screen",
        "/live/{id}": "screen",
        "/map": "screen",

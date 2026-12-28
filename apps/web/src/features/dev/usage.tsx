@@ -65,7 +65,7 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
           {days.map((day) => (
             <li
               key={day.date}
-              title={t("usage.dayTitle", day)}
+              title={t("usage.dayTitle", { ...day, count: day.requests })}
               className="flex h-full min-w-0 flex-1 flex-col justify-end"
             >
               {/* Errors sit on top of the day's bar, in the danger colour. */}

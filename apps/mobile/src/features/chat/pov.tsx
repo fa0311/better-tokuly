@@ -118,10 +118,14 @@ export function PovRequestSheet({
         <Text className="text-sm leading-5 text-ink-soft">
           {peer
             ? t("pov.requestLead", {
+                count: Math.round(povAnswerSeconds / 3600),
                 name: nameOf({ user: peer }),
                 hours: Math.round(povAnswerSeconds / 3600),
               })
-            : t("pov.requestLeadGroup", { hours: Math.round(povAnswerSeconds / 3600) })}
+            : t("pov.requestLeadGroup", {
+                count: Math.round(povAnswerSeconds / 3600),
+                hours: Math.round(povAnswerSeconds / 3600),
+              })}
         </Text>
         <View className="flex-row flex-wrap gap-2">
           {NOTE_IDEAS.map((idea) => (

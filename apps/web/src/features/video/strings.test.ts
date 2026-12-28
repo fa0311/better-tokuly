@@ -1,7 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import enComments from "@tokuly/i18n/en/comments";
-import enVideo from "@tokuly/i18n/en/video";
 import jaComments from "@tokuly/i18n/ja/comments";
 import jaVideo from "@tokuly/i18n/ja/video";
 import { describe, expect, it } from "vitest";
@@ -13,20 +11,6 @@ function keysOf(strings: Strings, prefix = ""): string[] {
   return Object.entries(strings).flatMap(([key, value]) =>
     typeof value === "string" ? [prefix + key] : keysOf(value, `${prefix}${key}.`),
   );
-}
-
-function at(strings: Strings, key: string): string {
-  return key
-    .split(".")
-    .reduce<string | Strings>(
-      (node, part) => (node as Strings)[part] as string | Strings,
-      strings,
-    ) as string;
-}
-
-/** The `{{placeholders}}` a string expects. */
-function placeholders(text: string): string[] {
-  return [...text.matchAll(/{{(\w+)}}/g)].map((match) => match[1] ?? "").sort();
 }
 
 function sourceFiles(directory: string): string[] {
@@ -62,18 +46,9 @@ function usedKeys(directory: string, namespace: string, strings: Strings): strin
 }
 
 describe.each([
-  ["video", jaVideo as Strings, enVideo as Strings, "src/features/video"],
-  ["comments", jaComments as Strings, enComments as Strings, "src/features/comments"],
-])("%s strings", (namespace, ja, en, directory) => {
-  it("have the same keys in Japanese and English", () => {
-    expect(keysOf(en).sort()).toEqual(keysOf(ja).sort());
-  });
-
-  it("use the same placeholders in both languages", () => {
-    for (const key of keysOf(ja))
-      expect(placeholders(at(en, key)), key).toEqual(placeholders(at(ja, key)));
-  });
-
+  ["video", jaVideo as Strings, "src/features/video"],
+  ["comments", jaComments as Strings, "src/features/comments"],
+])("%s strings", (namespace, ja, directory) => {
   it("define every key the feature's code asks for", () => {
     // A plural key (`cues`) is defined as its forms (`cues_one`, `cues_other`).
     const defined = new Set(

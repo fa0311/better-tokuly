@@ -11,12 +11,11 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { UserRow } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { useWrite } from "#/features/session/use-write";
 import { api } from "#/lib/api";
-import { notThere } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { ChannelForm } from "./channel-form";
@@ -38,8 +37,7 @@ export function ChannelSettingsScreen({ channelId }: { channelId: string }) {
   const channel = useQuery(channelQueries.channel(channelClient, channelId));
   const [chosen, setTab] = useState<ManageTab>();
   const data = channel.data;
-  if (notThere(channel.error) || (data && !data.isOwner && !data.isModerator))
-    return <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />;
+  if (data && !data.isOwner && !data.isModerator) return <Gone />;
   if (notRead(channel) || !data) return <NotRead query={channel} namespace={NS} />;
   const tabs: ManageTab[] = [
     ...(data.archived ? [] : (["edit"] as const)),

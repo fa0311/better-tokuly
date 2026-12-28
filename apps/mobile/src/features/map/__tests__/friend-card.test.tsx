@@ -82,6 +82,20 @@ beforeEach(() => {
 });
 
 describe("FriendCard", () => {
+  it("does not say a friend has no position while where friends are is unread", async () => {
+    const no = i18n.t("friend.noLocation", { ns: "map" });
+    let down = true;
+    serve([], { locations: [] }, (name) =>
+      name === "listFriendLocations" && down ? Promise.reject(new Error("offline")) : undefined,
+    );
+    await renderCard();
+    const retry = await screen.findByText(i18n.t("actions.retry", { ns: "common" }));
+    expect(screen.queryByText(no)).toBeNull();
+    down = false;
+    await fireEvent.press(retry);
+    expect(await screen.findByText(no)).toBeOnTheScreen();
+  });
+
   it("offers the friend's actions the app has, in the model's order", async () => {
     await renderCard();
     expect(

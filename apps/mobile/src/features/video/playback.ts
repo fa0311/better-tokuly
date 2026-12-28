@@ -3,8 +3,9 @@ import { PlaybackReporter } from "@tokuly/core/video";
 import { useEventListener } from "expo";
 import type { VideoPlayer } from "expo-video";
 import { useEffect, useRef } from "react";
-import { AppState } from "react-native";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
+import { watchApp } from "#/lib/app-state";
+import { isOnScreen } from "#/platform/on-screen";
 
 /** A jump bigger than this between two time updates is a seek, reported at once. */
 const SEEK_SECONDS = 3;
@@ -43,9 +44,10 @@ export interface PictureEvents {
  * comes back, and when the screen closes. That counts the view, feeds watch
  * time and moves the resume position.
  *
- * Watching is a picture on the screen: the app in front, or its small window
- * (picture-in-picture). Sound that goes on behind another app or a locked
- * screen is reported as not playing, like a hidden tab on the web.
+ * Watching is a picture on the screen: in the app, full screen, or in the
+ * small window (picture-in-picture), which iOS tells of by the view's events
+ * alone. Sound that goes on behind another app or a locked screen is reported
+ * as not playing, like a hidden tab on the web.
  *
  * The viewing belongs to the account that opened the screen: every report is
  * made with its API, and the last one when it leaves (`closeViewings`) or
@@ -98,11 +100,9 @@ export function usePlaybackReport({
     };
     viewings.add(viewing);
     reporter.current = current;
-    const appState = AppState.addEventListener("change", () =>
-      tell(current, isWatching(player, inPicture.current)),
-    );
+    const stop = watchApp(() => tell(current, isWatching(player, inPicture.current)));
     return () => {
-      appState.remove();
+      stop();
       void viewing.close();
       reporter.current = null;
     };
@@ -125,13 +125,13 @@ export function usePlaybackReport({
   };
 }
 
-/** The picture moves in front of the viewer: in the app, or in its small window. */
+/** The picture moves in front of the viewer: in a window of the app, or in the small one. */
 function isWatching(
   player: VideoPlayer,
   inPicture: boolean,
   playing = read(() => player.playing, false),
 ): boolean {
-  return playing && (AppState.currentState === "active" || inPicture);
+  return playing && (isOnScreen() || inPicture);
 }
 
 /** Whether the viewer is watching may have changed: watching opens the session or goes on in it. */
