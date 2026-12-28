@@ -1,14 +1,18 @@
 import type { IdentityProps, PersonRole } from "@tokuly/core/identity";
-import { MoreHorizontal } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
+import { onDemand } from "#/components/on-demand";
 import type { AvatarProps } from "#/components/ui/avatar";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { UserFace } from "./face";
 import { useIdentity, useNameOf } from "./held";
+import { MoreButton } from "./more-button";
 import { UserHandle, UserName } from "./name";
 import { RoleChip } from "./role";
+
+/** Only rows that offer something need the menu, and rows stand in the layout: it comes after them. */
+const RowMenu = onDemand(() => import("./row-menu").then((module) => module.RowMenu));
 
 export interface UserRowProps extends IdentityProps {
   /** Before the face (a rank, a medal). */
@@ -100,6 +104,7 @@ export function UserRow({
     ) : (
       own || detail
     );
+  const menuLabel = t("people.menu", { name: called });
   const body = (
     <>
       {leading}
@@ -136,19 +141,9 @@ export function UserRow({
       </span>
       {children}
       {menu && menu.length > 0 && (
-        <Menu
-          title={called}
-          actions={menu}
-          trigger={
-            <button
-              type="button"
-              aria-label={t("people.menu", { name: called })}
-              className="grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3"
-            >
-              <MoreHorizontal className="size-5" />
-            </button>
-          }
-        />
+        <Suspense fallback={<MoreButton aria-label={menuLabel} />}>
+          <RowMenu name={called} label={menuLabel} actions={menu} />
+        </Suspense>
       )}
     </>
   );
