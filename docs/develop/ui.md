@@ -136,6 +136,11 @@ channel and a community.
   みんな when it is public), and the list goes there to show it.
 - **An area that belongs to a primary item is a sub-page of it**, reached through that item's section switcher
   (as みる switches between 動画, ショート and ライブ) or its header, and is not an entry of the hub.
+- **The bar says the same in both apps.** The lit item is the one the page belongs to, however it was opened
+  (`primaryOf` of `@tokuly/core/navigation`; what no item has is じぶん's). A page with a section switcher is titled
+  with its section, so the title stands still while the switcher says which page is open; any other page has its
+  own name. みる opens on the first of its pages, 動画. じぶん counts the notifications, which have no item of their
+  own on a phone, and not the counters behind the hub's entries: what waits there is a notification too.
 - **The hub holds at most twelve entries**, grouped in titled sections. A new area joins an existing entry as a
   sub-page unless it replaces one. The same hub (sections, order, names, icons, badges) is shown by both apps,
   as tiles two abreast on a phone.

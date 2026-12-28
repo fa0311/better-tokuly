@@ -23,7 +23,11 @@ export interface PrimaryItem extends Destination {
   badge?: string;
 }
 
-/** The primary items, one tap away on every screen, in the order both apps show them. */
+/**
+ * The primary items, one tap away on every screen, in the order both apps show them. じぶん counts
+ * the notifications, which have no item of their own on a phone, and not what the hub's entries
+ * count: a friend request is a notification too, and would be in it twice.
+ */
 export const PRIMARY_ITEMS: readonly PrimaryItem[] = [
   {
     id: "map",
@@ -69,6 +73,7 @@ export const PRIMARY_ITEMS: readonly PrimaryItem[] = [
     path: "/me",
     label: "common:nav.me",
     icon: "UserRound",
+    badge: "notifications",
     keywords: {
       ja: ["自分", "マイページ", "プロフィール", "メニュー"],
       en: ["me", "my page", "profile", "menu", "hub"],
@@ -893,3 +898,34 @@ export {
   type Viewer,
   type Words,
 } from "./types";
+
+// ── The lit item ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What belongs to a primary item besides its sub-pages, with everything below each. The rest (a
+ * profile, a community, the wallet) is the hub's.
+ */
+const PRIMARY_PATHS: Readonly<Record<PrimaryId, readonly string[]>> = {
+  map: ["/map"],
+  // Mini apps are opened from the chats: a card, the ＋, and the button of the list.
+  chat: ["/chat", "/miniapps"],
+  notes: ["/notes", "/tag", "/recap", "/stories"],
+  watch: ["/watch", "/c", "/playlist", "/party", "/clip", "/sound"],
+  // つくる is an entry of the hub for every kind of thing made, shorts too.
+  me: ["/me", "/studio", "/shorts/studio"],
+};
+
+// The longest path wins: "/shorts/studio" is not where "/shorts" is.
+const CLAIMS = PRIMARY_ITEMS.flatMap(({ id }) =>
+  [...PRIMARY_PATHS[id], ...(SUB_PAGES[id] ?? []).map((page) => page.path)].map((path) => ({
+    path,
+    id,
+  })),
+).sort((a, b) => b.path.length - a.path.length);
+
+/**
+ * The primary item a page belongs to, which is lit while the page is on screen, however it was
+ * opened: the same one in both apps.
+ */
+export const primaryOf = (path: string): PrimaryId =>
+  CLAIMS.find((claim) => path === claim.path || path.startsWith(`${claim.path}/`))?.id ?? "me";

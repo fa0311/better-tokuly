@@ -1,12 +1,12 @@
 import type { LinkTarget } from "#/seams/links";
 
 /**
- * `/shorts` is the みる tab. A shared short or a notification opens the post
+ * `/shorts` is a page of the みる tab. A shared short or a notification opens the post
  * in the native player; making one, the popular tags, a tag, one's own shorts, the
  * editor of one and their numbers open their screens.
  */
 export default [
-  { path: /^\/shorts\/?$/, screen: () => "/shorts" },
+  { path: /^\/shorts\/?$/, screen: () => "/shorts?section=shorts" },
   { path: /^\/shorts\/new\/?$/, screen: () => "/shorts/new" },
   { path: /^\/shorts\/tags\/?$/, screen: () => "/shorts/tags" },
   {

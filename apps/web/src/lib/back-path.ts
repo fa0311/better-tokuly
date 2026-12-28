@@ -1,5 +1,5 @@
 import { PRIMARY_ITEMS, SUB_PAGES } from "@tokuly/core/navigation";
-import { type PrimaryNav, primaryNavOf } from "#/seams/nav";
+import { type PrimaryNav, primaryNavOf } from "#/lib/primary-nav";
 
 /** The path each primary destination opens at: the root a page below it leads back to. */
 const PRIMARY_ROOTS: Record<PrimaryNav, string> = {
