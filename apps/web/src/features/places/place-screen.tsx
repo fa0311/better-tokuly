@@ -1,24 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
-import { offers } from "@tokuly/core/actions";
-import {
-  friendsAt,
-  labelMeta,
-  mayNamePlace,
-  placeQueries,
-  visibilityKey,
-} from "@tokuly/core/places";
-import {
-  Bookmark,
-  BookmarkCheck,
-  EllipsisVertical,
-  MapPinCheck,
-  MapPinned,
-  Navigation,
-  Pencil,
-  Trash2,
-} from "lucide-react";
+import { friendsAt, labelMeta, placeQueries, visibilityKey } from "@tokuly/core/places";
+import { EllipsisVertical, MapPinned, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserName } from "#/components/identity";
@@ -32,16 +16,15 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import {
-  ActionIcon,
+  ActionTiles,
   ContentActions,
-  linkTo,
   MoreAction,
   ReactionBar,
   SaveAction,
-  ShareAction,
   useEngagement,
 } from "#/features/engagement";
 import { circlePolygon, GeoLayer, MapFrame, Pin, useIsDark, zoomForRadius } from "#/features/map";
+import { usePlaceActions } from "#/features/map/spot/actions";
 import { accountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -51,15 +34,14 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
   FRIENDS_KEY,
+  type LatLng,
   loadFriends,
   localDate,
   locationClient,
   placeClient,
   placeKeys,
   toLatLng,
-  useSavePlace,
 } from "./api";
-import { CheckInDialog } from "./check-in-dialog";
 import { GazetteerCredit } from "./credit";
 import { PlaceBubble } from "./place-row";
 
@@ -71,7 +53,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const me = useMe();
-  const [checkInOpen, setCheckInOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const { data, isPending, error, refetch } = useQuery(placeQueries.place(placeClient, placeId));
@@ -97,7 +78,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
     enabled: Boolean(place),
   });
 
-  const setSaved = useSavePlace(placeId);
   const remove = useMutation({
     mutationFn: () => placeClient().deletePlace({ placeId }),
     onSuccess: async () => {
@@ -133,14 +113,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   }
 
   const subject = { type: common.SubjectType.PLACE, id: place.id };
-  // The page has buttons of its own for the rest.
-  const { front, more } = offers(
-    "place",
-    { id: place.id },
-    { named: mayNamePlace(place, me?.user?.id) },
-    { surface: "page", client: "web" },
-  );
-  const plan = [...front, ...more].find(({ id }) => id === "plan");
   const meta = labelMeta(place.label);
   const areaName = [area.data?.result?.name, area.data?.result?.region]
     .filter((part, index, all) => part && all.indexOf(part) === index)
@@ -237,59 +209,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 <GazetteerCredit />
               </div>
             )}
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button
-                variant="lime"
-                icon={<MapPinCheck className="size-4" />}
-                onClick={() => setCheckInOpen(true)}
-              >
-                {t("actions.checkIn")}
-              </Button>
-              {!mine && (
-                <Button
-                  variant="secondary"
-                  aria-pressed={place.saved}
-                  icon={
-                    place.saved ? (
-                      <BookmarkCheck className="size-4" />
-                    ) : (
-                      <Bookmark className="size-4" />
-                    )
-                  }
-                  onClick={() => setSaved.mutate(!place.saved)}
-                >
-                  {place.saved ? t("place.saved") : t("place.save")}
-                </Button>
-              )}
-              <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${center.lat},${center.lng}`}
-                target="_blank"
-                rel="noreferrer"
-                className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold"
-              >
-                <Navigation className="size-4" />
-                {t("place.directions")}
-              </a>
-              {plan?.path && (
-                <Link
-                  {...linkTo(plan.path)}
-                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold"
-                >
-                  <ActionIcon name={plan.icon} className="size-4" />
-                  {t(plan.label)}
-                </Link>
-              )}
-              {mine && (
-                <Link
-                  to="/places/$placeId/edit"
-                  params={{ placeId }}
-                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold"
-                >
-                  <Pencil className="size-4" />
-                  {t("place.edit")}
-                </Link>
-              )}
-            </div>
             {badges.length > 0 && (
               <ul className="mt-4 flex flex-wrap gap-2">
                 {badges.map((badge) => (
@@ -303,6 +222,8 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
               </ul>
             )}
           </section>
+
+          <PlaceActions place={place} center={center} />
 
           <FriendsHere place={place} />
 
@@ -407,11 +328,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
         </div>
       </div>
 
-      <CheckInDialog
-        open={checkInOpen}
-        onOpenChange={setCheckInOpen}
-        target={{ placeId: place.id, name: place.name }}
-      />
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
@@ -423,6 +339,17 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
         onConfirm={() => remove.mutate()}
       />
     </Page>
+  );
+}
+
+/** What can be done here, as on the place's sheet on the map. */
+function PlaceActions({ place, center }: { place: geo.Place; center: LatLng }) {
+  const { offers, runs, dialogs } = usePlaceActions(place, center, "placePage");
+  return (
+    <>
+      <ActionTiles offers={offers} about={place.name} runs={runs} />
+      {dialogs}
+    </>
   );
 }
 
@@ -500,7 +427,7 @@ function FriendsHere({ place }: { place: geo.Place }) {
   );
 }
 
-/** Reactions, saving to collections, sharing, reporting and the comments of a place others can see. */
+/** Reactions, saving to collections, reporting and the comments of a place others can see. */
 function PlaceEngagement({
   subject,
   name,
@@ -518,7 +445,6 @@ function PlaceEngagement({
     <section className="flex flex-col gap-4" aria-label={t("place.talk")}>
       <ContentActions>
         <ReactionBar subject={subject} className="contents" />
-        <ShareAction subject={subject} title={name} />
         <SaveAction subject={subject} />
         <MoreAction subject={subject} title={name} label={name} report={!mine} />
       </ContentActions>

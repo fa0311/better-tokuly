@@ -10,6 +10,7 @@ export const ACTIONS = {
   message: { label: "map:actions.chat", icon: "MessageCircle" },
   call: { label: "chat:call.startVoice", icon: "Phone" },
   wayThere: { label: "map:actions.trip", icon: "Navigation" },
+  directions: { label: "places:place.directions", icon: "Route" },
   react: { label: "engagement:reactions.add", icon: "SmilePlus" },
   bump: { label: "map:nudge.bump", icon: "Zap" },
   buzz: { label: "map:nudge.buzz", icon: "Vibrate" },

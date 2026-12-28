@@ -51,7 +51,7 @@ function PlaceHere({
     <SpotBody
       testID="place-spot"
       title={place.name}
-      actions={usePlaceActions(place, center)}
+      actions={usePlaceActions(place, center, "mapCard")}
       spot={{ ...center, placeId: place.id, radiusMeters: place.radiusMeters }}
       {...opens}
     >

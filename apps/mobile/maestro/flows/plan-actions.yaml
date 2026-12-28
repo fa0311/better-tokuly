@@ -32,7 +32,7 @@ env:
     timeout: 15000
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: place-plan }
+    env: { ID: action-plan }
 - extendedWaitUntil:
     visible: { id: "plan-form-title" }
     timeout: 15000

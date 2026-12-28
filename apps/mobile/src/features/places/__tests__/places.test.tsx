@@ -5,6 +5,7 @@ import { historyKeys } from "@tokuly/core/history";
 import { placeKeys } from "@tokuly/core/places";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
+import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useFriendsById } from "#/features/map/data";
 import { useLocations } from "#/features/map/locations-store";
@@ -266,6 +267,20 @@ describe("a place", () => {
     expect(router.push).toHaveBeenLastCalledWith("/map?place=p1");
   });
 
+  it("offers what its sheet on the map does, the way there in a map app too", async () => {
+    placesOf();
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await show(<PlaceScreen placeId="p1" />);
+    await screen.findByTestId("action-tiles");
+    for (const id of ["checkIn", "drop", "note", "plan", "wayThere", "save", "share"])
+      expect(screen.getByTestId(`action-${id}`)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("action-directions"));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining("35.66,139.7"));
+    // Without the phone's position a check-in is still taken: the place says where.
+    await fireEvent.press(screen.getByTestId("action-checkIn"));
+    expect(router.push).toHaveBeenLastCalledWith("/places/p1/check-in");
+  });
+
   it("says which friends are there now, from the pins of the map", async () => {
     placesOf();
     jest
@@ -281,9 +296,13 @@ describe("a place", () => {
   it("is saved by someone it does not belong to", async () => {
     const written = placesOf();
     await show(<PlaceScreen placeId="p1" />);
-    await fireEvent.press(await screen.findByTestId("place-save"));
+    await fireEvent.press(await screen.findByTestId("action-save"));
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["save"]));
-    expect(await screen.findByText("お気に入り済み")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId("action-save").props.accessibilityState).toEqual({
+        selected: true,
+      }),
+    );
     expect(screen.queryByTestId("place-delete")).toBeNull();
   });
 
@@ -313,7 +332,7 @@ describe("a place", () => {
     confirm();
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["delete"]));
     expect(router.back).toHaveBeenCalled();
-    expect(screen.queryByTestId("place-save")).toBeNull();
+    expect(screen.queryByTestId("action-save")).toBeNull();
   });
 
   it("is deleted once, however often it is confirmed", async () => {
@@ -424,7 +443,7 @@ describe("a place write answered after an account switch", () => {
   it("does not mark the place saved for the next account", async () => {
     const written = placesOf({ switchOnWrite: true });
     await show(<PlaceScreen placeId="p1" />);
-    await fireEvent.press(await screen.findByTestId("place-save"));
+    await fireEvent.press(await screen.findByTestId("action-save"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(screen.queryByText("お気に入り済み")).toBeNull();
   });

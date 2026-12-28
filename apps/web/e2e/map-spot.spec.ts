@@ -158,11 +158,12 @@ test("a place on the map opens its sheet: what friends did there, and what can b
     /ノート/,
     /予定/,
     "向かう",
+    "経路",
     "保存する",
     "シェアする",
   ]);
   for (const tile of await tiles.all()) await expect(tile).toBeInViewport({ ratio: 1 });
-  await expect(tiles.nth(5)).toHaveAttribute("aria-pressed", "true");
+  await expect(tiles.nth(6)).toHaveAttribute("aria-pressed", "true");
 
   const happened = sheet.getByTestId("happened-here");
   await expect(happened.getByTestId("happening-row")).toHaveCount(1);
