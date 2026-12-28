@@ -10,7 +10,6 @@ import { api } from "#/lib/api";
 import { positionSoon } from "#/platform/location";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { placeParams } from "../compose-href";
 import { ComposeScreen } from "../compose-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -585,28 +584,6 @@ describe("a note's place", () => {
       location: { lat: 35.6, lng: 139.7 },
       placeId: "",
     });
-  });
-
-  it("is the one the note was started from, by its ID, and comes off like any other", async () => {
-    const alice = account();
-    jest.mocked(api).mockReturnValue(alice.object as never);
-    await open(
-      <ComposeScreen
-        text="ここ"
-        {...placeParams({ placeId: "p1", name: "たまり場", lat: 35.1, lng: 139.2 })}
-      />,
-    );
-    expect(await screen.findByTestId("note-place")).toHaveTextContent("たまり場");
-    await everyone();
-    await fireEvent.press(screen.getByTestId("note-post"));
-    await waitFor(() => expect(posted(alice)).toBeDefined());
-    expect(posted(alice)?.place).toEqual({
-      name: "たまり場",
-      location: { lat: 35.1, lng: 139.2 },
-      placeId: "p1",
-    });
-    await fireEvent.press(screen.getByTestId("note-place-remove"));
-    expect(screen.queryByTestId("note-place")).toBeNull();
   });
 
   it("stays off when the phone does not know where it is", async () => {

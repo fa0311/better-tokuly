@@ -371,6 +371,21 @@ written in a screen.
 - Who may *do* something (send a message, ask a question, join a community) is another question, with words of
   its own.
 
+## Leaving something at a place
+
+- **"I'm here" is one form**, `features/here` of each app (its rules: `@tokuly/core/here`): the place, a text,
+  pictures, a stamp and people are given once, then the person chooses what it becomes: チェックイン, ノート or ドロップ,
+  one or several. Every way in (a place's sheet and page, a press on the map, ＋) opens it with its kind chosen and,
+  where there is one, its place. No screen draws a form of its own for one of the three. A note that is about no
+  place is written in the composer.
+- **What only one kind has stands on that kind's card**: who sees it, by `AudienceField`; a drop's coins; a note's
+  warning, poll and time. A kind that joins brings a card, never a second field for what was given already.
+- **What a kind does not take is said at the field it is about**: the text says the shortest limit of the kinds
+  chosen, the pictures which kinds carry them.
+- **Each is made by its own call and is a thing of its own**, in its own list and deleted by itself. When one fails,
+  the form stays with what was made and what was not, and offers the failed one again; it takes nothing back.
+- **A check-in has the brand's colour**, on the tile, the button and the badge.
+
 ## Wide windows
 
 What a page looks like goes by the width of the window it is in, never by the device: half of a split screen is a
@@ -778,6 +793,8 @@ screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?t
 - **Every row keeps its place and its height** through voting, other people's votes and the end: only its bar and its
   numbers move. The rows stay in the order they were asked. What cannot be pressed any more is no button. The card keeps
   its height too: the room for its buttons is there from the start, and one that goes leaves its place (`pollRoom`).
+- **A vote is answered in words, in every place alike**, as an answer to a plan is: 投票したよ！, and 投票を取り消したよ when it
+  is taken back (`POLLS_ANSWERS`).
 - **The card says how it stands** in one line: how many voted, until when, whether several can be chosen, and why there are no
   numbers yet where the place holds them back. Votes come in by themselves. Who voted for what is shown to nobody.
 - **Whoever may end it finds 締め切る on the card**, not in a menu. A place that asks first keeps asking.

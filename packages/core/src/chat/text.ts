@@ -107,28 +107,6 @@ export function tokenizeMessage(
   return tokenize(message.text, names(false), message.mentionsEveryone, names(true));
 }
 
-/**
- * The `@…` being typed at the caret, for the mention suggestions: the text
- * after the `@` and where the `@` is. `null` when the caret is not in one.
- * `personas`: names are mentioned here, not handles.
- */
-export function mentionAt(
-  text: string,
-  caret: number,
-  personas = false,
-): { query: string; start: number } | null {
-  const before = text.slice(0, caret);
-  if (personas) {
-    const start = before.lastIndexOf("@");
-    const query = before.slice(start + 1);
-    const inAddress = /[A-Za-z0-9]/.test(before[start - 1] ?? "");
-    return start < 0 || inAddress || /\s/.test(query) ? null : { query, start };
-  }
-  const match = before.match(/(^|[\s(（「、。])@([A-Za-z0-9_-]*)$/);
-  if (!match) return null;
-  return { query: match[2]!, start: caret - match[2]!.length - 1 };
-}
-
 // ───────────────────────────── Times ─────────────────────────────
 
 const DAY_MS = 86_400_000;

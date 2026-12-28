@@ -123,9 +123,9 @@ const withDensityKept: ConfigPlugin = (config) =>
     return config;
   });
 
-/** What the launcher's picker says of the home-screen widget, in the phone's language. */
-const { withWidgetWords } = require("./scripts/widget-words.js") as {
-  withWidgetWords: ConfigPlugin;
+/** What Android itself says for the app (the widget's picker, the notice of a shared screen), in the phone's language. */
+const { withAndroidWords } = require("./scripts/android-words.js") as {
+  withAndroidWords: ConfigPlugin;
 };
 
 /**
@@ -145,7 +145,7 @@ const withoutGwpAsan: ConfigPlugin = (config) =>
 
 /** What the build needs beyond the plugins' own work. */
 const withBuildFixes: ConfigPlugin = (config) =>
-  withWidgetWords(withOpenSsl(withoutGwpAsan(withDensityKept(withLegacyBluetooth(config)))));
+  withAndroidWords(withOpenSsl(withoutGwpAsan(withDensityKept(withLegacyBluetooth(config)))));
 
 /**
  * The native projects are generated (`expo prebuild`, Continuous Native
@@ -193,6 +193,9 @@ export default ({ config }: ConfigContext): ExpoConfig =>
         "MODIFY_AUDIO_SETTINGS",
         "BLUETOOTH_CONNECT",
         "POST_NOTIFICATIONS",
+        // Showing the screen in a call: the service Android asks for meanwhile.
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PROJECTION",
         // Only the APK on GitHub updates itself; a store build never asks to install apps.
         ...(selfUpdate ? ["REQUEST_INSTALL_PACKAGES"] : []),
       ],
@@ -250,8 +253,11 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       "@maplibre/maplibre-react-native",
       // Long videos keep playing in a small window (and on the lock screen) outside the app.
       ["expo-video", { supportsPictureInPicture: true, supportsBackgroundPlayback: true }],
-      // Rooms and hangouts: LiveKit's WebRTC set up for voice chat.
-      ["@livekit/react-native-expo-plugin", { android: { audioType: "communication" } }],
+      // Rooms and hangouts: LiveKit's WebRTC set up for voice chat. A call may show the phone's screen.
+      [
+        "@livekit/react-native-expo-plugin",
+        { android: { audioType: "communication", enableScreenShareService: true } },
+      ],
       ["expo-notifications", { mode: apnsMode, color: "#7c5cff" }],
       // Calls ring on the system's call screen (Android's ConnectionService; CallKit on iOS).
       "@config-plugins/react-native-callkeep",

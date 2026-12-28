@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { testI18n } from "../testing/i18n";
-import { chatTimes, mentionAt, playTime, tokenize } from "./text";
+import { chatTimes, playTime, tokenize } from "./text";
 
 const { dayLabel, listTime } = chatTimes(testI18n());
 
@@ -45,14 +45,6 @@ describe("message text", () => {
 
   it("does not take an e-mail address for a mention", () => {
     expect(tokenize("mail@aoi", ["aoi"], false)).toEqual([{ type: "text", text: "mail@aoi" }]);
-  });
-
-  it("finds the mention being typed at the caret", () => {
-    expect(mentionAt("こんにちは @ao", 9)).toEqual({ query: "ao", start: 6 });
-    expect(mentionAt("こんにちは @ao だよ", 9)).toEqual({ query: "ao", start: 6 });
-    expect(mentionAt("@", 1)).toEqual({ query: "", start: 0 });
-    expect(mentionAt("mail@ao", 7)).toBeNull();
-    expect(mentionAt("@aoi おはよ", 8)).toBeNull();
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeTag, startedAt } from "./place";
+import { placeTag } from "./place";
 
 const SPOT = { name: "千代田区", lat: 35.681, lng: 139.767 };
 
@@ -15,12 +15,6 @@ describe("the place of a note", () => {
     const at = { lat: SPOT.lat, lng: SPOT.lng };
     expect(placeTag({ ...SPOT, filledIn: true }, false)?.location).toEqual(at);
     expect(placeTag(SPOT, true)?.location).toEqual(at);
-  });
-
-  it("is the author's choice when what it was started from has a name, and the app's guess when not", () => {
-    expect(startedAt(SPOT)?.filledIn).toBe(false);
-    expect(startedAt({ lat: 35.681, lng: 139.767 })).toMatchObject({ name: "", filledIn: true });
-    expect(startedAt(undefined)).toBeUndefined();
   });
 
   it("keeps a place of the directory where it is, and names it", () => {

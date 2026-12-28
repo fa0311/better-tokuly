@@ -31,7 +31,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
-import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
+import { KeyboardFormWithBar } from "#/components/keyboard";
 import { NotRead, Page, Row, Section } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
@@ -183,101 +183,102 @@ function Editor({
   // The save bar stays on the keyboard; the field being typed in scrolls above it.
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <KeyboardAvoidingView className="flex-1">
-        <View className="flex-1">
-          <KeyboardAwareScrollView
-            testID="video-editor"
-            contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-          >
-            <StatusCard
-              item={item}
-              checking={beingChecked(asset)}
-              videoKey={videoKey}
-              draft={draft}
-              dirty={dirty}
-              problem={problem}
-              saveDraft={() => save(form.state.values)}
-              onStored={storePublished}
-            />
-            {item.playback && withheld ? (
-              <View className="aspect-video w-full overflow-hidden rounded-card">
-                <BeingChecked wide />
-              </View>
-            ) : item.playback ? (
-              <View className="aspect-video w-full overflow-hidden rounded-card bg-black">
-                <VideoView
-                  testID="editor-player"
-                  player={player}
-                  style={{ width: "100%", height: "100%" }}
-                  nativeControls
-                  contentFit="contain"
-                />
-              </View>
-            ) : (
-              <ProcessingCard item={item} asset={asset} />
-            )}
-            <Tabs<EditorTab>
-              testID="editor-tab"
-              value={tab}
-              onChange={setTab}
-              items={[
-                { value: "details", label: t("studio.editor.tabs.details") },
-                { value: "subtitles", label: t("studio.editor.tabs.subtitles") },
-                { value: "analytics", label: t("studio.editor.tabs.analytics") },
-              ]}
-            />
-            {tab === "details" ? (
-              <>
-                <Section title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
-                  <View className="p-4">
-                    <ThumbnailField video={item} videoKey={videoKey} />
-                  </View>
-                </Section>
-                {item.studio?.replaceable ? (
-                  <Section title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
-                    <View className="p-4">
-                      <ReplaceFile item={item} onStored={store} />
-                    </View>
-                  </Section>
-                ) : null}
-                <DetailsForm
-                  form={form}
-                  durationSeconds={summary.durationSeconds}
-                  playerTime={item.playback ? () => player.currentTime : undefined}
-                />
-              </>
-            ) : tab === "subtitles" ? (
-              <SubtitlesTab videoId={summary.id} />
-            ) : (
-              <VideoAnalytics videoId={summary.id} durationSeconds={summary.durationSeconds} />
-            )}
-          </KeyboardAwareScrollView>
+      <KeyboardFormWithBar
+        testID="video-editor"
+        contentContainerClassName="gap-4 px-4 pt-4 pb-12"
+        floating={
           <PostsPill kind="videoFile" match={(post) => post.videoFile?.videoId === summary.id} />
-        </View>
-        {tab === "details" && dirty && (
-          <View
-            testID="editor-save-bar"
-            className="flex-row items-center gap-3 border-t border-line bg-bg px-4 py-3"
-          >
-            <View className="flex-1">
-              <SteadyText
-                accessibilityRole={said ? "alert" : undefined}
-                others={[
-                  t("studio.editor.unsaved"),
-                  t("studio.editor.problem.title"),
-                  t("studio.editor.problem.chapters"),
-                ]}
-                className={`text-sm font-bold ${said ? "text-danger" : "text-ink"}`}
-              >
-                {said ? t(`studio.editor.problem.${said}`) : t("studio.editor.unsaved")}
-              </SteadyText>
+        }
+        bar={
+          tab === "details" &&
+          dirty && (
+            <View
+              testID="editor-save-bar"
+              className="flex-row items-center gap-3 border-t border-line bg-bg px-4 py-3"
+            >
+              <View className="flex-1">
+                <SteadyText
+                  accessibilityRole={said ? "alert" : undefined}
+                  others={[
+                    t("studio.editor.unsaved"),
+                    t("studio.editor.problem.title"),
+                    t("studio.editor.problem.chapters"),
+                  ]}
+                  className={`text-sm font-bold ${said ? "text-danger" : "text-ink"}`}
+                >
+                  {said ? t(`studio.editor.problem.${said}`) : t("studio.editor.unsaved")}
+                </SteadyText>
+              </View>
+              <form.AppForm>
+                <form.SubmitButton testID="editor-save">{t("actions.save")}</form.SubmitButton>
+              </form.AppForm>
             </View>
-            <form.AppForm>
-              <form.SubmitButton testID="editor-save">{t("actions.save")}</form.SubmitButton>
-            </form.AppForm>
+          )
+        }
+      >
+        <StatusCard
+          item={item}
+          checking={beingChecked(asset)}
+          videoKey={videoKey}
+          draft={draft}
+          dirty={dirty}
+          problem={problem}
+          saveDraft={() => save(form.state.values)}
+          onStored={storePublished}
+        />
+        {item.playback && withheld ? (
+          <View className="aspect-video w-full overflow-hidden rounded-card">
+            <BeingChecked wide />
           </View>
+        ) : item.playback ? (
+          <View className="aspect-video w-full overflow-hidden rounded-card bg-black">
+            <VideoView
+              testID="editor-player"
+              player={player}
+              style={{ width: "100%", height: "100%" }}
+              nativeControls
+              contentFit="contain"
+            />
+          </View>
+        ) : (
+          <ProcessingCard item={item} asset={asset} />
         )}
-      </KeyboardAvoidingView>
+        <Tabs<EditorTab>
+          testID="editor-tab"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: "details", label: t("studio.editor.tabs.details") },
+            { value: "subtitles", label: t("studio.editor.tabs.subtitles") },
+            { value: "analytics", label: t("studio.editor.tabs.analytics") },
+          ]}
+        />
+        {tab === "details" ? (
+          <>
+            <Section title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
+              <View className="p-4">
+                <ThumbnailField video={item} videoKey={videoKey} />
+              </View>
+            </Section>
+            {item.studio?.replaceable ? (
+              <Section title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
+                <View className="p-4">
+                  <ReplaceFile item={item} onStored={store} />
+                </View>
+              </Section>
+            ) : null}
+            <DetailsForm
+              form={form}
+              durationSeconds={summary.durationSeconds}
+              playerTime={item.playback ? () => player.currentTime : undefined}
+            />
+          </>
+        ) : tab === "subtitles" ? (
+          <SubtitlesTab videoId={summary.id} />
+        ) : (
+          <VideoAnalytics videoId={summary.id} durationSeconds={summary.durationSeconds} />
+        )}
+      </KeyboardFormWithBar>
     </SafeAreaView>
   );
 }

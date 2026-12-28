@@ -178,13 +178,14 @@ describe("a place on the map", () => {
     await openPlace();
     await shareWhereIAm();
     await fireEvent.press(screen.getByTestId("action-checkIn"));
-    expect(await screen.findByTestId("check-in-target")).toBeOnTheScreen();
+    const at = `at=${encodeURIComponent("35.1,139.2")}&place=p1&name=${encodeURIComponent("たまり場")}`;
+    expect(router.push).toHaveBeenLastCalledWith(`/here?kind=checkIn&${at}`);
+    await fireEvent.press(screen.getByTestId("action-drop"));
+    expect(router.push).toHaveBeenLastCalledWith(`/here?kind=drop&${at}`);
     await fireEvent.press(screen.getByTestId("action-plan"));
     expect(router.push).toHaveBeenLastCalledWith("/plans/new?place=p1");
     await fireEvent.press(screen.getByTestId("action-note"));
-    expect(router.push).toHaveBeenLastCalledWith(
-      `/notes/compose?place=p1&placeName=${encodeURIComponent("たまり場")}&at=${encodeURIComponent("35.1,139.2")}`,
-    );
+    expect(router.push).toHaveBeenLastCalledWith(`/here?kind=note&${at}`);
     await fireEvent.press(screen.getByTestId("action-favorite"));
     await waitFor(() =>
       expect(mockSave).toHaveBeenCalledWith({
@@ -244,10 +245,8 @@ describe("a press on the map", () => {
     ]);
     await fireEvent.press(screen.getByTestId("action-note"));
     expect(router.push).toHaveBeenLastCalledWith(
-      `/notes/compose?placeName=${encodeURIComponent("神南")}&at=${encodeURIComponent("35.1,139.2")}`,
+      `/here?kind=note&at=${encodeURIComponent("35.1,139.2")}&name=${encodeURIComponent("神南")}`,
     );
-    await fireEvent.press(screen.getByTestId("action-checkIn"));
-    expect(await screen.findByTestId("check-in-target")).toHaveTextContent(/神南/);
     await fireEvent.press(screen.getByTestId("map-sheet-close"));
     expect(screen.queryByTestId("linked-point")).toBeNull();
   });

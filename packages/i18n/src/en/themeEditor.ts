@@ -45,6 +45,7 @@ export default {
     sun: "Sun",
     coral: "Coral",
     mint: "Mint",
+    cobalt: "Cobalt",
     danger: "Danger",
     success: "Success",
     live: "Live",

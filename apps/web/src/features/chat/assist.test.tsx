@@ -5,12 +5,13 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { type ComposerField, useComposerField } from "#/components/message";
 import { useSessionStore } from "#/stores/session";
 import {
-  AssistButton,
   AssistConsent,
   SuggestedReplies,
   TranslationBlock,
+  useAssistant,
   useToggleTranslation,
 } from "./assist";
 import { forgetAssist } from "./assist-agreement";
@@ -76,9 +77,8 @@ vi.mock("#/components/ui/confirm", () => ({
     ),
 }));
 vi.mock("#/components/ui/menu", () => ({
-  Menu: ({ actions }: { actions: { label: string; onSelect(): void }[] }) => (
-    <button type="button" data-testid="assist" onClick={() => actions[0]?.onSelect()} />
-  ),
+  MenuAt: ({ open, actions }: { open: boolean; actions: { onSelect(): void }[] }) =>
+    open && <button type="button" data-testid="tone" onClick={() => actions[0]?.onSelect()} />,
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -124,39 +124,49 @@ const show = async (children: ReactNode) => {
   await settle();
 };
 
-const onRewritten = vi.fn();
+let field: ComposerField;
+function Assistant({ conversationId, draft }: { conversationId: string; draft: string }) {
+  field = useComposerField({ initial: draft });
+  const { add, node } = useAssistant({ conversationId, field, lastSeq: 1n, suggests: true });
+  return (
+    <>
+      <button type="button" data-testid="assist" onClick={() => add.onSelect()} />
+      {node}
+    </>
+  );
+}
 const composer = (conversationId: string, draft: string) => (
   <>
     <SuggestedReplies conversationId={conversationId} onPick={() => {}} />
-    <AssistButton
-      conversationId={conversationId}
-      draft={draft}
-      lastSeq={1n}
-      onRewritten={onRewritten}
-    />
+    <Assistant conversationId={conversationId} draft={draft} />
   </>
 );
+/** Opens the tones and takes the first. */
+const rewrite = async () => {
+  await press("assist");
+  await press("tone");
+};
 
 it("asks before the first use, and asks again when the server's recipient is another one", async () => {
   await show(composer("c1", "5時に"));
-  await press("assist");
+  await rewrite();
   expect(find("question")?.textContent).toContain("Anthropic");
   expect(sent).toEqual([]);
   await press("no");
   expect(sent).toEqual([]);
-  await press("assist");
+  await rewrite();
   await press("yes");
   expect(sent).toEqual(["rewrite:Anthropic"]);
-  expect(onRewritten).toHaveBeenCalledWith("ほな", "5時に");
+  expect(field.text).toBe("ほな");
 
   // The operator, or another device, changes it while this tab is open.
   route = { provider: OPENAI, name: "OpenAI" };
-  await press("assist");
+  await rewrite();
   expect(find("question")?.textContent).toContain("OpenAI");
   expect(sent).toHaveLength(1);
   await press("yes");
   expect(sent).toEqual(["rewrite:Anthropic", "rewrite:OpenAI"]);
-  await press("assist");
+  await rewrite();
   expect(find("question")).toBeNull();
   expect(sent).toHaveLength(3);
 });
@@ -205,22 +215,22 @@ it("sends an edited message again only to an agreed recipient, and the next tap 
 
 it("asks each account of the browser itself", async () => {
   await show(composer("c3", "5時に"));
-  await press("assist");
+  await rewrite();
   await press("yes");
   expect(sent).toHaveLength(1);
   signIn("u2");
-  await press("assist");
+  await rewrite();
   expect(find("question")).not.toBeNull();
   expect(sent).toHaveLength(1);
   await press("no");
   signIn("u1");
-  await press("assist");
+  await rewrite();
   expect(sent).toHaveLength(2);
 });
 
 it("sends and keeps nothing when another account took over before the answer", async () => {
   await show(composer("c4", "5時に"));
-  await press("assist");
+  await rewrite();
   signIn("u2");
   await press("yes");
   expect(sent).toEqual([]);

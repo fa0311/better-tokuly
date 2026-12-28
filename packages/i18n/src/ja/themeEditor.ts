@@ -46,6 +46,7 @@ export default {
     sun: "サン",
     coral: "コーラル",
     mint: "ミント",
+    cobalt: "コバルト",
     danger: "危険",
     success: "成功",
     live: "ライブ",

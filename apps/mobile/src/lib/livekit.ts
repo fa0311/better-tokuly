@@ -1,6 +1,7 @@
 import { AndroidAudioTypePresets, AudioSession, registerGlobals } from "@livekit/react-native";
 import { Room } from "livekit-client";
 import { Platform } from "react-native";
+import { keepTimers } from "#/platform/timers";
 
 /**
  * The phone's side of LiveKit, for rooms and calls alike: WebRTC's globals,
@@ -22,6 +23,9 @@ export interface VoiceHolder {
 
 let holder: VoiceHolder | null = null;
 let registered = false;
+
+/** What each open connection holds: its pings are timers, which must outlast a pause of the app. */
+const timers = new WeakMap<Room, () => void>();
 
 /**
  * The voice for `owner`: whoever held it lets go first, and WebRTC's globals
@@ -66,12 +70,15 @@ export async function openRoom(
     ios: { defaultOutput: output },
   });
   await AudioSession.startAudioSession();
-  return new Room({ adaptiveStream: false, dynacast: false });
+  const room = new Room({ adaptiveStream: false, dynacast: false });
+  timers.set(room, keepTimers());
+  return room;
 }
 
 /** Lets go of a connection and, with it, the audio session. */
 export async function closeRoom(room: Room): Promise<void> {
   await room.disconnect().catch(() => {});
+  timers.get(room)?.();
   await stopSession().catch(() => {});
 }
 

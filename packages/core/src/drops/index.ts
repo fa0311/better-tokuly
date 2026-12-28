@@ -25,9 +25,7 @@ export {
   type OpeningPage,
 } from "./queries";
 export {
-  DROP_FIELD_OF_REASON,
   DROP_PEOPLE_MAX,
   DROP_PICTURES_MAX,
   DROP_TEXT_MAX,
-  dropTextRule,
 } from "./rules";
