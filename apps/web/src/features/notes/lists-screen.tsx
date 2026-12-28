@@ -5,7 +5,7 @@ import { inParts } from "@tokuly/core/friends";
 import { listKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Globe, Lock, LogOut, MoreHorizontal, Pencil, Trash2, UserPlus, X } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
@@ -17,8 +17,9 @@ import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { Nothing } from "#/features/create/nothing";
+import { Nothing, NothingStrip } from "#/features/create/nothing";
 import type { GroupPartProps } from "#/features/friends/circles-part";
+import { SectionTitle } from "#/features/friends/parts";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -38,8 +39,6 @@ import { NotesPage, useNotesFrom } from "./shell";
 import { Timeline, type TimelineHandle } from "./timeline";
 
 const ADDED_AT_ONCE = maxItems(notes.AddListMembersRequestSchema, "userIds") ?? 1;
-
-type ListsTab = "mine" | "followed" | "containing";
 
 /** One list as a row: its name, whether it is public, how many people, and whose it is. */
 export function ListCard({ list, showOwner }: { list: notes.NoteList; showOwner?: boolean }) {
@@ -85,25 +84,23 @@ function RowsSkeleton() {
 /** The note lists of the page of groups: the viewer's, those they follow, and the public ones they are on. */
 export function NoteListsPart({ creating, onCreating: setCreating }: GroupPartProps) {
   const { t } = useTranslation("notelists");
-  const [tab, setTab] = useState<ListsTab>("mine");
   return (
-    <>
-      <p className="mb-3 px-1 text-sm text-ink-soft">{t("lists.lead")}</p>
-      <Tabs<ListsTab>
-        className="mb-3"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { value: "mine", label: t("lists.tabs.mine") },
-          { value: "followed", label: t("lists.tabs.followed") },
-          { value: "containing", label: t("lists.tabs.containing") },
-        ]}
-      />
-      {tab === "mine" && <MyLists onCreate={() => setCreating(true)} />}
-      {tab === "followed" && <FollowedLists />}
-      {tab === "containing" && <ListsWithMe />}
+    <div className="flex flex-col gap-6">
+      <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("lists.lead")}</p>
+      <section>
+        <SectionTitle>{t("lists.tabs.mine")}</SectionTitle>
+        <MyLists onCreate={() => setCreating(true)} />
+      </section>
+      <section>
+        <SectionTitle>{t("lists.tabs.followed")}</SectionTitle>
+        <PagedLists query={useFollowedLists()} none="noteListsFollowed" />
+      </section>
+      <section>
+        <SectionTitle>{t("lists.tabs.containing")}</SectionTitle>
+        <PagedLists query={useListsContainingMe()} none="noteListsWithMe" />
+      </section>
       <ListEditor open={creating} onOpenChange={setCreating} />
-    </>
+    </div>
   );
 }
 
@@ -123,15 +120,21 @@ function MyLists({ onCreate }: { onCreate(): void }) {
 
 function PagedLists({
   query,
-  empty,
+  none,
 }: {
   query: ReturnType<typeof useFollowedLists> | ReturnType<typeof useListsContainingMe>;
-  empty: ReactNode;
+  /** What is said where there is none: a line, since the page goes on under it. */
+  none: "noteListsFollowed" | "noteListsWithMe";
 }) {
   if (notRead(query))
     return <NotRead query={query} loading={<RowsSkeleton />} namespace={LISTS_NS.namespace} />;
   const lists = query.data.pages.flatMap((page) => page.lists);
-  if (lists.length === 0) return empty;
+  if (lists.length === 0)
+    return (
+      <div className="flex items-center gap-3 rounded-card bg-surface p-3.5">
+        <NothingStrip of={none} />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-2">
       {lists.map((list) => (
@@ -140,14 +143,6 @@ function PagedLists({
       <LoadMore query={query} />
     </div>
   );
-}
-
-function FollowedLists() {
-  return <PagedLists query={useFollowedLists()} empty={<Nothing of="noteListsFollowed" />} />;
-}
-
-function ListsWithMe() {
-  return <PagedLists query={useListsContainingMe()} empty={<Nothing of="noteListsWithMe" />} />;
 }
 
 type ListTab = "timeline" | "members";

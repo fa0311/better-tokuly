@@ -178,7 +178,8 @@ or a "today" notice after the day, is dropped.
   only through their author's profile.
 - **Profile cards** (shown to the owner and friends only): `plans.free` while the owner has a status and the viewer is
   in its audience; `plans.anniversary` for a couple counter both partners chose to show; `plans.countdown` for up to
-  three pinned countdowns, nearest first.
+  three pinned countdowns, nearest first. The last two are lines of the profile's one あと◯日 card, with school's
+  `school.exam` ([`ui.md`](../develop/ui.md)).
 - **Data exporter** `plans`.
 
 ## Settings

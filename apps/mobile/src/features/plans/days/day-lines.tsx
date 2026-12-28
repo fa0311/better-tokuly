@@ -51,7 +51,7 @@ function Line({ line }: { line: DayLine }) {
       </View>
       <View className="min-w-0 flex-1">
         <View className="flex-row items-center gap-1.5">
-          <Text numberOfLines={1} className={`shrink font-black ${ink}`}>
+          <Text numberOfLines={2} className={`shrink font-black ${ink}`}>
             {line.title}
           </Text>
           {line.marks.map((mark) => {

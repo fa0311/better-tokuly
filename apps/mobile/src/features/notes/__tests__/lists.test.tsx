@@ -125,7 +125,6 @@ describe("note lists", () => {
     await show(<GroupsScreen own="noteLists" />);
     await fireEvent.press(await screen.findByTestId("list-l1"));
     expect(router.push).toHaveBeenCalledWith("/notes/lists/l1");
-    await fireEvent.press(screen.getByTestId("lists-tab-followed"));
     expect(await screen.findByText(/そらさんのリスト/)).toBeTruthy();
   });
 

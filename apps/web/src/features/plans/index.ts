@@ -3,7 +3,7 @@
  * countdowns) shares with other features.
  *
  *   <FreeRow />   // who is free right now, as a guest on another screen: one row of one height
- *   <ProfilePlans cards={profile.cards} user={profile.user} isSelf={isSelf} />   // ひま, pinned countdowns, the couple counter
+ *   <ProfilePlans cards={profile.cards} user={profile.user} isSelf={isSelf} />   // ひま, and あと◯日: pinned countdowns, exams, the couple counter
  *   startPlan({ inviteeIds: [user.id] })      // then navigate to `/plans/new`: the form opens prefilled
  *
  * The strip keeps itself current from the realtime connection and needs

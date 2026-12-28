@@ -57,7 +57,7 @@ function DayLineBody({ line }: { line: DayLine }) {
       </span>
       <span className={cn("min-w-0 flex-1", line.passed && "text-ink-soft")}>
         <span className="flex items-center gap-1.5">
-          <span className="truncate font-black">{line.title}</span>
+          <span className="line-clamp-2 font-black break-words">{line.title}</span>
           {line.marks.map((mark) => {
             const Icon = MARKS[mark];
             return (
