@@ -9,11 +9,11 @@ import { Dialog } from "#/components/ui/dialog";
 import { useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, keys, nextCursorOf, PAGE_SIZE, tokenClient } from "./api";
 import { HeldWebhooks } from "./held-webhooks";
@@ -283,13 +283,17 @@ export function TokensScreen() {
       actions={<NewButton onClick={() => setCreating(true)}>{t("tokens.new")}</NewButton>}
     >
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("tokens.lead")}</p>
-      {tokens.isPending ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-        </div>
-      ) : readFailed(tokens) ? (
-        <Notice tone="danger">{errorMessage(tokens.error, { namespace: "dev" })}</Notice>
+      {notRead(tokens) ? (
+        <NotRead
+          query={tokens}
+          namespace="dev"
+          loading={
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-40" />
+              <Skeleton className="h-40" />
+            </div>
+          }
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           emoji="🔑"

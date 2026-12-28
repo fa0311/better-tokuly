@@ -16,6 +16,7 @@ import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead } from "#/components/ui/not-read";
 import { Spinner } from "#/components/ui/spinner";
 import { useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
@@ -54,6 +55,7 @@ export function CheckInDialog({
   const { t, i18n } = useTranslation("places");
   const queryClient = useQueryClient();
   const next = useNextStep(AFTER.checkedIn);
+  // Unread is quiet: `NoPosition` says it, with its own other try.
   const here = useQuery({
     queryKey: ["geo", "device-position"],
     queryFn: currentPosition,
@@ -62,6 +64,7 @@ export function CheckInDialog({
     retry: false,
   });
   const position = here.data;
+  // Unread is quiet: only the name beside "here" is missing.
   const area = useQuery({
     queryKey: position ? placeKeys.reverse(position, i18n.language) : ["geo", "reverse", "none"],
     queryFn: () => placeClient().reverseGeocode({ position: position!, language: i18n.language }),
@@ -168,6 +171,7 @@ export function CheckInDialog({
                       </Choice>
                     ))}
                 </div>
+                {around.isLoadingError && <NotRead compact query={around} namespace="places" />}
                 {area.data?.result?.name && <GazetteerCredit className="mt-1.5 px-1" />}
               </>
             )}

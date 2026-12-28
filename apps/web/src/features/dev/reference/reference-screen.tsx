@@ -5,14 +5,13 @@ import { type ReactNode, useState } from "react";
 import { Chip } from "#/components/ui/card";
 import { Held } from "#/components/ui/held";
 import { LogoMark } from "#/components/ui/logo";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { API_PATH } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { WithWords } from "#/lib/words";
 import { dev, eventTypesQuery, localized, scopesQuery } from "../api";
@@ -92,16 +91,21 @@ function ServiceBrowser({ className }: { className?: string }) {
     <nav aria-label={t("reference.services")} className={className}>
       <SearchField value={query} onChange={setQuery} placeholder={t("reference.search")} />
       <div className="mt-3">
-        {services.isPending ? (
-          <Held>
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-8" />
-              <Skeleton className="h-8" />
-              <Skeleton className="h-8" />
-            </div>
-          </Held>
-        ) : readFailed(services) ? (
-          <Notice tone="danger">{errorMessage(services.error, { namespace: "dev" })}</Notice>
+        {notRead(services) ? (
+          <NotRead
+            compact
+            query={services}
+            namespace="dev"
+            loading={
+              <Held>
+                <div className="flex flex-col gap-2">
+                  <Skeleton className="h-8" />
+                  <Skeleton className="h-8" />
+                  <Skeleton className="h-8" />
+                </div>
+              </Held>
+            }
+          />
         ) : query.trim() ? (
           <SearchResults services={services.data} query={query} />
         ) : (
@@ -275,12 +279,17 @@ export function ReferenceHome() {
 
       <Heading id="scopes">{t("reference.scopes.title")}</Heading>
       <Prose text={t("reference.scopes.body")} className="mb-3" />
-      {scopes.isPending ? (
-        <Held>
-          <Skeleton className="h-64" />
-        </Held>
-      ) : readFailed(scopes) ? (
-        <Notice tone="danger">{errorMessage(scopes.error, { namespace: "dev" })}</Notice>
+      {notRead(scopes) ? (
+        <NotRead
+          compact
+          query={scopes}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-64" />
+            </Held>
+          }
+        />
       ) : (
         <ul className="divide-y-2 divide-line rounded-2xl border-2 border-line">
           {scopes.data.map((scope) => (
@@ -329,12 +338,17 @@ export function ReferenceHome() {
       <Prose text={t("reference.webhooks.hostBody")} className="mb-3" />
       <CodeBlock code={WEBHOOK_CHALLENGE_EXAMPLE} language="ts" label="receive.ts" />
       <h3 className="mt-5 mb-2 font-black">{t("reference.webhooks.events")}</h3>
-      {eventTypes.isPending ? (
-        <Held>
-          <Skeleton className="h-48" />
-        </Held>
-      ) : readFailed(eventTypes) ? (
-        <Notice tone="danger">{errorMessage(eventTypes.error, { namespace: "dev" })}</Notice>
+      {notRead(eventTypes) ? (
+        <NotRead
+          compact
+          query={eventTypes}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-48" />
+            </Held>
+          }
+        />
       ) : (
         <ul className="divide-y-2 divide-line rounded-2xl border-2 border-line">
           {eventTypes.data.map((event) => (
@@ -360,26 +374,16 @@ export function ReferenceHome() {
 
 /** `/docs/api/<service>`: a service with its methods. */
 export function ReferenceService({ service: name }: { service: string }) {
-  const { t } = useTranslation("dev");
   const services = useServices();
-  if (services.isPending)
-    return (
-      <Article>
-        <Skeleton className="h-72" />
-      </Article>
-    );
   const service = services.data?.find((candidate) => candidate.name === name);
   if (!service)
     return (
       <Article>
-        <EmptyState
-          emoji="🧭"
-          title={
-            services.isLoadingError
-              ? errorMessage(services.error, { namespace: "dev" })
-              : t("reference.notFound")
-          }
-          action={<BackToStart />}
+        <NotRead
+          query={services}
+          namespace="dev"
+          gone={<BackToStart />}
+          loading={<Skeleton className="h-72" />}
         />
       </Article>
     );
@@ -436,19 +440,14 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
   const scopes = useQuery(scopesQuery);
   const [example, setExample] = useState<"curl" | "ts">("curl");
 
-  if (method.isPending)
+  if (notRead(method) || !method.data)
     return (
       <Article wide>
-        <Skeleton className="h-96" />
-      </Article>
-    );
-  if (readFailed(method) || !method.data)
-    return (
-      <Article wide>
-        <EmptyState
-          emoji="🧭"
-          title={errorMessage(method.error, { namespace: "dev" })}
-          action={<BackToStart />}
+        <NotRead
+          query={method}
+          namespace="dev"
+          gone={<BackToStart />}
+          loading={<Skeleton className="h-96" />}
         />
       </Article>
     );

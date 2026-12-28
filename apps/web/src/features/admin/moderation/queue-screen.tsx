@@ -5,9 +5,9 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { REPORT_CATEGORIES, SUBJECT_TYPES } from "../filter-values";
 import { formatDateTime } from "../format";
@@ -15,7 +15,7 @@ import { categoryKey, subjectTypeKey } from "../labels";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
 import { FilterField, FilterSelect, FilterToken } from "../ui/filters";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { UserCell } from "../ui/user";
 import { UserName } from "../ui/user-name";
 import { UserPicker } from "../ui/user-picker";
@@ -182,10 +182,8 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
         </p>
       )}
 
-      {queue.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(queue) ? (
-        <ErrorState error={queue.error} onRetry={() => queue.refetch()} />
+      {notRead(queue) ? (
+        <NotRead query={queue} namespace="admin" loading={<RowsSkeleton />} />
       ) : cases.length === 0 ? (
         <EmptyState
           emoji={resolved ? "🗂️" : "🕊️"}

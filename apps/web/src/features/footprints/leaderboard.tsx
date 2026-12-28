@@ -5,6 +5,7 @@ import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
@@ -38,9 +39,8 @@ export function Leaderboard({
   const me = useMe();
   const scopeValue =
     scope === "friends" ? geo.LeaderboardScope.FRIENDS : geo.LeaderboardScope.GLOBAL;
-  const { data, isPending, isLoadingError } = useQuery(
-    footprintQueries.leaderboard(footprintClient, regionId, scopeValue),
-  );
+  const query = useQuery(footprintQueries.leaderboard(footprintClient, regionId, scopeValue));
+  const data = query.data;
 
   const entries = data?.entries ?? [];
   const mine = data?.me;
@@ -75,12 +75,18 @@ export function Leaderboard({
       </div>
 
       <div className="sticker mt-3 rounded-card bg-surface p-2">
-        {isPending ? (
-          <div className="flex flex-col gap-2 p-2">
-            <Skeleton className="h-12" />
-            <Skeleton className="h-12" />
-          </div>
-        ) : isLoadingError || entries.length === 0 ? (
+        {notRead(query) ? (
+          <NotRead
+            query={query}
+            namespace="footprints"
+            loading={
+              <div className="flex flex-col gap-2 p-2">
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+              </div>
+            }
+          />
+        ) : entries.length === 0 ? (
           <EmptyState emoji="🏝️" title={t("leaderboard.empty")} body={t("leaderboard.emptyBody")} />
         ) : (
           <ol>
@@ -101,7 +107,7 @@ export function Leaderboard({
             )}
           </ol>
         )}
-        {!isPending && lonely && (
+        {!query.isPending && lonely && (
           <div className="m-2 flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
             <span className="text-2xl" aria-hidden>
               👯

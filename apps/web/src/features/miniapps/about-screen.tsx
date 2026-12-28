@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, isNotFound } from "@tokuly/api";
+import { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { grantOf, miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { MINIAPPS_ANSWERS } from "@tokuly/core/miniapps/answers";
@@ -11,9 +11,9 @@ import { UserRow } from "#/components/identity";
 import { Button, buttonLook } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, HeaderButton, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { HeaderButton, Page, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
@@ -55,25 +55,19 @@ export function AboutScreen({ appId }: { appId: string }) {
       }
     >
       <AdultsRating on={miniApp?.adultsOnly} />
-      {query.isPending ? (
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-20" />
-          <Skeleton className="h-64" />
-        </div>
-      ) : miniApp ? (
-        <About
-          miniApp={miniApp}
-          granted={query.data?.grantedScopes ?? []}
-          mine={query.data?.mine ?? false}
-        />
-      ) : isNotFound(query.error) ? (
-        <EmptyState
-          emoji="✨"
-          title={t("unavailable.title")}
-          body={errorMessage(query.error, { namespace: NS })}
+      {notRead(query) || !miniApp ? (
+        <NotRead
+          query={query}
+          namespace={NS}
+          loading={
+            <div className="flex flex-col gap-4">
+              <Skeleton className="h-20" />
+              <Skeleton className="h-64" />
+            </div>
+          }
         />
       ) : (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace={NS} />
+        <About miniApp={miniApp} granted={query.data.grantedScopes} mine={query.data.mine} />
       )}
       <ReportDialog
         subject={{ type: common.SubjectType.APP, id: appId }}

@@ -12,14 +12,13 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, useFieldContext, withForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   dev,
@@ -116,14 +115,19 @@ function EventTypeChoices() {
   const field = useFieldContext<string[]>();
   const chosen = useStore(field.store, (state) => state.value);
   const catalogue = useQuery(eventTypesQuery);
-  if (catalogue.isPending)
+  if (notRead(catalogue))
     return (
-      <Held>
-        <Skeleton className="h-48" />
-      </Held>
+      <NotRead
+        compact
+        query={catalogue}
+        namespace="dev"
+        loading={
+          <Held>
+            <Skeleton className="h-48" />
+          </Held>
+        }
+      />
     );
-  if (readFailed(catalogue))
-    return <Notice tone="danger">{errorMessage(catalogue.error, { namespace: "dev" })}</Notice>;
   const toggle = (type: string, on: boolean) =>
     field.handleChange(on ? [...chosen, type] : chosen.filter((other) => other !== type));
   return (
@@ -222,12 +226,16 @@ export function WebhooksScreen({ botId }: { botId: string }) {
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">
         {botId ? t("webhooks.leadBot") : t("webhooks.lead")}
       </p>
-      {webhooks.isPending ? (
-        <Held>
-          <Skeleton className="h-40" />
-        </Held>
-      ) : readFailed(webhooks) ? (
-        <Notice tone="danger">{errorMessage(webhooks.error, { namespace: "dev" })}</Notice>
+      {notRead(webhooks) ? (
+        <NotRead
+          query={webhooks}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-40" />
+            </Held>
+          }
+        />
       ) : webhooks.data.length === 0 ? (
         <EmptyState
           emoji="🪝"
@@ -294,12 +302,16 @@ export function WebhookScreen({ webhookId }: { webhookId: string }) {
   });
   return (
     <Page title={t("webhooks.one")} back="/developers/webhooks">
-      {webhook.isPending ? (
-        <Held>
-          <Skeleton className="h-96" />
-        </Held>
-      ) : readFailed(webhook) || !webhook.data ? (
-        <LoadFailed error={webhook.error} retry={() => void webhook.refetch()} namespace="dev" />
+      {notRead(webhook) || !webhook.data ? (
+        <NotRead
+          query={webhook}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-96" />
+            </Held>
+          }
+        />
       ) : (
         <WebhookDetail webhook={webhook.data} />
       )}
@@ -600,12 +612,17 @@ function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: stri
           onClick={() => void deliveries.refetch()}
         />
       </div>
-      {deliveries.isPending ? (
-        <Held>
-          <Skeleton className="h-32" />
-        </Held>
-      ) : readFailed(deliveries) ? (
-        <Notice tone="danger">{errorMessage(deliveries.error, { namespace: "dev" })}</Notice>
+      {notRead(deliveries) ? (
+        <NotRead
+          compact
+          query={deliveries}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-32" />
+            </Held>
+          }
+        />
       ) : rows.length === 0 ? (
         <Notice>{t("webhooks.logEmpty")}</Notice>
       ) : (
@@ -682,12 +699,17 @@ function DeliveryDialog({
         </Button>
       }
     >
-      {delivery.isPending ? (
-        <Held>
-          <Skeleton className="h-64" />
-        </Held>
-      ) : readFailed(delivery) || !data ? (
-        <Notice tone="danger">{errorMessage(delivery.error, { namespace: "dev" })}</Notice>
+      {notRead(delivery) || !data ? (
+        <NotRead
+          compact
+          query={delivery}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-64" />
+            </Held>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-4">
           <div>

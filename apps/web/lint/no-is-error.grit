@@ -7,5 +7,5 @@ or {
   JsObjectBindingPatternShorthandProperty() as $found where { $found <: r"\s*isError\s*" },
   JsObjectBindingPatternProperty() as $found where { $found <: r"\s*isError:[\s\S]*" }
 } where {
-  register_diagnostic(span=$found, message="Show a failed read in place of the content by `readFailed(query)` (`#/lib/read-failed`) or `isLoadingError`: `isError` is true over loaded content too. What a mutation came to is its `error`.", severity="error")
+  register_diagnostic(span=$found, message="Draw a read that failed through `NotRead` (`#/components/ui/not-read`), or ask `isLoadingError`: `isError` is true over loaded content too. What a mutation came to is its `error`.", severity="error")
 }

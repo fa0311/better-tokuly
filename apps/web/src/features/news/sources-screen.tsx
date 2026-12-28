@@ -1,9 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { shortAddress } from "@tokuly/core/hosts";
 import { ChevronRight, ExternalLink } from "lucide-react";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useNewsSources } from "./api";
 import { SourceIcon } from "./parts";
@@ -16,14 +15,18 @@ export function SourcesScreen() {
   return (
     <Page title={t("sources.title")} back="/news">
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("sources.lead")}</p>
-      {sources.isPending ? (
-        <div className="flex flex-col gap-2" aria-busy>
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-        </div>
-      ) : readFailed(sources) ? (
-        <LoadFailed error={sources.error} retry={() => void sources.refetch()} namespace="news" />
+      {notRead(sources) ? (
+        <NotRead
+          query={sources}
+          namespace="news"
+          loading={
+            <div className="flex flex-col gap-2" aria-busy>
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+            </div>
+          }
+        />
       ) : list.length === 0 ? (
         <EmptyState emoji="📡" title={t("sources.empty")} body={t("sources.emptyBody")} />
       ) : (

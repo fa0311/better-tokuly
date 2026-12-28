@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorReason } from "@tokuly/api";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, keys, type UsageSubject, usageClient } from "./api";
 import { Notice } from "./parts";
@@ -36,12 +36,11 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
       }),
   });
 
-  if (usage.isPending) return <Skeleton className="h-40" />;
-  if (readFailed(usage))
+  if (errorReason(usage.error) === "ANALYTICS_UNAVAILABLE")
+    return <Notice>{errorMessage(usage.error, { namespace: "dev" })}</Notice>;
+  if (notRead(usage))
     return (
-      <Notice tone={errorReason(usage.error) === "ANALYTICS_UNAVAILABLE" ? "info" : "danger"}>
-        {errorMessage(usage.error, { namespace: "dev" })}
-      </Notice>
+      <NotRead compact query={usage} namespace="dev" loading={<Skeleton className="h-40" />} />
     );
 
   const total = Number(usage.data.requests);

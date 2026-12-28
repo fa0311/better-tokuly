@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common, forAdults } from "@tokuly/api";
+import { common, forAdults, notThere } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   type Asked,
@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { useNameOf, useNewest } from "#/components/identity";
 import { LogoMark } from "#/components/ui/logo";
 import { Menu } from "#/components/ui/menu";
+import { NotRead } from "#/components/ui/not-read";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -36,7 +37,6 @@ import { ReportDialog } from "#/features/engagement";
 import { API_PATH } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { callOnLeave } from "#/lib/leaving-call";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionStatus } from "#/stores/session";
@@ -112,10 +112,15 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
     );
   const miniApp = query.data?.miniApp;
   if (!miniApp) {
-    const why = errorMessage(query.error, { namespace: NS });
     const back = search.c || search.draft ? wayBack(appId, search) : "/miniapps";
-    if (forAdults(query.error)) return <Problem title={why} back={back} />;
-    return <Problem title={t("unavailable.title")} body={why} back={back} />;
+    if (forAdults(query.error))
+      return <Problem title={errorMessage(query.error, { namespace: NS })} back={back} />;
+    return (
+      <div className="grid h-dvh place-items-center content-center bg-bg px-6">
+        <NotRead query={query} namespace={NS} />
+        <Back to={back} />
+      </div>
+    );
   }
   return (
     <Frame
@@ -164,6 +169,7 @@ function Frame({
   const quietUntil = useRef(0);
   const conversationId = search.c ?? "";
   // Where a card goes; one the person cannot see is no conversation at all.
+  // Unread is quiet: sending a card says for itself what stopped it.
   const conversation = useConversation(conversationId);
   const draft = Boolean(search.draft);
   const back = wayBack(miniApp.appId, search);
@@ -196,7 +202,7 @@ function Frame({
     launchUrl: miniApp.launchUrl,
     cardPath: search.p,
     language: i18n.language,
-    inConversation: Boolean(conversationId) && !readFailed(conversation),
+    inConversation: Boolean(conversationId) && !notThere(conversation.error),
     granted,
   });
 
@@ -628,22 +634,26 @@ function Problem({
   back?: string;
   children?: ReactNode;
 }) {
-  const { t } = useTranslation(NS);
   return (
     <div className="grid h-dvh place-items-center bg-bg px-6">
       <div className="flex max-w-sm flex-col items-center gap-3 text-center">
         <LogoMark className="size-16" />
         <h1 className="text-xl font-black">{title}</h1>
         {body && <p className="text-sm leading-relaxed text-ink-soft">{body}</p>}
-        {children ?? (
-          <a
-            href={back}
-            className="pressable sticker inline-flex h-11 items-center rounded-full bg-surface px-5 font-black"
-          >
-            {t("back")}
-          </a>
-        )}
+        {children ?? <Back to={back} />}
       </div>
     </div>
+  );
+}
+
+function Back({ to }: { to?: string }) {
+  const { t } = useTranslation(NS);
+  return (
+    <a
+      href={to}
+      className="pressable sticker inline-flex h-11 items-center rounded-full bg-surface px-5 font-black"
+    >
+      {t("back")}
+    </a>
   );
 }

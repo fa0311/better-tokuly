@@ -1,11 +1,13 @@
 import { errorReason } from "@tokuly/api";
 import type { PaymentSheet as Paying } from "@tokuly/core/miniapps";
+import { unreadBecause } from "@tokuly/core/query";
 import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { NotRead } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { useBalance } from "#/features/wallet/data";
 import { coinText } from "#/features/wallet/parts";
@@ -75,7 +77,6 @@ export function PaymentQuestion({
     : error
       ? errorMessage(error, { namespace: NS })
       : undefined;
-  const unread = balance.isLoadingError ? "－" : "…";
   return frame({
     close,
     title: t(trial ? "appPayment.trial.title" : "appPayment.title"),
@@ -116,24 +117,28 @@ export function PaymentQuestion({
             {coinText(payment.amount)}
           </Text>
         </View>
-        <View className="gap-2.5 rounded-2xl bg-surface-2 p-4">
-          <Line
-            label={t("appPayment.balance")}
-            value={coins === undefined ? unread : coinText(coins)}
-            testID="mini-app-payment-balance"
-          />
-          <Line
-            label={t("appPayment.after")}
-            value={
-              coins === undefined
-                ? unread
-                : short
-                  ? "－"
-                  : coinText(coins - (trial ? 0n : payment.amount))
-            }
-            testID="mini-app-payment-after"
-          />
-        </View>
+        {unreadBecause(balance) === "failed" ? (
+          <NotRead compact query={balance} />
+        ) : (
+          <View className="gap-2.5 rounded-2xl bg-surface-2 p-4">
+            <Line
+              label={t("appPayment.balance")}
+              value={coins === undefined ? "…" : coinText(coins)}
+              testID="mini-app-payment-balance"
+            />
+            <Line
+              label={t("appPayment.after")}
+              value={
+                coins === undefined
+                  ? "…"
+                  : short
+                    ? "－"
+                    : coinText(coins - (trial ? 0n : payment.amount))
+              }
+              testID="mini-app-payment-after"
+            />
+          </View>
+        )}
         <Text className="text-sm leading-5 text-ink-soft">
           {trial ? t("appPayment.trial.note") : t("appPayment.note", { name: app.name })}
         </Text>

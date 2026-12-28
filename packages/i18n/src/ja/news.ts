@@ -47,8 +47,6 @@ export default {
     tags: "タグ",
     readers: "{{count}}人が読んだよ",
     related: "こっちも気になる？",
-    goneTitle: "このニュースはもう読めないみたい",
-    goneBody: "配信が終わったか、取り下げられた記事だよ。",
     backToNews: "ニュース一覧へ",
   },
   fresh: {

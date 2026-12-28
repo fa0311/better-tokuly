@@ -5,8 +5,8 @@ import { ChevronDown, ChevronRight, FilterX } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { systemClient } from "../api";
 import { SUBJECT_TYPES } from "../filter-values";
@@ -22,7 +22,7 @@ import {
   FilterTextInput,
   FilterToken,
 } from "../ui/filters";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
 import { UserName } from "../ui/user-name";
@@ -259,10 +259,8 @@ export function AuditScreen({ search }: { search: AuditSearch }) {
       }
     >
       <AuditFilters search={search} onChange={update} />
-      {log.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(log) ? (
-        <ErrorState error={log.error} onRetry={() => log.refetch()} />
+      {notRead(log) ? (
+        <NotRead query={log} namespace="admin" loading={<RowsSkeleton />} />
       ) : entries.length === 0 ? (
         <EmptyState emoji="📜" title={t(filtered ? "audit.emptyFiltered" : "audit.empty")} />
       ) : (

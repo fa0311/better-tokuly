@@ -3,7 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import { ChevronRight, ExternalLink } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { NS, useNewsSources } from "./data";
@@ -23,10 +23,8 @@ export function SourcesScreen() {
       refreshControl={<PullRefreshControl refresh={() => sources.refetch()} />}
     >
       <Text className="mb-2 px-1 text-sm leading-5 text-ink-soft">{t("sources.lead")}</Text>
-      {sources.isPending ? (
-        <Spinner />
-      ) : sources.isLoadingError ? (
-        <LoadFailed error={sources.error} namespace={NS} retry={() => void sources.refetch()} />
+      {notRead(sources) ? (
+        <NotRead query={sources} namespace={NS} />
       ) : list.length === 0 ? (
         <EmptyState emoji="📡" title={t("sources.empty")} body={t("sources.emptyBody")} />
       ) : (
