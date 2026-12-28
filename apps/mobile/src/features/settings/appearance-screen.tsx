@@ -19,14 +19,12 @@ import {
   type ThemeName,
   themeColors,
 } from "@tokuly/core/theme";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { Check, Palette } from "lucide-react-native";
-import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
-import { webScreenHref } from "#/features/web/web-href";
 import { sticker, useTheme } from "#/lib/theme";
 import { useChangeSettings, useSettings } from "./data";
 import { DopamineSection } from "./dopamine-section";
@@ -41,19 +39,12 @@ type ThemeSetting = (typeof THEMES)[number];
 export function AppearanceScreen() {
   const { t } = useTranslation("settings");
   const { t: tm } = useTranslation("mobile");
+  const { t: te } = useTranslation("themeEditor");
   const { colors } = useTheme();
   const settings = useSettings();
   const change = useChangeSettings();
   const appearance = settings.data?.appearance;
   const save = (fields: SettingsChange<"appearance">) => change("appearance", fields);
-
-  // Back from the theme editor (a web screen), the colours are the ones made there.
-  const { refetch } = settings;
-  useFocusEffect(
-    useCallback(() => {
-      void refetch();
-    }, [refetch]),
-  );
 
   if (!appearance)
     return (
@@ -97,9 +88,9 @@ export function AppearanceScreen() {
         <Row
           testID="appearance-theme-editor"
           icon={<Palette size={20} color={colors.ink} />}
-          label={tm("appearance.themeEditor")}
-          hint={tm("appearance.themeEditorHint")}
-          onPress={() => router.push(webScreenHref("/settings/appearance/theme") as never)}
+          label={te("entry.title")}
+          hint={te("entry.hint")}
+          onPress={() => router.push("/settings/theme")}
         />
       </Section>
 

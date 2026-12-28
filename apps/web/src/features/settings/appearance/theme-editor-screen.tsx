@@ -3,7 +3,6 @@ import type { identity } from "@tokuly/api";
 import {
   type AccountColors,
   accountColors,
-  baseColors,
   type ContrastProblem,
   contrastProblems,
   hasCustomColors,
@@ -13,6 +12,7 @@ import {
   TOKEN_GROUPS,
   themeColors,
 } from "@tokuly/core/theme";
+import { customColorsMessage, editColor, typedColor } from "@tokuly/core/theme/edit";
 import { themeFile } from "@tokuly/core/theme/file";
 import type { ColorName } from "@tokuly/core/tokens";
 import { CircleCheck, Download, RotateCcw, TriangleAlert, Upload } from "lucide-react";
@@ -28,7 +28,7 @@ import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { changeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
-import { applyColors, customColorsMessage } from "./colors";
+import { applyColors } from "./colors";
 import { ImportThemeDialog } from "./import-theme-dialog";
 import { ThemePreview } from "./theme-preview";
 
@@ -103,16 +103,11 @@ function Editor({ appearance }: { appearance: identity.AppearanceSettings }) {
     };
   };
 
-  const base = baseColors(accent, editing);
   const theme = themeColors({ accent, custom }, editing);
   const problems = contrastProblems(theme);
 
-  const setToken = (name: ColorName, color: string | undefined) => {
-    const edited = { ...custom[editing] };
-    if (color === undefined || color === base[name]) delete edited[name];
-    else edited[name] = color;
-    change({ ...custom, [editing]: edited });
-  };
+  const setToken = (name: ColorName, color: string | undefined) =>
+    change(editColor({ accent, custom }, editing, name, color));
 
   const exportFile = () => {
     const url = URL.createObjectURL(new Blob([themeFile(custom)], { type: "application/json" }));
@@ -255,11 +250,6 @@ function ContrastReport({ problems }: { problems: ContrastProblem[] }) {
   );
 }
 
-function normalizeHex(value: string): string | undefined {
-  const hex = value.trim().replace(/^#?/, "#").toLowerCase();
-  return /^#[0-9a-f]{6}$/.test(hex) ? hex : undefined;
-}
-
 /** One token: a colour picker, its code to type, and a way back to the theme's own colour. */
 function TokenRow({
   name,
@@ -281,7 +271,7 @@ function TokenRow({
   const hexId = useId();
   // What is being typed, until it leaves the field; a complete code applies at once.
   const [typed, setTyped] = useState<string | null>(null);
-  const invalid = typed !== null && normalizeHex(typed) === undefined;
+  const invalid = typed !== null && typedColor(typed) === undefined;
 
   return (
     <li className="flex items-center gap-3 rounded-2xl px-2 py-2" data-token={name}>
@@ -317,7 +307,7 @@ function TokenRow({
         value={typed ?? color}
         onChange={(event) => {
           setTyped(event.target.value);
-          const hex = normalizeHex(event.target.value);
+          const hex = typedColor(event.target.value);
           if (hex) onChange(hex);
         }}
         onBlur={() => setTyped(null)}

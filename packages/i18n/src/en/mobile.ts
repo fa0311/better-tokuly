@@ -88,8 +88,6 @@ export default {
   },
   appearance: {
     hapticsHint: "A little buzz when you move or swipe something",
-    themeEditor: "Theme editor",
-    themeEditorHint: "Change the colours of backgrounds, text and buttons. Opens on the web",
   },
   settings: {
     webNote: "Opens on the web, signed in as this account!",

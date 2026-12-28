@@ -38,8 +38,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
 | `/settings/privacy/blocked` | `settings/blocked` | same |
-| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, autoplay, ドパガキ度, the theme editor as a web screen | partial |
-| `/settings/appearance/theme` | — | web only |
+| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, autoplay, ドパガキ度 | same |
+| `/settings/appearance/theme` | `settings/theme` | same |
 | `/settings/connections` | `settings/connections` | same |
 | `/settings/connections/callback/$provider` | `settings/connection-callback` | same |
 | `/settings/data` | `settings/data` | same |
