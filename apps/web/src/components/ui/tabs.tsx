@@ -1,6 +1,6 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import { useLayoutEffect, useRef } from "react";
-import { centreInRail, keepPagePlace, revealTabbedView } from "#/components/ui/scroller";
+import { useRef } from "react";
+import { keepPagePlace, revealTabbedView, useOpenInRail } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 
 export interface TabItem<T extends string> {
@@ -31,10 +31,7 @@ export function Tabs<T extends string>({
 }) {
   const list = useRef<HTMLDivElement>(null);
   // More tabs than fit a phone scroll sideways: the open one is in view, however it was opened.
-  // re-run whenever another tab opens.
-  useLayoutEffect(() => {
-    centreInRail(list.current?.querySelector('[aria-selected="true"]'));
-  }, [value]);
+  useOpenInRail(list, '[aria-selected="true"]', value);
   return (
     <BaseTabs.Root
       value={value}

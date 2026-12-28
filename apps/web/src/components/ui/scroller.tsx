@@ -2,6 +2,7 @@ import {
   type ComponentProps,
   createContext,
   type ReactNode,
+  type RefObject,
   useContext,
   useLayoutEffect,
   useRef,
@@ -191,4 +192,24 @@ export function centreInRail(item: Element | null | undefined): void {
   const box = item.getBoundingClientRect();
   const frame = rail.getBoundingClientRect();
   rail.scrollLeft += box.left - frame.left - (frame.width - box.width) / 2;
+}
+
+/**
+ * Keeps the open item of `rail` (the one `selector` finds) in view: when another one opens, and
+ * when it gets its size only later, with the page (hidden while it loads), its words or the font.
+ */
+export function useOpenInRail(
+  rail: RefObject<HTMLElement | null>,
+  selector: string,
+  open: string | undefined,
+): void {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again whenever another one opens.
+  useLayoutEffect(() => {
+    const item = rail.current?.querySelector(selector);
+    if (!item) return;
+    centreInRail(item);
+    const observer = new ResizeObserver(() => centreInRail(item));
+    observer.observe(item);
+    return () => observer.disconnect();
+  }, [rail, selector, open]);
 }
