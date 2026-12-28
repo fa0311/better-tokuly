@@ -20,6 +20,7 @@ import { VlogScreen } from "../vlog/vlog-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ setOptions: jest.fn() }),

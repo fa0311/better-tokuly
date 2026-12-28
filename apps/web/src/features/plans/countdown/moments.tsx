@@ -27,25 +27,23 @@ import { AnniversaryCard, CountdownCard } from "./countdown-card";
 import { CountdownDialog } from "./countdown-dialog";
 
 /** The "カウントダウン" tab: countdowns, "days since" counters and friends' birthdays. */
-export function Moments() {
+export function Moments({
+  creating,
+  onCreating: setCreating,
+}: {
+  /** The form of a new countdown is open: its button is in the page's header. */
+  creating: boolean;
+  onCreating(creating: boolean): void;
+}) {
   const { t } = useTranslation("plans");
   const countdowns = useCountdowns();
   const anniversaries = useAnniversaries();
-  const [creating, setCreating] = useState(false);
   const [starting, setStarting] = useState(false);
 
   return (
     <div className="flex flex-col gap-8">
       <section>
-        <SectionTitle
-          action={
-            <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-              {t("countdown.add")}
-            </Button>
-          }
-        >
-          {t("countdown.listTitle")}
-        </SectionTitle>
+        <SectionTitle>{t("countdown.listTitle")}</SectionTitle>
         {notRead(countdowns) ? (
           <NotRead
             query={countdowns}

@@ -14,7 +14,6 @@ import {
   Play,
   Plus,
   Trash2,
-  Upload,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -24,6 +23,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { NewLink } from "#/components/ui/new-button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useHeldCount } from "#/features/comments";
 import { Nothing } from "#/features/create/nothing";
@@ -82,21 +82,12 @@ export function StudioHome() {
   if (!channel || !summary) return <StudioWelcome />;
 
   return (
-    <StudioPage>
+    <StudioPage actions={<NewLink to="/studio/upload">{t("studio.upload.action")}</NewLink>}>
       <ChannelPicker channels={channels} selectedId={summary.id} />
 
       <ChannelHeading channel={channel} />
 
-      <nav
-        className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4"
-        aria-label={t("studio.shortcuts")}
-      >
-        <Shortcut
-          to="/studio/upload"
-          tint="bg-brand text-on-brand"
-          icon={<Upload className="size-6" />}
-          label={t("studio.upload.action")}
-        />
+      <nav className="mt-4 grid grid-cols-3 gap-3" aria-label={t("studio.shortcuts")}>
         <Shortcut
           to="/studio/analytics"
           tint="bg-sky text-[#17122b]"
@@ -132,7 +123,7 @@ function Shortcut({
   label,
   badge,
 }: {
-  to: "/studio/upload" | "/studio/analytics" | "/settings/comments" | "/studio/channels/new";
+  to: "/studio/analytics" | "/settings/comments" | "/studio/channels/new";
   tint: string;
   icon: ReactNode;
   label: string;

@@ -46,7 +46,7 @@ impl Engagement {
             })
             .collect();
         let previews = found.iter_mut().filter_map(|comment| comment.subject.as_option_mut());
-        self.name_links_in(Some(viewer), language, previews).await;
+        self.finish_previews(Some(viewer), language, previews).await;
         Ok(found)
     }
 }
@@ -138,7 +138,7 @@ impl CommentService for Engagement {
             let owners = Owners::from([(found.subject.key, found.owner_id())]);
             let mut rendered = self.render_comments(&rows, viewer, &owners).await?.into_iter();
             let mut subject = found.subject.preview();
-            self.name_links_in(viewer, &self.core.reply_language(&ctx).await?, [&mut subject]).await;
+            self.finish_previews(viewer, &self.core.reply_language(&ctx).await?, [&mut subject]).await;
             ok(GetCommentResponse {
                 comment: rendered.next().into(),
                 parent: rendered.next().into(),

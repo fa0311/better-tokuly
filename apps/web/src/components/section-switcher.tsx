@@ -6,8 +6,8 @@ import {
   SUB_PAGES,
   subPagesOf,
 } from "@tokuly/core/navigation";
-import { useLayoutEffect, useRef } from "react";
-import { centreInRail } from "#/components/ui/scroller";
+import { useRef } from "react";
+import { useOpenInRail } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { namespacesOf } from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
@@ -40,12 +40,9 @@ export function SectionSwitcher({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const pages = subPagesOf(parent, useViewer());
   const current = currentSubPage(parent, pathname);
-  // On phones the row scrolls: the sub-page on screen is brought into view, again once the
-  // names have arrived and have their widths.
+  // On phones the row scrolls: the sub-page on screen is in view.
   const rail = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    centreInRail(rail.current?.querySelector('[aria-current="page"]'));
-  });
+  useOpenInRail(rail, '[aria-current="page"]', current?.id);
   if (pages.length < 2) return null;
   return (
     <nav

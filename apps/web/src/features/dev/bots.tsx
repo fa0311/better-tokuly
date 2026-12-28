@@ -16,6 +16,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
@@ -105,14 +106,9 @@ export function BotsScreen() {
   const rows = bots.data?.bots ?? [];
   const full = bots.data !== undefined && rows.length >= bots.data.maxBots;
   const newButton = (
-    <Button
-      size="sm"
-      icon={<Plus className="size-4" />}
-      disabled={full}
-      onClick={() => setCreating(true)}
-    >
+    <NewButton disabled={full} onClick={() => setCreating(true)}>
       {t("bots.new")}
-    </Button>
+    </NewButton>
   );
   return (
     <Page title={t("bots.title")} back="/developers" actions={newButton}>

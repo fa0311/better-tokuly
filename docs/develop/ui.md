@@ -136,6 +136,11 @@ channel and a community.
   みんな when it is public), and the list goes there to show it.
 - **An area that belongs to a primary item is a sub-page of it**, reached through that item's section switcher
   (as みる switches between 動画, ショート and ライブ) or its header, and is not an entry of the hub.
+- **The bar says the same in both apps.** The lit item is the one the page belongs to, however it was opened
+  (`primaryOf` of `@tokuly/core/navigation`; what no item has is じぶん's). A page with a section switcher is titled
+  with its section, so the title stands still while the switcher says which page is open; any other page has its
+  own name. みる opens on the first of its pages, 動画. じぶん counts the notifications, which have no item of their
+  own on a phone, and not the counters behind the hub's entries: what waits there is a notification too.
 - **The hub holds at most twelve entries**, grouped in titled sections. A new area joins an existing entry as a
   sub-page unless it replaces one. The same hub (sections, order, names, icons, badges) is shown by both apps,
   as tiles two abreast on a phone.
@@ -171,9 +176,12 @@ channel and a community.
   row and no SOS, and where the primary items make room for a screen, it does too. It opens one sheet with
   everything one can make (the subject `me` of `@tokuly/core/actions`), started with what the page is about: the
   spot the map looks at, the friend, the group, the community, the hashtag or the channel. A page says so with
-  `useCreateSubject` (`features/create`) and draws no button of its own for a thing that is in the sheet, a plan
-  on the plans page included; only an empty list still invites to make its
-  first thing (`Nothing`, below).
+  `useCreateSubject` (`features/create`). The notes and the plans draw no button of their own beside it; an empty
+  list still invites to make its first thing (`Nothing`, below).
+- **A page's own "new" button is in its header**: `NewButton` (on the web a `NewLink` when the form is a page),
+  one look and one place in both apps, on every page that has one. A page whose tabs list different things shows
+  the open tab's. It is nowhere else on the page, but a section about a second thing (the assignments beside the
+  exams) keeps a quiet button in its heading, and an empty list its invitation.
 - **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go
   to another page:
   - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open
@@ -184,7 +192,8 @@ channel and a community.
 
   They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
   chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
-  narrowed or over another time is a chip.
+  narrowed or over another time is a chip. Two choices for one list are a field over the chips (`SelectField`), not two
+  rows of chips: the saved things' collection over their kind.
 - **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
   (`SearchFrame` on the web). It is above the chips and the list it searches.

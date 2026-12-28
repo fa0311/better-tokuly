@@ -12,8 +12,7 @@ import type { PageWidth } from "#/lib/layout";
  *
  *   export default [{ name: "chats", primary: "chat" }] satisfies TabEntry[];
  *
- * An area that is no primary item is a sub-page of one or an entry of the hub (`#/seams/hub`),
- * where its count still reaches the bar through the hub's tab.
+ * An area that is no primary item is a sub-page of one or an entry of the hub (`#/seams/hub`).
  */
 export interface TabEntry {
   /** The route's file name under `app/(app)/(pages)/(tabs)/`; the button's test ID is `tab-<name>`. */
@@ -24,21 +23,15 @@ export interface TabEntry {
   noHeader?: boolean;
   /** How wide its column gets, as a screen's (`ScreenEntry.width`): `narrow` without one. */
   width?: PageWidth;
-  /** A counter of the app's own instead of the item's (`#/seams/badges`). */
-  badge?: string;
 }
 
 export interface Tab extends TabEntry {
   item: PrimaryItem;
-  /** Key of the unread counter to show (`#/seams/badges`). */
-  badge?: string;
 }
 
 const entries: TabEntry[] = tabs.flat();
 
 /** Every tab, in the order of the primary items. */
 export const TABS: Tab[] = PRIMARY_ITEMS.flatMap((item) =>
-  entries
-    .filter((entry) => entry.primary === item.id)
-    .map((entry) => ({ ...entry, item, badge: entry.badge ?? item.badge })),
+  entries.filter((entry) => entry.primary === item.id).map((entry) => ({ ...entry, item })),
 );

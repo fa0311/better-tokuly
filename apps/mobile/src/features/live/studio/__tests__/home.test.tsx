@@ -10,7 +10,10 @@ import { StreamAnalyticsScreen } from "../analytics-screen";
 import { LiveStudioScreen } from "../home-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
+  router: { push: jest.fn(), replace: jest.fn() },
+}));
 
 const { StreamStatus } = live;
 const summary = (id: string, status: live.StreamStatus) =>

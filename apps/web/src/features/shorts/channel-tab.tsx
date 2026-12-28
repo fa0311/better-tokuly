@@ -1,8 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { shorts, type video } from "@tokuly/api";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { NewLink } from "#/components/ui/new-button";
 import { EmptyState } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import type { ChannelTab } from "#/features/video";
@@ -29,15 +28,7 @@ function ChannelShorts({ channel }: { channel: video.Channel }) {
             { value: ChannelShortSort.POPULAR, label: t("channel.sort.popular") },
           ]}
         />
-        {own && (
-          <Link
-            to="/shorts/new"
-            className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
-          >
-            <Plus className="size-4" />
-            {t("channel.post")}
-          </Link>
-        )}
+        {own && <NewLink to="/shorts/new">{t("channel.post")}</NewLink>}
       </div>
       <ShortList
         context={{ kind: "channel", key: handle }}

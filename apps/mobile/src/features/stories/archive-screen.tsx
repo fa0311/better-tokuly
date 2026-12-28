@@ -5,7 +5,7 @@ import { storyCover } from "@tokuly/core/stories";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
-import { ChevronLeft, ChevronRight, Eye, Images, Plus, Sparkles, X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Eye, Images, Sparkles, X } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -14,6 +14,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { pictureUrl } from "#/lib/picture";
@@ -183,19 +184,10 @@ export function StoryArchiveScreen() {
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <Stack.Screen
-        options={{
-          title: t("archive.title"),
-          headerRight: () => (
-            <IconButton
-              testID="story-archive-add"
-              label={t("archive.add")}
-              icon={<Plus size={22} color={colors.ink} />}
-              onPress={create}
-            />
-          ),
-        }}
-      />
+      <Stack.Screen options={{ title: t("archive.title") }} />
+      <NewButton testID="story-archive-add" onPress={create}>
+        {t("archive.add")}
+      </NewButton>
       <FlashList
         testID="story-archive"
         data={rows}

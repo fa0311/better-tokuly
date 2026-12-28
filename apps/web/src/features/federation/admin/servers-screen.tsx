@@ -5,7 +5,6 @@ import { policyKey } from "@tokuly/core/federation";
 import { POLICY_REASON_MAX, policyReasonRule, serverHostRule } from "@tokuly/core/federation/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { nextCursor } from "@tokuly/core/query";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -15,6 +14,7 @@ import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
@@ -47,10 +47,23 @@ const TINT: Record<PolicyName, string> = {
 export function ServersScreen() {
   const { t } = useTranslation("federation");
   const access = useStaffAccess();
+  const [deciding, setDeciding] = useState<Decision>();
   return (
-    <Page title={t("staff.title")} width="full">
+    <Page
+      title={t("staff.title")}
+      width="full"
+      actions={
+        access.moderator && (
+          <NewButton
+            onClick={() => setDeciding({ host: "", policy: federation.InstancePolicy.SILENCE })}
+          >
+            {t("staff.decideNew")}
+          </NewButton>
+        )
+      }
+    >
       {access.moderator ? (
-        <Servers />
+        <Servers deciding={deciding} onDecide={setDeciding} />
       ) : (
         <EmptyState emoji="🔐" title={t("staff.gateTitle")} body={t("staff.gateBody")} />
       )}
@@ -68,11 +81,22 @@ function PolicyBadge({ policy }: { policy: federation.InstancePolicy }) {
   );
 }
 
-function Servers() {
+/** The server the form is about; no host yet, one that is not in the list. */
+interface Decision {
+  host: string;
+  policy: federation.InstancePolicy;
+}
+
+function Servers({
+  deciding,
+  onDecide: setDeciding,
+}: {
+  deciding: Decision | undefined;
+  onDecide(decision: Decision | undefined): void;
+}) {
   const { t, i18n } = useTranslation("federation");
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const [deciding, setDeciding] = useState<{ host: string; policy: federation.InstancePolicy }>();
   const policy = POLICIES.find((entry) => entry.name === filter)?.value;
   const instances = useInfiniteQuery({
     queryKey: [...KEY, "instances", filter, query.trim()],
@@ -109,13 +133,6 @@ function Servers() {
           value={query}
           onChange={setQuery}
         />
-        <Button
-          variant="secondary"
-          icon={<Plus className="size-4" />}
-          onClick={() => setDeciding({ host: "", policy: federation.InstancePolicy.SILENCE })}
-        >
-          {t("staff.decideNew")}
-        </Button>
       </div>
 
       <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">

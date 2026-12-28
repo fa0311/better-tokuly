@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
 import {
   CATEGORIES,
@@ -9,7 +9,7 @@ import {
   ROLE_KEYS,
   refreshMembership,
 } from "@tokuly/core/community";
-import { KeyRound, Plus } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RoleChip } from "#/components/identity";
@@ -21,6 +21,7 @@ import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewLink } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
@@ -81,11 +82,7 @@ export function DiscoverScreen({
           >
             <KeyRound className="size-5" />
           </Button>
-          <Link to="/communities/new">
-            <Button size="sm" icon={<Plus className="size-4" />}>
-              {t("create.short")}
-            </Button>
-          </Link>
+          <NewLink to="/communities/new">{t("create.short")}</NewLink>
         </>
       }
     >

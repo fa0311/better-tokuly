@@ -1,5 +1,5 @@
 import { parentLabel, SUB_PAGES } from "@tokuly/core/navigation";
-import { useState } from "react";
+import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -11,15 +11,17 @@ import { ShortsTabScreen } from "#/features/shorts/feed-screen";
 import { FeedsScreen } from "#/features/video/feeds-screen";
 import { Column } from "#/lib/layout";
 
-type Section = "video" | "shorts" | "live" | "news";
-
 /**
  * みる: its sub-pages of `@tokuly/core/navigation` (動画, ショート, ライブ, ニュース) switched in
- * place, under one row of names as on the web. It opens on the shorts feed.
+ * place, under one row of names as on the web. It opens on the first, as there, and stays where it
+ * was left; a link to another names it (`/shorts?section=shorts`).
  */
 export function WatchTabScreen() {
   const { t } = useTranslation();
-  const [section, setSection] = useState<Section>("shorts");
+  const pages = SUB_PAGES.watch ?? [];
+  const { section: asked } = useLocalSearchParams<{ section?: string }>();
+  const { id: section } = pages.find((page) => page.id === asked) ?? pages[0] ?? { id: "video" };
+  const navigation = useNavigation();
   const news = useNewsParams();
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "left", "right"]}>
@@ -30,9 +32,9 @@ export function WatchTabScreen() {
       <SectionRail
         label={t("common:nav.sections", { name: t(parentLabel("watch")) })}
         testID="section-switcher-watch"
-        items={(SUB_PAGES.watch ?? []).map((page) => ({ id: page.id, label: t(page.label) }))}
+        items={pages.map((page) => ({ id: page.id, label: t(page.label) }))}
         value={section}
-        onChange={(id) => setSection(id as Section)}
+        onChange={(id) => navigation.setParams({ section: id } as never)}
       />
       {section === "shorts" ? (
         <ShortsTabScreen />

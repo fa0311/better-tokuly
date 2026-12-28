@@ -2,12 +2,12 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { useNavigate } from "@tanstack/react-router";
 import { admin, toMillis } from "@tokuly/api";
 import { shownName } from "@tokuly/core/hosts";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -150,9 +150,7 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
     <ConsolePage
       title={t("accessBlocks.title")}
       actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("accessBlocks.create.open")}
-        </Button>
+        <NewButton onClick={() => setCreating(true)}>{t("accessBlocks.create.open")}</NewButton>
       }
     >
       <div className="flex min-w-0 flex-col items-stretch gap-3">

@@ -91,15 +91,19 @@ describe("the pages of the signed-in app", () => {
     ]);
   });
 
-  it("keep the one bar, on the tab they were opened from", async () => {
+  it("keep the one bar, on the tab they belong to, wherever they were opened", async () => {
     await renderRouter(APP, { initialUrl: "/chats" });
     expect(marked()).toBe("tab-chats");
     const bar = screen.getByTestId("tab-bar");
     await go(() => router.push("/settings"));
     expect(screen.getByText("settings/index")).toBeTruthy();
     expect(screen.getByTestId("tab-bar")).toBe(bar);
-    expect(marked()).toBe("tab-chats");
+    expect(marked()).toBe("tab-me");
+    await go(() => router.push("/stories/archive"));
+    expect(marked()).toBe("tab-notes");
     await go(() => router.back());
+    await go(() => router.back());
+    expect(marked()).toBe("tab-chats");
     expect(screen.getByText("the chats")).toBeTruthy();
   });
 
@@ -114,8 +118,9 @@ describe("the pages of the signed-in app", () => {
 
   it("have the tabs under them when a link opened one", async () => {
     await renderRouter(APP, { initialUrl: "/settings" });
-    expect(marked()).toBe("tab-map");
+    expect(marked()).toBe("tab-me");
     await go(() => router.back());
+    expect(marked()).toBe("tab-map");
     expect(screen.getByText("the map")).toBeTruthy();
   });
 

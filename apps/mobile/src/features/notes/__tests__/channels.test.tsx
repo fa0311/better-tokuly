@@ -16,6 +16,7 @@ import { ChannelScreen, ChannelsScreen, NewChannelScreen } from "../channels-scr
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
   useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));

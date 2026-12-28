@@ -8,7 +8,7 @@ import {
   emojiAliasesRule,
   emojiLicenseRule,
 } from "@tokuly/core/emoji/rules";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
@@ -49,7 +49,16 @@ const BULK_MAX = 200;
 type BulkChange = "category" | "aliases" | "license";
 
 /** Every emoji in any state: find, edit, take out of the catalogue, put back, delete, and change many at once. */
-export function AllEmoji({ initialQuery }: { initialQuery: string }) {
+export function AllEmoji({
+  initialQuery,
+  adding,
+  onAdding: setAdding,
+}: {
+  initialQuery: string;
+  /** The form of a new one is open: its button is in the page's header. */
+  adding: boolean;
+  onAdding(adding: boolean): void;
+}) {
   const { t } = useTranslation("emoji");
   const refresh = useAdminRefresh();
   const categories = useCategories();
@@ -57,7 +66,6 @@ export function AllEmoji({ initialQuery }: { initialQuery: string }) {
   const [text, setText] = useState(initialQuery);
   const [category, setCategory] = useState(ANY);
   const [selected, setSelected] = useState<string[]>([]);
-  const [adding, setAdding] = useState(false);
   const [bulk, setBulk] = useState<BulkChange | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [query] = useDebounce(text.trim(), 250);
@@ -137,9 +145,6 @@ export function AllEmoji({ initialQuery }: { initialQuery: string }) {
             { value: NONE, label: t("browse.uncategorized") },
           ]}
         />
-        <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-          {t("admin.add")}
-        </Button>
       </div>
 
       {selected.length > 0 && (

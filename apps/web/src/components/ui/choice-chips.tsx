@@ -7,10 +7,9 @@ import {
   type ReactNode,
   type Ref,
   use,
-  useLayoutEffect,
   useRef,
 } from "react";
-import { centreInRail } from "#/components/ui/scroller";
+import { useOpenInRail } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 
 /**
@@ -186,9 +185,7 @@ export function ChoiceChips<T extends Value>({
 }) {
   const row = useRef<HTMLDivElement>(null);
   const value = choosing.value;
-  useLayoutEffect(() => {
-    if (rail) centreInRail(row.current?.querySelector('[aria-checked="true"]'));
-  }, [rail, value]);
+  useOpenInRail(row, '[aria-checked="true"]', String(value));
   return (
     <ChoiceGroup
       {...choosing}
