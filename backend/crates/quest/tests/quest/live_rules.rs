@@ -17,6 +17,9 @@ async fn a_reroll_reads_again_the_rules_the_worker_found_live_before_saying_noth
     let board = ctx.missions(&alice).await;
     let first = board.daily.first().expect("a mission");
     assert_eq!(first.key, "xp_50");
+    // Nothing else suits, so no swap is offered, and one asked for anyway gets the same answer.
+    assert!(!first.rerollable && board.rerolls_left == 1);
+    assert_error(ctx.reroll(&alice, &first.id).await, "failed_precondition", "NO_OTHER_MISSION");
 
     // The worker, a process of its own, sees somebody post a note: that rule is live now.
     let worker = Quest::new(ctx.app.core.clone(), ctx.app.identity.clone(), QuestConfig::default()).expect("quest");
@@ -30,7 +33,9 @@ async fn a_reroll_reads_again_the_rules_the_worker_found_live_before_saying_noth
         .await
         .expect("event handled");
 
-    // The API's copy does not know yet; the reroll asks again rather than refusing.
+    // The API's copy does not know yet; what is offered and the reroll ask again rather than refusing.
+    let board = ctx.missions(&alice).await;
+    assert!(board.daily[0].rerollable);
     let rerolled = ctx.reroll(&alice, &first.id).await.expect("another mission suits");
     assert_eq!(rerolled.mission.as_option().expect("the new mission").key, "note_1");
 }

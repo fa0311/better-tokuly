@@ -76,6 +76,15 @@ async fn a_month_recap_is_built_from_the_callers_own_log() {
             .data(serde_json::json!({ "place_name": name }))
     };
 
+    sqlx::query(
+        "INSERT INTO geo_regions (id, kind, name, name_ja, country_code, area_km2, center_lat, center_lng, geom)
+         VALUES ('JP-27', 3, 'Osaka', '大阪府', 'JP', 1905, 34.7, 135.5,
+                 ST_Multi(ST_MakeEnvelope(135.4, 34.6, 135.6, 34.8, 4326)))",
+    )
+    .execute(&ctx.app.core.db)
+    .await
+    .expect("a region");
+
     // Day 2 is the busy one.
     ctx.record_at(bump(&me, &sakura, 35.6595, 139.7005), at(TOKYO, day(2), 10, 0)).await;
     ctx.record_at(bump(&me, &sakura, 35.6595, 139.7005), at(TOKYO, day(2), 15, 0)).await;
@@ -186,6 +195,7 @@ async fn a_month_recap_is_built_from_the_callers_own_log() {
         english.title
     );
     assert_eq!(english.kinds[0].label, "Bumps");
+    assert_eq!(english.region_names, ["Osaka"], "by its code, not the name kept with the entry");
     assert_eq!(texts(&english)[0], "You bumped さくら the most (3 times)!");
     assert_eq!(texts(&english)[1], "You made a new friend!");
 

@@ -85,7 +85,7 @@ export function MiniAppCard({
   onLongPress?(): void;
   fallback?: ReactNode;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   const { colors } = useTheme();
   const miniApp = useMiniApp(link.appId).data?.miniApp;
   if (!miniApp) return fallback;
@@ -93,7 +93,7 @@ export function MiniAppCard({
     <Pressable
       testID="mini-app-card"
       accessibilityRole="button"
-      accessibilityLabel={`${miniApp.name} ${t("miniApps.card.open")}`}
+      accessibilityLabel={`${miniApp.name} ${t("card.open")}`}
       onLongPress={onLongPress}
       delayLongPress={300}
       onPress={() => openMiniApp(link, conversationId)}
@@ -108,7 +108,7 @@ export function MiniAppCard({
           <View className="flex-row items-center gap-1">
             <Sparkles size={12} color={mine ? colors["on-brand"] : colors["ink-faint"]} />
             <Text className={`text-[11px] font-bold ${mine ? "text-on-brand" : "text-ink-faint"}`}>
-              {t("miniApps.card.label")}
+              {t("card.label")}
             </Text>
           </View>
           <Text numberOfLines={2} className={`font-black ${mine ? "text-on-brand" : "text-ink"}`}>
@@ -118,7 +118,7 @@ export function MiniAppCard({
       </View>
       <View className={`items-center rounded-full py-1.5 ${mine ? "bg-on-brand" : "bg-brand"}`}>
         <Text className={`text-sm font-black ${mine ? "text-brand-strong" : "text-on-brand"}`}>
-          {t("miniApps.card.open")}
+          {t("card.open")}
         </Text>
       </View>
     </Pressable>

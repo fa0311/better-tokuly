@@ -67,7 +67,7 @@ export interface Asking {
 /** Who is asking: the application's icon and name, its developer and, of a mini app, its origin. */
 export function Asker({ app }: { app: Asking }) {
   const newest = useNewest();
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   const handle = newest({ user: app.developer }).user?.handle ?? "";
   return (
     <View className="flex-row items-center gap-3">
@@ -78,7 +78,7 @@ export function Asker({ app }: { app: Asking }) {
         </Text>
         <Text numberOfLines={1} className="text-sm text-ink-soft">
           {app.origin
-            ? `${t("miniApps.byline", { handle })} · ${shownAddress(app.origin)}`
+            ? `${t("byline", { handle })} · ${shownAddress(app.origin)}`
             : t("appPayment.page.maker", { ns: "wallet", handle })}
         </Text>
       </View>
@@ -108,23 +108,23 @@ export function ConsentSheet({
   onAllow(): void;
   onDeny(): void;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   const { colors } = useTheme();
   return (
     <MiniAppSheet
       visible={visible}
       testID="mini-app-consent"
-      title={t("miniApps.consent.title", { name: miniApp.name })}
-      lead={t("miniApps.consent.lead")}
+      title={t("consent.title", { name: miniApp.name })}
+      lead={t("consent.lead")}
       onClose={onDeny}
       busy={busy}
       footer={
         <View className="gap-2">
           <ArmedButton testID="mini-app-allow" busy={busy} onPress={onAllow}>
-            {t("miniApps.consent.allow")}
+            {t("consent.allow")}
           </ArmedButton>
           <Button testID="mini-app-deny" variant="secondary" block disabled={busy} onPress={onDeny}>
-            {t("miniApps.consent.deny")}
+            {t("consent.deny")}
           </Button>
         </View>
       }
@@ -156,7 +156,7 @@ export function ConsentSheet({
           {t("appKnowsIds", { ns: "common" })}
         </Text>
       )}
-      <Text className="text-xs leading-4 text-ink-faint">{t("miniApps.consent.revokeHint")}</Text>
+      <Text className="text-xs leading-4 text-ink-faint">{t("consent.revokeHint")}</Text>
     </MiniAppSheet>
   );
 }
@@ -175,7 +175,7 @@ export function FriendsSheet({
   onPick(friends: common.UserSummary[]): Promise<void>;
   onCancel(): void;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   const [picked, setPicked] = useState<common.UserSummary[]>([]);
   useEffect(() => {
     if (visible) setPicked([]);
@@ -184,8 +184,8 @@ export function FriendsSheet({
     <MiniAppSheet
       visible={visible}
       testID="mini-app-friends"
-      title={t("miniApps.friends.title")}
-      lead={t("miniApps.friends.lead", { name: miniAppName, max })}
+      title={t("friends.title")}
+      lead={t("friends.lead", { name: miniAppName, max })}
       onClose={onCancel}
       footer={
         <ArmedButton
@@ -193,7 +193,7 @@ export function FriendsSheet({
           disabled={picked.length === 0}
           onPress={() => void onPick(picked)}
         >
-          {t("miniApps.friends.give", { count: picked.length })}
+          {t("friends.give", { count: picked.length })}
         </ArmedButton>
       }
     >
@@ -233,13 +233,13 @@ export function ShareSheet({
   onShare(): void;
   onCancel(): void;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   return (
     <MiniAppSheet
       visible={visible}
       testID="mini-app-share"
-      title={t("miniApps.share.title")}
-      lead={t("miniApps.share.lead", { name: miniApp.name, to: to || "…" })}
+      title={t("share.title")}
+      lead={t("share.lead", { name: miniApp.name, to: to || "…" })}
       onClose={onCancel}
       busy={busy}
       footer={
@@ -250,7 +250,7 @@ export function ShareSheet({
           busy={busy}
           onPress={onShare}
         >
-          {t("miniApps.share.send")}
+          {t("share.send")}
         </ArmedButton>
       }
     >

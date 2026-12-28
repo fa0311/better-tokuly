@@ -95,13 +95,16 @@ function Above({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Swiped up, a toast goes. A sheet has less room above its toasts than a screen. */
+/**
+ * Swiped up, a toast goes. Over a sheet too they stand at the top of the screen, above the sheet;
+ * what is urgent lies behind that one and cannot be pressed anyway.
+ */
 function Toasts({ inSheet = false }: { inSheet?: boolean }) {
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
   const urgent = useUrgentEnd();
   return (
-    <ToastArea>
+    <ToastArea inSheet={inSheet}>
       <SonnerToaster
         position="top-center"
         theme={dark ? "dark" : "light"}
@@ -109,7 +112,7 @@ function Toasts({ inSheet = false }: { inSheet?: boolean }) {
         swipeToDismissDirection="up"
         visibleToasts={3}
         duration={4000}
-        offset={inSheet ? 4 : urgent > 0 ? urgent + URGENT_GAP : undefined}
+        offset={!inSheet && urgent > 0 ? urgent + URGENT_GAP : undefined}
         // The toasts are laid out over this box, which has no height of its own: Android leaves
         // what lies outside its parent out of the accessibility tree. Touches pass through it.
         positionerStyle={{ height }}

@@ -109,6 +109,23 @@ describe("the share chooser", () => {
     expect(useHanded.getState().take("note")?.text).toBe("見て！");
   });
 
+  it("offers a document to a talk only, and a note again once there are words with it", async () => {
+    const document = {
+      ...picture,
+      contentUri: "file:///cache/a.pdf",
+      contentMimeType: "application/pdf",
+    };
+    incoming([document]);
+    const alone = await render(<ShareScreen />);
+    expect(await screen.findByTestId("share-chat-部活")).toBeTruthy();
+    expect(screen.queryByTestId("share-note")).toBeNull();
+    expect(screen.queryByTestId("share-story")).toBeNull();
+    await alone.unmount();
+    incoming([text, document]);
+    await render(<ShareScreen />);
+    expect(await screen.findByTestId("share-note")).toBeTruthy();
+  });
+
   it("sends nothing anywhere when it is cancelled", async () => {
     incoming([text, picture]);
     await render(<ShareScreen />);

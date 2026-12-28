@@ -90,6 +90,7 @@ export default {
     rerollShort: "Swap",
     rerollLeft: "Mission swap: one left today",
     rerollUsed: "Mission swap: used for today",
+    rerollNone: "Mission swap: nothing to swap right now",
     rerolled: "Mission swapped!",
     rerollConfirm: {
       title: "Swap this mission?",

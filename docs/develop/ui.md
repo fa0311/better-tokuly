@@ -533,6 +533,7 @@ an icon, a description or a third choice.
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
+  In the app they stand at the top of the screen, over an open sheet too: above the sheet, not on what it asks.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
@@ -583,7 +584,7 @@ an icon, a description or a third choice.
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").
 - Android draws a sheet and a full-screen modal in windows over the app's own: the toasts are drawn in the window
-  in front (`WindowToaster` in the app's `components/toast.tsx`), so a screen need not know. The swipe and the button of
+  in front (`WindowToaster` in the app's `components/toast.tsx`), at the top of the screen, so a screen need not know. The swipe and the button of
   a toast work there too: a touch that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
   still puts what it can answer above its button.
 

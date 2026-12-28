@@ -90,6 +90,7 @@ export default {
     rerollShort: "入れ替える",
     rerollLeft: "ミッションの入れ替え: きょうはあと1回できるよ",
     rerollUsed: "ミッションの入れ替え: きょうはもう使ったよ",
+    rerollNone: "ミッションの入れ替え: いまは入れ替えられるミッションがないよ",
     rerolled: "ミッションを入れ替えたよ！",
     rerollConfirm: {
       title: "このミッションを入れ替える？",
