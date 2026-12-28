@@ -194,13 +194,17 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "share.$token.tsx": guest({ params: (w) => ({ token: w.liveShareToken }) }),
     "_app/footprints.tsx": member(),
     "_app/history.index.tsx": member(),
-    "_app/history.$date.tsx": member({ params: (w) => ({ date: w.historyDate }) }),
+    "_app/history.$date.tsx": redirect("/lookback/<date>"),
     "_app/places.index.tsx": member(),
     "_app/places.new.tsx": member(),
     "_app/places.$placeId.index.tsx": member({ params: (w) => ({ placeId: w.place }) }),
     "_app/places.$placeId.edit.tsx": owner({ params: (w) => ({ placeId: w.place }) }),
     "_app/recap.tsx": member(),
     "_app/recap_.$period.tsx": redirect("/recap?p=<period>"),
+  }),
+
+  ...area("lookback", {
+    "_app/lookback.$date.tsx": member({ params: (w) => ({ date: w.historyDate }) }),
   }),
 
   ...area("chat", {

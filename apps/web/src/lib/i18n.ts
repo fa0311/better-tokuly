@@ -229,6 +229,7 @@ const PROFILE = [
 
 /** The words of an area whose address is not the name of its namespace. */
 const AREAS: Record<string, readonly string[]> = {
+  lookback: ["history", "stories", "moments", "notes", "plans"],
   notifications: ["permissions"],
   friends: ["follows", "circles"],
   "share-in": ["pwa", "chat"],

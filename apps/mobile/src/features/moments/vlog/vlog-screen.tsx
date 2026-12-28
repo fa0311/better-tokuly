@@ -1,26 +1,15 @@
 import { FlashList } from "@shopify/flash-list";
 import type { moments } from "@tokuly/api";
 import { shiftDay } from "@tokuly/core/history";
-import {
-  type VlogHour,
-  vlogDayLabel,
-  vlogHourLabel,
-  vlogHours,
-  vlogTime,
-} from "@tokuly/core/moments";
-import { useEventListener } from "expo";
-import { Image } from "expo-image";
+import { vlogDayLabel, vlogHours } from "@tokuly/core/moments";
 import { router } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
-import { CalendarDays, ChevronLeft, ChevronRight, Play, X } from "lucide-react-native";
+import { CalendarDays, ChevronLeft, ChevronRight, Play } from "lucide-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
-import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
-import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
@@ -30,15 +19,10 @@ import { useAccountToday } from "#/features/history/data";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { VlogCalendarSheet } from "./calendar-sheet";
-import {
-  useFriendVlogs,
-  useGroupVlogs,
-  useMyVlogs,
-  useVlogGroups,
-  vlogPoster,
-  vlogSource,
-} from "./data";
+import { useFriendVlogs, useGroupVlogs, useMyVlogs, useVlogGroups } from "./data";
 import { DayVideo } from "./day-video";
+import { VlogPlayer } from "./player";
+import { HourBlock } from "./tile";
 
 type Tab = "friends" | "groups" | "mine";
 
@@ -325,156 +309,5 @@ function MyVlogs() {
         />
       )}
     </>
-  );
-}
-
-/** One hour's clips under its heading; `dated` names the day too (others' hours span two). */
-function HourBlock({ hour, dated = false }: { hour: VlogHour; dated?: boolean }) {
-  const { i18n } = useTranslation("moments");
-  const today = useAccountToday();
-  return (
-    <View className="gap-2">
-      <Text accessibilityRole="header" className="text-sm font-black text-ink-soft">
-        {vlogHourLabel(i18n, hour, dated ? today : undefined)}
-      </Text>
-      <View className="-m-1 flex-row flex-wrap">
-        {hour.vlogs.map((vlog) => (
-          <View key={vlog.id} className="w-1/3 p-1">
-            <VlogTile vlog={vlog} />
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function VlogTile({ vlog }: { vlog: moments.Vlog }) {
-  const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("moments");
-  const { colors } = useTheme();
-  const poster = vlogPoster(vlog);
-  const time = vlogTime(vlog, i18n.language);
-  const name = nameOf({ user: vlog.author }) || t("vlog.someone");
-  return (
-    <Pressable
-      testID={`vlog-${vlog.id}`}
-      accessibilityRole="button"
-      accessibilityLabel={vlog.mine ? t("vlog.ownCard", { time }) : t("vlog.openCard", { name })}
-      onPress={() => router.push({ pathname: "/vlog/[id]", params: { id: vlog.id } })}
-      className="aspect-[3/4] overflow-hidden rounded-control active:opacity-80"
-      style={{ backgroundColor: vlog.video?.poster?.dominantColor || colors["surface-2"] }}
-    >
-      {poster && (
-        <Image
-          source={{ uri: poster }}
-          placeholder={
-            vlog.video?.poster?.thumbhash ? { thumbhash: vlog.video.poster.thumbhash } : undefined
-          }
-          contentFit="cover"
-          style={{ width: "100%", height: "100%" }}
-        />
-      )}
-      <View className="absolute inset-x-0 bottom-0 gap-0.5 bg-black/45 px-1.5 py-1">
-        <View className="flex-row items-center gap-1">
-          {!vlog.mine && <UserFace link={false} user={vlog.author} size="xs" />}
-          <Text numberOfLines={1} className="min-w-0 flex-1 text-xs font-bold text-white">
-            {vlog.mine ? time : name}
-          </Text>
-        </View>
-        {vlog.caption ? (
-          <Text numberOfLines={1} className="text-[11px] text-white">
-            {vlog.caption}
-          </Text>
-        ) : null}
-      </View>
-    </Pressable>
-  );
-}
-
-/** Vlogs one after the other, full screen: a tap skips to the next, the last one closes. */
-function VlogPlayer({
-  vlogs,
-  label,
-  onClose,
-}: {
-  /** What plays, as it was when it was started: a vlog that comes or goes meanwhile moves nothing. */
-  vlogs: moments.Vlog[];
-  /** What plays, for assistive technology. */
-  label: string;
-  onClose(): void;
-}) {
-  const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("moments");
-  const insets = useScreenInsets();
-  const playable = vlogs.filter((vlog) => vlogSource(vlog));
-  const [index, setIndex] = useState(0);
-  const current = playable[index];
-  const source = current ? vlogSource(current) : undefined;
-  const player = useVideoPlayer(null, (created) => {
-    created.loop = false;
-  });
-
-  useEffect(() => {
-    if (!source) return;
-    void player.replaceAsync({ uri: source }).then(() => player.play());
-  }, [player, source]);
-
-  const next = () => (index + 1 < playable.length ? setIndex(index + 1) : onClose());
-  useEventListener(player, "playToEnd", next);
-
-  useEffect(() => {
-    if (playable.length === 0) onClose();
-  }, [playable.length, onClose]);
-
-  return (
-    <FullScreenModal visible animation="fade" onClose={onClose}>
-      <Pressable
-        testID="vlog-day-player"
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={next}
-        className="flex-1 bg-black"
-      >
-        <VideoView
-          player={player}
-          style={{ flex: 1 }}
-          nativeControls={false}
-          contentFit="contain"
-          pointerEvents="none"
-        />
-        <View
-          className="absolute inset-x-0 flex-row items-center gap-3 px-4"
-          style={{ top: insets.top + 8 }}
-        >
-          <View className="min-w-0 flex-1">
-            <Text className="text-sm font-black text-white">
-              {current ? vlogTime(current, i18n.language) : ""}
-              {"  "}
-              {t("vlog.playing", { current: index + 1, total: playable.length })}
-            </Text>
-            {current && !current.mine ? (
-              <Text numberOfLines={1} className="text-sm font-bold text-white">
-                {nameOf({ user: current.author }) || t("vlog.someone")}
-              </Text>
-            ) : null}
-            {current?.caption ? (
-              <Text numberOfLines={2} className="text-sm text-white">
-                {current.caption}
-              </Text>
-            ) : null}
-          </View>
-          <Pressable
-            testID="vlog-day-player-close"
-            accessibilityRole="button"
-            accessibilityLabel={t("vlog.close")}
-            onPress={onClose}
-            hitSlop={8}
-            className="rounded-full bg-black/60 p-2"
-          >
-            <X color="#ffffff" size={22} />
-          </Pressable>
-        </View>
-      </Pressable>
-    </FullScreenModal>
   );
 }

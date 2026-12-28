@@ -143,7 +143,7 @@ export function VisitsList() {
                     />
                     {arrived && (
                       <Link
-                        to="/history/$date"
+                        to="/lookback/$date"
                         params={{ date: formatDay(arrived) }}
                         className="mt-2 inline-block text-xs font-black text-brand hover:underline"
                       >

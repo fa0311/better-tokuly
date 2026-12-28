@@ -15,6 +15,7 @@ import {
   replaySpan,
 } from "@tokuly/core/happenings";
 import { shiftDay, toTrack } from "@tokuly/core/history";
+import { lookbackDay } from "@tokuly/core/lookback";
 import { serverNow } from "@tokuly/core/server/clock";
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
@@ -225,7 +226,7 @@ function ReplayBar({
                 testID="replay-date"
                 accessibilityRole="link"
                 accessibilityLabel={t("replay.page", { day })}
-                onPress={() => openHref(`/history/${date}`)}
+                onPress={() => openHref(lookbackDay(date))}
                 className="h-11 w-36 shrink flex-row items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 active:opacity-70"
               >
                 <BookOpen size={16} color={colors.ink} />

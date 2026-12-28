@@ -246,7 +246,7 @@ function ReplayBar({
                 <ChevronLeft className="size-5" />
               </PlayerButton>
               <Link
-                to="/history/$date"
+                to="/lookback/$date"
                 params={{ date }}
                 data-testid="replay-date"
                 aria-label={t("replay.page", { day })}
