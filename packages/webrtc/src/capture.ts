@@ -11,7 +11,7 @@ export type CaptureSource = "camera" | "screen";
 export const DEFAULT_DEVICE = "default";
 
 /** Why there is no picture. */
-export type CaptureProblem = "denied" | "noDevice" | "captureFailed";
+export type CaptureProblem = "denied" | "noDevice" | "notShared" | "captureFailed";
 
 /** Whether this engine can capture and publish at all. */
 export function canPublish(): boolean {
@@ -57,8 +57,13 @@ export async function openCapture(
   return screen;
 }
 
-/** What a failed `openCapture` means for the person. */
-export function captureProblem(error: unknown): CaptureProblem {
+/**
+ * What a failed `openCapture` of `source` means for the person. No error tells a picker closed
+ * without a choice from a screen the system refuses, so `notShared` is worded to be true of every
+ * screen that did not come. A missing microphone never fails a screen.
+ */
+export function captureProblem(error: unknown, source: CaptureSource): CaptureProblem {
+  if (source === "screen") return "notShared";
   const name = error instanceof DOMException || error instanceof Error ? error.name : "";
   if (name === "NotAllowedError") return "denied";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "noDevice";

@@ -82,7 +82,7 @@ export function PublishPanel({
       .catch((error: unknown) => {
         if (cancelled) return;
         setMedia(null);
-        setProblem(captureProblem(error));
+        setProblem(captureProblem(error, source));
         if (source === "screen") setScreenAsked(0);
       });
     return () => {
@@ -185,6 +185,8 @@ export function PublishPanel({
               aria-pressed={source === option.value}
               onClick={() => {
                 if (busy) return void toast.message(t("publish.stopFirst"));
+                // What went wrong with the one source says nothing about the other.
+                if (option.value !== source) setProblem("");
                 setMedia(null);
                 setScreenAsked(0);
                 setSource(option.value);

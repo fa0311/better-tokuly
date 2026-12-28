@@ -577,6 +577,8 @@ export default {
     chooseScreen: "Choose a screen to share",
     denied: "Camera and microphone access is not allowed. Check your browser settings",
     noDevice: "No camera or microphone was found",
+    notShared:
+      "No screen is being shared. If you can't choose one, check that your computer's settings allow screen recording",
     captureFailed: "The picture could not be captured",
     start: "Start sending",
     stop: "Stop sending",
