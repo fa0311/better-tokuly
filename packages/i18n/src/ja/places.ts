@@ -78,8 +78,6 @@ export default {
   },
   checkIn: {
     title: "チェックイン",
-    lead: "「いまここ！」をともだちに知らせよう",
-    where: "どこにいる？",
     here: "いまいる場所",
     hereNamed: "いまここ({{name}})",
     searching: "現在地をさがしてるよ",

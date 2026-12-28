@@ -81,8 +81,6 @@ export default {
   },
   checkIn: {
     title: "Check in",
-    lead: "Tell your friends “I'm here!”",
-    where: "Where are you?",
     here: "Where I am now",
     hereNamed: "Right here ({{name}})",
     searching: "Finding where you are",

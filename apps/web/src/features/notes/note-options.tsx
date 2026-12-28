@@ -158,7 +158,8 @@ export function useNoteOptions({
     map,
     idempotencyKey,
     /** What was set is whole: a poll has its choices, a time was chosen. */
-    ready: (!poll || checkPoll(poll, NOTE_POLL).ready) && (!scheduleOpen || scheduleAt !== undefined),
+    ready:
+      (!poll || checkPoll(poll, NOTE_POLL).ready) && (!scheduleOpen || scheduleAt !== undefined),
   };
 }
 
