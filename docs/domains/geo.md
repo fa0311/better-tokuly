@@ -109,7 +109,7 @@ with friends seeing nothing even when the device reports: FROZEN without a posit
 whenever no choice of theirs is stored (`load_ctx`, `GhostConfig::start`), whichever client reports and whether or not
 an event about the account was handled. It is not the person's choice: `GetGhostSettings.everyone_by_default` says so,
 and turning location sharing on in the web or the app (the first run asks) sets PRECISE for everyone (`@tokuly/core/map`
-`liftSharingDefault`), which is stored like any other default. A timed default over it ends back in it. It is stored
+`liftSharingDefault`), which is stored like any other default. No client says it as a ghost mode that is on (`ghostSummary`). A timed default over it ends back in it. It is stored
 too (`by_default`), with the account and before its first live state (`save_state_locked`), for the footprints and
 rankings that read the rules. Migration 0309 wrote PRECISE down for the adults of its day, who shared without a row.
 An override saying PRECISE is
