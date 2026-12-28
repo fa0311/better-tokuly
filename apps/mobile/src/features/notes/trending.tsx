@@ -14,7 +14,7 @@ import { Timeline, type TimelineProps } from "./timeline";
  * when there is nothing; the notes wait for both answers, so neither comes in later and moves
  * them.
  */
-export function EveryonesTimeline(props: Pick<TimelineProps, "empty" | "testID">) {
+export function EveryonesTimeline(props: Pick<TimelineProps, "empty" | "testID" | "ref">) {
   return (
     <HeldScope>
       <HeldBack className="flex-1" placeholder={<ListSkeleton />}>
@@ -24,7 +24,7 @@ export function EveryonesTimeline(props: Pick<TimelineProps, "empty" | "testID">
   );
 }
 
-function TrendsAndNotes(props: Pick<TimelineProps, "empty" | "testID">) {
+function TrendsAndNotes(props: Pick<TimelineProps, "empty" | "testID" | "ref">) {
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
   const hashtags = useTrendingHashtags();

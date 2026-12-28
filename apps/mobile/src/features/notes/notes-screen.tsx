@@ -1,12 +1,13 @@
 import type { EmptyId } from "@tokuly/core/actions/empty";
 import { NOTES_TABS, type NotesTab } from "@tokuly/core/notes";
-import type { ReactElement } from "react";
+import { type ReactElement, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useTabParam } from "#/lib/tab-param";
-import { Timeline } from "./timeline";
+import { RefreshButton } from "./refresh-button";
+import { Timeline, type TimelineHandle } from "./timeline";
 import { EveryonesTimeline } from "./trending";
 
 const EMPTY = {
@@ -33,25 +34,33 @@ export function NotesScreen({
 }) {
   const { t } = useTranslation("notes");
   const [tab, setTab] = useTabParam(NOTES_TABS, "home");
+  const timelines = useRef<Partial<Record<NotesTab, TimelineHandle | null>>>({});
   return (
     <View className="flex-1 bg-bg" testID="notes-screen">
-      <View className="px-4 pt-3 pb-2">
-        <Tabs
-          testID="notes-tab"
-          items={NOTES_TABS.map((value) => ({ value, label: t(`tabs.${value}`) }))}
-          value={tab}
-          onChange={setTab}
-        />
+      <View className="flex-row items-center gap-1 pt-3 pr-2 pb-2 pl-4">
+        <View className="flex-1">
+          <Tabs
+            testID="notes-tab"
+            items={NOTES_TABS.map((value) => ({ value, label: t(`tabs.${value}`) }))}
+            value={tab}
+            onChange={setTab}
+          />
+        </View>
+        <RefreshButton refresh={() => timelines.current[tab]?.refresh()} />
       </View>
       <TabPages testID="notes-pages" values={NOTES_TABS} value={tab} onChange={setTab}>
         {(page) => {
+          const ref = (timeline: TimelineHandle | null) => {
+            timelines.current[page] = timeline;
+          };
           const empty = <Nothing of={EMPTY[page]} runs={{ readNotes: () => setTab("global") }} />;
           return (
             <View className="flex-1">
               {page === "global" ? (
-                <EveryonesTimeline empty={empty} testID="notes-timeline" />
+                <EveryonesTimeline ref={ref} empty={empty} testID="notes-timeline" />
               ) : (
                 <Timeline
+                  ref={ref}
                   source={{ kind: page }}
                   header={page === "home" ? top : undefined}
                   empty={empty}

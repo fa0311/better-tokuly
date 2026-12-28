@@ -1,40 +1,48 @@
 import { FlashList } from "@shopify/flash-list";
 import type { notes } from "@tokuly/api";
 import { router } from "expo-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNewest } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { Gone, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
+import { Tabs } from "#/components/tabs";
 import { CommentsSheet, CommentThread } from "#/features/comments";
 import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { noteSubject } from "./actions";
 import { composeHref } from "./compose-href";
-import { useDeletedNotes, useThread } from "./data";
+import { useDeletedNotes, useQuotes, useThread } from "./data";
 import { NoteCard } from "./note-card";
+import { RefreshInHeader } from "./refresh-button";
 import { reportViewed, VIEWABILITY } from "./views";
+
+type ThreadTab = "replies" | "quotes";
 
 type Row =
   | { kind: "ancestor"; note: notes.Note }
   | { kind: "focus"; note: notes.Note }
-  | { kind: "replies"; count: number }
-  | { kind: "reply"; note: notes.Note };
+  | { kind: "tabs" }
+  | { kind: "reply" | "quote"; note: notes.Note };
 
-const rowKey = (row: Row) => (row.kind === "replies" ? "replies" : `${row.kind}:${row.note.id}`);
+const rowKey = (row: Row) => (row.kind === "tabs" ? "tabs" : `${row.kind}:${row.note.id}`);
 
 /**
  * A note in its conversation: what it answers (from the start), the note
- * itself, then its replies oldest first, paged. Writing a reply is the bar
+ * itself, then its replies oldest first, paged, or the notes that quote it. Writing a reply is the bar
  * at the bottom.
  */
 export function NoteScreen({ noteId }: { noteId: string }) {
   const newest = useNewest();
   const { t } = useTranslation("notes");
   const thread = useThread(noteId);
-  const refresh = usePullRefresh(() => thread.refetch());
+  const [tab, setTab] = useState<ThreadTab>("replies");
+  const quotes = useQuotes(noteId, tab === "quotes");
+  const read = () => Promise.all([thread.refetch(), tab === "quotes" && quotes.refetch()]);
+  const refresh = usePullRefresh(read);
   const deleted = useDeletedNotes();
   const myId = useMe()?.user?.id ?? "";
   const first = thread.data?.pages[0];
@@ -59,23 +67,48 @@ export function NoteScreen({ noteId }: { noteId: string }) {
       .filter((ancestor) => !deleted.has(ancestor.id))
       .map((ancestor): Row => ({ kind: "ancestor", note: ancestor })),
     { kind: "focus", note },
-    { kind: "replies", count: Number(note.counters?.replyCount ?? 0n) },
-    ...replies.map((reply): Row => ({ kind: "reply", note: reply })),
+    { kind: "tabs" },
+    ...(tab === "replies"
+      ? replies.map((reply): Row => ({ kind: "reply", note: reply }))
+      : (quotes.data?.pages ?? [])
+          .flatMap((page) => page.notes)
+          .filter((quote) => !deleted.has(quote.id))
+          .map((quote): Row => ({ kind: "quote", note: quote }))),
   ];
+  const replyCount = Number(note.counters?.replyCount ?? 0n);
+  const quoteCount = Number(note.counters?.quoteCount ?? 0n);
+  const shown = tab === "replies" ? thread : quotes;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-screen">
+      <RefreshInHeader refresh={read} />
       <FlashList
         data={rows}
         keyExtractor={rowKey}
         renderItem={({ item }) =>
-          item.kind === "replies" ? (
-            <View className="gap-1 px-4 pt-4 pb-2">
-              <Text className="text-xs font-black text-ink-soft">
-                {item.count > 0
-                  ? t("thread.repliesCount", { count: item.count })
-                  : t("thread.noReplies")}
-              </Text>
-              {remoteReplies > 0 && (
+          item.kind === "tabs" ? (
+            <View className="gap-2 px-4 pt-4 pb-2">
+              <Tabs<ThreadTab>
+                testID="thread-tab"
+                value={tab}
+                onChange={setTab}
+                items={[
+                  {
+                    value: "replies",
+                    label:
+                      replyCount > 0
+                        ? t("thread.repliesCount", { count: replyCount })
+                        : t("thread.replies"),
+                  },
+                  {
+                    value: "quotes",
+                    label:
+                      quoteCount > 0
+                        ? t("thread.quotesCount", { count: quoteCount })
+                        : t("thread.quotes"),
+                  },
+                ]}
+              />
+              {tab === "replies" && remoteReplies > 0 && (
                 <Text testID="remote-replies" className="text-xs text-ink-soft">
                   🌐 {t("thread.remoteReplies", { count: remoteReplies })}
                 </Text>
@@ -85,16 +118,24 @@ export function NoteScreen({ noteId }: { noteId: string }) {
             <NoteCard note={item.note} focused={item.kind === "focus"} />
           )
         }
-        onEndReached={() => loadMore(thread)}
+        onEndReached={() => loadMore(shown)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         ListFooterComponent={
-          thread.isFetchingNextPage ? (
+          shown.isFetchingNextPage ? (
             <Spinner />
+          ) : tab === "quotes" ? (
+            notRead(quotes) ? (
+              <NotRead query={quotes} compact />
+            ) : rows.at(-1)?.kind !== "quote" ? (
+              <EmptyState emoji="🗯️" title={t("thread.noQuotes")} body={t("thread.noQuotesBody")} />
+            ) : null
           ) : !thread.hasNextPage && engagement.isLoadingError ? (
             <View className="px-4 pt-6 pb-4">
               <NotRead query={engagement} compact />
             </View>
+          ) : replies.length === 0 && earlierComments === 0 && replyCount === 0 ? (
+            <EmptyState emoji="💬" title={t("thread.noReplies")} body={t("thread.noRepliesBody")} />
           ) : !thread.hasNextPage && earlierComments > 0 ? (
             // A note's comments are its replies; those written before stay readable here until none are left.
             <View className="px-4 pt-6 pb-4" testID="earlier-comments">
@@ -109,9 +150,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
         onViewableItemsChanged={({ changed }) =>
           reportViewed(
             changed.flatMap((token) =>
-              token.isViewable && token.item && token.item.kind !== "replies"
-                ? [token.item.note]
-                : [],
+              token.isViewable && token.item && token.item.kind !== "tabs" ? [token.item.note] : [],
             ),
             myId,
           )

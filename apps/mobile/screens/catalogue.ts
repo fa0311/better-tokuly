@@ -204,6 +204,9 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/notes/channels/[id].tsx": member("_app/notes.channels.$channelId.tsx", {
       params: (w) => ({ id: w.notes.channel }),
     }),
+    "(app)/(pages)/notes/channel-settings/[id].tsx": owner(undefined, {
+      params: (w) => ({ id: w.notes.channel }),
+    }),
     "(app)/notes/new-channel.tsx": member(),
     "(app)/(pages)/notes/tag/[tag].tsx": member((variant) => `_app/tag.$tag.tsx#${variant}`, {
       variants: ["texts", "links"],
