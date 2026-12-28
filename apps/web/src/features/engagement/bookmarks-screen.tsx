@@ -1,12 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { holdsEverything, readReaction, type Subject } from "@tokuly/core/engagement";
-import { FolderPlus, Undo2 } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -35,8 +36,18 @@ export function BookmarksScreen({
 }) {
   const { t } = useTranslation("engagement");
   const tab = search.tab ?? "saved";
+  const [creating, setCreating] = useState(false);
   return (
-    <Page title={t("common:nav.notes")} section="notes" oneColumn>
+    <Page
+      title={t("common:nav.notes")}
+      section="notes"
+      oneColumn
+      actions={
+        tab === "saved" && (
+          <NewButton onClick={() => setCreating(true)}>{t("bookmarks.newCollection")}</NewButton>
+        )
+      }
+    >
       <Tabs<BookmarksTab>
         className="mb-4"
         value={tab}
@@ -47,6 +58,12 @@ export function BookmarksScreen({
         ]}
       />
       {tab === "saved" ? <Saved search={search} onSearchChange={onSearchChange} /> : <Reacted />}
+      {creating && (
+        <CollectionDialog
+          onClose={() => setCreating(false)}
+          onSaved={(collection) => onSearchChange({ collection: collection.id, kind: search.kind })}
+        />
+      )}
     </Page>
   );
 }
@@ -61,7 +78,6 @@ function Saved({
   const { t } = useTranslation("engagement");
   const collections = useCollections();
   const collectionName = useCollectionName();
-  const [creating, setCreating] = useState(false);
   const { collection: collectionId = "", kind } = search;
   const onSelect = (id: string) => onSearchChange({ collection: id || undefined, kind });
   const selected = collections.data?.find((collection) =>
@@ -108,14 +124,6 @@ function Saved({
             </button>
           );
         })}
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          className="flex h-10 shrink-0 items-center gap-2 rounded-full border-2 border-dashed border-line px-4 text-sm font-black text-ink-soft hover:border-ink-faint hover:text-ink md:h-11 md:rounded-2xl"
-        >
-          <FolderPlus className="size-4" />
-          {t("bookmarks.newCollection")}
-        </button>
       </nav>
 
       <section className="min-w-0 max-w-2xl">
@@ -134,13 +142,6 @@ function Saved({
           />
         )}
       </section>
-
-      {creating && (
-        <CollectionDialog
-          onClose={() => setCreating(false)}
-          onSaved={(collection) => onSelect(collection.id)}
-        />
-      )}
     </div>
   );
 }

@@ -675,7 +675,10 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   const friend = await friendOf(request, me, "rio");
 
   await page.goto("/spaces?tab=hangouts");
-  await page.getByRole("button", { name: "たまり場をつくる" }).click();
+  await page
+    .getByTestId("nothing-hangouts")
+    .getByRole("button", { name: "たまり場をつくる" })
+    .click();
   await page.getByLabel("なまえ").fill("いつメン");
   await page.getByRole("button", { name: "ともだちをさそう" }).click();
   await page.getByRole("button", { name: /rio/ }).click();

@@ -11,7 +11,10 @@ import { BookmarksScreen, type BookmarksTab } from "../bookmarks-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  Stack: jest.requireActual("#/testing/header").Stack,
+}));
 
 const preview = (id: string, title: string) =>
   create(engagement.SubjectPreviewSchema, {
