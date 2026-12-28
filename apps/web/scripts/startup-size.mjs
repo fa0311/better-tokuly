@@ -144,6 +144,8 @@
  * The card of a link in a bio (#1560) adds 4.6 kB to the root (278.7 before): a profile names the message
  * `LinkPreview`, so the session's account API needs the media API's description. What fills the card loads with
  * the first one. The root is at 283.3 kB and its budget 287 kB, about 1.5 % above.
+ * A signed-in page had 0.1 kB left on main (215.9 of 216 kB); an entry that arrives being shown in the app's
+ * language (#1631) adds the few lines that pick it, 0.2 kB: 216.1 kB, budget 219 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
