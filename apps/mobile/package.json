@@ -44,7 +44,7 @@
     "@expo/ui": "~58.0.30",
     "@formatjs/intl-getcanonicallocales": "4.0.1",
     "@formatjs/intl-locale": "5.6.0",
-    "@formatjs/intl-pluralrules": "7.2.1",
+    "@formatjs/intl-pluralrules": "8.0.0",
     "@formatjs/intl-relativetimeformat": "13.0.6",
     "@formatjs/intl-segmenter": "12.3.5",
     "@livekit/react-native": "3.2.0",
