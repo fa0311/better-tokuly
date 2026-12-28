@@ -12,7 +12,11 @@ export default defineConfig({
   testDir: "./screens",
   testMatch: process.env.TOKULY_SCREENS_STILL === "1" ? "still.spec.ts" : "capture.spec.ts",
   outputDir: `${process.env.TOKULY_SCREENS_DIR ?? "test-results/screens"}/playwright`,
-  globalSetup: ["./e2e/machine-gate.ts", "./screens/setup.ts"],
+  // Seeding only (`--world`) opens no browser, so it waits for no browser slot.
+  globalSetup:
+    process.env.TOKULY_SCREENS_WORLD === "1"
+      ? "./screens/setup.ts"
+      : ["./e2e/machine-gate.ts", "./screens/setup.ts"],
   // Seeding the world uploads and processes videos.
   globalTimeout: 0,
   timeout: 90_000,

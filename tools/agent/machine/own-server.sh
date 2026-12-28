@@ -3,8 +3,8 @@
 # dev.sh, whose functions and settings it uses. Bash 3.2 (macOS) runs it too.
 #
 # The name gives everything its place (`own_places`): a PostgreSQL and a ClickHouse database, event streams,
-# search indexes, two buckets, a Valkey database. $RUN/<name>.server says which port and Valkey database the
-# name got. A server of its own shares nothing it writes, so removing a place takes nothing of anybody else's.
+# search indexes, two buckets, a Valkey database. $RUN/<name>.server says which ports, Valkey database and
+# PostgreSQL database the name got; the screenshot gallery reads it too (tools/screens/own-server.ts). A server of its own shares nothing it writes, so removing a place takes nothing of anybody else's.
 
 own_places() { # <name>: sets OWN_DB, OWN_BUS (streams; the indexes' prefix is it and `_`), OWN_BUCKET
   local LC_ALL=C
@@ -20,7 +20,7 @@ own_name_free() { # <name>
     tokuly_dev | tokuly_test_*) echo "dev.sh: $1 is not a name for a server of your own: $OWN_DB is the shared server's or a test's" >&2; return 1 ;;
   esac
 }
-own_recorded() { sed -n "s/^$2=//p" "$RUN/$1.server" 2>/dev/null || true; } # <name> port|valkey
+own_recorded() { sed -n "s/^$2=//p" "$RUN/$1.server" 2>/dev/null || true; } # <name> port|web|valkey|database
 
 # The servers of a name that run, as `api-<name>`…; a pid file whose process is another one by now is none.
 own_running() { # <name>
@@ -51,7 +51,7 @@ own_valkey_of_nobody() { # prints the numbers
   done
 }
 # Gives the name its Valkey database (the one it has, else an unused one, emptied) and writes the record.
-own_record() { # <name> <port>: sets OWN_VALKEY
+own_record() { # <name> <port> <web port>: sets OWN_VALKEY; after own_places
   exec 6>"$RUN/names.lock"; flock 6
   OWN_VALKEY=$(own_recorded "$1" valkey)
   if [ -z "$OWN_VALKEY" ]; then
@@ -61,7 +61,7 @@ own_record() { # <name> <port>: sets OWN_VALKEY
     }
     own_valkey "$OWN_VALKEY" flushdb >/dev/null
   fi
-  printf 'port=%s\nvalkey=%s\n' "$2" "$OWN_VALKEY" >"$RUN/$1.server"
+  printf 'port=%s\nweb=%s\nvalkey=%s\ndatabase=%s\n' "$2" "$3" "$OWN_VALKEY" "$OWN_DB" >"$RUN/$1.server"
   exec 6>&-
 }
 # The media bucket of the API at a port: its own when `api-here` started it, else the shared one.

@@ -1071,7 +1071,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       );
       const { space: closed } = await rpc<{ space: { id: string } }>(
         request,
-        "tokuly.spaces.v1.SpaceService/CreateSpace",
+        "tokuly.spaces.v1.SpaceService/ScheduleSpace",
         {
           title: "きのうのおしゃべり",
           audience: "SPACE_AUDIENCE_FRIENDS",

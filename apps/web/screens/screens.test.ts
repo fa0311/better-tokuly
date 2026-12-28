@@ -3,12 +3,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { writeGallery } from "../../../tools/screens/gallery.ts";
+import { ownServer, wrongDatabase } from "../../../tools/screens/own-server.ts";
 import {
   outcome,
   type ShotRecord,
   shotFiles,
   writeJson,
 } from "../../../tools/screens/run-files.ts";
+import { pixelHash, wholePng } from "../../../tools/screens/screencap.ts";
 import { catalogueProblems } from "./check.ts";
 
 // The screenshot gallery's catalogue covers every route file (apps/web/screens/catalogue.ts).
@@ -52,4 +54,67 @@ it("counts the pictures that exist and names the screens without one", () => {
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+it("knows a running server of one's own by its pages, and the database it is seeded in", () => {
+  const home = mkdtempSync(join(tmpdir(), "own-server-"));
+  const run = join(home, "run");
+  mkdirSync(run);
+  const record = (name: string, web: number, pid: number) => {
+    writeFileSync(
+      join(run, `${name}.server`),
+      `port=${web + 1}\nweb=${web}\nvalkey=3\ndatabase=tokuly_${name}\n`,
+    );
+    writeFileSync(join(run, `api-${name}.pid`), `${pid}\n`);
+  };
+  record("mine", 4100, process.pid);
+  record("stopped", 4200, 2 ** 30);
+
+  const mine = ownServer("http://localhost:4100", home);
+  expect(mine).toEqual({ name: "mine", api: "http://127.0.0.1:4101", database: "tokuly_mine" });
+  // The shared server, one that no longer runs, another machine's, a machine without servers.
+  for (const url of ["http://localhost:53000", "http://localhost:4200", "https://example.com:4100"])
+    expect(ownServer(url, home)).toBeUndefined();
+  expect(ownServer("http://localhost:4100", join(home, "nothing"))).toBeUndefined();
+
+  if (!mine) throw new Error("not found");
+  expect(wrongDatabase(mine, "postgres://tokuly@127.0.0.1:5432/tokuly_mine")).toBeNull();
+  for (const url of [undefined, "", "postgres://tokuly@127.0.0.1:5432/tokuly_dev"])
+    expect(wrongDatabase(mine, url)).toMatch(/export TOKULY_E2E_DATABASE_URL=".+\/tokuly_mine"$/);
+  rmSync(home, { recursive: true });
+});
+
+it("takes a screen of the device that was cut off for none", () => {
+  const screen = (change: (pixels: Buffer) => void = () => {}) => {
+    const raw = Buffer.alloc(16 + 4 * 6 * 4);
+    raw.writeUInt32LE(4, 0);
+    raw.writeUInt32LE(6, 4);
+    change(raw.subarray(16));
+    return raw;
+  };
+  const bar = { left: 0, top: 0, right: 4, bottom: 1 };
+  const whole = pixelHash(screen(), [bar]);
+  expect(whole).not.toBeNull();
+  // The status bar is left out, the rest is not.
+  expect(
+    pixelHash(
+      screen((pixels) => pixels.fill(9, 0, 16)),
+      [bar],
+    ),
+  ).toBe(whole);
+  expect(
+    pixelHash(
+      screen((pixels) => pixels.fill(9, 16, 20)),
+      [bar],
+    ),
+  ).not.toBe(whole);
+  for (const length of [0, 15, 16, 60, 111])
+    expect(pixelHash(screen().subarray(0, length), [bar, null])).toBeNull();
+
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  expect(wholePng(png)).toBe(true);
+  expect(wholePng(png.subarray(0, 40))).toBe(false);
 });
