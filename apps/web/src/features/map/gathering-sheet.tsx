@@ -1,7 +1,6 @@
 import { type geo, toMillis } from "@tokuly/api";
 import { gatheringOffers } from "@tokuly/core/actions";
-import { UserHandle, UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { ActionTiles, useWayThere } from "#/features/engagement";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -57,25 +56,20 @@ export function GatheringSheet({ id }: { id: string }) {
             const me = user.id === myId;
             return (
               <li key={user.id}>
-                <button
-                  type="button"
-                  disabled={me}
-                  onClick={() => push({ kind: "friend", userId: user.id })}
-                  className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left enabled:hover:bg-surface-2"
+                <UserRow
+                  user={user}
+                  outlined
+                  you={me}
+                  link={false}
+                  onClick={me ? undefined : () => push({ kind: "friend", userId: user.id })}
+                  className="rounded-2xl px-2 py-2"
                 >
-                  <Avatar user={user} size="md" outlined />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold">
-                      {me ? t("you") : <UserName user={user} link={false} />}
-                    </span>
-                    <UserHandle user={user} className="block text-xs text-ink-soft" />
-                  </span>
                   <span className="shrink-0 text-xs font-bold text-ink-soft">
                     {t("gathering.here", {
                       duration: compactDuration(now - toMillis(member.arrivedAt)),
                     })}
                   </span>
-                </button>
+                </UserRow>
               </li>
             );
           })}

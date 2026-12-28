@@ -3,7 +3,8 @@ use tokuly_proto::{
     common::SubjectType,
     moments::{
         DeleteMomentRequest, DeleteMomentResponse, GetCalendarRequest, GetCalendarResponse, ListMapMomentsRequest,
-        ListMapMomentsResponse, MomentAudience, PostMomentRequest, PostMomentResponse, PostVlogRequest,
+        ListMapMomentsResponse, MarkMomentViewedRequest, MarkMomentViewedResponse, MomentAudience, PostMomentRequest,
+        PostMomentResponse, PostVlogRequest,
     },
 };
 
@@ -301,4 +302,34 @@ async fn moments_and_vlogs_for_adults_are_for_friends_of_18_and_over() {
         assert_eq!(ctx.get_vlog(viewer, &vlog).await.unwrap_err().reason, "ADULTS_ONLY");
         assert!(!on_map(viewer).await && !listed(viewer).await && !vlogged(viewer).await);
     }
+}
+
+#[tokio::test]
+async fn a_moment_is_watched_once_it_was_played_and_not_while_it_is_locked() {
+    let ctx = start().await;
+    let users = ctx.circle_of(&["あや", "べに"]).await;
+    let (a, b) = (&users[0], &users[1]);
+    let stranger = ctx.app.user("しらない").await;
+    let region = ctx.region(&[a, b]).await;
+    ctx.prompt(&region).await;
+    let theirs = ctx.post(b).await;
+    assert!(theirs.viewed, "one's own is nothing new");
+    let ctx = &ctx;
+    let mark = |viewer| {
+        let request = MarkMomentViewedRequest { moment_id: theirs.id.clone(), ..Default::default() };
+        async move { ctx.call::<_, MarkMomentViewedResponse>("MarkMomentViewed", viewer, &request).await }
+    };
+
+    mark(a).await.unwrap();
+    let mine = ctx.post(a).await;
+    // Neither the mark made while it was locked nor the list it stands in counts.
+    assert!(!ctx.friend_moments(a).await.moments[0].viewed);
+    assert!(!ctx.friend_moments(a).await.moments[0].viewed);
+    mark(a).await.unwrap();
+    mark(a).await.unwrap();
+    assert!(ctx.friend_moments(a).await.moments[0].viewed);
+    assert!(ctx.get(a, &theirs.id).await.unwrap().viewed);
+    assert!(!ctx.get(b, &mine.id).await.unwrap().viewed, "b has not watched a's");
+    mark(b).await.unwrap();
+    assert_eq!(mark(&stranger).await.unwrap_err().reason, "MOMENT_NOT_FOUND");
 }

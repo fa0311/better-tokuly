@@ -112,9 +112,9 @@ export function ConversationDialogs({
     <ConfirmDialog
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      title={t("leave.title", { name })}
+      title={t("common:people.leaveTitle", { name })}
       description={isGroup(conversation) ? t("leave.lead") : undefined}
-      confirmLabel={t("leave.confirm")}
+      confirmLabel={t("common:people.leave")}
       danger
       loading={busy}
       onConfirm={() => finish(actions.leave(conversation))}

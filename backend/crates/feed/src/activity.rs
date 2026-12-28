@@ -480,23 +480,15 @@ impl Context {
 }
 
 impl Feed {
-    /// The reader of a request: the language the app in front of them is in
-    /// (`Accept-Language`; their account's when the request names none) and
-    /// block list.
+    /// The reader of a request: the language of the reply and block list.
     pub(crate) async fn reader(&self, ctx: &RequestContext) -> AppResult<Reader> {
         let viewer = ctx.maybe_user_id()?;
+        let locale = self.core.reply_language(ctx).await?;
         match viewer {
-            Some(user_id) => {
-                let mut reader = self.reader_for(user_id).await?;
-                let language = ctx.client().language;
-                if !language.is_empty() {
-                    reader.locale = language;
-                }
-                Ok(reader)
-            }
+            Some(user_id) => self.reader_in(user_id, locale).await,
             None => Ok(Reader {
                 viewer: None,
-                locale: ctx.reading_language(),
+                locale,
                 hidden: Vec::new(),
                 withheld: Vec::new(),
                 beyond_log: None,
@@ -508,20 +500,13 @@ impl Feed {
     /// A user nobody's request speaks for (what is pushed to them): in their
     /// account's language.
     pub(crate) async fn reader_for(&self, user_id: Uuid) -> AppResult<Reader> {
+        self.reader_in(user_id, self.core.account_language(user_id).await?).await
+    }
+
+    async fn reader_in(&self, user_id: Uuid, locale: String) -> AppResult<Reader> {
         let read = self.geo.read_number().await?;
-        let locale: Option<String> = sqlx::query_scalar("SELECT locale FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(&self.core.db)
-            .await?;
         let hidden = tokuly_social::graph::blocked_ids_either(&self.core, user_id).await?;
-        Ok(Reader {
-            viewer: Some(user_id),
-            locale: locale.filter(|l| !l.is_empty()).unwrap_or_else(|| "ja".to_owned()),
-            hidden,
-            withheld: Vec::new(),
-            beyond_log: None,
-            read,
-        })
+        Ok(Reader { viewer: Some(user_id), locale, hidden, withheld: Vec::new(), beyond_log: None, read })
     }
 
     /// Asks which content behind the entries of `authors` between `from` and

@@ -1,15 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, type media, type notes, toMillis } from "@tokuly/api";
+import { Link } from "@tanstack/react-router";
+import { common, create, media, type moments, type notes } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { QUICK_COUNT } from "@tokuly/core/emoji";
+import { latenessText } from "@tokuly/core/moments";
 import {
+  type DaySegment,
+  daySegments,
+  isUnseen,
   itemMedia,
   itemThing,
+  postedAt,
+  postOf,
   reelStart,
   STORY_REPLY_MAX,
-  type StorySegment,
+  seenMarker,
   storyReply,
-  storySegments,
 } from "@tokuly/core/stories";
 import {
   ChevronLeft,
@@ -17,6 +23,7 @@ import {
   Ellipsis,
   Eye,
   Flag,
+  MessageCircle,
   Pause,
   Pencil,
   Send,
@@ -27,7 +34,15 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { UserLink, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -35,7 +50,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
-import { recordEmojiUse } from "#/features/emoji";
+import { EmojiText, recordEmojiUse } from "#/features/emoji";
 import { useQuickEmoji } from "#/features/emoji/quick";
 import {
   EmojiPicker,
@@ -47,6 +62,9 @@ import {
 } from "#/features/engagement";
 import { useLinkTarget } from "#/features/engagement/link-target";
 import { useFriendsById } from "#/features/map/data";
+import { momentClient, useToday, vlogClient } from "#/features/moments/api";
+import { HowToUnlock } from "#/features/moments/moment-card";
+import { MomentPair } from "#/features/moments/pair";
 import { isVideo, useAttachedVideo } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -58,7 +76,7 @@ import { pictureUrl } from "#/lib/picture";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { patchStory, removeStory, storyClient, storyKeys } from "./api";
+import { removeStory, storyClient, storyKeys } from "./api";
 import { STORY_GROUND } from "./cover";
 import { HighlightEditor, HighlightPicker, useDeleteHighlight } from "./highlights";
 import { reactToStory } from "./reactions";
@@ -69,8 +87,26 @@ import { ViewersDialog } from "./viewers";
 /** How long a photo or a card stays before the next one. */
 const PHOTO_MS = 5000;
 
-const segmentsOf = (reel: ViewerReel): StorySegment[] => storySegments(reel.stories);
-const startOf = (reel: ViewerReel, storyId?: string): number => reelStart(reel.stories, storyId);
+const SUBJECTS = {
+  story: common.SubjectType.STORY,
+  moment: common.SubjectType.MOMENT,
+  vlog: common.SubjectType.VLOG,
+} as const satisfies Record<DaySegment["kind"], common.SubjectType>;
+
+/** What fills the stage: a photo or a video of a story, or a vlog. A thing and a moment stand on a ground. */
+function stageMedia(segment: DaySegment): media.Attachment | undefined {
+  if (segment.kind === "story") return itemMedia(segment.item);
+  if (segment.kind === "moment") return undefined;
+  const { video } = segment.vlog;
+  // One whose video cannot be had is its poster, and the row goes on after it.
+  const playable = Boolean(video?.hlsUrl || video?.mp4Url);
+  return create(
+    media.AttachmentSchema,
+    playable
+      ? { kind: media.AssetKind.VIDEO, video }
+      : { kind: media.AssetKind.IMAGE, image: video?.poster },
+  );
+}
 
 function motionOff(): boolean {
   return (
@@ -79,32 +115,39 @@ function motionOff(): boolean {
   );
 }
 
+const VIEWER_LABELS = {
+  story: "viewer.label",
+  moment: "moments:card.by",
+  vlog: "viewer.vlogLabel",
+} as const satisfies Record<DaySegment["kind"], string>;
+
 type OpenSheet =
   "viewers" | "delete" | "report" | "highlight" | "editHighlight" | "deleteHighlight";
 
 /**
- * Stories full screen: a tap on the right goes on, a tap on the left goes
+ * What people posted, full screen (stories, いまの瞬間, 2秒Vlog): a tap on the right goes on, a tap on the left goes
  * back, holding pauses, a swipe sideways moves between people and a swipe
- * down closes. Friends react with an emoji or answer in words; the owner sees who watched.
+ * down closes. Friends react to a story with an emoji or answer in words, and its owner sees who
+ * watched; a moment and a vlog lead to their page, where their reactions and comments are.
  */
 export function StoryViewer({
   reels,
   startReel,
-  startStoryId,
+  startPostId,
 }: {
   reels: ViewerReel[];
   startReel: number;
-  startStoryId?: string;
+  startPostId?: string;
 }) {
   const newest = useNewest();
   const handleOf = useHandleOf();
   const nameOf = useNameOf();
-  const { t } = useTranslation("stories");
+  const { t, i18n } = useTranslation(["stories", "moments"]);
   const me = useMe();
   const queryClient = useQueryClient();
   const [position, setPosition] = useState(() => ({
     reel: startReel,
-    segment: startOf(reels[startReel]!, startStoryId),
+    segment: reelStart(reels[startReel]!.posts, startPostId),
   }));
   const [holding, setHolding] = useState(false);
   const [sheet, setSheet] = useState<OpenSheet>();
@@ -120,7 +163,6 @@ export function StoryViewer({
   const [reply, setReply] = useState({ storyId: "", text: "" });
   const [typing, setTyping] = useState(false);
   const replyField = useRef<HTMLInputElement>(null);
-  const marked = useRef(new Set<string>());
   const bar = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const deleteHighlight = useDeleteHighlight();
@@ -132,14 +174,18 @@ export function StoryViewer({
   const foot = useStandsOnBottom<HTMLDivElement>();
   const gone = (index: number) => removedUsers.has(reels[index]?.user?.id ?? "");
   const reel = reels[position.reel]!;
-  const segments = segmentsOf(reel).filter((segment) => !removed.has(segment.story.id));
+  const segments = daySegments(reel.posts).filter((segment) => !removed.has(postOf(segment).id));
   const segment = segments[Math.min(position.segment, segments.length - 1)];
-  const subject = { type: common.SubjectType.STORY, id: segment?.story.id ?? "" };
+  const story = segment?.kind === "story" ? segment.story : undefined;
+  const subject = {
+    type: SUBJECTS[segment?.kind ?? "story"],
+    id: segment ? postOf(segment).id : "",
+  };
   const onMap = useShowOnMap(subject);
-  const share = useShareEntries(subject, { title: segment?.story.title });
+  const share = useShareEntries(subject, { title: story?.title });
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
-  const words = reply.storyId === segment?.story.id ? reply.text : "";
+  const words = reply.storyId === story?.id ? reply.text : "";
   const writing = typing || words !== "";
   const covered = sheet !== undefined || share.isOpen;
   const paused = holding || writing || covered || pickerOpen || hidden || !ready;
@@ -155,7 +201,7 @@ export function StoryViewer({
       return;
     }
     setReady(false);
-    setPosition({ reel: next, segment: startOf(reels[next]!) });
+    setPosition({ reel: next, segment: reelStart(reels[next]!.posts) });
   };
   const next = () => {
     if (position.segment < segments.length - 1) {
@@ -220,22 +266,20 @@ export function StoryViewer({
     if (reelGone) closeStoryViewer();
   }, [reelGone]);
 
-  // Watching a friend's story counts once, when it is really shown: its picture or card is up and the tab is in front.
-  const storyId = segment?.story.id;
-  const unseen = Boolean(segment && !segment.story.viewed && !mine);
+  // Watching a friend's post counts once, when it is really shown: its picture or card is up and the tab is in front.
+  const [mark] = useState(() =>
+    seenMarker(queryClient, { stories: storyClient, moments: momentClient, vlogs: vlogClient }),
+  );
+  const unseen = segment && !mine && isUnseen(segment) ? segment : undefined;
   const shown = ready && !hidden;
+  const watched = useEffectEvent(() => unseen && mark(unseen, mine));
   useEffect(() => {
-    if (!storyId || !unseen || !shown || marked.current.has(storyId)) return;
-    marked.current.add(storyId);
-    void storyClient()
-      .markStoryViewed({ storyId })
-      .then(() => patchStory(queryClient, storyId, (story) => ({ ...story, viewed: true })))
-      .catch(() => {});
-  }, [storyId, unseen, shown, queryClient]);
+    if (shown && unseen?.key) watched();
+  }, [unseen?.key, shown]);
 
   // The progress of the piece on screen: a photo or a card runs on a clock, a video on its own time.
   const segmentKey = segment?.key;
-  const attachment = segment && itemMedia(segment.item);
+  const attachment = useMemo(() => segment && stageMedia(segment), [segmentKey]);
   const segmentIsVideo = attachment ? isVideo(attachment) : false;
   useEffect(() => {
     if (!segmentKey) return;
@@ -292,11 +336,19 @@ export function StoryViewer({
   });
 
   if (!segment) return null;
-  const story = segment.story;
-  const thing = itemThing(segment.item);
-  const myReaction = reacted[story.id] ?? story.myReaction;
+  const thing = segment.kind === "story" ? itemThing(segment.item) : undefined;
+  const caption =
+    segment.kind === "story"
+      ? segment.item.caption
+      : segment.kind === "moment"
+        ? segment.moment.caption
+        : segment.vlog.caption;
+  const locked = segment.kind === "moment" && segment.moment.locked;
+  const label = t(VIEWER_LABELS[segment.kind], { name: nameOf({ user: reel.user }) });
+  const myReaction = story ? (reacted[story.id] ?? story.myReaction) : "";
 
   const react = async (emoji: string) => {
+    if (!story) return;
     const taking = myReaction === emoji;
     setReacted({ ...reacted, [story.id]: taking ? "" : emoji });
     if (!taking) fire([emoji]);
@@ -310,7 +362,7 @@ export function StoryViewer({
 
   const sendReply = async () => {
     const text = words.trim();
-    if (!text || !reel.user) return;
+    if (!text || !story || !reel.user) return;
     // Said: the story goes on.
     replyField.current?.blur();
     setReply({ storyId: "", text: "" });
@@ -337,46 +389,51 @@ export function StoryViewer({
     })),
     ...share.actions,
   ];
-  const actions: MenuAction[] = mine
-    ? [
-        ...passOn,
-        ...(reel.highlight
-          ? [
-              {
-                label: t("viewer.editHighlight"),
-                icon: <Pencil />,
-                onSelect: () => setSheet("editHighlight"),
-              },
-              {
-                label: t("viewer.deleteHighlight"),
-                icon: <Trash2 />,
-                danger: true,
-                onSelect: () => setSheet("deleteHighlight"),
-              },
-            ]
-          : [
-              {
-                label: t("viewer.addToHighlight"),
-                icon: <Sparkles />,
-                onSelect: () => setSheet("highlight"),
-              },
-            ]),
-        {
-          label: t("viewer.delete"),
-          icon: <Trash2 />,
-          danger: true,
-          onSelect: () => setSheet("delete"),
-        },
-      ]
-    : [
-        ...passOn,
-        {
-          label: t("viewer.report"),
-          icon: <Flag />,
-          danger: true,
-          onSelect: () => setSheet("report"),
-        },
-      ];
+  // A locked moment is nothing to pass on or to report yet; one's own moment and vlog are deleted on their page.
+  const actions: MenuAction[] = locked
+    ? []
+    : mine && !story
+      ? passOn
+      : mine
+        ? [
+            ...passOn,
+            ...(reel.highlight
+              ? [
+                  {
+                    label: t("viewer.editHighlight"),
+                    icon: <Pencil />,
+                    onSelect: () => setSheet("editHighlight"),
+                  },
+                  {
+                    label: t("viewer.deleteHighlight"),
+                    icon: <Trash2 />,
+                    danger: true,
+                    onSelect: () => setSheet("deleteHighlight"),
+                  },
+                ]
+              : [
+                  {
+                    label: t("viewer.addToHighlight"),
+                    icon: <Sparkles />,
+                    onSelect: () => setSheet("highlight"),
+                  },
+                ]),
+            {
+              label: t("viewer.delete"),
+              icon: <Trash2 />,
+              danger: true,
+              onSelect: () => setSheet("delete"),
+            },
+          ]
+        : [
+            ...passOn,
+            {
+              label: t("viewer.report"),
+              icon: <Flag />,
+              danger: true,
+              onSelect: () => setSheet("report"),
+            },
+          ];
 
   return (
     // Back and Escape close it, and so does dragging it down: the stage by its own handler, the
@@ -385,7 +442,7 @@ export function StoryViewer({
       open
       onOpenChange={(open) => !open && close()}
       fullScreen
-      title={t("viewer.label", { name: nameOf({ user: reel.user }) })}
+      title={label}
       data-testid="story-viewer"
       data-paused={String(holding)}
       className="flex-row items-center justify-center sm:bg-black/90"
@@ -427,13 +484,13 @@ export function StoryViewer({
             <SegmentMedia
               key={segment.key}
               attachment={attachment}
-              caption={segment.item.caption}
+              caption={caption}
               video={video}
               muted={muted}
               onReady={() => setReady(true)}
             />
           ) : (
-            <div className={cn("size-full", STORY_GROUND)} />
+            <div className={cn("size-full", thing ? STORY_GROUND : "bg-black")} />
           )}
           {attachment && !ready && (
             <span className="absolute inset-0 grid place-items-center">
@@ -491,10 +548,16 @@ export function StoryViewer({
                   <span className="block truncate text-xs text-white/75">
                     {reel.highlight ? (
                       <UserName user={reel.user} link={false} />
-                    ) : (
+                    ) : segment.kind === "story" ? (
                       handleOf({ user: reel.user })
+                    ) : (
+                      <span data-testid="viewer-kind">
+                        {t(`common:nav.${segment.kind === "moment" ? "moments" : "vlog"}`)}
+                      </span>
                     )}{" "}
-                    · {compactAge(toMillis(story.createdAt))}
+                    · {compactAge(postedAt(segment))}
+                    {segment.kind === "moment" &&
+                      ` · ${latenessText(i18n, segment.moment.lateSeconds)}`}
                   </span>
                 </span>
               </UserLink>
@@ -509,19 +572,21 @@ export function StoryViewer({
                 {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
               </button>
             )}
-            <Menu
-              title={t("viewer.label", { name: nameOf({ user: reel.user }) })}
-              trigger={
-                <button
-                  type="button"
-                  aria-label={t("viewer.menu")}
-                  className="grid size-9 place-items-center rounded-full hover:bg-white/15"
-                >
-                  <Ellipsis className="size-5" />
-                </button>
-              }
-              actions={actions}
-            />
+            {actions.length > 0 && (
+              <Menu
+                title={label}
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={t("viewer.menu")}
+                    className="grid size-9 place-items-center rounded-full hover:bg-white/15"
+                  >
+                    <Ellipsis className="size-5" />
+                  </button>
+                }
+                actions={actions}
+              />
+            )}
             <SheetClose
               aria-label={t("viewer.close")}
               className="grid size-9 place-items-center rounded-full hover:bg-white/15"
@@ -541,6 +606,14 @@ export function StoryViewer({
               onLeave={close}
             />
           )}
+          {segment.kind === "moment" && (
+            <SegmentMoment
+              key={segment.key}
+              moment={segment.moment}
+              onReady={() => setReady(true)}
+              onLeave={close}
+            />
+          )}
         </div>
 
         <div
@@ -549,17 +622,19 @@ export function StoryViewer({
             holding && "opacity-0",
           )}
         >
-          {story.title && (
+          {story?.title && (
             <p className="text-lg font-black leading-snug break-words">{story.title}</p>
           )}
-          {segment.item.caption && (
+          {caption && (
             <p className="mt-1 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white/90">
-              {segment.item.caption}
+              {story ? caption : <EmojiText text={caption} />}
             </p>
           )}
           <div ref={foot} className="pointer-events-auto mt-3 mb-1">
-            {mine ? (
-              <OwnerBar story={story} onOpen={() => setSheet("viewers")} />
+            {segment.kind !== "story" ? (
+              <ToPage segment={segment} onLeave={close} />
+            ) : mine ? (
+              <OwnerBar story={segment.story} onOpen={() => setSheet("viewers")} />
             ) : (
               <>
                 <QuickReactions
@@ -583,7 +658,7 @@ export function StoryViewer({
                         ref={replyField}
                         value={words}
                         onChange={(event) =>
-                          setReply({ storyId: story.id, text: event.target.value })
+                          setReply({ storyId: segment.story.id, text: event.target.value })
                         }
                         onFocus={() => setTyping(true)}
                         onBlur={() => setTyping(false)}
@@ -629,10 +704,10 @@ export function StoryViewer({
         <ChevronRight className="size-6" />
       </button>
 
-      {sheet === "viewers" && (
+      {story && sheet === "viewers" && (
         <ViewersDialog storyId={story.id} onClose={() => setSheet(undefined)} />
       )}
-      {sheet === "highlight" && (
+      {story && sheet === "highlight" && (
         <HighlightPicker storyId={story.id} onClose={() => setSheet(undefined)} />
       )}
       {sheet === "editHighlight" && reel.highlight && (
@@ -662,6 +737,7 @@ export function StoryViewer({
         confirmLabel={t("viewer.delete")}
         danger
         onConfirm={async () => {
+          if (!story) return;
           try {
             await storyClient().deleteStory({ storyId: story.id });
             removeStory(queryClient, story.id);
@@ -675,16 +751,20 @@ export function StoryViewer({
       />
       {share.sheets}
       <ReportDialog
-        subject={{ type: common.SubjectType.STORY, id: story.id }}
+        subject={subject}
         open={sheet === "report"}
         onOpenChange={(open) => !open && setSheet(undefined)}
-        label={t("viewer.reportLabel", { handle: newest({ user: reel.user }).user?.handle ?? "" })}
+        label={
+          story
+            ? t("viewer.reportLabel", { handle: newest({ user: reel.user }).user?.handle ?? "" })
+            : label
+        }
       />
     </Sheet>
   );
 }
 
-/** One photo or video of a story, filling the stage. It says when it can be shown, which is when its time starts. */
+/** One photo or video, filling the stage. It says when it can be shown, which is when its time starts. */
 function SegmentMedia({
   attachment,
   caption,
@@ -750,6 +830,77 @@ function SegmentThing({
     <div className="w-80 max-w-full [&_button]:pointer-events-auto" data-testid="story-thing">
       <LinkCard url={url} onLeave={onLeave} />
     </div>
+  );
+}
+
+/**
+ * A moment on the stage: its two pictures, and only the small one takes a tap of its own. Locked, it
+ * is the blurred stand-in with the way to unlock it.
+ */
+function SegmentMoment({
+  moment,
+  onReady,
+  onLeave,
+}: {
+  moment: moments.Moment;
+  onReady(): void;
+  onLeave(): void;
+}) {
+  const today = useToday();
+  return (
+    <div
+      className="w-full max-w-[min(100%,54dvh)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+      data-testid="story-moment"
+    >
+      <MomentPair
+        moment={moment}
+        width={560}
+        onShown={onReady}
+        locked={<HowToUnlock canTake={Boolean(today.data?.day)} onLeave={onLeave} />}
+      />
+    </div>
+  );
+}
+
+/** From a moment or a vlog to its page: who reacted, what was said, and the owner's ways to delete it. */
+function ToPage({
+  segment,
+  onLeave,
+}: {
+  segment: Exclude<DaySegment, { kind: "story" }>;
+  onLeave(): void;
+}) {
+  const { t } = useTranslation("stories");
+  const look =
+    "flex h-11 w-full items-center gap-3 rounded-full bg-white/15 px-4 text-sm font-black hover:bg-white/25";
+  if (segment.kind === "vlog")
+    return (
+      <Link
+        to="/vlog/$vlogId"
+        params={{ vlogId: segment.vlog.id }}
+        onClick={onLeave}
+        className={look}
+        data-testid="viewer-page"
+      >
+        <MessageCircle className="size-5" />
+        <span className="flex-1">{t("viewer.toVlog")}</span>
+        <ChevronRight className="size-4 opacity-70" />
+      </Link>
+    );
+  // Its page has nothing more to show before it is unlocked.
+  if (segment.moment.locked) return <div className="h-11" />;
+  return (
+    <Link
+      to="/moments/$momentId"
+      params={{ momentId: segment.moment.id }}
+      onClick={onLeave}
+      className={look}
+      data-testid="viewer-page"
+    >
+      <SmilePlus className="size-5" />
+      <span className="flex-1">{t("viewer.toMoment")}</span>
+      <ChevronRight className="size-4 opacity-70" />
+    </Link>
   );
 }
 

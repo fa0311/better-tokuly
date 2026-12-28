@@ -6,8 +6,8 @@ import type { MapPoint } from "@tokuly/core/map";
 import { placeEmoji } from "@tokuly/core/places";
 import { MapPin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
-import { UserFace, useNameOf } from "#/components/identity";
+import { Text, View } from "react-native";
+import { UserRow } from "#/components/identity";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
@@ -29,7 +29,6 @@ export function GatheringPanel({
   now: number;
   onFriend(userId: string): void;
 }) {
-  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const myId = useMe()?.user?.id;
   if (!gathering) return <Text className="text-sm text-ink-soft">{t("gathering.overBody")}</Text>;
@@ -41,24 +40,21 @@ export function GatheringPanel({
           if (!user) return null;
           const me = user.id === myId;
           return (
-            <Pressable
+            <UserRow
               key={user.id}
               testID={`gathering-member-${user.id}`}
-              accessibilityRole="button"
-              disabled={me}
-              onPress={() => onFriend(user.id)}
-              className="min-h-14 flex-row items-center gap-3 rounded-control px-2 active:bg-surface-2"
+              user={user}
+              outlined
+              you={me}
+              link={false}
+              onPress={me ? undefined : () => onFriend(user.id)}
             >
-              <UserFace link={false} user={user} size="md" outlined />
-              <Text numberOfLines={1} className="min-w-0 flex-1 font-bold text-ink">
-                {me ? t("you") : nameOf({ user })}
-              </Text>
               <Text className="text-xs font-bold text-ink-soft">
                 {t("gathering.here", {
                   duration: compactDuration(i18n.language, now - toMillis(arrivedAt)),
                 })}
               </Text>
-            </Pressable>
+            </UserRow>
           );
         })}
       </View>

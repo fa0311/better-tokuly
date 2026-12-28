@@ -25,11 +25,11 @@ const MAX_SCHEDULE_DAYS: i64 = 366;
 type FeedCursor = (bool, DateTime<Utc>, Uuid);
 
 impl Admin {
-    /// The language to answer in: the request's, else the client's
-    /// `Accept-Language`, else Japanese.
-    fn announcement_locale(ctx: &RequestContext, requested: &str) -> String {
+    /// The language to answer in: the one the request names, else that of
+    /// every reply.
+    async fn announcement_locale(&self, ctx: &RequestContext, requested: &str) -> AppResult<String> {
         let requested = requested.trim();
-        if requested.is_empty() { ctx.client().language } else { requested.to_owned() }
+        if requested.is_empty() { self.core.reply_language(ctx).await } else { Ok(requested.to_owned()) }
     }
 
     /// The update log is public, so reads are limited per client address.
@@ -48,7 +48,7 @@ impl AnnouncementService for Admin {
         handle(async {
             ctx.maybe_auth()?;
             self.limit_public_reads(&ctx).await?;
-            let locale = Self::announcement_locale(&ctx, request.locale);
+            let locale = self.announcement_locale(&ctx, request.locale).await?;
             let page = Page::new(
                 request.page.as_option().map_or(0, |p| p.limit),
                 request.page.as_option().map_or("", |p| p.cursor),
@@ -93,7 +93,7 @@ impl AnnouncementService for Admin {
             let row = self.announcement(parse_id(request.id)?).await?;
             // Drafts and scheduled announcements do not exist as far as the public is concerned.
             ensure!(row.is_published(Utc::now()), not_found, "ANNOUNCEMENT_NOT_FOUND", "announcement not found");
-            let locale = Self::announcement_locale(&ctx, request.locale);
+            let locale = self.announcement_locale(&ctx, request.locale).await?;
             ok(GetAnnouncementResponse { announcement: row.to_public(&locale).into(), ..Default::default() })
         })
         .await

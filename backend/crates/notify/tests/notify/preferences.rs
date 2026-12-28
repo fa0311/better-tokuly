@@ -99,7 +99,11 @@ async fn defaults_are_everything_on() {
     );
     assert!(preferences.categories.iter().all(|c| c.inbox && c.push), "everything is on by default");
     assert!(preferences.categories.iter().all(|c| !c.label.is_empty() && !c.description.is_empty()));
-    assert_eq!(category(&preferences, "chat").label, "チャット・通話", "labels are in the account's language");
+    assert_eq!(
+        category(&preferences, "chat").label,
+        "チャット・通話",
+        "labels are in the language of the app that asks"
+    );
     assert!(category(&preferences, "system").inbox_locked && !category(&preferences, "chat").inbox_locked);
 
     let quiet_hours = preferences.quiet_hours.as_option().unwrap();
@@ -112,8 +116,17 @@ async fn defaults_are_everything_on() {
     assert!(!preferences.push_pause.as_option().map(|p| p.paused).unwrap_or_default());
     assert_eq!(preferences.time_zone, "Asia/Tokyo");
 
-    sqlx::query("UPDATE users SET locale = 'en' WHERE id = $1").bind(alice.id).execute(&ctx.app.core.db).await.unwrap();
-    assert_eq!(category(&get(&ctx, &alice).await, "chat").label, "Chat & calls");
+    let english: GetPreferencesResponse = ctx
+        .app
+        .call_in(
+            "en",
+            "tokuly.notify.v1.PreferencesService/GetPreferences",
+            Some(&alice),
+            &GetPreferencesRequest::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(category(english.preferences.as_option().unwrap(), "chat").label, "Chat & calls");
 }
 
 #[tokio::test]

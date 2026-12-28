@@ -2,14 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { plans } from "@tokuly/api";
 import { answerPlan, canInvite, rsvpKey } from "@tokuly/core/plans";
-import { router } from "expo-router";
 import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
-import { UserFace, UserName } from "#/components/identity";
+import { Card, Chip } from "#/components/card";
+import { UserRow } from "#/components/identity";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { useTheme } from "#/lib/theme";
@@ -87,28 +86,18 @@ export function Participants({ plan }: { plan: plans.Plan }) {
           {group.people.map((participant) => {
             const trip = trips.find(({ user }) => user?.id === participant.user?.id);
             return (
-              <Pressable
+              <UserRow
                 key={participant.user?.id}
-                accessibilityRole="button"
-                onPress={() => participant.user && router.push(`/u/${participant.user.handle}`)}
-                className="flex-row items-center gap-3"
-              >
-                <UserFace link={false} user={participant.user} size="sm" />
-                <View className="flex-1">
-                  {/* As high as the word of who is on their way, which stands here and not beside the
-                      comment: there it would wrap that anew and move the rows below. */}
-                  <View className="h-7 flex-row items-center gap-1.5">
-                    <UserName
-                      link={false}
-                      user={participant.user}
-                      size="md"
-                      className="font-black text-ink"
-                    />
-                    {participant.role === plans.PlanRole.HOST && (
-                      <Text className="text-xs font-black text-brand">{t("people.host")}</Text>
-                    )}
+                user={participant.user}
+                size="sm"
+                hideHandle
+                badges={
+                  // As high as the word of who is on their way, which stands here and not beside the
+                  // comment: there it would wrap that anew and move the rows below.
+                  <View className="h-7 grow flex-row items-center gap-1.5">
+                    {participant.role === plans.PlanRole.HOST && <Chip>{t("people.host")}</Chip>}
                     {participant.role === plans.PlanRole.CO_HOST && (
-                      <Text className="text-xs font-black text-brand">{t("people.coHost")}</Text>
+                      <Chip>{t("people.coHost")}</Chip>
                     )}
                     {trip && (
                       <View className="ml-auto shrink-0">
@@ -116,11 +105,13 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                       </View>
                     )}
                   </View>
-                  {participant.comment ? (
+                }
+                note={
+                  participant.comment ? (
                     <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
-                  ) : null}
-                </View>
-              </Pressable>
+                  ) : undefined
+                }
+              />
             );
           })}
         </View>

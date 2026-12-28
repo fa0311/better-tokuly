@@ -146,6 +146,8 @@ struct Run {
     /// Tells this run from another of the same person and group.
     id: String,
     model: BotRun,
+    /// The language it is written in.
+    language: String,
     /// Tokens the model is given at once.
     part: usize,
     parts: Vec<Vec<Uuid>>,
@@ -236,13 +238,14 @@ impl Chat {
         Ok(())
     }
 
-    /// Sums up for `asker` what was said in a group after `after_seq`, as a stream of the text so far (see
+    /// Sums up for `asker`, in `language`, what was said in a group after `after_seq`, as a stream of the text so far (see
     /// the module). It takes the place of one that still goes on for them there.
     pub(crate) async fn summarize_unread(
         &self,
         asker: Uuid,
         conversation_id: Uuid,
         after_seq: i64,
+        language: String,
     ) -> AppResult<ServiceStream<pb::SummarizeUnreadResponse>> {
         let (access, bot, model) = self.may_summarize(asker, conversation_id).await?;
         let Summable { kept, left_out, looked_at_from } =
@@ -274,6 +277,7 @@ impl Chat {
             conversation_id,
             id,
             model,
+            language,
             part,
             parts,
             begins_at: begins_at.or(looked_at_from),
@@ -331,7 +335,7 @@ impl Run {
 
     async fn sum_up(&mut self) -> AppResult<()> {
         self.send().await;
-        let language = self.chat.locale_of(self.asker).await?;
+        let language = std::mem::take(&mut self.language);
         let mut speakers = Speakers::new(self.asker, self.bot, false);
         let parts = std::mem::take(&mut self.parts);
         let count = parts.len();

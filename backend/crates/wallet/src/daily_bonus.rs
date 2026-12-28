@@ -95,7 +95,7 @@ fn status(row: &BonusRow, today: NaiveDate, tz: Tz, cycle: &[i64]) -> DailyBonus
 impl Wallet {
     /// Where `user_id` stands with the daily bonus right now.
     pub(crate) async fn daily_bonus(&self, user_id: Uuid) -> AppResult<DailyBonus> {
-        let tz = self.user_prefs(user_id).await?.time_zone;
+        let tz = self.time_zone_of(user_id).await?;
         let row: Option<BonusRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {BONUS_COLUMNS} FROM wallet_daily_bonuses WHERE user_id = $1"
         )))
@@ -114,7 +114,7 @@ impl Wallet {
             "DAILY_BONUS_DISABLED",
             "the daily bonus is not available on this server"
         );
-        let tz = self.user_prefs(user_id).await?.time_zone;
+        let tz = self.time_zone_of(user_id).await?;
         let mut tx = self.core.db.begin().await?;
         sqlx::query("INSERT INTO wallet_daily_bonuses (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
             .bind(user_id)

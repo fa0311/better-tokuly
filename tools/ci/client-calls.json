@@ -125,8 +125,6 @@
         "shorts.ShortFeedService.undoNotInterested",
         "social.FollowService.updateFollowPrefs",
         "social.FriendService.discoverNearby",
-        "spaces.HangoutService.removeHangoutMember",
-        "spaces.HangoutService.transferHangout",
         "spaces.SpaceService.deleteSpace",
         "spaces.SpaceService.unbanUser",
         "video.ChannelService.listRecommendedChannels",

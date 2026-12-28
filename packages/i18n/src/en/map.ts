@@ -231,9 +231,6 @@ export default {
     noMatch: "Nobody found",
     notOnMap: "Not on the map yet",
   },
-  moments: {
-    feed: "See friends' Moments",
-  },
   friend: {
     gone: "Not found",
     goneBody: "Looks like you are no longer friends",
@@ -356,8 +353,6 @@ export default {
     },
     exception: "Own setting for this friend",
     noFriends: "No friends yet",
-    onShort: "On",
-    offShort: "Off",
   },
   sharing: {
     turnedOnThisVisit:
@@ -417,18 +412,23 @@ export default {
   },
   me: {
     open: "My menu",
-    menu: "Me",
     subtitle: "Everything about your own location",
     views: "Who looked at you",
     viewers: "{{count}} friends opened your pin in the last 24 hours",
     noViewers: "Nobody looked in the last 24 hours",
-    count: "{{count}}",
-    waiting: "{{count}} waiting",
+    parts: {
+      sharing: "Sharing",
+      ghost: "Ghost",
+      trips: "Trips",
+      shares: "Links",
+      safety: "Safety",
+    },
   },
   stories: {
     title: "Map stories",
     subtitle: "Recent footsteps",
-    play: "{{name}}'s stories ({{count}})",
+    today: "Posted today",
+    play: "What {{name}} posted today ({{count}})",
     mine: "Your map stories",
     playMine: "See what friends see ({{count}})",
     empty: "No stories right now",

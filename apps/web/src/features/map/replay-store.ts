@@ -23,16 +23,7 @@ export const isReplaying = (): boolean => useReplay.getState().date !== null;
 export const useReplaying = (): boolean => useReplay(({ date }) => date !== null);
 
 /** The panels about now: what they are opened from is the live map, so a replay ends with them. */
-const LIVE: ReadonlySet<Panel["kind"]> = new Set([
-  "friends",
-  "friend",
-  "gathering",
-  "me",
-  "ghost",
-  "trips",
-  "safety",
-  "shares",
-]);
+const LIVE: ReadonlySet<Panel["kind"]> = new Set(["friends", "friend", "gathering", "me", "sos"]);
 export const isLivePanel = ({ kind }: Panel): boolean => LIVE.has(kind);
 
 /** Plays a day on the map, today unless one is asked for; `map` is remembered as it is. */

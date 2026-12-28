@@ -13,7 +13,10 @@ use tokuly_core::{
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
-use tokuly_proto::wallet::{self as pb, wallet_event};
+use tokuly_proto::{
+    common::LocalizedText,
+    wallet::{self as pb, wallet_event},
+};
 
 use crate::{
     Wallet, describe,
@@ -119,12 +122,14 @@ impl Wallet {
     /// A balance changed: push it to the user's devices and, when someone
     /// else put coins into their wallet, tell them.
     async fn on_balance_changed(&self, change: BalanceChanged) -> AppResult<()> {
-        let locale = match self.user_prefs(change.user_id).await {
-            Ok(prefs) => prefs.locale,
+        let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)")
+            .bind(change.user_id)
+            .fetch_one(&self.core.db)
+            .await?;
+        if !known {
             // The account is gone for good; there is nobody to tell.
-            Err(e) if e.is_not_found() => return Ok(()),
-            Err(e) => return Err(e),
-        };
+            return Ok(());
+        }
         let Some(entry) = self.find_entry(change.entry_id, change.user_id).await? else {
             // Cannot happen while entries are never deleted; if it does, the
             // current balance is still worth pushing.
@@ -148,9 +153,17 @@ impl Wallet {
             revision: entry.revision,
             ..Default::default()
         };
+        // Nobody's request asks, so the entry says it in both languages.
+        let locale = self.core.account_language(change.user_id).await?;
+        let description = describe::describe(&entry.kind, &entry.reason, entry.coins_delta, entry.earnings_delta);
         let mut entries =
             self.entries_to_proto(std::slice::from_ref(&entry), change.user_id, Reader::Owner, &locale).await?;
-        let pushed = pb::BalanceChanged { balance: balance.into(), entry: entries.pop().into(), ..Default::default() };
+        let pushed = pb::BalanceChanged {
+            balance: balance.into(),
+            entry: entries.pop().into(),
+            entry_description: LocalizedText { ja: description.ja, en: description.en, ..Default::default() }.into(),
+            ..Default::default()
+        };
         self.push(change.user_id, wallet_event::Event::BalanceChanged(Box::new(pushed))).await;
 
         if let Some(notice) = self.received_notice(&entry, change.user_id).await? {

@@ -108,7 +108,7 @@ export function usePeoplePicker({
           user={user}
           size="sm"
           online={online}
-          detail={nickname || undefined}
+          nickname={nickname}
           note={
             ties.flatMap((tie) => (tie ? t(`circles:tie.${tie}`) : [])).join(" · ") || undefined
           }
@@ -256,14 +256,16 @@ function PickedChips({
   );
 }
 
-/** Somebody picked: a tap lets them go. */
+/** Somebody picked: a tap lets them go. `label` names the tap where it does more (「招待を取り消す」). */
 export function PersonChip({
   user,
   onRemove,
+  label,
   testID,
 }: {
   user: common.UserSummary;
   onRemove(): void;
+  label?: string;
   testID?: string;
 }) {
   const nameOf = useNameOf();
@@ -273,7 +275,7 @@ export function PersonChip({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={t("picker.remove", { name: nameOf({ user }) })}
+      accessibilityLabel={label ?? t("picker.remove", { name: nameOf({ user }) })}
       onPress={onRemove}
       className="h-11 max-w-full flex-row items-center gap-1.5 rounded-full bg-brand-soft pr-3 pl-2 active:opacity-70"
     >

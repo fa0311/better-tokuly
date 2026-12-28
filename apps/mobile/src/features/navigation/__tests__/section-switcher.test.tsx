@@ -12,7 +12,7 @@ beforeEach(() => jest.clearAllMocks());
 test("a pushed sub-page gets its section's switcher, other screens do not", async () => {
   expect(sectionOfPage("/footprints")).toBe("map");
   expect(sectionOfPage("/notes/lists")).toBe("notes");
-  expect(sectionOfPage("/moments")).toBe("plans");
+  expect(sectionOfPage("/moments")).toBe("notes");
   expect(sectionOfPage("/notes/n1")).toBeUndefined();
 
   await render(<SectionFrame route="footprints">{null}</SectionFrame>);

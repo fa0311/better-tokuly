@@ -1,5 +1,5 @@
 import { ChevronLeft, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -35,6 +35,8 @@ export function MapSheet({
   maxHeight,
   peek,
   tall = false,
+  tabs,
+  view,
   startsAt = 0,
   onScroll,
   onBack,
@@ -52,6 +54,10 @@ export function MapSheet({
    * above it moves when it does.
    */
   tall?: boolean;
+  /** Between the header and what scrolls: the tabs of a sheet that has several views. */
+  tabs?: React.ReactNode;
+  /** Which of its views it shows: another one starts at its own top. */
+  view?: string;
   /** How far down it opens. */
   startsAt?: number;
   onScroll(y: number): void;
@@ -67,6 +73,12 @@ export function MapSheet({
 
   const content = useAnimatedRef<Animated.ScrollView>();
   const scrolled = useScrollOffset(content);
+  const shown = useRef(view);
+  useLayoutEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    content.current?.scrollTo({ y: 0, animated: false });
+  }, [content, view]);
   const height = useSharedValue(0);
   const top = useSharedValue(0);
   /** How far below its full height it is. */
@@ -129,11 +141,11 @@ export function MapSheet({
 
   // What is typed into is in sight.
   useEffect(() => {
-    const shown = Keyboard.addListener("keyboardDidShow", () => {
+    const typing = Keyboard.addListener("keyboardDidShow", () => {
       resting.value = "full";
       lowered.value = withTiming(0, SETTLE);
     });
-    return () => shown.remove();
+    return () => typing.remove();
   }, [lowered, resting]);
 
   const moved = useAnimatedStyle(() => ({ transform: [{ translateY: lowered.value }] }));
@@ -184,6 +196,7 @@ export function MapSheet({
               onPress={onClose}
             />
           </View>
+          {tabs && <View className="px-4 pt-1 pb-2">{tabs}</View>}
         </View>
         <GestureDetector gesture={scrolling}>
           <Animated.ScrollView

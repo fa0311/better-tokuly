@@ -23,21 +23,18 @@ import type { MapPanelId } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
 import { readStorage } from "@tokuly/core/stored";
 import {
-  BellRing,
   Compass,
   Ghost,
   Hexagon,
   History,
-  Link2,
   LocateFixed,
   Minus,
   MoreHorizontal,
-  Navigation,
   Plus,
   Search,
+  Siren,
   Sparkles,
   Target,
-  UserRound,
   Users,
 } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
@@ -47,6 +44,7 @@ import { NotificationsBell } from "#/components/notifications-bell";
 import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { NothingStrip } from "#/features/create/nothing";
@@ -78,7 +76,7 @@ import { MapFrame } from "./frame";
 import { FriendListPanel } from "./friend-list";
 import { FriendSheet } from "./friend-sheet";
 import { GatheringSheet } from "./gathering-sheet";
-import { GhostIndicator, GhostPanel } from "./ghost";
+import { GhostIndicator } from "./ghost";
 import { useHappenings } from "./happenings-store";
 import { LAST_VIEW_KEY } from "./last-view";
 import { LinkedPointMarker } from "./linked-point";
@@ -96,16 +94,17 @@ import {
 } from "./pins";
 import { PressedPoint } from "./pressed-point";
 import { endReplay, isLivePanel, startReplay, useReplay, useReplaying } from "./replay-store";
-import { SafetyPanel, SosBanners } from "./safety";
-import { SharesPanel } from "./shares";
+import { SosBanners, SosSheet } from "./safety";
 import { useCoveredInset, useIsWide } from "./sheet";
-import { StoryPanel, StoryTray } from "./stories";
+import { StoryPanel } from "./stories";
 import { OpenSubject } from "./subject";
-import { TripChips, TripLayer, TripsPanel } from "./trips";
+import { TripChips, TripLayer } from "./trips";
 import { setTurf, useTurf, useTurfShown } from "./turf-store";
 import { type Panel, useFocusedUserId, useMapUi } from "./ui-store";
 
 // What friends do in every feature: their own data and pictures, not in the map's first download.
+// Its lists are read after the map is there: its place is held for as long.
+const DayRow = onDemand(() => import("./day-row").then((module) => module.DayRow));
 const HappeningsLayer = onDemand(() =>
   import("./happenings").then((module) => module.HappeningsLayer),
 );
@@ -741,7 +740,7 @@ function OwnMarker() {
     >
       <button
         type="button"
-        onClick={() => open({ kind: "me" })}
+        onClick={() => open({ kind: "me", part: "sharing" })}
         data-testid="own-pin"
         aria-label={t("me.open")}
         className="group flex flex-col items-center outline-none"
@@ -792,7 +791,9 @@ function OpenPanel({ panel, day }: { panel: MapPanelId; day?: string }) {
     }).then(() => {
       if (panel === "replay") startReplay(map, day);
       else if (panel === "meet") startMeet();
-      else useMapUi.getState().open({ kind: panel });
+      else if (panel === "turf") setTurf(true);
+      else if (panel === "sos") useMapUi.getState().open({ kind: "sos" });
+      else useMapUi.getState().open({ kind: "me", part: panel });
     });
   }, [navigate, panel, day]);
   return null;
@@ -878,7 +879,9 @@ function TopChrome(opening: Opening) {
           <SectionSwitcher parent="map" onMap />
         </div>
         <MapTitle {...opening} />
-        <StoryTray />
+        <Suspense fallback={<Held />}>
+          <DayRow />
+        </Suspense>
         <div className="flex flex-wrap items-start gap-2">
           <GhostIndicator />
           <TripChips />
@@ -1116,7 +1119,7 @@ function MapButtons() {
       <RoundButton
         label={t("ghost.title")}
         active={ghostSummary(ghost, now) !== null}
-        onClick={() => open({ kind: "ghost" })}
+        onClick={() => open({ kind: "me", part: "ghost" })}
       >
         <Ghost className="size-5" />
       </RoundButton>
@@ -1133,7 +1136,12 @@ function MapButtons() {
           </button>
         }
         actions={[
-          { label: t("me.menu"), icon: <UserRound />, onSelect: () => open({ kind: "me" }) },
+          {
+            label: t("sos.title"),
+            icon: <Siren />,
+            danger: true,
+            onSelect: () => open({ kind: "sos" }),
+          },
           {
             label: t("replay.open"),
             icon: <History />,
@@ -1147,17 +1155,6 @@ function MapButtons() {
             refused: calm ? t("turf.calm") : undefined,
             onSelect: () => (calm ? toast(t("turf.calm")) : setTurf(!turf)),
           },
-          {
-            label: t("trips.title"),
-            icon: <Navigation />,
-            onSelect: () => open({ kind: "trips" }),
-          },
-          {
-            label: t("safety.title"),
-            icon: <BellRing />,
-            onSelect: () => open({ kind: "safety" }),
-          },
-          { label: t("shares.title"), icon: <Link2 />, onSelect: () => open({ kind: "shares" }) },
         ]}
       />
       <RoundButton label={t("happenings.calm")} active={calm} onClick={() => setCalm(!calm)}>
@@ -1287,15 +1284,9 @@ function PanelHost() {
     case "gathering":
       return <GatheringSheet key={panel.id} id={panel.id} />;
     case "me":
-      return <MeSheet />;
-    case "ghost":
-      return <GhostPanel />;
-    case "trips":
-      return <TripsPanel />;
-    case "safety":
-      return <SafetyPanel />;
-    case "shares":
-      return <SharesPanel />;
+      return <MeSheet part={panel.part} />;
+    case "sos":
+      return <SosSheet />;
     case "story":
       return <StoryPanel key={panel.userId} userId={panel.userId} />;
     case "place":

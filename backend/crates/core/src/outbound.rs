@@ -57,7 +57,7 @@ impl Localized {
     }
 
     pub fn pick(&self, locale: &str) -> &str {
-        if locale.to_ascii_lowercase().starts_with("ja") || self.en.is_empty() { &self.ja } else { &self.en }
+        if crate::language::is_japanese(locale) || self.en.is_empty() { &self.ja } else { &self.en }
     }
 }
 

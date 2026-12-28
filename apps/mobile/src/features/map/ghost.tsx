@@ -17,7 +17,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
-import { UserFace } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -168,20 +168,23 @@ function FriendRow({
   const { colors } = useTheme();
   const handle = friend.user?.handle;
   return (
-    <View testID={`ghost-friend-${handle}`} className="min-h-14 flex-row items-center gap-2">
-      <UserFace link={false} user={friend.user} size="sm" />
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-sm font-bold text-ink">
-          {name}
-        </Text>
-        {exception && (
+    <UserRow
+      testID={`ghost-friend-${handle}`}
+      user={friend.user}
+      nickname={friend.nickname}
+      size="sm"
+      link={false}
+      hideHandle
+      note={
+        exception && (
           <Text numberOfLines={2} className="text-[11px] font-bold text-brand">
             {t("ghost.exception")}
             {until > now &&
               ` · ${t("ghost.timeLeft", { time: compactDuration(i18n.language, until - now) })}`}
           </Text>
-        )}
-      </View>
+        )
+      }
+    >
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={t("ghost.forThisFriend", { name })}
@@ -205,7 +208,7 @@ function FriendRow({
           );
         })}
       </View>
-    </View>
+    </UserRow>
   );
 }
 

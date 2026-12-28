@@ -133,7 +133,8 @@ impl Geo {
     /// their position is known: at most [`ASSISTANT_RESULTS_READ`].
     pub async fn place_search_for_assistant(&self, asker: Uuid, query: &str) -> AppResult<Vec<AssistantPlace>> {
         let here = self.assistant_position(asker).await?;
-        let found = self.find_places(asker, query, here, ASSISTANT_RESULTS_READ).await?;
+        let ja = self.speaks_japanese(asker).await?;
+        let found = self.find_places(asker, query, here, ASSISTANT_RESULTS_READ, ja).await?;
         let mut places: Vec<AssistantPlace> = found.known.iter().map(|row| place_of(row, here)).collect();
         places.extend(found.elsewhere.into_iter().map(|hit| AssistantPlace {
             id: None,

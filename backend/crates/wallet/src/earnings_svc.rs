@@ -27,8 +27,9 @@ impl EarningsService for Wallet {
                 req.bucket.as_known(),
                 now(),
             )?;
-            let prefs = self.user_prefs(user_id).await?;
-            ok(self.earnings_summary(user_id, period, prefs.time_zone, &prefs.locale).await?)
+            let zone = self.time_zone_of(user_id).await?;
+            let language = self.core.reply_language(&ctx).await?;
+            ok(self.earnings_summary(user_id, period, zone, &language).await?)
         })
         .await
     }

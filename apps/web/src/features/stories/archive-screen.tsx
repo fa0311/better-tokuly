@@ -1,5 +1,6 @@
 import type { notes } from "@tokuly/api";
 import { toMillis } from "@tokuly/api";
+import { storyPosts } from "@tokuly/core/stories";
 import { lightFormat } from "date-fns";
 import { ChevronLeft, ChevronRight, Eye, Images, Sparkles, X } from "lucide-react";
 import { useState } from "react";
@@ -49,7 +50,8 @@ export function StoryArchiveScreen() {
     new Date(2023, 0, 1 + index).toLocaleDateString(i18n.language, { weekday: "narrow" }),
   );
   const play = (story: notes.Story) =>
-    me?.user && openStoryViewer([{ user: me.user, stories }], { storyId: story.id });
+    me?.user &&
+    openStoryViewer([{ user: me.user, posts: storyPosts(stories) }], { postId: story.id });
 
   return (
     <Page title={t("archive.title")} back="/me">

@@ -153,6 +153,16 @@ name that is no zone falls back to. `(at AT TIME ZONE zone)::date` in SQL is fin
 Text the server writes for people (notification titles, activity summaries, notices) is given in Japanese
 and English: `Localized::new(ja, en)`.
 
+Which of the two is decided in one place (`tokuly_core::language`), never in a handler:
+
+| Who reads it | The language |
+|---|---|
+| whoever sent the request | `Core::reply_language(&ctx)`: the one the app is in (`Accept-Language`, which both apps send), so that it fits the sentences around it; the account's when the request names none; Japanese for nobody |
+| who asked nothing: a push, a mail, words that are stored | `Core::account_language(user_id)` |
+| connected apps, told in realtime of an entry for a list they hold | both, as a `LocalizedText` beside the entry (`NotificationReceived`, wallet `BalanceChanged`): each app shows its own |
+
+A request with a field for the language (`ReverseGeocode`, `TranslateMessage`) says there what an empty one means.
+
 ## Libraries first
 
 If a maintained library does it, use it, however thin the feature, unless it is unsuitable (hard to use,

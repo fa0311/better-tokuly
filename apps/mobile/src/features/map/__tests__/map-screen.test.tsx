@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { common, create, geo, social } from "@tokuly/api";
 import { applyFeedEvent } from "@tokuly/core/happenings";
+import { ME_PARTS } from "@tokuly/core/map";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { AccessibilityInfo } from "react-native";
@@ -203,7 +204,7 @@ describe("MapScreen", () => {
     expect(screen.queryByTestId("sharing-needsConsent")).toBeNull();
   });
 
-  it("has my own pin, which opens my own sheet; back leads there from what it opened", async () => {
+  it("has my own pin, which opens my own sheet with everything about how I am seen", async () => {
     useSessionStore.setState({
       state: {
         status: "signedIn",
@@ -223,22 +224,24 @@ describe("MapScreen", () => {
       } as never),
     );
     await fireEvent.press(screen.getByTestId("own-pin"));
-    expect(screen.getByTestId("me-panel")).toBeOnTheScreen();
-    for (const panel of ["ghost", "trips", "safety", "shares"]) {
-      await fireEvent.press(screen.getByTestId(`me-${panel}`));
-      expect(screen.getByTestId(`${panel}-panel`)).toBeOnTheScreen();
-      await fireEvent.press(screen.getByTestId("map-sheet-back"));
-      expect(screen.getByTestId("me-panel")).toBeOnTheScreen();
+    expect(screen.getByTestId("sharing-panel")).toBeOnTheScreen();
+    // Its parts take each other's place: closing it from any of them leaves the map clear.
+    for (const part of ME_PARTS) {
+      await fireEvent.press(screen.getByTestId(`me-${part}`));
+      expect(screen.getByTestId(`${part}-panel`)).toBeOnTheScreen();
     }
     expect(screen.queryByTestId("map-sheet-back")).toBeNull();
   });
 
-  it.each(["ghost", "safety"])("opens the panel its address names, once: %s", async (panel) => {
-    jest.mocked(useLocalSearchParams).mockReturnValueOnce({ panel });
-    await renderMap();
-    expect(screen.getByTestId(`${panel}-panel`)).toBeOnTheScreen();
-    expect(router.setParams).toHaveBeenCalledWith({ panel: undefined });
-  });
+  it.each(["ghost", "safety", "trips", "shares", "sos"])(
+    "opens the panel its address names, once: %s",
+    async (panel) => {
+      jest.mocked(useLocalSearchParams).mockReturnValueOnce({ panel });
+      await renderMap();
+      expect(screen.getByTestId(`${panel}-panel`)).toBeOnTheScreen();
+      expect(router.setParams).toHaveBeenCalledWith({ panel: undefined });
+    },
+  );
 
   it("has the search one tap away, which knows where the map looks", async () => {
     await renderMap();

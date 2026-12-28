@@ -380,7 +380,6 @@ export default {
     nobodyHere: "まだだれもいないよ",
     invitedBadge: "招待されてるよ",
     joinedBadge: "入室中",
-    hostBadge: "ホスト",
     hostAway: "ホストは席をはずし中",
     sharedTimer: "みんなのタイマー",
     waitingForHost: "{{name}}さんがタイマーをスタートするのを待っているよ",
@@ -388,7 +387,6 @@ export default {
     join: "入る",
     full: "満員だよ",
     joinEndsSession: "入ると、いまのタイマーは記録しておわるよ",
-    leave: "部屋を出る",
     leftToast: "おつかれさま！ {{time}} 勉強したよ",
     reactionsLabel: "リアクション",
     reactions: {
@@ -398,8 +396,6 @@ export default {
       coffee: "休憩しよ",
       wave: "やっほー",
     },
-    reactTo: "リアクションを送ろう",
-    removeMember: "部屋から出てもらう",
     menu: "部屋のメニュー",
     shareToChat: "チャットで誘う",
     invite: "ともだちを招待",
@@ -547,7 +543,7 @@ export default {
     TIME_RANGE_INVALID: "時間が正しくないよ（1分以上24時間以内の、過去の時間にしてね）",
     SESSION_NOT_FOUND: "その記録は見つからないよ",
     ALREADY_HOSTING: "もう部屋をひらいているよ。先にそっちを閉じてね",
-    CANNOT_REMOVE_SELF: "自分は出せないよ。「部屋を出る」を使ってね",
+    CANNOT_REMOVE_SELF: "自分は退出させられないよ。「退出する」を使ってね",
     PERIOD_INVALID: "コマは1〜12でえらんでね",
   },
 } as const;

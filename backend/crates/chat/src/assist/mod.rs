@@ -491,11 +491,8 @@ impl Chat {
         }
         let target = if target_language.trim().is_empty() {
             // The language of the caller's account.
-            let locale: Option<String> = sqlx::query_scalar("SELECT locale FROM users WHERE id = $1")
-                .bind(user_id)
-                .fetch_optional(&self.core.db)
-                .await?;
-            locale.and_then(|locale| content::normalize_language_tag(&locale).ok()).unwrap_or_else(|| "ja".to_owned())
+            let language = self.core.account_language(user_id).await?;
+            content::normalize_language_tag(&language).unwrap_or_else(|_| "ja".to_owned())
         } else {
             content::normalize_language_tag(target_language)?
         };

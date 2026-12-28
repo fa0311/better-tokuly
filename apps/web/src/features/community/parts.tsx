@@ -5,7 +5,6 @@ import {
   durationParts,
   imageUrl,
   pseudonymName,
-  ROLE_KEYS,
   safeColor,
   splitMentions,
 } from "@tokuly/core/community";
@@ -229,18 +228,6 @@ export function CommunityRow({
       {trailing}
     </Link>
   );
-}
-
-export function RoleChip({ role }: { role: community.MemberRole }) {
-  const { t } = useTranslation(NS);
-  if (role <= community.MemberRole.MEMBER) return null;
-  const tint =
-    role === community.MemberRole.OWNER
-      ? "bg-sun text-[#17122b]"
-      : role === community.MemberRole.ADMIN
-        ? "bg-sky text-[#17122b]"
-        : "bg-mint text-[#17122b]";
-  return <Chip className={tint}>{t(`role.${ROLE_KEYS[role]}`)}</Chip>;
 }
 
 // ───────────── Posts ─────────────

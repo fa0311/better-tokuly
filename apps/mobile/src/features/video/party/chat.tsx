@@ -1,11 +1,16 @@
 import { common, video } from "@tokuly/api";
-import { PARTY_MESSAGE_MAX, type PartyChatEntry, partyChatEntries } from "@tokuly/core/video";
+import {
+  PARTY_MESSAGE_MAX,
+  type PartyChatEntry,
+  partyChatEntries,
+  partyPerson,
+} from "@tokuly/core/video";
 import { Flag, SendHorizontal, Smile } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
+import { RoleChip, UserFace } from "#/components/identity";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { StampPicker } from "#/features/stamps/picker";
@@ -26,15 +31,7 @@ export function MemberFace({
 }) {
   return (
     <UserFace
-      user={
-        member.user ?? {
-          id: member.id,
-          displayName: member.name,
-          handle: member.name,
-          avatar: undefined,
-          deleted: false,
-        }
-      }
+      user={partyPerson(member)}
       size={size}
       // The row is about the party; a guest has no profile to open.
       link={false}
@@ -133,11 +130,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
                   <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-soft">
                     {sender?.name}
                   </Text>
-                  {sender?.role === PartyRole.HOST && (
-                    <Text className="rounded-full bg-sun px-1.5 text-[10px] leading-4 font-black text-[#17122b]">
-                      {t("party.role.host")}
-                    </Text>
-                  )}
+                  {sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
                   <Text className="text-xs text-ink-faint">{time(entry.atMs)}</Text>
                   {!mine && sender?.user && (
                     <Pressable

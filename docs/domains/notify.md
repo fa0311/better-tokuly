@@ -26,8 +26,8 @@ How a request is handled, in order (consumer `notify`, worker processes):
 
 The consumer is idempotent on the event ID (`notify_processed_events`, in the transaction of the inbox entry);
 of two events with the same collapse key the one whose transaction committed last stays, in the inbox and in a push that waited (`notifications.committed_at`). Texts are stored in Japanese and
-English and picked when read: `users.locale` for inbox and realtime, the device's locale (else the account's) for
-push.
+English and picked when read: the language of the reply for the inbox, both for realtime, the device's locale (else
+the account's) for push ([`domain.md`](../develop/backend/domain.md#text-from-the-server)).
 
 **Pushes that quote what may not be kept** (`NotificationRequest::quoting_subject`: a chat message that disappears).
 Requests stay in the event stream and push jobs in the queue for days, so neither has the words: the job asks the

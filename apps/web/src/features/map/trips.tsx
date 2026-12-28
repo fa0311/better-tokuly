@@ -31,7 +31,7 @@ import { useMe } from "#/stores/session";
 import { tripClient, useActiveTrips, useNow, words } from "./data";
 import { fitMapToPoints, RouteLine, useMap } from "./map-view";
 import { DestinationMarker } from "./pins";
-import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
+import { SheetEmpty, SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
 import { useEta } from "./use-eta";
 
@@ -49,7 +49,7 @@ export function StartTripDialog({
   onOpenChange,
   destination: fixed,
   initialMode = geo.TravelMode.WALK,
-  onStarted = () => useMapUi.getState().open({ kind: "trips" }),
+  onStarted = () => useMapUi.getState().open({ kind: "me", part: "trips" }),
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -220,7 +220,7 @@ export function TripChips() {
             key={trip.id}
             type="button"
             data-testid="trip-chip"
-            onClick={() => open({ kind: "trips" })}
+            onClick={() => open({ kind: "me", part: "trips" })}
             className="glass sticker-sm pressable flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-xs font-black"
           >
             <Navigation className="size-3.5 shrink-0 text-brand" />
@@ -238,7 +238,7 @@ export function TripChips() {
 }
 
 /** The list of trips: mine with its controls, friends' with their ETA. */
-export function TripsPanel() {
+export function TripsPart() {
   const nameOf = useNameOf();
   const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
@@ -248,7 +248,6 @@ export function TripsPanel() {
   const myId = useMe()?.user?.id;
   const now = useNow(20_000);
   const eta = useEta();
-  const { stack, back, close } = useMapUi();
   const [starting, setStarting] = useState(false);
   const [ending, setEnding] = useState<geo.Trip | null>(null);
 
@@ -324,13 +323,7 @@ export function TripsPanel() {
   };
 
   return (
-    <MapSheet
-      testId="trips-panel"
-      title={t("trips.title")}
-      subtitle={t("trips.subtitle")}
-      onBack={stack.length > 1 ? back : undefined}
-      onClose={close}
-    >
+    <div data-testid="trips-panel">
       {isPending ? (
         <Skeleton className="h-20" />
       ) : (
@@ -368,6 +361,6 @@ export function TripsPanel() {
         loading={end.isPending}
         onConfirm={() => ending && end.mutate(ending)}
       />
-    </MapSheet>
+    </div>
   );
 }
