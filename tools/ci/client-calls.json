@@ -83,16 +83,8 @@
       ]
     },
     {
-      "reason": "The map in the app: #3077, #3083.",
-      "calls": [
-        "social.InteractionService.ackMapReactions",
-        "social.InteractionService.listPendingMapReactions"
-      ]
-    },
-    {
       "reason": "To be built: #3088.",
-      "calls": [
-      ]
+      "calls": []
     }
   ],
   "the web": [
