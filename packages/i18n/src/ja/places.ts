@@ -83,8 +83,6 @@ export default {
     deleteTitle: "「{{name}}」を削除する？",
     deleteBody: "場所だけが消えるよ。これまでの訪問履歴は残るよ",
     deleted: "削除したよ",
-    save: "お気に入りに追加",
-    saved: "お気に入り済み",
     savedToast: "お気に入りに追加したよ！",
     unsavedToast: "お気に入りからはずしたよ",
     directions: "経路",

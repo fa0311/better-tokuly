@@ -135,8 +135,8 @@ describe("the actions of each subject", () => {
     expect(order).toEqual({
       friend:
         "message call wayThere react bump buzz knock plan meet hangout reel showOnMap alert profile share ghost report",
-      place: "happened checkIn drop note plan wayThere save share showOnMap",
-      point: "drop note plan wayThere share addPlace showOnMap",
+      place: "happened checkIn drop note plan wayThere directions save share showOnMap",
+      point: "drop note plan wayThere directions share addPlace showOnMap",
       me: "note story short live moment vlog checkIn drop plan hangout video",
       post: "react answer comments share save showOnMap place author open takeOff delete report",
       start:
@@ -598,6 +598,7 @@ describe("offers", () => {
           "note",
           "plan",
           "wayThere",
+          "directions",
           "save",
           "share",
         ]);
@@ -608,10 +609,22 @@ describe("offers", () => {
           "note",
           "plan",
           "wayThere",
+          "directions",
           "share",
           "addPlace",
         ]);
       }
+    });
+
+    it("are the same on a place's page as on its sheet", () => {
+      for (const client of CLIENTS)
+        for (const said of [{}, { mine: true, shared: false }, { named: false }, { own: null }]) {
+          const page = all("place", "placePage", client, { subject: { id: "s1" }, said });
+          const sheet = place(said, client);
+          expect(page.front).toEqual(sheet.front);
+          expect(page.more).toEqual(sheet.more);
+          expect(ids(page.own)).toEqual(["happened", "showOnMap"]);
+        }
     });
 
     it("name no place to others that may not be, and share none that nobody else sees", () => {
@@ -632,7 +645,7 @@ describe("offers", () => {
       const dimmed = (slots: readonly { id: string; dimmed?: object }[]) =>
         ids(slots.filter((slot) => slot.dimmed));
       expect(ids(place({ own: null }).slots)).toEqual(ids(place({ own: HERE }).slots));
-      expect(dimmed(place({ own: null }).slots)).toEqual(["checkIn", "wayThere"]);
+      expect(dimmed(place({ own: null }).slots)).toEqual(["wayThere"]);
       expect(dimmed(place({ own: HERE }).slots)).toEqual([]);
       const point = all("point", "mapCard", "app", { subject: HERE, said: { own: null } });
       expect(dimmed(point.slots)).toEqual(["wayThere"]);

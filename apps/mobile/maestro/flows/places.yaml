@@ -27,7 +27,7 @@ env:
     visible: { id: "place-map" }
     timeout: 15000
 - takeScreenshot: 49-place
-- tapOn: { id: "place-check-in" }
+- tapOn: { id: "action-checkIn" }
 - extendedWaitUntil:
     visible: { id: "check-in" }
     timeout: 15000

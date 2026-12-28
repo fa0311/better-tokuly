@@ -1,5 +1,5 @@
 import { common, type geo } from "@tokuly/api";
-import { type Offers, offers } from "@tokuly/core/actions";
+import { type Offers, offers, type Surface } from "@tokuly/core/actions";
 import { type MapPoint, wherePath } from "@tokuly/core/map";
 import type { PlaceStart } from "@tokuly/core/notes";
 import { mayNamePlace, visibilityKey } from "@tokuly/core/places";
@@ -10,24 +10,27 @@ import { useShareLink, useShareSheet } from "#/features/engagement/share-sheet";
 import { composeHref, placeParams } from "#/features/notes/compose-href";
 import { useSavePlace } from "#/features/places/data";
 import { useMe } from "#/features/session/store";
+import { openInMaps } from "#/lib/maps";
 import { LeaveDropForm } from "../drops/leave";
 import { useLocations } from "../locations-store";
 import { useWayThere } from "../way-there";
 
-/** What a sheet of the map draws: the slots, what each does here, and the sheets they open. */
+/** What a spot's sheet or page draws: the slots, what each does here, and the sheets they open. */
 export interface SpotActions {
   offers: Offers;
   runs: ActionRuns;
   sheets: ReactNode;
 }
 
-const ON_MAP = { surface: "mapCard", client: "app" } as const;
-
 /** The composer with this place in the note already. */
 const writeNote = (place: PlaceStart) => () => router.push(composeHref(placeParams(place)) as Href);
 
-/** What can be done at a place (`@tokuly/core/actions`), with the place filled in; as the web's. */
-export function usePlaceActions(place: geo.Place, center: MapPoint): SpotActions {
+/** What can be done at a place (`@tokuly/core/actions`), with the place filled in: for its sheet and its page, as the web's. */
+export function usePlaceActions(
+  place: geo.Place,
+  center: MapPoint,
+  surface: Extract<Surface, "mapCard" | "placePage">,
+): SpotActions {
   const { id, name } = place;
   const myId = useMe()?.user?.id;
   const own = useLocations((state) => state.own);
@@ -46,13 +49,14 @@ export function usePlaceActions(place: geo.Place, center: MapPoint): SpotActions
         saved: place.saved,
         own,
       },
-      ON_MAP,
+      { surface, client: "app" },
     ),
     runs: {
       checkIn: () => router.push(`/places/${id}/check-in`),
       drop: () => setDropping(true),
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
+      directions: () => openInMaps({ name, location: center }),
       save: () => {
         if (!save.isPending) save.mutate(!place.saved);
       },
@@ -83,11 +87,12 @@ export function usePointActions(
   const [dropping, setDropping] = useState(false);
   const share = useShareLink(wherePath({ location: point }) ?? "/map", title);
   return {
-    offers: offers("point", { ...point, name }, { own }, ON_MAP),
+    offers: offers("point", { ...point, name }, { own }, { surface: "mapCard", client: "app" }),
     runs: {
       drop: () => setDropping(true),
       note: writeNote({ ...point, name: title }),
       wayThere: wayThere.open,
+      directions: () => openInMaps({ name: title, location: point }),
       share: share.open,
     },
     sheets: (

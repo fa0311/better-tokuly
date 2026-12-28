@@ -1,5 +1,5 @@
 import { common, type geo } from "@tokuly/api";
-import { type Offers, offers } from "@tokuly/core/actions";
+import { type Offers, offers, type Surface } from "@tokuly/core/actions";
 import { type MapPoint, wherePath } from "@tokuly/core/map";
 import { mayNamePlace, visibilityKey } from "@tokuly/core/places";
 import { type ReactNode, useState } from "react";
@@ -9,6 +9,7 @@ import { type ActionRuns, useShareEntries, useShareLink, useWayThere } from "#/f
 import { CheckInDialog, useSavePlace } from "#/features/places";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
+import { openInMaps } from "#/lib/maps";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 
@@ -19,14 +20,12 @@ const LeaveDropDialog = onDemand(
   "nothing",
 );
 
-/** What a sheet of the map draws: the slots, what each does here, and the dialogs they open. */
+/** What a spot's sheet or page draws: the slots, what each does here, and the dialogs they open. */
 export interface SpotActions {
   offers: Offers;
   runs: ActionRuns;
   dialogs: ReactNode;
 }
-
-const ON_MAP = { surface: "mapCard", client: "web" } as const;
 
 /** The composer with this place in the note already. */
 const writeNote = (place: { placeId?: string; name: string } & MapPoint) => () =>
@@ -34,8 +33,12 @@ const writeNote = (place: { placeId?: string; name: string } & MapPoint) => () =
     .then(({ openCompose }) => openCompose({ place }))
     .catch((error: unknown) => toast.error(errorMessage(error)));
 
-/** What can be done at a place (`@tokuly/core/actions`), with the place filled in. */
-export function usePlaceActions(place: geo.Place, center: MapPoint): SpotActions {
+/** What can be done at a place (`@tokuly/core/actions`), with the place filled in: for its sheet and its page. */
+export function usePlaceActions(
+  place: geo.Place,
+  center: MapPoint,
+  surface: Extract<Surface, "mapCard" | "placePage">,
+): SpotActions {
   const { id, name } = place;
   const myId = useMe()?.user?.id;
   const own = useLocations((state) => state.own);
@@ -55,13 +58,14 @@ export function usePlaceActions(place: geo.Place, center: MapPoint): SpotActions
         saved: place.saved,
         own,
       },
-      ON_MAP,
+      { surface, client: "web" },
     ),
     runs: {
       checkIn: () => setCheckIn(true),
       drop: () => setDropping(true),
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
+      directions: () => openInMaps(center),
       save: () => save.mutate(!place.saved),
       share: share.actions,
     },
@@ -92,11 +96,12 @@ export function usePointActions(
   const [dropping, setDropping] = useState(false);
   const share = useShareLink(wherePath({ location: point }) ?? "/map", title);
   return {
-    offers: offers("point", { ...point, name }, { own }, ON_MAP),
+    offers: offers("point", { ...point, name }, { own }, { surface: "mapCard", client: "web" }),
     runs: {
       drop: () => setDropping(true),
       note: writeNote({ ...point, name: title }),
       wayThere: wayThere.open,
+      directions: () => openInMaps(point),
       share: share.actions,
     },
     dialogs: (

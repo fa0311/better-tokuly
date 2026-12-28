@@ -78,7 +78,8 @@ test("a place is created by dragging a pin, renamed and deleted", async ({ page,
   expect(metersBetween(DEVICE, created!.center)).toBeLessThan(2000);
 
   // Rename it.
-  await page.getByRole("link", { name: "編集する" }).click();
+  await page.getByRole("button", { name: "メニュー" }).click();
+  await page.getByRole("menuitem", { name: "編集する" }).click();
   await expect(page).toHaveURL(/\/edit$/);
   await page.getByRole("textbox", { name: "なまえ" }).fill("ひみつ基地2号");
   await page.getByRole("button", { name: "保存する" }).click();
@@ -311,8 +312,9 @@ test("a search result opens the map at the place, its page is one tap further, a
   });
 
   // Add it to my favourites: it shows up on that tab.
-  await page.getByRole("button", { name: "お気に入りに追加" }).click();
-  await expect(page.getByRole("button", { name: "お気に入り済み" })).toBeVisible();
+  const save = page.getByTestId("action-tiles").getByRole("button", { name: "保存する" });
+  await save.click();
+  await expect(save).toHaveAttribute("aria-pressed", "true");
 
   // A public place is a subject: it takes reactions and comments.
   const talk = page.getByRole("region", { name: "リアクションとコメント" });
