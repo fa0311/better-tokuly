@@ -14,6 +14,7 @@ import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { BotMentionHint } from "#/features/chat/bot";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -102,6 +103,7 @@ export function HistoryDialog({ note, onClose }: { note: notes.Note; onClose(): 
   const query = useQuery(noteEditsQuery(noteClient, note.id));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("edit.history")}>
+      {notRead(query) && <NotRead query={query} compact />}
       <ol className="flex flex-col gap-3" data-testid="note-history">
         {(query.data ?? []).map((edit) => (
           <li key={edit.version} className="rounded-2xl bg-surface-2 px-3 py-2.5">
@@ -178,8 +180,14 @@ export const useNoteAnalytics = (noteId: string) =>
 /** Impressions by hour over the last two days, and the engagement rate. Author only. */
 export function NoteAnalyticsPanel({ noteId }: { noteId: string }) {
   const { t, i18n } = useTranslation("notes");
-  const { data } = useNoteAnalytics(noteId);
-  if (!data) return null;
+  const query = useNoteAnalytics(noteId);
+  if (notRead(query))
+    return (
+      <div className="mt-4">
+        <NotRead query={query} compact loading={null} />
+      </div>
+    );
+  const data = query.data;
   const hours = data.impressionsByHour;
   const highest = Math.max(1, ...hours.map((hour) => Number(hour.count)));
   return (

@@ -28,6 +28,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import {
   ActionButton,
@@ -318,11 +319,17 @@ export function PeopleDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t(`people.${kind}`)}>
-      {query.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-12" />
-          <Skeleton className="h-12" />
-        </div>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          compact
+          loading={
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          }
+        />
       ) : users.length === 0 ? (
         <EmptyState emoji="🫧" title={t("people.empty")} />
       ) : (
@@ -352,12 +359,16 @@ const SHARE_TARGET_KEYS: Partial<Record<engagement.ShareTarget, string>> = {
 function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const { t, i18n } = useTranslation("notes");
   const subject = noteSubject(note.id);
-  const { data } = useEngagement(subject);
+  const engagementRead = useEngagement(subject);
+  const { data } = engagementRead;
   const shares = useShareStats(subject, true);
+  // Unread is quiet: `NoteAnalyticsPanel` below reads the same and says so.
   const analytics = useNoteAnalytics(note.id);
   const counters = note.counters;
   const number = (value: bigint | number | undefined) =>
     Number(value ?? 0).toLocaleString(i18n.language);
+  /** A number of another read: a dash until it is known, never a nought. */
+  const known = (value: bigint | number | undefined) => (value === undefined ? "–" : number(value));
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("stats.title")}>
@@ -367,14 +378,19 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
         <Stat label={t("stats.renotes")} value={number(counters?.renoteCount)} />
         <Stat label={t("stats.quotes")} value={number(counters?.quoteCount)} />
         <Stat label={t("stats.replies")} value={number(counters?.replyCount)} />
-        <Stat label={t("stats.reactions")} value={number(data?.emojiTotal)} />
-        <Stat label={t("stats.saves")} value={number(data?.bookmarkCount)} />
-        <Stat label={t("stats.collections")} value={number(analytics.data?.collectionCount)} />
+        <Stat label={t("stats.reactions")} value={known(data?.emojiTotal)} />
+        <Stat label={t("stats.saves")} value={known(data?.bookmarkCount)} />
+        <Stat label={t("stats.collections")} value={known(analytics.data?.collectionCount)} />
         <Stat
           label={t("stats.shares")}
-          value={number(shares.data?.shareCount ?? data?.shareCount)}
+          value={known(shares.data?.shareCount ?? data?.shareCount)}
         />
       </dl>
+      {(engagementRead.isLoadingError || shares.isLoadingError) && (
+        <div className="mt-4">
+          <NotRead query={[engagementRead, shares]} compact />
+        </div>
+      )}
       <NoteAnalyticsPanel noteId={note.id} />
       {shares.data && shares.data.targets.length > 0 && (
         <div className="mt-4">

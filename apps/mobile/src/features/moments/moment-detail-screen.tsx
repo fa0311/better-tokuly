@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, Gone, LoadFailed, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
 import { PhotoViewer } from "#/features/notes/media";
@@ -44,27 +44,32 @@ export function MomentDetailScreen() {
     navigation.setOptions({ title: detailTitle });
   }, [detailTitle, navigation]);
 
-  if ((query.isPending && !moment) || (waitingForUnlockCheck && !today.isError)) {
+  if (notRead(query)) {
     return (
       <Page testID="moment-detail">
-        <Spinner />
+        <NotRead query={query} namespace="moments" />
       </Page>
     );
   }
-  if ((query.isError && !moment) || (waitingForUnlockCheck && today.isError)) {
+  if (!moment) {
     return (
       <Page testID="moment-detail">
-        <LoadFailed
-          error={query.error ?? today.error}
-          retry={() => {
-            void query.refetch();
-            void today.refetch();
-          }}
-        />
+        <Gone />
       </Page>
     );
   }
-  if (!moment || moment.locked) {
+  if (waitingForUnlockCheck) {
+    return (
+      <Page testID="moment-detail">
+        {today.isError ? (
+          <LoadFailed error={today.error} retry={() => void today.refetch()} />
+        ) : (
+          <Spinner />
+        )}
+      </Page>
+    );
+  }
+  if (moment.locked) {
     return (
       <Page testID="moment-detail">
         <EmptyState emoji="🔒" title={t("locked.title")} />

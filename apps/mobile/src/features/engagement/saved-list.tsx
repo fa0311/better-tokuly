@@ -8,7 +8,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { NoteSubjectCard } from "#/features/notes/subject-card";
@@ -82,10 +82,8 @@ export function SavedList({
         }
         ListEmptyComponent={
           gone ??
-          (query.isPending ? (
-            <ListSkeleton rows={4} />
-          ) : query.isLoadingError ? (
-            <LoadFailed error={query.error} retry={() => void query.refetch()} />
+          (notRead(query) ? (
+            <NotRead query={query} namespace="engagement" loading={<ListSkeleton rows={4} />} />
           ) : kind ? (
             <EmptyState emoji="🔖" title={t("bookmarks.emptyKind")} />
           ) : collectionId ? (

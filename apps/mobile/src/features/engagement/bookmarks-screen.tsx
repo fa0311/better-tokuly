@@ -16,7 +16,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
+import { Gone, ListSkeleton, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -96,9 +96,7 @@ function Saved({
         mine
         gone={
           gone ? (
-            <EmptyState
-              emoji="🗂️"
-              title={t("bookmarks.collectionGone")}
+            <Gone
               action={<Button onPress={() => setCollectionId("")}>{t("bookmarks.showAll")}</Button>}
             />
           ) : undefined
@@ -155,10 +153,8 @@ function Reacted() {
       ItemSeparatorComponent={() => <View className="h-4" />}
       onEndReached={() => loadMore(query)}
       ListEmptyComponent={
-        query.isPending ? (
-          <ListSkeleton rows={4} />
-        ) : query.isLoadingError ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        notRead(query) ? (
+          <NotRead query={query} namespace="engagement" loading={<ListSkeleton rows={4} />} />
         ) : (
           <Nothing of="reactions" />
         )

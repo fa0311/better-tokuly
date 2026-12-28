@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type engagement, isNotFound } from "@tokuly/api";
+import type { engagement } from "@tokuly/api";
 import type { SavedKind } from "@tokuly/core/engagement";
 import { Folder } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { profileClient } from "#/lib/api";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
 import { useMe } from "#/stores/session";
@@ -33,29 +33,11 @@ export function CollectionScreen({
   const me = useMe();
   const navigate = useNavigate();
   const collectionName = useCollectionName();
-  const { data: collection, ...query } = useCollection(collectionId);
+  const query = useCollection(collectionId);
+  const collection = query.data;
   const mine = Boolean(collection && collection.owner?.id === me?.user?.id);
   const back = mine ? "/bookmarks" : "/notes";
 
-  if (readFailed(query) || collection === null) {
-    return (
-      <Page title={t("bookmarks.collections")} back={back}>
-        {query.error && !isNotFound(query.error) ? (
-          <LoadFailed
-            error={query.error}
-            retry={() => void query.refetch()}
-            namespace="engagement"
-          />
-        ) : (
-          <EmptyState
-            emoji="🗂️"
-            title={t("bookmarks.notThere")}
-            body={t("bookmarks.notThereBody")}
-          />
-        )}
-      </Page>
-    );
-  }
   return (
     <Page title={collection ? collectionName(collection) : t("bookmarks.collections")} back={back}>
       <div className="mx-auto max-w-2xl">
@@ -74,9 +56,15 @@ export function CollectionScreen({
             />
           </>
         ) : (
-          <Held>
-            <Skeleton className="h-24 rounded-card" />
-          </Held>
+          <NotRead
+            query={query}
+            namespace="engagement"
+            loading={
+              <Held>
+                <Skeleton className="h-24 rounded-card" />
+              </Held>
+            }
+          />
         )}
       </div>
     </Page>
@@ -95,8 +83,6 @@ export function PublicCollectionsScreen({ handle }: { handle: string }) {
   });
   const collections = usePublicCollections(owner.data?.id ?? "");
   const rows = collections.data?.pages.flatMap((page) => page.collections) ?? [];
-  const gone = owner.isSuccess && !owner.data;
-  const failed = [owner, collections].find((query) => readFailed(query));
 
   return (
     <Page
@@ -106,24 +92,21 @@ export function PublicCollectionsScreen({ handle }: { handle: string }) {
       back="/notes"
     >
       <div className="mx-auto flex max-w-2xl flex-col gap-3">
-        {failed?.error && !isNotFound(failed.error) ? (
-          <LoadFailed
-            error={failed.error}
-            retry={() => void failed.refetch()}
+        {owner.isSuccess && !owner.data ? (
+          <Gone />
+        ) : notRead(owner) || notRead(collections) ? (
+          <NotRead
+            query={[owner, collections]}
             namespace="engagement"
-          />
-        ) : failed || gone ? (
-          <EmptyState emoji="🔍" title={t("bookmarks.notThere")} />
-        ) : (
-          <>
-            {collections.isPending && (
+            loading={
               <Held>
                 <Skeleton className="h-20 rounded-card" />
               </Held>
-            )}
-            {collections.isSuccess && rows.length === 0 && (
-              <EmptyState emoji="🗂️" title={t("bookmarks.emptyOther")} />
-            )}
+            }
+          />
+        ) : (
+          <>
+            {rows.length === 0 && <EmptyState emoji="🗂️" title={t("bookmarks.emptyOther")} />}
             {rows.map((collection) => (
               <CollectionRow key={collection.id} collection={collection} />
             ))}

@@ -301,7 +301,7 @@ describe("a profile that did not arrive", () => {
     failing(new ConnectError("the server is away", Code.Unavailable));
     await show(<ProfileScreen handle="hana" />, once());
     expect(await screen.findByTestId("profile-failed")).toBeOnTheScreen();
-    expect(screen.queryByText(i18n.t("profile:notFound"))).toBeNull();
+    expect(screen.queryByText(i18n.t("common:state.gone"))).toBeNull();
     fireEvent.press(screen.getByTestId("profile-failed-retry"));
     expect(await screen.findByTestId("profile-edit")).toBeOnTheScreen();
   });
@@ -309,7 +309,7 @@ describe("a profile that did not arrive", () => {
   it("says so when nobody has that handle", async () => {
     failing(new ConnectError("no such user", Code.NotFound));
     await show(<ProfileScreen handle="nobody" />, once());
-    expect(await screen.findByText(i18n.t("profile:notFound"))).toBeOnTheScreen();
+    expect(await screen.findByText(i18n.t("common:state.gone"))).toBeOnTheScreen();
     expect(screen.queryByTestId("profile-failed")).toBeNull();
   });
 });

@@ -8,10 +8,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
-import { notThere } from "#/lib/errors";
 import { useCollection, usePublicCollections } from "./bookmarks";
 import { useCollectionName } from "./collection-chooser";
 import { CollectionHeader } from "./collection-header";
@@ -36,31 +35,11 @@ export function CollectionScreen({
       options={{ title: collection ? collectionName(collection) : t("bookmarks.collections") }}
     />
   );
-  if (query.isPending)
-    return (
-      <>
-        {title}
-        <Spinner />
-      </>
-    );
   if (!collection)
     return (
       <>
         {title}
-        {/* A read that failed is not "not found": it says so and can be tried again. */}
-        {query.error && !notThere(query.error) ? (
-          <LoadFailed
-            error={query.error}
-            namespace="engagement"
-            retry={() => void query.refetch()}
-          />
-        ) : (
-          <EmptyState
-            emoji="🗂️"
-            title={t("bookmarks.notThere")}
-            body={t("bookmarks.notThereBody")}
-          />
-        )}
+        <NotRead query={query} namespace="engagement" loading={<Spinner />} />
       </>
     );
   const mine = collection.owner?.id === me?.user?.id;
@@ -94,7 +73,6 @@ export function PublicCollectionsScreen({ handle }: { handle: string }) {
   const user = person.data?.profile?.user;
   const collections = usePublicCollections(user?.id ?? "");
   const rows = collections.data?.pages.flatMap((page) => page.collections) ?? [];
-  const failed = [person, collections].find((query) => query.isLoadingError);
   return (
     <Page
       testID="public-collections"
@@ -105,16 +83,10 @@ export function PublicCollectionsScreen({ handle }: { handle: string }) {
           title: t("bookmarks.userTitle", { name: user ? nameOf({ user }) : `@${handle}` }),
         }}
       />
-      {failed && !notThere(failed.error) ? (
-        <LoadFailed
-          error={failed.error}
-          namespace="engagement"
-          retry={() => void failed.refetch()}
-        />
-      ) : failed || (person.isSuccess && !user) ? (
-        <EmptyState emoji="🔍" title={t("bookmarks.notThere")} />
-      ) : collections.isPending ? (
-        <Spinner />
+      {person.isSuccess && !user ? (
+        <Gone />
+      ) : notRead(person) || notRead(collections) ? (
+        <NotRead query={[person, collections]} namespace="engagement" loading={<Spinner />} />
       ) : rows.length === 0 ? (
         <EmptyState emoji="🗂️" title={t("bookmarks.emptyOther")} />
       ) : (

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { UserByline, UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import type { Subject } from "#/features/engagement";
 import {
@@ -100,11 +101,17 @@ function FeedNote({ card, activity }: { card: feed.ActivityCard; activity: feed.
   const note = useNote(noteId);
   const deleted = useIsDeleted(noteId);
   if (!noteId) return <CompactCard card={card} activity={activity} />;
-  if (note.isPending)
+  if (notRead(note))
     return (
-      <Held>
-        <Skeleton className="h-32 rounded-[1.25rem]" />
-      </Held>
+      <NotRead
+        query={note}
+        compact
+        loading={
+          <Held>
+            <Skeleton className="h-32 rounded-[1.25rem]" />
+          </Held>
+        }
+      />
     );
   // A note that is gone (or no longer for the viewer's eyes) simply leaves the feed.
   if (!note.data || deleted) return null;
@@ -209,6 +216,7 @@ function PictureCard({ card, activity }: { card: feed.ActivityCard; activity: fe
  * not, or whose domain is not there yet.
  */
 function SubjectActions({ subject, title }: { subject: Subject; title: string }) {
+  // Unread is quiet: the buttons under a card; the card itself opens the thing they are for.
   const engagement = useEngagement(subject);
   const { data } = engagement;
   if (!data) return engagement.isPending ? <div className="mt-2 h-11" /> : null;

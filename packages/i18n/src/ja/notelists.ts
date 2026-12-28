@@ -34,7 +34,6 @@ export default {
     emptyTimelineBody: "メンバーがノートを書くと、ここに流れてくるよ！",
     noMembers: "まだ誰もいないよ",
     noMembersBody: "見たい人を追加してみよう！",
-    notFound: "リストが見つからないよ",
     leaveConfirm: {
       title: "「{{name}}」から抜ける？",
       body: "このリストからあなたが外れるよ。",
@@ -86,7 +85,6 @@ export default {
     noKeywords: "キーワードなし(すべて)",
     lastMatched: "最後に見つけたのは{{time}}",
     never: "まだ何も見つけてないよ",
-    notFound: "アンテナが見つからないよ",
     edit: "編集",
     delete: "削除",
     emptyTimeline: "まだ何も見つけてないよ",

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type common, identity, isNotFound, toDate } from "@tokuly/api";
+import { type common, identity, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { Music, Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
@@ -16,13 +16,11 @@ import {
   ProfileActionLink,
   ProfileCount,
   ProfileCounts,
-  ProfileFailed,
   ProfileLayout,
   ProfileLinks,
-  ProfileMissing,
   ProfileMoreButton,
+  ProfileNotRead,
   ProfileOwnerOnly,
-  ProfileSkeleton,
   ProfileTabs,
 } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
@@ -64,15 +62,10 @@ export function ProfileScreen({
   /** Opens another tab (`undefined`: the first). */
   onTab?(tab: string | undefined): void;
 }) {
-  const { t } = useTranslation("profile");
-  const { data, isPending, error, refetch } = useQuery(profileQuery(profileClient, handle));
-  const profile = data?.profile;
+  const read = useQuery(profileQuery(profileClient, handle));
+  const profile = read.data?.profile;
   const user = useHeldAccount(profile?.user);
-  if (isPending) return <ProfileSkeleton />;
-  // Offline or a server error is not "no such person": it says so and can be tried again.
-  if (!user && error && !isNotFound(error))
-    return <ProfileFailed error={error} retry={() => void refetch()} namespace="profile" />;
-  if (!profile || !user) return <ProfileMissing emoji="🧭" title={t("notFound")} />;
+  if (!profile || !user) return <ProfileNotRead query={read} namespace="profile" />;
   return <PersonProfile profile={profile} user={user} hub={hub} tab={tab} onTab={onTab} />;
 }
 

@@ -4,11 +4,10 @@ import { BookmarkX, FolderPlus } from "lucide-react";
 import { toast } from "sonner";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useBookmark, useBookmarks } from "./api";
 import { openCollectionChooser } from "./collection-chooser-host";
@@ -69,15 +68,17 @@ function Rows({
   const query = useBookmarks(collectionId, kind);
   const bookmarks = query.data?.pages.flatMap((page) => page.bookmarks) ?? [];
 
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <Held>
-        <SavedSkeleton />
-      </Held>
-    );
-  if (readFailed(query))
-    return (
-      <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="engagement" />
+      <NotRead
+        query={query}
+        namespace="engagement"
+        loading={
+          <Held>
+            <SavedSkeleton />
+          </Held>
+        }
+      />
     );
   if (bookmarks.length === 0) {
     if (kind) return <EmptyState emoji="🔖" title={t("bookmarks.emptyKind")} />;

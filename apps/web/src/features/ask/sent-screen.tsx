@@ -10,6 +10,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { compactAge } from "#/lib/format";
@@ -25,11 +26,16 @@ export function SentScreen() {
 
   return (
     <Page title={t("sent.title")} back="/ask">
-      {query.isPending ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-        </div>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          loading={
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+            </div>
+          }
+        />
       ) : questions.length === 0 ? (
         <Nothing of="questionsSent" />
       ) : (

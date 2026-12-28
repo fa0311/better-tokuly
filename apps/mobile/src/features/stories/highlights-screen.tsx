@@ -8,7 +8,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -51,14 +51,8 @@ export function HighlightsScreen() {
   const list = highlights.data ?? [];
   return (
     <Page testID="highlights-screen" refresh={() => highlights.refetch()}>
-      {highlights.isPending ? (
-        <Spinner />
-      ) : highlights.isLoadingError ? (
-        <LoadFailed
-          error={highlights.error}
-          namespace="stories"
-          retry={() => void highlights.refetch()}
-        />
+      {notRead(highlights) ? (
+        <NotRead query={highlights} loading={<Spinner />} namespace="stories" />
       ) : list.length === 0 ? (
         <EmptyState
           emoji="✨"

@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { engagementClient, useEngagement } from "#/features/engagement/data";
 import { noteSubject, useSetVisibility } from "./actions";
@@ -50,15 +50,8 @@ export function PeopleSheet({
     <Sheet visible onClose={onClose} testID={`note-${kind}`}>
       <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
         <Text className="px-5 pb-2 text-lg font-black text-ink">{t(`people.${kind}`)}</Text>
-        {query.isPending ? (
-          <Spinner />
-        ) : query.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={query.error}
-            namespace="notes"
-            retry={() => void query.refetch()}
-          />
+        {notRead(query) ? (
+          <NotRead query={query} loading={<Spinner />} compact namespace="notes" />
         ) : users.length === 0 ? (
           <EmptyState emoji="🫧" title={t("people.empty")} />
         ) : (
@@ -131,21 +124,24 @@ const SHARE_TARGET_KEYS: Partial<Record<engagement.ShareTarget, string>> = {
 export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const { t, i18n } = useTranslation("notes");
   const subject = noteSubject(note.id);
-  const { data } = useEngagement(subject);
+  const engagementRead = useEngagement(subject);
+  const { data } = engagementRead;
   const shares = useQuery({
     queryKey: engagementKeys.shareStats(subject),
     queryFn: () => engagementClient().getShareStats({ subject }),
   });
+  // Unread is quiet: `Analytics` below reads the same and says so.
   const analytics = useNoteAnalytics(note.id);
   const counters = note.counters;
-  const number = (value: bigint | number | undefined) =>
-    Number(value ?? 0).toLocaleString(i18n.language);
+  const number = (value: bigint | number) => Number(value).toLocaleString(i18n.language);
+  /** A dash until the read a number comes from has brought it, never a nought. */
+  const known = (value: bigint | number | undefined) => (value === undefined ? "–" : number(value));
   const stats: [key: string, label: string, value: bigint | number | undefined][] = [
-    ["views", t("stats.views"), counters?.viewCount],
-    ["likes", t("stats.likes"), counters?.likeCount],
-    ["renotes", t("stats.renotes"), counters?.renoteCount],
-    ["quotes", t("stats.quotes"), counters?.quoteCount],
-    ["replies", t("stats.replies"), counters?.replyCount],
+    ["views", t("stats.views"), counters?.viewCount ?? 0],
+    ["likes", t("stats.likes"), counters?.likeCount ?? 0],
+    ["renotes", t("stats.renotes"), counters?.renoteCount ?? 0],
+    ["quotes", t("stats.quotes"), counters?.quoteCount ?? 0],
+    ["replies", t("stats.replies"), counters?.replyCount ?? 0],
     ["reactions", t("stats.reactions"), data?.emojiTotal],
     ["saves", t("stats.saves"), data?.bookmarkCount],
     ["collections", t("stats.collections"), analytics.data?.collectionCount],
@@ -162,14 +158,17 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
                 key={key}
                 testID={`note-stat-${key}`}
                 accessible
-                accessibilityLabel={`${label} ${number(value)}`}
+                accessibilityLabel={`${label} ${known(value)}`}
                 className="min-w-[30%] flex-1 rounded-2xl bg-surface-2 px-3 py-2.5"
               >
                 <Text className="text-xs font-bold text-ink-faint">{label}</Text>
-                <Text className="text-xl font-black text-ink">{number(value)}</Text>
+                <Text className="text-xl font-black text-ink">{known(value)}</Text>
               </View>
             ))}
           </View>
+          {(engagementRead.isLoadingError || shares.isLoadingError) && (
+            <NotRead query={[engagementRead, shares]} compact />
+          )}
           <Analytics noteId={note.id} />
           {shares.data && shares.data.targets.length > 0 && (
             <View className="gap-1.5" testID="note-share-breakdown">
@@ -202,8 +201,9 @@ const useNoteAnalytics = (noteId: string) =>
 /** Impressions by hour over the last two days, and the engagement rate. Author only. */
 function Analytics({ noteId }: { noteId: string }) {
   const { t, i18n } = useTranslation("notes");
-  const { data } = useNoteAnalytics(noteId);
-  if (!data) return null;
+  const query = useNoteAnalytics(noteId);
+  if (notRead(query)) return <NotRead query={query} compact loading={null} />;
+  const data = query.data;
   const hours = data.impressionsByHour;
   const highest = Math.max(1, ...hours.map((hour) => Number(hour.count)));
   const time = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {

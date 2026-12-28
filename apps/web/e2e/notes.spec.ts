@@ -553,7 +553,7 @@ test("a note is deleted from its menu", async ({ page, me, request }) => {
 
   // Its own page says that it is gone.
   await page.goto(`/notes/${note.id}`);
-  await expect(page.getByText("このノートは見つからないよ")).toBeVisible();
+  await expect(page.getByTestId("gone")).toBeVisible();
 });
 
 test("a hashtag opens its page", async ({ page, me, request }) => {
@@ -792,7 +792,7 @@ test("a locked account's public note reaches its followers, not strangers", asyn
   await dismissDevServerOverlay(strangerPage);
   await signInAs(strangerPage, stranger);
   await strangerPage.goto(`/notes/${note.id}`);
-  await expect(strangerPage.getByText("このノートは見つからないよ")).toBeVisible({
+  await expect(strangerPage.getByTestId("gone")).toBeVisible({
     timeout: 30_000,
   });
   await strangerPage.context().close();

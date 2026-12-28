@@ -16,6 +16,7 @@ export function NoteSubjectCard({
   noteId: string;
 }) {
   // A list asks for the notes of its rows in one call.
+  // Unread is quiet: the row then stands with what the list knows of the note.
   const note = useQuery({
     queryKey: notesKeys.note(noteId),
     queryFn: () => loadNote(noteId),

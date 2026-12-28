@@ -5,8 +5,10 @@ import { FolderPlus, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -121,13 +123,8 @@ function Saved({
         {selected && !holdsEverything(selected) && (
           <CollectionHeader collection={selected} mine onDeleted={() => onSelect("")} />
         )}
-        {/* A collection ID from an old link that no longer exists falls back to an explanation, not an error. */}
         {collections.data && !selected ? (
-          <EmptyState
-            emoji="🗂️"
-            title={t("bookmarks.collectionGone")}
-            action={<Button onClick={() => onSelect("")}>{t("bookmarks.showAll")}</Button>}
-          />
+          <Gone action={<Button onClick={() => onSelect("")}>{t("bookmarks.showAll")}</Button>} />
         ) : (
           <SavedList
             collectionId={collectionId}
@@ -152,11 +149,17 @@ function Reacted() {
   const query = useMyReactions();
   const subjects = query.data?.pages.flatMap((page) => page.subjects) ?? [];
 
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <Held>
-        <SavedSkeleton />
-      </Held>
+      <NotRead
+        query={query}
+        namespace="engagement"
+        loading={
+          <Held>
+            <SavedSkeleton />
+          </Held>
+        }
+      />
     );
   if (subjects.length === 0) return <Nothing of="reactions" />;
   return (

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { common, create, isNotFound, media, type moments } from "@tokuly/api";
+import { common, create, media, type moments } from "@tokuly/api";
 import { postSubject } from "@tokuly/core/engagement";
 import { whereQuery } from "@tokuly/core/map";
 import { vlogWhen } from "@tokuly/core/moments";
@@ -8,8 +8,8 @@ import { AdultsRating } from "#/components/adults-rating";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { CommentThread, commentsPart, showComments } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import { ActionTiles, ReactionBar } from "#/features/engagement";
@@ -27,7 +27,8 @@ const StaticMapPreview = onDemand(
 export function VlogScreen({ vlogId }: { vlogId: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("moments");
-  const { data: vlog, isPending, error, refetch } = useVlog(vlogId);
+  const read = useVlog(vlogId);
+  const vlog = read.data;
   const name = nameOf({ user: vlog?.author });
   const title = vlog?.mine
     ? t("vlog.detail.mineTitle")
@@ -37,16 +38,14 @@ export function VlogScreen({ vlogId }: { vlogId: string }) {
 
   return (
     <Page title={title} back={{ fallback: "/vlog" }}>
-      {isPending ? (
-        <Skeleton className="aspect-[3/4] w-full" />
-      ) : vlog ? (
+      {vlog ? (
         <Vlog vlog={vlog} title={title} />
-      ) : error && !isNotFound(error) ? (
-        <LoadFailed error={error} retry={() => void refetch()} namespace="moments" />
       ) : (
-        <div data-testid="vlog-gone">
-          <EmptyState emoji="🫥" title={t("vlog.detail.gone")} body={t("vlog.detail.goneBody")} />
-        </div>
+        <NotRead
+          query={read}
+          loading={<Skeleton className="aspect-[3/4] w-full" />}
+          namespace="moments"
+        />
       )}
     </Page>
   );

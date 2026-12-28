@@ -222,8 +222,6 @@ export default {
   },
   thread: {
     title: "ノート",
-    notFound: "このノートは見つからないよ",
-    notFoundBody: "削除されたか、あなたには見えないノートみたい。",
     toTimeline: "タイムラインへ",
     replies: "返信",
     repliesCount: "返信 {{count}}",
@@ -328,7 +326,6 @@ export default {
     previousCard: "前のカード",
     nextCard: "次のカード",
     cardOf: "カード {{index}}/{{count}}",
-    failed: "まとめを読み込めなかった…",
     empty: "{{title}}はまだまっしろ",
     emptyBody: "ノートしたり、ともだちと遊んだりすると、ここにまとめができるよ！",
     toNotes: "ノートを見にいく",

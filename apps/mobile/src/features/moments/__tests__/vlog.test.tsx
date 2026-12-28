@@ -358,8 +358,8 @@ describe("the 2-second vlog", () => {
     });
     await show(<VlogDetailScreen />);
 
-    expect(await screen.findByTestId("vlog-gone")).toBeOnTheScreen();
-    expect(screen.getByText("このVlogは見られないよ")).toBeOnTheScreen();
+    expect(await screen.findByTestId("gone")).toBeOnTheScreen();
+    expect(screen.getByText("もう見られないみたい")).toBeOnTheScreen();
   });
 
   it("deletes the caller's own vlog after asking", async () => {
@@ -392,7 +392,7 @@ describe("the 2-second vlog", () => {
     await answerNextConfirm(true);
     await waitFor(() => expect(calls).toContainEqual(["deleteVlog", { vlogId: "m1" }]));
     // The page says what the server says of it now.
-    expect(await screen.findByTestId("vlog-gone")).toBeOnTheScreen();
+    expect(await screen.findByTestId("gone")).toBeOnTheScreen();
     expect(said).toHaveBeenCalledWith("Vlogを削除したよ");
   });
 

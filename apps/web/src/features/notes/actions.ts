@@ -121,7 +121,7 @@ export function useAskBotAgain(): (noteId: string) => Promise<void> {
 export async function answerNote(noteId: string): Promise<void> {
   const replyTo = await loadNote(noteId);
   if (replyTo) openCompose({ replyTo });
-  else toast(say("thread.notFound"));
+  else toast(say("common:state.gone"));
 }
 
 /** Pins a note to the viewer's profile (up to five) or takes it off. */

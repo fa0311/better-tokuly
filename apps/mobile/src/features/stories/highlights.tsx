@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useHeld } from "#/components/held";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -109,7 +109,7 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
   // On one's own profile the row is always there.
   useHeld({ isLoading: highlights.isLoading && !isSelf });
   const list = highlights.data ?? [];
-  if (!isSelf && list.length === 0) return null;
+  if (!isSelf && !highlights.isLoadingError && list.length === 0) return null;
   return (
     <ScrollView
       testID="highlights"
@@ -131,10 +131,16 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
           </View>
         </Entry>
       )}
-      {highlights.isPending && (
-        <View className="size-16 items-center justify-center">
-          <Spinner />
-        </View>
+      {notRead(highlights) && (
+        <NotRead
+          query={highlights}
+          compact
+          loading={
+            <View className="size-16 items-center justify-center">
+              <Spinner />
+            </View>
+          }
+        />
       )}
       {list.map((highlight) => (
         <Entry
@@ -230,7 +236,7 @@ export function HighlightPickerSheet({
           </View>
           <Text className="font-black text-ink">{t("highlights.new")}</Text>
         </Pressable>
-        {highlights.isPending && <Spinner />}
+        {notRead(highlights) && <NotRead query={highlights} compact />}
         {highlights.data?.map((highlight) => (
           <Pressable
             key={highlight.id}

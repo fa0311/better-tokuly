@@ -25,7 +25,7 @@ import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { FullScreenModal } from "#/components/full-screen-modal";
-import { Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { CameraScreen } from "#/features/media/camera-screen";
@@ -204,11 +204,11 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
                   onChange={(next) => form.setFieldValue("audience", next)}
                   circle={{ id: circleId, onChange: (id) => form.setFieldValue("circleId", id) }}
                   group={
-                    groups.isPending ? (
-                      <Spinner />
-                    ) : !groups.data?.length ? (
+                    notRead(groups) ? (
+                      <NotRead query={groups} compact />
+                    ) : groups.data.length === 0 ? (
                       <Text testID="vlog-group-none" className="text-sm text-ink-soft">
-                        {groups.isError ? errorMessage(groups.error) : t("vlog.review.groupNone")}
+                        {t("vlog.review.groupNone")}
                       </Text>
                     ) : (
                       <form.AppField

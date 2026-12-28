@@ -11,6 +11,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
@@ -44,10 +45,16 @@ export function PromptsScreen() {
       <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-2">
         <section>
           <SectionTitle>{t("prompts.friends")}</SectionTitle>
-          {friends.isPending ? (
-            <Held>
-              <Skeleton className="h-20" />
-            </Held>
+          {notRead(friends) ? (
+            <NotRead
+              query={friends}
+              compact
+              loading={
+                <Held>
+                  <Skeleton className="h-20" />
+                </Held>
+              }
+            />
           ) : friendPrompts.length === 0 ? (
             <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
               🍃 {t("prompts.friendsEmpty")}
@@ -63,8 +70,8 @@ export function PromptsScreen() {
         </section>
         <section className="beside-lg">
           <SectionTitle>{t("prompts.mine")}</SectionTitle>
-          {mine.isPending ? (
-            <Skeleton className="h-20" />
+          {notRead(mine) ? (
+            <NotRead query={mine} compact loading={<Skeleton className="h-20" />} />
           ) : myPrompts.length === 0 ? (
             <Nothing of="prompts" runs={{ prompt: () => setCreating(true) }} />
           ) : (
