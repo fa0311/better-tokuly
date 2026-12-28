@@ -165,7 +165,7 @@ async fn a_bot_token_acts_as_the_bot() {
         .call::<_, ListBotsResponse>(&format!("{BOT_SERVICE}/ListBots"), Some(&caller), &ListBotsRequest::default())
         .await
         .unwrap_err();
-    assert_eq!(denied.reason, "INSUFFICIENT_SCOPE", "`dev:apps`, which no bot's token holds");
+    assert_eq!(denied.reason, "INSUFFICIENT_SCOPE", "it has no `dev:apps`");
     let own = ListBotTokensRequest { bot_id: id.clone(), ..Default::default() };
     let denied = ctx
         .app

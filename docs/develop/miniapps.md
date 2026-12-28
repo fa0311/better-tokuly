@@ -224,7 +224,8 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
 A build can put the manifest up and submit it by itself, with a personal token of the developer's. Make one at
 `https://tokuly.example/developers/tokens` with the permission `dev:apps` alone and give it to the build as a secret. It
 reads your applications and bots, changes bots, and changes and submits manifests; it cannot change redirect URIs, delete
-anything or see a secret. An application you allow the permission cannot use it (`OWN_TOKEN_REQUIRED`).
+anything or see a secret. A deploy tool or CI service that is an OAuth application asks for the same permission and calls the
+same RPCs with the token of whoever allowed it.
 
 ```sh
 #!/bin/sh
@@ -401,7 +402,7 @@ have, and three of the mini app's own.
 | `friends` | the bridge's `pickFriends` |
 | `account` | a token that tells who the person is, by their ID for this mini app, and opens no RPC |
 | `<domain>:read`, `<domain>:write` | the RPCs of that domain, as for every application; writing includes reading |
-| `<domain>:<name>` (`live:broadcast`, `live:manage`) | what the domain's `write` leaves out; includes neither of the two. `dev:apps` works only in a token the developer made |
+| `<domain>:<name>` (`live:broadcast`, `live:manage`, `dev:apps`) | what the domain's `write` leaves out; includes neither of the two |
 
 - A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.
