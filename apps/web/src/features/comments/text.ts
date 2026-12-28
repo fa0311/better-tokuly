@@ -66,30 +66,3 @@ export function tokenize(
   if (last < text.length) tokens.push({ kind: "text", text: text.slice(last) });
   return tokens;
 }
-
-/**
- * The mention being typed right before the caret: where its `@` is and what
- * follows it so far. `null` when the caret is not inside one.
- */
-export function mentionAtCaret(
-  text: string,
-  caret: number,
-): { start: number; query: string } | null {
-  const match = /(?:^|[^A-Za-z0-9_@.-])@([A-Za-z0-9_-]{0,24})$/.exec(text.slice(0, caret));
-  if (!match) return null;
-  const query = match[1] ?? "";
-  return { start: caret - query.length - 1, query };
-}
-
-/** The text with the mention at `start` completed to `@handle ` and where the caret goes. */
-export function completeMention(
-  text: string,
-  start: number,
-  caret: number,
-  handle: string,
-): { text: string; caret: number } {
-  const inserted = `@${handle} `;
-  // Do not double the space when one already follows.
-  const rest = text.slice(caret).replace(/^ /, "");
-  return { text: text.slice(0, start) + inserted + rest, caret: start + inserted.length };
-}

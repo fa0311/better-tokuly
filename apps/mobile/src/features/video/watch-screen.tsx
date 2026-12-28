@@ -293,6 +293,8 @@ function Watch({
         subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
         visible={comments}
         onClose={() => setComments(false)}
+        playing={{ currentTime: () => player.currentTime, seekTo: seek }}
+        defaultChannelId={isOwner ? summary.channel?.id : undefined}
         // A time in a comment (`3:15`) jumps the player there.
         renderText={(text) => (
           <LinkedText

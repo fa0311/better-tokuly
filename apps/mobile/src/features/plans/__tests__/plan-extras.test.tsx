@@ -337,9 +337,9 @@ describe("PlanCommentsScreen", () => {
     expect(await screen.findByText("たのしみ〜！")).toBeOnTheScreen();
 
     await act(() =>
-      fireEvent.changeText(screen.getByTestId("comment-input"), " レジャーシートある？ "),
+      fireEvent.changeText(screen.getByTestId("composer-input"), " レジャーシートある？ "),
     );
-    await act(() => fireEvent.press(screen.getByTestId("comment-send")));
+    await act(() => fireEvent.press(screen.getByTestId("composer-send")));
     expect(sent).toEqual([
       {
         method: "createComment",
@@ -349,7 +349,7 @@ describe("PlanCommentsScreen", () => {
         },
       },
     ]);
-    await waitFor(() => expect(screen.getByTestId("comment-input").props.value).toBe(""));
+    await waitFor(() => expect(screen.getByTestId("composer-input").props.value).toBe(""));
   });
 
   it("deletes the viewer's own comment after asking", async () => {
@@ -374,11 +374,11 @@ describe("PlanCommentsScreen", () => {
     };
     await show(<PlanCommentsScreen planId="p1" />);
     await act(async () =>
-      fireEvent.changeText(await screen.findByTestId("comment-input"), "やっほー"),
+      fireEvent.changeText(await screen.findByTestId("composer-input"), "やっほー"),
     );
-    await act(() => fireEvent.press(screen.getByTestId("comment-send")));
+    await act(() => fireEvent.press(screen.getByTestId("composer-send")));
     expect(sent).toHaveLength(1);
-    expect(screen.getByTestId("comment-input").props.value).toBe("やっほー");
+    expect(screen.getByTestId("composer-input").props.value).toBe("やっほー");
   });
 
   it("says so when the plan takes no comments", async () => {
@@ -391,6 +391,6 @@ describe("PlanCommentsScreen", () => {
     });
     await show(<PlanCommentsScreen planId="p1" />);
     expect(await screen.findByTestId("comments-off")).toBeOnTheScreen();
-    expect(screen.queryByTestId("comment-input")).toBeNull();
+    expect(screen.queryByTestId("composer-input")).toBeNull();
   });
 });

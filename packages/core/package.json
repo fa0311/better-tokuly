@@ -56,6 +56,7 @@
     "./history": "./src/history/index.ts",
     "./identity": "./src/identity/index.ts",
     "./identity/held": "./src/identity/held.ts",
+    "./message": "./src/message/index.ts",
     "./map": "./src/map/index.ts",
     "./media": "./src/media/index.ts",
     "./meet": "./src/meet/index.ts",

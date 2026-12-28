@@ -590,6 +590,25 @@ an icon, a description or a third choice.
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
 never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 
+## Writing and reading messages
+
+- **Writing a message is the same act in every room.** Talks, communities, comments, the chat of a stream and of a
+  watch party write in one composer per client, `MessageComposer` (`components/message` in both apps). A room has no
+  field or send button of its own.
+- **The room says what may be sent there; the composer offers exactly that.** What the room does not take is not
+  passed, and so is not there: not greyed out, and nothing else moves into its place.
+- **Each thing is always in the same place**: 「＋」, a stamp, the words with an emoji in them, coins, then send, or the
+  microphone while nothing is written. In 「＋」 stands everything that is chosen and then attached, in the order of
+  `ADDS` in `@tokuly/core/message`; a room that takes one such thing shows that thing instead of a menu of one.
+- **`line` or `box`**: at the foot of a room the composer is one row and Enter sends (with a keyboard; Shift+Enter
+  breaks the line); in a page the field stands over its buttons, Enter breaks the line and Ctrl+Enter sends.
+- What a message answers, or that it is an edit, stands over the field with its cross; Escape does the same. Editing
+  is done in the same composer, with what an edit cannot change left out.
+- `@`, `#` and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
+  How much may still be written is shown only near the end, as what is left.
+- Sending, drafts and the room's rules stay with the room. A secret talk seals what it sends itself; only what a
+  person sees and presses is shared.
+
 ## Gestures
 
 - **What looks swipeable swipes**: tabs that switch a view, galleries, the shorts feed, stories, sheets.
