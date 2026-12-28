@@ -49,6 +49,7 @@ import stamps from "./stamps";
 import stories from "./stories";
 import themeEditor from "./themeEditor";
 import video from "./video";
+import voice from "./voice";
 import wallet from "./wallet";
 
 export default {
@@ -98,6 +99,7 @@ export default {
   emoji,
   engagement,
   comments,
+  voice,
   wallet,
   miniapps,
   mobile,

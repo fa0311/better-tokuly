@@ -27,8 +27,8 @@ describe("the seam registries", () => {
       "school",
       "session",
       "share",
-      "spaces",
       "video",
+      "voice",
       "web",
       "widget",
     ]);

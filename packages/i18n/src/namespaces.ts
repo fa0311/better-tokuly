@@ -52,6 +52,7 @@ export const NAMESPACES = [
   "stories",
   "themeEditor",
   "video",
+  "voice",
   "wallet",
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];

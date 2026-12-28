@@ -1,12 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react-native";
-import { spaces } from "@tokuly/api";
+import type { VoiceSession } from "@tokuly/core/voice";
 import { usePathname } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
+import { useVoice } from "#/features/voice/session";
 import { testQueryClient } from "#/testing/query";
 import SpacesBackground from "../background";
-import { type ActiveVenue, useAudioSession } from "../session";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
@@ -27,15 +27,17 @@ jest.mock("livekit-client", () => ({
 }));
 jest.mock("#/lib/livekit", () => ({ openRoom: jest.fn(), closeRoom: jest.fn() }));
 
-const HANGOUT: ActiveVenue = {
+const HANGOUT: VoiceSession = {
   kind: "hangout",
   id: "h1",
   title: "放課後",
   emoji: "🛋️",
   phase: "connected",
-  role: spaces.SpaceRole.SPEAKER,
+  mayTalk: true,
   canPublish: true,
   micOn: true,
+  micPublished: true,
+  audioBlocked: false,
   revision: 1,
 };
 
@@ -63,7 +65,7 @@ describe("the mini player", () => {
   });
 
   it("shows on every other screen that the microphone is open", async () => {
-    useAudioSession.setState({ active: HANGOUT, exit: null });
+    useVoice.setState({ active: HANGOUT, exit: null });
     await showAt("/map");
     expect(screen.getByTestId("spaces-inside-bar")).toBeTruthy();
     expect(screen.getByText("マイクON")).toBeTruthy();
@@ -71,11 +73,11 @@ describe("the mini player", () => {
   });
 
   it("stays out of the way on the venue's own screen and outside", async () => {
-    useAudioSession.setState({ active: HANGOUT, exit: null });
+    useVoice.setState({ active: HANGOUT, exit: null });
     await showAt("/spaces/hangouts/h1");
     expect(screen.queryByTestId("spaces-inside-bar")).toBeNull();
 
-    await act(() => useAudioSession.setState({ active: null, exit: null }));
+    await act(() => useVoice.setState({ active: null, exit: null }));
     await showAt("/map");
     expect(screen.queryByTestId("spaces-inside-bar")).toBeNull();
   });

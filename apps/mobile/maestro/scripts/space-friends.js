@@ -44,6 +44,7 @@ call(
   friend.token,
 );
 output.me = me.handle;
+output.meId = me.id;
 output.meToken = me.token;
 output.friendToken = friend.token;
 output.hangout = hangout;

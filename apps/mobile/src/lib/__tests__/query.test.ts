@@ -7,6 +7,7 @@ import {
   type QueryClient,
   QueryObserver,
 } from "@tanstack/react-query";
+import { Code, ConnectError } from "@tokuly/api";
 import { journal } from "@tokuly/core/query";
 import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import { AppState, type AppStateStatus } from "react-native";

@@ -1,9 +1,10 @@
 import { waitFor } from "@testing-library/react-native";
 import { create, spaces } from "@tokuly/api";
 import { useSessionStore } from "#/features/session/store";
+import { useVoice, voice } from "#/features/voice/session";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { enterSpace, leaveVenue, toggleMicrophone, useAudioSession } from "../session";
+import { enterSpace } from "../session";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/components/permission", () => ({ askPermission: async () => true }));
@@ -19,6 +20,7 @@ interface MockRoom {
     identity: string;
     permissions: { canPublish: boolean };
     isMicrophoneEnabled: boolean;
+    audioTrackPublications: Map<string, unknown>;
     setMicrophoneEnabled: jest.Mock;
   };
 }
@@ -39,6 +41,7 @@ jest.mock("#/lib/livekit", () => ({
         identity: "me",
         permissions: { canPublish: mockCanPublish },
         isMicrophoneEnabled: false,
+        audioTrackPublications: new Map(),
         setMicrophoneEnabled: jest.fn(async (on: boolean) => {
           room.localParticipant.isMicrophoneEnabled = on;
         }),
@@ -79,20 +82,20 @@ describe("the audio session", () => {
   it("does not open the microphone again on a connection made after being sent off stage", async () => {
     const queryClient = testQueryClient();
     expect(await enterSpace(queryClient, ROOM)).toBe(true);
-    await toggleMicrophone(queryClient);
-    expect(useAudioSession.getState().active?.micOn).toBe(true);
+    await voice.toggleMicrophone();
+    expect(useVoice.getState().active?.micOn).toBe(true);
 
     // The connection drops; while it is down, a moderator sends the person back to the audience.
     role = spaces.SpaceRole.LISTENER;
     mockCanPublish = false;
     // LiveKit gave up on a network that went away (no reason of the server's).
-    mockRooms[0]?.handlers.get("Disconnected")?.(1);
-    await waitFor(() => expect(useAudioSession.getState().active?.phase).toBe("connected"));
+    mockRooms[0]?.handlers.get("disconnected")?.(1);
+    await waitFor(() => expect(useVoice.getState().active?.phase).toBe("connected"));
 
     const again = mockRooms[1];
     expect(again).toBeDefined();
     expect(again?.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalledWith(true);
-    expect(useAudioSession.getState().active).toMatchObject({ micOn: false, phase: "connected" });
-    await leaveVenue(queryClient);
+    expect(useVoice.getState().active).toMatchObject({ micOn: false, phase: "connected" });
+    await voice.leave();
   });
 });
