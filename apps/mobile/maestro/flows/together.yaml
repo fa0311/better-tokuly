@@ -23,7 +23,7 @@ env:
 - runScript:
     file: ../scripts/together-room.js
     env: { HIDE: "no" }
-- tapOn: { id: "tab-chat" }
+- tapOn: { id: "tab-chats" }
 - extendedWaitUntil:
     visible: { id: "now-room" }
     timeout: 20000
