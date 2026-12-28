@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { isNotFound, stamp } from "@tokuly/api";
+import { stamp } from "@tokuly/api";
 import {
   patchStamp,
   refreshHoldings,
@@ -19,8 +19,8 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -57,11 +57,12 @@ export function StampSheet({ stampId, onClose }: StampSheetProps) {
 function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onClose(): void }) {
   const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
-  const { data, isPending, error, refetch } = useQuery({
+  const query = useQuery({
     ...stampQueries.stamp(storeClient, stampId),
     enabled: open,
     staleTime: 0,
   });
+  const data = query.data;
   const item = data?.stamp;
   const ref = item?.stampRef;
   const pack = data?.pack;
@@ -110,22 +111,25 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
     onError,
   });
 
-  const title = editing ? t("stamp.edit") : ref?.name || (isPending ? " " : t("stamp.unnamed"));
+  const title = editing
+    ? t("stamp.edit")
+    : ref?.name || (query.isPending ? " " : t("stamp.unnamed"));
 
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => !next && onClose()} title={title}>
-        {isPending ? (
-          <div className="flex flex-col items-center gap-4">
-            <Skeleton className="size-48 rounded-[2rem]" />
-            <Skeleton className="h-11 w-56 rounded-full" />
-          </div>
-        ) : !item || !ref ? (
-          error && !isNotFound(error) ? (
-            <LoadFailed error={error} retry={() => void refetch()} namespace="stamps" />
-          ) : (
-            <EmptyState emoji="🫥" title={t("stamp.gone")} body={t("stamp.goneBody")} />
-          )
+        {!item || !ref || notRead(query) ? (
+          <NotRead
+            compact
+            query={query}
+            namespace="stamps"
+            loading={
+              <div className="flex flex-col items-center gap-4">
+                <Skeleton className="size-48 rounded-[2rem]" />
+                <Skeleton className="h-11 w-56 rounded-full" />
+              </div>
+            }
+          />
         ) : editing ? (
           <PersonalStampForm
             stampId={stampId}

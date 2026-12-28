@@ -13,7 +13,7 @@ import { StatTile, StatTiles } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
@@ -60,17 +60,15 @@ export function StampStudioScreen() {
       <NewButton testID="studio-new-pack" onPress={() => setCreating(true)}>
         {t("studio.newPack")}
       </NewButton>
-      {profile.isPending ? (
-        <Skeleton className="h-64 w-full" />
-      ) : profile.data ? (
+      {profile.data ? (
         <CreatorCard profile={profile.data} />
       ) : (
-        <LoadFailed
+        <NotRead
           compact
           testID="creator-error"
-          error={profile.error}
+          query={profile}
           namespace={NS}
-          retry={() => void profile.refetch()}
+          loading={<Skeleton className="h-64 w-full" />}
         />
       )}
       <View className="gap-3">
@@ -117,21 +115,19 @@ export function StampStudioScreen() {
 function Packs({ filter, official }: { filter: PackFilter; official: boolean }) {
   const { t } = useTranslation(NS);
   const query = useMyPacks(filter, official);
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <View className="gap-3">
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </View>
-    );
-  if (query.isLoadingError)
-    return (
-      <LoadFailed
-        compact
-        testID="studio-packs-error"
-        error={query.error}
+      <NotRead
+        query={query}
         namespace={NS}
-        retry={() => void query.refetch()}
+        testID="studio-packs-error"
+        compact
+        loading={
+          <View className="gap-3">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </View>
+        }
       />
     );
   const packs = query.data?.pages.flatMap((page) => page.packs) ?? [];

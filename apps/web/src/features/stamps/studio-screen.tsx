@@ -9,6 +9,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { say } from "#/lib/say";
@@ -66,7 +67,11 @@ export function StudioScreen() {
   return (
     <StudioPage actions={newPack}>
       <div className="flex flex-col gap-5">
-        <CreatorCard profile={profile.data} loading={profile.isPending} />
+        {profile.isLoadingError ? (
+          <NotRead compact query={profile} namespace="stamps" />
+        ) : (
+          <CreatorCard profile={profile.data} loading={profile.isPending} />
+        )}
 
         <section aria-label={t("studio.packs")} className="flex flex-col gap-3">
           <h2 className="text-lg font-black">
@@ -93,12 +98,18 @@ export function StudioScreen() {
             />
           </div>
 
-          {packs.isPending ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              {[0, 1, 2, 3].map((index) => (
-                <Skeleton key={index} className="h-24" />
-              ))}
-            </div>
+          {notRead(packs) ? (
+            <NotRead
+              query={packs}
+              namespace="stamps"
+              loading={
+                <div className="grid gap-3 md:grid-cols-2">
+                  {[0, 1, 2, 3].map((index) => (
+                    <Skeleton key={index} className="h-24" />
+                  ))}
+                </div>
+              }
+            />
           ) : items.length === 0 ? (
             filter === "all" ? (
               <EmptyState
