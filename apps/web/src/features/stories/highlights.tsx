@@ -5,6 +5,7 @@ import {
   HIGHLIGHT_TITLE_MAX,
   highlightTitleRule,
 } from "@tokuly/core/notes/rules";
+import { storyPosts } from "@tokuly/core/stories";
 import { Check, GripVertical, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -92,8 +93,8 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
     try {
       const response = await storyClient().getHighlight({ highlightId: highlight.id });
       openStoryViewer(
-        [{ user, stories: response.stories, highlight: response.highlight ?? highlight }],
-        { storyId: response.stories[0]?.id },
+        [{ user, posts: storyPosts(response.stories), highlight: response.highlight ?? highlight }],
+        { postId: response.stories[0]?.id },
       );
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "stories" }));

@@ -1,5 +1,6 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { isNotFound } from "@tokuly/api";
+import { storyPosts } from "@tokuly/core/stories";
 import { useEffect, useRef } from "react";
 import { AdultsRating } from "#/components/adults-rating";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -24,8 +25,8 @@ export function StoryScreen({ storyId }: { storyId: string }) {
   useEffect(() => {
     if (!loaded || opened.current) return;
     opened.current = true;
-    openStoryViewer([{ user: loaded.owner, stories: [loaded] }], {
-      storyId: loaded.id,
+    openStoryViewer([{ user: loaded.owner, posts: storyPosts([loaded]) }], {
+      postId: loaded.id,
       onClose: () =>
         router.history.canGoBack() ? router.history.back() : void navigate({ to: "/notes" }),
     });

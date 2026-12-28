@@ -31,8 +31,8 @@ export function MomentsTodayScreen() {
 
   return (
     <Page
-      title={t("common:nav.plans")}
-      section="plans"
+      title={t("common:nav.notes")}
+      section="notes"
       actions={
         <div className="flex items-center gap-1">
           <Link

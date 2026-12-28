@@ -86,6 +86,20 @@ impl MomentService for Moments {
         .await
     }
 
+    async fn mark_moment_viewed(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, MarkMomentViewedRequest>,
+    ) -> ServiceResult<MarkMomentViewedResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_reads(user_id).await?;
+            Moments::mark_moment_viewed(self, user_id, parse_id(request.moment_id)?).await?;
+            ok(MarkMomentViewedResponse::default())
+        })
+        .await
+    }
+
     async fn get_moment(
         &self,
         ctx: RequestContext,

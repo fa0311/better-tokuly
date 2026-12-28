@@ -6,7 +6,8 @@ use tokuly_proto::{
     media::AssetPurpose,
     moments::{
         DeleteVlogRequest, DeleteVlogResponse, GetVlogCalendarRequest, GetVlogCalendarResponse, ListMyVlogsRequest,
-        ListMyVlogsResponse, MomentsEvent, PostVlogRequest, VlogAudience, moments_event::Event as Push,
+        ListMyVlogsResponse, MarkVlogViewedRequest, MarkVlogViewedResponse, MomentsEvent, PostVlogRequest,
+        VlogAudience, moments_event::Event as Push,
     },
     social::{AddCircleMembersRequest, AddCircleMembersResponse, CreateCircleRequest, CreateCircleResponse},
 };
@@ -310,4 +311,28 @@ async fn moderation_a_lost_upload_and_an_erased_account_take_vlogs_down() {
     assert_eq!(left, 0);
     assert!(ctx.friend_vlogs(b).await.is_empty());
     assert_eq!(ctx.get_vlog(b, &kept.id).await.unwrap_err().reason, "VLOG_NOT_FOUND");
+}
+
+#[tokio::test]
+async fn a_vlog_is_watched_once_it_was_played() {
+    let ctx = start().await;
+    let users = ctx.circle_of(&["あや", "べに"]).await;
+    let (a, b) = (&users[0], &users[1]);
+    let stranger = ctx.app.user("しらない").await;
+    let vlog = ctx.vlog(b, "2限").await;
+    assert!(vlog.viewed, "one's own is nothing new");
+    let ctx = &ctx;
+    let mark = |viewer| {
+        let request = MarkVlogViewedRequest { vlog_id: vlog.id.clone(), ..Default::default() };
+        async move { ctx.call::<_, MarkVlogViewedResponse>("MarkVlogViewed", viewer, &request).await }
+    };
+
+    assert!(!ctx.friend_vlogs(a).await[0].viewed);
+    assert!(!ctx.friend_vlogs(a).await[0].viewed, "being in a list is not being watched");
+    mark(a).await.unwrap();
+    mark(a).await.unwrap();
+    mark(b).await.unwrap();
+    assert!(ctx.friend_vlogs(a).await[0].viewed);
+    assert!(ctx.get_vlog(a, &vlog.id).await.unwrap().viewed);
+    assert_eq!(mark(&stranger).await.unwrap_err().reason, "VLOG_NOT_FOUND");
 }

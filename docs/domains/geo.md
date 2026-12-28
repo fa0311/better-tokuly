@@ -341,8 +341,10 @@ and what a [later reading](#what-leaves-a-map-says-so) gave stays. A `happened` 
 found gone and arrives after it is not taken in. What is open on the thing closes with it and nothing else moves: its
 bubble, its line in a stack's list (the list keeps its height and closes with its last line; a stack with one thing
 left is a bubble), its line in what happened at a place or a point (that sheet is about the spot and stays), and a
-reel while that entry plays; another entry leaves the reel and the one that plays goes on. The web's story row is read
-again if it is there, and keeps its room when its last face leaves.
+reel while that entry plays; another entry leaves the reel and the one that plays goes on. The row over the web's map
+is not a reading of the map: it is the row of today of ノート ([ui.md](../develop/ui.md#navigation)), so what leaves the
+map stays in it for as long as the post itself may be seen, and it keeps its room when its last face leaves. The reel of
+what somebody did at places (`StoryPanel`) opens from their sheet, their actions and what happened on the map.
 
 An event can be lost, so reading again stays the safety net: whenever a map opens, when the app comes back to the
 front, on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it
@@ -388,7 +390,7 @@ neither moves nor grows. Only what is posted in front of the viewer pops: the fi
 comes (back) onto it, play nothing again. On a pin with a running SOS nothing is drawn, and nothing may cover it.
 
 **A post has a card on the map** (`PostCard` of `features/map/happenings` in each client): its bubble, its line in a
-list and `/map?post=` open it, except a friend's story still in the tray, which plays at once. It shows who posted what,
+list and `/map?post=` open it, except a friend's story of today, which plays at once. It shows who posted what,
 the row to react with, and every action the model has for a post (`usePostActions` of `features/engagement`, for any
 surface that has only the post at hand). The way to it, "show on the map", stands wherever the post's menu or the card of
 a link to it does, and only while `SubjectEngagement.where_id` is set ([feed.md](feed.md)). A link finds a post however
