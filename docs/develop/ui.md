@@ -188,6 +188,14 @@ profile and their conversation alike, and never asks again who is meant.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see.
+- **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an
+  alert, a note, an event, a plan, a place sent into a talk) it is `PlaceFinder` of `features/places` in either app,
+  or `PickPlaceDialog` / `PickPlaceSheet` around it; what it reads and in which order is `placeFinderQuery`,
+  `foundPlaces` and `placesAtRest` of `@tokuly/core/places`. One field searches while it is typed into; without
+  words it lists one's own places, then those around once the position is known (a button asks for it, opening the
+  finder never does). A row is the same for a place and for an area, and a second button on it shows it on the map
+  before it is chosen. What others will read passes `forOthers`: another person's place that only friends see is not
+  offered there. A form that takes words of one's own (a plan's 「おうち」) keeps its field and has the finder beside it.
 - **Buttons that wait for an answer keep their room**, unseen, until it is there: nothing beside them moves.
 - **What a server may do without** (calls, AI, secret talks) is asked with `useFeature` of `features/chat` in either
   app: nothing where it has none, unseen room on the first read, dimmed with the reason while nobody knows. What a

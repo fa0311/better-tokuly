@@ -26,7 +26,7 @@ export type FoundSubject =
   | { kind: "place"; place: geo.Place }
   | ({ kind: "post" } & FoundPost)
   | { kind: "drop"; drop: geo.Drop; point: MapPoint }
-  | { kind: "at"; point: MapPoint };
+  | { kind: "at"; point: MapPoint; name?: string };
 
 /** The services a subject is asked of. */
 export interface SubjectClients {
@@ -49,7 +49,7 @@ export interface SubjectClients {
 export async function findSubject(
   queryClient: QueryClient,
   clients: SubjectClients,
-  { kind, id }: MapSubject,
+  { kind, id, name }: MapSubject,
   viewerId: string | undefined,
 ): Promise<FoundSubject | null> {
   switch (kind) {
@@ -124,7 +124,7 @@ export async function findSubject(
     }
     case "at": {
       const point = pointOf(id);
-      return point && { kind, point };
+      return point && { kind, point, ...(name && { name }) };
     }
   }
 }
