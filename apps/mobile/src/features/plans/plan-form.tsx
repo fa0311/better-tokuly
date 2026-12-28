@@ -25,14 +25,17 @@ import {
   planDescriptionRule,
   planTitleRule,
 } from "@tokuly/core/plans/rules";
+import { MapPinned } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Button } from "#/components/button";
 import { withForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { Field } from "#/components/text-field";
+import { PickPlaceSheet } from "#/features/places/place-finder";
 import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "./data";
 import { DaySheet, TimeSheet } from "./when-sheets";
@@ -61,6 +64,7 @@ export const PlanFields = withForm({
     const zone = usePlanZone();
     const today = todayYmd(zone);
     const startRange = planStartRange(today);
+    const [finding, setFinding] = useState(false);
     const [picking, setPicking] = useState<Picking>(null);
     const value = useStore(form.store, (state) => state.values);
     const set = (patch: Partial<PlanFormValue>) => {
@@ -226,6 +230,27 @@ export const PlanFields = withForm({
             />
           )}
         </form.AppField>
+        <View className="items-start">
+          <Button
+            testID="plan-form-find-place"
+            size="sm"
+            variant="secondary"
+            icon={<MapPinned size={16} color={colors.ink} />}
+            onPress={() => setFinding(true)}
+          >
+            {t("places:search.label")}
+          </Button>
+        </View>
+        <PickPlaceSheet
+          forOthers
+          visible={finding}
+          onClose={() => setFinding(false)}
+          onPick={({ placeId, name, address, location }) => {
+            form.setFieldValue("placeName", name);
+            form.setFieldValue("address", address);
+            form.setFieldValue("placeExtra", { name, placeId, location });
+          }}
+        />
         {value.placeName.trim() !== "" && (
           <form.AppField name="address" validators={{ onChange: placeAddressRule }}>
             {(field) => (

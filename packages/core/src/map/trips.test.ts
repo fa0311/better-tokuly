@@ -299,17 +299,13 @@ describe("where a trip goes", () => {
   });
 
   it("is the place that was found, else its point", () => {
-    const found = create(geo.PlaceSearchResultSchema, {
-      name: "駅前",
-      position: { lat: 35, lng: 139 },
-    });
+    const found = { placeId: "", name: "駅前", location: { lat: 35, lng: 139 } };
     expect(tripTo(found)).toEqual({
       name: "駅前",
       target: { case: "position", value: { lat: 35, lng: 139 } },
     });
-    const place = create(geo.PlaceSchema, { id: "p", name: "カフェ" });
-    expect(tripTo({ ...found, place })).toEqual({
-      name: "カフェ",
+    expect(tripTo({ ...found, placeId: "p" })).toEqual({
+      name: "駅前",
       target: { case: "placeId", value: "p" },
     });
   });

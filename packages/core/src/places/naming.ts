@@ -20,27 +20,3 @@ export interface PickedPlace {
   location?: LatLng;
   emoji: string;
 }
-
-/** What of the places found (or the viewer's own) can be chosen, by `mayNamePlace`. */
-export function placeChoices(
-  found: readonly (geo.PlaceSearchResult | { place: geo.Place })[],
-  viewerId: string | undefined,
-): PickedPlace[] {
-  return found.flatMap((result): PickedPlace[] => {
-    const { place } = result;
-    const spot = "position" in result ? result : undefined;
-    if (place && !mayNamePlace(place, viewerId)) return [];
-    const at = place?.center ?? spot?.position;
-    const name = place?.name || spot?.name;
-    if (!name) return [];
-    return [
-      {
-        placeId: place?.id ?? "",
-        name,
-        address: place?.address || spot?.address || "",
-        location: at && { lat: at.lat, lng: at.lng },
-        emoji: place?.emoji || "📍",
-      },
-    ];
-  });
-}

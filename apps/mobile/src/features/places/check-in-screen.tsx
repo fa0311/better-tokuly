@@ -4,14 +4,21 @@ import { type common, geo, type MessageInitShape, maxItems } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { historyKeys } from "@tokuly/core/history";
 import { mapKeys } from "@tokuly/core/map";
-import { checkInWhere, nearbyPlaces, placeKeys } from "@tokuly/core/places";
+import {
+  checkInWhere,
+  type FoundPlace,
+  nearbyPlaces,
+  placeEmoji,
+  placeKeys,
+} from "@tokuly/core/places";
 import {
   CHECK_IN_FIELD_OF_REASON,
   CHECK_IN_MESSAGE_MAX,
   checkInMessageRule,
 } from "@tokuly/core/places/rules";
 import { router, useNavigation } from "expo-router";
-import type { ReactNode } from "react";
+import { MapPinned } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -22,20 +29,32 @@ import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { GazetteerCredit } from "#/features/history/parts";
+import { useTheme } from "#/lib/theme";
+import type { NamedPoint } from "./check-in-path";
 import { asAccount, isRecent, NS, placeClient, useDevicePosition, usePlace } from "./data";
 import { PlaceBubble } from "./parts";
+import { PickPlaceSheet } from "./place-finder";
 
 const MAX_TAGGED = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? 20;
 
 /**
  * `/places/<id>/check-in` and `/places/check-in`: "I'm here", at a place,
  * or — without one — where the phone is, with the places around it to pick
- * from. A few words and the friends who are along are optional. It reaches
+ * from, or one that is looked for. `point` is a spot of the map. A few words and the friends who are along are optional. It reaches
  * all friends, whatever ghost mode says.
  */
-export function CheckInScreen({ placeId }: { placeId?: string }) {
+export function CheckInScreen({ placeId, point }: { placeId?: string; point?: NamedPoint }) {
   const { t } = useTranslation(NS);
   const query = usePlace(placeId ?? "");
+  if (point)
+    return (
+      <CheckInForm point={point}>
+        <Text testID="check-in-point" className="text-xl font-black text-ink">
+          📍 {point.name}
+        </Text>
+        <Text className="text-sm text-ink-soft">{t("checkIn.lead")}</Text>
+      </CheckInForm>
+    );
   if (!placeId) return <CheckInForm />;
   if (query.isPending) return <Spinner />;
   const place = query.data?.place;
@@ -55,13 +74,30 @@ export function CheckInScreen({ placeId }: { placeId?: string }) {
   );
 }
 
-function CheckInForm({ place, children }: { place?: geo.Place; children?: ReactNode }) {
+/** The place chosen: one around, or one that was looked for; null is where the phone is. */
+type Chosen = (Pick<FoundPlace, "placeId"> & Partial<Pick<FoundPlace, "location">>) | null;
+
+function CheckInForm({
+  place,
+  point,
+  children,
+}: {
+  place?: geo.Place;
+  point?: NamedPoint;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const next = useNextStep(AFTER.checkedIn);
   const navigation = useNavigation();
-  const here = useHere(!place);
+  const fixed = Boolean(place ?? point);
+  const here = useHere(!fixed);
 
+  const whereOf = (chosen: Chosen) =>
+    checkInWhere(
+      place?.id ?? chosen?.placeId,
+      (point && { lat: point.lat, lng: point.lng }) ?? chosen?.location ?? here.position,
+    );
   const checkIn = useMutation({
     mutationFn: (request: MessageInitShape<typeof geo.CheckInRequestSchema>) =>
       asAccount(() => placeClient().checkIn(request)),
@@ -82,12 +118,12 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: ReactN
     defaultValues: {
       message: "",
       tagged: [] as common.UserSummary[],
-      placeId: null as string | null,
+      place: null as Chosen,
     },
     onSubmit: async ({ value, formApi }) => {
       try {
         const answer = await checkIn.mutateAsync({
-          where: checkInWhere(place?.id ?? value.placeId, here.position),
+          where: whereOf(value.place),
           message: value.message.trim(),
           withUserIds: value.tagged.map((user) => user.id),
         });
@@ -98,17 +134,17 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: ReactN
       }
     },
   });
-  const { tagged, placeId: picked } = useStore(form.store, (state) => state.values);
-  const ready = Boolean(checkInWhere(place?.id ?? picked, here.position));
+  const { tagged, place: picked } = useStore(form.store, (state) => state.values);
+  const ready = Boolean(whereOf(picked));
 
   return (
     <Page testID="check-in">
       {children}
-      {!place && (
+      {!fixed && (
         <HerePicker
           here={here}
           picked={picked}
-          onPick={(id) => form.setFieldValue("placeId", id)}
+          onPick={(chosen) => form.setFieldValue("place", chosen)}
         />
       )}
       <form.AppField name="message" validators={{ onChange: checkInMessageRule }}>
@@ -184,19 +220,35 @@ function HerePicker({
   onPick,
 }: {
   here: ReturnType<typeof useHere>;
-  picked: string | null;
-  onPick(placeId: string | null): void;
+  picked: Chosen;
+  onPick(chosen: Chosen): void;
 }) {
   const { t } = useTranslation(NS);
-  if (here.pending)
+  const [finding, setFinding] = useState(false);
+  /** Looked for and chosen: it stands among the choices until another one is looked for. */
+  const [found, setFound] = useState<FoundPlace>();
+  const find = {
+    onFind: () => setFinding(true),
+    finder: (
+      <PickPlaceSheet
+        visible={finding}
+        onClose={() => setFinding(false)}
+        onPick={(place) => {
+          setFound(place);
+          onPick(place);
+        }}
+      />
+    ),
+  };
+  if (here.pending && !found)
     return (
-      <Where>
+      <Where {...find}>
         <Spinner />
       </Where>
     );
-  if (!here.position)
+  if (!here.position && !found)
     return (
-      <Where>
+      <Where {...find}>
         <View className="flex-row items-center gap-3 rounded-2xl bg-danger/10 px-4 py-2">
           <Text accessibilityRole="alert" className="min-w-0 flex-1 text-sm font-bold text-danger">
             {t("mobile:places.noRecentPosition")}
@@ -213,20 +265,31 @@ function HerePicker({
         </View>
       </Where>
     );
-  const choices = [
-    {
-      id: null,
-      emoji: "📍",
-      label: here.areaName ? t("checkIn.hereNamed", { name: here.areaName }) : t("checkIn.here"),
-    },
-    ...here.nearby.map((place) => ({
-      id: place.id,
-      emoji: place.emoji || "📍",
-      label: place.name,
-    })),
+  const choices: { key: string; chosen: Chosen; emoji: string; label: string }[] = [
+    ...(found ? [{ key: "found", chosen: found, emoji: found.emoji, label: found.name }] : []),
+    ...(here.position
+      ? [
+          {
+            key: "here",
+            chosen: null,
+            emoji: "📍",
+            label: here.areaName
+              ? t("checkIn.hereNamed", { name: here.areaName })
+              : t("checkIn.here"),
+          },
+        ]
+      : []),
+    ...here.nearby
+      .filter(({ id }) => id !== found?.placeId)
+      .map((place) => ({
+        key: place.id,
+        chosen: { placeId: place.id },
+        emoji: placeEmoji(place),
+        label: place.name,
+      })),
   ];
   return (
-    <Where>
+    <Where {...find}>
       {/* One line, as on the web: what is under it stays where it is as the places arrive. */}
       <ScrollView
         testID="check-in-places"
@@ -238,12 +301,14 @@ function HerePicker({
       >
         {choices.map((choice) => (
           <Choice
-            key={choice.id ?? "here"}
-            testID={`check-in-where-${choice.id ?? "here"}`}
-            selected={picked === choice.id}
+            key={choice.key}
+            testID={`check-in-where-${choice.key}`}
+            selected={
+              choice.key === "found" ? picked === found : picked?.placeId === choice.chosen?.placeId
+            }
             emoji={choice.emoji}
             label={choice.label}
-            onPress={() => onPick(choice.id)}
+            onPress={() => onPick(choice.chosen)}
           />
         ))}
       </ScrollView>
@@ -253,13 +318,34 @@ function HerePicker({
 }
 
 /** Where the check-in goes: as tall while the phone is asked as when it answered, or did not. */
-function Where({ children }: { children: ReactNode }) {
+function Where({
+  children,
+  onFind,
+  finder,
+}: {
+  children: ReactNode;
+  onFind(): void;
+  finder: ReactNode;
+}) {
   const { t } = useTranslation(NS);
+  const { colors } = useTheme();
   return (
     <Field label={t("checkIn.where")}>
       <View testID="check-in-where" className="min-h-[76px] gap-1.5">
         {children}
       </View>
+      <View className="items-start">
+        <Button
+          testID="check-in-find"
+          size="sm"
+          variant="secondary"
+          icon={<MapPinned size={16} color={colors.ink} />}
+          onPress={onFind}
+        >
+          {t("pick.other")}
+        </Button>
+      </View>
+      {finder}
     </Field>
   );
 }
