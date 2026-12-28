@@ -117,7 +117,7 @@ export function useBroadcast({
         setDevices(await navigator.mediaDevices.enumerateDevices());
       })
       .catch(async (error: unknown) => {
-        const why = captureProblem(error);
+        const why = captureProblem(error, source);
         const refused =
           source === "camera" &&
           why === "denied" &&
