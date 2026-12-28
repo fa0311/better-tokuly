@@ -67,7 +67,9 @@ function ProgressCard() {
       accessibilityLabel={t("study.progress")}
       className="gap-3 rounded-card bg-surface p-4"
     >
-      <Figure value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
+      <View className="flex-row">
+        <Figure value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
+      </View>
       {goalSeconds > 0 ? (
         <View className="gap-1.5">
           <View
@@ -127,12 +129,12 @@ function Figure({ value, label }: { value: string; label: string }) {
 /** The days in a row they studied, or reached the goal while they have one. */
 function StudyStreak() {
   const { t } = useTranslation(NS);
-  const { data } = useProgress();
+  const { data, isLoading } = useProgress();
   const zone = useAccountTimeZone();
   const now = useNow(60_000);
   const ends = useStreakEnds();
   // What could not be read is said above, where the same answer is shown.
-  if (!data) return null;
+  if (!data) return isLoading ? <Skeleton className="h-[124px] w-full" /> : null;
   const streak = studyStreak(data, now, zone);
   const by = data.goalMinutes > 0 ? "Goal" : "Study";
   return (
