@@ -909,7 +909,7 @@ const PRIMARY_PATHS: Readonly<Record<PrimaryId, readonly string[]>> = {
   map: ["/map"],
   // Mini apps are opened from the chats: a card, the ＋, and the button of the list.
   chat: ["/chat", "/miniapps"],
-  notes: ["/notes", "/tag", "/recap", "/stories"],
+  notes: ["/notes", "/tag", "/recap", "/stories", "/collections"],
   watch: ["/watch", "/c", "/playlist", "/party", "/clip", "/sound"],
   // つくる is an entry of the hub for every kind of thing made, shorts too.
   me: ["/me", "/studio", "/shorts/studio"],
