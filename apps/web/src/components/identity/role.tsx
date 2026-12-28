@@ -10,7 +10,7 @@ const TONES = {
 };
 
 /** What a person is in a room, beside their name; nothing for a plain member. `UserRow` draws it from `role`. */
-export function RoleChip({ role }: { role?: PersonRole }) {
+export function RoleChip({ role }: { role: PersonRole | undefined }) {
   const { t } = useTranslation("common");
   if (!role || role === "member") return null;
   return (

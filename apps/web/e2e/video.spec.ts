@@ -1267,6 +1267,9 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   await page.getByRole("tab", { name: /メンバー/ }).click();
   await expect(page.getByTestId("party-member")).toHaveCount(3);
   await expect(page.getByTestId("party-member").first()).toContainText("ホスト");
+  await expect(page.getByTestId("party-member").filter({ hasText: "とおりすがり" })).toContainText(
+    "ゲスト",
+  );
   await page.getByRole("button", { name: "とおりすがりのメニュー" }).click();
   await page.getByRole("menuitem", { name: "退出させる" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "退出させる" }).click();

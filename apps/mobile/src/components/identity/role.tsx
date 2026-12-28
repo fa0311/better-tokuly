@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 const TONES = { sun: "bg-sun", sky: "bg-sky", mint: "bg-mint", plain: "bg-surface-2" };
 
 /** What a person is in a room, beside their name; nothing for a plain member. `UserRow` draws it from `role`. */
-export function RoleChip({ role }: { role?: PersonRole }) {
+export function RoleChip({ role }: { role: PersonRole | undefined }) {
   const { t } = useTranslation("common");
   if (!role || role === "member") return null;
   const tone = ROLE_TONE[role];

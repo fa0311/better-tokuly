@@ -121,7 +121,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
             link={false}
             you={member.id === viewer.id}
             role={partyRole(member)}
-            badges={member.isGuest && <RoleChip />}
+            badges={member.isGuest && <RoleChip role="guest" />}
             hideHandle={member.isGuest}
             menu={actionsFor(member)}
             menuBusy={busy}

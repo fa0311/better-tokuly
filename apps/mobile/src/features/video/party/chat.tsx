@@ -130,7 +130,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
                   <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-soft">
                     {sender?.name}
                   </Text>
-                  {sender?.role === PartyRole.HOST && <RoleChip />}
+                  {sender?.role === PartyRole.HOST && <RoleChip role="host" />}
                   <Text className="text-xs text-ink-faint">{time(entry.atMs)}</Text>
                   {!mine && sender?.user && (
                     <Pressable
