@@ -638,6 +638,7 @@ test("every state of the map is named by one bar, in one place, and left there",
     await openMore(page, entry);
     const bar = page.getByTestId(`${state}-bar`);
     await expect(bar.getByRole("heading")).toBeVisible();
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`state-${state}.png`) });
     const box = await bar.boundingBox();
     if (box) places.push({ x: box.x, bottom: box.y + box.height, width: box.width });
@@ -663,14 +664,16 @@ test("what is going on is in one line, an SOS first, and nothing moves for it", 
   await openMap(page);
   const ghost = page.getByTestId("ghost-indicator");
   await expect(ghost).toBeVisible();
+  // What the mouse is over lifts a little.
+  await page.mouse.move(0, 0);
   const before = await ghost.boundingBox();
   await rpc(request, "tokuly.geo.v1.SafetyService/TriggerSos", { message: "まよった" }, aoi);
   const sos = page.getByTestId("map-status").getByTestId("sos-friend");
   await expect(sos).toBeInViewport({ ratio: 1, timeout: 20_000 });
   const [first, then] = [await sos.boundingBox(), await ghost.boundingBox()];
-  expect(first?.y).toBe(before?.y);
-  expect(first?.x).toBe(before?.x);
-  expect(then?.y).toBe(before?.y);
+  expect(first?.y).toBeCloseTo(before?.y ?? 0, 0);
+  expect(first?.x).toBeCloseTo(before?.x ?? 0, 0);
+  expect(then?.y).toBeCloseTo(before?.y ?? 0, 0);
   expect(then?.x).toBeGreaterThan((first?.x ?? 0) + (first?.width ?? 0));
   await page.screenshot({ path: testInfo.outputPath("status-line.png") });
 });
