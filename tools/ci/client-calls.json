@@ -110,8 +110,6 @@
         "notify.PushService.listDevices",
         "notify.PushService.sendTestPush",
         "quest.StreakService.getStreak",
-        "shorts.ShortFeedService.markNotInterested",
-        "shorts.ShortFeedService.undoNotInterested",
         "social.FollowService.updateFollowPrefs",
         "social.FriendService.discoverNearby"
       ]

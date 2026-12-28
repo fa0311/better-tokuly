@@ -2,6 +2,7 @@ import type { shorts } from "@tokuly/api";
 import {
   type FeedContext,
   type FeedSlide,
+  type ListOptions,
   pageOf,
   playbackSource,
   slideLoad,
@@ -24,14 +25,17 @@ import { ShortSlide } from "./slide";
  */
 export function ShortsFeed({
   context,
+  options,
   startId,
   pinned,
 }: {
   context: FeedContext;
+  /** The order the list was in, where it has several. */
+  options?: ListOptions;
   startId?: string;
   pinned?: shorts.Short;
 }) {
-  const list = useShortList(context);
+  const list = useShortList(context, options);
   const pages = (list.data?.pages ?? []).map((page, index) => ({
     param: list.data?.pageParams[index] as string,
     entries: page.entries,

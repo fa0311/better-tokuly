@@ -73,6 +73,7 @@ env:
       ACCOUNT: ${output.me}
       PASSWORD: ${PASSWORD}
 - tapOn: { id: "tab-shorts" }
+- tapOn: { id: "section-shorts" }
 - extendedWaitUntil:
     visible: { id: "shorts-feed" }
     timeout: 20000

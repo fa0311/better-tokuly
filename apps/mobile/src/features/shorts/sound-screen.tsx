@@ -1,15 +1,22 @@
+import { shorts } from "@tokuly/api";
+import { compactCount } from "@tokuly/core/engagement";
 import { type FeedContext, soundTitle } from "@tokuly/core/shorts";
+import { router } from "expo-router";
+import { Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { useNameOf } from "#/components/identity";
+import { Button } from "#/components/button";
+import { UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { useTheme } from "#/lib/theme";
 import { useShortList, useSound } from "./data";
 import { ShortGrid, watch } from "./grid";
 
-/** A sound: what it is, and the public shorts using it, newest first. */
+/** A sound: what it is and whose, the public shorts using it, newest first, and the way to make one more. */
 export function SoundScreen({ soundId }: { soundId: string }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("shorts");
+  const { t, i18n } = useTranslation("shorts");
+  const { colors } = useTheme();
   const context: FeedContext = { kind: "sound", key: soundId };
   const sound = useSound(soundId);
   const list = useShortList(context);
@@ -31,9 +38,48 @@ export function SoundScreen({ soundId }: { soundId: string }) {
                 : ""}
             </Text>
             {sound.data && (
-              <Text className="text-sm text-ink-soft">
-                {t("sound.uses", { count: Number(sound.data.useCount) })}
-              </Text>
+              <>
+                {sound.data.kind !== shorts.SoundKind.ORIGINAL ? (
+                  sound.data.artist ? (
+                    <Text className="text-sm font-bold text-ink-soft">{sound.data.artist}</Text>
+                  ) : null
+                ) : sound.data.channel ? (
+                  <UserName
+                    channel={sound.data.channel}
+                    size="sm"
+                    className="font-bold text-ink-soft"
+                  />
+                ) : (
+                  <Text className="text-sm font-bold text-ink-soft">{t("sound.originGone")}</Text>
+                )}
+                <Text className="text-sm text-ink-soft">
+                  {t("sound.uses", {
+                    count: compactCount(Number(sound.data.useCount), i18n.language),
+                  })}
+                </Text>
+                <View className="flex-row flex-wrap gap-2 pt-2">
+                  {sound.data.reusable && (
+                    <Button
+                      testID="sound-use"
+                      icon={<Plus size={18} color={colors["on-brand"]} />}
+                      onPress={() =>
+                        router.push({ pathname: "/shorts/new", params: { sound: soundId } })
+                      }
+                    >
+                      {t("sound.use")}
+                    </Button>
+                  )}
+                  {sound.data.originShortId ? (
+                    <Button
+                      testID="sound-origin"
+                      variant="secondary"
+                      onPress={() => router.push(`/shorts/shared/${sound.data?.originShortId}`)}
+                    >
+                      {t("sound.origin")}
+                    </Button>
+                  ) : null}
+                </View>
+              </>
             )}
           </View>
         }
