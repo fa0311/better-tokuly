@@ -181,7 +181,7 @@ export interface MessageLineProps {
   foot?: ReactNode;
   /** Under all of it: its answers, when it was sent, that it failed. */
   under?: ReactNode;
-  /** What the room lets the viewer do to it; read when it is opened. Unset where nothing can be done. */
+  /** What the room lets the viewer do to it, as it is when asked. Unset where nothing can be done. */
   menu?(): LineMenuContent;
   menuLabel?: string;
   /** It is what an address or a search led to. */
@@ -246,7 +246,8 @@ export function MessageLine({
     </Text>
   );
 
-  const offered = menu?.().actions ?? [];
+  // A bubble without a time has no 「…」: its menu is read when it is opened, not with every draw.
+  const offered = look === "bubble" && !when ? [] : (menu?.().actions ?? []);
   const more = press && offered.length > 0 && (
     <LineMenuButton testID={menuTestID} label={menuLabel} onPress={press} />
   );

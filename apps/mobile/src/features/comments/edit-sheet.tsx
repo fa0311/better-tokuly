@@ -52,6 +52,7 @@ export function EditCommentSheet({
         <MessageComposer
           look="box"
           rows={3}
+          autoFocus
           field={field}
           label={t("message:actions.edit")}
           sendLabel={t("composer.save")}
