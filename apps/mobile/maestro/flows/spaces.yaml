@@ -31,16 +31,16 @@ env:
 # the sheet asks before it drops what was written, then closes it without starting anything.
 - tapOn: { id: "spaces-create" }
 - extendedWaitUntil:
-    visible: { id: "spaces-create-sheet" }
+    visible: { id: "space-form-sheet" }
     timeout: 10000
-- tapOn: { id: "spaces-create-title" }
+- tapOn: { id: "space-form-title" }
 - inputText: "study room"
-- assertVisible: { id: "spaces-create-start" }
+- assertVisible: { id: "space-form-title" }
 - tapOn:
     point: 50%, 10%
 - tapOn: { id: "confirm-ok" }
 - waitForAnimationToEnd
-- assertNotVisible: { id: "spaces-create-sheet" }
+- assertNotVisible: { id: "space-form-sheet" }
 - tapOn: ${output.title}
 
 # Its screen. Entering connects the audio (LiveKit) as a listener. No headset is connected, so

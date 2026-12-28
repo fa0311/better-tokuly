@@ -2,7 +2,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, spaces } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { HangoutScreen } from "../hangout-screen";
 
@@ -71,4 +73,64 @@ it("invites friends from the hangout's menu", async () => {
   await fireEvent.press(screen.getByTestId("hangout-invite-confirm"));
 
   await waitFor(() => expect(sent).toEqual([{ hangoutId: "h1", userIds: ["aoi"] }]));
+});
+
+it("the owner hands a hangout over, takes a member out and an invitation back", async () => {
+  const asked: string[] = [];
+  const { MEMBER, INVITED } = spaces.HangoutMemberState;
+  const hangout = create(spaces.HangoutSchema, {
+    id: "h1",
+    name: "いつメン",
+    owner: user("me"),
+    memberCount: 2,
+    members: [
+      { user: user("me"), state: MEMBER, owner: true },
+      { user: user("aoi"), state: MEMBER },
+      { user: user("ren"), state: INVITED, invitedById: "aoi" },
+    ],
+    viewer: { state: MEMBER, owner: true, canInvite: true },
+  });
+  const service = {
+    getSpacesConfig: async () => ({ config: { audioEnabled: true } }),
+    getHangout: async () => ({ hangout }),
+    transferHangout: async ({ userId }: { userId: string }) => {
+      asked.push(`transfer:${userId}`);
+      return { hangout };
+    },
+    removeHangoutMember: async ({ userId }: { userId: string }) => {
+      asked.push(`remove:${userId}`);
+      return { hangout };
+    },
+  };
+  jest.mocked(api).mockReturnValue({ service: () => service } as never);
+  useSessionStore.setState({
+    state: { status: "signedIn", sessionId: "s1", me: { user: user("me") } },
+  } as never);
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 360, height: 720 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>
+        <HangoutScreen hangoutId="h1" />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+
+  // Nothing to do about oneself.
+  await screen.findByTestId("person-aoi-menu");
+  expect(screen.queryByTestId("person-me-menu")).toBeNull();
+  answerNextConfirm(true);
+  await fireEvent.press(screen.getByTestId("person-aoi-menu"));
+  await fireEvent.press(await screen.findByTestId("sheet-give-owner"));
+  await waitFor(() => expect(asked).toEqual(["transfer:aoi"]));
+  answerNextConfirm(true);
+  await fireEvent.press(screen.getByTestId("person-aoi-menu"));
+  await fireEvent.press(await screen.findByTestId("sheet-remove"));
+  await waitFor(() => expect(asked).toEqual(["transfer:aoi", "remove:aoi"]));
+  await fireEvent.press(screen.getByTestId("person-ren-menu"));
+  await fireEvent.press(await screen.findByTestId("sheet-withdraw"));
+  await waitFor(() => expect(asked[2]).toBe("remove:ren"));
 });

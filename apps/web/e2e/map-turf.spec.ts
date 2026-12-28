@@ -87,7 +87,7 @@ test("friends' ground is on the map in who knows it best, a tap names them, and 
   await expect(page.getByTestId("point-sheet")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("point-sheet")).toHaveCount(0);
-  const line = page.getByTestId("turf-line");
+  const line = page.getByTestId("turf-bar");
   await expect(line).toHaveCount(0);
   await openFromMore(page, "みんなのなわばりを見る");
   await expect(line).toHaveAttribute("data-state", "shown");
@@ -109,11 +109,18 @@ test("friends' ground is on the map in who knows it best, a tap names them, and 
   await expect(line).toHaveCount(0);
   await openFromMore(page, "みんなのなわばりを見る");
   await expect(line).toBeVisible();
-  await page.getByRole("button", { name: "しずかなマップ" }).click();
+  await openFromMore(page, "しずかなマップにする");
   await expect(line).toHaveCount(0);
   await openFromMore(page, "みんなのなわばりを見る");
   await expect(page.getByText("しずかなマップのあいだは、なわばりはお休みだよ")).toBeVisible();
   await expect(line).toHaveCount(0);
+  // What was on under it is there again.
+  await page.getByTestId("calm-close").click();
+  await expect(line).toBeVisible();
+  // Back leaves it, and the map is still there.
+  await page.goBack();
+  await expect(line).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map/);
 });
 
 test("turf says when it cannot be read, and is there on another try", async ({
@@ -129,7 +136,7 @@ test("turf says when it cannot be read, and is there on another try", async ({
   await page.goto("/map");
   await mapAtRest(page);
   await openFromMore(page, "みんなのなわばりを見る");
-  const line = page.getByTestId("turf-line");
+  const line = page.getByTestId("turf-bar");
   await expect(line).toHaveAttribute("data-state", "failed");
   const before = await line.boundingBox();
   broken = false;

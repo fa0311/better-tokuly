@@ -121,7 +121,7 @@ describe("turf on the map", () => {
     mockTurf.mockResolvedValue(answer(2));
     await openMap();
     expect(mockTurf).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("turf-line")).toBeNull();
+    expect(screen.queryByTestId("turf-bar")).toBeNull();
 
     await switchTurf();
     await waitFor(() => expect(screen.getByTestId("turf-shown")).toBeOnTheScreen());
@@ -144,7 +144,7 @@ describe("turf on the map", () => {
     await openMap();
     await act(() => useHappenings.getState().setCalm(true));
     await switchTurf();
-    expect(screen.queryByTestId("turf-line")).toBeNull();
+    expect(screen.queryByTestId("turf-bar")).toBeNull();
     expect(mockTurf).not.toHaveBeenCalled();
   });
 

@@ -253,8 +253,17 @@ profile and their conversation alike, and never asks again who is meant.
   friend, arrival alerts, trips, links. The own pin opens it at sharing, 👻 at ghost mode, a chip or a notice at what
   it is about, an address at its part (`/map?panel=trips`). A new setting of how one is seen is a part of it or in
   one, never a sheet or a menu entry of its own.
-- **The map's もっと has SOS, then what changes the map** (the replay, meeting halfway, turf), the same in the web and
-  the app. What leads to a page or to a sheet about oneself is not in it.
+- **The map's もっと has SOS, then what changes the map** (the replay, meeting halfway, turf, the calm map), the same in
+  the web and the app. What leads to a page or to a sheet about oneself is not in it.
+- **One bar for a state of the map.** What the map shows besides who is where now is a state (`MAP_STATES` of
+  `@tokuly/core/map`), and `MapStateBar` of `features/map` in either app is its bar: over the tab bar, with the
+  state's name, one line about it, the ✕ that leaves it, and under that what works it. One shows at a time
+  (`mapState`); what is under it is there again once it is left. Back leaves it too, except the calm map, which is
+  kept for the next visit. A new state is an entry of `MAP_STATES`, never a bar or a pressed button of its own.
+- **One line for what is going on.** Under the name of the place, `StatusLine` has an SOS first, always, then a stop of
+  sharing that friends have not heard of, ghost mode, trips, and why one's own pin is missing. It scrolls sideways, comes back to its
+  start when an SOS begins, and has its room whatever is in it, so that nothing moves for an SOS or a gap in the
+  connection. A tap opens what it is about. A new status is in this line.
 - **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.

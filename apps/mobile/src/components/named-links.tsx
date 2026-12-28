@@ -70,9 +70,10 @@ function hashtagHref(tag: string, scope: HashtagScope): Href {
       return `/shorts/tag/${encoded}`;
     case "news":
       return `/news?tag=${encoded}`;
+    case "spaces":
+      return `/spaces?tag=${encoded}`;
     case "videos":
     case "live":
-    case "spaces":
       return `/search?q=${encodeURIComponent(`#${tag}`)}`;
     default:
       return `/notes/tag/${encoded}`;

@@ -7,6 +7,7 @@ import {
   formFromPlan,
   PLAN_MAX_LENGTH_DAYS,
   type PlanFormValue,
+  participantActions,
   planStartRange,
   planTimeText,
   timeProblem,
@@ -205,5 +206,25 @@ describe("who may invite", () => {
 
   it("is not a guest who declined (the server refuses them)", () => {
     expect(canInvite(plan(plans.PlanRole.GUEST, plans.Rsvp.DECLINED))).toBe(false);
+  });
+});
+
+describe("what a host can do about someone in the plan", () => {
+  const { HOST, CO_HOST, GUEST } = plans.PlanRole;
+  const of = (myRole: plans.PlanRole, role: plans.PlanRole, status = plans.PlanStatus.ACTIVE) =>
+    participantActions(
+      create(plans.PlanSchema, { status, myRole }),
+      create(plans.PlanParticipantSchema, { user: { id: "b" }, role }),
+      "a",
+    );
+
+  it("is the host's to give, and a co-host takes out guests only", () => {
+    expect(of(HOST, GUEST)).toEqual(["makeCoHost", "handOver", "remove"]);
+    expect(of(HOST, CO_HOST)).toEqual(["makeGuest", "handOver", "remove"]);
+    expect(of(CO_HOST, GUEST)).toEqual(["remove"]);
+    expect(of(CO_HOST, CO_HOST)).toEqual([]);
+    expect(of(CO_HOST, HOST)).toEqual([]);
+    expect(of(GUEST, GUEST)).toEqual([]);
+    expect(of(HOST, GUEST, plans.PlanStatus.CANCELLED)).toEqual([]);
   });
 });

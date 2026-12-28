@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { spaces } from "@tokuly/api";
+import { common, spaces } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
@@ -9,6 +9,7 @@ import {
   BellOff,
   Crown,
   Ellipsis,
+  Flag,
   LogOut,
   Mic,
   MicOff,
@@ -30,6 +31,7 @@ import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -146,6 +148,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const viewer = hangout.viewer;
   const owner = Boolean(viewer?.owner);
   const [sheet, setSheet] = useState<"menu" | "invite" | "edit" | null>(null);
+  const [reporting, setReporting] = useState(false);
   const next = useNextStep(AFTER.hangoutMade, { invite: () => setSheet("invite") });
   useJustMade(
     hangout.id,
@@ -267,6 +270,16 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
           said: () => say(SPACES_ANSWERS, viewer?.muted ? "toast.noticesOn" : "toast.noticesOff"),
         }),
     },
+    ...(owner
+      ? []
+      : [
+          {
+            key: "report",
+            label: t("engagement:report.action"),
+            icon: <Flag size={20} color={colors.ink} />,
+            onPress: () => setReporting(true),
+          },
+        ]),
     {
       key: owner ? "delete" : "quit",
       label: t(owner ? "hangout.delete" : "common:people.leave"),
@@ -465,6 +478,10 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
         onClose={() => setSheet(null)}
       />
       <HangoutForm visible={sheet === "edit"} hangout={hangout} onClose={() => setSheet(null)} />
+      <ReportSheet
+        subject={reporting ? { type: common.SubjectType.SPACE, id: hangout.id } : null}
+        onClose={() => setReporting(false)}
+      />
     </SafeAreaView>
   );
 }

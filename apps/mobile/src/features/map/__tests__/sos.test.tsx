@@ -121,14 +121,14 @@ const push = (sos: geo.Sos) => act(async () => sosTold(queryClient, sos, "me"));
 describe("a friend's SOS", () => {
   it("takes the line kept for it, leads to them, and says in their card when it is over", async () => {
     await show();
-    const room = screen.getByTestId("sos-line").props.style;
+    const room = screen.getByTestId("map-status").props.style;
     mockGetActiveSos.mockResolvedValue(running([theirs]));
     await push(theirs);
     await waitFor(() => expect(screen.getByTestId("sos-friend")).toBeOnTheScreen());
     expect(screen.getByTestId("sos-friend")).toHaveTextContent(
       /あおいがSOSを出してる！.*道にまよった/,
     );
-    expect(screen.getByTestId("sos-line").props.style).toEqual(room);
+    expect(screen.getByTestId("map-status").props.style).toEqual(room);
 
     await fireEvent.press(screen.getByTestId("sos-friend"));
     expect(screen.getByTestId("sos-answer")).toHaveTextContent(/道にまよった/);

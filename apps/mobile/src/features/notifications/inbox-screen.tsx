@@ -10,12 +10,14 @@ import {
 } from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import * as WebBrowser from "expo-web-browser";
-import { MailCheck, Trash2, UserRound } from "lucide-react-native";
+import { Ellipsis, MailCheck, Trash2, UserRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
+import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -29,16 +31,19 @@ import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { markRead, removeNotifications, useInbox, useUnread } from "./data";
+import { clearNotifications, markRead, removeNotifications, useInbox, useUnread } from "./data";
 import { EntryText } from "./entry-text";
+import { usePreferences } from "./preferences";
 import { PushCard } from "./push-card";
 import { targetOf } from "./target";
 
-const FILTERS = {
-  all: { category: "", unreadOnly: false },
-  unread: { category: "", unreadOnly: true },
-} satisfies Record<string, InboxFilter>;
-type Tab = keyof typeof FILTERS;
+/** Everything, what is unread, or one category (`c:<id>`), as the web's tabs. */
+type Tab = "all" | "unread" | `c:${string}`;
+
+const filterOf = (tab: Tab): InboxFilter => ({
+  category: tab.startsWith("c:") ? tab.slice(2) : "",
+  unreadOnly: tab === "unread",
+});
 
 type Item = { type: "section"; bucket: DayBucket } | { type: "entry"; entry: notify.Notification };
 
@@ -83,55 +88,123 @@ function open(queryClient: ReturnType<typeof useQueryClient>, entry: notify.Noti
   else if (target?.type === "web") void WebBrowser.openBrowserAsync(target.url);
 }
 
-/** The inbox: what happened, grouped by day, newest first; the push switch on top. */
+/**
+ * The inbox: what happened, grouped by day, newest first, all of it or a category's; the push
+ * switch on top. Its menu clears what the tab holds.
+ */
 export function InboxScreen() {
   const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("all");
-  const inbox = useInbox(FILTERS[tab]);
+  const [menu, setMenu] = useState(false);
+  const { colors } = useTheme();
+  const { category } = filterOf(tab);
+  const inbox = useInbox(filterOf(tab));
   const unread = useUnread();
   const entries = entriesOf(inbox.data);
+  const categories = usePreferences().data?.categories ?? [];
+  const tabs: Tab[] = [
+    "all",
+    "unread",
+    ...categories.map((entry) => `c:${entry.category}` as const),
+  ];
+  const labelOf = (id: string) => categories.find((entry) => entry.category === id)?.label ?? "";
+  const unreadHere = category ? (unread.byCategory[category] ?? 0) : unread.total;
+  const failed = (error: unknown) =>
+    toast.error(errorMessage(error, { namespace: "notifications" }));
 
   const readAll = () => {
     const newest = entries[0];
     if (!newest) return;
-    markRead(queryClient, { upToId: newest.id }).then(
+    markRead(queryClient, { upToId: newest.id, category }).then(
       (count) => count > 0 && say(NOTIFICATIONS_ANSWERS, "toast.markedRead", { count }),
-      (error) => toast.error(errorMessage(error, { namespace: "notifications" })),
+      failed,
     );
   };
+  const clear = (readOnly: boolean) =>
+    void confirm({
+      title: t(readOnly ? "clear.readTitle" : "clear.allTitle"),
+      description: [
+        t(readOnly ? "clear.readBody" : "clear.allBody"),
+        category && t("clear.onlyCategory", { category: labelOf(category) }),
+      ]
+        .filter(Boolean)
+        .join(" "),
+      confirmLabel: t("clear.confirm"),
+      danger: true,
+      onConfirm: () =>
+        void clearNotifications(queryClient, { category, readOnly })
+          .then((count) =>
+            say(NOTIFICATIONS_ANSWERS, count > 0 ? "toast.cleared" : "toast.nothingToClear", {
+              count,
+            }),
+          )
+          .catch(failed),
+    });
 
   return (
     <View className="flex-1 bg-bg" testID="inbox-screen">
-      <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
+      <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="inbox-tab"
-          items={(Object.keys(FILTERS) as Tab[]).map((key) => ({
-            value: key,
-            label: t(`tabs.${key}`),
-            badge: key === "unread" ? unread.total : undefined,
-          }))}
+          items={tabs.map((key) => {
+            const id = filterOf(key).category;
+            return {
+              value: key,
+              label: key === "all" || key === "unread" ? t(`tabs.${key}`) : labelOf(id),
+              badge:
+                key === "unread" ? unread.total : id ? (unread.byCategory[id] ?? 0) : undefined,
+            };
+          })}
           value={tab}
           onChange={setTab}
         />
-        {unread.total > 0 && (
+      </View>
+      <View className="flex-row items-center justify-end gap-2 px-4 pb-1">
+        {unreadHere > 0 && (
           <Button testID="inbox-read-all" size="sm" variant="secondary" onPress={readAll}>
             {t("actions.markAllRead")}
           </Button>
         )}
+        <IconButton
+          testID="inbox-more"
+          label={t("actions.more")}
+          icon={<Ellipsis size={20} color={colors.ink} />}
+          onPress={() => setMenu(true)}
+        />
       </View>
-      <TabPages values={Object.keys(FILTERS) as Tab[]} value={tab} onChange={setTab}>
-        {(page) => <InboxList tab={page} />}
+      <TabPages values={tabs} value={tab} onChange={setTab}>
+        {(page) => <InboxList tab={page} category={labelOf(filterOf(page).category)} />}
       </TabPages>
+      <ActionSheet
+        visible={menu}
+        title={t("title")}
+        onClose={() => setMenu(false)}
+        actions={[
+          {
+            key: "clear-read",
+            label: t("actions.clearRead"),
+            icon: <MailCheck size={20} color={colors.ink} />,
+            onPress: () => clear(true),
+          },
+          {
+            key: "clear-all",
+            label: t("actions.clearAll"),
+            icon: <Trash2 size={20} color={colors.danger} />,
+            destructive: true,
+            onPress: () => clear(false),
+          },
+        ]}
+      />
     </View>
   );
 }
 
 /** One tab of the inbox: its entries under their day headings, read further at the end. */
-function InboxList({ tab }: { tab: Tab }) {
+function InboxList({ tab, category }: { tab: Tab; category: string }) {
   const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
-  const inbox = useInbox(FILTERS[tab]);
+  const inbox = useInbox(filterOf(tab));
   const refresh = usePullRefresh(() => inbox.refetch());
   const entries = entriesOf(inbox.data);
   const now = Date.now();
@@ -197,6 +270,12 @@ function InboxList({ tab }: { tab: Tab }) {
         ListEmptyComponent={
           tab === "unread" ? (
             <EmptyState emoji="✨" title={t("empty.unreadTitle")} body={t("empty.unreadBody")} />
+          ) : tab !== "all" ? (
+            <EmptyState
+              emoji="📭"
+              title={t("empty.categoryTitle", { category })}
+              body={t("empty.categoryBody")}
+            />
           ) : (
             <Nothing of="notifications" />
           )

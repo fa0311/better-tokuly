@@ -1,5 +1,5 @@
 import type { plans } from "@tokuly/api";
-import { planIcsEvent } from "@tokuly/core/plans";
+import { type IcsEvent, planIcsEvent } from "@tokuly/core/plans";
 import { icsText } from "@tokuly/core/plans/ics";
 import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
@@ -30,15 +30,21 @@ function withRandomUUID<T>(run: () => T): T {
  * imports it, or it is saved or sent on. `url` is the plan's page.
  */
 export async function sharePlanCalendar(plan: plans.Plan, url: string): Promise<void> {
-  // Named after the plan, as the web's download is; the characters a file name cannot hold go.
-  const name = (plan.title || "plan").replace(/[\\/:*?"<>|]/g, "_");
+  // Named after the plan, as the web's download is.
+  await shareCalendar(plan.title || "plan", [planIcsEvent(plan, url)]);
+}
+
+/** [`sharePlanCalendar`] for any events, in a file named `title`. */
+export async function shareCalendar(title: string, events: IcsEvent[]): Promise<void> {
+  // The characters a file name cannot hold go.
+  const name = title.replace(/[\\/:*?"<>|]/g, "_");
   const file = new File(Paths.cache, `${name}.ics`);
   if (file.exists) file.delete();
   file.create();
-  file.write(withRandomUUID(() => icsText([planIcsEvent(plan, url)])));
+  file.write(withRandomUUID(() => icsText(events)));
   await Sharing.shareAsync(file.uri, {
     mimeType: "text/calendar",
     UTI: "com.apple.ical.ics",
-    dialogTitle: plan.title,
+    dialogTitle: title,
   });
 }

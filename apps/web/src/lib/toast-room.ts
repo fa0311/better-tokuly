@@ -126,10 +126,10 @@ export function useStandsOnBottom<T extends HTMLElement>(ref?: Ref<T>): RefCallb
 
 /**
  * The ref of what has to be pressed now if at all, wherever it stands: no toast lies on it, and none
- * opens over it. It counts for as long as it is mounted.
+ * opens over it. It counts for as long as it is mounted. `ref`, when given, is kept pointing at it too.
  */
-export function useUrgent<T extends HTMLElement>(): RefCallback<T> {
-  return useTakesRoom<T>("urgent");
+export function useUrgent<T extends HTMLElement>(ref?: Ref<T>): RefCallback<T> {
+  return useTakesRoom("urgent", ref);
 }
 
 /** Points `ref` (an object or a callback) at `element`; returns what lets it go again. */

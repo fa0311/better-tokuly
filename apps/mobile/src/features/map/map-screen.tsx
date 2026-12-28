@@ -17,6 +17,7 @@ import {
   type MapPoint,
   ME_SUBTITLES,
   type MePart,
+  mapState,
   type PostRef,
   pressedPoint,
   replayDayOf,
@@ -26,7 +27,7 @@ import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import type { Middle } from "@tokuly/core/meet";
 import { mapPanel } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
-import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   ChevronRight,
   Compass,
@@ -43,7 +44,6 @@ import { AccessibilityInfo, BackHandler, Keyboard, Pressable, Text, View } from 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { Urgent } from "#/components/toast";
 import { useCreateSubject } from "#/features/create/store";
 import { useAccountTimeZone } from "#/features/history/data";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
@@ -55,7 +55,7 @@ import { useNow } from "#/lib/clock";
 import { sideOf, useLayout } from "#/lib/layout";
 import { useMapStyle } from "#/lib/map-style";
 import { say } from "#/lib/say";
-import { type Colors, sticker, useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { boundsOf, boundsOfPoints, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
 import {
   useActiveSos,
@@ -101,14 +101,16 @@ import { MePanel, MeTabs } from "./me-panel";
 import { MeetBar, MeetLayer, MeetPanel } from "./meet";
 import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
 import { endReplay, isReplaying, openReplay, useReplay, useReplaying } from "./replay-store";
-import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
-import { SosAnswer, SosLine, SosPanel } from "./sos";
+import { SosAnswer, SosPanel } from "./sos";
 import { PLACES_ZOOM, PlacesLayer } from "./spot/places-layer";
 import { PlaceSpot, PointBubble, PointSpot } from "./spot/sheets";
+import { CalmBar } from "./state-bar";
+import { StatusLine, useStatusRoom } from "./status-line";
+import { StatusPill } from "./status-pill";
 import { useMapSubject } from "./subject";
-import { TripChips, TripLayer } from "./trips";
+import { TripLayer } from "./trips";
 import type { TurfView } from "./turf/layer";
-import { TurfLine, TurfPanel } from "./turf/panel";
+import { TurfBar, TurfPanel } from "./turf/panel";
 import { setTurf, useTurf } from "./turf/store";
 
 /** Once it is switched on: h3-js, which comes with it, sets aside 32 MB. */
@@ -170,11 +172,11 @@ type Panel =
 const ABOUT_NOW: ReadonlySet<Panel["kind"]> = new Set(["friend", "list", "gathering", "me", "sos"]);
 
 const NO_PADDING = { top: 0, right: 0, bottom: 0, left: 0 };
-/** What the bar of a replay, or of meeting halfway, needs beside a sheet to have a place of its own there, and its widest. */
+/** What the bar of a state of the map needs beside a sheet to have a place of its own there, and its widest. */
 const MIN_BAR = 340;
 const MAX_BAR = 576;
 /** Such a bar at the usual text size, until it is measured. */
-const BAR_HEIGHT = 130;
+const BAR_HEIGHT = 60;
 
 const membersOf = (crowds: readonly Crowd[]) =>
   new Set(crowds.flatMap(({ members }) => members.map(({ userId }) => userId)));
@@ -261,9 +263,10 @@ export function MapScreen() {
     area: undefined as Area | undefined,
   });
   const [pinHeight, setPinHeight] = useState(PIN_HEIGHT);
-  /** Where the title's part begins, and where in it the SOS line ends. */
+  /** Where the title's part begins, and where in it the status line does. */
   const [titleTop, setTitleTop] = useState(0);
-  const [sosLineEnd, setSosLineEnd] = useState(0);
+  const [lineTop, setLineTop] = useState(0);
+  const lineRoom = useStatusRoom();
   /** The ground on screen as the map gave it, once it came to rest. */
   const [turfView, setTurfView] = useState<TurfView | null>(null);
   const turfOn = useTurf((state) => state.on);
@@ -303,8 +306,8 @@ export function MapScreen() {
   /** Who is picked to meet halfway, while somebody is picking. */
   const picked = useMeet((state) => state.picked);
   const meeting = picked !== null;
-  /** Turf is on the map: not on a calm one, nor under a day's replay or friends being picked. */
-  const turf = turfOn && !calm && !replaying && !meeting;
+  const state = mapState({ replaying, meeting, calm, turf: turfOn });
+  const turf = state === "turf";
   const allPicked = (userIds: readonly string[]) =>
     picked !== null && userIds.length > 0 && userIds.every((id) => picked.includes(id));
   const meet = (userId?: string) => {
@@ -349,15 +352,17 @@ export function MapScreen() {
   }, []);
   useFocusEffect(
     useCallback(() => {
-      if (!panel && !replaying && !meeting) return;
+      // The calm map is how the map is kept: back leaves the app from it as from any other.
+      if (!panel && (!state || state === "calm")) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
         if (panel) backPanel();
         else if (replaying) leaveReplay();
-        else endMeet();
+        else if (meeting) endMeet();
+        else setTurf(false);
         return true;
       });
       return () => subscription.remove();
-    }, [backPanel, panel, replaying, meeting]),
+    }, [backPanel, panel, state]),
   );
 
   // An address can open a panel (`/map?panel=ghost`, as on the web), once.
@@ -368,6 +373,7 @@ export function MapScreen() {
     if (kind === "replay") startReplay(replayDayOf({ day }));
     else if (kind === "meet") meet();
     else if (kind === "turf") setTurf(true);
+    else if (kind === "calm") setCalm(true);
     else setStack([kind === "sos" ? { kind } : { kind: "me", part: kind }]);
     router.setParams({ panel: undefined, day: undefined });
   }, [asked, day]);
@@ -403,16 +409,19 @@ export function MapScreen() {
   const alone = pins.filter((location) => !crowded.has(location.userId));
   const readAloud = useScreenReader();
 
-  // A sheet about something on the map leaves room for its pin under the SOS line, which would
-  // cover it. The line has its room whether or not an SOS runs, so one that starts covers nothing.
+  // A sheet about something on the map leaves room for its pin under the status line, which would
+  // cover it. The line has its room whether or not anything is in it, so an SOS that starts covers
+  // nothing.
   const pinRoom = {
-    top: insets.top + HUD_TOP + titleTop + sosLineEnd + PIN_GAP + pinHeight,
+    top: insets.top + HUD_TOP + titleTop + lineTop + lineRoom + PIN_GAP + pinHeight,
     bottom: overlayBottom + SHEET_GAP + PIN_GAP,
   };
   // On a wide window the card stands at the left, up to the title: what it is about is beside it.
   const { widthClass, width, fold } = useLayout();
   const side = sideOf(width, fold);
   const aside = widthClass !== "compact";
+  /** A card is open whose pin comes to be under the status line, or which stands there itself. */
+  const overPin = panel !== null && (aside || WITH_PIN.has(panel.kind));
   const asideWidth = Math.min(SIDE_SHEET, side.width - 16);
   const asideMax = Math.min(
     640,
@@ -437,7 +446,7 @@ export function MapScreen() {
     ? { top: 0, right: 0, bottom: 0, left: side.left + insets.left + 8 + asideWidth }
     : { top: pinRoom.top, right: 0, bottom: pinRoom.bottom + pinSheetMax, left: 0 };
   // With a sheet about several places (a trip's way, the friends in a group) they share what it leaves,
-  // under the SOS line where the screen has the height for it.
+  // under the status line where the screen has the height for it.
   const severalTop = pinRoom.top - pinHeight;
   const severalSheetMax = aside
     ? sheetMax
@@ -590,7 +599,7 @@ export function MapScreen() {
   const showEveryone = () => {
     const points: MapPoint[] = pins.flatMap(({ position }) => (position ? [position] : []));
     if (own) points.push(own);
-    showAll(points);
+    showAll(points, 84 + (state ? barHeight + SHEET_GAP : 0));
   };
 
   /** Brings all of these into view, clear of what floats over the map: at its foot the row of friends, or what is as high as `foot`. */
@@ -604,10 +613,11 @@ export function MapScreen() {
       focus(west, south);
       return;
     }
-    // Leave room for the pins and their bubbles, the title, the round buttons and the bottom toolbar.
+    // Leave room for the pins and their bubbles under the status line, the round buttons and the
+    // bottom toolbar.
     const side = Math.min(48, mapSize.width / 6);
     const right = Math.min(insets.right + 96, mapSize.width / 4);
-    const vertical = Math.min(insets.top + 250, mapSize.height / 3);
+    const vertical = Math.min(pinRoom.top, mapSize.height * 0.4);
     camera.current?.fitBounds([west, south, east, north], {
       padding: {
         top: vertical,
@@ -735,9 +745,9 @@ export function MapScreen() {
         style={{ flex: 1 }}
         mapStyle={mapStyle}
         attribution
-        // The credit stands above such a bar, which is there as long as the replay or the picking.
+        // The credit stands above such a bar, which is there as long as the state is.
         attributionPosition={{
-          bottom: overlayBottom + (replaying || meeting ? barHeight + SHEET_GAP : 0),
+          bottom: overlayBottom + (state ? barHeight + SHEET_GAP : 0),
           left: 8,
         }}
         logo={false}
@@ -921,36 +931,21 @@ export function MapScreen() {
           onLayout={({ nativeEvent: { layout } }) => setTitleTop(layout.y)}
         >
           <MapTitle center={opened ? mapView.center : null} zoom={mapView.zoom} />
-          <SosLine
+          <StatusLine
             now={now}
+            ghost={ghostChip}
+            inRoom={overPin}
             onFriend={(theirs) => theirs.user && openFriend(theirs.user.id, theirs)}
-            onLayout={({ nativeEvent: { layout } }) => setSosLineEnd(layout.y + layout.height)}
+            onPart={openMe}
+            onTop={setLineTop}
           />
-          {/* With a card about a pin open, what is under the SOS line gives the pin its place; with
-              any card beside the map, the card its own. */}
-          {!(panel && (aside || WITH_PIN.has(panel.kind))) && (
-            <View pointerEvents="box-none" className="max-w-[420px] gap-2">
-              {ghostChip && (
-                <StatusPill
-                  testID="ghost-status"
-                  tone="ink"
-                  icon={<Ghost size={16} color={theme.colors.surface} />}
-                  label={ghostChip}
-                  onPress={() => openMe("ghost")}
-                />
-              )}
-              <SharingStatus onPress={() => openMe("sharing")} />
-              {readAloud && (
-                <StatusPill
-                  testID="happenings-list"
-                  tone="surface"
-                  icon={<Sparkles size={14} color={theme.colors.ink} />}
-                  label={t("happenings.title")}
-                  onPress={() => setPanel({ kind: "happenings" })}
-                />
-              )}
-              <SharingStatus undelivered onPress={() => openMe("sharing")} />
-            </View>
+          {readAloud && !overPin && (
+            <StatusPill
+              testID="happenings-list"
+              icon={<Sparkles size={14} color={theme.colors.ink} />}
+              label={t("happenings.title")}
+              onPress={() => setPanel({ kind: "happenings" })}
+            />
           )}
         </View>
       </View>
@@ -1004,13 +999,6 @@ export function MapScreen() {
             setStack((open) => [...open.filter(({ kind }) => kind !== "more"), { kind: "more" }])
           }
         />
-        <MapAction
-          testID="map-calm"
-          label={t("happenings.calm")}
-          icon={<Sparkles size={20} color={calm ? theme.colors["on-brand"] : theme.colors.ink} />}
-          active={calm}
-          onPress={() => setCalm(!calm)}
-        />
         {isTurned(mapView) && (
           <MapAction
             testID="map-north"
@@ -1035,44 +1023,48 @@ export function MapScreen() {
 
       <View
         pointerEvents="box-none"
-        className="absolute"
-        style={{
-          bottom: overlayBottom,
-          left: (aside ? (barBeside ? cardRoom.left : side.left + insets.left) : insets.left) + 8,
-          right: insets.right + 8,
-          maxWidth: MAX_BAR,
-        }}
+        className="absolute inset-x-0"
+        style={{ bottom: overlayBottom }}
       >
-        <ReplayDay
-          reading={panel !== null}
-          beside={barBeside}
-          onDay={onDay}
-          onHeight={setBarHeight}
-          onClose={leaveReplay}
-        />
-        {meeting && (!panel || barBeside) && <MeetBar onHeight={setBarHeight} onFind={openMeet} />}
-      </View>
-      {!panel && !replaying && !meeting && (
+        {/* Over the bar of a state that leaves the map live. */}
+        {!panel && !replaying && !meeting && (
+          <View pointerEvents="box-none" style={{ paddingBottom: state ? SHEET_GAP : 0 }}>
+            <FriendCarousel
+              friends={friends}
+              pins={pins}
+              online={online}
+              ghost={ghost}
+              now={now}
+              onPick={(userId) => openFriend(userId)}
+            />
+          </View>
+        )}
         <View
           pointerEvents="box-none"
-          className="absolute inset-x-0"
-          style={{ bottom: overlayBottom }}
+          style={{
+            marginLeft:
+              (aside ? (barBeside ? cardRoom.left : side.left + insets.left) : insets.left) + 8,
+            marginRight: insets.right + 8,
+            maxWidth: MAX_BAR,
+          }}
         >
-          {/* On top, over room for the chips: neither the line nor a trip that starts moves what is there. */}
-          {turf && <TurfLine />}
-          <View pointerEvents="box-none" className={turf ? "min-h-[52px] justify-end" : ""}>
-            <TripChips now={now} onPress={() => openMe("trips")} />
-          </View>
-          <FriendCarousel
-            friends={friends}
-            pins={pins}
-            online={online}
-            ghost={ghost}
-            now={now}
-            onPick={(userId) => openFriend(userId)}
+          <ReplayDay
+            reading={panel !== null}
+            beside={barBeside}
+            onDay={onDay}
+            onHeight={setBarHeight}
+            onClose={leaveReplay}
           />
+          {(!panel || barBeside) &&
+            (state === "meet" ? (
+              <MeetBar onHeight={setBarHeight} onFind={openMeet} />
+            ) : state === "turf" ? (
+              <TurfBar onHeight={setBarHeight} />
+            ) : (
+              state === "calm" && <CalmBar onHeight={setBarHeight} />
+            ))}
         </View>
-      )}
+      </View>
 
       {panel && (
         <KeyboardAvoidingView
@@ -1296,6 +1288,15 @@ export function MapScreen() {
                   >
                     {t(turfOn && !calm ? "turf.hide" : "turf.show")}
                   </MoreRow>
+                  <MoreRow
+                    testID="map-calm"
+                    onPress={() => {
+                      closePanel();
+                      setCalm(!calm);
+                    }}
+                  >
+                    {t(calm ? "calm.end" : "calm.start")}
+                  </MoreRow>
                 </View>
               )}
             </MapSheet>
@@ -1365,143 +1366,6 @@ function MapAction({
     >
       {icon}
     </Pressable>
-  );
-}
-
-const PILL_TONES = {
-  /** Something is on that changes what friends see (ghost mode). */
-  ink: { box: "bg-ink", text: "text-surface", chevron: (c: Colors) => c.surface },
-  /** A plain state. */
-  surface: { box: "bg-surface", text: "text-ink", chevron: (c: Colors) => c["ink-soft"] },
-} as const;
-
-/**
- * A state shown on the map without opening anything (sharing, ghost mode, the
- * list of what happens); a tap opens the card that changes it, as the chevron says.
- */
-function StatusPill({
-  label,
-  icon,
-  tone,
-  onPress,
-  testID,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  tone: keyof typeof PILL_TONES;
-  onPress(): void;
-  testID: string;
-}) {
-  const { colors } = useTheme();
-  const { box, text, chevron } = PILL_TONES[tone];
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      onPress={onPress}
-      className={`min-h-11 max-w-full flex-row items-center gap-1.5 self-start rounded-full py-2 pr-2 pl-3 active:opacity-70 ${box}`}
-      style={sticker(colors, "sm")}
-    >
-      {icon}
-      <Text className={`shrink text-sm font-bold ${text}`}>{label}</Text>
-      <ChevronRight size={14} color={chevron(colors)} />
-    </Pressable>
-  );
-}
-
-/**
- * The Web map's sharing notice, with native consent and permissions behind its action. That
- * positions do not get through (`undelivered`) comes and goes with the connection: it has its own
- * place below everything else, so that nothing on the map's top moves for it.
- */
-function SharingStatus({
-  undelivered: below = false,
-  onPress,
-}: {
-  undelivered?: boolean;
-  onPress(): void;
-}) {
-  const { t } = useTranslation("map");
-  const { t: mobile } = useTranslation("mobile");
-  const { colors } = useTheme();
-  const state = useSharingState();
-  const stopOwed = useSharing((s) => s.stopOwed);
-  const undelivered = useUndeliveredBody();
-  const focused = useIsFocused();
-  if (state === "loading" || (!stopOwed && (state === "sharing" || state === "starting")))
-    return null;
-  const key = stopOwed ? "stopFailed" : state;
-  if ((key === "undelivered") !== below) return null;
-  const notice = {
-    stopFailed: {
-      icon: "⚠️",
-      title: t("sharing.stopFailed.title"),
-      body: t("sharing.stopFailed.body"),
-      action: t("sharing.tellAgain"),
-    },
-    needsConsent: {
-      icon: "📍",
-      title: t("sharing.needsPermission.title"),
-      body: t("sharing.needsPermission.body"),
-      action: t("sharing.turnOn"),
-    },
-    stopped: {
-      icon: "⏸️",
-      title: mobile("sharing.stopped.title"),
-      body: mobile("sharing.stopped.body"),
-      action: t("sharing.resume"),
-    },
-    blocked: {
-      icon: "🚫",
-      title: mobile("sharing.blocked.title"),
-      body: mobile("sharing.blocked.body"),
-      action: mobile("map.sharingTitle"),
-    },
-    servicesOff: {
-      icon: "🚫",
-      title: mobile("sharing.servicesOff.title"),
-      body: mobile("sharing.servicesOff.body"),
-      action: null,
-    },
-    undelivered: {
-      icon: "📡",
-      title: t("sharing.undelivered.title"),
-      body: undelivered,
-      action: null,
-    },
-    sharing: null,
-    starting: null,
-  }[key];
-  if (!notice) return null;
-  return (
-    // Friends still see where this device was: the way to end that is under no toast.
-    <Urgent on={stopOwed && focused}>
-      <Pressable
-        testID={`sharing-status-${key}`}
-        accessibilityRole={notice.action ? "button" : undefined}
-        onPress={notice.action ? onPress : undefined}
-        className={`flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-control px-3 py-2 ${stopOwed ? "bg-danger" : "bg-surface/90"}`}
-        style={sticker(colors, "sm")}
-      >
-        <Text className="text-lg">{notice.icon}</Text>
-        <View className="min-w-[130px] flex-1">
-          <Text className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
-            {notice.title}
-          </Text>
-          <Text className={`text-xs font-bold ${stopOwed ? "text-white" : "text-ink-soft"}`}>
-            {notice.body}
-          </Text>
-        </View>
-        {notice.action && (
-          <View
-            className="ml-auto min-h-9 justify-center rounded-full bg-lime px-3"
-            style={sticker(colors, "sm")}
-          >
-            <Text className="text-xs font-black text-[#17122b]">{notice.action}</Text>
-          </View>
-        )}
-      </Pressable>
-    </Urgent>
   );
 }
 

@@ -106,19 +106,8 @@
         "notes.NoteChannelService.unpinChannelNote",
         "notes.NoteChannelService.updateChannel",
         "notes.NoteService.listNoteQuotes",
-        "notify.InboxService.clearNotifications",
-        "notify.PushService.listDevices",
-        "notify.PushService.sendTestPush",
-        "plans.FreeService.getFreeStatus",
-        "plans.PlanService.removePlanParticipant",
-        "plans.PlanService.setPlanRole",
         "quest.StreakService.getStreak",
-        "shorts.ShortFeedService.markNotInterested",
-        "shorts.ShortFeedService.undoNotInterested",
-        "social.FollowService.updateFollowPrefs",
-        "social.FriendService.discoverNearby",
-        "spaces.SpaceService.deleteSpace",
-        "spaces.SpaceService.unbanUser"
+        "social.FriendService.discoverNearby"
       ]
     }
   ],

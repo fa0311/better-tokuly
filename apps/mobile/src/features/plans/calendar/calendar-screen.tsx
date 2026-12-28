@@ -1,8 +1,10 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { formatMonth, monthOf } from "@tokuly/core/format";
 import {
   CALENDAR_KINDS,
   type ChosenKinds,
+  calendarIcsEvents,
   calendarKindOf,
   dotsOfDay,
   entriesByDay,
@@ -11,12 +13,13 @@ import {
   entryTitle,
   formatDay,
   formatTime,
+  monthPlans,
   todayYmd,
   toggleKind,
 } from "@tokuly/core/plans";
 import { localized } from "@tokuly/core/quest";
 import { router, Stack } from "expo-router";
-import { CalendarPlus, ChevronRight, Hourglass } from "lucide-react-native";
+import { CalendarArrowDown, CalendarPlus, ChevronRight, Hourglass } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -27,10 +30,13 @@ import { UserFace } from "#/components/identity";
 import { MonthGrid } from "#/components/month-grid";
 import { NotRead, notRead, Page } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
+import { WEB_URL } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
+import { showPlanError } from "../actions";
+import { shareCalendar } from "../calendar-file";
 import { CountdownSheet } from "../countdowns/countdown-sheet";
-import { useCalendar, usePlanZone } from "../data";
+import { planClient, useCalendar, usePlanZone } from "../data";
 import { RsvpChip } from "../parts";
 
 /** Where an entry leads: its screen here, else the web's. */
@@ -39,7 +45,8 @@ const openPath = (path: string) => router.push((screenFor(path) ?? webScreenHref
 /**
  * `/plans/calendar`: the month with everything dated — plans, events, exams, assignments, rooms,
  * streams, poll deadlines, countdowns, milestones, friends' birthdays — as coloured dots, with a chip
- * per kind that filters it, the tapped day spelled out under it, and a plan or a countdown on that day.
+ * per kind that filters it, the tapped day spelled out under it, a plan or a countdown on that day,
+ * and the month as a calendar file.
  */
 export function CalendarScreen() {
   const { t, i18n } = useTranslation("plans");
@@ -51,8 +58,20 @@ export function CalendarScreen() {
   const [counting, setCounting] = useState(false);
   const calendar = useCalendar(month);
   const [chosen, setChosen] = useState<ChosenKinds>([]);
-  const entries = entriesOfKinds(calendar.data ?? [], chosen);
-  const byDay = entriesByDay(entries, month);
+  const entries = calendar.data ?? [];
+  const shown = entriesOfKinds(entries, chosen);
+  const byDay = entriesByDay(shown, month);
+  const queryClient = useQueryClient();
+  const exportMonth = useMutation({
+    mutationFn: async () => {
+      const plansById = await monthPlans(queryClient, planClient, entries);
+      await shareCalendar(
+        `tokuly-${month}`,
+        calendarIcsEvents(entries, plansById, i18n.language, WEB_URL),
+      );
+    },
+    onError: showPlanError,
+  });
   const dayEntries = byDay.get(day) ?? [];
 
   return (
@@ -236,6 +255,16 @@ export function CalendarScreen() {
             count: entries.length,
           })}
         </Text>
+        <Button
+          testID="calendar-export"
+          variant="secondary"
+          icon={<CalendarArrowDown size={18} color={colors.ink} />}
+          disabled={entries.length === 0}
+          loading={exportMonth.isPending}
+          onPress={() => exportMonth.mutate()}
+        >
+          {t("calendar.export")}
+        </Button>
       </View>
       {counting && (
         <CountdownSheet
