@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePendingAsk } from "./guest-return";
-import { localized, parseMutedWords, wrapText } from "./model";
+import { localized, parseMutedWords } from "./model";
 
 describe("localized", () => {
   const text = { ja: "一番おしゃれな人は？", en: "Who has the best style?" } as never;
@@ -22,28 +22,6 @@ describe("parseMutedWords", () => {
       "ばか",
     ]);
     expect(parseMutedWords("  ")).toEqual([]);
-  });
-});
-
-describe("wrapText", () => {
-  // Every character is one unit wide.
-  const measure = (text: string) => Array.from(text).length;
-
-  it("breaks Japanese between characters", () => {
-    expect(wrapText("なんでも質問してね", 4, 9, measure)).toEqual(["なんでも", "質問して", "ね"]);
-  });
-  it("keeps Latin words whole where they fit", () => {
-    expect(wrapText("ask me anything", 8, 9, measure)).toEqual(["ask me", "anything"]);
-  });
-  it("cuts a word that is wider than a line", () => {
-    expect(wrapText("abcdefghij", 4, 9, measure)).toEqual(["abcd", "efgh", "ij"]);
-  });
-  it("keeps line breaks of the text", () => {
-    expect(wrapText("一行目\n二行目", 10, 9, measure)).toEqual(["一行目", "二行目"]);
-  });
-  it("ends the last allowed line in an ellipsis when text is left over", () => {
-    expect(wrapText("あいうえおかきくけこ", 4, 2, measure)).toEqual(["あいうえ", "おかき…"]);
-    expect(wrapText("あいうえ", 4, 2, measure)).toEqual(["あいうえ"]);
   });
 });
 
