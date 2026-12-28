@@ -286,8 +286,8 @@ describe("a watch party's room", () => {
   it("sends a chat message and shows what others write", async () => {
     const calls = account();
     await join();
-    await act(async () => fireEvent.changeText(screen.getByTestId("party-chat-input"), "わーい"));
-    await act(async () => fireEvent.press(screen.getByTestId("party-chat-send")));
+    await act(async () => fireEvent.changeText(screen.getByTestId("composer-input"), "わーい"));
+    await act(async () => fireEvent.press(screen.getByTestId("composer-send")));
     await waitFor(() =>
       expect(calls.messages).toEqual([expect.objectContaining({ text: "わーい" })]),
     );

@@ -33,7 +33,6 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
-import { webScreenHref } from "#/features/web/handoff";
 import { webLink } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
@@ -61,14 +60,9 @@ export interface WatchParams {
   via?: string;
 }
 
-/** Opens a creator tool the app does not have yet (the video's analytics) on the web screen. */
-function openOnWeb(path: string): void {
-  router.push(webScreenHref(path) as never);
-}
-
-/** Opens the video's editor in the studio. */
-function openEditor(shortId: string): void {
-  router.push({ pathname: "/studio/videos/[videoId]", params: { videoId: shortId } });
+/** Opens the video's editor in the studio, at one of its tabs. */
+function openEditor(shortId: string, tab?: "analytics"): void {
+  router.push({ pathname: "/studio/videos/[videoId]", params: { videoId: shortId, tab } });
 }
 
 /**
@@ -293,6 +287,8 @@ function Watch({
         subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
         visible={comments}
         onClose={() => setComments(false)}
+        playing={{ currentTime: () => player.currentTime, seekTo: seek }}
+        defaultChannelId={isOwner ? summary.channel?.id : undefined}
         // A time in a comment (`3:15`) jumps the player there.
         renderText={(text) => (
           <LinkedText
@@ -500,7 +496,7 @@ function Actions({
                 {
                   key: "analytics",
                   label: t("watch.analytics"),
-                  onPress: () => openOnWeb(`/studio/videos/${summary.shortId}?tab=analytics`),
+                  onPress: () => openEditor(summary.shortId, "analytics"),
                 },
               ]
             : []),

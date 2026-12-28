@@ -16,6 +16,19 @@ import { errorMessage } from "#/lib/errors";
  */
 export const commentClient = () => api().service(engagement.CommentService);
 
+/** What a new comment carries. */
+export interface CommentDraft {
+  text: string;
+  /** The comment or reply it answers. */
+  parentId?: string;
+  stampId?: string;
+  imageAssetId?: string;
+  /** The moment of the video it is about. */
+  timestampSeconds?: number;
+  /** The channel it is from; oneself without. */
+  channelId?: string;
+}
+
 export type CommentOrder = "top" | "new";
 
 const SORT: Record<CommentOrder, engagement.CommentSort> = {
@@ -112,10 +125,8 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
   };
   return {
     /** Writes a comment, or a reply to `parentId`; the answer, or `null` when nothing was written. */
-    write: (text: string, parentId?: string) =>
-      run((service) =>
-        service.createComment(parentId ? { subject, text, parentId } : { subject, text }),
-      ),
+    write: (written: CommentDraft) =>
+      run((service) => service.createComment({ subject, ...written })),
     remove: (comment: engagement.Comment) =>
       run((service) => service.deleteComment({ commentId: comment.id })),
     /** Likes a comment, or takes the like back. */

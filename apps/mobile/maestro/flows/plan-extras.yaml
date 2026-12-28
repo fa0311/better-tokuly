@@ -81,17 +81,17 @@ env:
 - extendedWaitUntil:
     visible: { id: "comments-screen" }
     timeout: 15000
-- tapOn: { id: "comment-input" }
+- tapOn: { id: "composer-input" }
 - inputText: "e2e see you there"
 - runFlow:
     when: { platform: iOS }
     commands:
-      - tapOn: { id: "comment-input-label" }
+      - tapOn: { id: "composer-input-label" }
 - runFlow:
     when: { platform: Android }
     commands:
       - hideKeyboard
-- tapOn: { id: "comment-send" }
+- tapOn: { id: "composer-send" }
 - extendedWaitUntil:
     visible: "e2e see you there"
     timeout: 15000
