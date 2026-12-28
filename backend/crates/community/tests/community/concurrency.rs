@@ -375,7 +375,7 @@ async fn an_invite_is_used_as_often_as_it_allows_and_no_more() {
         .await
         .unwrap();
     assert!(listed.invites.iter().all(|invite| invite.code != code), "a used-up invite is no longer listed");
-    let used: i32 = sqlx::query_scalar("SELECT use_count FROM community_invites WHERE code = $1")
+    let used: i32 = sqlx::query_scalar("SELECT use_count FROM invites WHERE code = $1")
         .bind(&code)
         .fetch_one(&ctx.app.core.db)
         .await

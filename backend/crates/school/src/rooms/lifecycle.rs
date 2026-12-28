@@ -18,8 +18,8 @@ use tokuly_proto::{
 use tokuly_social::graph;
 
 use super::{
-    AUDIENCE_FRIENDS, AUDIENCE_PUBLIC, COLUMNS, Leave, MAX_MEMBER_CAP, MEMBER_PREVIEW, RoomExit, RoomRow, lock,
-    member_sessions, not_found, path, store_timer, topic,
+    AUDIENCE_FRIENDS, AUDIENCE_PUBLIC, COLUMNS, Leave, MAX_MEMBER_CAP, MEMBER_PREVIEW, RoomExit, RoomRow,
+    links::link_room, lock, member_sessions, not_found, path, store_timer, topic,
 };
 use crate::{
     School, settings,
@@ -174,6 +174,7 @@ impl School {
         .bind(reason as i16)
         .execute(&mut **tx)
         .await?;
+        tokuly_invites::links::end_all(&mut **tx, link_room(room.id)).await?;
         Ok(ended)
     }
 
@@ -254,22 +255,7 @@ impl School {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        let new: Vec<Uuid> = sqlx::query_scalar(
-            "INSERT INTO school_room_invites (room_id, user_id) SELECT $1, unnest($2::uuid[])
-             ON CONFLICT (room_id, user_id) DO UPDATE SET withdrawn_at = NULL, created_at = now()
-                 WHERE school_room_invites.withdrawn_at IS NOT NULL
-             RETURNING user_id",
-        )
-        .bind(room.id)
-        .bind(ids)
-        .fetch_all(&mut **tx)
-        .await?;
-        let total: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM school_room_invites WHERE room_id = $1 AND withdrawn_at IS NULL")
-                .bind(room.id)
-                .fetch_one(&mut **tx)
-                .await?;
-        ensure!(total <= MAX_INVITES, invalid, "TOO_MANY_USERS", "a room has at most {MAX_INVITES} invitations");
+        let new = store_invites(tx, room, ids).await?;
         for invitee in &new {
             // Inviting, withdrawing and inviting again must not become a way
             // to ring someone's phone: a few notifications per friend an hour.
@@ -745,6 +731,13 @@ impl School {
         Ok(proto)
     }
 
+    /// A room `user_id` may invite people to: an open one of their own.
+    pub(super) async fn room_to_invite_to(&self, room_id: Uuid, user_id: Uuid) -> AppResult<RoomRow> {
+        let room = self.hosted_room(room_id, user_id).await?;
+        ensure_open(&room)?;
+        Ok(room)
+    }
+
     /// Invites friends of the host; returns everyone invited to the room now.
     pub(crate) async fn invite_to_room(
         &self,
@@ -754,8 +747,7 @@ impl School {
     ) -> AppResult<Vec<UserSummary>> {
         let core = &self.core;
         let at = self.now();
-        let room = self.hosted_room(room_id, user_id).await?;
-        ensure_open(&room)?;
+        self.room_to_invite_to(room_id, user_id).await?;
         let invitees = self.check_invitees(user_id, ids).await?;
         core.cache.rate_limit(limits::SCHOOL_ROOM_INVITE, user_id, 60, StdDuration::from_secs(3600)).await?;
         let host = tokuly_identity::summary(core, user_id).await?;
@@ -917,6 +909,33 @@ impl School {
         let info = page.finish(&mut rooms, |room| (room.member_count, room.id));
         Ok((self.room_protos(&rooms, viewer, at, Some(MEMBER_PREVIEW)).await?, info))
     }
+}
+
+/// Stores invitations to a room, whose lock the caller holds; returns the
+/// people who were not invited before (or whose invitation had been
+/// withdrawn).
+pub(super) async fn store_invites(
+    tx: &mut Transaction<'_, Postgres>,
+    room: &RoomRow,
+    ids: &[Uuid],
+) -> AppResult<Vec<Uuid>> {
+    let new: Vec<Uuid> = sqlx::query_scalar(
+        "INSERT INTO school_room_invites (room_id, user_id) SELECT $1, unnest($2::uuid[])
+         ON CONFLICT (room_id, user_id) DO UPDATE SET withdrawn_at = NULL, created_at = now()
+             WHERE school_room_invites.withdrawn_at IS NOT NULL
+         RETURNING user_id",
+    )
+    .bind(room.id)
+    .bind(ids)
+    .fetch_all(&mut **tx)
+    .await?;
+    let total: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM school_room_invites WHERE room_id = $1 AND withdrawn_at IS NULL")
+            .bind(room.id)
+            .fetch_one(&mut **tx)
+            .await?;
+    ensure!(total <= MAX_INVITES, invalid, "TOO_MANY_USERS", "a room has at most {MAX_INVITES} invitations");
+    Ok(new)
 }
 
 /// Marks an invitation as withdrawn (if there is one in force).

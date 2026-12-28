@@ -3,7 +3,7 @@
 //!
 //! - An invite is its creator's word: it works while they may invite to the
 //!   group (its managers, and every member where the group says so). That is
-//!   checked on every use ([`usable`]), and what takes the right away ends
+//!   checked on every use ([`standing`]), and what takes the right away ends
 //!   the invite for good ([`end_unentitled_tx`]), so it does not come back
 //!   with the role. In an anonymous group an invite is the group's: its
 //!   managers alone make them, nobody is told who did, and it lasts when they
@@ -32,8 +32,12 @@
 use std::{collections::HashSet, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{ids::random_base62, outbound, prelude::*};
+use tokuly_core::{outbound, prelude::*};
 use tokuly_identity::users;
+use tokuly_invites::{
+    Link, NewLink, Room, RoomKind,
+    links::{self, invalid as invite_invalid},
+};
 use tokuly_media::assets;
 use tokuly_proto::{
     chat as pb,
@@ -53,11 +57,7 @@ use crate::{
 };
 
 /// Usable invites one group may have at a time.
-const MAX_ACTIVE_INVITES: i64 = 20;
-/// Characters of an invite code (base 62: about 95 bits).
-const INVITE_CODE_LENGTH: usize = 16;
-/// The longest an invite lasts when it expires at all.
-const MAX_INVITE_SECONDS: i32 = 30 * 86_400;
+const MAX_ACTIVE_INVITES: usize = 20;
 /// The most uses an invite can be limited to.
 const MAX_INVITE_USES: i32 = 1000;
 /// People who may wait for approval in one group at a time.
@@ -78,70 +78,87 @@ const JOINS_PER_HOUR: (u32, u32) = (30, 400);
 /// Times a day one person's asking reaches the managers of one group.
 const ASKS_PER_DAY: u32 = 3;
 
-const INVITE: &str =
-    "i.id, i.conversation_id, i.code, i.created_by, i.max_uses, i.use_count, i.expires_at, i.created_at";
-
-/// SQL: an invite (aliased `i`) leads to an anonymous group.
-fn anonymous() -> String {
-    format!(
-        "EXISTS (SELECT 1 FROM chat_conversations ac WHERE ac.id = i.conversation_id AND ac.kind = {})",
-        kind::ANONYMOUS
-    )
+/// The group as the invites know it.
+pub(crate) const fn room(conversation_id: Uuid) -> Room {
+    Room::new(RoomKind::Group, conversation_id)
 }
 
-/// SQL: the creator of an invite (aliased `i`) may invite to its group, or the
-/// invite is the group's own.
-fn entitled() -> String {
-    format!(
-        "(EXISTS (SELECT 1 FROM chat_members cm JOIN chat_conversations cc ON cc.id = cm.conversation_id
-                  WHERE cm.conversation_id = i.conversation_id AND cm.user_id = i.created_by
-                    AND (cm.role >= {} OR cc.members_can_invite))
-          OR {})",
-        role::ADMIN,
-        anonymous()
+/// Of the makers of a group's invites, those whose word stands: they may invite to it, or the invites are the group's own.
+async fn entitled(conn: &mut sqlx::PgConnection, conversation_id: Uuid, makers: &[Uuid]) -> AppResult<Vec<Uuid>> {
+    if makers.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT maker FROM unnest($2::uuid[]) AS maker JOIN chat_conversations c ON c.id = $1
+         WHERE c.kind = $3 OR EXISTS (
+             SELECT 1 FROM chat_members m WHERE m.conversation_id = c.id AND m.user_id = maker
+               AND (m.role >= $4 OR c.members_can_invite))",
     )
+    .bind(conversation_id)
+    .bind(makers)
+    .bind(kind::ANONYMOUS)
+    .bind(role::ADMIN)
+    .fetch_all(conn)
+    .await?)
 }
 
-/// SQL: an invite (aliased `i`) can be used now: not revoked, expired or used
-/// up, and its creator may still invite and is not suspended.
-fn usable() -> String {
-    format!(
-        "(i.revoked_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > now())
-          AND (i.max_uses = 0 OR i.use_count < i.max_uses) AND {}
-          AND (EXISTS (SELECT 1 FROM users cu WHERE cu.id = i.created_by
-                       AND cu.deleted_at IS NULL AND cu.banned_at IS NULL) OR {}))",
-        entitled(),
-        anonymous()
+/// Of the makers of a group's invites, those whose invites can be used now: entitled, and not suspended where the invite
+/// is theirs.
+async fn standing(conn: &mut sqlx::PgConnection, conversation_id: Uuid, makers: &[Uuid]) -> AppResult<Vec<Uuid>> {
+    let entitled = entitled(&mut *conn, conversation_id, makers).await?;
+    if entitled.is_empty() {
+        return Ok(entitled);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT u.id FROM users u WHERE u.id = ANY($2)
+           AND ((u.deleted_at IS NULL AND u.banned_at IS NULL)
+                OR EXISTS (SELECT 1 FROM chat_conversations c WHERE c.id = $1 AND c.kind = $3))",
     )
+    .bind(conversation_id)
+    .bind(entitled)
+    .bind(kind::ANONYMOUS)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Whether an invite can be used now: open, and its maker's word stands.
+async fn usable(conn: &mut sqlx::PgConnection, invite: &Link) -> AppResult<bool> {
+    Ok(invite.open && !standing(conn, invite.room_id, &[invite.created_by]).await?.is_empty())
+}
+
+/// The invites of a group that can be used now, newest first: all, or those `maker` made. With whose word stands.
+async fn usable_invites(
+    conn: &mut sqlx::PgConnection,
+    conversation_id: Uuid,
+    maker: Option<Uuid>,
+) -> AppResult<(Vec<Link>, Vec<Uuid>)> {
+    let mut open = links::open(&mut *conn, room(conversation_id), maker).await?;
+    let makers: Vec<Uuid> = open.iter().map(|invite| invite.created_by).collect::<HashSet<_>>().into_iter().collect();
+    let standing = standing(conn, conversation_id, &makers).await?;
+    open.retain(|invite| standing.contains(&invite.created_by));
+    Ok((open, standing))
 }
 
 /// Ends the invites of everyone who may no longer invite to the group:
 /// whatever changes a role, a membership or `members_can_invite` calls it in
 /// its transaction.
 pub(crate) async fn end_unentitled_tx(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid) -> AppResult<()> {
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE chat_invites i SET revoked_at = now()
-         WHERE i.conversation_id = $1 AND i.revoked_at IS NULL AND NOT {}",
-        entitled()
-    )))
-    .bind(conversation_id)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+    let mut makers = links::makers(&mut **tx, room(conversation_id)).await?;
+    let entitled = entitled(tx, conversation_id, &makers).await?;
+    makers.retain(|maker| !entitled.contains(maker));
+    links::end_of(&mut **tx, room(conversation_id), &makers).await
 }
 
 /// Who sees the picture of a group: its members, or anyone while a link to it
 /// works.
 pub(crate) async fn icon_audience(conn: &mut sqlx::PgConnection, conversation_id: Uuid) -> AppResult<assets::Audience> {
-    let (linked, anonymous): (bool, bool) = sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM chat_invites WHERE conversation_id = $1 AND revoked_at IS NULL
-                        AND (expires_at IS NULL OR expires_at > now())),
-                EXISTS (SELECT 1 FROM chat_conversations WHERE id = $1 AND kind = $2)",
-    )
-    .bind(conversation_id)
-    .bind(kind::ANONYMOUS)
-    .fetch_one(conn)
-    .await?;
+    let linked = links::any(&mut *conn, room(conversation_id)).await?;
+    let anonymous: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM chat_conversations WHERE id = $1 AND kind = $2)")
+            .bind(conversation_id)
+            .bind(kind::ANONYMOUS)
+            .fetch_one(conn)
+            .await?;
     let audience = if linked { assets::Audience::OPEN } else { assets::Audience::CHOSEN };
     Ok(audience.unnamed_if(anonymous))
 }
@@ -158,48 +175,23 @@ pub(crate) async fn withdraw_requests_tx(
     conversation_id: Uuid,
     user_ids: &[Uuid],
 ) -> AppResult<()> {
-    sqlx::query(
+    let held: Vec<Uuid> = sqlx::query_scalar(
         "WITH gone AS (
              DELETE FROM chat_join_requests WHERE conversation_id = $1 AND user_id = ANY($2)
              RETURNING invite_id, declined_at)
-         UPDATE chat_invites i SET use_count = i.use_count - held.uses
-         FROM (SELECT invite_id, count(*)::int AS uses FROM gone WHERE declined_at IS NULL GROUP BY invite_id) held
-         WHERE i.id = held.invite_id",
+         SELECT invite_id FROM gone WHERE declined_at IS NULL",
     )
     .bind(conversation_id)
     .bind(user_ids)
-    .execute(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
+    links::give_back(&mut **tx, &held).await?;
     Ok(())
 }
 
 /// The page an invite opens.
 pub(crate) fn path_of(code: &str) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::GROUP_INVITE.path(code)
-}
-
-#[derive(Debug, Clone, sqlx::FromRow)]
-struct InviteRow {
-    id: Uuid,
-    conversation_id: Uuid,
-    code: String,
-    created_by: Uuid,
-    max_uses: i32,
-    use_count: i32,
-    expires_at: Option<Time>,
-    created_at: Time,
-    active: bool,
-}
-
-/// The columns of an [`InviteRow`].
-fn invite_columns() -> String {
-    format!("{INVITE}, {} AS active", usable())
-}
-
-/// The answer to an unknown, ended or used-up code, and to whoever the rules
-/// of [`Chat::may_join`] keep out.
-fn invite_invalid() -> AppError {
-    AppError::not_found("INVITE_INVALID", "this invite does not exist or can no longer be used")
 }
 
 fn removed_from_group() -> AppError {
@@ -224,10 +216,10 @@ struct Admitted {
 
 impl Chat {
     /// `creator`: `None` in an anonymous group, where nobody is told.
-    fn invite_proto(&self, invite: &InviteRow, creator: Option<UserSummary>) -> pb::GroupInvite {
+    fn invite_proto(&self, invite: &Link, active: bool, creator: Option<UserSummary>) -> pb::GroupInvite {
         pb::GroupInvite {
             id: invite.id.to_string(),
-            conversation_id: invite.conversation_id.to_string(),
+            conversation_id: invite.room_id.to_string(),
             code: invite.code.clone(),
             url: self.core.web_url(&path_of(&invite.code)),
             expires_at: opt_ts(invite.expires_at),
@@ -237,12 +229,12 @@ impl Chat {
             use_count: if creator.is_some() { invite.use_count } else { 0 },
             creator: creator.into(),
             created_at: ts(invite.created_at),
-            active: invite.active,
+            active,
             ..Default::default()
         }
     }
 
-    /// Who made an invite, as the managers see it.
+    /// Who made an invite: told to the managers, and to whoever the invite's page is shown to.
     async fn maker_shown(&self, conv: &ConversationRow, maker: Uuid) -> AppResult<Option<UserSummary>> {
         if conv.is_anonymous() {
             return Ok(None);
@@ -282,18 +274,7 @@ impl Chat {
         max_uses: i32,
     ) -> AppResult<pb::GroupInvite> {
         let access = self.invitable_group(user_id, conversation_id).await?;
-        ensure!(
-            (0..=MAX_INVITE_SECONDS).contains(&expires_in_seconds),
-            invalid,
-            "EXPIRY_INVALID",
-            "an invite expires within 30 days, or never (0)"
-        );
-        ensure!(
-            (0..=MAX_INVITE_USES).contains(&max_uses),
-            invalid,
-            "MAX_USES_INVALID",
-            "an invite can be used up to {MAX_INVITE_USES} times, or without limit (0)"
-        );
+        let new = NewLink::new(user_id, expires_in_seconds, max_uses, MAX_INVITE_USES)?;
         // A link for one person that has stopped working says who came in just then.
         if max_uses > 0 {
             shown::ensure_not_anonymous(&access.conv)?;
@@ -303,22 +284,12 @@ impl Chat {
         assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], icon_with_link(&access.conv)).await?;
         let mut tx = self.core.db.begin().await?;
         self.lock_to_invite(&mut tx, conversation_id, user_id).await?;
-        let active: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT count(*) FROM chat_invites i WHERE i.conversation_id = $1 AND {}",
-            usable()
-        )))
-        .bind(conversation_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        ensure!(
-            active < MAX_ACTIVE_INVITES,
-            precondition,
-            "TOO_MANY_INVITES",
-            "revoke an invite before creating another"
-        );
-        let invite = insert_invite(&mut tx, conversation_id, user_id, max_uses, i64::from(expires_in_seconds)).await?;
+        if usable_invites(&mut tx, conversation_id, None).await?.0.len() >= MAX_ACTIVE_INVITES {
+            return Err(links::too_many());
+        }
+        let invite = links::make(&mut tx, room(conversation_id), &new).await?;
         tx.commit().await?;
-        Ok(self.invite_proto(&invite, creator))
+        Ok(self.invite_proto(&invite, true, creator))
     }
 
     async fn limit_making(&self, user_id: Uuid) -> AppResult<()> {
@@ -359,22 +330,15 @@ impl Chat {
         assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], icon_with_link(&access.conv)).await?;
         let mut tx = self.core.db.begin().await?;
         let me = self.lock_to_invite(&mut tx, conversation_id, user_id).await?;
-        let old: Option<(i32, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE chat_invites i SET revoked_at = now()
-             WHERE i.id = $1 AND i.conversation_id = $2 AND ($3 OR i.created_by = $4) AND {}
-             RETURNING i.max_uses, coalesce(round(extract(epoch FROM i.expires_at - i.created_at)), 0)::bigint",
-            usable()
-        )))
-        .bind(invite_id)
-        .bind(conversation_id)
-        .bind(me.manages())
-        .bind(user_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let (max_uses, seconds) = old.ok_or_else(invite_invalid)?;
-        let invite = insert_invite(&mut tx, conversation_id, user_id, max_uses, seconds).await?;
+        let old = links::by_id(&mut *tx, RoomKind::Group, invite_id).await?.ok_or_else(invite_invalid)?;
+        if old.room_id != conversation_id || !usable(&mut tx, &old).await? {
+            return Err(invite_invalid());
+        }
+        let invite =
+            links::replace(&mut tx, room(conversation_id), invite_id, own_only(me.manages(), user_id), user_id).await?;
+        let invite = invite.ok_or_else(invite_invalid)?;
         tx.commit().await?;
-        Ok(self.invite_proto(&invite, creator))
+        Ok(self.invite_proto(&invite, true, creator))
     }
 
     /// The invites that work, then those that ended after someone used them;
@@ -387,27 +351,21 @@ impl Chat {
     ) -> AppResult<Vec<pb::GroupInvite>> {
         let access = self.invitable_group(user_id, conversation_id).await?;
         let told = !access.conv.is_anonymous();
-        let rows: Vec<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "WITH known AS (
-                 SELECT {} FROM chat_invites i WHERE i.conversation_id = $1 AND ($2 OR i.created_by = $3)),
-             ended AS (
-                 SELECT * FROM known k WHERE NOT k.active AND $2
-                   AND EXISTS (SELECT 1 FROM chat_invite_uses u WHERE u.invite_id = k.id)
-                 ORDER BY k.id DESC LIMIT $4)
-             SELECT * FROM (SELECT * FROM known WHERE active UNION ALL SELECT * FROM ended) shown
-             ORDER BY active DESC, id DESC",
-            invite_columns()
-        )))
-        .bind(conversation_id)
-        .bind(access.me.manages())
-        .bind(user_id)
-        .bind(if told { MAX_ENDED_INVITES } else { 0 })
-        .fetch_all(&self.core.db)
-        .await?;
-        let creators: Vec<Uuid> = rows.iter().map(|row| row.created_by).collect();
+        let mut conn = self.core.db.acquire().await?;
+        let own = own_only(access.me.manages(), user_id);
+        let (usable, standing) = usable_invites(&mut conn, conversation_id, own).await?;
+        let ended = if told && access.me.manages() {
+            links::past(&mut *conn, room(conversation_id), &standing, MAX_ENDED_INVITES).await?
+        } else {
+            Vec::new()
+        };
+        drop(conn);
+        let creators: Vec<Uuid> = usable.iter().chain(&ended).map(|row| row.created_by).collect();
         let summaries = tokuly_identity::summaries(&self.core, &creators).await?;
-        let creator = |row: &InviteRow| told.then(|| users::pick(&summaries, row.created_by));
-        Ok(rows.iter().map(|row| self.invite_proto(row, creator(row))).collect())
+        let shown = |row: &Link, active: bool| {
+            self.invite_proto(row, active, told.then(|| users::pick(&summaries, row.created_by)))
+        };
+        Ok(usable.iter().map(|row| shown(row, true)).chain(ended.iter().map(|row| shown(row, false))).collect())
     }
 
     pub(crate) async fn revoke_group_invite(
@@ -419,17 +377,12 @@ impl Chat {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
         // Somebody else's invite is not told apart from none.
-        let known: Option<Uuid> = sqlx::query_scalar(
-            "UPDATE chat_invites SET revoked_at = coalesce(revoked_at, now())
-             WHERE id = $1 AND conversation_id = $2 AND ($3 OR created_by = $4) RETURNING id",
-        )
-        .bind(invite_id)
-        .bind(conversation_id)
-        .bind(access.me.manages())
-        .bind(user_id)
-        .fetch_optional(&self.core.db)
-        .await?;
-        known.map(|_| ()).ok_or_else(invite_invalid)
+        let own = own_only(access.me.manages(), user_id);
+        if links::end(&self.core.db, room(conversation_id), invite_id, own).await? {
+            Ok(())
+        } else {
+            Err(invite_invalid())
+        }
     }
 
     /// Who joined by an invite, latest first.
@@ -443,27 +396,11 @@ impl Chat {
         let access = self.managed_group(user_id, conversation_id).await?;
         // A link sent to one person would tell which persona is theirs.
         shown::ensure_not_anonymous(&access.conv)?;
-        let known: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM chat_invites WHERE id = $1 AND conversation_id = $2)")
-                .bind(invite_id)
-                .bind(conversation_id)
-                .fetch_one(&self.core.db)
-                .await?;
-        if !known {
+        let invite = links::by_id(&self.core.db, RoomKind::Group, invite_id).await?;
+        if invite.is_none_or(|invite| invite.room_id != conversation_id) {
             return Err(invite_invalid());
         }
-        let after: Option<(Time, Uuid)> = page.decode()?;
-        let mut rows: Vec<(Uuid, Time)> = sqlx::query_as(
-            "SELECT user_id, joined_at FROM chat_invite_uses
-             WHERE invite_id = $1 AND ($2::timestamptz IS NULL OR (joined_at, user_id) < ($2, $3))
-             ORDER BY joined_at DESC, user_id DESC LIMIT $4",
-        )
-        .bind(invite_id)
-        .bind(after.map(|(at, _)| at))
-        .bind(after.map(|(_, id)| id))
-        .bind(page.fetch())
-        .fetch_all(&self.core.db)
-        .await?;
+        let mut rows = links::uses(&self.core.db, invite_id, page.decode()?, page.fetch()).await?;
         let info = page.finish(&mut rows, |(id, at)| (*at, *id));
         let ids: Vec<Uuid> = rows.iter().map(|(id, _)| *id).collect();
         let summaries = tokuly_identity::summaries(&self.core, &ids).await?;
@@ -539,24 +476,21 @@ impl Chat {
     /// still there for whoever asked to join by it, to see that they wait and
     /// to withdraw. (Else the last use of an invite would hide the wait, and a
     /// decline, which gives the use back, would show itself.)
-    async fn find_invite(&self, viewer: Option<Uuid>, code: &str) -> AppResult<InviteRow> {
-        let code = code.trim();
-        let plausible = code.len() == INVITE_CODE_LENGTH && code.bytes().all(|b| b.is_ascii_alphanumeric());
-        if !plausible {
-            return Err(invite_invalid());
+    async fn find_invite(&self, viewer: Option<Uuid>, code: &str) -> AppResult<Link> {
+        let mut conn = self.core.db.acquire().await?;
+        let invite = links::by_code(&mut *conn, &[RoomKind::Group], code).await?.ok_or_else(invite_invalid)?;
+        if usable(&mut conn, &invite).await? {
+            return Ok(invite);
         }
-        let invite: Option<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {} FROM chat_invites i WHERE i.code = $1 AND ({} OR EXISTS (
-                 SELECT 1 FROM chat_join_requests q WHERE q.invite_id = i.id AND q.user_id = $2 AND {}))",
-            invite_columns(),
-            usable(),
+        let waits: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM chat_join_requests WHERE invite_id = $1 AND user_id = $2 AND {})",
             asked()
         )))
-        .bind(code)
+        .bind(invite.id)
         .bind(viewer)
-        .fetch_optional(&self.core.db)
+        .fetch_one(&mut *conn)
         .await?;
-        invite.ok_or_else(invite_invalid)
+        if waits { Ok(invite) } else { Err(invite_invalid()) }
     }
 
     /// Everyone in the group: what a join is decided against and compared
@@ -577,7 +511,7 @@ impl Chat {
         &self,
         user_id: Uuid,
         conv: &ConversationRow,
-        invite: &InviteRow,
+        invite: &Link,
         members: &[Uuid],
     ) -> AppResult<bool> {
         let core = &self.core;
@@ -586,7 +520,7 @@ impl Chat {
         }
         let mut answering: Vec<Uuid> =
             sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1 AND role >= $2")
-                .bind(invite.conversation_id)
+                .bind(invite.room_id)
                 .bind(role::ADMIN)
                 .fetch_all(&core.db)
                 .await?;
@@ -672,15 +606,15 @@ impl Chat {
         &self,
         viewer: Option<Uuid>,
         code: &str,
-    ) -> AppResult<(Uuid, ConversationRow, pb::GroupInviteStanding)> {
+    ) -> AppResult<(Link, ConversationRow, pb::GroupInviteStanding)> {
         use pb::GroupInviteStanding::*;
         let invite = self.find_invite(viewer, code).await?;
-        let conv = access::find_conversation(&self.core, invite.conversation_id).await?.ok_or_else(invite_invalid)?;
+        let conv = access::find_conversation(&self.core, invite.room_id).await?.ok_or_else(invite_invalid)?;
         let mut standing = GROUP_INVITE_STANDING_NONE;
         if let Some(viewer) = viewer {
             let members = self.membership(conv.id).await?;
             if members.contains(&viewer) {
-                return Ok((invite.id, conv, GROUP_INVITE_STANDING_MEMBER));
+                return Ok((invite, conv, GROUP_INVITE_STANDING_MEMBER));
             }
             if !self.may_join(viewer, &conv, &invite, &members.into_iter().collect::<Vec<_>>()).await? {
                 return Err(invite_invalid());
@@ -694,7 +628,7 @@ impl Chat {
         if standing == GROUP_INVITE_STANDING_NONE {
             self.ensure_room(&mut *self.core.db.acquire().await?, &conv).await?;
         }
-        Ok((invite.id, conv, standing))
+        Ok((invite, conv, standing))
     }
 
     pub(crate) async fn preview_group_invite(
@@ -704,7 +638,8 @@ impl Chat {
         code: &str,
     ) -> AppResult<pb::PreviewGroupInviteResponse> {
         self.limit_tries(limits::CHAT_INVITE_PREVIEW, viewer, ip, PREVIEWS_PER_MINUTE, Duration::from_secs(60)).await?;
-        let (_, conv, standing) = self.invite_seen_by(viewer, code).await?;
+        let (invite, conv, standing) = self.invite_seen_by(viewer, code).await?;
+        let inviter = self.maker_shown(&conv, invite.created_by).await?;
         let member = standing == pb::GroupInviteStanding::GROUP_INVITE_STANDING_MEMBER;
         Ok(pb::PreviewGroupInviteResponse {
             name: conv.name.clone(),
@@ -712,6 +647,7 @@ impl Chat {
             member_count: conv.member_count,
             join_approval: conv.join_approval,
             anonymous: conv.is_anonymous(),
+            inviter: inviter.into(),
             standing: standing.into(),
             conversation_id: if member { conv.id.to_string() } else { String::new() },
             ..Default::default()
@@ -753,14 +689,7 @@ impl Chat {
             .execute(&mut **tx)
             .await?;
         conv.member_count += 1;
-        sqlx::query(
-            "INSERT INTO chat_invite_uses (invite_id, user_id) VALUES ($1, $2)
-             ON CONFLICT (invite_id, user_id) DO UPDATE SET joined_at = now()",
-        )
-        .bind(invite_id)
-        .bind(user_id)
-        .execute(&mut **tx)
-        .await?;
+        links::came(&mut **tx, invite_id, user_id).await?;
         let payload = match added_by {
             Some(manager) => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_JOIN_APPROVED, Some(manager))
                 .targets([user_id]),
@@ -794,7 +723,7 @@ impl Chat {
         // opening one link together does not decide over and over against each
         // other. Only a courtesy: the lock and the comparison under it decide,
         // and whoever waited too long goes ahead.
-        let turn = format!("chat-join-turn:{}", invite.conversation_id);
+        let turn = format!("chat-join-turn:{}", invite.room_id);
         let (chat, theirs, words) = (self.clone(), invite.clone(), message.clone());
         let joined = self
             .core
@@ -807,9 +736,9 @@ impl Chat {
         }
     }
 
-    async fn join_with(&self, user_id: Uuid, invite: &InviteRow, message: &str) -> AppResult<Joined> {
+    async fn join_with(&self, user_id: Uuid, invite: &Link, message: &str) -> AppResult<Joined> {
         let core = &self.core;
-        let conversation_id = invite.conversation_id;
+        let conversation_id = invite.room_id;
         let mut asking = false;
         // The members the policy was asked about.
         let mut decided: HashSet<Uuid> = HashSet::new();
@@ -866,14 +795,8 @@ impl Chat {
             withdraw_requests_tx(&mut tx, conversation_id, &[user_id]).await?;
             // The use is spent under the lock, with the invite checked once
             // more: revoked, expired or used up meanwhile, it lets nobody in.
-            let spent = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "UPDATE chat_invites i SET use_count = use_count + 1 WHERE i.id = $1 AND {}",
-                usable()
-            )))
-            .bind(invite.id)
-            .execute(&mut *tx)
-            .await?;
-            if spent.rows_affected() == 0 {
+            let standing = standing(&mut tx, conversation_id, &[invite.created_by]).await?;
+            if standing.is_empty() || !links::spend(&mut *tx, invite.id).await? {
                 return Err(invite_invalid());
             }
             if conv.join_approval {
@@ -916,12 +839,8 @@ impl Chat {
     pub(crate) async fn cancel_join_request(&self, user_id: Uuid, ip: &str, code: &str) -> AppResult<()> {
         self.limit_tries(limits::CHAT_INVITE_CANCEL, Some(user_id), ip, JOINS_PER_HOUR, Duration::from_secs(3600))
             .await?;
-        let conversation_id: Option<Uuid> =
-            sqlx::query_scalar("SELECT conversation_id FROM chat_invites WHERE code = $1")
-                .bind(code.trim())
-                .fetch_optional(&self.core.db)
-                .await?;
-        self.end_request(conversation_id.ok_or_else(invite_invalid)?, user_id, false).await?;
+        let invite = links::by_code(&self.core.db, &[RoomKind::Group], code).await?.ok_or_else(invite_invalid)?;
+        self.end_request(invite.room_id, user_id, false).await?;
         Ok(())
     }
 
@@ -934,25 +853,28 @@ impl Chat {
         } else {
             "DELETE FROM chat_join_requests"
         };
-        let ended = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "WITH ended AS (
-                 {change} WHERE conversation_id = $1 AND user_id = $2 AND declined_at IS NULL RETURNING invite_id)
-             UPDATE chat_invites i SET use_count = i.use_count - 1 FROM ended WHERE i.id = ended.invite_id"
+        let mut tx = self.core.db.begin().await?;
+        let held: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "{change} WHERE conversation_id = $1 AND user_id = $2 AND declined_at IS NULL RETURNING invite_id"
         )))
         .bind(conversation_id)
         .bind(user_id)
-        .execute(&self.core.db)
+        .fetch_optional(&mut *tx)
         .await?;
-        if ended.rows_affected() == 0 && !declined {
+        if let Some(invite_id) = held {
+            links::give_back(&mut *tx, &[invite_id]).await?;
+        }
+        if held.is_none() && !declined {
             sqlx::query(
                 "UPDATE chat_join_requests SET withdrawn_at = now() WHERE conversation_id = $1 AND user_id = $2",
             )
             .bind(conversation_id)
             .bind(user_id)
-            .execute(&self.core.db)
+            .execute(&mut *tx)
             .await?;
         }
-        Ok(ended.rows_affected() > 0)
+        tx.commit().await?;
+        Ok(held.is_some())
     }
 
     // ───────────────────────────── approval ─────────────────────────────
@@ -1007,15 +929,16 @@ impl Chat {
         let approver = self.shown_name(conversation_id, user_id).await?;
         let mut decided: HashSet<Uuid> = HashSet::new();
         for _ in 0..JOIN_ATTEMPTS {
-            let invite: Option<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT {} FROM chat_join_requests q JOIN chat_invites i ON i.id = q.invite_id
-                 WHERE q.conversation_id = $1 AND q.user_id = $2 AND q.declined_at IS NULL",
-                invite_columns()
-            )))
+            let invite_id: Option<Uuid> = sqlx::query_scalar(
+                "SELECT invite_id FROM chat_join_requests
+                 WHERE conversation_id = $1 AND user_id = $2 AND declined_at IS NULL",
+            )
             .bind(conversation_id)
             .bind(target)
             .fetch_optional(&core.db)
             .await?;
+            let invite_id = invite_id.ok_or_else(request_not_found)?;
+            let invite = links::by_id(&core.db, RoomKind::Group, invite_id).await?;
             // The link may have ended since: whoever asked in time is still answered.
             let invite = invite.ok_or_else(request_not_found)?;
             // An account that was suspended or deleted while it waited is let in by nobody.
@@ -1105,24 +1028,7 @@ async fn has_request(conn: &mut sqlx::PgConnection, conversation_id: Uuid, user_
     .await?)
 }
 
-async fn insert_invite(
-    tx: &mut Transaction<'_, Postgres>,
-    conversation_id: Uuid,
-    user_id: Uuid,
-    max_uses: i32,
-    seconds: i64,
-) -> AppResult<InviteRow> {
-    let invite: InviteRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO chat_invites AS i (conversation_id, code, created_by, max_uses, expires_at)
-         VALUES ($1, $2, $3, $4, CASE WHEN $5 > 0 THEN now() + make_interval(secs => $5) END)
-         RETURNING {INVITE}, true AS active"
-    )))
-    .bind(conversation_id)
-    .bind(random_base62(INVITE_CODE_LENGTH))
-    .bind(user_id)
-    .bind(max_uses)
-    .bind(seconds as f64)
-    .fetch_one(&mut **tx)
-    .await?;
-    Ok(invite)
+/// Whose invites somebody sees and ends: a manager everybody's (`None`), a member their own.
+fn own_only(manages: bool, user_id: Uuid) -> Option<Uuid> {
+    (!manages).then_some(user_id)
 }

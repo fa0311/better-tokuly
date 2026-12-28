@@ -218,7 +218,7 @@ async fn an_invite_ends_with_its_uses_its_time_and_its_makers_role() {
 
     // Past its time.
     let timed = ctx.invite(admin, &group.id, 0).await;
-    sqlx::query("UPDATE chat_invites SET expires_at = now() - interval '1 minute' WHERE code = $1")
+    sqlx::query("UPDATE invites SET expires_at = now() - interval '1 minute' WHERE code = $1")
         .bind(&timed.code)
         .execute(&ctx.app.core.db)
         .await

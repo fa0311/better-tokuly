@@ -14,6 +14,7 @@ use std::time::Duration;
 use chrono::{DateTime, TimeZone as _, Utc};
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::events::Event;
+use tokuly_invites::Invites;
 use tokuly_proto::{
     identity::{GetProfileRequest, GetProfileResponse, ProfileCard, get_profile_request},
     school::{school_event::Event as Push, *},
@@ -28,7 +29,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{FrameListener, RpcError, ServerFrame, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "2100"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "2100", "2900"];
 
 pub const SETTINGS: &str = "tokuly.school.v1.SchoolService";
 pub const TIMETABLE: &str = "tokuly.school.v1.TimetableService";
@@ -63,7 +64,9 @@ pub async fn start_with(cfg: SchoolConfig) -> Ctx {
         // so profiles carry the relationship before the school cards.
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social domain");
         let school = School::new(core.clone(), identity.clone(), cfg).expect("school domain");
-        let router = school.register(social.register(identity.register(router)));
+        let invites = Invites::new(core.clone());
+        school.open_to_links(&invites);
+        let router = invites.register(school.register(social.register(identity.register(router))));
         domain = Some(school);
         router
     })

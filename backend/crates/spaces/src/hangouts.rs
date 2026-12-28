@@ -12,6 +12,7 @@
 //! its owner closes is only marked as deleted. To everyone it reads as
 //! gone; the people who were part of it can still report it.
 use tokuly_core::{outbound, prelude::*};
+use tokuly_invites::Link;
 use tokuly_proto::{common::UserSummary, spaces as pb};
 use tokuly_social::{InteractionKind, graph};
 
@@ -20,6 +21,7 @@ use crate::{
     audio::HANGOUT_ROLE,
     invites::Invited,
     limits::Limit,
+    links,
     model::{HANGOUT, HangoutMemberRow, HangoutRow, Venue, member},
     notices,
     rooms::{Tx, ensure_nowhere_else, lock_presence},
@@ -34,7 +36,7 @@ fn not_owner() -> AppError {
     AppError::denied("NOT_OWNER", "only the owner of the hangout can do this")
 }
 
-fn hangout_full() -> AppError {
+pub(crate) fn hangout_full() -> AppError {
     AppError::precondition("HANGOUT_FULL", "this hangout has no room for more people")
 }
 
@@ -119,6 +121,7 @@ async fn expel(tx: &mut Tx<'_>, hangout_id: Uuid, user_id: Uuid) -> AppResult<bo
         .bind(user_id)
         .execute(&mut **tx)
         .await?;
+    links::end_links_of(tx, links::hangout_room(hangout_id), user_id).await?;
     Ok(inside.rows_affected() > 0)
 }
 
@@ -233,12 +236,32 @@ impl Spaces {
         if invitees.is_empty() {
             return Ok(Invited::default());
         }
+        let invited = self.store_hangout_invitations(tx, hangout, inviter_id, invitees).await?;
+        let mut announced = Vec::with_capacity(invited.len());
+        for invitee in &invited {
+            if self.may_announce_invitation(inviter_id, *invitee).await? {
+                outbound::notify(&mut **tx, &notices::hangout_invitation(*invitee, inviter, inviter_id, hangout))
+                    .await?;
+                announced.push(*invitee);
+            }
+        }
+        Ok(Invited { all: invited, announced })
+    }
+
+    /// The rows of [`Self::invite_to_hangout_in_tx`]: who is newly invited.
+    async fn store_hangout_invitations(
+        &self,
+        tx: &mut Tx<'_>,
+        hangout: &HangoutRow,
+        inviter_id: Uuid,
+        invitees: &[Uuid],
+    ) -> AppResult<Vec<Uuid>> {
         let invited: Vec<Uuid> = sqlx::query_scalar(
             "INSERT INTO hangout_members AS m (hangout_id, user_id, state, invited_by)
              SELECT $1, invitee, $3, $4 FROM unnest($2::uuid[]) AS invitee
              ON CONFLICT (hangout_id, user_id) DO UPDATE
                  SET state = EXCLUDED.state, invited_by = EXCLUDED.invited_by, muted = false, joined_at = NULL,
-                     left_at = NULL, created_at = now()
+                     left_at = NULL, removed_at = NULL, created_at = now()
                  WHERE m.state = $5
              RETURNING user_id",
         )
@@ -258,15 +281,7 @@ impl Spaces {
         if people > self.cfg.max_hangout_members {
             return Err(hangout_full());
         }
-        let mut announced = Vec::with_capacity(invited.len());
-        for invitee in &invited {
-            if self.may_announce_invitation(inviter_id, *invitee).await? {
-                outbound::notify(&mut **tx, &notices::hangout_invitation(*invitee, inviter, inviter_id, hangout))
-                    .await?;
-                announced.push(*invitee);
-            }
-        }
-        Ok(Invited { all: invited, announced })
+        Ok(invited)
     }
 
     /// Tells newly invited people over realtime.
@@ -364,6 +379,7 @@ impl Spaces {
         self.limit(Limit::ManageHangout, user_id).await?;
         let name = request.name.as_deref().map(rules::hangout_name).transpose()?;
         let emoji = request.emoji.as_deref().map(rules::emoji).transpose()?;
+        let mut tx = self.core.db.begin().await?;
         let hangout: HangoutRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE hangouts h SET name = COALESCE($3, h.name), emoji = COALESCE($4, h.emoji),
                  members_can_invite = COALESCE($5, h.members_can_invite)
@@ -375,9 +391,13 @@ impl Spaces {
         .bind(&name)
         .bind(&emoji)
         .bind(request.members_can_invite)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(not_owner)?;
+        if !hangout.members_can_invite {
+            links::end_members_links(&mut tx, &hangout).await?;
+        }
+        tx.commit().await?;
         self.push_hangout(hangout_id).await;
         Ok(hangout)
     }
@@ -410,6 +430,7 @@ impl Spaces {
         .fetch_all(&mut *tx)
         .await?;
         sqlx::query("DELETE FROM hangout_presence WHERE hangout_id = $1").bind(hangout_id).execute(&mut *tx).await?;
+        tokuly_invites::links::end_all(&mut *tx, links::hangout_room(hangout_id)).await?;
         sqlx::query("UPDATE hangouts SET deleted_at = now(), inside_count = 0, member_count = 0 WHERE id = $1")
             .bind(hangout_id)
             .execute(&mut *tx)
@@ -439,6 +460,19 @@ impl Spaces {
         Ok((listed(member::MEMBER).await?, listed(member::INVITED).await?))
     }
 
+    /// Refuses whoever may not invite people to a hangout: its owner may, and
+    /// its members where it says so.
+    pub(crate) fn ensure_may_invite(
+        &self,
+        user_id: Uuid,
+        hangout: &HangoutRow,
+        me: &HangoutMemberRow,
+    ) -> AppResult<()> {
+        let may = me.is_member() && (hangout.owner_id == user_id || hangout.members_can_invite);
+        ensure!(may, denied, "INVITES_NOT_ALLOWED", "you cannot invite people to this hangout");
+        Ok(())
+    }
+
     /// Invites friends of the caller. Returns the hangout and how many new
     /// invitations went out.
     pub(crate) async fn invite_to_hangout(
@@ -449,10 +483,7 @@ impl Spaces {
     ) -> AppResult<(HangoutRow, i32)> {
         let core = &self.core;
         let (hangout, me) = self.my_hangout(user_id, hangout_id).await?;
-        let may_invite = |hangout: &HangoutRow, me: &HangoutMemberRow| {
-            me.is_member() && (hangout.owner_id == user_id || hangout.members_can_invite)
-        };
-        ensure!(may_invite(&hangout, &me), denied, "INVITES_NOT_ALLOWED", "you cannot invite people to this hangout");
+        self.ensure_may_invite(user_id, &hangout, &me)?;
         let invitees = self.invitable(user_id, hangout.owner_id, raw_ids).await?;
         if invitees.is_empty() {
             return Ok((hangout, 0));
@@ -464,7 +495,7 @@ impl Spaces {
         let mut tx = core.db.begin().await?;
         let locked = lock_hangout(&mut tx, hangout_id).await?;
         let me = member_in_tx(&mut tx, hangout_id, user_id).await?.ok_or_else(hangout_not_found)?;
-        ensure!(may_invite(&locked, &me), denied, "INVITES_NOT_ALLOWED", "you cannot invite people to this hangout");
+        self.ensure_may_invite(user_id, &locked, &me)?;
         let invited = self.invite_to_hangout_in_tx(&mut tx, &locked, user_id, &inviter, &invitees).await?;
         let hangout = recount_hangout(&mut tx, hangout_id, false).await?;
         tx.commit().await?;
@@ -503,11 +534,20 @@ impl Spaces {
             self.push_hangout(hangout_id).await;
             return Ok(None);
         }
+        let hangout = self.accept_in_tx(&mut tx, &hangout, user_id).await?;
+        tx.commit().await?;
+        self.push_hangout(hangout_id).await;
+        Ok(Some(hangout))
+    }
+
+    /// Makes someone who is invited a member, in the transaction that holds
+    /// the person's lock and the hangout's.
+    async fn accept_in_tx(&self, tx: &mut Tx<'_>, hangout: &HangoutRow, user_id: Uuid) -> AppResult<HangoutRow> {
         let belonging: i64 =
             sqlx::query_scalar("SELECT count(*) FROM hangout_members WHERE user_id = $1 AND state = $2")
                 .bind(user_id)
                 .bind(member::MEMBER)
-                .fetch_one(&mut *tx)
+                .fetch_one(&mut **tx)
                 .await?;
         if belonging >= self.cfg.max_hangout_memberships {
             return Err(too_many_hangouts());
@@ -516,15 +556,46 @@ impl Spaces {
             return Err(hangout_full());
         }
         sqlx::query("UPDATE hangout_members SET state = $3, joined_at = now() WHERE hangout_id = $1 AND user_id = $2")
-            .bind(hangout_id)
+            .bind(hangout.id)
             .bind(user_id)
             .bind(member::MEMBER)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
-        let hangout = recount_hangout(&mut tx, hangout_id, false).await?;
+        recount_hangout(tx, hangout.id, false).await
+    }
+
+    /// Joins by a link: invited by its creator and accepted, in one step.
+    pub(crate) async fn join_hangout_by_link(&self, link: &Link, user_id: Uuid) -> AppResult<()> {
+        self.limit(Limit::ManageHangout, user_id).await?;
+        let mut tx = self.core.db.begin().await?;
+        lock_person(&mut tx, user_id).await?;
+        let hangout = lock_hangout(&mut tx, link.room_id).await?;
+        match member_in_tx(&mut tx, hangout.id, user_id).await? {
+            // Somebody else's request of theirs got here first.
+            Some(me) if me.is_member() => return Ok(()),
+            Some(_) => {}
+            None => {
+                let removed: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM hangout_members
+                                    WHERE hangout_id = $1 AND user_id = $2 AND removed_at IS NOT NULL)",
+                )
+                .bind(hangout.id)
+                .bind(user_id)
+                .fetch_one(&mut *tx)
+                .await?;
+                if removed {
+                    return Err(hangout_not_found());
+                }
+                self.store_hangout_invitations(&mut tx, &hangout, link.created_by, &[user_id]).await?;
+            }
+        }
+        self.accept_in_tx(&mut tx, &hangout, user_id).await?;
+        if !tokuly_invites::links::take(&mut tx, link.id, user_id).await? {
+            return Err(tokuly_invites::links::invalid());
+        }
         tx.commit().await?;
-        self.push_hangout(hangout_id).await;
-        Ok(Some(hangout))
+        self.push_hangout(hangout.id).await;
+        Ok(())
     }
 
     /// What follows someone being taken out of a hangout, once that is
@@ -564,6 +635,14 @@ impl Spaces {
             return Err(not_owner());
         }
         let was_inside = expel(&mut tx, hangout_id, target).await?;
+        if other.is_member() {
+            // No link brings them back; an invitation by name does, and clears this.
+            sqlx::query("UPDATE hangout_members SET removed_at = now() WHERE hangout_id = $1 AND user_id = $2")
+                .bind(hangout_id)
+                .bind(target)
+                .execute(&mut *tx)
+                .await?;
+        }
         let hangout = recount_hangout(&mut tx, hangout_id, false).await?;
         tx.commit().await?;
         self.after_expel(&hangout, target, was_inside).await;
@@ -645,6 +724,9 @@ impl Spaces {
         .bind(target)
         .fetch_one(&mut *tx)
         .await?;
+        if !hangout.members_can_invite {
+            links::end_members_links(&mut tx, &hangout).await?;
+        }
         tx.commit().await?;
         self.push_hangout(hangout_id).await;
         Ok(hangout)

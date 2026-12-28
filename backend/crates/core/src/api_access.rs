@@ -373,8 +373,6 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteBotMemory", Session, SignedIn),
         ("DeleteAllBotMemories", Session, SignedIn),
     ]),
-    // A device and its keys belong to a session: a token has none, and one
-    // that could register devices would read every later secret message.
     ("tokuly.chat.v1.GroupInviteService", &[
         ("CreateGroupInvite", Write, SignedIn),
         ("ListGroupInvites", Read, SignedIn),
@@ -389,6 +387,18 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListRemovedMembers", Read, SignedIn),
         ("AllowRemovedMember", Write, SignedIn),
     ]),
+    // A room of any domain: no one scope names it, and a link opens the room to others.
+    ("tokuly.invites.v1.RoomInviteService", &[
+        ("CreateRoomInvite", Session, SignedIn),
+        ("ListRoomInvites", Session, SignedIn),
+        ("RevokeRoomInvite", Session, SignedIn),
+        ("ResetRoomInvite", Session, SignedIn),
+        ("ListRoomInviteUses", Session, SignedIn),
+        ("PreviewRoomInvite", Session, Anyone),
+        ("JoinRoomByInvite", Session, SignedIn),
+    ]),
+    // A device and its keys belong to a session: a token has none, and one
+    // that could register devices would read every later secret message.
     ("tokuly.chat.v1.SecretTalkService", &[
         ("StartSecretTalk", Session, SignedIn),
         ("StartSecretGroup", Session, SignedIn),

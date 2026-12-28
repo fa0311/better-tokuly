@@ -12,6 +12,7 @@ use tokuly_core::{
     subject::{Seen, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_identity::{ProfileExtension, settings};
+use tokuly_invites::{RoomKind, links};
 use tokuly_proto::{
     common::{LocalizedText, SubjectType},
     identity::{Profile, ProfileCard},
@@ -341,6 +342,8 @@ impl DataExporter for SpacesExporter {
                 "SELECT jsonb_build_object('space_id', space_id, 'set_at', created_at)
                  FROM space_reminders WHERE user_id = $1 ORDER BY created_at, space_id"
             ).await?,
+            "room_links": links::export(db, RoomKind::Space, user_id).await?,
+            "hangout_links": links::export(db, RoomKind::Hangout, user_id).await?,
             "hangouts": section(
                 "SELECT jsonb_build_object('id', h.id, 'name', h.name, 'emoji', h.emoji, 'owner', h.owner_id = $1,
                         'state', m.state, 'muted', m.muted, 'invited_by', m.invited_by, 'joined_at', m.joined_at,

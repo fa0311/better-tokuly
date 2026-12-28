@@ -3,6 +3,7 @@
 //! channels, which are theirs even though nobody else sees that.
 use async_trait::async_trait;
 use tokuly_core::{export::DataExporter, prelude::*};
+use tokuly_invites::{RoomKind, links};
 
 use crate::Community;
 
@@ -50,15 +51,11 @@ impl DataExporter for CommunityExporter {
             user_id,
         )
         .await?;
-        let invites = rows(
-            core,
-            "SELECT jsonb_agg(jsonb_build_object(
-                 'community_id', community_id, 'code', code, 'note', note, 'max_uses', max_uses, 'use_count', use_count,
-                 'expires_at', expires_at, 'revoked_at', revoked_at, 'created_at', created_at) ORDER BY created_at)
-             FROM community_invites WHERE created_by = $1",
-            user_id,
-        )
-        .await?;
+        let invites: Vec<_> = links::made_by(&core.db, RoomKind::Community, user_id)
+            .await?
+            .iter()
+            .map(|invite| invite.to_json("community_id"))
+            .collect();
         let bans = rows(
             core,
             "SELECT jsonb_agg(jsonb_build_object(

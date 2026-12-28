@@ -32,7 +32,6 @@ pub const MAX_MUTED_WORDS: usize = 200;
 pub const MAX_MUTED_WORD_CHARS: usize = 40;
 pub const MAX_QUERY_CHARS: usize = 64;
 pub const MAX_INVITE_NOTE_CHARS: usize = 100;
-pub const MAX_INVITE_SECONDS: i32 = 30 * 24 * 3600;
 pub const MAX_INVITE_USES: i32 = 10_000;
 pub const MAX_EVENT_DESCRIPTION_CHARS: usize = 3000;
 pub const MAX_PLACE_NAME_CHARS: usize = 100;
