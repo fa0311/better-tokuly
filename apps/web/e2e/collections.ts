@@ -4,10 +4,15 @@ import { expect, type Page } from "@playwright/test";
 const field = (page: Page) => page.getByRole("combobox", { name: "コレクション" });
 const column = (page: Page) => page.getByRole("navigation", { name: "コレクション" });
 
+/** Which of the two the page has, once no dialog is over it. */
+async function inColumn(page: Page): Promise<boolean> {
+  await expect(field(page).or(column(page))).toBeVisible();
+  return column(page).isVisible();
+}
+
 /** Shows one of the collections of `/bookmarks`. */
 export async function openCollection(page: Page, name: RegExp): Promise<void> {
-  await expect(field(page).or(column(page))).toBeVisible();
-  if (await column(page).isVisible()) {
+  if (await inColumn(page)) {
     await column(page).getByRole("button", { name }).click();
     return;
   }
@@ -17,7 +22,7 @@ export async function openCollection(page: Page, name: RegExp): Promise<void> {
 
 /** Expects `/bookmarks` to list no such collection. */
 export async function expectNoCollection(page: Page, name: RegExp): Promise<void> {
-  if (await column(page).isVisible()) {
+  if (await inColumn(page)) {
     await expect(column(page).getByRole("button", { name })).toHaveCount(0);
     return;
   }
