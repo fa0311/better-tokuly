@@ -1,5 +1,5 @@
 //! Communities (コミュニティ): places for a class, a club, a game, an 推し, a
-//! neighbourhood, a study group or a tech topic — with boards, events,
+//! neighbourhood, a study group or a tech topic — with boards, plans,
 //! announcements and their own safety tools.
 //!
 //! # For other domains
@@ -9,7 +9,7 @@
 //! - [`Community::is_member`] and [`Community::role_of`] answer "is this
 //!   user in that community?" for domains that gate something on it.
 //! - Likes, comments, bookmarks and reports work through the subject types
-//!   `COMMUNITY`, `COMMUNITY_THREAD`, `COMMUNITY_REPLY` and `COMMUNITY_EVENT`
+//!   `COMMUNITY`, `COMMUNITY_THREAD` and `COMMUNITY_REPLY`
 //!   (resolvers registered in [`Community::new`]).
 //! - [`Community::authorship_for_moderation`] tells site moderation who is
 //!   behind a subject — including a post in an anonymous channel, which
@@ -28,9 +28,9 @@
 //! | `channels`, `threads`, `replies`, `polls`, `posting`, `render` | the boards |
 //! | `moderation`, `modlog` | sanctions, the review queue, word filter settings, the log, unmasking |
 //! | `retention` | what stays of removed content, for whom, and the purge after the retention period |
-//! | `calendar` | events, RSVP with waitlist, check-in |
+//! | `plans` | who sees, answers and runs the community's plans (`tokuly_plans::circle`) |
 //! | `discovery` | directory, trending, friends' and school communities |
-//! | `*_svc` | the five Connect services: thin handlers over the modules above |
+//! | `*_svc` | the four Connect services: thin handlers over the modules above |
 //! | `notices`, `push` | notification texts; realtime pushes |
 //! | `subjects`, `profile`, `export` | subject resolvers and the topic guard; the profile card; data export |
 //! | `cleanup`, `workers` | reactions to other domains' events; background workers and jobs |
@@ -38,10 +38,10 @@ use std::{ops::Deref, sync::Arc, time::Duration};
 
 use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_identity::Identity;
+use tokuly_plans::Plans;
 
 mod access;
 mod board_svc;
-mod calendar;
 mod channels;
 mod cleanup;
 mod communities;
@@ -49,7 +49,6 @@ mod community_svc;
 pub mod config;
 mod counts;
 mod discovery;
-mod event_svc;
 pub mod events;
 mod export;
 mod membership;
@@ -60,6 +59,7 @@ mod moderation_svc;
 mod modlog;
 mod notices;
 pub mod permissions;
+mod plans;
 mod polls;
 mod posting;
 mod profile;
@@ -82,6 +82,8 @@ pub struct CommunityInner {
     pub core: Core,
     pub identity: Identity,
     pub cfg: CommunityConfig,
+    /// A community's calendar is plans, which are kept there.
+    pub plans: Plans,
 }
 
 /// The community domain. Cheap to clone.
@@ -98,42 +100,39 @@ impl Deref for Community {
 
 impl Community {
     /// Builds the domain and plugs it into the rest: subject resolvers for
-    /// its four subject types, the guard of the `community:` realtime
+    /// its three subject types, the guard of the `community:` realtime
     /// topics, the profile card and the `community` section of the personal
     /// data export.
-    pub fn new(core: Core, identity: Identity, cfg: CommunityConfig) -> anyhow::Result<Self> {
+    pub fn new(core: Core, identity: Identity, plans: Plans, cfg: CommunityConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
-        let community = Self(Arc::new(CommunityInner { core: core.clone(), identity: identity.clone(), cfg }));
+        let community = Self(Arc::new(CommunityInner { core: core.clone(), identity: identity.clone(), cfg, plans }));
+        community.plans.plug_in_communities(Arc::new(community.clone()));
         subjects::register(&community);
         core.takedowns.register(cleanup::KEPT);
-        for texts in [model::COMMUNITY_TEXTS, model::THREAD_TEXTS, model::REPLY_TEXTS, model::EVENT_TEXTS] {
+        for texts in [model::COMMUNITY_TEXTS, model::THREAD_TEXTS, model::REPLY_TEXTS] {
             core.text_tables.register(texts);
         }
         core.copies.register(&[
             Copied::json("communities", "community:icon:", &["icon"]),
             Copied::json("communities", "community:banner:", &["banner"]),
-            Copied::json("community_events", "community:event:", &["cover"]),
             Copied::json("community_threads", "community:thread:", &["images"]),
             Copied::json("community_replies", "community:reply:", &["images"]),
         ]);
         identity.add_profile_extension(Arc::new(community.clone()));
-        core.dated.register(Arc::new(community.clone()));
         core.exporters.register(Arc::new(export::CommunityExporter::new(community.clone())));
         community.register_jobs();
         Ok(community)
     }
 
-    /// Registers the five community services on the Connect router.
+    /// Registers the four community services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::community::{
-            CommunityBoardServiceExt, CommunityDiscoveryServiceExt, CommunityEventServiceExt,
-            CommunityModerationServiceExt, CommunityServiceExt,
+            CommunityBoardServiceExt, CommunityDiscoveryServiceExt, CommunityModerationServiceExt, CommunityServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = CommunityServiceExt::register(me.clone(), router);
         let router = CommunityBoardServiceExt::register(me.clone(), router);
         let router = CommunityModerationServiceExt::register(me.clone(), router);
-        let router = CommunityEventServiceExt::register(me.clone(), router);
         CommunityDiscoveryServiceExt::register(me, router)
     }
 

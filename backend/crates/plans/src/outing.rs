@@ -1,4 +1,6 @@
-//! Plans as somewhere to set out for ([`tokuly_core::outings`]).
+//! Plans among friends as somewhere to set out for ([`tokuly_core::outings`]):
+//! whoever sets out shows where they are to the people in the plan, which a
+//! community is not.
 use async_trait::async_trait;
 use tokuly_core::{
     events::{self as bus, Key},
@@ -19,7 +21,7 @@ impl OutingSource for Plans {
         let plan: Option<PlanRow> = sqlx::query_as(concat!(
             "SELECT ",
             plan_columns!(),
-            " FROM plans p WHERE p.id = $1 AND p.removed_at IS NULL"
+            " FROM plans p WHERE p.id = $1 AND p.removed_at IS NULL AND p.community_id IS NULL"
         ))
         .bind(plan_id)
         .fetch_optional(&self.core.db)

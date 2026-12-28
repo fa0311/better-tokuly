@@ -16,7 +16,7 @@ export const walletKeys = {
   dailyBonus: ["wallet", "dailyBonus"] as const,
   spendingLimit: ["wallet", "spendingLimit"] as const,
   earnings: ["wallet", "earnings"] as const,
-  earningsSummary: (range: string) => ["wallet", "earnings", range] as const,
+  earningsSummary: (span: string) => ["wallet", "earnings", span] as const,
   payouts: ["wallet", "payouts"] as const,
   payout: (payoutId: string) => ["wallet", "payouts", "one", payoutId] as const,
   admin: {

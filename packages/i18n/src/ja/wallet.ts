@@ -249,7 +249,6 @@ export default {
     requestsEmpty: "出金申請はまだないよ",
     requestsEmptyBody: "収益がたまったら、ここから受け取りを申請できるよ！",
     period: "期間でみる",
-    ranges: { "7d": "7日", "30d": "30日", "12m": "12か月" },
     totals: {
       net: "受け取った収益",
       gross: "総額",

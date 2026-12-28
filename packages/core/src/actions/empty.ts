@@ -383,11 +383,11 @@ export const EMPTY = {
     body: "community:news.emptyBody",
     fill: { subject: "community", action: "thread" },
   },
-  communityEvents: {
+  communityPlans: {
     emoji: "🗓️",
-    title: "community:event.empty",
-    body: "community:event.emptyBody",
-    fill: { subject: "community", action: "event" },
+    title: "community:plan.empty",
+    body: "community:plan.emptyBody",
+    fill: { subject: "community", action: "communityPlan" },
   },
   // Questions and praise.
   questions: {

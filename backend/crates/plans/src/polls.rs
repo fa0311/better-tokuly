@@ -34,7 +34,9 @@ use tokuly_proto::{
 use tokuly_social::graph;
 
 use crate::{
-    Plans, copy, dates, input, people,
+    Plans,
+    circle::Asker,
+    copy, dates, input, people,
     plan::{NewPlan, Place, Schedule, When, plan_changed, plan_description},
 };
 
@@ -1085,6 +1087,9 @@ impl Plans {
             description,
             schedule: Schedule { when, zone },
             place,
+            online: None,
+            cover: None,
+            community: None,
             guests_can_invite: false,
             capacity: 0,
             remind_day_before: true,
@@ -1103,7 +1108,7 @@ impl Plans {
 
         self.push_poll(poll.id, false).await?;
         self.push(invitees, plan_changed(plan.id, PlanChange::PLAN_CHANGE_INVITED)).await;
-        Ok((self.poll_for(row, user_id).await?, self.plan_for(plan, user_id).await?))
+        Ok((self.poll_for(row, user_id).await?, self.plan_after(plan.id, &Asker::viewer(Some(user_id))).await?))
     }
 
     /// Deletes a poll. A plan made from it stays.

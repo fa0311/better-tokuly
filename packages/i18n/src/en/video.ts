@@ -683,8 +683,6 @@ export default {
     analytics: {
       title: "Analytics",
       needChannel: "Create a channel and its numbers show up here",
-      lastDays_one: "Last {{count}} day",
-      lastDays_other: "Last {{count}} days",
       views: "Views",
       uniqueViewers_one: "{{formatted}} viewer",
       uniqueViewers_other: "{{formatted}} viewers",

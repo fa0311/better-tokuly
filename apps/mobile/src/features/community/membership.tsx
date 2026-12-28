@@ -51,12 +51,14 @@ function useWrite(c: community.Community) {
 }
 
 /**
- * Joining a community, wherever it is offered (its page, an event of it): one press joins an open
+ * Joining a community, wherever it is offered (its page, a plan of it): one press joins an open
  * one, asks to join the others, and takes a request back (asked first). Render `sheet` once.
  */
 export function useJoin(c: community.Community): {
   press(): void;
   busy: boolean;
+  /** A request is on its way: pressing takes it back. */
+  requested: boolean;
   sheet: ReactNode;
 } {
   const { t } = useTranslation(NS);
@@ -86,6 +88,7 @@ export function useJoin(c: community.Community): {
     });
   return {
     busy,
+    requested: c.viewer?.status === S.REQUESTED,
     press: () => {
       if (c.viewer?.status === S.REQUESTED) takeBack();
       else if (c.visibility === community.CommunityVisibility.PUBLIC) void join();

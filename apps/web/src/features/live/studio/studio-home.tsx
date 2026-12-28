@@ -18,18 +18,28 @@ import { StudioPage } from "#/features/creator-studio/studio-page";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { analyticsClient, streamClient, useModeratedChannels } from "../api";
+import { streamClient, useModeratedChannels } from "../api";
 import { ClipGrid } from "../clips/clip-list";
 import { Countdown, formatCount, formatMoment, StreamPicture } from "../parts";
-import { clock } from "../player/live-player";
 import { NoChannel, StatusChip } from "./shared";
 
 const { StreamStatus } = live;
 
-function StudioLink({ to, icon, label }: { to: string; icon: ReactNode; label: string }) {
+function StudioLink({
+  to,
+  search,
+  icon,
+  label,
+}: {
+  to: string;
+  search?: object;
+  icon: ReactNode;
+  label: string;
+}) {
   return (
     <Link
       to={to}
+      search={search as never}
       className="pressable sticker-sm flex h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-sm font-black [&>svg]:size-4"
     >
       {icon}
@@ -149,64 +159,9 @@ function ChannelStreams({ channelId }: { channelId: string }) {
   );
 }
 
-/** The streams of a channel that went on air, with their headline numbers. */
-function Reports({ channelId }: { channelId: string }) {
-  const { t, i18n } = useTranslation("live");
-  const query = useInfiniteQuery(liveQueries.reports(analyticsClient, channelId));
-  const reports = query.data?.pages.flatMap((page) => page.reports) ?? [];
-  if (notRead(query)) return <NotRead compact query={query} namespace="live" loading={<Held />} />;
-  if (reports.length === 0) return null;
-  const count = (value: bigint) => formatCount(value, i18n.language);
-  return (
-    <section className="mt-6" data-testid="stream-reports">
-      <h2 className="mb-2 flex items-center gap-2 text-lg font-black">
-        <BarChart3 className="size-5" />
-        {t("studio.reports")}
-      </h2>
-      <div className="overflow-x-auto rounded-2xl border-2 border-line">
-        <table className="w-full min-w-[32rem] text-sm">
-          <thead>
-            <tr className="bg-surface-2 text-left text-xs font-black text-ink-soft">
-              <th className="px-3 py-2">{t("studio.report.stream")}</th>
-              <th className="px-3 py-2 text-right">{t("studio.report.duration")}</th>
-              <th className="px-3 py-2 text-right">{t("studio.report.peak")}</th>
-              <th className="px-3 py-2 text-right">{t("studio.report.chat")}</th>
-              <th className="px-3 py-2 text-right">{t("studio.report.gifts")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {reports.map((report) => (
-              <tr key={report.stream?.id} className="border-t-2 border-line">
-                <td className="max-w-56 px-3 py-2">
-                  <Link
-                    to="/studio/live/$streamId/analytics"
-                    params={{ streamId: report.stream?.shortId ?? "" }}
-                    className="block truncate font-bold hover:underline"
-                  >
-                    <EmojiText text={report.stream?.title ?? ""} />
-                  </Link>
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">
-                  {clock(Number(report.durationSeconds))}
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">{count(report.peakViewers)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">
-                  {count(report.chatMessageCount)}
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">{count(report.giftCoins)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <LoadMore query={query} />
-    </section>
-  );
-}
-
 /** `/studio/live`: the caller's streams, the way to start one, and the tools around streaming. */
 export function LiveStudioHome() {
-  const { t } = useTranslation("live");
+  const { t } = useTranslation(["live", "video"]);
   const me = useMe();
   const { query, channels, channel } = useStudioChannel();
   const channelId = channel?.summary?.id;
@@ -234,6 +189,12 @@ export function LiveStudioHome() {
             className="scrollbar-none -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1"
             aria-label={t("studio.tools")}
           >
+            <StudioLink
+              to="/studio/analytics"
+              search={{ kind: "streams" }}
+              icon={<BarChart3 />}
+              label={t("video:studio.analytics.title")}
+            />
             <StudioLink to="/studio/live/overlays" icon={<Layers />} label={t("overlays.title")} />
             <StudioLink
               to="/studio/live/moderation"
@@ -243,7 +204,6 @@ export function LiveStudioHome() {
             <StudioLink to="/live/gifts" icon={<Gift />} label={t("giftHistory.title")} />
           </nav>
           <ChannelStreams key={channelId} channelId={channelId} />
-          <Reports key={`reports-${channelId}`} channelId={channelId} />
           {me?.user && (
             <section className="mt-6">
               <h2 className="mb-2 flex items-center gap-2 text-lg font-black">

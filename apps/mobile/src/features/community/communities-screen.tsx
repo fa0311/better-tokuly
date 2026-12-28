@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { community } from "@tokuly/api";
+import { community, plans } from "@tokuly/api";
 import { CATEGORIES, communityQueries, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -15,6 +15,8 @@ import { PersonFilter } from "#/components/profile";
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { usePlanList, usePlanZone } from "#/features/plans/data";
+import { PlanCard } from "#/features/plans/plan-card";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTabParam } from "#/lib/tab-param";
 import {
@@ -25,12 +27,10 @@ import {
   useFollowedThreads,
   useFriendsCommunities,
   useMyCommunities,
-  useMyEvents,
   usePopularTags,
   useSchoolCommunities,
   useTrending,
 } from "./data";
-import { EventCard } from "./event-card";
 import { CommunityIcon, CommunityRow, ThreadCard } from "./parts";
 
 const TABS = ["my", "discover"] as const;
@@ -139,15 +139,15 @@ function Mine({ onFind }: { onFind(): void }) {
   const { t } = useTranslation(NS);
   const mine = useMyCommunities();
   // What stands under the communities is there with them, not a moment later.
-  // Unread is quiet: `MyEvents` says it in its place.
-  const events = useMyEvents();
+  // Unread is quiet: `MyPlans` says it in its place.
+  const coming = usePlanList(plans.PlanListFilter.UPCOMING).paging;
   if (notRead(mine))
     return (
       <View className="px-4">
         <NotRead query={mine} namespace={NS} />
       </View>
     );
-  if (events.isLoading) return <Spinner />;
+  if (coming.isLoading) return <Spinner />;
   return (
     <FlatList
       testID="my-communities"
@@ -173,7 +173,7 @@ function Mine({ onFind }: { onFind(): void }) {
       ListEmptyComponent={<Nothing of="communities" runs={{ findCommunities: onFind }} />}
       ListFooterComponent={
         <View className="gap-6 pt-4 pb-12">
-          <MyEvents communities={mine.communities ?? []} />
+          <MyPlans />
           <UnreadThreads />
           <InviteCodeBox />
         </View>
@@ -182,31 +182,27 @@ function Mine({ onFind }: { onFind(): void }) {
   );
 }
 
-/** The coming events the viewer answered, of every community, as on the web. */
-function MyEvents({ communities }: { communities: community.Community[] }) {
+/** The coming plans of communities the viewer answered, as on the web. */
+function MyPlans() {
   const { t } = useTranslation(NS);
-  const events = useMyEvents();
-  const items = itemsOf(events.data);
-  if (events.isLoadingError)
+  const zone = usePlanZone();
+  const { plans: planned, paging } = usePlanList(plans.PlanListFilter.UPCOMING);
+  const coming = planned?.filter((plan) => plan.community) ?? [];
+  if (paging.isLoadingError)
     return (
       <View className="px-4">
-        <NotRead query={events} namespace={NS} compact />
+        <NotRead query={paging} namespace="plans" compact />
       </View>
     );
-  if (items.length === 0) return null;
+  // The list is of every plan: a community's may come after the first page of it.
+  if (coming.length === 0 && !paging.hasNextPage) return null;
   return (
-    <View testID="my-events" className="gap-3 px-4">
+    <View testID="my-community-plans" className="gap-3 px-4">
       <Text className="text-lg font-black text-ink">{t("discover.myEvents")}</Text>
-      {items.map((event) => (
-        <EventCard
-          key={event.id}
-          event={event}
-          handle={handleOfPath(event.path)}
-          community={communities.find((c) => c.id === event.communityId)}
-          named
-        />
+      {coming.map((plan) => (
+        <PlanCard key={plan.id} plan={plan} zone={zone} />
       ))}
-      <LoadMore button query={events} />
+      <LoadMore button query={paging} />
     </View>
   );
 }

@@ -24,7 +24,8 @@ function signUp(prefix, name) {
 }
 
 // `me`, and a `friend` with a public place, a plan `me` is asked to and a community `me` is not in,
-// with an event; the friend sent the links of the plan and the event.
+// with a plan of its own; the friend sent the links of both plans (the community's by the address it
+// had as an event).
 const me = signUp("me");
 const friend = signUp("fr", "Haruto");
 const sent = call(
@@ -69,22 +70,22 @@ const made = call(
   },
   friend.token,
 ).community;
-const event = call(
-  "tokuly.community.v1.CommunityEventService/CreateEvent",
+const theirs = call(
+  "tokuly.plans.v1.PlanService/CreatePlan",
   {
     communityId: made.id,
     title: "Morning practice",
-    startsAt: new Date(Date.now() + 3 * 86400000).toISOString(),
+    time: { startAt: new Date(Date.now() + 3 * 86400000).toISOString() },
     place: { name: "Tennis court", location: center },
   },
   friend.token,
-).event;
+).plan;
 const talk = call(
   "tokuly.chat.v1.ConversationService/OpenDirect",
   { userId: me.id },
   friend.token,
 ).conversation;
-[`/g/${made.handle}/events/${event.id}`, `/plans/${plan.id}`].forEach((path, index) => {
+[`/g/${made.handle}/events/${theirs.id}`, `/plans/${plan.id}`].forEach((path, index) => {
   call(
     "tokuly.chat.v1.MessageService/SendMessage",
     {

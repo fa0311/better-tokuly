@@ -126,7 +126,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
       "start: readNotes",
       "post: showOnMap",
       "plan: showOnMap",
-      "event: showOnMap",
+      "community: communityPlan",
       "community: plan",
       "group: plan",
       "group: showOnMap",
@@ -139,7 +139,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     );
     const read = (name: string) =>
       readFileSync(
-        name.endsWith(": plan")
+        /: (plan|communityPlan)$/.test(name)
           ? path.join("app", "(app)", "plans", "new.tsx")
           : path.join("src", "features", "places", "place-editor-screen.tsx"),
         "utf8",
@@ -161,7 +161,9 @@ describe("where the actions of @tokuly/core/actions lead", () => {
       // The form of a new plan and that of a new place hand all they are given to `planStart` and
       // `placeDraft`, whose tests read the values.
       expect(read(name)).toContain(
-        name.endsWith(": plan") ? "planStart(params)" : "placeDraft(useLocalSearchParams())",
+        /: (plan|communityPlan)$/.test(name)
+          ? "planStart(params)"
+          : "placeDraft(useLocalSearchParams())",
       );
     }
   });

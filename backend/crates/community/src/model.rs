@@ -2,15 +2,13 @@
 //!
 //! Every query that reads a whole row goes through the column macros here,
 //! with fixed table aliases: `c` communities, `m` members, `ch` channels,
-//! `t` threads, `r` replies (with `t` joined), `e` events.
+//! `t` threads, `r` replies (with `t` joined).
 use serde_json::Value;
 use tokuly_core::{prelude::*, text_tables::TextTable};
 use tokuly_media::{assets::image_from_json, text_links};
 use tokuly_proto::{
     common::Image,
-    community::{
-        self as pb, AttendanceStatus, CommunityVisibility, HiddenReason, NotificationLevel, PostState, PostingPolicy,
-    },
+    community::{self as pb, CommunityVisibility, HiddenReason, NotificationLevel, PostState, PostingPolicy},
 };
 
 use crate::permissions::{MemberGrants, Role};
@@ -52,21 +50,14 @@ pub mod posting {
 pub mod revised {
     pub const THREAD: i32 = 1;
     pub const REPLY: i32 = 2;
-    pub const EVENT: i32 = 3;
+    /// Of a community, of the plans domain.
+    pub const PLAN: i32 = 3;
 }
 
-/// Edits of its text one thread, reply or event takes. Every edit keeps
+/// Edits of its text one thread or reply takes. Every edit keeps
 /// what it replaced for the staff; the cap keeps that history bounded
 /// without ever dropping the original.
 pub const MAX_EDITS: i32 = 30;
-
-/// `AttendanceStatus` as stored.
-pub mod attendance {
-    pub const GOING: i32 = 1;
-    pub const WAITLISTED: i32 = 2;
-    pub const INTERESTED: i32 = 3;
-    pub const NOT_GOING: i32 = 4;
-}
 
 const _: () = {
     // SQL in this crate compares these columns with literals.
@@ -82,10 +73,6 @@ const _: () = {
     assert!(NotificationLevel::NOTIFICATION_LEVEL_NONE as i32 == level::NONE);
     assert!(PostingPolicy::POSTING_POLICY_EVERYONE as i32 == posting::EVERYONE);
     assert!(PostingPolicy::POSTING_POLICY_MODERATORS as i32 == posting::MODERATORS);
-    assert!(AttendanceStatus::ATTENDANCE_STATUS_GOING as i32 == attendance::GOING);
-    assert!(AttendanceStatus::ATTENDANCE_STATUS_WAITLISTED as i32 == attendance::WAITLISTED);
-    assert!(AttendanceStatus::ATTENDANCE_STATUS_INTERESTED as i32 == attendance::INTERESTED);
-    assert!(AttendanceStatus::ATTENDANCE_STATUS_NOT_GOING as i32 == attendance::NOT_GOING);
 };
 
 /// Parses a JSON array column of proto-JSON messages; rows written by an
@@ -417,92 +404,12 @@ impl ReplyRow {
     }
 }
 
-// ───────────────────────────── events ─────────────────────────────
-
-macro_rules! event_columns {
-    () => {
-        "e.id, e.community_id, e.organizer_id, e.title, e.description, e.starts_at, e.ends_at, e.online, e.online_url, \
-         e.place_name, e.place_address, e.place_lat, e.place_lng, e.place_id, e.cover, e.cover_asset_id, e.capacity, \
-         e.going_count, \
-         e.waitlist_count, e.interested_count, e.attended_count, e.like_count, e.comment_count, e.cancelled_at, \
-         e.cancel_reason, e.edit_count, e.deleted_at, e.created_at, \
-         e.link_url, e.link_preview, e.link_checked_at"
-    };
-}
-pub(crate) use event_columns;
-
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct EventRow {
-    pub id: Uuid,
-    pub community_id: Uuid,
-    pub organizer_id: Uuid,
-    pub title: String,
-    pub description: String,
-    pub starts_at: Time,
-    pub ends_at: Time,
-    pub online: bool,
-    pub online_url: String,
-    pub place_name: String,
-    pub place_address: String,
-    pub place_lat: Option<f64>,
-    pub place_lng: Option<f64>,
-    pub place_id: String,
-    pub cover: Option<Value>,
-    pub cover_asset_id: Option<Uuid>,
-    pub capacity: i32,
-    pub going_count: i32,
-    pub waitlist_count: i32,
-    pub interested_count: i32,
-    pub attended_count: i32,
-    pub like_count: i64,
-    pub comment_count: i32,
-    pub cancelled_at: Option<Time>,
-    pub cancel_reason: String,
-    pub edit_count: i32,
-    pub deleted_at: Option<Time>,
-    pub created_at: Time,
-    #[sqlx(flatten)]
-    pub link: text_links::Link,
-}
-
-impl EventRow {
-    pub fn is_cancelled(&self) -> bool {
-        self.cancelled_at.is_some()
-    }
-
-    /// Whether a place is free for one more person who is going.
-    pub fn has_room(&self) -> bool {
-        self.capacity == 0 || self.going_count < self.capacity
-    }
-
-    /// Path of the event in the web app.
-    pub fn path(&self, community: &CommunityRow) -> tokuly_core::pages::PagePath {
-        tokuly_core::pages::community::event(&community.handle, self.id)
-    }
-
-    pub fn cover_url(&self) -> Option<String> {
-        image_from_json(self.cover.as_ref()).map(|image| image.url).filter(|url| !url.is_empty())
-    }
-}
-
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct AttendeeRow {
-    pub user_id: Uuid,
-    pub status: i32,
-    pub responded_at: Time,
-    pub queued_at: Option<Time>,
-    pub checked_in_at: Option<Time>,
-}
-
-pub const ATTENDEE_COLUMNS: &str = "user_id, status, responded_at, queued_at, checked_in_at";
-
 // ───────────────────────────── links in texts ─────────────────────────────
 
-/// What a community writes among the tables whose texts have cards: what it says of itself, threads, replies, events.
+/// What a community writes among the tables whose texts have cards: what it says of itself, threads, replies.
 pub const COMMUNITY_TEXTS: TextTable = texts("communities", "description", "owner_id");
 pub const THREAD_TEXTS: TextTable = texts("community_threads", "body", "author_id");
 pub const REPLY_TEXTS: TextTable = texts("community_replies", "body", "author_id");
-pub const EVENT_TEXTS: TextTable = texts("community_events", "description", "organizer_id");
 
 const fn texts(table: &'static str, text: &'static str, author: &'static str) -> TextTable {
     TextTable { table, key: "id", rows: table, text, author, live: "deleted_at IS NULL", walked: true, changed: None }

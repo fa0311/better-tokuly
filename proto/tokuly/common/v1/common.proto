@@ -257,7 +257,9 @@ enum SubjectType {
   SUBJECT_TYPE_COMMUNITY = 21;
   SUBJECT_TYPE_COMMUNITY_THREAD = 22;
   SUBJECT_TYPE_COMMUNITY_REPLY = 23;
-  SUBJECT_TYPE_COMMUNITY_EVENT = 24;
+  // An event of a community is a plan: SUBJECT_TYPE_PLAN, with the same ID.
+  reserved 24;
+  reserved "SUBJECT_TYPE_COMMUNITY_EVENT";
   SUBJECT_TYPE_STUDY_ROOM = 25;
   // A third-party application registered on the developer platform.
   SUBJECT_TYPE_APP = 26;

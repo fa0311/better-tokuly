@@ -26,7 +26,6 @@ const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
   [common.SubjectType.COMMUNITY]: "community",
   [common.SubjectType.COMMUNITY_THREAD]: "thread",
   [common.SubjectType.COMMUNITY_REPLY]: "thread",
-  [common.SubjectType.COMMUNITY_EVENT]: "event",
   [common.SubjectType.STUDY_ROOM]: "studyRoom",
   [common.SubjectType.MOMENT]: "moment",
   [common.SubjectType.VLOG]: "vlog",
@@ -57,7 +56,6 @@ export type SubjectTypeKey =
   | "space"
   | "community"
   | "thread"
-  | "event"
   | "studyRoom"
   | "moment"
   | "vlog"
@@ -116,7 +114,6 @@ export const SUBJECT_TYPE_EMOJI: Record<SubjectTypeKey, string> = {
   space: "🎙️",
   community: "🏘️",
   thread: "🧵",
-  event: "🎉",
   studyRoom: "📚",
   moment: "⏱️",
   vlog: "🎞️",

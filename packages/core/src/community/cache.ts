@@ -1,5 +1,7 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 import type { community } from "@tokuly/api";
+import { applyCommunityPlanChanged, plansOfCommunity } from "../plans/cache";
+import { planKeys } from "../plans/keys";
 import {
   type ClientSource,
   pushAfter,
@@ -156,9 +158,12 @@ export function threadLists(queryClient: QueryClient): QueryKey[] {
 export function refreshMembership(queryClient: QueryClient, communityId?: string): void {
   void queryClient.invalidateQueries({ queryKey: keys.communities });
   void queryClient.invalidateQueries({ queryKey: keys.my });
-  void queryClient.invalidateQueries({ queryKey: keys.myEvents });
   void queryClient.invalidateQueries({ queryKey: keys.followed });
-  if (communityId) void queryClient.invalidateQueries({ queryKey: keys.of(communityId) });
+  void queryClient.invalidateQueries({ queryKey: planKeys.planLists });
+  if (!communityId) return;
+  // What the caller may do with its plans goes by their standing too.
+  for (const queryKey of [keys.of(communityId), ...plansOfCommunity(queryClient, communityId)])
+    void queryClient.invalidateQueries({ queryKey });
 }
 
 /**
@@ -301,7 +306,7 @@ export function storeCommunity(queryClient: QueryClient, next: community.Communi
  * Applies a pushed `CommunityEvent` to what is loaded.
  *
  * A push only ever says *that* something changed. Whatever it carries
- * besides IDs and counters (everybody's) is ignored: threads, replies and events are read
+ * besides IDs and counters (everybody's) is ignored: threads, replies and plans are read
  * again through their RPCs (`boards` for a reply someone is looking at),
  * which apply the caller's permissions and blocks (the topic is checked
  * once, when it is followed, and carries no viewer state).
@@ -382,14 +387,9 @@ export function applyCommunityEvent(
     case "channelsChanged":
       void queryClient.invalidateQueries({ queryKey: keys.channels(event.value.communityId) });
       break;
-    case "calendarEventChanged": {
-      const { communityId, eventId } = event.value;
-      void queryClient.invalidateQueries({ queryKey: keys.event(eventId) });
-      void queryClient.invalidateQueries({ queryKey: keys.attendeeLists(eventId) });
-      void queryClient.invalidateQueries({ queryKey: keys.eventLists(communityId) });
-      void queryClient.invalidateQueries({ queryKey: keys.myEvents });
+    case "communityPlanChanged":
+      applyCommunityPlanChanged(queryClient, event.value);
       break;
-    }
     case "communityChanged":
       void queryClient.invalidateQueries({ queryKey: keys.communities });
       if (event.value.deleted) void queryClient.invalidateQueries({ queryKey: keys.my });
@@ -434,8 +434,8 @@ export function applyCommunityEvent(
 /**
  * Reads everything loaded about a community again, once its topic is in
  * effect (first, or again after a gap), and a read in flight does not count
- * (rule 1): its lists, and the threads, replies and events opened by their
- * own address, which are not keyed by the community. A thread or event page
+ * (rule 1): its lists, and the threads, replies and plans opened by their
+ * own address, which are not keyed by the community. A thread or plan page
  * still on its first read is read again too: it may be this community's.
  */
 export function rereadCommunity(queryClient: QueryClient, communityId: string): Promise<void> {
@@ -449,8 +449,20 @@ export function rereadCommunity(queryClient: QueryClient, communityId: string): 
   return reread(queryClient, [
     keys.of(communityId),
     ...opened(keys.threadsById, keys.repliesOf),
-    ...opened(keys.eventsById, keys.attendeeLists),
+    ...plansOfCommunity(queryClient, communityId),
   ]);
+}
+
+/**
+ * The caller may not follow a community any more: removed, banned, or it was closed. It is read
+ * again, which shows its front door (or "not found"), and so is a plan of it that is open.
+ */
+export function communityLeft(
+  queryClient: QueryClient,
+  { id, handle }: Pick<community.Community, "id" | "handle">,
+): void {
+  void queryClient.invalidateQueries({ queryKey: keys.community(handle) });
+  void reread(queryClient, plansOfCommunity(queryClient, id));
 }
 
 /**
@@ -499,15 +511,4 @@ async function rereadThreadCounts(
       return isList.has(key) ? inList(threadUuid, patch) : inPage(threadUuid, patch);
     },
   );
-}
-
-/** The event as the caller's own list has it: something to show while the event itself is read. */
-export function eventInLists(
-  queryClient: QueryClient,
-  eventId: string,
-): community.CalendarEvent | undefined {
-  return queryClient
-    .getQueryData<InfiniteData<Paged<community.CalendarEvent>>>(keys.myEvents)
-    ?.pages.flatMap((page) => page.items)
-    .find((event) => event.id === eventId);
 }

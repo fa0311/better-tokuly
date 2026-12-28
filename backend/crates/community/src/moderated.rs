@@ -126,7 +126,7 @@ impl Community {
     }
 
     /// Who answers for a subject of this domain: the author of a thread or
-    /// a reply, the organiser of an event, the owner of a community, removed
+    /// a reply, the owner of a community, removed
     /// ones included while they are retained. A post in an anonymous channel
     /// hides its author, also after it was purged and nothing says who they were.
     ///
@@ -147,9 +147,6 @@ impl Community {
         let post = match subject_type {
             SubjectType::SUBJECT_TYPE_COMMUNITY => {
                 return named("SELECT owner_id FROM communities WHERE id = $1 AND purged_at IS NULL").await;
-            }
-            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => {
-                return named("SELECT organizer_id FROM community_events WHERE id = $1 AND purged_at IS NULL").await;
             }
             THREAD => {
                 "SELECT anonymous, CASE WHEN purged_at IS NULL THEN author_id END FROM community_threads WHERE id = $1"

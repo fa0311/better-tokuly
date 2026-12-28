@@ -8,7 +8,6 @@ import { addDays } from "./dates";
 export interface CalendarKind {
   key:
     | "plan"
-    | "event"
     | "exam"
     | "assignment"
     | "room"
@@ -27,7 +26,6 @@ const KINDS = {
   [plans.CalendarEntryKind.COUNTDOWN]: { key: "countdown", emoji: "⏳", color: "sun" },
   [plans.CalendarEntryKind.ANNIVERSARY]: { key: "anniversary", emoji: "💞", color: "pink" },
   [plans.CalendarEntryKind.BIRTHDAY]: { key: "birthday", emoji: "🎂", color: "coral" },
-  [plans.CalendarEntryKind.EVENT]: { key: "event", emoji: "🎪", color: "mint" },
   [plans.CalendarEntryKind.EXAM]: { key: "exam", emoji: "📝", color: "ink" },
   [plans.CalendarEntryKind.ASSIGNMENT]: { key: "assignment", emoji: "📚", color: "lime" },
   [plans.CalendarEntryKind.ROOM]: { key: "room", emoji: "🎙️", color: "cobalt" },
@@ -40,7 +38,6 @@ const KINDS = {
 /** Every kind, in the order the chips that filter the calendar stand in. */
 export const CALENDAR_KINDS: readonly CalendarKind[] = [
   KINDS[plans.CalendarEntryKind.PLAN],
-  KINDS[plans.CalendarEntryKind.EVENT],
   KINDS[plans.CalendarEntryKind.EXAM],
   KINDS[plans.CalendarEntryKind.ASSIGNMENT],
   KINDS[plans.CalendarEntryKind.ROOM],

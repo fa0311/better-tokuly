@@ -1,7 +1,6 @@
 import {
   chat,
   common,
-  type community,
   create,
   feed,
   live,
@@ -65,7 +64,7 @@ const DROP_STATES: Readonly<Record<string, DropSeen["state"]>> = {
 /** A trip that is over, with its way and what was posted on it. */
 const RECAP = "geo.trip";
 
-/** Entries of the viewer's own log whose plan or event already stands there as a flag. */
+/** Entries of the viewer's own log whose plan already stands there as a flag. */
 const FLAGGED = new Set(["plans.created", "plans.attended", "community.event_attended"]);
 
 /** What says how a story and a stream stand right now; that they are on the map says the server's list. */
@@ -333,7 +332,7 @@ const HOUR = 3_600_000;
 /** A plan without an end is taken to last this long. */
 const PLAN_LASTS_MS = 3 * HOUR;
 
-/** The viewer's plans at a place on the map: a flag there, theirs and not a person's doing. */
+/** The viewer's plans, with friends and in communities, at a place on the map: a flag there, theirs and not a person's doing. */
 export function planHappenings(list: readonly plans.Plan[], zone: string): Happening[] {
   return list.flatMap((plan) => {
     const location = plan.place?.location;
@@ -347,7 +346,8 @@ export function planHappenings(list: readonly plans.Plan[], zone: string): Happe
         ...when,
         path: `/plans/${plan.id}`,
         flag: { kind: "plan" as const, id: plan.id },
-        emoji: plan.emoji || "📅",
+        emoji: plan.emoji || (plan.community ? "🎪" : "📅"),
+        picture: imageUrl(plan.cover, BUBBLE_POINTS),
         title: plan.title,
       },
     ];
@@ -371,29 +371,6 @@ function planned(
   const start = combine(time.start.value, "00:00", where);
   const end = combine(addDays(last, 1), "00:00", where);
   return start && end ? { startedAt: start.getTime(), endedAt: end.getTime(), allDay: true } : null;
-}
-
-/** The community events the viewer answered to, where they take place. */
-export function eventHappenings(list: readonly community.CalendarEvent[]): Happening[] {
-  return list.flatMap((event) => {
-    const location = event.place?.location;
-    if (!location || !event.startsAt || event.cancelled) return [];
-    const startedAt = toMillis(event.startsAt);
-    return [
-      {
-        id: `event:${event.id}`,
-        kind: "plan" as const,
-        at: { lat: location.lat, lng: location.lng },
-        startedAt,
-        endedAt: event.endsAt ? toMillis(event.endsAt) : startedAt + PLAN_LASTS_MS,
-        path: event.path,
-        flag: { kind: "event" as const, id: event.id },
-        emoji: "🎪",
-        picture: imageUrl(event.cover, BUBBLE_POINTS),
-        title: event.title,
-      },
-    ];
-  });
 }
 
 /** The gift behind a movement of the viewer's coins, sent or received; hidden and refunded ones fly nowhere. */

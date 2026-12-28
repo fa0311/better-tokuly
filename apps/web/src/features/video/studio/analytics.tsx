@@ -1,19 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { errorReason, type video } from "@tokuly/api";
+import type { video } from "@tokuly/api";
 import { relativeTime } from "@tokuly/core/format";
-import type { FirstRead } from "@tokuly/core/query";
-import { ANALYTICS_RANGES, type AnalyticsRange, trafficSourceKey } from "@tokuly/core/video";
+import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
+import { trafficSourceKey } from "@tokuly/core/video";
 import { type ReactNode, useState } from "react";
-import { ChoiceChips } from "#/components/ui/choice-chips";
-import { Held } from "#/components/ui/held";
-import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Skeleton } from "#/components/ui/page";
-import { cn } from "#/lib/cn";
-import { useTranslation } from "#/lib/use-translation";
-import { analyticsClient, videoKeys } from "../api";
-import { formatClock, formatCount, formatWatchTime, isoDay } from "../format";
-import { Thumbnail } from "../video-card";
 import {
   ChartCard,
   type ChartPoint,
@@ -21,42 +12,19 @@ import {
   RankedBars,
   StatTile,
   TrendChart,
-} from "./charts";
-
-export type RangeDays = AnalyticsRange;
-
-/** The last `days` calendar days up to today, in the viewer's own time zone. */
-function dateRange(days: number): { startDate: string; endDate: string; timeZone: string } {
-  const end = new Date();
-  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (days - 1));
-  return {
-    startDate: isoDay(start),
-    endDate: isoDay(end),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  };
-}
-
-/** The one filter of the analytics: which period every number and chart below it covers. */
-export function RangePicker({
-  days,
-  onChange,
-}: {
-  days: RangeDays;
-  onChange(days: RangeDays): void;
-}) {
-  const { t } = useTranslation("video");
-  return (
-    <ChoiceChips<`${RangeDays}`>
-      label={t("common:choose.period")}
-      value={`${days}`}
-      onChange={(value) => onChange(Number(value) as RangeDays)}
-      options={ANALYTICS_RANGES.map((range) => ({
-        value: `${range}` as const,
-        label: t("studio.analytics.lastDays", { count: range }),
-      }))}
-    />
-  );
-}
+} from "#/components/ui/charts";
+import { ChoiceChips } from "#/components/ui/choice-chips";
+import { Held } from "#/components/ui/held";
+import { notRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
+import { SpanPicker } from "#/components/ui/span-picker";
+import { NoReport, reportDay, TopCard, useSpanDays } from "#/features/creator-studio/report";
+import { useAccountTimeZone } from "#/lib/account-time";
+import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
+import { analyticsClient, videoKeys } from "../api";
+import { formatClock, formatCount, formatWatchTime } from "../format";
+import { Thumbnail } from "../video-card";
 
 type Metric = "views" | "watchTime" | "subscribers";
 
@@ -64,33 +32,6 @@ interface Report {
   totals?: video.AnalyticsTotals;
   daily: video.DailyAnalytics[];
   trafficSources: video.TrafficSourceStats[];
-}
-
-/** In place of a report that is not there: on its way, not to be had on this server, or not read. */
-function NoReport({ report }: { report: FirstRead }) {
-  const { t } = useTranslation("video");
-  return errorReason(report.error) === "ANALYTICS_UNAVAILABLE" ? (
-    <EmptyState
-      emoji="🛠️"
-      title={t("studio.analytics.unavailable")}
-      body={t("studio.analytics.unavailableBody")}
-    />
-  ) : (
-    <NotRead query={report} namespace="video" loading={<ReportSkeleton />} />
-  );
-}
-
-function ReportSkeleton() {
-  return (
-    <div aria-busy>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((tile) => (
-          <Skeleton key={tile} className="h-20" />
-        ))}
-      </div>
-      <Skeleton className="mt-4 h-64 rounded-card" />
-    </div>
-  );
 }
 
 /** Headline numbers, the daily trend and where viewers came from: the part channel and video analytics share. */
@@ -110,13 +51,6 @@ function ReportView({
   const totals = report.totals;
   const number = (value: number | bigint) => Number(value).toLocaleString(i18n.language);
 
-  const day = (iso: string, long: boolean) =>
-    new Date(`${iso}T00:00:00`).toLocaleDateString(
-      i18n.language,
-      long
-        ? { month: "long", day: "numeric", weekday: "short" }
-        : { month: "numeric", day: "numeric" },
-    );
   const points: ChartPoint[] = report.daily.map((entry) => ({
     value:
       metric === "views"
@@ -124,8 +58,7 @@ function ReportView({
         : metric === "watchTime"
           ? entry.watchTimeSeconds
           : Number(entry.subscribersGained),
-    label: day(entry.date, false),
-    longLabel: day(entry.date, true),
+    ...reportDay(entry.date, i18n.language),
   }));
   const format = (value: number) =>
     metric === "watchTime"
@@ -221,15 +154,18 @@ function ReportView({
 }
 
 /** A channel's analytics over the chosen period: totals, trend, traffic, its most watched videos, and what is happening right now. */
-export function ChannelAnalytics({ channelId, days }: { channelId: string; days: RangeDays }) {
+export function ChannelAnalytics({ channelId, span }: { channelId: string; span: SpanOfAYear }) {
   const { t, i18n } = useTranslation("video");
+  const timeZone = useAccountTimeZone();
+  const days = useSpanDays(span);
   const report = useQuery({
-    queryKey: videoKeys.channelAnalytics(channelId, days),
-    queryFn: () => analyticsClient().getChannelAnalytics({ channelId, range: dateRange(days) }),
+    queryKey: videoKeys.channelAnalytics(channelId, days.startDate, days.endDate),
+    queryFn: () =>
+      analyticsClient().getChannelAnalytics({ channelId, range: { ...days, timeZone } }),
     // While another period loads, the previous one stays on screen.
     placeholderData: (previous) => previous,
   });
-  if (notRead(report)) return <NoReport report={report} />;
+  if (notRead(report)) return <NoReport report={report} namespace="video" />;
   const data = report.data;
 
   return (
@@ -240,27 +176,19 @@ export function ChannelAnalytics({ channelId, days }: { channelId: string; days:
         stale={report.isPlaceholderData}
         subscriberCount={data.subscriberCount}
       >
-        <ChartCard title={t("studio.analytics.topVideos")}>
-          {data.topVideos.length === 0 ? (
-            <p className="py-6 text-center text-sm font-bold text-ink-faint">
-              {t("studio.analytics.noData")}
-            </p>
-          ) : (
-            <ol className="flex flex-col gap-1">
-              {data.topVideos.map(
-                (entry, index) =>
-                  entry.video && (
-                    <TopVideo
-                      key={entry.video.id}
-                      rank={index + 1}
-                      entry={entry}
-                      language={i18n.language}
-                    />
-                  ),
-              )}
-            </ol>
+        <TopCard title={t("studio.analytics.topVideos")} empty={data.topVideos.length === 0}>
+          {data.topVideos.map(
+            (entry, index) =>
+              entry.video && (
+                <TopVideo
+                  key={entry.video.id}
+                  rank={index + 1}
+                  entry={entry}
+                  language={i18n.language}
+                />
+              ),
           )}
-        </ChartCard>
+        </TopCard>
       </ReportView>
     </div>
   );
@@ -309,19 +237,37 @@ function TopVideo({
 export function VideoAnalytics({
   videoId,
   durationSeconds,
-  days,
 }: {
   videoId: string;
   durationSeconds: number;
-  days: RangeDays;
+}) {
+  const [span, setSpan] = useState<SpanOfAYear>(DEFAULT_SPAN);
+  return (
+    <div className="flex flex-col gap-4">
+      <SpanPicker spans={SPANS_OF_A_YEAR} value={span} onChange={setSpan} />
+      <VideoReport videoId={videoId} durationSeconds={durationSeconds} span={span} />
+    </div>
+  );
+}
+
+function VideoReport({
+  videoId,
+  durationSeconds,
+  span,
+}: {
+  videoId: string;
+  durationSeconds: number;
+  span: SpanOfAYear;
 }) {
   const { t } = useTranslation("video");
+  const timeZone = useAccountTimeZone();
+  const days = useSpanDays(span);
   const report = useQuery({
-    queryKey: videoKeys.videoAnalytics(videoId, days),
-    queryFn: () => analyticsClient().getVideoAnalytics({ videoId, range: dateRange(days) }),
+    queryKey: videoKeys.videoAnalytics(videoId, days.startDate, days.endDate),
+    queryFn: () => analyticsClient().getVideoAnalytics({ videoId, range: { ...days, timeZone } }),
     placeholderData: (previous) => previous,
   });
-  if (notRead(report)) return <NoReport report={report} />;
+  if (notRead(report)) return <NoReport report={report} namespace="video" />;
   const data = report.data;
   // A hundred values: the share of sessions that watched each hundredth of the video.
   const retention: ChartPoint[] = data.retention.map((share, index) => {

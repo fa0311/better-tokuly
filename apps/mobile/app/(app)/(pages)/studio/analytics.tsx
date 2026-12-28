@@ -1,3 +1,3 @@
-import { AnalyticsScreen } from "#/features/video/studio/analytics-screen";
+import { NumbersScreen } from "#/features/video/studio/numbers-screen";
 
-export default AnalyticsScreen;
+export default NumbersScreen;

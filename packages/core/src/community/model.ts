@@ -47,7 +47,7 @@ export function isSiteModerator(roles: readonly string[] | undefined): boolean {
 }
 
 /**
- * Whether the community's boards, events and members can be read by the
+ * Whether the community's boards, plans and members can be read by the
  * caller: anyone in a public community, its members, and site moderation.
  */
 export function canRead(c: community.Community | undefined, roles?: readonly string[]): boolean {
@@ -80,12 +80,9 @@ export function timeoutUntilMs(
 // publishes too (`tokuly_core::pages`). `/c/<handle>` is a video channel.
 
 const segment = encodeURIComponent;
-
 export const communityHref = (handle: string): string => `/g/${segment(handle)}`;
 export const threadHref = (handle: string, threadId: string): string =>
   `${communityHref(handle)}/t/${segment(threadId)}`;
-export const eventHref = (handle: string, eventId: string): string =>
-  `${communityHref(handle)}/events/${segment(eventId)}`;
 export const inviteHref = (code: string): string => `/join/${segment(code)}`;
 
 /** The code inside whatever someone pasted: a bare code, or an invite link of either shape. */
@@ -210,52 +207,8 @@ export function splitMentions(
   return parts;
 }
 
-// ───────────── Events ─────────────
-
-export type EventPhase = "upcoming" | "running" | "over";
-
-export function eventPhase(
-  event: Pick<community.CalendarEvent, "startsAt" | "endsAt">,
-  nowMs: number,
-): EventPhase {
-  const start = Number(event.startsAt?.seconds ?? 0n) * 1000;
-  const end = Number(event.endsAt?.seconds ?? 0n) * 1000;
-  if (nowMs < start) return "upcoming";
-  return nowMs <= end ? "running" : "over";
-}
-
-/** Check-in opens an hour before the start and closes six hours after the end. */
-export function checkInOpen(
-  event: Pick<community.CalendarEvent, "startsAt" | "endsAt" | "cancelled">,
-  nowMs: number,
-): boolean {
-  if (event.cancelled) return false;
-  const start = Number(event.startsAt?.seconds ?? 0n) * 1000;
-  const end = Number(event.endsAt?.seconds ?? 0n) * 1000;
-  return nowMs >= start - 3_600_000 && nowMs <= end + 6 * 3_600_000;
-}
-
-/** Places left, or `undefined` when the event has no limit. */
-export function placesLeft(event: Pick<community.CalendarEvent, "placesLeft">): number | undefined {
-  return event.placesLeft;
-}
-
 /** The community handle inside a path the server published (`/g/<handle>/…`); empty when there is none. */
 export function handleOfPath(published: string): string {
   const match = /^\/g\/([^/?#]+)/.exec(published.trim());
   return match?.[1] ? decodeURIComponent(match[1]) : "";
-}
-
-/** What is said once someone has answered an event, by what the server made of the answer. */
-export function attendanceAnswer(status: community.AttendanceStatus | undefined) {
-  switch (status) {
-    case community.AttendanceStatus.WAITLISTED:
-      return "event.toast.waitlisted";
-    case community.AttendanceStatus.GOING:
-      return "event.toast.going";
-    case community.AttendanceStatus.INTERESTED:
-      return "event.toast.interested";
-    default:
-      return "event.toast.notGoing";
-  }
 }

@@ -27,6 +27,9 @@ export const PLANS_ANSWERS = answers("plans", {
   "plan.left": "told",
   "plan.cancelledToast": "told",
   "plan.saved": "done",
+  "plan.deleted": "told",
+  "checkIn.welcome": { tone: "done", icon: "🎉" },
+  "checkIn.byHandDone": "done",
   "rsvp.waitlistedToast": "told",
   "split.settled": "done",
   "split.undone": "told",
@@ -50,6 +53,7 @@ export const PLANS_ANSWERS = answers("plans", {
   "rsvp.toast.going": "done",
   "rsvp.toast.maybe": "done",
   "rsvp.toast.declined": "done",
+  "rsvp.toast.interested": { tone: "told", icon: "⭐" },
   ...onlyOn("web", "the app hands the month's file to the phone's share sheet", {
     "calendar.exported": "done",
     "calendar.exportEmpty": "told",

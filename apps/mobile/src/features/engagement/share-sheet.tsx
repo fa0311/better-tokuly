@@ -5,6 +5,7 @@ import {
   engagementKeys,
   LINK_SURFACES,
   SHARE_TARGET,
+  type SharedKind,
   type ShareSurface,
   type Subject,
   shareSurfaces,
@@ -40,6 +41,8 @@ export type ShareWay = ShareSurface;
 export interface ShareOptions {
   /** What is shared, for the chat screen and the system's share sheet. */
   title?: string;
+  /** Where it goes, where that is not told by its type (a plan of a community). */
+  as?: SharedKind;
   /** Content that counts its shares itself records them here; it answers with the link to pass on. */
   record?(way: ShareWay): Promise<string>;
 }
@@ -148,7 +151,10 @@ export function useShareLink(path: string, title: string): ShareSheet {
  *   <Button onPress={share.open} />
  *   {share.sheet}
  */
-export function useShareSheet(subject: Subject, { title, record }: ShareOptions = {}): ShareSheet {
+export function useShareSheet(
+  subject: Subject,
+  { title, as, record }: ShareOptions = {},
+): ShareSheet {
   const queryClient = useQueryClient();
   const go = useWays(title);
 
@@ -163,14 +169,18 @@ export function useShareSheet(subject: Subject, { title, record }: ShareOptions 
       return answer.url;
     });
 
-  return useWaysSheet(shareSurfaces(subjectTypeKey(subject.type), canGo), title, async (way) => {
-    if (way === "embed") {
-      const code = await embedCode(WEB_URL, subject);
-      if (!code) return void say(ENGAGEMENT_ANSWERS, "share.notEmbeddable");
-      await link(way);
-      return void (await copyAndSay(code, "engagement:share.embedCopied"));
-    }
-    const url = await link(way);
-    if (url) await go[way](url);
-  });
+  return useWaysSheet(
+    shareSurfaces(as ?? subjectTypeKey(subject.type), canGo),
+    title,
+    async (way) => {
+      if (way === "embed") {
+        const code = await embedCode(WEB_URL, subject);
+        if (!code) return void say(ENGAGEMENT_ANSWERS, "share.notEmbeddable");
+        await link(way);
+        return void (await copyAndSay(code, "engagement:share.embedCopied"));
+      }
+      const url = await link(way);
+      if (url) await go[way](url);
+    },
+  );
 }

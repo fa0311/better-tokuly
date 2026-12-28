@@ -157,6 +157,8 @@
  * The one voice session (#3168) is held by every signed-in page, since a call can ring on any of them and the
  * question between two rooms may be asked there: 0.9 kB over the two sessions it replaces, on 222.5 kB. LiveKit and
  * the choice of devices load when used. It is at 223.4 kB; its budget is 226 kB, about 1.2 % above.
+ * What a community's plan changes in the kept plans when a push of it comes (#3157) is 0.1 kB more, in the background
+ * feature that hears it; the budget stays.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

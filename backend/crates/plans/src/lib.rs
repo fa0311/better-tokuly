@@ -1,13 +1,18 @@
 //! Free-time status, plans with RSVP and cost split, date polls, countdowns and anniversaries.
 //!
 //! How a group of friends gets from "ひま〜" to actually meeting. Everything
-//! is among friends; nothing here is public.
+//! is among friends, except the plans of a community, which are for whoever
+//! that community lets in.
 //!
 //! Layout:
 //! - `free` — the "ひま" status, "あそぼ！" answers and "tell me when they are free".
-//! - `plan`, `participants`, `checklist`, `expenses` — plans: invitations,
-//!   RSVP with a waitlist, the checklist and the cost split. The arithmetic
-//!   of the split lives in `split`, free of any I/O.
+//! - `circle` — whose plan it is: friends, or a community, whose domain plugs
+//!   itself in there and says who may read, answer and run its plans.
+//! - `plan`, `participants`, `checklist`, `expenses`, `check_in` — plans:
+//!   invitations, RSVP with a waitlist, the checklist, the cost split and
+//!   check-in. The arithmetic of the split lives in `split`, free of any I/O.
+//!   `view` shows a plan, `notices` tells people about it, `community` is
+//!   what a community asks of its plans.
 //! - `polls` — date polls that end in a plan.
 //! - `countdowns`, `anniversaries` (milestone dates in `milestones`),
 //!   `birthdays` — everything that counts days.
@@ -21,9 +26,12 @@
 //!   the server writes.
 //!
 //! [`events`] holds the payloads of the events this domain emits.
-use std::{ops::Deref, sync::Arc};
+use std::{
+    ops::Deref,
+    sync::{Arc, OnceLock},
+};
 
-use tokuly_core::{jobs::Schedule, prelude::*};
+use tokuly_core::{copies::Copied, jobs::Schedule, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::{
     common::SubjectType,
@@ -35,7 +43,10 @@ mod anniversary_svc;
 pub mod assistant;
 mod birthdays;
 mod calendar;
+mod check_in;
 mod checklist;
+pub mod circle;
+mod community;
 pub mod config;
 mod copy;
 mod countdowns;
@@ -47,6 +58,7 @@ mod free_svc;
 mod input;
 mod maintenance;
 mod milestones;
+mod notices;
 mod outing;
 mod participants;
 mod people;
@@ -57,8 +69,11 @@ mod polls;
 mod profile;
 mod split;
 mod subject;
+mod view;
 
 pub use assistant::{AssistantPlan, PlanAnswer, PlanWhen};
+pub use check_in::check_in_code;
+pub use community::RetainedPlan;
 pub use config::PlansConfig;
 pub use maintenance::WorkDone;
 
@@ -66,6 +81,8 @@ pub struct PlansInner {
     pub core: Core,
     pub identity: Identity,
     pub cfg: PlansConfig,
+    /// The domain that keeps communities ([`circle::Communities`]).
+    pub(crate) communities: OnceLock<Arc<dyn circle::Communities>>,
 }
 
 /// The plans domain. Cheap to clone.
@@ -90,13 +107,20 @@ impl Plans {
     /// are asked of `tokuly_social::graph`.
     pub fn new(core: Core, identity: Identity, cfg: PlansConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
-        let plans = Self(Arc::new(PlansInner { core: core.clone(), identity: identity.clone(), cfg }));
+        let plans = Self(Arc::new(PlansInner {
+            core: core.clone(),
+            identity: identity.clone(),
+            cfg,
+            communities: OnceLock::new(),
+        }));
         identity.add_profile_extension(Arc::new(plans.clone()));
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLAN, Arc::new(plans.clone()));
         core.outings.plug_in(Arc::new(plans.clone()));
         core.exporters.register(Arc::new(maintenance::PlansExporter::new(core.clone())));
+        core.takedowns.register(maintenance::KEPT);
         plans.core.text_tables.register(plan::TEXTS);
         plans.core.text_tables.register(polls::TEXTS);
+        core.copies.register(&[Copied::json("plans", plan::COVER_HOLDER, &["cover"])]);
         plans.register_jobs();
         Ok(plans)
     }

@@ -88,6 +88,8 @@ export default {
   },
   /** What a row of chips chooses, for assistive technology. */
   choose: { order: "並び順", show: "しぼりこみ", period: "期間" },
+  /** The spans numbers are read over, in the same words wherever there are numbers (docs/develop/ui.md). */
+  span: { "7d": "7日間", "30d": "30日間", "90d": "90日間", "12m": "12か月", all: "ぜんぶ" },
   /** Writing a message, in the same words in every kind of room (docs/develop/ui.md). */
   composer: {
     add: "追加する",

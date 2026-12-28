@@ -1,35 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type community, plans, toMillis } from "@tokuly/api";
-import type { Offers } from "@tokuly/core/actions";
-import { eventHref, eventInLists } from "@tokuly/core/community";
+import { plans } from "@tokuly/api";
 import type { FlagSubject } from "@tokuly/core/happenings";
 import { planDay, planInLists, planQueries, planTimeText, untilText } from "@tokuly/core/plans";
 import { orHeld } from "@tokuly/core/query";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Chip } from "#/components/ui/card";
-import { useCommunity, useEvent } from "#/features/community/api";
-import { eventOffers, useEventRuns } from "#/features/community/event-actions";
-import { MyAnswerChip } from "#/features/community/events";
-import { useJoin } from "#/features/community/join";
-import { useWhen } from "#/features/community/parts";
-import { type ActionRuns, ActionTiles, linkTo } from "#/features/engagement";
+import { ActionTiles, linkTo } from "#/features/engagement";
 import { planClient } from "#/features/plans/api";
 import { planTimeZone } from "#/features/plans/dates";
-import { AvatarStack, PlanEmoji, RsvpChip } from "#/features/plans/parts";
-import { planOffers, usePlanRuns } from "#/features/plans/plan/actions";
+import { AvatarStack, MyAnswerChip, PlanEmoji } from "#/features/plans/parts";
+import { PlanActions } from "#/features/plans/plan/actions";
 import { OnTheWay, usePlanTrips } from "#/features/plans/plan/on-the-way";
 import { useTranslation } from "#/lib/use-translation";
 import { MapSheet } from "./sheet";
 import { useMapUi } from "./ui-store";
 
-/** A plan or an event at its flag on the map: when and where, one's answer, and what can be done with it. */
-export function FlagSheet({ flag }: { flag: FlagSubject }) {
-  return flag.kind === "plan" ? <PlanSheet id={flag.id} /> : <EventSheet id={flag.id} />;
-}
-
-function PlanSheet({ id }: { id: string }) {
+/** A plan at its flag on the map: when and where, one's answer, and what can be done with it. */
+export function FlagSheet({ flag: { id } }: { flag: FlagSubject }) {
   const { t, i18n } = useTranslation(["plans", "map"]);
   const queryClient = useQueryClient();
   const read = useQuery(planQueries.plan(planClient, id));
@@ -45,7 +34,11 @@ function PlanSheet({ id }: { id: string }) {
       title={plan.title}
       subtitle={[planTimeText(i18n, plan.time, zone), until].filter(Boolean).join(" · ")}
       leading={<PlanEmoji emoji={plan.emoji} day={planDay(plan.time, zone)} size="md" />}
-      actions={<PlanActions plan={plan} />}
+      actions={
+        <PlanActions plan={plan} surface="mapCard">
+          {(shown, runs) => <ActionTiles offers={shown} about={plan.title} runs={runs} />}
+        </PlanActions>
+      }
       page={`/plans/${plan.id}`}
       pageName={t("map:flag.plan")}
       place={plan.place?.name}
@@ -53,7 +46,7 @@ function PlanSheet({ id }: { id: string }) {
         cancelled ? (
           <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>
         ) : (
-          <RsvpChip rsvp={plan.myRsvp} />
+          <MyAnswerChip plan={plan} />
         )
       }
       going={
@@ -81,93 +74,7 @@ function PlanTrips({ plan }: { plan: plans.Plan }) {
   );
 }
 
-function PlanActions({ plan }: { plan: plans.Plan }) {
-  const { runs, sheets } = usePlanRuns(plan);
-  return (
-    <Tiles offers={planOffers(plan, "mapCard")} about={plan.title} runs={runs} dialogs={sheets} />
-  );
-}
-
-function EventSheet({ id }: { id: string }) {
-  const { t } = useTranslation("community");
-  const queryClient = useQueryClient();
-  const read = useEvent(id);
-  const event = orHeld(read, () => eventInLists(queryClient, id));
-  if (!event) return <NoFlag title={read.isPending ? "" : t("event.gone")} />;
-  return <EventCardSheet event={event} />;
-}
-
-function EventCardSheet({ event }: { event: community.CalendarEvent }) {
-  const { t } = useTranslation(["community", "map"]);
-  const when = useWhen();
-  const { data: c } = useCommunity(event.communityId);
-  return (
-    <CardSheet
-      title={event.title}
-      subtitle={when(toMillis(event.startsAt))}
-      leading={
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-2xl">
-          🎪
-        </span>
-      }
-      actions={c && <EventActions event={event} community={c} />}
-      page={c && eventHref(c.handle, event.id)}
-      pageName={t("map:flag.event")}
-      place={event.place?.name}
-      answer={
-        event.cancelled ? (
-          <Chip className="bg-coral text-white">{t("event.cancelled")}</Chip>
-        ) : (
-          <MyAnswerChip event={event} />
-        )
-      }
-      going={<span>{t("event.going", { count: event.goingCount })}</span>}
-    />
-  );
-}
-
-function EventActions({
-  event,
-  community: c,
-}: {
-  event: community.CalendarEvent;
-  community: community.Community;
-}) {
-  const joining = useJoin(c);
-  const { runs, sheets } = useEventRuns(event, c, { join: joining.press });
-  return (
-    <Tiles
-      offers={eventOffers(event, c, "mapCard")}
-      about={event.title}
-      runs={runs}
-      dialogs={
-        <>
-          {sheets}
-          {joining.dialogs}
-        </>
-      }
-    />
-  );
-}
-
-function Tiles({
-  dialogs,
-  ...tiles
-}: {
-  offers: Offers;
-  about: string;
-  runs: ActionRuns;
-  dialogs: ReactNode;
-}) {
-  return (
-    <>
-      <ActionTiles {...tiles} />
-      {dialogs}
-    </>
-  );
-}
-
-/** The one shape of both: what can be done first, then the line that leads to its page. */
+/** What can be done first, then the line that leads to its page. */
 function CardSheet({
   title,
   subtitle,

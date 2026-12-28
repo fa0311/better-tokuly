@@ -4,6 +4,7 @@ import {
   embedCode,
   LINK_SURFACES,
   SHARE_TARGET,
+  type SharedKind,
   type ShareSurface,
   type Subject,
   shareSurfaces,
@@ -182,6 +183,8 @@ const LABELS = {
 export interface ShareOptions {
   /** What is shared, for the chat sheet and the device's share sheet. */
   title?: string;
+  /** What is shared, where its type alone does not say where it can go. */
+  as?: SharedKind;
   /** This app's page of the subject, when the server's link only leads on to it (an article's). */
   path?: string;
   /** Content that counts its shares itself records them here; it answers with the link to pass on. */
@@ -201,7 +204,7 @@ export interface ShareOptions {
  */
 export function useShareEntries(
   subject: Subject,
-  { title, path, record }: ShareOptions = {},
+  { title, as, path, record }: ShareOptions = {},
 ): { actions: MenuAction[]; sheets: ReactNode; isOpen: boolean } {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
@@ -249,7 +252,7 @@ export function useShareEntries(
   };
 
   return {
-    actions: entries(shareSurfaces(subjectTypeKey(subject.type), canGo), go, t),
+    actions: entries(shareSurfaces(as ?? subjectTypeKey(subject.type), canGo), go, t),
     isOpen: toChat.isOpen || Boolean(thread?.open) || storyOf !== undefined,
     sheets: (
       <>
