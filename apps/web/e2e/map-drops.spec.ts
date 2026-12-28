@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { buyCoins } from "./coins";
 import {
   type Account,
   befriend,
@@ -163,24 +164,6 @@ const slidIn = (sheet: Locator) =>
     )
     .toBe(false);
 
-/** Coins for `who`, as the shop sells them. */
-async function buyCoins(request: APIRequestContext, who: Account) {
-  const { packages } = await rpc<{ packages: { id: string; sku: string }[] }>(
-    request,
-    "tokuly.wallet.v1.WalletService/ListCoinPackages",
-    {},
-    who,
-  );
-  const packageId = packages.find(({ sku }) => sku === "coins_500")?.id;
-  const idempotencyKey = `buy-${who.handle}`;
-  await rpc(
-    request,
-    "tokuly.wallet.v1.WalletService/StartPurchase",
-    { packageId, idempotencyKey },
-    who,
-  );
-}
-
 const coinsOf = async (request: APIRequestContext, who: Account) => {
   const { balance } = await rpc<{ balance: { coins?: string; earnings?: string } }>(
     request,
@@ -214,7 +197,7 @@ test("coins are put in a drop, leave the wallet, and come back when it is delete
   await page.screenshot({ path: testInfo.outputPath("gift-short.png") });
 
   // Bought elsewhere, it is there without asking.
-  await buyCoins(request, me);
+  await buyCoins(request, me, "coins_500");
   await expect(gift.getByRole("alert")).toBeHidden({ timeout: 15_000 });
   await gift.getByRole("radio", { name: "先着3人でわける" }).click();
   await expect(gift).toContainText("手数料30%");
@@ -249,7 +232,7 @@ test("a friend's drop says that there is a gift in it, and the first one there f
   test.slow();
   const aoi = await createSharingAccount(request, "Aoi");
   await befriend(request, me, aoi);
-  await buyCoins(request, aoi);
+  await buyCoins(request, aoi, "coins_500");
   const withGift = async (key: string) => {
     const { drop } = await rpc<{ drop: { id: string } }>(
       request,
