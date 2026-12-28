@@ -353,8 +353,6 @@ export default {
   TOO_MANY_IDS: "Too many at once",
   // clips
   CLIP_NOT_FOUND: "Clip not found",
-  TOO_MANY_CLIPPED_NOTES: "A clip holds up to 1000 notes",
-  TOO_MANY_CLIPS: "You can create up to 100 clips",
   // comments
   ATTACHMENT_CONFLICT: "A stamp and an image cannot go together",
   BLOCKED_WORDS_INVALID: "Words must be 1–50 characters, 200 at most",
@@ -557,10 +555,9 @@ export default {
   CANNOT_REPORT_OWN: "You can't report your own content",
   COLLECTION_LIMIT: "You can't create more collections",
   COLLECTION_NAME_INVALID: "A collection name is 1–50 characters",
-  COLLECTION_NAME_TAKEN: "You already have a collection with that name",
   COLLECTION_NOT_FOUND: "Collection not found",
   CUSTOM_EMOJI_NOT_ALLOWED: "Custom emoji aren't allowed here",
-  DEFAULT_COLLECTION: "“Everything” can't be changed",
+  DEFAULT_COLLECTION: "“Everything” and “Favorites” can't be renamed or deleted",
   EMOJI_NOT_ALLOWED: "Comments don't take emoji reactions",
   EMOJI_UNAVAILABLE: "This emoji isn't available anymore",
   REACTION_EMOJI_LIMIT: "No room for another kind of emoji! React with one that's already there",
@@ -793,7 +790,6 @@ export default {
   GIFT_HOLD_EMPTY: "The coins were found already",
   NOT_A_GIFT_HOLD: "We couldn't find this gift",
   DROP_IS_ITS_PLACE: "A drop can't be taken off the map. Delete it instead",
-  TOO_MANY_SAVED: "Your favourites are full",
   // plans
   ALREADY_CLAIMED: "Someone else already took it",
   ALREADY_IN_COUPLE: "You can only have one couple counter",
@@ -1018,7 +1014,6 @@ export default {
   REMIX_KIND_INVALID: "Choose a kind of remix",
   REMIX_NOT_ALLOWED: "This short doesn't allow remixes",
   REMIX_NOT_FOUND: "The short to remix was not found",
-  SAVE_LIMIT_REACHED: "Your saved list is full. Tidy it up a little",
   SHORT_NOT_FOUND: "Short not found",
   SHORT_NOT_PUBLISHED: "Only live shorts can be pinned",
   SHORT_NOT_VERTICAL: "That's too wide. Choose a vertical video (16:9 at most)",

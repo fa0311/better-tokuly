@@ -34,9 +34,9 @@ import {
   NS,
   placeClient,
   useDismissed,
+  useFavoritePlaces,
   useMyPlaces,
   usePlaceSearch,
-  useSavedPlaces,
   useSuggestions,
 } from "./data";
 import { PlaceRow } from "./parts";
@@ -240,7 +240,7 @@ function Suggestions() {
 }
 
 function SavedPlaces() {
-  const query = useSavedPlaces();
+  const query = useFavoritePlaces();
   if (query.isPending) return <Spinner />;
   if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;

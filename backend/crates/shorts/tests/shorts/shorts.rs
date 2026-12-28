@@ -1152,7 +1152,7 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     ] {
         assert_eq!(ctx.reason(SHORTS, method, Some(&unaware), &request).await, "ADULTS_ONLY", "{method}");
     }
-    assert_eq!(ctx.save(&minor, &from_clip.short_id).await.unwrap_err().reason, "ADULTS_ONLY");
+    assert_eq!(ctx.save(&minor, &from_clip.short_id).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
     for viewer in [&adult, &alice] {
         assert_eq!(remixed(Some(viewer)).await, from_clip.short_id);
         assert_eq!(carded(Some(viewer)).await, (true, false));

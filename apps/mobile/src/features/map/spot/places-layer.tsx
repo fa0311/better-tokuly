@@ -2,14 +2,14 @@ import { Marker } from "@maplibre/maplibre-react-native";
 import type { geo } from "@tokuly/api";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
 import { Pressable, Text, View } from "react-native";
-import { useMyPlaces, useSavedPlaces } from "#/features/places/data";
+import { useFavoritePlaces, useMyPlaces } from "#/features/places/data";
 import { useTheme } from "#/lib/theme";
 import { LAYERS } from "../happenings/geometry";
 
 /** The places show from the zoom at which a neighbourhood fills the screen: further out they would cover it. */
 export const PLACES_ZOOM = 12.5;
 
-/** The viewer's own and saved places, small and under every person's pin. A tap opens the place's sheet. */
+/** The viewer's own and favorite places, small and under every person's pin. A tap opens the place's sheet. */
 export function PlacesLayer({
   opened,
   onOpen,
@@ -20,7 +20,7 @@ export function PlacesLayer({
 }) {
   const { colors } = useTheme();
   const mine = useMyPlaces();
-  const saved = useSavedPlaces();
+  const saved = useFavoritePlaces();
   const places = new Map<string, geo.Place>();
   for (const place of [
     ...(mine.data?.places ?? []),

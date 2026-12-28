@@ -8,7 +8,6 @@ import { common, identity, notes, social } from "@tokuly/api";
 import { isCloseFriends } from "@tokuly/core/friends";
 import {
   antennaQueries,
-  clipKeys,
   listQueries,
   loadTimelinePage,
   noteLoader,
@@ -36,7 +35,6 @@ export const noteClient = () => api().service(notes.NoteService);
 export const draftClient = () => api().service(notes.NoteDraftService);
 export const listClient = () => api().service(notes.NoteListService);
 export const antennaClient = () => api().service(notes.AntennaService);
-export const clipClient = () => api().service(notes.ClipService);
 export const muteClient = () => api().service(notes.NoteMuteService);
 
 /** One note by ID; `null` when it is gone or hidden. Requests of the same moment share one `BatchGetNotes` call. */
@@ -158,36 +156,6 @@ export const useAntennas = () => useQuery(antennaQueries.mine(antennaClient));
 
 export const useAntenna = (antennaId: string) =>
   useQuery(antennaQueries.antenna(antennaClient, antennaId));
-
-/** The viewer's clips; with `noteId`, each says whether it holds that note. */
-export function useClips(noteId = "", enabled = true) {
-  return useInfiniteQuery({
-    queryKey: clipKeys.list("", noteId),
-    queryFn: ({ pageParam }) =>
-      clipClient().listClips({ noteId, page: { cursor: pageParam, limit: 50 } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled,
-  });
-}
-
-export function useClip(clipId: string) {
-  return useQuery({
-    queryKey: clipKeys.clip(clipId),
-    queryFn: async () => (await clipClient().getClip({ clipId })).clip ?? null,
-  });
-}
-
-/** The notes of a clip, most recently added first. */
-export function useClipNotes(clipId: string) {
-  return useInfiniteQuery({
-    queryKey: clipKeys.notes(clipId),
-    queryFn: ({ pageParam }) =>
-      clipClient().getClipNotes({ clipId, page: { cursor: pageParam, limit: PAGE_SIZE } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-  });
-}
 
 /**
  * Who a note goes to when nothing is picked: the account's own setting, so the

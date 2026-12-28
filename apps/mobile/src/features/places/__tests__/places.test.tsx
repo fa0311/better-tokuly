@@ -95,7 +95,7 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
     service: () => ({
       listMyPlaces: async () => ({ places: [home] }),
       listPlaceSuggestions: async () => ({ suggestions: [suggestion] }),
-      listSavedPlaces: async () => ({ places: [], page: { nextCursor: "" } }),
+      listFavoritePlaces: async () => ({ places: [], page: { nextCursor: "" } }),
       getPlace: async ({ placeId }: { placeId: string }) => {
         if (unreachable) throw new ConnectError("no network", Code.Unavailable);
         return create(geo.GetPlaceResponseSchema, {
@@ -110,8 +110,8 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
         return Promise.resolve({ results: [{ place: cafe, name: cafe.name, friendsVisited: [] }] });
       },
       createPlace: (request: unknown) => write("create", request, { place: { name: "部室" } }),
-      savePlace: (request: unknown) => write("save", request, {}),
-      unsavePlace: (request: unknown) => write("unsave", request, {}),
+      addBookmark: (request: unknown) => write("favor", request, {}),
+      removeBookmark: (request: unknown) => write("unfavor", request, {}),
       deletePlace: (request: unknown) => write("delete", request, {}),
       checkIn: (request: unknown) => write("checkIn", request, { visit: {} }),
       batchGetEngagement: async ({ subjects }: { subjects: unknown[] }) => ({
@@ -297,7 +297,7 @@ describe("a place", () => {
     const written = placesOf();
     await show(<PlaceScreen placeId="p1" />);
     await fireEvent.press(await screen.findByTestId("action-save"));
-    await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["save"]));
+    await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["favor"]));
     await waitFor(() =>
       expect(screen.getByTestId("action-save").props.accessibilityState).toEqual({
         selected: true,
@@ -440,7 +440,7 @@ describe("a place write answered after an account switch", () => {
     expect(said).not.toHaveBeenCalled();
   });
 
-  it("does not mark the place saved for the next account", async () => {
+  it("does not mark the place a favorite of the next account", async () => {
     const written = placesOf({ switchOnWrite: true });
     await show(<PlaceScreen placeId="p1" />);
     await fireEvent.press(await screen.findByTestId("action-save"));

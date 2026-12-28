@@ -40,36 +40,36 @@ env:
     timeout: 10000
 - takeScreenshot: 04-note-reactions
 
-# Into a new clip from its sheet. The sheet stays above the keyboard with its title
+# Into a new collection from its sheet. The sheet stays above the keyboard with its title
 # in view, and the first tap on "create" counts though the keyboard is open (#975).
 # Close the action sheet immediately, reopen it, and close it again (#953).
 - tapOn: { id: "note-more" }
-- assertVisible: { id: "sheet-clip" }
+- assertVisible: { id: "sheet-collection" }
 - tapOn:
     point: 50%, 15%
 - tapOn: { id: "note-more" }
-- assertVisible: { id: "sheet-clip" }
+- assertVisible: { id: "sheet-collection" }
 - tapOn:
     point: 50%, 15%
 - waitForAnimationToEnd
-- assertNotVisible: { id: "sheet-clip" }
+- assertNotVisible: { id: "sheet-collection" }
 
 - tapOn: { id: "note-more" }
-- tapOn: { id: "sheet-clip" }
-- tapOn: { id: "clip-new-name" }
+- tapOn: { id: "sheet-collection" }
+- tapOn: { id: "collection-new" }
 - inputText: "favorites"
-- assertVisible: "(Add to clip|クリップに追加)"
+- assertVisible: "(Add to a collection|コレクションに入れる)"
 - tapOn:
-    id: "clip-create"
+    id: "collection-create"
     retryTapIfNoChange: false
 - extendedWaitUntil:
-    visible: "📎 favorites"
+    visible: "favorites"
     timeout: 15000
 # A tap above the sheet closes it.
 - tapOn:
     point: 50%, 15%
 - waitForAnimationToEnd
-- assertNotVisible: { id: "clip-sheet" }
+- assertNotVisible: { id: "collection-chooser" }
 
 # The note's thread; the first reply asks for the rules, then goes out.
 - tapOn: ${output.friendNote}

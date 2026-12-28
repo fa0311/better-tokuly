@@ -7,7 +7,6 @@ import auth from "./auth";
 import channels from "./channels";
 import chat from "./chat";
 import circles from "./circles";
-import clips from "./clips";
 import comments from "./comments";
 import common from "./common";
 import community from "./community";
@@ -66,7 +65,6 @@ export default {
   video,
   notes,
   notelists,
-  clips,
   channels,
   live,
   profile,

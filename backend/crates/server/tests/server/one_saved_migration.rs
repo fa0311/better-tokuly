@@ -40,7 +40,7 @@ async fn as_before(conn: &mut PgConnection) {
     }
 }
 
-/// `STAYS` and `GONE` are a short, a place and a note each; those of `GONE` are taken down.
+/// `STAYS` are a short, a place and a note; `GONE` a short and a note that are taken down.
 const SAVED: &str = "
     -- Saved from the feed, a day after it was saved from the map; and by somebody who saved nothing else.
     INSERT INTO short_saves VALUES (NEAR, STAYS_SHORT, now() + interval '1 day'), (FAR, STAYS_SHORT, now() - interval '2 days');
@@ -54,8 +54,6 @@ const SAVED: &str = "
          jsonb_build_object('user_id', NEAR, 'short_id', GONE_SHORT, 'created_at', now())),
         (GONE_SHORT_ACTION, 'shorts', 1, 'short_saves', '2', false,
          jsonb_build_object('user_id', FAR, 'short_id', GONE_SHORT, 'created_at', now())),
-        (GONE_PLACE_ACTION, 'geo', 1, 'geo_saved_places', '1', false,
-         jsonb_build_object('user_id', FAR, 'place_id', GONE_PLACE, 'created_at', now())),
         (GONE_NOTE_ACTION, 'notes', 1, 'note_clip_items', '1', false,
          jsonb_build_object('clip_id', CLIP, 'note_id', GONE_NOTE, 'added_at', now(), 'id', uuidv7(), 'owner_id', NEAR, 'open', true));
 ";
@@ -65,6 +63,9 @@ const KINDS: [(&str, SubjectType); 3] = [
     ("PLACE", SubjectType::SUBJECT_TYPE_PLACE),
     ("NOTE", SubjectType::SUBJECT_TYPE_NOTE),
 ];
+
+/// Which of [`KINDS`] come back when a takedown is reversed.
+const RESTORED: [usize; 2] = [0, 2];
 
 impl World {
     /// A short, a place and a note of the author's, in the order of [`KINDS`].
@@ -79,7 +80,7 @@ impl World {
         });
         let short = self.post("shorts.v1.ShortService/CreateShort", short).await;
         let place = json!({
-            "name": "公園", "label": "PLACE_LABEL_FAVORITE", "center": { "lat": 35.0, "lng": 139.0 },
+            "name": "公園", "label": "PLACE_LABEL_CUSTOM", "center": { "lat": 35.0, "lng": 139.0 },
             "radiusMeters": 80, "visibility": "VISIBILITY_PUBLIC",
         });
         let place = self.post("geo.v1.PlaceService/CreatePlace", place).await;
@@ -98,7 +99,7 @@ impl World {
             assert!(held.iter().all(|one| one["subject"]["available"] == true), "{held:?}");
             let kind = text(&collection["kind"]).replace("COLLECTION_KIND_", "");
             let count = collection["itemCount"].as_i64().unwrap_or_default();
-            let ids = held.iter().map(|one| text(&one["subject"]["ref"]["id"])).collect();
+            let ids = held.iter().map(|one| text(&one["subject"]["subject"]["id"])).collect();
             kept.push((kind, text(&collection["name"]), count, ids));
         }
         kept
@@ -140,8 +141,8 @@ async fn what_was_saved_anywhere_is_in_one_place() {
     world.call(near, save, json!({ "subject": short, "collectionId": mine["collection"]["id"] })).await;
     world.call(near, save, json!({ "subject": { "type": "SUBJECT_TYPE_SHORT", "id": gone[0] } })).await;
     let mut takedowns: Vec<Takedown> = Vec::new();
-    for ((_, kind), id) in KINDS.iter().zip(&gone) {
-        takedowns.push(world.app.take_down(*kind, id).await);
+    for at in RESTORED {
+        takedowns.push(world.app.take_down(KINDS[at].1, &gone[at]).await);
         world.tell("admin.content.removed", &takedowns.last().unwrap().removed).await;
     }
 
@@ -150,8 +151,11 @@ async fn what_was_saved_anywhere_is_in_one_place() {
     let (clip, same_name, empty) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
     let mut saved = SAVED.to_owned();
     for (at, (kind, _)) in KINDS.iter().enumerate() {
+        if let Some(taken) = RESTORED.iter().position(|restored| *restored == at) {
+            let action = format!("'{}'::uuid", takedowns[taken].action_id);
+            saved = saved.replace(&format!("GONE_{kind}_ACTION"), &action);
+        }
         saved = saved
-            .replace(&format!("GONE_{kind}_ACTION"), &format!("'{}'::uuid", takedowns[at].action_id))
             .replace(&format!("GONE_{kind}"), &format!("'{}'::uuid", gone[at]))
             .replace(&format!("STAYS_{kind}"), &format!("'{}'::uuid", stays[at]));
     }
@@ -218,7 +222,7 @@ async fn what_was_saved_anywhere_is_in_one_place() {
         world.app.reverse_takedown(takedown).await;
         world.tell("admin.content.restored", &takedown.restored).await;
     }
-    let [gone_short, gone_place, gone_note] = &gone;
+    let [gone_short, _, gone_note] = &gone;
     let held = |kept: &[(String, String, i64, Vec<String>)], at: usize| {
         let mut held = kept[at].3.clone();
         assert_eq!(kept[at].2, held.len() as i64);
@@ -234,10 +238,9 @@ async fn what_was_saved_anywhere_is_in_one_place() {
     assert_eq!(held(&nears, 0), all(&[short, place, note, gone_short, gone_note]));
     assert_eq!(held(&nears, 1), all(&[place]));
     assert_eq!(world.call(near, get, of(clip)).await["collection"]["itemCount"], 2);
-    assert_eq!(held(&fars, 0), all(&[short, gone_short, gone_place]));
-    assert_eq!(held(&fars, 1), all(&[gone_place]));
-    for ((_, kind), (id, saves)) in KINDS.iter().zip(gone.iter().zip([2, 1, 1])) {
-        assert_eq!(world.saves_of(near, *kind, id).await, saves, "{kind:?} that came back");
+    assert_eq!(held(&fars, 0), all(&[short, gone_short]));
+    for (at, saves) in RESTORED.into_iter().zip([2, 1]) {
+        assert_eq!(world.saves_of(near, KINDS[at].1, &gone[at]).await, saves, "{:?} that came back", KINDS[at].1);
     }
     assert_eq!(save_count(gone_short).await, 2);
 

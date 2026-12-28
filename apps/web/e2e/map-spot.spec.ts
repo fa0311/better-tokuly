@@ -123,12 +123,20 @@ test("a place on the map opens its sheet: what friends did there, and what can b
   const hina = await createSharingAccount(request, "Hina");
   const stranger = await createSharingAccount(request, "Stranger");
   await befriend(request, me, hina);
-  // Hers, for everyone; saved by me, so that it is on my map.
+  // Hers, for everyone; in my お気に入り, so that it is on my map.
   const place = await createPlace(request, hina, "たまり場カフェ", "VISIBILITY_PUBLIC", {
     lat: HERE.lat - 0.002,
     lng: HERE.lng,
   });
-  await rpc(request, "tokuly.geo.v1.PlaceService/SavePlace", { placeId: place }, me);
+  await rpc(
+    request,
+    "tokuly.engagement.v1.BookmarkService/AddBookmark",
+    {
+      subject: { type: "SUBJECT_TYPE_PLACE", id: place },
+      collectionKind: "COLLECTION_KIND_FAVORITES",
+    },
+    me,
+  );
   for (const who of [hina, stranger]) {
     await report(request, who, { lat: HERE.lat - 0.002, lng: HERE.lng });
     await rpc(

@@ -45,6 +45,8 @@ const OPENED_FROM: Record<string, string> = {
   "/ask/flames": "/ask",
   "/ask/prompts": "/ask",
   "/chat/calls": "/chat",
+  // What somebody shows to everybody, from their profile; one's own are among what is saved.
+  "/collections": "/u/$handle",
   "/communities/new": "/communities",
   "/developers/apps": "/developers",
   "/developers/bots": "/developers",
@@ -55,6 +57,8 @@ const OPENED_FROM: Record<string, string> = {
   "/friends/follow-requests": "/settings/follows",
   "/live/clips/new": "/live/$streamId",
   "/live/gifts": "/studio/live",
+  // An old address: a clip is a collection now.
+  "/notes/clips": "/bookmarks",
   "/moments/calendar": "/moments",
   "/moments/camera": "/moments",
   "/moments/year": "/moments/calendar",

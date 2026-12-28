@@ -8,7 +8,7 @@ import { type ReactNode, useState } from "react";
 import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareLink, useShareSheet } from "#/features/engagement/share-sheet";
 import { composeHref, placeParams } from "#/features/notes/compose-href";
-import { useSavePlace } from "#/features/places/data";
+import { useFavorPlace } from "#/features/places/data";
 import { useMe } from "#/features/session/store";
 import { openInMaps } from "#/lib/maps";
 import { LeaveDropForm } from "../drops/leave";
@@ -36,7 +36,7 @@ export function usePlaceActions(
   const own = useLocations((state) => state.own);
   const wayThere = useWayThere({ placeId: id, name, lat: center.lat, lng: center.lng });
   const share = useShareSheet({ type: common.SubjectType.PLACE, id }, { title: name });
-  const save = useSavePlace(id);
+  const favor = useFavorPlace(id);
   const [dropping, setDropping] = useState(false);
   return {
     offers: offers(
@@ -46,7 +46,7 @@ export function usePlaceActions(
         named: mayNamePlace(place, myId),
         mine: place.ownerId === myId,
         shared: visibilityKey(place.visibility) !== "private",
-        saved: place.saved,
+        saved: place.favorite,
         own,
       },
       { surface, client: "app" },
@@ -58,7 +58,7 @@ export function usePlaceActions(
       wayThere: wayThere.open,
       directions: () => openInMaps({ name, location: center }),
       save: () => {
-        if (!save.isPending) save.mutate(!place.saved);
+        if (!favor.isPending) favor.mutate(!place.favorite);
       },
       share: share.open,
     },

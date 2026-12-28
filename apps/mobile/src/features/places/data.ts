@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { geo } from "@tokuly/api";
+import { common, engagement, geo } from "@tokuly/api";
+import { engagementKeys, favorPlace, refreshSaved } from "@tokuly/core/engagement";
 import { historyQueries } from "@tokuly/core/history";
 import { type LatLng, placeKeys, placeQueries, withDismissed } from "@tokuly/core/places";
 import { useTranslation } from "react-i18next";
@@ -33,8 +34,9 @@ export function useSuggestions() {
   return useQuery(placeQueries.suggestions(placeClient));
 }
 
-export function useSavedPlaces() {
-  return useInfiniteQuery(placeQueries.saved(placeClient));
+/** The places in the caller's お気に入り. */
+export function useFavoritePlaces() {
+  return useInfiniteQuery(placeQueries.favorites(placeClient));
 }
 
 /** A place as the caller may see it (nothing asked without an ID). */
@@ -42,27 +44,28 @@ export function usePlace(placeId: string) {
   return useQuery({ ...placeQueries.place(placeClient, placeId), enabled: placeId !== "" });
 }
 
-/** Keeps a place among the caller's saved ones, or takes it out. */
-export function useSavePlace(placeId: string) {
+/** Puts a place into the caller's お気に入り, or takes it out. */
+export function useFavorPlace(placeId: string) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (saved: boolean) =>
-      asAccount(async () => {
-        await (saved
-          ? placeClient().savePlace({ placeId })
-          : placeClient().unsavePlace({ placeId }));
+    mutationFn: (favorite: boolean) =>
+      asAccount(async (account) => {
+        await favorPlace(() => account.api.service(engagement.BookmarkService), placeId, favorite);
         return true;
       }),
-    onSuccess: (answer, saved) => {
+    onSuccess: (answer, favorite) => {
       if (!answer) return;
       queryClient.setQueryData(
         placeKeys.place(placeId),
         (current: geo.GetPlaceResponse | undefined) =>
-          current?.place ? { ...current, place: { ...current.place, saved } } : current,
+          current?.place ? { ...current, place: { ...current.place, favorite } } : current,
       );
-      void queryClient.invalidateQueries({ queryKey: placeKeys.saved });
-      toast.success(t(saved ? "place.savedToast" : "place.unsavedToast"));
+      void queryClient.invalidateQueries({
+        queryKey: engagementKeys.subject({ type: common.SubjectType.PLACE, id: placeId }),
+      });
+      void refreshSaved(queryClient);
+      toast.success(t(favorite ? "place.savedToast" : "place.unsavedToast"));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

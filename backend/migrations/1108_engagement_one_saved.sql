@@ -27,10 +27,9 @@ BEGIN
         user_id uuid, subject_type integer, subject_id uuid, owner_id uuid, saved_at timestamptz,
         collection_id uuid, favorite boolean NOT NULL DEFAULT false
     ) ON COMMIT DROP;
-    -- The same, of what is taken down.
+    -- The same, of what is taken down. (A place that is does not come back, so nothing is kept of it.)
     CREATE TEMPORARY TABLE kept (
-        action_id uuid, user_id uuid, subject_type integer, subject_id uuid, saved_at timestamptz,
-        collection_id uuid, favorite boolean NOT NULL DEFAULT false
+        action_id uuid, user_id uuid, subject_type integer, subject_id uuid, saved_at timestamptz, collection_id uuid
     ) ON COMMIT DROP;
     -- A collection that only gets its number right has not changed.
     ALTER TABLE bookmark_collections DISABLE TRIGGER bookmark_collections_updated_at;
@@ -44,9 +43,6 @@ BEGIN
     IF to_regclass('geo_saved_places') IS NOT NULL THEN
         INSERT INTO carried SELECT v.user_id, 15, v.place_id, p.owner_id, v.created_at, NULL, true
         FROM geo_saved_places v JOIN geo_places p ON p.id = v.place_id;
-        INSERT INTO kept SELECT r.action_id, v.user_id, 15, v.place_id, v.created_at, NULL, true
-        FROM content_takedown_rows r, jsonb_populate_record(NULL::geo_saved_places, r.data) v
-        WHERE r.table_name = 'geo_saved_places';
     END IF;
     IF to_regclass('note_clips') IS NOT NULL THEN
         INSERT INTO bookmark_collections (id, user_id, name, description, public, created_at, updated_at)
@@ -66,7 +62,7 @@ BEGIN
     ON CONFLICT DO NOTHING;
     INSERT INTO bookmark_collections (user_id, name, is_favorites)
     SELECT c.user_id, 'favorites', true
-    FROM (SELECT user_id FROM carried WHERE favorite UNION SELECT user_id FROM kept WHERE favorite) c
+    FROM (SELECT DISTINCT user_id FROM carried WHERE favorite) c
     WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = c.user_id)
     ON CONFLICT DO NOTHING;
 
@@ -95,7 +91,7 @@ BEGIN
            jsonb_build_object('collection_id', c.id, 'user_id', k.user_id, 'subject_type', k.subject_type,
                               'subject_id', k.subject_id, 'created_at', max(k.saved_at))
     FROM kept k
-    JOIN bookmark_collections c ON c.user_id = k.user_id AND (c.is_default OR c.is_favorites AND k.favorite OR c.id = k.collection_id)
+    JOIN bookmark_collections c ON c.user_id = k.user_id AND (c.is_default OR c.id = k.collection_id)
     GROUP BY k.action_id, c.id, k.user_id, k.subject_type, k.subject_id
     ON CONFLICT DO NOTHING;
     -- The numbers kept of each, or of what had none: the content comes back with the number it is told of.
@@ -111,7 +107,7 @@ BEGIN
                               'owner_id', COALESCE(r.data ->> 'owner_id', r.data ->> 'author_id'))
     FROM kept_counts k
     JOIN content_takedown_rows r ON r.action_id = k.action_id AND NOT r.is_link AND r.data ->> 'id' = k.subject_id::text
-         AND r.table_name = CASE k.subject_type WHEN 3 THEN 'notes' WHEN 6 THEN 'shorts' ELSE 'geo_places' END
+         AND r.table_name = CASE k.subject_type WHEN 3 THEN 'notes' ELSE 'shorts' END
     ON CONFLICT (action_id, table_name, is_link, row_key)
         DO UPDATE SET data = content_takedown_rows.data || jsonb_build_object('bookmark_count', EXCLUDED.data -> 'bookmark_count');
 
@@ -131,7 +127,7 @@ BEGIN
     END IF;
 
     ALTER TABLE bookmark_collections ENABLE TRIGGER bookmark_collections_updated_at;
-    DELETE FROM content_takedown_rows WHERE table_name IN ('short_saves', 'geo_saved_places', 'note_clips', 'note_clip_items');
+    DELETE FROM content_takedown_rows WHERE table_name IN ('short_saves', 'note_clips', 'note_clip_items');
     DROP TABLE IF EXISTS short_saves, geo_saved_places, note_clip_items, note_clips;
     DROP FUNCTION IF EXISTS note_clip_item_of_clip, note_clip_opened, note_clip_items_count;
     IF to_regclass('notes') IS NOT NULL THEN

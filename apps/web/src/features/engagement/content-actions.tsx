@@ -401,45 +401,30 @@ export function ShareAction({
 
 // ─────────────────────────────── Save ───────────────────────────────
 
-/** A save kept by another domain (a short's saved list): its state and the way to change it. */
-export interface OwnSave {
-  saved: boolean;
-  count?: number;
-  onChange(saved: boolean): void;
-}
-
 /**
  * Saving for later. Engagement's bookmark of `subject`: the first tap saves
  * (the toast offers a collection), a tap on something saved opens the
- * collection chooser, where saving is undone. `own` for content that keeps
- * its saves itself. `entries` add places to save to (a video's watch later
- * and playlists): the tap then opens a menu with the bookmark first.
+ * collection chooser, where saving is undone. `entries` add places to save to
+ * (a video's watch later and playlists): the tap then opens a menu with the
+ * bookmark first.
  */
 export function SaveAction({
   subject,
-  own,
   entries,
   showCount,
   ...props
 }: {
   subject: Subject;
-  own?: OwnSave;
   entries?: MenuAction[];
   showCount?: boolean;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const { t } = useTranslation("engagement");
-  const { data } = useEngagement(own ? undefined : subject);
+  const { data } = useEngagement(subject);
   const bookmark = useBookmark(subject);
   const { fire, burst } = useBurst(["🔖", "✨"]);
-  const saved = own ? own.saved : (data?.bookmarked ?? false);
-  const count = own ? own.count : data?.bookmarkCount;
+  const saved = data?.bookmarked ?? false;
 
   const toggle = async () => {
-    if (own) {
-      if (!saved) fire();
-      own.onChange(!saved);
-      return;
-    }
     if (saved) {
       openCollectionChooser(subject);
       return;
@@ -457,8 +442,8 @@ export function SaveAction({
       label={saved ? t("bookmarks.savedLabel") : t("bookmarks.save")}
       tone="save"
       pressed={saved}
-      count={showCount ? (count ?? 0) : undefined}
-      disabled={!own && !data}
+      count={showCount ? (data?.bookmarkCount ?? 0) : undefined}
+      disabled={!data}
       extra={burst}
       onClick={entries ? undefined : () => void toggle()}
       {...props}

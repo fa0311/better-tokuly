@@ -343,20 +343,22 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
       keywords: { ja: ["ノートチャンネル", "話題"], en: ["channels", "topics"] },
     },
     {
-      id: "clips",
-      path: "/notes/clips",
-      label: "common:nav.clips",
-      icon: "Paperclip",
-      keywords: { ja: ["ノートのクリップ", "まとめ"], en: ["clips", "collections"] },
-    },
-    {
       id: "bookmarks",
       path: "/bookmarks",
       label: "common:nav.bookmarks",
       icon: "Bookmark",
       keywords: {
-        ja: ["保存", "ほぞん", "あとで", "お気に入り", "しおり"],
-        en: ["bookmarks", "saved", "favourites", "favorites"],
+        ja: [
+          "保存",
+          "ほぞん",
+          "ブックマーク",
+          "コレクション",
+          "クリップ",
+          "お気に入り",
+          "しおり",
+          "まとめ",
+        ],
+        en: ["bookmarks", "saved", "collections", "clips", "favourites", "favorites"],
       },
     },
     {

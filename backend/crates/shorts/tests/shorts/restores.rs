@@ -7,7 +7,7 @@ use tokuly_proto::{common::SubjectType, shorts::*};
 use tokuly_social::lock_copies::{self, Hold};
 
 /// When a row was written.
-const BUT: &[&str] = &["media_asset_holders.created_at"];
+const BUT: &[&str] = &["media_asset_holders.created_at", "subject_stats.updated_at"];
 
 /// What search was told of the short, oldest first: whether it is to be found. The other tests of this database tell
 /// search of theirs meanwhile.

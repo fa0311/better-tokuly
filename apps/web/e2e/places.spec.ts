@@ -325,6 +325,9 @@ test("a search result opens the map at the place, its page is one tap further, a
 
   await page.goto("/places?tab=saved");
   await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  // And with everything else that is saved, as a place.
+  await page.goto("/bookmarks?kind=place");
+  await expect(page.getByTestId("bookmark").filter({ hasText: name })).toHaveCount(1);
 });
 
 test("checking in says that it looks for the position, and can look again when it was not found", async ({

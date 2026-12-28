@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
 import { type ActionRuns, useShareEntries, useShareLink, useWayThere } from "#/features/engagement";
-import { CheckInDialog, useSavePlace } from "#/features/places";
+import { CheckInDialog, useFavorPlace } from "#/features/places";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
 import { openInMaps } from "#/lib/maps";
@@ -44,7 +44,7 @@ export function usePlaceActions(
   const own = useLocations((state) => state.own);
   const wayThere = useWayThere({ placeId: id, name, lat: center.lat, lng: center.lng });
   const share = useShareEntries({ type: common.SubjectType.PLACE, id }, { title: name });
-  const save = useSavePlace(id);
+  const save = useFavorPlace(id);
   const [checkIn, setCheckIn] = useState(false);
   const [dropping, setDropping] = useState(false);
   return {
@@ -55,7 +55,7 @@ export function usePlaceActions(
         named: mayNamePlace(place, myId),
         mine: place.ownerId === myId,
         shared: visibilityKey(place.visibility) !== "private",
-        saved: place.saved,
+        saved: place.favorite,
         own,
       },
       { surface, client: "web" },
@@ -66,7 +66,7 @@ export function usePlaceActions(
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
       directions: () => openInMaps(center),
-      save: () => save.mutate(!place.saved),
+      save: () => save.mutate(!place.favorite),
       share: share.actions,
     },
     dialogs: (

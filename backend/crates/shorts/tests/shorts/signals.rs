@@ -303,7 +303,7 @@ async fn likes_and_comments_follow_the_engagement_domain() {
     assert_eq!(hourly(&ctx, &short.id).await.3, 1, "three comments of one person, and the owner's own");
     // Counts never go below zero, and counters this domain does not keep are ignored.
     subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, short_uuid, "comment_count", -10).await.unwrap();
-    subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, short_uuid, "bookmark_count", 4).await.unwrap();
+    subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, short_uuid, "dislike_count", 4).await.unwrap();
     subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, uuid::Uuid::now_v7(), "like_count", 1).await.unwrap();
     let seen = ctx.get(None, &short.id).await.unwrap();
     // (Carol's likes above were events only: the count follows the callback.)

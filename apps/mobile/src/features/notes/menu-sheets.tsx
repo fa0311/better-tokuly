@@ -125,7 +125,7 @@ const SHARE_TARGET_KEYS: Partial<Record<engagement.ShareTarget, string>> = {
 
 /**
  * The numbers of one of the viewer's own notes: views, likes, renotes,
- * quotes, replies, clips, reactions, saves and shares, how it was seen hour
+ * quotes, replies, reactions, saves, collections and shares, how it was seen hour
  * by hour, and where it was shared to.
  */
 export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): void }) {
@@ -136,6 +136,7 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
     queryKey: engagementKeys.shareStats(subject),
     queryFn: () => engagementClient().getShareStats({ subject }),
   });
+  const analytics = useNoteAnalytics(note.id);
   const counters = note.counters;
   const number = (value: bigint | number | undefined) =>
     Number(value ?? 0).toLocaleString(i18n.language);
@@ -145,9 +146,9 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
     ["renotes", t("stats.renotes"), counters?.renoteCount],
     ["quotes", t("stats.quotes"), counters?.quoteCount],
     ["replies", t("stats.replies"), counters?.replyCount],
-    ["clips", t("clips:stat"), counters?.clipCount],
     ["reactions", t("stats.reactions"), data?.emojiTotal],
     ["saves", t("stats.saves"), data?.bookmarkCount],
+    ["collections", t("stats.collections"), analytics.data?.collectionCount],
     ["shares", t("stats.shares"), shares.data?.shareCount ?? data?.shareCount],
   ];
   return (
@@ -192,14 +193,16 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
   );
 }
 
-/** Impressions by hour over the last two days, and the engagement rate. Author only. */
-function Analytics({ noteId }: { noteId: string }) {
-  const { t, i18n } = useTranslation("notes");
-  const query = useQuery({
+const useNoteAnalytics = (noteId: string) =>
+  useQuery({
     queryKey: notesKeys.analytics(noteId),
     queryFn: () => noteClient().getNoteAnalytics({ noteId }),
   });
-  const data = query.data;
+
+/** Impressions by hour over the last two days, and the engagement rate. Author only. */
+function Analytics({ noteId }: { noteId: string }) {
+  const { t, i18n } = useTranslation("notes");
+  const { data } = useNoteAnalytics(noteId);
   if (!data) return null;
   const hours = data.impressionsByHour;
   const highest = Math.max(1, ...hours.map((hour) => Number(hour.count)));

@@ -4,6 +4,7 @@ import {
   BarChart3,
   BellOff,
   Flag,
+  FolderPlus,
   Globe,
   Heart,
   History,
@@ -11,7 +12,6 @@ import {
   type LucideIcon,
   MessageCircle,
   MoreHorizontal,
-  Paperclip,
   Pencil,
   Pin,
   PinOff,
@@ -26,6 +26,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
+import { CollectionChooser } from "#/features/engagement/collection-chooser";
 import {
   ActionButton,
   ContentActions,
@@ -51,7 +52,6 @@ import {
   useRedraft,
   useRenote,
 } from "./actions";
-import { ClipSheet } from "./clip-sheet";
 import { composeHref } from "./compose-href";
 import { EditNoteSheet, HistorySheet } from "./edit-sheet";
 import { PeopleSheet, StatsSheet, VisibilitySheet } from "./menu-sheets";
@@ -153,7 +153,13 @@ export function NoteMenu({ note, renoter }: { note: notes.Note; renoter?: common
           onClose={() => setSheet(undefined)}
         />
       )}
-      {sheet === "clip" && <ClipSheet noteId={note.id} onClose={() => setSheet(undefined)} />}
+      {sheet === "collection" && (
+        <CollectionChooser
+          subject={noteSubject(note.id)}
+          visible
+          onClose={() => setSheet(undefined)}
+        />
+      )}
       {sheet === "edit" && <EditNoteSheet note={note} onClose={() => setSheet(undefined)} />}
       {sheet === "history" && <HistorySheet note={note} onClose={() => setSheet(undefined)} />}
       {(sheet === "likers" || sheet === "renoters") && (
@@ -172,12 +178,12 @@ export function NoteMenu({ note, renoter }: { note: notes.Note; renoter?: common
 }
 
 type MenuSheet =
-  "clip" | "edit" | "history" | "likers" | "renoters" | "visibility" | "stats" | "report";
+  "collection" | "edit" | "history" | "likers" | "renoters" | "visibility" | "stats" | "report";
 
 /**
  * The note's menu, as the web's `NoteMenu`: copy its link, see who liked
  * and renoted it (when someone did), its earlier versions, hide someone's
- * renotes, mute the conversation, clip it and — on the viewer's own notes —
+ * renotes, mute the conversation, put it into a collection and — on the viewer's own notes —
  * edit, redraft, pin, change who sees it, look at its numbers or delete it;
  * on other people's notes, report it.
  */
@@ -251,7 +257,12 @@ export function MoreSheet({
       icon: icon(BellOff),
       onPress: () => void muteThread(note, !note.viewer?.threadMuted),
     },
-    { key: "clip", label: t("clips:menu"), icon: icon(Paperclip), onPress: () => onOpen("clip") },
+    {
+      key: "collection",
+      label: t("engagement:bookmarks.choose"),
+      icon: icon(FolderPlus),
+      onPress: () => onOpen("collection"),
+    },
   );
   if (mine) {
     if (note.viewer?.canEdit)

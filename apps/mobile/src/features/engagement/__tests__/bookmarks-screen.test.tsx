@@ -22,7 +22,7 @@ const preview = (id: string, title: string) =>
   });
 
 /** Saved notes, one collection and one reaction; what was sent. */
-function serve({ switchFirst = false, taken = false } = {}) {
+function serve({ switchFirst = false, refused = false } = {}) {
   let switched = false;
   const sent: string[] = [];
   let saved = [preview("n1", "朝のノート"), preview("n2", "夜のノート")];
@@ -30,22 +30,30 @@ function serve({ switchFirst = false, taken = false } = {}) {
     service: () => ({
       listCollections: async () => ({
         collections: [
-          create(engagement.CollectionSchema, { id: "all", isDefault: true, itemCount: 2 }),
+          create(engagement.CollectionSchema, {
+            id: "all",
+            kind: engagement.CollectionKind.SAVED,
+            itemCount: 2,
+          }),
+          create(engagement.CollectionSchema, {
+            id: "fav",
+            kind: engagement.CollectionKind.FAVORITES,
+          }),
           create(engagement.CollectionSchema, { id: "c1", name: "あとで読む", itemCount: 1 }),
         ],
       }),
       createCollection: async ({ name }: { name: string }) => {
         sent.push(`create ${name}`);
-        if (taken)
+        if (refused)
           throw new ConnectError(
-            "taken",
-            Code.AlreadyExists,
-            new Headers({ "x-tokuly-error": "COLLECTION_NAME_TAKEN" }),
+            "refused",
+            Code.InvalidArgument,
+            new Headers({ "x-tokuly-error": "COLLECTION_NAME_INVALID" }),
           );
         return { collection: create(engagement.CollectionSchema, { id: "c2", name }) };
       },
-      listBookmarks: async () => ({
-        bookmarks: saved.map((subject) =>
+      listBookmarks: async ({ subjectType }: { subjectType?: common.SubjectType }) => ({
+        bookmarks: (subjectType === common.SubjectType.PLACE ? [] : saved).map((subject) =>
           create(engagement.BookmarkSchema, { subject, savedAt: timestampFromMs(Date.now()) }),
         ),
         page: { nextCursor: "" },
@@ -105,6 +113,28 @@ describe("bookmarks", () => {
     expect(said).toHaveBeenCalledWith("保存をやめたよ");
   });
 
+  it("filters what was saved by kind, and says when there is none of it", async () => {
+    serve();
+    await show();
+    await screen.findByTestId("bookmark-n1");
+    await fireEvent.press(screen.getByTestId("saved-kind-place"));
+    expect(await screen.findByText("この種類のものはまだないよ")).toBeOnTheScreen();
+    expect(screen.queryByTestId("bookmark-n1")).toBeNull();
+    await fireEvent.press(screen.getByTestId("saved-kind-all"));
+    expect(await screen.findByTestId("bookmark-n1")).toBeOnTheScreen();
+  });
+
+  it("offers no deleting of お気に入り, which everybody has", async () => {
+    serve();
+    await show();
+    await fireEvent.press(await screen.findByTestId("bookmarks-collection-fav"));
+    await fireEvent.press(await screen.findByTestId("collection-menu"));
+    expect(await screen.findByTestId("sheet-edit")).toBeOnTheScreen();
+    expect(screen.queryByTestId("sheet-delete")).toBeNull();
+    await fireEvent.press(screen.getByTestId("bookmarks-collection-c1"));
+    expect(await screen.findByTestId("sheet-delete")).toBeOnTheScreen();
+  });
+
   it("keeps the entry when the account changed while it was being unsaved", async () => {
     const sent = serve({ switchFirst: true });
     await show();
@@ -115,16 +145,16 @@ describe("bookmarks", () => {
   });
 
   it("says at the name of a new collection what is wrong with it, and keeps it", async () => {
-    const sent = serve({ taken: true });
+    const sent = serve({ refused: true });
     await show();
     await fireEvent.press(await screen.findByTestId("bookmarks-new-collection"));
-    await fireEvent.press(await screen.findByTestId("collection-name-ok"));
+    await fireEvent.press(await screen.findByTestId("collection-form-ok"));
     expect(await screen.findByText(/1〜50文字/)).toBeOnTheScreen();
     expect(sent).toEqual([]);
     await fireEvent.changeText(screen.getByTestId("collection-name-input"), " あとで読む ");
     expect(screen.queryByText(/1〜50文字/)).toBeNull();
-    await fireEvent.press(screen.getByTestId("collection-name-ok"));
-    expect(await screen.findByText("同じ名前のコレクションがもうあるよ")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("collection-form-ok"));
+    expect(await screen.findByText(/1〜50文字/)).toBeOnTheScreen();
     expect(sent).toEqual(["create あとで読む"]);
     expect(screen.getByTestId("collection-name-input")).toHaveProp("value", " あとで読む ");
   });

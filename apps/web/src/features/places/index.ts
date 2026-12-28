@@ -22,7 +22,7 @@ export {
   placeClient,
   placeKeys,
   toLatLng,
-  useSavePlace,
+  useFavorPlace,
 } from "./api";
 export { CheckInDialog, type CheckInTarget } from "./check-in-dialog";
 export { GazetteerCredit } from "./credit";
