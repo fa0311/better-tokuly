@@ -384,9 +384,12 @@ jest.mock("react-native-reanimated", () => {
     useAnimatedRef: () => ({ current: null }),
     useAnimatedReaction: () => {},
     useAnimatedScrollHandler: () => () => {},
-    useScrollViewOffset: () => ({ value: 0 }),
+    useScrollOffset: () => ({ value: 0 }),
     useReducedMotion: () => false,
-    withTiming: <T>(value: T) => value,
+    withTiming: <T>(value: T, _config?: object, landed?: (finished: boolean) => void) => {
+      landed?.(true);
+      return value;
+    },
     withSpring: <T>(value: T) => value,
     withDecay: () => 0,
     withDelay: <T>(_delay: number, value: T) => value,

@@ -16,7 +16,7 @@ import {
   travelTime,
 } from "@tokuly/core/map";
 import { Bike, Car, Footprints, TrainFront } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -54,6 +54,14 @@ export function FriendCard({
   const { data: ghost } = useGhostSettings();
   const [mode, setMode] = useState(geo.TravelMode.WALK);
   const user = friend?.user;
+  const userId = user?.id;
+  // Opening somebody's card is a "map view": they see that somebody looked.
+  useEffect(() => {
+    if (userId)
+      interactionClient()
+        .recordMapView({ userId })
+        .catch(() => undefined);
+  }, [userId]);
   if (!user) {
     return (
       <View className="gap-1">

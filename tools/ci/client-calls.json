@@ -86,8 +86,7 @@
       "reason": "The map in the app: #3077, #3083.",
       "calls": [
         "social.InteractionService.ackMapReactions",
-        "social.InteractionService.listPendingMapReactions",
-        "social.InteractionService.recordMapView"
+        "social.InteractionService.listPendingMapReactions"
       ]
     },
     {

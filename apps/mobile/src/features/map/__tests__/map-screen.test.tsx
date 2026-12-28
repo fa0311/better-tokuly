@@ -19,13 +19,17 @@ import { useSharing } from "../sharing";
 // The map is the device's.
 const mockFitBounds = jest.fn();
 const mockEaseTo = jest.fn();
+const mockMap: { onRegionDidChange?(event: unknown): void } = {};
 jest.mock("@maplibre/maplibre-react-native", () => {
   const React = require("react");
   const { View } = require("react-native");
   const Stub = ({ children }: { children?: ReactNode }) =>
     require("react").createElement(View, null, children);
   return {
-    Map: Stub,
+    Map: (props: { children?: ReactNode; onRegionDidChange?(event: unknown): void }) => {
+      mockMap.onRegionDidChange = props.onRegionDidChange;
+      return Stub(props);
+    },
     Camera: React.forwardRef((_props: unknown, ref: unknown) => {
       React.useImperativeHandle(ref, () => ({ fitBounds: mockFitBounds, easeTo: mockEaseTo }));
       return null;
@@ -78,6 +82,7 @@ jest.mock("#/lib/api", () => ({
           },
         ],
       }),
+      recordMapView: async () => ({}),
       getPlan: async () => ({
         plan: {
           id: "1",
@@ -145,6 +150,29 @@ const renderMap = () =>
   );
 
 describe("MapScreen", () => {
+  it("has a compass while the map is turned, which leads back to north", async () => {
+    await renderMap();
+    const turnTo = (bearing: number) =>
+      act(() =>
+        mockMap.onRegionDidChange?.({
+          nativeEvent: {
+            center: [139.7, 35.66],
+            zoom: 15,
+            bearing,
+            pitch: 0,
+            bounds: [139.69, 35.65, 139.71, 35.67],
+          },
+        }),
+      );
+    await turnTo(0);
+    expect(screen.queryByTestId("map-north")).toBeNull();
+    await turnTo(90);
+    await fireEvent.press(screen.getByTestId("map-north"));
+    expect(mockEaseTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ center: [139.7, 35.66], bearing: 0, pitch: 0 }),
+    );
+  });
+
   it("shows the sharing state without opening anything, and opens its card on a tap", async () => {
     await renderMap();
     expect(screen.queryByTestId("map-sheet")).toBeNull();

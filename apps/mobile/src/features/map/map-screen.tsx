@@ -13,6 +13,7 @@ import {
 import {
   type FoundSubject,
   hereOnMap,
+  isTurned,
   type MapPoint,
   type PostRef,
   pressedPoint,
@@ -24,29 +25,19 @@ import { mapPanel } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import {
-  ChevronLeft,
   ChevronRight,
+  Compass,
   Ellipsis,
   Ghost,
   LocateFixed,
   Search,
   Sparkles,
   Users,
-  X,
 } from "lucide-react-native";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AccessibilityInfo,
-  BackHandler,
-  Keyboard,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { AccessibilityInfo, BackHandler, Keyboard, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { IconButton } from "#/components/icon-button";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { toast, Urgent } from "#/components/toast";
@@ -102,6 +93,7 @@ import {
 import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
+import { MapSheet } from "./map-sheet";
 import { MePanel, type MyPanel } from "./me-panel";
 import { MeetBar, MeetLayer, MeetPanel } from "./meet";
 import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
@@ -137,6 +129,8 @@ const PIN_GAP = 8;
 const SIDE_SHEET = 400;
 /** A sheet keeps this much where a small screen has no room for both it and the pin. */
 const MIN_SHEET = 240;
+/** The least of a lowered card that stays in sight: its top and a line of what is in it. */
+const MIN_PEEK = 132;
 /** What a sheet about several places leaves of the map: all of them are in view there. */
 const SEVERAL_ROOM = 140;
 
@@ -451,6 +445,8 @@ export function MapScreen() {
     aside ? asideMax : Math.min(480, mapSize.height * 0.52 || 400),
     underFold,
   );
+  // As on the web: a third of the screen, the bar over its foot included.
+  const sheetPeek = Math.max(MIN_PEEK, mapSize.height * 0.3 - pinRoom.bottom);
   const pinSheetMax = aside
     ? sheetMax
     : Math.min(sheetMax, Math.max(MIN_SHEET, mapSize.height - pinRoom.top - pinRoom.bottom));
@@ -1042,6 +1038,26 @@ export function MapScreen() {
           active={calm}
           onPress={() => setCalm(!calm)}
         />
+        {isTurned(mapView) && (
+          <MapAction
+            testID="map-north"
+            label={t("controls.north")}
+            icon={
+              // The icon's needle points up to the right.
+              <View style={{ transform: [{ rotate: `${-mapView.bearing - 45}deg` }] }}>
+                <Compass size={20} color={theme.colors.ink} />
+              </View>
+            }
+            onPress={() =>
+              camera.current?.easeTo({
+                center: mapView.center,
+                bearing: 0,
+                pitch: 0,
+                duration: 400,
+              })
+            }
+          />
+        )}
       </View>
 
       <View
@@ -1101,7 +1117,7 @@ export function MapScreen() {
               ...(aside ? { width: asideWidth } : { marginRight: insets.right + 8 }),
             }}
           >
-            <Sheet
+            <MapSheet
               key={panel.kind}
               title={panelTitle[panel.kind]}
               subtitle={
@@ -1164,6 +1180,7 @@ export function MapScreen() {
                     ? pinSheetMax
                     : sheetMax
               }
+              peek={aside ? undefined : sheetPeek}
               tall={TALL.has(panel.kind)}
               startsAt={read.get(panel)}
               onScroll={(y) => read.set(panel, y)}
@@ -1335,7 +1352,7 @@ export function MapScreen() {
                   </MoreRow>
                 </View>
               )}
-            </Sheet>
+            </MapSheet>
           </View>
         </KeyboardAvoidingView>
       )}
@@ -1402,82 +1419,6 @@ function MapAction({
     >
       {icon}
     </Pressable>
-  );
-}
-
-/** Keep the sheet controls reachable while its content scrolls. */
-function Sheet({
-  title,
-  subtitle,
-  leading,
-  maxHeight,
-  tall = false,
-  startsAt = 0,
-  onScroll,
-  onBack,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle?: React.ReactNode;
-  leading?: React.ReactNode;
-  maxHeight: number;
-  /**
-   * As tall as it may be, whatever is in it: for one whose content arrives late, so that nothing
-   * above it moves when it does.
-   */
-  tall?: boolean;
-  /** How far down it opens. */
-  startsAt?: number;
-  onScroll(y: number): void;
-  onBack?(): void;
-  onClose(): void;
-  children: React.ReactNode;
-}) {
-  const { colors } = useTheme();
-  const { t } = useTranslation("common");
-  // Only where it opens: given again, it would scroll there again.
-  const [from] = useState(() => ({ x: 0, y: startsAt }));
-  return (
-    <View
-      className="shrink rounded-[32px] bg-surface/95"
-      style={[sticker(colors), tall ? { height: maxHeight } : { maxHeight }]}
-      testID="map-sheet"
-    >
-      <View className="min-h-14 flex-row items-center gap-1 px-3 pt-2">
-        {onBack && (
-          <IconButton
-            testID="map-sheet-back"
-            label={t("actions.back")}
-            icon={<ChevronLeft size={20} color={colors.ink} />}
-            onPress={onBack}
-          />
-        )}
-        {leading}
-        <View className="min-w-0 flex-1 px-2">
-          <Text accessibilityRole="header" className="text-lg font-black text-ink">
-            {title}
-          </Text>
-          {subtitle && <Text className="text-xs font-bold text-ink-soft">{subtitle}</Text>}
-        </View>
-        <IconButton
-          testID="map-sheet-close"
-          label={t("actions.close")}
-          icon={<X size={20} color={colors.ink} />}
-          onPress={onClose}
-        />
-      </View>
-      <ScrollView
-        className="shrink"
-        contentContainerClassName="px-4 pb-4 pt-1"
-        contentOffset={from}
-        onScroll={({ nativeEvent: { contentOffset } }) => onScroll(contentOffset.y)}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      >
-        {children}
-      </ScrollView>
-    </View>
   );
 }
 
