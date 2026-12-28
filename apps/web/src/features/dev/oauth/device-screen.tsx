@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { errorReason } from "@tokuly/api";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { FormError, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient } from "../api";
 import { Notice } from "../parts";
@@ -117,14 +118,23 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
         action={another}
       />
     );
-  if (consent.isPending) return <Skeleton className="h-72" />;
-  if (readFailed(consent) || !consent.data)
+  // No such code: the way on is another one. Anything else (no connection) is tried again.
+  if (errorReason(consent.error) === "DEVICE_CODE_INVALID")
     return (
       <EmptyState
         emoji="🤔"
         title={errorMessage(consent.error, { namespace: "dev" })}
         body={t("oauth.device.invalidBody")}
         action={another}
+      />
+    );
+  if (notRead(consent) || !consent.data)
+    return (
+      <NotRead
+        query={consent}
+        namespace="dev"
+        gone={another}
+        loading={<Skeleton className="h-72" />}
       />
     );
 

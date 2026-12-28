@@ -7,16 +7,16 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { serverSettingsClient } from "../api";
 import { ConsolePage, Section } from "../ui/console-page";
 import { useSearchText } from "../ui/hooks";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { type Tone, ToneChip } from "../ui/tone";
 import { processNames, secretText, settingsKey, sourceLabel, valueText } from "./labels";
 import { SettingDialog, SettingHistoryDialog } from "./setting-dialog";
@@ -168,12 +168,16 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
           }
           options={FILTERS.map((value) => ({ value, label: t(`settings.filters.${value}`) }))}
         />
-        {listing.isPending ? (
-          <Held>
-            <RowsSkeleton />
-          </Held>
-        ) : readFailed(listing) ? (
-          <ErrorState error={listing.error} onRetry={() => listing.refetch()} />
+        {notRead(listing) ? (
+          <NotRead
+            query={listing}
+            namespace="admin"
+            loading={
+              <Held>
+                <RowsSkeleton />
+              </Held>
+            }
+          />
         ) : sections.length === 0 ? (
           <EmptyState emoji="🔧" title={t("settings.empty")} />
         ) : (

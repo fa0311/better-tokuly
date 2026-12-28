@@ -20,9 +20,9 @@ import { type ReactNode, useState } from "react";
 import { useHandleOf, useHeldAccount, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { NotRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { SuspendedAddressesDialog } from "../access-blocks/suspended-addresses-dialog";
@@ -33,7 +33,6 @@ import { ModerationRecord } from "../moderation/parts";
 import { useStaffAccess } from "../roles";
 import { ConsolePage, Fact, Section } from "../ui/console-page";
 import { CopyableId } from "../ui/copy";
-import { ErrorState } from "../ui/states";
 import { ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
 import { AccountStateChip, RoleChips } from "./parts";
@@ -67,26 +66,21 @@ export function UserScreen({ userId }: { userId: string }) {
     void queryClient.invalidateQueries({ queryKey: ["admin"] });
   };
 
-  if (detail.isPending) {
-    return (
-      <ConsolePage title={t("users.title")} back="/admin/users">
-        <div className="flex flex-col gap-4" aria-busy>
-          <Skeleton className="h-32" />
-          <Skeleton className="h-64" />
-        </div>
-      </ConsolePage>
-    );
-  }
   const account = detail.data?.user;
   const user = account?.user;
   if (!detail.data || !account || !user) {
     return (
       <ConsolePage title={t("users.title")} back="/admin/users">
-        {readFailed(detail) ? (
-          <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
-        ) : (
-          <EmptyState emoji="🧭" title={t("users.notFound")} />
-        )}
+        <NotRead
+          query={detail}
+          namespace="admin"
+          loading={
+            <div className="flex flex-col gap-4" aria-busy>
+              <Skeleton className="h-32" />
+              <Skeleton className="h-64" />
+            </div>
+          }
+        />
       </ConsolePage>
     );
   }

@@ -411,7 +411,6 @@ export default {
     services: "サービス一覧",
     search: "メソッドをさがす",
     noResults: "見つからなかったよ",
-    notFound: "このページは見つからないよ",
     noFields: "フィールドはないよ",
     oneof: "{{name}} のどれか1つ",
     streaming: "ストリーミング",

@@ -57,10 +57,7 @@ const QUIET = /\bUnread is quiet: \S/;
 /** Areas whose screens are not brought to it yet (#3052). Only ever shorter; gone with the last. */
 const WAITING = [
   "apps/mobile/src/features/map/",
-  "apps/mobile/src/features/spaces/room-screen.tsx",
   "apps/mobile/src/features/video/channel-screen.tsx",
-  "apps/web/src/features/admin/",
-  "apps/web/src/features/dev/",
   "apps/web/src/features/map/",
 ];
 
