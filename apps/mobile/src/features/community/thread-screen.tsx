@@ -6,35 +6,28 @@ import {
   isMember,
   patchThread,
   pseudonymName,
+  REPLY_BODY_LENGTH,
   timeoutUntilMs,
   upsertReply,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { Stack } from "expo-router";
-import {
-  ArrowDownUp,
-  Bell,
-  BellOff,
-  ImagePlus,
-  SendHorizontal,
-  Sticker,
-  X,
-} from "lucide-react-native";
+import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
-import { StampPicker } from "#/features/stamps/picker";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -415,11 +408,15 @@ function ReplyComposer({
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [body, setBody] = useState("");
+  const field = useComposerField({ completes: { mentions: "handles" } });
+  const body = field.text;
+  const people = usePeopleSuggestions(field);
   const [sending, setSending] = useState(false);
-  const [pickingStamp, setPickingStamp] = useState(false);
+  // Someone pressed "reply": the field is ready to write in.
+  useEffect(() => {
+    if (replyTo) field.focus();
+  }, [replyTo]);
   const photos = usePhotoUploads(MAX_IMAGES);
 
   if (!thread.viewer?.canReply)
@@ -452,7 +449,7 @@ function ReplyComposer({
       if (!answer) return;
       const { reply } = answer;
       if (!stamp) {
-        setBody("");
+        field.put("");
         photos.clear();
       }
       onClearReplyTo();
@@ -478,77 +475,50 @@ function ReplyComposer({
       : nameOf({ user: replyTo.author })
     : "";
   return (
-    <View className="gap-1.5 border-t border-line bg-surface px-3 pt-2 pb-2">
-      {thread.pseudonym && (
-        <Text className="px-1 text-[11px] text-ink-soft">{`🎭 ${t("anonymous.replyHint")}`}</Text>
-      )}
-      {replyTo && (
-        <View className="flex-row items-center gap-2 px-1">
-          <Text numberOfLines={1} className="flex-1 text-xs font-bold text-brand">
-            {t("compose.replyingTo", { number: replyTo.number, name: replyName })}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("compose.cancelReplyTo")}
-            onPress={onClearReplyTo}
-          >
-            <X size={16} color={colors["ink-soft"]} />
-          </Pressable>
-        </View>
-      )}
-      <PhotoStrip photos={photos.photos} onRemove={photos.remove} everyone="fixed" />
-      <View className="flex-row items-end gap-1">
-        <Pressable
-          testID="reply-add-photo"
-          accessibilityRole="button"
-          accessibilityLabel={t("compose.addImage")}
-          disabled={photos.full}
-          onPress={photos.pick}
-          className={`size-11 items-center justify-center ${photos.full ? "opacity-40" : ""}`}
-        >
-          <ImagePlus size={22} color={colors.brand} />
-        </Pressable>
-        {photos.node}
-        <Pressable
-          testID="reply-add-stamp"
-          accessibilityRole="button"
-          accessibilityLabel={t("compose.stamp")}
-          disabled={sending}
-          onPress={() => setPickingStamp(true)}
-          className="size-11 items-center justify-center"
-        >
-          <Sticker size={22} color={colors.brand} />
-        </Pressable>
-        <TextInput
-          testID="reply-input"
-          accessibilityLabel={t("compose.reply")}
-          multiline
-          maxLength={2000}
-          value={body}
-          onChangeText={setBody}
-          placeholder={t("compose.replyPlaceholder")}
-          placeholderTextColor={colors["ink-faint"]}
-          className="max-h-32 min-h-11 flex-1 rounded-2xl bg-surface-2 px-4 py-2.5 text-base text-ink"
-        />
-        <Pressable
-          testID="reply-send"
-          accessibilityRole="button"
-          accessibilityLabel={t("compose.send")}
-          disabled={!ready || sending}
-          onPress={() => void send()}
-          className={`size-11 items-center justify-center rounded-full ${ready ? "bg-brand" : "bg-surface-3"}`}
-        >
-          <SendHorizontal size={20} color={ready ? colors["on-brand"] : colors["ink-faint"]} />
-        </Pressable>
-      </View>
-      <StampPicker
-        visible={pickingStamp}
-        onPick={(stamp) => {
-          setPickingStamp(false);
-          void send(stamp);
-        }}
-        onClose={() => setPickingStamp(false)}
+    <>
+      <MessageComposer
+        field={field}
+        label={t("compose.reply")}
+        placeholder={t("compose.replyPlaceholder")}
+        sendLabel={t("compose.send")}
+        max={REPLY_BODY_LENGTH}
+        inputMax={REPLY_BODY_LENGTH}
+        suggestions={people}
+        adds={[
+          {
+            key: "photo",
+            label: t("compose.addImage"),
+            icon: ImagePlus,
+            disabled: photos.full,
+            onPress: photos.pick,
+          },
+        ]}
+        stamp={{ onPick: (stamp) => void send(stamp), disabled: sending }}
+        about={
+          replyTo
+            ? {
+                kind: "reply",
+                title: t("compose.replyingTo", { number: replyTo.number, name: replyName }),
+                body: replyTo.body,
+                onCancel: onClearReplyTo,
+              }
+            : undefined
+        }
+        above={
+          thread.pseudonym && (
+            <Text className="px-1 text-[11px] text-ink-soft">{`🎭 ${t("anonymous.replyHint")}`}</Text>
+          )
+        }
+        attached={
+          photos.photos.length > 0 && (
+            <PhotoStrip photos={photos.photos} onRemove={photos.remove} everyone="fixed" />
+          )
+        }
+        canSend={ready}
+        sending={sending}
+        onSend={() => void send()}
       />
-    </View>
+      {photos.node}
+    </>
   );
 }

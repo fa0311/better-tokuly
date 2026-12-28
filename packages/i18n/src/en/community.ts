@@ -255,7 +255,6 @@ export default {
     bodyPlaceholder: "Say more (or add just pictures, a stamp or a poll)",
     tags: "Tags",
     tagsHint: "Up to 5, separated by spaces",
-    emoji: "Emoji",
     stamp: "Stamp",
     removeStamp: "Remove stamp",
     addImage: "Add pictures",
@@ -269,7 +268,6 @@ export default {
     reply: "Reply",
     replyPlaceholder: "Write a reply…",
     replyingTo: "Replying to #{{number}} {{name}}",
-    cancelReplyTo: "Don't answer that reply",
     send: "Reply",
   },
   poll: {
