@@ -35,7 +35,7 @@ env:
     timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: 03-disconnect
-- tapOn: { text: "Disconnect|連携を解除", index: 1 }
+- tapOn: { id: "confirm-ok" }
 - extendedWaitUntil:
     notVisible: "hooks.example.com"
     timeout: 15000

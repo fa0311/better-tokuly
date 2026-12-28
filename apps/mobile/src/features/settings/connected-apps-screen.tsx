@@ -117,25 +117,23 @@ function ConnectedApp({ row, app }: { row: dev.AuthorizedApp; app: dev.PublicApp
           ))}
         </View>
       )}
-      <View className="items-end">
-        <Button
-          testID="connected-app-revoke"
-          size="sm"
-          variant="danger"
-          loading={revoke.isPending}
-          onPress={() =>
-            void confirm({
-              title: t("revokeTitle", { name: app.name }),
-              description: t("revokeBody"),
-              confirmLabel: t("revoke"),
-              danger: true,
-              onConfirm: () => revoke.mutate(),
-            })
-          }
-        >
-          {t("revoke")}
-        </Button>
-      </View>
+      <Button
+        testID="connected-app-revoke"
+        size="sm"
+        variant="danger"
+        loading={revoke.isPending}
+        onPress={() =>
+          void confirm({
+            title: t("revokeTitle", { name: app.name }),
+            description: t("revokeBody"),
+            confirmLabel: t("revoke"),
+            danger: true,
+            onConfirm: () => revoke.mutate(),
+          })
+        }
+      >
+        {t("revoke")}
+      </Button>
     </Card>
   );
 }
