@@ -503,7 +503,7 @@ impl AppService for Dev {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let mut rows = self.app_webhook_hosts(app.id, None, page.decode()?, page.fetch()).await?;
             let info = page.finish(&mut rows, |row| row.id);
-            let hosts = rows.iter().map(|row| row.to_proto()).collect();
+            let hosts = rows.iter().map(|row| row.to_proto(&self.cfg)).collect();
             ok(ListAppWebhookHostsResponse { hosts, page: info.into(), ..Default::default() })
         })
         .await
@@ -522,7 +522,7 @@ impl AppService for Dev {
             ok(ProveAppWebhookHostResponse {
                 result: challenged.result.into(),
                 attempt: challenged.attempt.to_proto().into(),
-                host: host.to_proto().into(),
+                host: host.to_proto(&self.cfg).into(),
                 retry_at: opt_ts(challenged.retry_at()),
                 ..Default::default()
             })

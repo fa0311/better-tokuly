@@ -96,8 +96,37 @@ fn host_of(receiver: &Receiver) -> String {
     url::Url::parse(&receiver.url).unwrap().host_str().unwrap().to_owned()
 }
 
-/// What an application that many people allow could do before: each brought a
-/// budget of their own towards whatever host it named.
+/// Unless the operator sets one, no budget is shared: people who send to one
+/// host, which never proved anything, have what each of them has.
+#[tokio::test]
+async fn by_default_nobody_waits_for_what_others_send_to_a_host() {
+    let ctx = start_with(config()).await;
+    let receiver = Receiver::on_its_own_host().await;
+    let bob = ctx.app.user("bob").await;
+    let mut waiting = Vec::new();
+    for _ in 0..3 {
+        let person = ctx.app.user("person").await;
+        let mut hooks = Vec::new();
+        for _ in 0..10 {
+            let (hook, _) = create_webhook(&ctx, &person, &receiver.url, FRIENDS).await;
+            assert!(!hook.host_proved_at.is_set() && !hook.unproved_hosts_limited);
+            hooks.push(hook);
+        }
+        for _ in 0..5 {
+            ctx.dev.fan_out(&friend_request(&person, &bob)).await.unwrap();
+        }
+        for hook in &hooks {
+            waiting.extend(delivery_ids(&ctx, &hook.id).await);
+        }
+    }
+    let made = at_once(waiting.len(), |index| ctx.dev.deliver(waiting[index])).await;
+    assert!(made.into_iter().all(|delivery| over(&delivery.unwrap().unwrap()).is_none()));
+    assert_eq!(receiver.hits().len(), 150);
+}
+
+/// With a budget of the server's: what an application that many people allow
+/// could do otherwise, each with a budget of their own towards whatever host it
+/// names.
 #[tokio::test]
 async fn an_application_cannot_aim_everybody_at_one_host() {
     let ctx = start_with(budgets(100, 4)).await;
@@ -114,8 +143,13 @@ async fn an_application_cannot_aim_everybody_at_one_host() {
     }
     let turned_away: Vec<_> = told.iter().map(over).collect();
     assert_eq!(turned_away, [None, None, None, None, HOST, HOST]);
+    let request = ListAppWebhookHostsRequest { app_id: app.id.clone(), ..Default::default() };
+    let listed: ListAppWebhookHostsResponse =
+        ctx.app.call(&format!("{APP_SERVICE}/ListAppWebhookHosts"), Some(&dana), &request).await.unwrap();
+    assert!(listed.hosts.len() == 6 && listed.hosts.iter().all(|host| host.unproved_hosts_limited));
     // Somebody else's, and a ping, find the same budget.
     let (hers, _) = create_webhook(&ctx, &bob, &format!("https://{name}/other"), FRIENDS).await;
+    assert!(hers.unproved_hosts_limited);
     assert_eq!(over(&tell(&ctx, &bob, &dana, &[&hers]).await[0]), HOST);
     let pinged = ping(&ctx, &bob, &hers.id).await;
     assert_eq!((over(&pinged), pinged.status.as_known()), (HOST, Some(DeliveryStatus::DELIVERY_STATUS_FAILED)));
@@ -693,8 +727,7 @@ async fn a_destination_goes_with_its_webhooks_its_application_and_its_person() {
 /// The way out of the shared budget is nobody else's to close, whatever one account owns and sends.
 #[tokio::test]
 async fn one_person_cannot_keep_a_host_from_proving_itself() {
-    let usual = DevConfig::default();
-    let ctx = start_with(budgets(usual.webhook_rate_per_minute, usual.webhook_host_rate_per_minute)).await;
+    let ctx = start_with(budgets(120, 120)).await;
     let (alice, mallory) = (ctx.app.user("alice").await, ctx.app.user("mallory").await);
     let receiver = Receiver::on_its_own_host().await;
     let (hook, secret) = create_webhook(&ctx, &alice, &receiver.url, FRIENDS).await;
