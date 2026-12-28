@@ -140,7 +140,6 @@ impl Community {
         for statement in [
             "DELETE FROM community_join_requests WHERE user_id = $1",
             "UPDATE community_join_requests SET declined_by = NULL WHERE declined_by = $1",
-            "UPDATE community_invites SET revoked_at = now() WHERE created_by = $1 AND revoked_at IS NULL",
             "DELETE FROM community_bans WHERE user_id = $1",
             "UPDATE community_bans SET banned_by = NULL WHERE banned_by = $1",
             "DELETE FROM community_thread_follows WHERE user_id = $1",
@@ -162,6 +161,7 @@ impl Community {
         ] {
             sqlx::query(statement).bind(user_id).execute(&mut *tx).await?;
         }
+        tokuly_invites::links::end_by_person(&mut *tx, tokuly_invites::RoomKind::Community, user_id).await?;
         tx.commit().await?;
         Ok(())
     }

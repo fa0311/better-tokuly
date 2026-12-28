@@ -233,7 +233,7 @@ async fn invites_lead_into_restricted_and_hidden_communities() {
 
     // Expired and revoked invites stop working.
     let expiring = ctx.invite(&owner, &hidden).await;
-    sqlx::query("UPDATE community_invites SET expires_at = now() - interval '1 minute' WHERE code = $1")
+    sqlx::query("UPDATE invites SET expires_at = now() - interval '1 minute' WHERE code = $1")
         .bind(&expiring.code)
         .execute(&ctx.app.core.db)
         .await

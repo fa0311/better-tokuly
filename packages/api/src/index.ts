@@ -21,6 +21,7 @@ export * as federation from "./gen/tokuly/federation/v1/federation_pb.js";
 export * as feed from "./gen/tokuly/feed/v1/feed_pb.js";
 export * as geo from "./gen/tokuly/geo/v1/geo_pb.js";
 export * as identity from "./gen/tokuly/identity/v1/identity_pb.js";
+export * as roomInvites from "./gen/tokuly/invites/v1/invites_pb.js";
 export * as live from "./gen/tokuly/live/v1/live_pb.js";
 export * as media from "./gen/tokuly/media/v1/media_pb.js";
 export * as moments from "./gen/tokuly/moments/v1/moments_pb.js";

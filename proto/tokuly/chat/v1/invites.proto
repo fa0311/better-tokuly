@@ -47,8 +47,8 @@ service GroupInviteService {
   // they are).
   rpc ListGroupInviteUses(ListGroupInviteUsesRequest) returns (ListGroupInviteUsesResponse);
   // What an invite leads to, before joining: the group's name, picture and
-  // size, and where the caller stands. No members, no messages, not who made
-  // it. Needs no account.
+  // size, who invites, and where the caller stands. No members, no messages, and
+  // of an anonymous group not who made it. Needs no account.
   // Errors: INVITE_INVALID (the code is unknown, expired, used up or revoked;
   // also when the caller is in a block with one of the group's managers or the
   // invite's creator, or a member's `group_joins_from` keeps them out; an
@@ -222,6 +222,8 @@ message PreviewGroupInviteResponse {
   string conversation_id = 6;
   // Joining makes the caller a persona: say so before they do.
   bool anonymous = 7;
+  // Who made the invite. Unset in an anonymous group, where nobody is told.
+  tokuly.common.v1.UserSummary inviter = 8;
 }
 
 message JoinGroupByInviteRequest {

@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
+import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
@@ -20,6 +21,7 @@ import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
+import { roomInviteClient } from "#/features/invites/client";
 import { InviteSheet } from "#/features/invites/sheet";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
@@ -155,9 +157,11 @@ export function InvitesSheet({
       onView={(view) => !view && onClose()}
       room={{
         name: space.title,
-        lead: t("invites.pickBody"),
         namespace: "spaces",
+        links: roomLinks(roomInviteClient, "space", space.id),
+        subjectOf: roomInviteSubject,
         friends: {
+          lead: t("invites.pickBody"),
           taken: invited.map(({ id }) => id),
           invite: async (userIds) => {
             const { invitedCount } = await spaceClient().inviteToSpace({

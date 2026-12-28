@@ -994,7 +994,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       await postVlog(request, friends[index]!, { caption, group: chat.group });
   });
   const vlog = await step("vlog", "", () => postVlog(request, me, { caption: "今日の帰り道🚃" }));
-  const spaces = await step("spaces", { space: "", hangout: "" }, async () => {
+  const spaces = await step("spaces", { space: "", hangout: "", inviteCode: "" }, async () => {
     const { space } = await rpc<{ space: { id: string } }>(
       request,
       "tokuly.spaces.v1.SpaceService/ScheduleSpace",
@@ -1024,7 +1024,13 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         { hangoutId: hangout.id, accept: true },
         friend,
       ).catch(() => {});
-    return { space: space.id, hangout: hangout.id };
+    const { invite } = await rpc<{ invite: { code: string } }>(
+      request,
+      "tokuly.invites.v1.RoomInviteService/CreateRoomInvite",
+      { room: { kind: "ROOM_KIND_HANGOUT", id: hangout.id } },
+      me,
+    );
+    return { space: space.id, hangout: hangout.id, inviteCode: invite.code };
   });
   // Cards of things that happen at a time, a conversation for each state they are in.
   const states = await step(

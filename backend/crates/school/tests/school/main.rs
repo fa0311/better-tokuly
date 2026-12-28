@@ -4,6 +4,7 @@ mod assistant;
 mod common;
 mod concurrency;
 mod hooks;
+mod links;
 mod planner;
 mod revocation;
 mod rooms;

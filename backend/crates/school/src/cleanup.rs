@@ -9,6 +9,7 @@
 //! take away what they share today.
 use tokuly_core::{events::Event, prelude::*};
 use tokuly_identity::maintenance::UserRef;
+use tokuly_invites::{RoomKind, links};
 use tokuly_proto::{common::SubjectType, school::RoomCloseReason};
 use tokuly_social::{
     events::{BlockChanged, FriendRemoved},
@@ -198,9 +199,15 @@ impl School {
             "DELETE FROM school_settings WHERE user_id = $1",
         ];
         let mut tx = self.core.db.begin().await?;
+        let rooms: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM school_rooms WHERE host_id = $1")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
         for delete in DELETES {
             sqlx::query(*delete).bind(user_id).execute(&mut *tx).await?;
         }
+        links::forget_rooms(&mut *tx, RoomKind::StudyRoom, &rooms).await?;
+        links::forget_person(&mut *tx, RoomKind::StudyRoom, user_id).await?;
         tx.commit().await?;
         Ok(())
     }
