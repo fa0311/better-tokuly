@@ -1,7 +1,10 @@
 //! Links that invite to a hangout or a room: whom they let in, what they show to whom, and what ends them.
 use crate::{cleanup::account, common::*};
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
+use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
 use tokuly_proto::spaces::{SpaceAudience, spaces_event::Event as Push};
 use tokuly_spaces::SpacesConfig;
 use tokuly_testkit::{RpcError, TestUser};
@@ -346,4 +349,52 @@ async fn an_erased_account_leaves_no_links_and_no_trace_in_others() {
     ctx.spaces.handle_event(&account("identity.user.deleted", &friend)).await.unwrap();
     assert!(ctx.came(&owner, &room, &owners).await.is_empty());
     assert_eq!(ctx.links(&owner, &room).await.len(), 1);
+}
+
+/// Every token of one person: `tkl_<scope>` has that scope.
+struct TokensOf(uuid::Uuid);
+
+#[async_trait::async_trait]
+impl ApiTokenVerifier for TokensOf {
+    async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
+        Ok(ApiToken {
+            kind: ApiTokenKind::Personal,
+            id: self.0,
+            name: "test".into(),
+            user_id: self.0,
+            app_id: None,
+            scopes: Scopes::new([token.trim_start_matches("tkl_")]),
+            expires_at: None,
+            rate: RateTier { name: "test".into(), per_minute: 1000 },
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_token_reaches_the_links_of_the_rooms_its_scope_is_for() {
+    let ctx = start().await;
+    let (owner, friend) = ctx.friends("owner", "friend").await;
+    let request = json!({ "room": hangout(&ctx.new_hangout(&owner, false).await) });
+    let with = |user: &TestUser, scope: &str| TestUser { token: format!("tkl_{scope}"), ..user.clone() };
+
+    ctx.app.core.api_tokens.register(Arc::new(TokensOf(owner.id)));
+    let link = ctx.link_call("CreateRoomInvite", Some(&with(&owner, "spaces:write")), request.clone()).await.unwrap();
+    for (method, scope) in [
+        ("CreateRoomInvite", "spaces:read"),
+        ("CreateRoomInvite", "school:write"),
+        ("ListRoomInvites", "school:read"),
+        ("ListRoomInvites", "notes:read"),
+    ] {
+        let refused = ctx.link_reason(method, Some(&with(&owner, scope)), request.clone()).await;
+        assert_eq!(refused, "INSUFFICIENT_SCOPE", "{method} with {scope}");
+    }
+
+    ctx.app.core.api_tokens.register(Arc::new(TokensOf(friend.id)));
+    let code = json!({ "code": link["invite"]["code"] });
+    for (method, scope) in [("PreviewRoomInvite", "school:read"), ("JoinRoomByInvite", "school:write")] {
+        let refused = ctx.link_reason(method, Some(&with(&friend, scope)), code.clone()).await;
+        assert_eq!(refused, "INSUFFICIENT_SCOPE", "{method} with {scope}");
+    }
+    ctx.link_call("PreviewRoomInvite", Some(&with(&friend, "spaces:read")), code.clone()).await.unwrap();
+    ctx.link_call("JoinRoomByInvite", Some(&with(&friend, "spaces:write")), code).await.unwrap();
 }

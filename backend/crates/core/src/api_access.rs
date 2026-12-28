@@ -387,15 +387,15 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListRemovedMembers", Read, SignedIn),
         ("AllowRemovedMember", Write, SignedIn),
     ]),
-    // A room of any domain: no one scope names it, and a link opens the room to others.
+    // The scope of the domain that keeps the room: the handler asks for that one once it knows the room.
     ("tokuly.invites.v1.RoomInviteService", &[
-        ("CreateRoomInvite", Session, SignedIn),
-        ("ListRoomInvites", Session, SignedIn),
-        ("RevokeRoomInvite", Session, SignedIn),
-        ("ResetRoomInvite", Session, SignedIn),
-        ("ListRoomInviteUses", Session, SignedIn),
-        ("PreviewRoomInvite", Session, Anyone),
-        ("JoinRoomByInvite", Session, SignedIn),
+        ("CreateRoomInvite", Either(&["spaces:write", "school:write"]), SignedIn),
+        ("ListRoomInvites", Either(&["spaces:read", "school:read"]), SignedIn),
+        ("RevokeRoomInvite", Either(&["spaces:write", "school:write"]), SignedIn),
+        ("ResetRoomInvite", Either(&["spaces:write", "school:write"]), SignedIn),
+        ("ListRoomInviteUses", Either(&["spaces:read", "school:read"]), SignedIn),
+        ("PreviewRoomInvite", Either(&["spaces:read", "school:read"]), Anyone),
+        ("JoinRoomByInvite", Either(&["spaces:write", "school:write"]), SignedIn),
     ]),
     // A device and its keys belong to a session: a token has none, and one
     // that could register devices would read every later secret message.

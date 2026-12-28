@@ -289,12 +289,16 @@ impl Invites {
 
     pub(crate) async fn preview(
         &self,
-        viewer: Option<Uuid>,
+        auth: Option<&AuthContext>,
         ip: &str,
         code: &str,
     ) -> AppResult<pb::PreviewRoomInviteResponse> {
+        let viewer = auth.map(|auth| auth.user_id);
         self.limit_tries(limits::INVITES_PREVIEW, viewer, ip, PREVIEWS_PER_MINUTE, Duration::from_secs(60)).await?;
         let (link, room, rooms) = self.find(viewer, code).await?;
+        if let Some(auth) = auth {
+            auth.ensure_scope(&scope(room.kind, "read"))?;
+        }
         let seen = rooms.seen(&link, viewer).await?;
         let room = room_proto(room)?;
         Ok(pb::PreviewRoomInviteResponse {
@@ -308,9 +312,11 @@ impl Invites {
         })
     }
 
-    pub(crate) async fn join(&self, user_id: Uuid, ip: &str, code: &str) -> AppResult<pb::Room> {
+    pub(crate) async fn join(&self, auth: &AuthContext, ip: &str, code: &str) -> AppResult<pb::Room> {
+        let user_id = auth.user_id;
         self.limit_tries(limits::INVITES_JOIN, Some(user_id), ip, JOINS_PER_HOUR, HOUR).await?;
         let (link, room, rooms) = self.find(Some(user_id), code).await?;
+        auth.ensure_scope(&scope(room.kind, "write"))?;
         if !rooms.seen(&link, Some(user_id)).await?.inside {
             rooms.admit(&link, user_id).await?;
         }
@@ -330,6 +336,17 @@ async fn lock_links(conn: &mut sqlx::PgConnection, room: Room) -> AppResult<()> 
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// The scope a token needs to `may` (`read`, `write`) with rooms of a kind: the one of the domain that keeps them.
+pub(crate) fn scope(kind: RoomKind, may: &str) -> String {
+    let domain = match kind {
+        RoomKind::Group => "chat",
+        RoomKind::Community => "community",
+        RoomKind::Hangout | RoomKind::Space => "spaces",
+        RoomKind::StudyRoom => "school",
+    };
+    format!("{domain}:{may}")
 }
 
 pub(crate) fn room_of(room: &pb::Room) -> AppResult<Room> {

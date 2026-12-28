@@ -3,11 +3,17 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::invites::*;
 
-use crate::{Invites, links, rooms::room_of};
+use crate::{
+    Invites, links,
+    rooms::{room_of, scope},
+};
 
-/// The room a request names (validation refuses a request without one).
-fn named(room: Option<&Room>) -> AppResult<links::Room> {
-    room_of(room.ok_or_else(|| AppError::invalid("INVALID_ID", "a room is needed"))?)
+/// The room a request names (validation refuses a request without one), for a
+/// token with the scope of the domain that keeps it.
+fn named(ctx: &RequestContext, room: Option<&Room>, may: &str) -> AppResult<links::Room> {
+    let room = room_of(room.ok_or_else(|| AppError::invalid("INVALID_ID", "a room is needed"))?)?;
+    ctx.auth()?.ensure_scope(&scope(room.kind, may))?;
+    Ok(room)
 }
 
 #[protovalidate_buffa::connect_impl]
@@ -20,7 +26,7 @@ impl RoomInviteService for Invites {
         handle(async {
             let user_id = ctx.user_id()?;
             let request = request.to_owned_message();
-            let room = named(request.room.as_option())?;
+            let room = named(&ctx, request.room.as_option(), "write")?;
             let invite = self.create(user_id, room, request.expires_in_seconds, request.max_uses).await?;
             ok(CreateRoomInviteResponse { invite: invite.into(), ..Default::default() })
         })
@@ -33,7 +39,7 @@ impl RoomInviteService for Invites {
         request: ServiceRequest<'_, ListRoomInvitesRequest>,
     ) -> ServiceResult<ListRoomInvitesResponse> {
         handle(async {
-            let room = named(request.to_owned_message().room.as_option())?;
+            let room = named(&ctx, request.to_owned_message().room.as_option(), "read")?;
             ok(ListRoomInvitesResponse { invites: self.list(ctx.user_id()?, room).await?, ..Default::default() })
         })
         .await
@@ -46,7 +52,7 @@ impl RoomInviteService for Invites {
     ) -> ServiceResult<RevokeRoomInviteResponse> {
         handle(async {
             let request = request.to_owned_message();
-            let room = named(request.room.as_option())?;
+            let room = named(&ctx, request.room.as_option(), "write")?;
             self.revoke(ctx.user_id()?, room, parse_id(&request.invite_id)?).await?;
             ok(RevokeRoomInviteResponse::default())
         })
@@ -60,7 +66,7 @@ impl RoomInviteService for Invites {
     ) -> ServiceResult<ResetRoomInviteResponse> {
         handle(async {
             let request = request.to_owned_message();
-            let room = named(request.room.as_option())?;
+            let room = named(&ctx, request.room.as_option(), "write")?;
             let invite = self.reset(ctx.user_id()?, room, parse_id(&request.invite_id)?).await?;
             ok(ResetRoomInviteResponse { invite: invite.into(), ..Default::default() })
         })
@@ -74,7 +80,7 @@ impl RoomInviteService for Invites {
     ) -> ServiceResult<ListRoomInviteUsesResponse> {
         handle(async {
             let request = request.to_owned_message();
-            let room = named(request.room.as_option())?;
+            let room = named(&ctx, request.room.as_option(), "read")?;
             let page = match request.page.as_option() {
                 Some(page) => Page::new(page.limit, &page.cursor, 50, 100),
                 None => Page::new(0, "", 50, 100),
@@ -90,7 +96,7 @@ impl RoomInviteService for Invites {
         ctx: RequestContext,
         request: ServiceRequest<'_, PreviewRoomInviteRequest>,
     ) -> ServiceResult<PreviewRoomInviteResponse> {
-        handle(async { ok(self.preview(ctx.maybe_user_id()?, &ctx.client().ip, request.code).await?) }).await
+        handle(async { ok(self.preview(ctx.maybe_auth()?, &ctx.client().ip, request.code).await?) }).await
     }
 
     async fn join_room_by_invite(
@@ -99,7 +105,7 @@ impl RoomInviteService for Invites {
         request: ServiceRequest<'_, JoinRoomByInviteRequest>,
     ) -> ServiceResult<JoinRoomByInviteResponse> {
         handle(async {
-            let room = self.join(ctx.user_id()?, &ctx.client().ip, request.code).await?;
+            let room = self.join(ctx.auth()?, &ctx.client().ip, request.code).await?;
             ok(JoinRoomByInviteResponse { room: room.into(), ..Default::default() })
         })
         .await

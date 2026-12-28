@@ -32,6 +32,8 @@ A link, `/join/…/<code>`, and its QR code invite somebody to a room without na
   hangout removed comes back only when somebody invites them by name.
 - Making links, looking at them and joining by them are limited per account, the last two also per address: a code is
   found only by trying. Codes are 16 random characters, those of a community 10.
+- An API token needs the scope of the domain that keeps the room (`spaces`, `school`), `read` to look and `write` to make,
+  end and join; the handler asks for it once it knows the room.
 - A watch party has no link here: its code is the party's own address and lives as long as the party
   ([video](video.md)).
 
