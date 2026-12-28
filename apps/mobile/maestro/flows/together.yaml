@@ -33,15 +33,15 @@ env:
 - runScript:
     file: ../scripts/together-room.js
     env: { HIDE: "yes" }
-- openLink: "tokuly://spaces?kind=study"
+- openLink: "tokuly://chat"
 - runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    notVisible: { id: "now-room" }
+    timeout: 15000
+- tapOn: { id: "now-study" }
 - extendedWaitUntil:
     visible: { id: "together-study" }
     timeout: 15000
-- tapOn: { id: "together-kind-all" }
-- extendedWaitUntil:
-    notVisible: { id: "together-room" }
-    timeout: 35000
 
 # One press on the card is being in it.
 - tapOn: { id: "together-join-study" }

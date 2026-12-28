@@ -40,10 +40,11 @@ export function usePopularTags(language = "") {
   return useQuery(spacesQueries.tags(spaceClient, language));
 }
 
-/** Every place somebody the person knows is in right now, asked again while the screen in front shows it. */
+/** Every place somebody the person knows is in right now: asked when a screen comes to show it, and again while it does. */
 export function useTogether() {
   return useQuery({
     ...spacesQueries.together(spaceClient),
+    refetchOnMount: "always",
     refetchInterval: TOGETHER_EVERY_MS,
     subscribed: useIsFocused(),
   });
