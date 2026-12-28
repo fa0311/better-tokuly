@@ -1,28 +1,7 @@
-import { geo, toMillis } from "@tokuly/api";
+import { type geo, toMillis } from "@tokuly/api";
 import { compactDuration, kmh, pinAge } from "@tokuly/core/format";
-import { isBlurred, isMoving, pinState, stayMillis } from "@tokuly/core/map";
+import { ACTIVITY_EMOJI, isBlurred, isMoving, pinState, stayMillis } from "@tokuly/core/map";
 import i18n from "#/lib/i18n";
-
-export const ACTIVITY_EMOJI: Record<number, string> = {
-  [geo.Activity.WALKING]: "🚶",
-  [geo.Activity.RUNNING]: "🏃",
-  [geo.Activity.CYCLING]: "🚲",
-  [geo.Activity.DRIVING]: "🚗",
-  [geo.Activity.TRAIN]: "🚃",
-  [geo.Activity.FLYING]: "✈️",
-  [geo.Activity.BOAT]: "⛴️",
-};
-
-export const ACTIVITY_KEYS: Record<number, string> = {
-  [geo.Activity.STILL]: "still",
-  [geo.Activity.WALKING]: "walking",
-  [geo.Activity.RUNNING]: "running",
-  [geo.Activity.CYCLING]: "cycling",
-  [geo.Activity.DRIVING]: "driving",
-  [geo.Activity.TRAIN]: "train",
-  [geo.Activity.FLYING]: "flying",
-  [geo.Activity.BOAT]: "boat",
-};
 
 /** The pill under a friend's pin: paused, roughly here, on the move, how long here, or how fresh. */
 export function pinLabel(location: geo.FriendLocation, now: number): string {

@@ -1,4 +1,6 @@
 import { fromDate, type social } from "@tokuly/api";
+import type { ClientSource } from "../query";
+import { mapKeys } from "./keys";
 import type { OwnPosition } from "./reporting";
 
 /**
@@ -41,3 +43,14 @@ export async function askForBump(
   }
   return undefined;
 }
+
+/** The last times the two bumped, for a friend's sheet; `pairCount` of each says how often in all. */
+export const bumpsQuery = (
+  client: ClientSource<typeof social.InteractionService>,
+  userId: string,
+) => ({
+  queryKey: mapKeys.bumps(userId),
+  queryFn: async ({ signal }: { signal: AbortSignal }) =>
+    (await client().listBumps({ withUserId: userId, page: { limit: 3 } }, { signal })).bumps,
+  staleTime: 60_000,
+});
