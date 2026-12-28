@@ -105,6 +105,9 @@ describe("the circles", () => {
   it("opens natively from the navigation's /circles and a circle's link", () => {
     expect(hrefOf("/circles")).toBe("/circles");
     expect(hrefOf("/circles/c1")).toBe("/circles/c1");
+    // A link to another chip of the page of groups opens on it.
+    expect(hrefOf("/circles?kind=bestFriends")).toBe("/circles?kind=bestFriends");
+    expect(hrefOf("/notes/lists?kind=circles")).toBe("/notes/lists?kind=circles");
   });
 
   it("lists close friends and the viewer's lists, makes one and opens it", async () => {
