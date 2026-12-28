@@ -51,12 +51,12 @@ use tokuly_video::channels::{self, ChannelRow, NotifyLevel};
 use crate::{
     Shorts,
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, BOOKMARK_CHANGED, BookmarkChanged, CHANNEL_DELETED,
-        CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted,
-        ChannelSubscribed, ClipDeleted, CommentPublished, ContentRemoved, Cover, CoverJob, FOLLOW_SETTINGS_CHANGED,
-        REACTION_CHANGED, REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, Reindex, ReindexJob, ReindexRequested,
-        ReportCreated, SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
-        UserBlocked, UserRef,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, BOOKMARK_CHANGED,
+        BookmarkChanged, CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED,
+        CONTENT_REMOVED, ChannelDeleted, ChannelSubscribed, ClipDeleted, CommentPublished, ContentRemoved, Cover,
+        CoverJob, FOLLOW_SETTINGS_CHANGED, REACTION_CHANGED, REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged,
+        Reindex, ReindexJob, ReindexRequested, ReportCreated, SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED,
+        USER_DELETED, USER_UNBANNED, UserBlocked, UserRef,
     },
     hashtags, listing,
     listing::Context,

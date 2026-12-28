@@ -178,12 +178,11 @@ async fn a_block_takes_the_likes_of_each_other_and_shows_neither_what_they_saved
         let ctx = &ctx;
         let user = user.clone();
         async move {
-            let likes: i64 =
-                sqlx::query_scalar("SELECT count(*) FROM short_likes WHERE user_id = $1 AND liked")
-                    .bind(user.id)
-                    .fetch_one(&ctx.app.core.db)
-                    .await
-                    .unwrap();
+            let likes: i64 = sqlx::query_scalar("SELECT count(*) FROM short_likes WHERE user_id = $1 AND liked")
+                .bind(user.id)
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
             (ctx.saved(&user).await.len(), likes)
         }
     };

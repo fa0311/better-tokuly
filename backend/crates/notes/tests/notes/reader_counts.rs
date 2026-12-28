@@ -57,15 +57,10 @@ async fn lists(ctx: &Ctx, who: Option<&TestUser>, note: &Note) -> Numbers {
         .await
         .unwrap();
     let likers: ListNoteLikersResponse = ctx
-        .note(
-            "ListNoteLikers",
-            who,
-            &ListNoteLikersRequest { note_id, page: page(), ..Default::default() },
-        )
+        .note("ListNoteLikers", who, &ListNoteLikersRequest { note_id, page: page(), ..Default::default() })
         .await
         .unwrap();
-    [replies.replies.len(), quotes.notes.len(), renoters.users.len(), likers.users.len()]
-        .map(|n| n as i64)
+    [replies.replies.len(), quotes.notes.len(), renoters.users.len(), likers.users.len()].map(|n| n as i64)
 }
 
 /// A client that shows the note: what it last read, and what was pushed since.

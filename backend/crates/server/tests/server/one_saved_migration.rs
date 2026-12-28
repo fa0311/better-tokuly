@@ -213,7 +213,10 @@ async fn what_was_saved_anywhere_is_in_one_place() {
     let of = |id: Uuid| json!({ "collectionId": id });
     let get = "engagement.v1.BookmarkService/GetCollection";
     let shown = world.call(far, get, of(clip)).await;
-    assert_eq!((&shown["collection"]["description"], &shown["collection"]["itemCount"]), (&json!("見てほしい"), &json!(1)));
+    assert_eq!(
+        (&shown["collection"]["description"], &shown["collection"]["itemCount"]),
+        (&json!("見てほしい"), &json!(1))
+    );
     let refused = world.app.call::<_, Value>(&format!("tokuly.{get}"), Some(far), &of(same_name)).await.unwrap_err();
     assert_eq!(refused.reason, "COLLECTION_NOT_FOUND");
 

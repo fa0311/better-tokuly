@@ -459,7 +459,10 @@ async fn subjects_are_saved_into_collections() {
         [("saved", 3, true), ("favorites", 0, false), ("あとで見る", 2, true)]
     );
     let for_other = ctx.collections(&bob, Some(other.subject_ref())).await;
-    assert_eq!(for_other.iter().map(|collection| collection.contains_subject).collect::<Vec<_>>(), [true, false, false]);
+    assert_eq!(
+        for_other.iter().map(|collection| collection.contains_subject).collect::<Vec<_>>(),
+        [true, false, false]
+    );
 
     // Removing from a named collection keeps the subject saved...
     let from_named: RemoveBookmarkResponse = ctx
@@ -650,8 +653,7 @@ async fn favorites_are_a_collection_everybody_has() {
     assert_eq!(listed.iter().map(|one| (one.item_count, one.contains_subject)).collect::<Vec<_>>(), [(1, true); 2]);
     let favorites = &listed[1];
     let request = ListBookmarksRequest { collection_kind: kind.into(), ..Default::default() };
-    let held: ListBookmarksResponse =
-        ctx.call("BookmarkService", "ListBookmarks", Some(&bob), &request).await.unwrap();
+    let held: ListBookmarksResponse = ctx.call("BookmarkService", "ListBookmarks", Some(&bob), &request).await.unwrap();
     assert_eq!(held.bookmarks.len(), 1);
 
     // It can be described and shown to others, but keeps its name and stays.
@@ -663,7 +665,9 @@ async fn favorites_are_a_collection_everybody_has() {
     };
     let changed: UpdateCollectionResponse =
         ctx.call("BookmarkService", "UpdateCollection", Some(&bob), &change).await.unwrap();
-    assert!(changed.collection.public && changed.collection.description == "よく行く" && changed.collection.kind == kind);
+    assert!(
+        changed.collection.public && changed.collection.description == "よく行く" && changed.collection.kind == kind
+    );
     let rename = UpdateCollectionRequest { name: Some("x".to_owned()), ..change };
     assert_eq!(ctx.reason("BookmarkService", "UpdateCollection", Some(&bob), &rename).await, "DEFAULT_COLLECTION");
     let delete = DeleteCollectionRequest { collection_id: favorites.id.clone(), ..Default::default() };
@@ -675,10 +679,8 @@ async fn favorites_are_a_collection_everybody_has() {
         ctx.call("BookmarkService", "RemoveBookmark", Some(&bob), &unfavor).await.unwrap();
     assert!(out.bookmarked && out.bookmark_count == 1);
     let _: AddBookmarkResponse = ctx.call("BookmarkService", "AddBookmark", Some(&bob), &favor).await.unwrap();
-    let out: RemoveBookmarkResponse = ctx
-        .call("BookmarkService", "RemoveBookmark", Some(&bob), &unsave(video.subject_ref(), ""))
-        .await
-        .unwrap();
+    let out: RemoveBookmarkResponse =
+        ctx.call("BookmarkService", "RemoveBookmark", Some(&bob), &unsave(video.subject_ref(), "")).await.unwrap();
     assert!(!out.bookmarked && out.bookmark_count == 0);
     let sizes = ctx.collections(&bob, None).await;
     assert_eq!(sizes.iter().map(|one| one.item_count).collect::<Vec<_>>(), [0, 0]);
@@ -719,7 +721,10 @@ async fn a_public_collection_shows_each_what_they_may_see() {
         assert_eq!((one.collection.name.as_str(), one.collection.description.as_str()), ("おすすめ", "見てほしい"));
         let all: ListPublicCollectionsResponse =
             ctx.call("BookmarkService", "ListPublicCollections", viewer, &of_bob).await.unwrap();
-        assert_eq!(all.collections.iter().map(|one| (&one.id, one.item_count)).collect::<Vec<_>>(), [(&shown.id, count)]);
+        assert_eq!(
+            all.collections.iter().map(|one| (&one.id, one.item_count)).collect::<Vec<_>>(),
+            [(&shown.id, count)]
+        );
         // In pages of one, so that what is left out is passed over.
         let mut request =
             ListBookmarksRequest { collection_id: shown.id.clone(), page: page(1, ""), ..Default::default() };
@@ -736,6 +741,26 @@ async fn a_public_collection_shows_each_what_they_may_see() {
         }
         assert_eq!(titles, if count == 3 { vec!["限定", "ノート", "動画"] } else { vec!["ノート", "動画"] });
     }
+
+    // Asked of the thing: the ones shown, and one's own; what the caller may not see is not said to be anywhere.
+    let holding = |subject| ListSubjectCollectionsRequest { subject, ..Default::default() };
+    let mut both = vec![&shown.id, &private.id];
+    both.sort_unstable();
+    for (viewer, found) in [(None, vec![&shown.id]), (Some(&carol), vec![&shown.id]), (Some(&bob), both)] {
+        let held: ListSubjectCollectionsResponse = ctx
+            .call("BookmarkService", "ListSubjectCollections", viewer, &holding(save(video.subject_ref(), "").subject))
+            .await
+            .unwrap();
+        assert!(held.collections.iter().all(|one| one.contains_subject));
+        let mut ids: Vec<&String> = held.collections.iter().map(|one| &one.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, found);
+    }
+    let unseen = holding(save(hidden.subject_ref(), "").subject);
+    assert_eq!(
+        ctx.reason("BookmarkService", "ListSubjectCollections", Some(&carol), &unseen).await,
+        "SUBJECT_NOT_FOUND"
+    );
 
     // Private ones, and everything saved, are the owner's alone; and only the owner changes a public one.
     let saved = ctx.collections(&bob, None).await[0].id.clone();
@@ -765,7 +790,9 @@ async fn a_public_collection_shows_each_what_they_may_see() {
     );
 
     // It is there while its owner is an account in good standing, and shown.
-    let gone = |reason: String, list: String| assert_eq!((reason.as_str(), list.as_str()), ("COLLECTION_NOT_FOUND", "USER_NOT_FOUND"));
+    let gone = |reason: String, list: String| {
+        assert_eq!((reason.as_str(), list.as_str()), ("COLLECTION_NOT_FOUND", "USER_NOT_FOUND"))
+    };
     let set = |sql: &'static str| sqlx::query(sql).bind(bob.id).execute(&ctx.app.core.db);
     set("UPDATE users SET banned_at = now() WHERE id = $1").await.unwrap();
     gone(

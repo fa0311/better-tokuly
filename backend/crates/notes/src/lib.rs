@@ -170,8 +170,8 @@ impl Notes {
     /// Registers every notes service on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::notes::{
-            AntennaServiceExt, NoteChannelServiceExt, NoteDraftServiceExt, NoteListServiceExt,
-            NoteMuteServiceExt, NoteServiceExt, StoryServiceExt,
+            AntennaServiceExt, NoteChannelServiceExt, NoteDraftServiceExt, NoteListServiceExt, NoteMuteServiceExt,
+            NoteServiceExt, StoryServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = NoteServiceExt::register(me.clone(), router);

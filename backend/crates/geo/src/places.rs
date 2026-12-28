@@ -317,11 +317,8 @@ impl Geo {
                 .await?;
         let visits: HashMap<Uuid, (i64, Option<DateTime<Utc>>)> =
             visits.into_iter().map(|(id, count, last)| (id, (count, last))).collect();
-        let favorites = self
-            .core
-            .saves
-            .among(Some(viewer), Shelf::Favorites, SubjectType::SUBJECT_TYPE_PLACE, &ids)
-            .await?;
+        let favorites =
+            self.core.saves.among(Some(viewer), Shelf::Favorites, SubjectType::SUBJECT_TYPE_PLACE, &ids).await?;
         Ok(rows
             .iter()
             .map(|row| {

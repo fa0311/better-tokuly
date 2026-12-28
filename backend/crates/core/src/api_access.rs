@@ -605,6 +605,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListBookmarks", Read, Guest),
         ("ListCollections", Read, SignedIn),
         ("ListPublicCollections", Read, Guest),
+        ("ListSubjectCollections", Read, Guest),
         ("GetCollection", Read, Guest),
         ("CreateCollection", Write, SignedIn),
         ("UpdateCollection", Write, SignedIn),

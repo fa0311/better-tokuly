@@ -257,10 +257,8 @@ mod tests {
 
     #[test]
     fn a_readers_numbers_never_go_below_none() {
-        let counters =
-            NoteCounters { reply_count: 1, like_count: 5, view_count: 9, ..Default::default() };
-        let apart =
-            NoteCountersApart { reply_count: -2, like_count: -1, quote_count: 3, ..Default::default() };
+        let counters = NoteCounters { reply_count: 1, like_count: 5, view_count: 9, ..Default::default() };
+        let apart = NoteCountersApart { reply_count: -2, like_count: -1, quote_count: 3, ..Default::default() };
         let mine = for_reader(counters.clone(), Some(&apart));
         assert_eq!((mine.reply_count, mine.like_count, mine.quote_count, mine.view_count), (0, 4, 3, 9));
         assert_eq!(for_reader(counters.clone(), None), counters);

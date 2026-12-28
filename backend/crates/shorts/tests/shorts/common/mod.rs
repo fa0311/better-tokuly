@@ -92,7 +92,8 @@ pub async fn start_with(cfg: ShortsConfig) -> Ctx {
             tokuly_testkit::test_run_prefix(),
         )
         .expect("shorts domain");
-        let engagement = Engagement::new(core.clone(), identity.clone(), EngagementConfig::default()).expect("engagement");
+        let engagement =
+            Engagement::new(core.clone(), identity.clone(), EngagementConfig::default()).expect("engagement");
         let router = engagement.register(router);
         let router = shorts.register(video.register(social.register(media.register(identity.register(router)))));
         domains = Some((shorts, media, video, engagement));

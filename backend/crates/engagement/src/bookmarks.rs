@@ -95,7 +95,8 @@ const COLLECTION_COLUMNS: &str =
     "id, user_id, name, description, public, is_default, is_favorites, item_count, created_at, updated_at";
 
 /// SQL condition: the owner of the collection `c` is an account in good standing.
-const OWNER_STANDS: &str = "EXISTS (SELECT 1 FROM users u WHERE u.id = c.user_id AND u.banned_at IS NULL AND u.deleted_at IS NULL)";
+const OWNER_STANDS: &str =
+    "EXISTS (SELECT 1 FROM users u WHERE u.id = c.user_id AND u.banned_at IS NULL AND u.deleted_at IS NULL)";
 
 impl CollectionRow {
     fn kind(&self) -> CollectionKind {
@@ -132,11 +133,7 @@ pub(crate) struct CollectionChange {
 }
 
 impl CollectionChange {
-    pub(crate) fn validate(
-        name: Option<&str>,
-        description: Option<&str>,
-        public: Option<bool>,
-    ) -> AppResult<Self> {
+    pub(crate) fn validate(name: Option<&str>, description: Option<&str>, public: Option<bool>) -> AppResult<Self> {
         Ok(Self {
             name: name.map(text::collection_name).transpose()?,
             description: description.map(text::collection_description).transpose()?,
@@ -308,12 +305,7 @@ impl Engagement {
     /// Removes a saved subject (`BookmarkService.RemoveBookmark`): from the
     /// named collection or, where that is everything saved, from all of them.
     /// Returns whether the subject is still saved.
-    pub(crate) async fn remove_bookmark(
-        &self,
-        user_id: Uuid,
-        subject: &LooseSubject,
-        named: Named,
-    ) -> AppResult<bool> {
+    pub(crate) async fn remove_bookmark(&self, user_id: Uuid, subject: &LooseSubject, named: Named) -> AppResult<bool> {
         self.bookmark_rate_limit(user_id).await?;
         let key = subject.key;
         let mut tx = self.core.db.begin().await?;
@@ -522,6 +514,39 @@ impl Engagement {
         Ok((self.collection_views(viewer, rows, &HashSet::new()).await?, info))
     }
 
+    /// The collections holding `subject` that `viewer` may see, their own among them, the latest changed first.
+    /// (That everything they saved holds it says nothing about where it is.)
+    pub(crate) async fn collections_holding(
+        &self,
+        viewer: Option<Uuid>,
+        subject: SubjectKey,
+        page: &Page,
+    ) -> AppResult<(Vec<Collection>, PageInfo)> {
+        let after: Option<(DateTime<Utc>, Uuid)> = page.decode()?;
+        let (after_time, after_id) = after.unzip();
+        let hidden: Vec<Uuid> = self.hidden_from(viewer).await?.iter().copied().collect();
+        let mut rows: Vec<CollectionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLLECTION_COLUMNS} FROM bookmark_collections c
+             WHERE NOT c.is_default
+               AND EXISTS (SELECT 1 FROM bookmarks b WHERE b.collection_id = c.id AND b.subject_type = $1 AND b.subject_id = $2)
+               AND (c.user_id = $3 OR (c.public AND c.user_id <> ALL($4) AND {OWNER_STANDS}))
+               AND ($5::timestamptz IS NULL OR (c.updated_at, c.id) < ($5, $6))
+             ORDER BY c.updated_at DESC, c.id DESC LIMIT $7"
+        )))
+        .bind(subject.kind)
+        .bind(subject.id)
+        .bind(viewer)
+        .bind(&hidden)
+        .bind(after_time)
+        .bind(after_id)
+        .bind(page.fetch())
+        .fetch_all(&self.core.db)
+        .await?;
+        let info = page.finish(&mut rows, |row| (row.updated_at, row.id));
+        let holding: HashSet<Uuid> = rows.iter().map(|row| row.id).collect();
+        Ok((self.collection_views(viewer, rows, &holding).await?, info))
+    }
+
     /// `BookmarkService.GetCollection`.
     pub(crate) async fn collection(&self, viewer: Option<Uuid>, collection_id: Uuid) -> AppResult<Collection> {
         let row = self.collection_row(viewer, collection_id).await?;
@@ -549,10 +574,7 @@ impl Engagement {
         owners.sort_unstable();
         owners.dedup();
         let owners = users::summaries(&self.core, &owners).await?;
-        Ok(rows
-            .iter()
-            .map(|row| row.to_proto(users::pick(&owners, row.user_id), holding.contains(&row.id)))
-            .collect())
+        Ok(rows.iter().map(|row| row.to_proto(users::pick(&owners, row.user_id), holding.contains(&row.id))).collect())
     }
 
     /// How many of the newest [`COUNTED`] things in each of these collections of others `viewer` may see.
@@ -701,8 +723,7 @@ async fn tell_changed(
     subject_owner_id: Option<Uuid>,
     saved: bool,
 ) -> AppResult<()> {
-    let event =
-        BookmarkChanged { user_id, subject_type: key.kind, subject_id: key.id, subject_owner_id, saved };
+    let event = BookmarkChanged { user_id, subject_type: key.kind, subject_id: key.id, subject_owner_id, saved };
     events::emit(conn, BOOKMARK_CHANGED, Key::of("subject", key.id), Some(user_id), &event).await?;
     Ok(())
 }

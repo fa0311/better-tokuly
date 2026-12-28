@@ -880,7 +880,8 @@ message Collection {
   int32 item_count = 4;
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp updated_at = 6;
-  // Whether the subject named in ListCollectionsRequest is in this collection.
+  // Whether the subject asked about is in this collection (ListCollections,
+  // ListSubjectCollections).
   bool contains_subject = 7;
   string description = 8;
   // Everybody can open it, and finds it on the owner's profile.
@@ -933,6 +934,13 @@ service BookmarkService {
   //
   // Errors: USER_NOT_FOUND, INVALID_CURSOR.
   rpc ListPublicCollections(ListPublicCollectionsRequest) returns (ListPublicCollectionsResponse);
+
+  // The collections that hold a subject the caller may see: the public ones, and
+  // the caller's own (not everything saved), the latest changed first. Works
+  // anonymously.
+  //
+  // Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, INVALID_CURSOR.
+  rpc ListSubjectCollections(ListSubjectCollectionsRequest) returns (ListSubjectCollectionsResponse);
 
   // One of the caller's collections, or a public one. Works anonymously.
   //
@@ -1018,6 +1026,17 @@ message ListPublicCollectionsRequest {
 }
 
 message ListPublicCollectionsResponse {
+  repeated Collection collections = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message ListSubjectCollectionsRequest {
+  tokuly.common.v1.SubjectRef subject = 1;
+  // Default 30, at most 50.
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message ListSubjectCollectionsResponse {
   repeated Collection collections = 1;
   tokuly.common.v1.PageInfo page = 2;
 }

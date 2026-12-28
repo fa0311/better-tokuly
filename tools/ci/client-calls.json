@@ -105,8 +105,6 @@
         "emoji.EmojiService.resetDeck",
         "emoji.EmojiService.searchEmoji",
         "identity.ProfileService.recordProfileView",
-        "notes.ClipService.deleteClip",
-        "notes.ClipService.updateClip",
         "notes.NoteChannelService.addChannelModerator",
         "notes.NoteChannelService.archiveChannel",
         "notes.NoteChannelService.pinChannelNote",

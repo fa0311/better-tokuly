@@ -976,7 +976,8 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     await makeVideoChannel(request, aoi, "あおいのまいにち", "aoi");
     const theirs = await makeShort(request, aoi, shortFile, `カフェのラテアート #${shortTag}`);
     await makeShort(request, ren, shortFile, "部活の朝練");
-    await rpc(request, "tokuly.shorts.v1.ShortService/SaveShort", { shortId: theirs.id }, me);
+    const subject = { type: "SUBJECT_TYPE_SHORT", id: theirs.id };
+    await rpc(request, "tokuly.engagement.v1.BookmarkService/AddBookmark", { subject }, me);
     return {
       short: mine.id,
       shortId: mine.shortId,

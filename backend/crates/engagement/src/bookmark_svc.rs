@@ -101,10 +101,7 @@ impl BookmarkService for Engagement {
                 Some(subject) => Some(self.requested_subject_loose(Some(subject), user_id).await?.key),
                 None => None,
             };
-            ok(ListCollectionsResponse {
-                collections: self.collections(user_id, subject).await?,
-                ..Default::default()
-            })
+            ok(ListCollectionsResponse { collections: self.collections(user_id, subject).await?, ..Default::default() })
         })
         .await
     }
@@ -119,6 +116,22 @@ impl BookmarkService for Engagement {
             let owner_id = parse_id(request.user_id)?;
             let (collections, info) = self.public_collections_of(ctx.maybe_user_id()?, owner_id, &page).await?;
             ok(ListPublicCollectionsResponse { collections, page: info.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_subject_collections(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListSubjectCollectionsRequest>,
+    ) -> ServiceResult<ListSubjectCollectionsResponse> {
+        handle(async {
+            let viewer = ctx.maybe_user_id()?;
+            let request = request.to_owned_message();
+            let page = page_of(request.page.as_option(), PAGE, COLLECTIONS_MAX);
+            let subject = self.requested_subject(request.subject.as_option(), viewer).await?;
+            let (collections, info) = self.collections_holding(viewer, subject.key, &page).await?;
+            ok(ListSubjectCollectionsResponse { collections, page: info.into(), ..Default::default() })
         })
         .await
     }
