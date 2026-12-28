@@ -37,13 +37,14 @@ export function tell(
   { step, id, action, duration }: Omit<SayOptions, "detail"> = {},
 ): void {
   const button = action ?? (step && words.step ? { label: words.step, onClick: step } : undefined);
-  const stays = duration ?? words.staysMs;
+  const asked = duration ?? words.staysMs;
+  const stays = button ? staysFor(asked) : asked;
   // Under an `id` the button of what it replaces would stay: it is named even when there is none.
   SHOW[words.tone](words.text, {
     ...(id !== undefined && { id }),
     ...(words.detail && { description: words.detail }),
     ...(words.icon && { icon: <Text className="text-xl">{words.icon}</Text> }),
-    ...(stays && { duration: staysFor(stays) }),
+    ...(stays && { duration: stays }),
     ...(button || id !== undefined ? { action: button } : {}),
   });
 }

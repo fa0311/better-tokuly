@@ -165,8 +165,8 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
 - CI's emulator has its animations off, so the app runs as for somebody who wants reduced motion: nothing plays by
   itself. A flow about something that moves is run both ways before it is merged; without animations, inside
   `android.sh use`: `adb shell settings put global animator_duration_scale 0` (and back to `1` after).
-- A development build is too slow for a flow about a toast while it stays (`toasts.yaml`). The app leaves toasts up as
-  long as the device is asked to (Android's "Time to take action"), so such a flow is run with that raised; its header
+- A development build is too slow for a flow about a toast while it stays (`toasts.yaml`). The app leaves a toast with a
+  button up as long as the device is asked to (Android's "Time to take action"), so such a flow is run with that raised; its header
   has the command.
 - The CI build logs every tap the app takes (`EXPO_PUBLIC_TOUCH_LOG=1`, `src/lib/touch-log.ts`)
   and keeps the device's logcat, so a tap that seems lost shows how far it got.

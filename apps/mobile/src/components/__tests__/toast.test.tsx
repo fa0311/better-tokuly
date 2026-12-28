@@ -38,7 +38,7 @@ const within_ = (id: string) => within(screen.getByTestId(id)).queryAllByTestId(
 const asked = jest.spyOn(AccessibilityInfo, "getRecommendedTimeoutMillis");
 beforeEach(() => void asked.mockResolvedValue(0));
 
-describe("how long a toast stays", () => {
+describe("how long a toast with a button stays", () => {
   it("is no shorter than the device is asked for", async () => {
     asked.mockResolvedValue(30_000);
     const { unmount } = await render(<Toaster />);
@@ -48,7 +48,7 @@ describe("how long a toast stays", () => {
     asked.mockResolvedValue(0);
     await render(<Toaster />);
     await act(async () => {});
-    expect(staysFor(8000)).toBe(8000);
+    expect([staysFor(8000), staysFor()]).toEqual([8000, 4000]);
   });
 });
 

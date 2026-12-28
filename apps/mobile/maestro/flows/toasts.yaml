@@ -16,7 +16,7 @@ env:
 
 # Accepting a friend says so in a toast with a button, for eight seconds; it goes on over
 # the sheet that is opened meanwhile. On a development build a single step of this flow takes four to
-# eight: there the device is asked to leave messages up longer, which the app follows, inside
+# eight: there the device is asked to leave what has a button up longer, which the app follows, inside
 # `android.sh use`: adb shell settings put secure accessibility_interactive_ui_timeout_ms 60000
 # (after it: adb shell settings delete secure accessibility_interactive_ui_timeout_ms).
 
