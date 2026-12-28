@@ -89,7 +89,11 @@ export function WatchScreen({ search }: { search: Record<string, string | undefi
   const context: FeedContext = contextOfSearch(validateShortSearch(search));
   return (
     <DarkStage>
-      <ShortsFeed context={context} startId={search.start} />
+      <ShortsFeed
+        context={context}
+        options={{ sort: Number(search.sort) || undefined }}
+        startId={search.start}
+      />
     </DarkStage>
   );
 }

@@ -15,13 +15,20 @@ import {
   listKey,
   loadListPage,
   patchShortEverywhere,
+  patchViewer,
+  removeShortEverywhere,
   SHORT_SHARE_TARGET,
   type ShortClients,
   type Stay,
   shortKeys,
 } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { videoKeys } from "@tokuly/core/video";
+import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 
 /**
  * Shorts in the query cache. The pages of every feed and grid, the cache
@@ -49,6 +56,50 @@ export function listQuery(context: FeedContext, options: ListOptions = {}) {
 /** The list behind a feed context (a feed, a hashtag, a sound…), page by page. */
 export function useShortList(context: FeedContext, options: ListOptions = {}) {
   return useInfiniteQuery(listQuery(context, options));
+}
+
+/**
+ * "Not interested": the short leaves every list at once, and the toast offers to take it back,
+ * which puts the lists back as they were (the web's `useNotInterested`).
+ */
+export function useNotInterested(short: shorts.Short) {
+  const queryClient = useQueryClient();
+  const fail = (error: unknown) => {
+    toast.error(errorMessage(error, { namespace: "shorts" }));
+  };
+  return async () => {
+    const before = queryClient.getQueriesData({ queryKey: shortKeys.all });
+    const drop = () => {
+      // Marked on the short's own entry (a feed opened on it drops it), then gone from every list.
+      patchViewer(queryClient, short.id, { notInterested: true });
+      removeShortEverywhere(queryClient, short.id);
+    };
+    const restore = () => {
+      for (const [key, data] of before) queryClient.setQueryData(key, data);
+    };
+    const undo = async () => {
+      restore();
+      try {
+        await asAccount((account) =>
+          account.api.service(shorts.ShortFeedService).undoNotInterested({ shortId: short.id }),
+        );
+      } catch (error) {
+        drop();
+        fail(error);
+      }
+    };
+    drop();
+    try {
+      const marked = await asAccount((account) =>
+        account.api.service(shorts.ShortFeedService).markNotInterested({ shortId: short.id }),
+      );
+      if (!marked) return;
+      say(SHORTS_ANSWERS, "notInterested.done", {}, { step: () => void undo() });
+    } catch (error) {
+      restore();
+      fail(error);
+    }
+  };
 }
 
 /** The creator's own shorts in one state or all, newest first; still-processing ones are looked at again. */

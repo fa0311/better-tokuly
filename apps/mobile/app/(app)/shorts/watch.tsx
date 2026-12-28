@@ -6,6 +6,7 @@ export default function Watch() {
     list?: string;
     key?: string;
     via?: string;
+    sort?: string;
     start?: string;
   }>();
   return <WatchScreen search={search} />;
