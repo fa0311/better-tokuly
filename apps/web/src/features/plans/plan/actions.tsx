@@ -10,7 +10,7 @@ import { communityClient } from "#/features/community/api";
 import { useJoin } from "#/features/community/join";
 import { ActionRow, type ActionRuns, useShareEntries, useWayThere } from "#/features/engagement";
 import { openInMaps } from "#/lib/maps";
-import { useAnswers } from "./respond";
+import { useMyAnswer } from "./respond";
 
 /** A plan as the subject of `@tokuly/core/actions`. */
 export const planSubject = (plan: plans.Plan): Subjects["plan"] => ({
@@ -52,7 +52,7 @@ export function usePlanRuns(
   { comments, join }: { comments?: () => void; join?: () => void } = {},
 ): { runs: ActionRuns; sheets: ReactNode } {
   const router = useRouter();
-  const answers = useAnswers(plan);
+  const answers = useMyAnswer(plan);
   const wayThere = useWayThere(wayToPlan(plan));
   const share = useShareEntries(
     { type: common.SubjectType.PLAN, id: plan.id },

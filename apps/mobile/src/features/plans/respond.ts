@@ -25,7 +25,7 @@ export function useMyPart(plan: plans.Plan): plans.PlanParticipant | undefined {
  * Answers a plan: shown at once, confirmed by the server. Without a `comment` the one given stays. A
  * full plan's 「行く」 says that it is its waitlist one joins.
  */
-export function useAnswers(plan: plans.Plan, onAnswered?: () => void) {
+export function useMyAnswer(plan: plans.Plan, onAnswered?: () => void) {
   const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
   const mine = useMyPart(plan);

@@ -12,7 +12,7 @@ import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { Chip } from "./parts";
 import { planOffers } from "./plan-actions";
-import { useAnswers, useMyPart } from "./respond";
+import { useMyAnswer, useMyPart } from "./respond";
 
 /**
  * The answer slot: the viewer's answer to a plan in one tap (shown at once, confirmed by the
@@ -83,7 +83,7 @@ function Answer({
   // A plan that is off or over keeps its card: nobody answers any more, and it says why.
   const closed = plan.status !== plans.PlanStatus.ACTIVE || plan.over;
   const refused = planOffers(plan, "page", c).own.find(({ dimmed }) => dimmed)?.dimmed;
-  const answers = useAnswers(plan, () => setComment(null));
+  const answers = useMyAnswer(plan, () => setComment(null));
 
   const current = plan.myRsvp === plans.Rsvp.WAITLISTED ? plans.Rsvp.GOING : plan.myRsvp;
   const counts: Record<number, number> = {

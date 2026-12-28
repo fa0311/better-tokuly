@@ -23,7 +23,7 @@ import { Text } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
-import { Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Spinner } from "#/components/page";
 import { useCommunity } from "#/features/community/data";
 import { noteMade } from "#/features/engagement/next-step";
 import { useAllFriends } from "#/features/map/data";
@@ -129,13 +129,10 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   });
 
   // The form opens with what it was started from in it: nothing comes in under the finger.
-  if (
-    (start.inviteeIds.length > 0 && friends.isLoading) ||
-    place.isLoading ||
-    people.isLoading ||
-    from.isLoading
-  )
+  if ((start.inviteeIds.length > 0 && friends.isLoading) || place.isLoading || people.isLoading)
     return <Spinner />;
+  // Without its community it would be sent to friends instead: the form waits for it.
+  if (start.community && notRead(from)) return <NotRead query={from} namespace="community" />;
   return (
     <Page testID="plan-new">
       {placeLeftOut && (

@@ -10,7 +10,7 @@ import { ActionRow, type ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useWayThere } from "#/features/map/way-there";
 import { openInMaps } from "#/lib/maps";
-import { useAnswers } from "./respond";
+import { useMyAnswer } from "./respond";
 
 /** A plan as the subject of `@tokuly/core/actions`. */
 export const planSubject = (plan: plans.Plan): Subjects["plan"] => ({
@@ -46,7 +46,7 @@ export function usePlanRuns(
   plan: plans.Plan,
   { join }: { join?: () => void } = {},
 ): { runs: ActionRuns; sheets: ReactNode } {
-  const answers = useAnswers(plan);
+  const answers = useMyAnswer(plan);
   const wayThere = useWayThere(wayToPlan(plan));
   const share = useShareSheet(
     { type: common.SubjectType.PLAN, id: plan.id },

@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
@@ -116,10 +117,17 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
     }
   };
 
+  // Without its community it would be sent to friends instead: the form waits for it.
+  if (start.community && notRead(from))
+    return (
+      <Page title={t("plan.newTitle")} back="/plans">
+        <NotRead query={from} namespace="community" />
+      </Page>
+    );
   return (
     <Page title={t("plan.newTitle")} back="/plans">
       {/* What it starts with: a form does not change its answers under the person's hands. */}
-      {(friends.isLoading || place.isLoading || people.isLoading || from.isLoading) && (
+      {(friends.isLoading || place.isLoading || people.isLoading) && (
         <Held>
           <PaneSpinner />
         </Held>

@@ -14,7 +14,7 @@ import { ActionIcon, useReason } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planOffers } from "./actions";
-import { useAnswers, useMyPart } from "./respond";
+import { useMyAnswer, useMyPart } from "./respond";
 
 /**
  * The answer slot: the caller's answer to a plan in one tap (shown at once, confirmed by the
@@ -81,7 +81,7 @@ function Answer({
   const answer = planOffers(plan, "page", c).own;
   const reasonOf = useReason(answer);
   const refused = answer.map(reasonOf).find(Boolean);
-  const answers = useAnswers(plan);
+  const answers = useMyAnswer(plan);
   const form = useAppForm({
     defaultValues: { comment: mine?.comment ?? "" },
     // The answer says itself what the server has against it (a toast).
