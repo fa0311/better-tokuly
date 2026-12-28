@@ -7,7 +7,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useFeature } from "./api";
 import { CallAgain } from "./calls/call-again";
-import { joinCall, useCallSession } from "./calls/session";
+import { joinCall, useActiveCallId } from "./calls/session";
 import { useConversationContext } from "./conversation-context";
 import { callText, systemText } from "./preview";
 import { clock } from "./text";
@@ -44,7 +44,7 @@ export function CallCard({ message }: { message: chat.Message }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, writable, accepted } = useConversationContext();
-  const inCall = useCallSession((state) => state.active?.callId);
+  const inCall = useActiveCallId();
   const { has, reading } = useFeature("callsEnabled");
   const call = message.call;
   if (!call) return null;

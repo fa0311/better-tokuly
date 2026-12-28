@@ -15,6 +15,16 @@ export interface VoiceRoom {
   title: string;
   /** A hangout's; empty for the others. */
   emoji: string;
+  /** What only a call has. */
+  call?: CallRoom;
+}
+
+/** A call as the room it is. Its `id` is empty until the server has made it. */
+export interface CallRoom {
+  conversationId: string;
+  /** Started as a video call. */
+  video: boolean;
+  startedByMe: boolean;
 }
 
 /**
@@ -42,6 +52,13 @@ export interface VoiceSession extends VoiceRoom {
   micOn: boolean;
   /** A microphone track is sent, open or muted. */
   micPublished: boolean;
+  cameraOn: boolean;
+  /** The others see this device's screen. */
+  screenOn: boolean;
+  /** Somebody else has been in the connection: until then nobody can be heard, answered or not. */
+  met: boolean;
+  /** Its screen was made small, so the app can be used while talking. */
+  minimized: boolean;
   /** The browser refuses to play sound until the person taps. */
   audioBlocked: boolean;
   /** Bumped with every change: what the connection holds (who talks, who is muted) is read again. */
@@ -64,6 +81,9 @@ export interface VoiceCredentials {
 /** The server let the person in; with it, what the room said of itself and of them, where it did. */
 export interface Admission {
   credentials: VoiceCredentials | undefined;
+  /** Of a call, which the server makes on the way in. */
+  id?: string;
+  call?: CallRoom;
   title?: string;
   mayTalk?: boolean;
 }
@@ -75,8 +95,10 @@ export interface Admission {
 export interface VoiceDoor {
   room: VoiceRoom;
   mayTalk: boolean;
-  /** Everybody in it talks: the microphone opens on the way in. */
-  opensMicrophone: boolean;
+  /** Everybody in it talks: the microphone opens on the way in. Asked once the server let them in. */
+  opensMicrophone(): boolean;
+  /** The camera opens on the way in. */
+  opensCamera?(): boolean;
   /** Asks the server to be let in, the first time and after a lost connection; null: no longer wanted. */
   enter(): Promise<Admission | null>;
   /** Tells the server that the person left. What fails is the door's to swallow. */
@@ -89,6 +111,11 @@ export interface VoiceDoor {
   hosting?(): boolean;
   /** Entering failed: says so, and tells the server if it had let them in. */
   failed(error: unknown): void;
+  /**
+   * They are outside although they did not leave. A room without this shows why on its own screen
+   * (`VoiceState.exit`). `told`: the way back to the room before it was offered, which said it is over.
+   */
+  over?(reason: ExitReason, told: boolean): void;
 }
 
 /** What is used of a LiveKit room. Its library is loaded by the client, when somebody first talks. */
@@ -100,6 +127,8 @@ export interface LiveRoom {
   localParticipant: VoiceParticipant & {
     permissions?: { canPublish: boolean };
     audioTrackPublications: ReadonlyMap<string, { track?: unknown }>;
+    isCameraEnabled: boolean;
+    isScreenShareEnabled: boolean;
     setMicrophoneEnabled(on: boolean): Promise<unknown>;
     // biome-ignore lint/suspicious/noExplicitAny: a LiveKit track, handed back as it came.
     unpublishTrack(track: any): Promise<unknown>;
@@ -116,6 +145,10 @@ export interface VoiceMedia<Room extends LiveRoom> {
   askMicrophone(room: VoiceRoom): Promise<boolean>;
   /** The microphone did not open although it was allowed. */
   noMicrophone(room: VoiceRoom): void;
+  /** Turns the camera on, asking first, or off; says so when it did not open. */
+  camera(connection: Room, on: boolean): Promise<void>;
+  /** Shows the others this device's screen, which its system asks about, or stops. */
+  screen(connection: Room, on: boolean): Promise<void>;
   /** Resolves when it is worth trying again: the network is back, or a moment that grows with every try. */
   backOnline(attempt: number): Promise<void>;
   /** The one step from a room to the next: `question` says what is left (`leaveQuestion`). */
@@ -135,12 +168,6 @@ export interface LeaveQuestion {
 interface Store {
   getState(): VoiceState;
   setState(state: Partial<VoiceState>): void;
-}
-
-/** Another use of the device's one microphone that is no session of this kind (yet). */
-export interface VoiceGuest {
-  room: VoiceRoom;
-  letGo(): Promise<void> | void;
 }
 
 /** Tries to get back in after LiveKit gave a connection up, before calling it lost. */
@@ -179,7 +206,6 @@ const same = (a: Pick<VoiceRoom, "kind" | "id"> | null | undefined, kind: string
 export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMedia<Room>) {
   let connection: Room | null = null;
   let door: VoiceDoor | null = null;
-  let guest: VoiceGuest | null = null;
   /** The room a call took the person out of. */
   let interrupted: VoiceDoor | null = null;
   /** Counts every entering and leaving, so work that finishes late can tell it is stale. */
@@ -197,22 +223,53 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
       store.setState({ active: { ...session, ...change, revision: session.revision + 1 } });
   }
 
-  /** Lets go of the connection and the microphone. */
-  async function close(exit: Exit | null = null): Promise<void> {
+  /** What the connection sends of this person: a moderator's mute or the system's own button changes it too. */
+  const sent = ({ localParticipant: me }: Room) => ({
+    micOn: me.isMicrophoneEnabled,
+    micPublished: me.audioTrackPublications.size > 0,
+    cameraOn: me.isCameraEnabled,
+    screenOn: me.isScreenShareEnabled,
+  });
+
+  /**
+   * Lets go of the connection and the devices. After a call that took the person out of a room, the
+   * way back is offered, unless they are on their way somewhere else (`wayBack` false).
+   */
+  async function close(exit: Exit | null = null, wayBack = true): Promise<void> {
     generation++;
     clearTimeout(permissionTimer);
     clearTimeout(quietTimer);
     lastSpoke.clear();
     const leaving = connection;
+    const at = door;
+    const back = wayBack ? interrupted : null;
     connection = null;
     door = null;
-    store.setState({ active: null, exit });
+    interrupted = null;
+    store.setState({ active: null, exit: at?.over ? null : exit });
     if (leaving) await media.close(leaving);
+    // Gone somewhere else while the connection closed.
+    const offers = back !== null && door === null;
+    if (offers) media.offerBack(back.room, () => void enter(back));
+    if (exit) at?.over?.(exit.reason, offers);
   }
 
-  async function connect({ credentials, ...told }: Admission, mine: number, talk: boolean) {
+  async function connect(
+    { credentials, ...told }: Admission,
+    mine: number,
+    opens: { microphone: boolean; camera: boolean },
+  ) {
     if (!credentials) throw new Error("let in without credentials");
-    if (door) door = { ...door, room: { ...door.room, ...(told.title && { title: told.title }) } };
+    if (door)
+      door = {
+        ...door,
+        room: {
+          ...door.room,
+          ...(told.title && { title: told.title }),
+          ...(told.id && { id: told.id }),
+          ...(told.call && { call: told.call }),
+        },
+      };
     update(told);
     const at = door?.room;
     const previous = connection;
@@ -228,14 +285,9 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
     const on = (event: string, listener: (...args: never[]) => void) =>
       session.on(event, (...args) => current() && listener(...(args as never[])));
 
+    const met = () => (session.remoteParticipants.size > 0 ? { met: true } : {});
     // A moderator's mute, a demotion, or the person's own tap: the button follows the track.
-    for (const event of CHANGES)
-      on(event, () =>
-        update({
-          micOn: me.isMicrophoneEnabled,
-          micPublished: me.audioTrackPublications.size > 0,
-        }),
-      );
+    for (const event of CHANGES) on(event, () => update({ ...sent(session), ...met() }));
     on("activeSpeakersChanged", (speakers: readonly VoiceParticipant[]) => {
       const now = Date.now();
       for (const speaker of speakers) lastSpoke.set(speaker.identity, now);
@@ -258,9 +310,10 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
     await session.connect(credentials.url, credentials.token);
     if (!current()) return void media.close(session);
     const canPublish = me.permissions?.canPublish ?? Boolean(credentials.canPublish);
-    update({ phase: "connected", canPublish, audioBlocked: !session.canPlaybackAudio });
+    update({ phase: "connected", canPublish, audioBlocked: !session.canPlaybackAudio, ...met() });
     // Only where the server lets this person talk: sent off stage meanwhile, they come back muted.
-    if (talk && canPublish) await setMicrophone(true);
+    if (opens.microphone && canPublish) await setMicrophone(true);
+    if (opens.camera && canPublish && current()) await setCamera(true);
   }
 
   /**
@@ -275,8 +328,15 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
     const { kind, id } = session;
     if (reason === DUPLICATE_IDENTITY) return close({ kind, id, reason: "elsewhere" });
     const cut = CUT.includes(reason ?? 0);
-    const talking = session.micOn;
-    update({ phase: "reconnecting", micOn: false, micPublished: false });
+    const opens = { microphone: session.micOn, camera: session.cameraOn };
+    // What the system asks about each time, the screen, is not taken up again by itself.
+    update({
+      phase: "reconnecting",
+      micOn: false,
+      micPublished: false,
+      cameraOn: false,
+      screenOn: false,
+    });
     try {
       await pRetry(
         async (attempt) => {
@@ -288,7 +348,7 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
           const admission = await at.enter();
           if (mine !== generation) return;
           if (!admission) return void close();
-          await connect(admission, mine, talking);
+          await connect(admission, mine, opens);
         },
         // The wait between tries is `backOnline`'s: it ends early when the network is back.
         {
@@ -311,7 +371,7 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
     try {
       const admission = await at.enter();
       if (mine !== generation || !admission) return false;
-      await connect(admission, mine, false);
+      await connect(admission, mine, { microphone: false, camera: false });
       return mine === generation;
     } catch (error) {
       if (mine === generation) at.failed(error);
@@ -331,8 +391,14 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
     } catch {
       if (on && connection === session) media.noMicrophone(at.room);
     }
-    if (connection === session)
-      update({ micOn: me.isMicrophoneEnabled, micPublished: me.audioTrackPublications.size > 0 });
+    if (connection === session) update(sent(session));
+  }
+
+  async function setCamera(on: boolean): Promise<void> {
+    const session = connection;
+    if (!session) return;
+    await media.camera(session, on);
+    if (connection === session) update(sent(session));
   }
 
   /** Takes the microphone off the connection altogether, not just muted. */
@@ -346,38 +412,45 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
     if (connection === session) update({ micOn: false, micPublished: false });
   }
 
-  /** Out of whatever the person is in, quietly; the server hears of it. */
-  async function leave(): Promise<void> {
+  /**
+   * Out of the room the person is in; the server hears of it. `wayBack` false: not by a tap of
+   * theirs on the way out (they sign out, a broadcast takes the microphone), so nothing is offered.
+   */
+  async function leave({ wayBack = true } = {}): Promise<void> {
     const at = door;
-    const other = guest;
-    guest = null;
-    interrupted = null;
-    await other?.letGo();
     if (!at) return;
-    await close();
+    await close(null, wayBack);
     await at.leave();
   }
-
-  /** Where the person talks now. */
-  const whereabouts = (): VoiceRoom | null => active() ?? guest?.room ?? null;
 
   /**
    * Before entering `to`: whether the person leaves where they are for it. True at once when they
    * are nowhere, or are in this very room.
    */
   async function mayLeaveFor(to: { kind: VoiceRoom["kind"]; id?: string }): Promise<boolean> {
-    const from = whereabouts();
+    const from = active();
     if (!from || (to.id && same(from, to.kind, to.id))) return true;
     const left = door?.hosting?.() ? "host" : from.kind;
-    return media.askToLeave({ left, title: from.title, to: to.kind });
+    // A screen over the whole app steps aside for the question, and comes back when they stay.
+    update({ minimized: true });
+    const leaves = await media.askToLeave({ left, title: from.title, to: to.kind });
+    if (!leaves && same(active(), from.kind, from.id)) update({ minimized: from.minimized });
+    return leaves;
   }
 
   /** Goes in; whatever the person was in is left first (`mayLeaveFor` has asked). */
   async function enter(at: VoiceDoor): Promise<boolean> {
+    // A call is an interruption: the room it takes them out of is kept for the way back, also from
+    // one call to the next.
+    let before: VoiceDoor | null = null;
     // Somebody quick may have entered another one meanwhile: that is left too.
-    while (door || guest) await leave();
+    while (door) {
+      before = door.room.kind === "call" ? interrupted : door;
+      await leave({ wayBack: false });
+    }
     const mine = ++generation;
     door = at;
+    interrupted = at.room.kind === "call" ? before : null;
     store.setState({
       active: {
         ...at.room,
@@ -386,6 +459,10 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
         canPublish: false,
         micOn: false,
         micPublished: false,
+        cameraOn: false,
+        screenOn: false,
+        met: false,
+        minimized: false,
         audioBlocked: false,
         revision: 0,
       },
@@ -398,7 +475,10 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
         await close();
         return false;
       }
-      await connect(admission, mine, at.opensMicrophone);
+      await connect(admission, mine, {
+        microphone: at.opensMicrophone(),
+        camera: at.opensCamera?.() ?? false,
+      });
       return mine === generation;
     } catch (error) {
       if (mine !== generation) return false;
@@ -409,7 +489,7 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
   }
 
   return {
-    current: whereabouts,
+    current: (): VoiceRoom | null => active(),
     mayLeaveFor,
     enter,
     leave,
@@ -417,28 +497,7 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
     /** The connection, for what only the client's views read of it. */
     connection: () => connection,
 
-    /** Something else takes the microphone: the person has left where they were for it. */
-    async lend(to: VoiceGuest): Promise<void> {
-      const at = door;
-      await leave();
-      guest = to;
-      interrupted = at;
-    },
-
-    /**
-     * It is done with it. After a call that took the person out of a room, the way back is offered:
-     * then `true`, and that has said the call is over.
-     */
-    giveBack(by: VoiceGuest): boolean {
-      if (guest !== by) return false;
-      guest = null;
-      const back = interrupted;
-      interrupted = null;
-      if (back) media.offerBack(back.room, () => void enter(back));
-      return back !== null;
-    },
-
-    /** The room or hangout says the person is outside (an event): closes without leaving again. */
+    /** The server says the person is outside (an event): closes without leaving again. */
     putOutside(
       kind: VoiceRoom["kind"],
       id: string,
@@ -485,6 +544,19 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
         if (!(await reconnect())) return;
       await setMicrophone(!session.micOn);
     },
+
+    toggleCamera: () => setCamera(!active()?.cameraOn),
+
+    /** Shows the others this device's screen, or stops. */
+    async toggleScreen(): Promise<void> {
+      const session = connection;
+      if (!session) return;
+      await media.screen(session, !session.localParticipant.isScreenShareEnabled);
+      if (connection === session) update(sent(session));
+    },
+
+    /** Makes the room's screen small, or large again. */
+    setMinimized: (minimized: boolean) => update({ minimized }),
 
     /** The browser may play sound now, or still not. */
     soundAsked(): void {

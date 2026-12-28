@@ -3,7 +3,6 @@ import {
   type ExitReason,
   type LiveRoom,
   type VoiceDoor,
-  type VoiceGuest,
   type VoiceRoom,
   type VoiceState,
   voiceSession,
@@ -17,6 +16,8 @@ function fakeRoom(canPublish = true) {
     identity: "me",
     isSpeaking: false,
     isMicrophoneEnabled: false,
+    isCameraEnabled: false,
+    isScreenShareEnabled: false,
     permissions: { canPublish },
     audioTrackPublications: tracks,
     async setMicrophoneEnabled(on: boolean) {
@@ -67,6 +68,12 @@ function setup() {
       },
       askMicrophone: async () => answers.microphone,
       noMicrophone: () => log.push("no microphone"),
+      async camera({ localParticipant }, on) {
+        localParticipant.isCameraEnabled = on;
+      },
+      async screen({ localParticipant }, on) {
+        localParticipant.isScreenShareEnabled = on;
+      },
       backOnline: async () => {},
       askToLeave: async ({ left, title, to }) => {
         log.push(`leave ${left} ${title} for ${to}?`);
@@ -85,7 +92,7 @@ function setup() {
   ): VoiceDoor => ({
     room: { kind, id, title: id, emoji: "" },
     mayTalk: true,
-    opensMicrophone: kind !== "space",
+    opensMicrophone: () => kind !== "space",
     enter: async () => {
       log.push(`enter ${id}`);
       return { credentials: { url: "ws://", token: id } };
@@ -152,33 +159,83 @@ describe("the voice session", () => {
   it("says goodbye to a room for a call, and offers the way back when it ends", async () => {
     const { voice, door, log, state, goBack } = setup();
     await voice.enter(door("hangout", "h1"));
-    const call: VoiceGuest = {
-      room: { kind: "call", id: "", title: "", emoji: "" },
-      letGo: () => void log.push("hung up"),
-    };
-    await voice.lend(call);
-    expect(state().active).toBeNull();
-    expect(voice.current()?.kind).toBe("call");
-    voice.giveBack(call);
-    expect(log).toEqual(["enter h1", "left h1", "back to h1?"]);
+    await voice.enter(door("call", "c1"));
+    expect(state().active).toMatchObject({ kind: "call", micOn: true });
+    await voice.leave();
+    expect(log).toEqual(["enter h1", "left h1", "enter c1", "back to h1?", "left c1"]);
     goBack();
     await settle();
     expect(state().active).toMatchObject({ id: "h1", phase: "connected" });
   });
 
-  it("ends the call that a room is entered from, and then offers nothing", async () => {
+  it("remembers that room from one call to the next", async () => {
     const { voice, door, log } = setup();
     await voice.enter(door("hangout", "h1"));
-    const call: VoiceGuest = {
-      room: { kind: "call", id: "", title: "", emoji: "" },
-      letGo: () => {
-        log.push("hung up");
-        voice.giveBack(call);
-      },
-    };
-    await voice.lend(call);
+    await voice.enter(door("call", "c1"));
+    await voice.enter(door("call", "c2"));
+    expect(log).not.toContain("back to h1?");
+    await voice.leave();
+    expect(log).toContain("back to h1?");
+  });
+
+  it("offers no way back to who goes from the call to another room, or signs out", async () => {
+    const { voice, door, log } = setup();
+    await voice.enter(door("hangout", "h1"));
+    await voice.enter(door("call", "c1"));
     await voice.enter(door("space", "s1"));
-    expect(log).toEqual(["enter h1", "left h1", "hung up", "enter s1"]);
+    await voice.enter(door("call", "c2"));
+    await voice.leave({ wayBack: false });
+    expect(log.filter((line) => line.startsWith("back"))).toEqual([]);
+  });
+
+  it("lets a call say that it is over, once: by itself, or with the way back", async () => {
+    const over = vi.fn();
+    const { voice, door, state } = setup();
+    await voice.enter(door("call", "c1", { over }));
+    voice.putOutside("call", "c1", "ended");
+    await settle();
+    expect(over).toHaveBeenLastCalledWith("ended", false);
+    // A room shows why on its own screen; a call has none left.
+    expect(state()).toEqual({ active: null, exit: null });
+    await voice.enter(door("hangout", "h1"));
+    await voice.enter(door("call", "c2", { over }));
+    voice.putOutside("call", "c2", "ended");
+    await settle();
+    expect(over).toHaveBeenLastCalledWith("ended", true);
+  });
+
+  it("knows a call by the ID it gets on the way in", async () => {
+    const { voice, door, state } = setup();
+    const made = { id: "c9", credentials: { url: "ws://", token: "t" } };
+    await voice.enter(door("call", "", { enter: async () => made }));
+    expect(state().active?.id).toBe("c9");
+    voice.putOutside("call", "c9", "ended");
+    expect(state().active).toBeNull();
+  });
+
+  it("makes the call's screen small for the question, and large again for who stays", async () => {
+    const { voice, door, state, answers } = setup();
+    await voice.enter(door("call", "c1"));
+    answers.leave = false;
+    const asked = voice.mayLeaveFor({ kind: "space", id: "s1" });
+    expect(state().active?.minimized).toBe(true);
+    await asked;
+    expect(state().active?.minimized).toBe(false);
+  });
+
+  it("brings the camera back with the connection, but not the screen", async () => {
+    const { voice, door, last, state } = setup();
+    await voice.enter(door("call", "c1", { opensCamera: () => true }));
+    await voice.toggleScreen();
+    expect(state().active).toMatchObject({ cameraOn: true, screenOn: true });
+    last().fire("disconnected", 0);
+    await settle();
+    expect(state().active).toMatchObject({
+      phase: "connected",
+      micOn: true,
+      cameraOn: true,
+      screenOn: false,
+    });
   });
 
   it("comes back after a lost connection, muted when sent off stage meanwhile", async () => {

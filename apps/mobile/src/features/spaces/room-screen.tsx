@@ -30,12 +30,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { HeadsetButton } from "#/components/headset-button";
+import { IconButton } from "#/components/icon-button";
 import { UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { AudioButton } from "#/features/voice/audio-button";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
@@ -446,7 +447,17 @@ function LiveRoom({ space }: { space: spaces.Space }) {
             </Button>
             <View className="flex-1 items-center">
               {active?.phase === "connected" ? (
-                <HeadsetButton color={colors.ink} className="size-12 bg-surface-2" />
+                <AudioButton>
+                  {({ label, disabled, onPress, icon }) => (
+                    <IconButton
+                      testID="room-audio"
+                      label={label}
+                      disabled={disabled}
+                      onPress={onPress}
+                      icon={icon(22, colors.ink)}
+                    />
+                  )}
+                </AudioButton>
               ) : (
                 <Text className="text-xs font-bold text-ink-soft">
                   {t(active?.phase === "reconnecting" ? "room.reconnecting" : "room.connecting")}

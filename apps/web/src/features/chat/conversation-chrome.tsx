@@ -39,7 +39,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
 import { chatKeys, messageClient, useFeature } from "./api";
-import { joinCall, startCall, useCallSession } from "./calls/session";
+import { joinCall, startCall, useActiveCallId } from "./calls/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
@@ -90,7 +90,6 @@ export function ConversationHeader({
   const online = useOnline(peer?.id);
   const typing = useTyping(conversation.id, me.id);
   const present = usePresent(conversation.id, me.id);
-  const inCall = useCallSession((state) => Boolean(state.active));
   const conversationMenu = useConversationMenu(conversation, onDialog);
   const groupActions = useGroupActions();
   const groupMenu = useSlotMenu(groupActions.menu, groupActions.runs);
@@ -100,16 +99,8 @@ export function ConversationHeader({
   // A conversation with calls keeps their room, also while one is running.
   const read = useFeature("callsEnabled");
   const calls = writable && accepted && !secret && !isAnonymous(conversation) && read.has;
-  const callsShown = !read.reading && !conversation.activeCallId && !inCall;
+  const callsShown = !read.reading && !conversation.activeCallId;
   const notYet = calls === "unknown" ? t("call.toast.unknown") : undefined;
-  const call = (video: boolean) => ({
-    tone: "soft" as const,
-    "aria-disabled": notYet ? true : undefined,
-    "aria-description": notYet,
-    className: cn(!callsShown && "invisible", notYet && "opacity-55"),
-    onClick: () =>
-      notYet ? void explain(notYet) : void startCall(queryClient, conversation.id, video),
-  });
 
   const subtitle =
     typing.length > 0
@@ -141,6 +132,16 @@ export function ConversationHeader({
 
   // The server cannot search, pin or list what a secret talk says.
   const menu: MenuAction[] = [
+    // As with one person (`PersonActions`): the bar starts a voice call, the menu begins with the other.
+    ...(group && calls === true && callsShown
+      ? [
+          {
+            label: t("call.startVideo"),
+            icon: <Video />,
+            onSelect: () => void startCall(queryClient, conversation.id, true),
+          },
+        ]
+      : []),
     ...groupMenu,
     ...(secret
       ? []
@@ -212,14 +213,20 @@ export function ConversationHeader({
           ) : (
             <>
               {calls && (
-                <>
-                  <HeaderButton label={t("call.startVoice")} {...call(false)}>
-                    <Phone className="size-5" />
-                  </HeaderButton>
-                  <HeaderButton label={t("call.startVideo")} {...call(true)}>
-                    <Video className="size-5" />
-                  </HeaderButton>
-                </>
+                <HeaderButton
+                  label={t("call.startVoice")}
+                  tone="soft"
+                  aria-disabled={notYet ? true : undefined}
+                  aria-description={notYet}
+                  className={cn(!callsShown && "invisible", notYet && "opacity-55")}
+                  onClick={() =>
+                    notYet
+                      ? void explain(notYet)
+                      : void startCall(queryClient, conversation.id, false)
+                  }
+                >
+                  <Phone className="size-5" />
+                </HeaderButton>
               )}
               <Menu
                 title={title}
@@ -262,7 +269,6 @@ function PersonActions({
   const queryClient = useQueryClient();
   const { conversation } = useConversationContext();
   const call = useLiveCall(conversation.activeCallId);
-  const inCall = useCallSession((state) => Boolean(state.active));
   const friend = useFriendsById()[user.id];
   const known = useFriendsKnown();
   const { offers, runs, dialogs } = useFriendActions(
@@ -282,7 +288,6 @@ function PersonActions({
     },
     "chatHeader",
     {
-      inCall,
       runs: {
         call: () =>
           void (call
@@ -328,7 +333,7 @@ function CallBanner() {
   const queryClient = useQueryClient();
   const { conversation, accepted } = useConversationContext();
   const call = useLiveCall(conversation.activeCallId);
-  const mine = useCallSession((state) => state.active?.callId);
+  const mine = useActiveCallId();
   // One that runs says by itself that there are calls here.
   if (!call || !accepted || mine === call.id) return null;
   const joined = joinedParticipants(call);

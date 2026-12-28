@@ -37,6 +37,10 @@ const HANGOUT: VoiceSession = {
   canPublish: true,
   micOn: true,
   micPublished: true,
+  cameraOn: false,
+  screenOn: false,
+  met: false,
+  minimized: false,
   audioBlocked: false,
   revision: 1,
 };

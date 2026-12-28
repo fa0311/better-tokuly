@@ -26,7 +26,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { HeadsetButton } from "#/components/headset-button";
+import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -37,6 +37,7 @@ import { InviteSheet } from "#/features/invites/sheet";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { AudioButton } from "#/features/voice/audio-button";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -426,7 +427,17 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
             </Button>
             <View className="flex-1 items-center">
               {active?.phase === "connected" ? (
-                <HeadsetButton color={colors.ink} className="size-12 bg-surface-2" />
+                <AudioButton>
+                  {({ label, disabled, onPress, icon }) => (
+                    <IconButton
+                      testID="room-audio"
+                      label={label}
+                      disabled={disabled}
+                      onPress={onPress}
+                      icon={icon(22, colors.ink)}
+                    />
+                  )}
+                </AudioButton>
               ) : (
                 <Text className="text-xs font-bold text-ink-soft">
                   {t(active?.phase === "reconnecting" ? "room.reconnecting" : "room.connecting")}

@@ -80,7 +80,7 @@ import { AiLeftOutBanner } from "./ai-consent-switch";
 import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
-import { joinCall, startCall, useCallSession } from "./calls/session";
+import { joinCall, startCall } from "./calls/session";
 import { useChatAdds } from "./chat-adds";
 import { Composer } from "./composer";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
@@ -190,7 +190,19 @@ function Header({
       ? peer
       : undefined;
   const groupActions = useGroupActions(conversation);
+  const queryClient = useQueryClient();
   const entries: SheetAction[] = [
+    // As with one person (`PersonActions`): the bar starts a voice call, the menu begins with the other.
+    ...(groupActions.canCall && !conversation.activeCallId
+      ? [
+          {
+            key: "call-video",
+            label: t("call.startVideo"),
+            icon: <Video size={20} color={colors.ink} />,
+            onPress: () => void startCall(queryClient, conversation.id, true),
+          },
+        ]
+      : []),
     ...useSlotActions(groupActions.menu, groupActions.runs),
     {
       key: "info",
@@ -434,57 +446,36 @@ function PersonActions({
 }
 
 /**
- * Starts a voice or video call, or joins the one running in the
+ * Starts a voice call, or joins the one running in the
  * conversation. Not there where calls are off, or before a request is
- * accepted, or among personas; idle while the person is in a call already. It keeps its room while
+ * accepted, or among personas. It keeps its room while
  * the server is asked whether it has calls, and says so when it could not be asked.
  */
 function CallButton({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { has: calls, reading } = useFeature("callsEnabled");
-  const inCall = useCallSession((state) => state.active !== null);
   const running = useLive((state) =>
     conversation.activeCallId ? state.calls[conversation.activeCallId] : undefined,
   );
-  const [choosing, setChoosing] = useState(false);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const uncallable = isSecret(conversation) || isAnonymous(conversation);
   if (!calls || !canWrite(conversation) || !accepted || uncallable) return null;
   return (
-    <>
-      <IconButton
-        look="bar"
-        testID="conversation-call"
-        label={running ? t("call.join") : t("call.startVoice")}
-        disabled={inCall}
-        hidden={reading}
-        refused={calls === "unknown" && !running ? t("call.toast.unknown") : undefined}
-        onPress={() => (running ? void joinCall(queryClient, running) : setChoosing(true))}
-        icon={<Phone size={22} color={running ? colors.success : colors.ink} />}
-      />
-      <ActionSheet
-        visible={choosing}
-        title={tm("chat.call.choose")}
-        onClose={() => setChoosing(false)}
-        actions={[
-          {
-            key: "call-voice",
-            label: t("call.startVoice"),
-            icon: <Phone size={20} color={colors.ink} />,
-            onPress: () => void startCall(queryClient, conversation.id, false),
-          },
-          {
-            key: "call-video",
-            label: t("call.startVideo"),
-            icon: <Video size={20} color={colors.ink} />,
-            onPress: () => void startCall(queryClient, conversation.id, true),
-          },
-        ]}
-      />
-    </>
+    <IconButton
+      look="bar"
+      testID="conversation-call"
+      label={running ? t("call.join") : t("call.startVoice")}
+      hidden={reading}
+      refused={calls === "unknown" && !running ? t("call.toast.unknown") : undefined}
+      onPress={() =>
+        void (running
+          ? joinCall(queryClient, running)
+          : startCall(queryClient, conversation.id, false))
+      }
+      icon={<Phone size={22} color={running ? colors.success : colors.ink} />}
+    />
   );
 }
 

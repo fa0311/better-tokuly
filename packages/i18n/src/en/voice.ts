@@ -26,6 +26,8 @@ export default {
   },
   back: { said: "The call is over. Back to “{{title}}”?", go: "Go back" },
   noMicrophone: "The microphone isn't available. Check your browser's permission",
+  noCamera: "The camera isn't available. Check your browser's permission",
+  cameraWhy: "To show you to the others in a video call.",
   deviceFailed: "Couldn't switch",
   devices: {
     title: "Mic and speaker",

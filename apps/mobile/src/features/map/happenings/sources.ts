@@ -25,7 +25,7 @@ import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { spacesKeys } from "@tokuly/core/spaces";
 import { useEffect, useMemo } from "react";
 import { useNewest } from "#/components/identity";
-import { useCallSession } from "#/features/chat/calls/session";
+import { useActiveCallId } from "#/features/chat/calls/session";
 import { useLive } from "#/features/chat/live";
 import { eventClient } from "#/features/community/data";
 import { useFriendStreams } from "#/features/live/data";
@@ -74,7 +74,7 @@ export function useHappeningSources(
   const planned = useInfiniteQuery(planQueries.list(planClient, plans.PlanListFilter.UPCOMING));
   const events = useInfiniteQuery(communityQueries.myEvents(eventClient));
   const zone = usePlanZone();
-  const callId = useCallSession((state) => state.active?.callId);
+  const callId = useActiveCallId();
   const call = useLive((state) => (callId ? state.calls[callId] : undefined));
   const venueKind = useVoice((state) => state.active?.kind);
   const venueId = useVoice((state) => state.active?.id);
