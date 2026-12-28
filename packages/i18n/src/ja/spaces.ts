@@ -72,7 +72,6 @@ export default {
   },
   form: {
     audienceNote: "見られる人はだれでも入れるよ。招待した人はいつでも入れるよ",
-    createTitle: "ルームを開く",
     editTitle: "ルームの設定",
     title: "なにを話す？",
     titlePlaceholder: "例: テスト前のぐち大会",
@@ -280,7 +279,6 @@ export default {
     invitedBody: "メンバーになると、だれかいるときにふらっと入れるよ。",
   },
   hangoutForm: {
-    createTitle: "たまり場をつくる",
     editTitle: "たまり場の設定",
     body: "いつメンのための、いつでも開いてる通話部屋だよ。",
     name: "なまえ",

@@ -72,7 +72,6 @@ export default {
   },
   form: {
     audienceNote: "Whoever sees it can come in, and so can anyone you invite",
-    createTitle: "Open a room",
     editTitle: "Room settings",
     title: "What's the talk about?",
     titlePlaceholder: "e.g. Pre-exam venting session",
@@ -283,7 +282,6 @@ export default {
     invitedBody: "As a member you can drop by whenever someone's in.",
   },
   hangoutForm: {
-    createTitle: "New hangout",
     editTitle: "Hangout settings",
     body: "An always-open voice room for your crew.",
     name: "Name",

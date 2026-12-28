@@ -363,7 +363,6 @@ export default {
     open: "ひらく",
     tabs: { friends: "ともだち", public: "みんな" },
     create: "部屋をつくる",
-    createTitle: "もくもく部屋をつくる",
     createLead: "つくるとすぐ入室するよ。タイマーはあなたがスタートするまで待つよ。",
     createAction: "つくって入る",
     titleField: "部屋のなまえ",
