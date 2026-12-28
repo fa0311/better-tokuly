@@ -28,8 +28,9 @@ jest.mock("#/features/session/store", () => ({
 }));
 jest.mock("#/features/media/posts", () => ({ submitPost: jest.fn() }));
 
-const PUBLIC_HINT = "おすすめやタグ、検索にも出るよ";
-const LOCKED_NOTE = "鍵アカウントなので、全体に公開してもフォロワーとともだちにだけ届くよ";
+const PUBLIC_HINT = "だれでも見られるよ";
+const LOCKED_NOTE =
+  "鍵アカだから、「みんな」や「リンク限定」でも、見られるのはフォロワーとともだちだけだよ";
 
 function channel(id: string, name: string) {
   return create(video.ChannelSchema, {

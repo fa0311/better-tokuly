@@ -308,7 +308,7 @@ export function ActivityRow({
   const AudienceIcon = hidden ? Lock : audience.icon;
   const audienceLabel = hidden
     ? t("activity.audience.hidden")
-    : t(`activity.audience.${audience.key}`);
+    : t(`audience:who.${audience.key}.label`);
 
   return (
     <div className="flex items-center gap-1 rounded-2xl bg-surface pr-1" data-testid="activity">

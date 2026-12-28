@@ -255,6 +255,26 @@ to its `fallback` when nothing is under the screen (it was opened by a link or a
 controls are `IconButton`s with `look="bar"`. `apps/mobile/lint/no-hand-rolled-back.grit` fails a way back
 written in a screen.
 
+## Who sees a thing
+
+- **Every post, room, status and part of a profile asks who sees it through one field**, `AudienceField` of
+  `components/audience-field.tsx` in both apps: one title (見られる人, or 「…を見られる人」 on a page that asks it of
+  several things), one order from the widest to the narrowest, one explanation per choice. A screen draws no list,
+  tabs or chips of its own for it, and writes no words of its own: they are the `audience` strings.
+- **A place says what it offers**, as an `AudienceOffer` of `@tokuly/core/audience` (`offers.ts`): each choice it
+  has with its own value for it. A choice that is new to every place joins `AUDIENCES`, in its order, and the
+  strings. A value a place does not offer is shown as its narrowest choice, never as a wider one.
+- **What differs in a place stands under the field**, as its `note`: that the invited come into a room too, that an
+  answer goes on the Q&A page. The explanation of the choice stays the same.
+- **親しいともだち is the list kept in ともだち**, everywhere. One's other lists are リスト, and which one is asked
+  under the field; people named for one thing are えらんだともだち, and their picker is the field's `people`.
+- **Where a thing says who it is for**, on a card, a chip or a button, it uses the same name and icon
+  (`audienceOf`, `AUDIENCE_ICONS`).
+- `open` shows every choice at once, for a sheet or a section that is about nothing else; elsewhere the field is a
+  select. `locks` says what a locked account makes of the wide choices.
+- Who may *do* something (send a message, ask a question, join a community) is another question, with words of
+  its own.
+
 ## Wide windows
 
 What a page looks like goes by the width of the window it is in, never by the device: half of a split screen is a

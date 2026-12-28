@@ -1,19 +1,15 @@
 import { useStore } from "@tanstack/react-form";
 import { type common, school } from "@tokuly/api";
-import { audienceKey, type RoomForm } from "@tokuly/core/school";
+import { STUDY_ROOM_FOR } from "@tokuly/core/audience/school";
+import type { RoomForm } from "@tokuly/core/school";
 import { roomCapRule, roomTitleRule, SCHOOL_NAME_MAX } from "@tokuly/core/school/rules";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
+import { View } from "react-native";
+import { AudienceField } from "#/components/audience-field";
 import { withForm } from "#/components/form";
 import { Tabs } from "#/components/tabs";
 import { Field } from "#/components/text-field";
 import { NS } from "./data";
-
-const AUDIENCES = {
-  friends: school.RoomAudience.FRIENDS,
-  public: school.RoomAudience.PUBLIC,
-  invited: school.RoomAudience.INVITED,
-} as const;
 
 const MODES = {
   pomodoro: school.StudyMode.POMODORO,
@@ -29,7 +25,6 @@ export const RoomFormFields = withForm({
   render: function Fields({ form }) {
     const { t } = useTranslation(NS);
     const values = useStore(form.store, (state) => state.values);
-    const audience = audienceKey(values.audience);
     const mode = values.mode === school.StudyMode.STOPWATCH ? "stopwatch" : "pomodoro";
     return (
       <>
@@ -44,19 +39,15 @@ export const RoomFormFields = withForm({
             />
           )}
         </form.AppField>
-        <Field label={t("rooms.audienceLabel")}>
-          <Tabs
+        <View className="overflow-hidden rounded-2xl bg-surface-2">
+          <AudienceField
             testID="room-audience"
-            value={audience}
-            onChange={(key) => form.setFieldValue("audience", AUDIENCES[key])}
-            items={[
-              { value: "friends", label: t("rooms.audience.friends") },
-              { value: "public", label: t("rooms.audience.public") },
-              { value: "invited", label: t("rooms.audience.invited") },
-            ]}
+            offer={STUDY_ROOM_FOR}
+            value={values.audience}
+            onChange={(next) => form.setFieldValue("audience", next)}
+            note={t("rooms.audienceNote")}
           />
-          <Text className="px-1 text-xs text-ink-faint">{t(`rooms.audienceHint.${audience}`)}</Text>
-        </Field>
+        </View>
         <Field label={t("timer.mode")}>
           <Tabs
             testID="room-mode"

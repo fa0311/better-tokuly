@@ -1,26 +1,27 @@
 import { useMutation } from "@tanstack/react-query";
 import { common, live, media, type video } from "@tokuly/api";
+import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { editedForm, editStage, type StageEdits, type StreamForm } from "@tokuly/core/live";
 import { deviceOptions } from "@tokuly/webrtc";
-import { Check, ImagePlus, Trash2 } from "lucide-react";
+import { ImagePlus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
-import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
-import { CircleField, LockedNote } from "#/features/video/audience";
+
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { ChatSettingsFields } from "../chat/chat-settings";
-import { CATEGORIES, VISIBILITIES } from "../labels";
+import { CATEGORIES } from "../labels";
 import { imageUrl } from "../parts";
 import type { Broadcast } from "./use-broadcast";
 
@@ -97,7 +98,7 @@ export function AudienceDialog(props: StageDialogProps) {
         open={props.open}
         onOpenChange={close}
         dismissible={!done.isPending}
-        title={t("form.visibility")}
+        title={t("audience:title")}
         description={t("form.audienceLead")}
         footer={
           <Button
@@ -110,46 +111,14 @@ export function AudienceDialog(props: StageDialogProps) {
           </Button>
         }
       >
-        <div className="flex flex-col gap-4">
-          <ChoiceGroup
-            label={t("form.visibility")}
-            value={draft.visibility}
-            onChange={(visibility) => set({ visibility })}
-            className="flex flex-col gap-2"
-          >
-            {VISIBILITIES.map(({ value, key, icon: Icon }) => (
-              <Choice
-                key={key}
-                value={value}
-                className={(checked) =>
-                  cn(
-                    "flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-4 py-2 text-start",
-                    checked ? "border-ink bg-brand-soft" : "border-line bg-surface",
-                  )
-                }
-              >
-                <Icon className="size-5 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-bold">{t(`visibility.${key}`)}</span>
-                  <span className="block text-xs text-ink-soft">{t(`visibility.${key}Hint`)}</span>
-                </span>
-                <Check
-                  className={cn("size-5 shrink-0", draft.visibility !== value && "invisible")}
-                />
-              </Choice>
-            ))}
-          </ChoiceGroup>
-          {circle && (
-            <CircleField
-              label={t("visibility.circlePick")}
-              emptyText={t("visibility.circleNone")}
-              missingText={t("visibility.circleMissing")}
-              value={draft.circleId}
-              onChange={(circleId) => set({ circleId })}
-            />
-          )}
-          <LockedNote text={t("visibility.lockedNote")} />
-        </div>
+        <AudienceField
+          open
+          offer={PUBLISHED_FOR}
+          value={draft.visibility}
+          onChange={(visibility) => set({ visibility })}
+          circle={{ id: draft.circleId, onChange: (circleId) => set({ circleId }) }}
+          locks
+        />
       </Dialog>
       {question}
     </>

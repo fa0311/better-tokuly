@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { fromDate, spaces } from "@tokuly/api";
+import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { dayLabel } from "@tokuly/core/school";
@@ -17,6 +18,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { AudienceField } from "#/components/audience-field";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { PickerSheet } from "#/components/picker-sheet";
 import { FormScrollView } from "#/components/reveal";
@@ -29,10 +31,7 @@ import { sticker, useTheme } from "#/lib/theme";
 import { spaceClient, useSpacesConfig } from "./data";
 import { createSpaceNow } from "./session";
 
-const CHOICES = [
-  { audience: spaces.SpaceAudience.FRIENDS, key: "friends" },
-  { audience: spaces.SpaceAudience.PUBLIC, key: "public" },
-] as const;
+const OFFERED = { public: SPACE_FOR.public, friends: SPACE_FOR.friends };
 
 const HOUR = 3_600_000;
 
@@ -179,33 +178,14 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
             />
           )}
         </form.AppField>
-        <View className="gap-2">
-          <Text className="text-sm font-black text-ink">{t("form.audience")}</Text>
-          <View className="flex-row gap-2">
-            {CHOICES.map((choice) => {
-              const chosen = audience === choice.audience;
-              return (
-                <Pressable
-                  key={choice.key}
-                  testID={`spaces-audience-${choice.key}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: chosen }}
-                  onPress={() => form.setFieldValue("audience", choice.audience)}
-                  className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
-                  style={chosen ? sticker(colors, "sm") : undefined}
-                >
-                  <Text className="text-center text-sm font-black text-ink">
-                    {t(`audience.${choice.key}`)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text className="text-xs text-ink-soft">
-            {t(
-              `form.audienceHint.${audience === spaces.SpaceAudience.PUBLIC ? "public" : "friends"}`,
-            )}
-          </Text>
+        <View className="overflow-hidden rounded-2xl bg-surface-2">
+          <AudienceField<spaces.SpaceAudience>
+            testID="spaces-audience"
+            offer={OFFERED}
+            value={audience}
+            onChange={(next) => form.setFieldValue("audience", next)}
+            note={t("form.audienceNote")}
+          />
         </View>
         {mode === "later" && (
           <form.AppField

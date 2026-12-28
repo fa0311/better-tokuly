@@ -669,11 +669,11 @@ test("a note is pinned to the profile and its audience changed", async ({ page, 
   await expect(page.getByTestId("note").first()).toContainText("固定されたノート");
 
   await card(page, pinned).getByRole("button", { name: "メニュー" }).click();
-  await page.getByRole("menuitem", { name: "公開範囲を変える" }).click();
+  await page.getByRole("menuitem", { name: "見られる人を変える" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: /^ともだち/ }).click();
   await dialog.getByRole("button", { name: "変更する" }).click();
-  await expect(page.getByText("公開範囲を変えたよ")).toBeVisible();
+  await expect(page.getByText("見られる人を変えたよ")).toBeVisible();
   await expect(card(page, pinned).getByRole("img", { name: "ともだち" })).toBeVisible();
 });
 
@@ -837,8 +837,8 @@ test("a note is shared with followers, a circle or named people from the compose
     await openComposer(page);
     const composer = page.getByRole("dialog");
     await composer.getByRole("textbox").fill(text);
-    await composer.getByRole("button", { name: "公開範囲" }).click();
-    const audience = page.getByRole("dialog", { name: "公開範囲" });
+    await composer.getByRole("button", { name: "見られる人" }).click();
+    const audience = page.getByRole("dialog", { name: "見られる人" });
     await choose(audience);
     await audience.getByRole("button", { name: "これでOK" }).click();
     await composer.getByRole("button", { name: "ノートする", exact: true }).click();
@@ -848,17 +848,17 @@ test("a note is shared with followers, a circle or named people from the compose
   const forFollowers = `e2e フォロワー限定 ${tag()}`;
   await write(forFollowers, (dialog) => dialog.getByRole("radio", { name: /^フォロワー/ }).click());
   const club = `e2e 部活だけ ${tag()}`;
-  await write(club, (dialog) => dialog.getByRole("radio", { name: /^部活/ }).click());
+  await write(club, (dialog) => dialog.getByRole("radio", { name: /^リスト/ }).click());
   const secret = `e2e ひみつの宛先 ${tag()}`;
   await write(secret, async (dialog) => {
-    await dialog.getByRole("radio", { name: /^宛先を指定/ }).click();
-    await dialog.getByRole("checkbox", { name: new RegExp(friend.handle) }).check();
+    await dialog.getByRole("radio", { name: /^えらんだともだち/ }).click();
+    await dialog.getByRole("button", { name: new RegExp(friend.handle) }).click();
   });
 
   await page.goto(`/u/${me.handle}`);
   await expect(card(page, forFollowers).getByRole("img", { name: "フォロワー" })).toBeVisible();
   await expect(card(page, club).getByRole("img", { name: "リスト" })).toBeVisible();
-  await expect(card(page, secret).getByRole("img", { name: "宛先を指定" })).toBeVisible();
+  await expect(card(page, secret).getByRole("img", { name: "えらんだともだち" })).toBeVisible();
 
   // The friend received the direct note in their mentions.
   const mentions = await rpc<{ entries: { note: { text: string } }[] }>(

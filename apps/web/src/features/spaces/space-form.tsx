@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, fromDate, spaces, toMillis } from "@tokuly/api";
+import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { answerSpace, parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
 import {
   PLANNED_SPACE_FIELD_OF_REASON,
@@ -12,6 +13,7 @@ import {
   spaceTitleRule,
 } from "@tokuly/core/spaces/rules";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
@@ -19,18 +21,10 @@ import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { accountTimeZone, zonedMoment } from "#/lib/account-time";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useSpacesConfig } from "./api";
-import { AudienceLabel } from "./parts";
 import { adoptSpace, ensureAudioFocus } from "./session";
 import { inputsOf, minuteOf, suggestedStart } from "./when";
-
-const AUDIENCES = [
-  spaces.SpaceAudience.FRIENDS,
-  spaces.SpaceAudience.PUBLIC,
-  spaces.SpaceAudience.INVITED,
-] as const;
 
 type Language = "none" | "ja" | "en";
 
@@ -200,53 +194,12 @@ function Fields({
             {(field) => (
               <field.Control>
                 {(audience: spaces.SpaceAudience, change) => (
-                  <fieldset className="flex flex-col gap-1.5">
-                    <legend className="mb-1.5 px-1 text-sm font-bold text-ink-soft">
-                      {t("form.audience")}
-                    </legend>
-                    {AUDIENCES.map((option) => {
-                      const chosen = audience === option;
-                      return (
-                        <label
-                          key={option}
-                          className={cn(
-                            "flex cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-3 transition-colors",
-                            chosen
-                              ? "border-ink bg-brand-soft"
-                              : "border-line hover:border-ink-faint",
-                          )}
-                        >
-                          <input
-                            type="radio"
-                            name="audience"
-                            className="sr-only"
-                            checked={chosen}
-                            onChange={() => change(option)}
-                          />
-                          <span className="min-w-0 flex-1">
-                            <AudienceLabel audience={option} className="text-sm text-ink" />
-                            <span className="block text-xs text-ink-soft">
-                              {t(
-                                `form.audienceHint.${
-                                  option === spaces.SpaceAudience.PUBLIC
-                                    ? "public"
-                                    : option === spaces.SpaceAudience.INVITED
-                                      ? "invited"
-                                      : "friends"
-                                }`,
-                              )}
-                            </span>
-                          </span>
-                          <span
-                            className={cn(
-                              "size-5 shrink-0 rounded-full border-2",
-                              chosen ? "border-ink bg-lime" : "border-line",
-                            )}
-                          />
-                        </label>
-                      );
-                    })}
-                  </fieldset>
+                  <AudienceField
+                    offer={SPACE_FOR}
+                    value={audience}
+                    onChange={change}
+                    note={t("form.audienceNote")}
+                  />
                 )}
               </field.Control>
             )}

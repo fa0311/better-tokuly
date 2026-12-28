@@ -3,6 +3,7 @@
 import accounts from "./accounts";
 import announcements from "./announcements";
 import ask from "./ask";
+import audience from "./audience";
 import auth from "./auth";
 import channels from "./channels";
 import chat from "./chat";
@@ -50,6 +51,7 @@ export default {
   common,
   errors,
   auth,
+  audience,
   accounts,
   announcements,
   map,

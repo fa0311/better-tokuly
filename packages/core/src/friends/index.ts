@@ -15,7 +15,7 @@ export {
   contactEmails,
   contactsKey,
 } from "./contacts";
-export { findPeople, friendListView, peopleQuery } from "./find";
+export { findPeople, friendListView, idsAfterPick, peopleNamed, peopleQuery } from "./find";
 export {
   FOLLOW_CARD,
   isCloseFriends,

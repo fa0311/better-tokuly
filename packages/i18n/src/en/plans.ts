@@ -41,9 +41,6 @@ export default {
       weekend: "Saturday and Sunday",
     },
     audience: {
-      friends: "All friends",
-      best: "Best friends",
-      chosen: "Choose",
       chosenCount: "{{count}} chosen",
     },
     strip: {
@@ -62,7 +59,6 @@ export default {
       lead: "Tap when you're free and your friends will know.",
       note: "A few words (optional)",
       notePlaceholder: "Karaoke, anyone?",
-      audience: "Who sees it?",
       choose: "Choose friends",
       chooseTitle: "Friends who see it",
       needPeople: "Choose who sees it first",
@@ -506,7 +502,6 @@ export default {
       trip: "Trip",
       graduation: "Graduation",
     },
-    sharing: { private: "Only me", chosen: "Chosen friends", profile: "Pin to profile" },
     form: {
       title: "What day is it?",
       titlePlaceholder: "Final exams",
@@ -514,7 +509,6 @@ export default {
       past: "That day has passed. Fine if it repeats every year!",
       yearly: "Repeat every year",
       yearlyHint: "For birthdays and anniversaries",
-      sharing: "Who sees it?",
       choose: "Choose friends",
       chooseTitle: "Friends to share with",
       profileHint: "Up to 3 can be pinned to your profile, where all your friends see them",

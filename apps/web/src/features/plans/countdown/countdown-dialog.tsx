@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, plans } from "@tokuly/api";
+import { COUNTDOWN_FOR } from "@tokuly/core/audience/plans";
 import { COUNTDOWN_PRESETS, countdownDayPast } from "@tokuly/core/plans";
 import {
   COUNTDOWN_FIELD_OF_REASON,
@@ -10,8 +11,8 @@ import {
 import { profileKeys } from "@tokuly/core/profile";
 import { SmilePlus } from "lucide-react";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
-import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -167,19 +168,14 @@ export function CountdownDialog({
             </field.Control>
           )}
         </form.AppField>
-        <div className="flex flex-col gap-2">
-          <p className="px-1 text-sm font-bold text-ink-soft">{t("countdown.form.sharing")}</p>
-          <ChoiceChips<plans.CountdownSharing>
-            label={t("countdown.form.sharing")}
-            value={sharing}
-            onChange={(next) => form.setFieldValue("sharing", next)}
-            options={[
-              { value: plans.CountdownSharing.PRIVATE, label: t("countdown.sharing.private") },
-              { value: plans.CountdownSharing.CHOSEN, label: t("countdown.sharing.chosen") },
-              { value: plans.CountdownSharing.PROFILE, label: t("countdown.sharing.profile") },
-            ]}
-          />
-          {sharing === plans.CountdownSharing.CHOSEN && (
+        <AudienceField
+          offer={COUNTDOWN_FOR}
+          value={sharing}
+          onChange={(next) => form.setFieldValue("sharing", next)}
+          note={
+            sharing === plans.CountdownSharing.PROFILE ? t("countdown.form.profileHint") : undefined
+          }
+          people={
             <form.AppField
               name="sharedWith"
               validators={{
@@ -198,11 +194,8 @@ export function CountdownDialog({
                 </div>
               )}
             </form.AppField>
-          )}
-          {sharing === plans.CountdownSharing.PROFILE && (
-            <p className="px-1 text-xs text-ink-faint">{t("countdown.form.profileHint")}</p>
-          )}
-        </div>
+          }
+        />
       </FormDialog>
     </form.AppForm>
   );

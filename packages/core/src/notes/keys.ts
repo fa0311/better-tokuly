@@ -45,7 +45,6 @@ export const notesKeys = {
   analytics: (noteId: string) => ["notes", "analytics", noteId] as const,
   hashtagSearch: (prefix: string) => ["notes", "hashtag-search", prefix] as const,
   circles: ["notes", "circles"] as const,
-  directCandidates: ["notes", "direct-candidates"] as const,
 };
 
 /** Query keys of lists and antennas. Their timelines live with the other timelines (`notesKeys.timeline`). */

@@ -110,9 +110,7 @@ test("the host of a study room invites, renames, removes someone and closes the 
   await page.getByRole("dialog").getByRole("button", { name: friend.displayName }).click();
   await page.getByRole("dialog").getByRole("button", { name: "招待する" }).click();
   await expect(
-    page
-      .getByRole("dialog")
-      .getByRole("button", { name: `${friend.displayName}さんの招待を取り消す` }),
+    page.getByRole("dialog").getByRole("button", { name: `${friend.displayName}さんを外す` }),
   ).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
 
@@ -127,7 +125,8 @@ test("the host of a study room invites, renames, removes someone and closes the 
   await page.getByRole("button", { name: "部屋のメニュー" }).click();
   await page.getByRole("menuitem", { name: "部屋の設定" }).click();
   await page.getByRole("dialog").getByLabel("部屋のなまえ").fill("みんなの部屋");
-  await page.getByRole("dialog").getByRole("radio", { name: "だれでも" }).click();
+  await page.getByRole("dialog").getByRole("combobox", { name: "見られる人" }).click();
+  await page.getByRole("option", { name: /^みんな/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "保存する" }).click();
   await expect(page.getByRole("heading", { name: "みんなの部屋", level: 1 })).toBeVisible();
 

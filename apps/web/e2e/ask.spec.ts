@@ -475,7 +475,7 @@ test("a public answer appears on the Q&A page, on the profile, and on the public
     .getByRole("button", { name: "答える", exact: true })
     .click();
   const composer = page.getByRole("dialog");
-  await expect(composer.getByRole("radio", { name: "みんな" })).toBeChecked();
+  await expect(composer.getByRole("combobox", { name: "見られる人" })).toContainText("みんな");
   await composer.getByPlaceholder("回答を書いてね").fill("体育だけは自信ある！");
   await composer.getByRole("button", { name: "回答する" }).click();
   await expect(page.getByText("回答したよ！")).toBeVisible();
@@ -583,11 +583,12 @@ test("an answer can be edited, limited to friends and taken back", async ({
   const composer = page.getByRole("dialog");
   await expect(composer.getByPlaceholder("回答を書いてね")).toHaveValue("まだひみつ");
   await composer.getByPlaceholder("回答を書いてね").fill("ゲームをつくる人！");
-  await composer.getByRole("radio", { name: "ともだち" }).click();
+  await composer.getByRole("combobox", { name: "見られる人" }).click();
+  await page.getByRole("option", { name: /^ともだち/ }).click();
   await composer.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByText("回答を変えたよ！")).toBeVisible();
   await expect(card).toContainText("ゲームをつくる人！");
-  await expect(card).toContainText("ともだち限定");
+  await expect(card).toContainText("👥 ともだち");
   await expect(card).toContainText("編集済み");
   // No longer for everyone: the public Q&A page is empty again.
   await expect

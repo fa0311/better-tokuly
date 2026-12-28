@@ -1,14 +1,21 @@
 import type { common, notes } from "@tokuly/api";
 import { type ReactNode, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
+import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useStoryTray, useUserStories } from "./api";
-import { CreateStoryDialog } from "./create";
 import { openStoryViewer, type ViewerReel } from "./viewer-store";
+
+// The faces of a profile and the hub come from here too: the composer comes with the first story made.
+const CreateStoryDialog = onDemand(
+  () => import("./create").then((module) => module.CreateStoryDialog),
+  "toast",
+  "nothing",
+);
 
 /** The ring around a face with stories: colourful while something is unseen, quiet once everything was watched. */
 export function Ring({

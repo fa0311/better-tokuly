@@ -112,6 +112,7 @@ export default {
         "It leaves everyone's map and cannot be brought back. Coins nobody found come back to you",
     },
     form: {
+      opens: "They see what is inside once they come here",
       lead: "Only friends who come here can open it",
       where: "Where",
       point: "The spot you picked",
@@ -120,20 +121,11 @@ export default {
       addPicture: "Add pictures",
       addStamp: "Add a stamp",
       removeStamp: "Remove the stamp",
-      whom: "Who can open it",
-      circle: "Circle",
-      circleNone: "You have no circles yet. Make one on the friends page",
       choose: "Choose friends",
       chooseTitle: "Who is this drop for?",
       told: "They hear now that you left it, and where. What's inside stays secret!",
       submit: "Leave it here",
       done: "Drop left!",
-    },
-    whom: {
-      friends: "All friends",
-      close: "Close friends",
-      circle: "A circle",
-      people: "Chosen friends",
     },
   },
   echo: {
