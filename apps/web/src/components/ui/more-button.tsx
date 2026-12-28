@@ -1,7 +1,7 @@
 import { MoreHorizontal } from "lucide-react";
 import type { ComponentProps } from "react";
 
-/** The ⋯ at the end of a person's row. */
+/** The ⋯ at the end of a row. */
 export function MoreButton(props: ComponentProps<"button">) {
   return (
     <button

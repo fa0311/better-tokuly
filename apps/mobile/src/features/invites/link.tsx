@@ -136,8 +136,8 @@ export function LinksPanel({
             <Row
               key={link.id}
               testID={`invite-${link.code}`}
-              label={link.note || link.code}
-              hint={
+              title={link.note || link.code}
+              note={
                 link.creator
                   ? `${nameOf({ user: link.creator })} · ${inviteTermsText(i18n, link)}`
                   : inviteTermsText(i18n, link)
@@ -295,8 +295,8 @@ export function LinkDetail({
           {links.renew && (
             <Row
               testID="invite-reset"
-              icon={<RefreshCw size={20} color={colors.ink} />}
-              label={t("link.reset")}
+              leading={<RefreshCw size={20} color={colors.ink} />}
+              title={t("link.reset")}
               onPress={() =>
                 renew.ask(
                   {
@@ -312,8 +312,8 @@ export function LinkDetail({
           )}
           <Row
             testID="invite-revoke"
-            icon={<Trash2 size={20} color={colors.danger} />}
-            label={t("link.revoke")}
+            leading={<Trash2 size={20} color={colors.danger} />}
+            title={t("link.revoke")}
             danger
             onPress={() =>
               end.ask(

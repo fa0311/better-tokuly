@@ -1,6 +1,7 @@
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
 import { useMe } from "#/stores/session";
@@ -50,7 +51,7 @@ export function ConversationPicker({
       {conversations.map((conversation) => {
         const title = titleOf(conversation, myId);
         return (
-          <ListRow
+          <Row
             key={conversation.id}
             leading={<ConversationAvatar conversation={conversation} myId={myId} size="sm" />}
             title={title}

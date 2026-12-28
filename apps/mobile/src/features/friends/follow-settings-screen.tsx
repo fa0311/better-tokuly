@@ -92,7 +92,7 @@ export function FollowSettingsScreen() {
       <Section title={t("requests.title")}>
         <Row
           testID="follow-settings-requests"
-          label={t("settings.requestsRow")}
+          title={t("settings.requestsRow")}
           badge={pending}
           onPress={() => router.push("/friends/follow-requests")}
         />

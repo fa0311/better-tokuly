@@ -1,7 +1,6 @@
 import type { quest } from "@tokuly/api";
 import { isHiddenSecret, type RarityKey, rarityKey, tierKey } from "@tokuly/core/quest";
 import { Lock } from "lucide-react";
-import type { ReactNode } from "react";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
@@ -171,15 +170,5 @@ export function TitlePill({ title, className }: { title: string; className?: str
     >
       <span className="truncate">{title}</span>
     </span>
-  );
-}
-
-/** The heading of a block inside a quest page, with an optional link or note on the right. */
-export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
-  return (
-    <div className="flex items-end justify-between gap-3">
-      <h2 className="text-lg font-black">{children}</h2>
-      {aside && <div className="shrink-0 text-sm font-bold text-ink-soft">{aside}</div>}
-    </div>
   );
 }

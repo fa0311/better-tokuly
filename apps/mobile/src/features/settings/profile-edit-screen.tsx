@@ -76,9 +76,9 @@ export function ProfileEditScreen() {
       <Section>
         <Row
           testID="profile-book-open"
-          icon={<NotebookPen size={20} color={colors.ink} />}
-          label={t("title")}
-          hint={t("about.lead")}
+          leading={<NotebookPen size={20} color={colors.ink} />}
+          title={t("title")}
+          note={t("about.lead")}
           onPress={() => router.push("/settings/profile-book")}
         />
       </Section>

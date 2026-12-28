@@ -377,16 +377,16 @@ export function TimetableScreen() {
             <Section>
               <Row
                 testID="timetable-friends"
-                icon={<Users size={22} color={colors.ink} />}
-                label={t("friends.title")}
-                hint={t("friends.lead")}
+                leading={<Users size={22} color={colors.ink} />}
+                title={t("friends.title")}
+                note={t("friends.lead")}
                 onPress={() => router.push("/school/friends")}
               />
               <Row
                 testID="timetable-free"
-                icon={<Text className="text-xl">☕</Text>}
-                label={t("free.title")}
-                hint={t("free.lead")}
+                leading={<Text className="text-xl">☕</Text>}
+                title={t("free.title")}
+                note={t("free.lead")}
                 onPress={() =>
                   router.push({ pathname: "/school/friends", params: { tab: "free" } })
                 }

@@ -1,9 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronRight, MessageCircle, PenLine, Sparkles } from "lucide-react";
+import { MessageCircle, PenLine, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { PickChat } from "#/features/chat";
 import { openCompose } from "#/features/notes";
 import { clearShared, handShared, readShared, type SharedIn } from "#/lib/shared-in";
@@ -145,7 +146,7 @@ function Choice({
 }) {
   return (
     <li className="sticker rounded-card bg-surface">
-      <ListRow
+      <Row
         leading={
           <span
             className={`grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b] ${tint}`}
@@ -154,8 +155,8 @@ function Choice({
           </span>
         }
         title={title}
-        subtitle={hint}
-        trailing={<ChevronRight className="size-5 text-ink-faint" />}
+        note={hint}
+        leads
         onClick={onChoose}
       />
     </li>

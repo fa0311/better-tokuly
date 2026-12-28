@@ -87,9 +87,9 @@ export function AppearanceScreen() {
         />
         <Row
           testID="appearance-theme-editor"
-          icon={<Palette size={20} color={colors.ink} />}
-          label={te("entry.title")}
-          hint={te("entry.hint")}
+          leading={<Palette size={20} color={colors.ink} />}
+          title={te("entry.title")}
+          note={te("entry.hint")}
           onPress={() => router.push("/settings/theme")}
         />
       </Section>

@@ -119,9 +119,9 @@ export function StatsPanel({
                 <Row
                   key={place.id}
                   testID={`history-top-place-${place.id}`}
-                  icon={<Text className="text-2xl">{placeEmoji(place)}</Text>}
-                  label={place.name}
-                  hint={t("places:row.visits", { count: place.myVisitCount })}
+                  leading={<Text className="text-2xl">{placeEmoji(place)}</Text>}
+                  title={place.name}
+                  note={t("places:row.visits", { count: place.myVisitCount })}
                   onPress={() => openPath(`/places/${place.id}`)}
                 />
               ))}

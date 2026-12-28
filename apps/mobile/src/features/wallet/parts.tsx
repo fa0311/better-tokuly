@@ -288,9 +288,9 @@ export function LimitRow() {
     <Section>
       <Row
         testID="wallet-limit"
-        icon={<ShieldCheck size={20} color={colors.ink} />}
-        label={t(line.key, line.values)}
-        hint={t("limit.change")}
+        leading={<ShieldCheck size={20} color={colors.ink} />}
+        title={t(line.key, line.values)}
+        note={t("limit.change")}
         onPress={() => router.push("/wallet/limit")}
       />
     </Section>

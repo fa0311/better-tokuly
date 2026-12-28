@@ -3,7 +3,7 @@ import { isGroup } from "@tokuly/core/chat";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { ListRow } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { type MuteFor, useConversationActions } from "./actions";
@@ -72,7 +72,7 @@ export function ConversationDialogs({
       >
         <div className="flex flex-col">
           {MUTE_CHOICES.map((choice) => (
-            <ListRow
+            <Row
               key={choice.key}
               title={t(`mute.${choice.key}`)}
               onClick={() => {

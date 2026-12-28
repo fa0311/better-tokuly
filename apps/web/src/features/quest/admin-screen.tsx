@@ -7,6 +7,7 @@ import { requiredRule } from "@tokuly/core/text-rules";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useHandleOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { FieldRow } from "#/components/ui/field";
 import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -17,7 +18,7 @@ import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { questAdminClient, useBadgeCatalog, useLocalized } from "./api";
-import { SectionTitle, useBadgeName } from "./parts";
+import { useBadgeName } from "./parts";
 
 /**
  * `/quest/admin` (admins only): giving a player a badge by hand — event
@@ -107,7 +108,7 @@ function AdminTools() {
   return (
     <div className="flex flex-col gap-7">
       <section aria-label={t("admin.give")}>
-        <SectionTitle>{t("admin.give")}</SectionTitle>
+        <Heading>{t("admin.give")}</Heading>
         <p className="mt-1 text-sm text-ink-soft">{t("admin.giveHint")}</p>
 
         <find.AppForm>
@@ -199,9 +200,9 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
   const data = query.data;
   return (
     <section aria-label={t("admin.log")}>
-      <SectionTitle aside={player ? handleOf({ user: player }) : t("admin.logAll")}>
+      <Heading action={player ? handleOf({ user: player }) : t("admin.logAll")}>
         {t("admin.log")}
-      </SectionTitle>
+      </Heading>
       {notRead(query) || !data ? (
         <NotRead query={query} namespace="quest" loading={<Skeleton className="mt-3 h-24" />} />
       ) : data.length === 0 ? (

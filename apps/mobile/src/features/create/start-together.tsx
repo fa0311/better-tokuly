@@ -3,6 +3,7 @@ import { START_IDS, type StartKind, TOGETHER_KINDS } from "@tokuly/core/spaces";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Sheet } from "#/components/sheet";
 import { NewRoomFields } from "#/features/school/new-room";
 import { NewHangoutFields } from "#/features/spaces/hangout-form";
@@ -58,7 +59,7 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
     // As tall as a sheet gets for every kind: the kinds stay where they are when another is chosen.
     <View className="shrink gap-4" style={{ height }}>
       <View className="gap-3 px-3 pt-1">
-        <Text className="text-xl font-black text-ink">{t("start.title")}</Text>
+        <Heading>{t("start.title")}</Heading>
         <View
           accessibilityRole="radiogroup"
           accessibilityLabel={t("start.kind")}

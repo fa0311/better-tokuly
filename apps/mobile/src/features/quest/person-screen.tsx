@@ -7,17 +7,18 @@ import { router, Stack } from "expo-router";
 import { EyeOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserHandle, UserName, useNameOf } from "#/components/identity";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
 import { useNow } from "#/lib/clock";
-import { useTheme } from "#/lib/theme";
 import { questClient, useLocalized, useUserBadges } from "./data";
 import { FriendStreak } from "./friend-streak";
-import { BadgeMedal, LevelPill, SectionTitle, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/u/<handle>`: what a person shows of their quest progress — level, title, showcase, the
@@ -26,7 +27,6 @@ import { BadgeMedal, LevelPill, SectionTitle, TitlePill, useBadgeName } from "./
 export function PersonScreen({ handle }: { handle: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("quest");
-  const { colors } = useTheme();
   const text = useLocalized();
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
   const now = useNow(60_000);
@@ -90,12 +90,7 @@ export function PersonScreen({ handle }: { handle: string }) {
           </View>
         </View>
         {shown.hidden ? (
-          <View className="flex-row items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3">
-            <EyeOff size={16} color={colors["ink-soft"]} />
-            <Text className="flex-1 text-sm font-bold text-ink-soft">
-              {t("person.hidden", { name })}
-            </Text>
-          </View>
+          <Notice icon={EyeOff}>{t("person.hidden", { name })}</Notice>
         ) : (
           <Text className="text-sm font-bold text-ink-soft">
             {t("person.badgeCount", { count: shown.badgeCount })}
@@ -117,7 +112,7 @@ export function PersonScreen({ handle }: { handle: string }) {
 
       {!shown.hidden && (
         <View className="gap-3">
-          <SectionTitle title={t("person.showcase")} />
+          <Heading>{t("person.showcase")}</Heading>
           {shown.showcase.length === 0 ? (
             <Text className="px-1 text-sm font-bold text-ink-soft">
               {isSelf ? t("badges.showcaseEmpty") : t("person.showcaseEmpty")}
@@ -129,13 +124,13 @@ export function PersonScreen({ handle }: { handle: string }) {
       )}
       {!shown.hidden && (isSelf || isFriend) && badges.isLoadingError && (
         <View className="gap-3">
-          <SectionTitle title={t("person.allBadges")} aside={t("person.onlyFriends")} />
+          <Heading action={t("person.onlyFriends")}>{t("person.allBadges")}</Heading>
           <NotRead query={badges} namespace="quest" compact />
         </View>
       )}
       {!shown.hidden && others.length > 0 && (
         <View className="gap-3">
-          <SectionTitle title={t("person.allBadges")} aside={t("person.onlyFriends")} />
+          <Heading action={t("person.onlyFriends")}>{t("person.allBadges")}</Heading>
           <BadgeGrid badges={others} zone={zone} />
         </View>
       )}
