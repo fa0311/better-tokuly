@@ -201,7 +201,7 @@ channel and a community.
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
   (`SearchFrame` on the web). It is above the chips and the list it searches.
 - **One calendar of what is coming** (`/plans/calendar`): whether a day is free is answered there and nowhere else.
-  Whatever a person has with a date stands in it on every day it lasts: plans, events they go to, exams, assignments,
+  Whatever a person has with a date stands in it on every day it lasts: plans (a community's that they come to, too), exams, assignments,
   booked rooms, planned streams, deadlines of polls, countdowns, milestones, birthdays. Each kind has one colour, the same as
   its dot under the day, its mark in the row and its chip; the chips narrow the calendar to the kinds that are pressed,
   and none pressed shows them all. A row opens the thing itself. The list a thing has in its own section stays. A new
@@ -256,7 +256,7 @@ profile and their conversation alike, and never asks again who is meant.
   voice call at once; a video call is the first entry of its menu.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
-  page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan or an event
+  page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan
   whose place is only words has 経路 in the place of 向かう, and a place sent into a talk has it on its map: no
   screen builds a link to a map app of its own, `openInMaps` of either app's `lib/maps` does.
 - **How one is seen on the map is in one sheet.** じぶん (`MeSheet` / `MePanel` of `features/map`) has a tab for each
@@ -285,7 +285,7 @@ profile and their conversation alike, and never asks again who is meant.
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.
 - **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an
-  alert, a note, an event, a plan, a place sent into a talk) it is `PlaceFinder` of `features/places` in either app,
+  alert, a note, a plan, a place sent into a talk) it is `PlaceFinder` of `features/places` in either app,
   or `PickPlaceDialog` / `PickPlaceSheet` around it; what it reads and in which order is `placeFinderQuery`,
   `foundPlaces` and `placesAtRest` of `@tokuly/core/places`. One field searches while it is typed into; without
   words it lists one's own places, then those around once the position is known (a button asks for it, opening the
@@ -321,9 +321,9 @@ profile and their conversation alike, and never asks again who is meant.
 
 The web draws a card's slots with `ActionTiles` of `features/engagement`, the app with its own `ActionTiles`
 in the same place; a bar, a row and a profile draw them with `ActionButtons` and `ActionMain` beside it. A plan
-or an event in a list, and under the card of its link in a conversation, has `ActionRow`: the first action with
+in a list, and under the card of its link in a conversation, has `ActionRow`: the first action with
 its name, the rest behind もっと見る, in a row whose height is there before the actions are. An area with such a
-row writes once what its actions do (`usePlanRuns`, `useEventRuns`), for its page and its cards alike. An
+row writes once what its actions do (`usePlanRuns`), for its page and its cards alike. An
 action whose screen is still to be built names its issue in the model (`waits`), so
 building it is removing that mark; tests hold every address against the routes of both apps.
 
@@ -350,6 +350,24 @@ place holds more than a name (a conversation, a mini app), draws `ScreenHeader` 
 to its `fallback` when nothing is under the screen (it was opened by a link or a notification), and their
 controls are `IconButton`s with `look="bar"`. `apps/mobile/lint/no-hand-rolled-back.grit` fails a way back
 written in a screen.
+
+## Plans
+
+- **There is one thing to go to, the plan (予定), and its circle is friends or a community.** A community's event is a
+  plan of that community ([the rule](../domains/plans.md#a-plan-and-its-circle)). Each app has one page, one form, one
+  card and one set of answers for it, under `features/plans`; a community draws none of its own.
+- **The answers are four, in one order and with one colour each**: 行く, たぶん, 行けない, 気になる
+  (`respond` of `features/plans`). One control sets them (`RsvpCard`), on the page of every plan. When a plan is full, 行く says that
+  it puts one in the waiting list, and the place in it is shown.
+- **A form opened from a community asks だれの予定？ first**: the community, which is chosen, or friends. It decides who can
+  answer, and the form says so under the choice. A form opened anywhere else is for friends. The circle of a plan that is
+  there does not change, so its form does not ask.
+- **What one may do is what the plan says** (`Plan.my_rights`). A page asks for no role of a community to decide on a button.
+- **Whose plan it is stands beside its host**: the community's icon and name, on the page and on a card outside the
+  community; it leads there. A plan among friends has no such line.
+- **A community's page lists its plans in its 予定 tab**, those to come and those that are over. 予定 lists one's own plans
+  and those of one's communities together.
+- **An address of an event opens its plan**, without a page in between.
 
 ## Who sees a thing
 
@@ -800,7 +818,7 @@ The model is `@tokuly/core/polls` (`PollView` for the card, `PollPlace` and `che
 - A tap opens the thing inside the app. The card is one control: the name and the picture in it are not
   links of their own. In a chat message a long press on it opens the message's menu, as on the rest of the bubble.
 - Every text people write draws it: a chat message, a note and a reply, a comment, a community thread and
-  its replies, a profile's bio and long bio, an answer in the question box, the description of an event, a plan,
+  its replies, a profile's bio and long bio, an answer in the question box, the description of a plan,
   a date poll, a video, a channel, a stream and a community, each on the page of the thing.
 - An address of this server that names no thing (`/settings`) is a card of the same size with the page's address,
   and opens inside the app.

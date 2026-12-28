@@ -1,14 +1,54 @@
 # plans — ひま・あそぶ予定・日程調整・記念日
 
-Crate `tokuly-plans`, migrations `2000_plans.sql` to `2005_date_polls_link_pending_index.sql`, API `tokuly.plans.v1` (`FreeService`, `PlanService`, `PollService`,
-`AnniversaryService`, `CalendarService`), realtime `PlansEvent`. Depends on `identity` and `social`.
+Crate `tokuly-plans`, migrations `2000_plans.sql` to `2006_plans_of_a_community.sql`, API `tokuly.plans.v1` (`FreeService`, `PlanService`, `PollService`,
+`AnniversaryService`, `CalendarService`), realtime `PlansEvent`. Depends on `identity`, `social` and `media` (covers).
 
-Everything here is among friends; nothing is public and nothing is indexed for search. The "ひま" status (free now,
+Everything here is among friends, except the plans of a community, which are for whoever that community lets in
+([A plan and its circle](#a-plan-and-its-circle)). Nothing is indexed for search. The "ひま" status (free now,
 today, this weekend, with a note, window and audience: friends, best friends or chosen people; friends answer
-「あそぼ!」 in one tap; expires by itself), plans (time or "to be decided", place, invitees, RSVP going / maybe / no
-with a comment, reminders, a checklist, a cost split 割り勘), date polls (調整さん: candidate slots, ○ △ ×, finalizing
+「あそぼ!」 in one tap; expires by itself), plans (time or "to be decided", place or online address, cover, invitees, the answers 行く / たぶん / 行けない / 気になる
+with a comment, a waiting list, check-in, reminders, a checklist, a cost split 割り勘), date polls (調整さん: candidate slots, ○ △ ×, finalizing
 turns the poll into a plan), countdowns and anniversaries ("days since" with milestones for friendships and couples),
 and the calendar of what is coming: everything a person has with a date, of every domain, in one month.
+
+## A plan and its circle
+
+**There is one thing, the plan (予定). Its circle of people is either friends one names, or a community**
+(`Plan.community`); a community's event is a plan whose circle is that community, and there is no other kind of event.
+Whatever one has, the other has: cover, online address, waiting list, check-in, checklist, split bill, comments. The
+circle is chosen when the plan is made and never changes.
+
+| | Among friends | In a community |
+|---|---|---|
+| Who sees it | the people in it | whoever the community lets read it: the community domain says |
+| Who answers it | the people in it, asked by the host or a co-host | its members, unless they are timed out; nobody is invited (`OF_A_COMMUNITY`) |
+| Who makes one | everybody, with friends | who the community lets plan |
+| Who edits and calls it off | the host and the co-hosts | the host, and the community's staff |
+| Who deletes it | nobody: it is called off, and stays readable (`OF_FRIENDS`) | the host, and the staff; it is kept for the retention |
+| Who sees who comes | the people in it | who may open the community's member list |
+| Who checks people in | the host and the co-hosts | the host, and the staff |
+| Notices | `plans.*` | `community.event_update`, `community.event_reminder`, by the member's [level](community.md#notification-levels-and-comments) |
+
+- **The community's rule is asked for, never copied.** `circle::Communities` is what this domain needs of the domain
+  that keeps communities, which plugs itself in (`Plans::plug_in_communities`). `circle_of` asks it on every call, for
+  the person who asks: membership, roles, a timeout, a closed door, site moderation's looks. No query of this domain
+  decides from a table of its own who is a member. The answer is read before a transaction opens and handed into it.
+- **What the caller may do is in the plan** (`Plan.my_rights`: run, cancel, delete, answer, see who comes). A client
+  asks nothing else to decide which buttons it has.
+- **`Plan.participants` of a community's plan** has the host, the caller, the first few who are going, and whoever its
+  checklist and split bill name. The whole list is `ListPlanParticipants`, page by page, for who may read it.
+- **`ListPlans`** has a person's own plans and those of the communities they are in; `ListCommunityPlans` has one
+  community's.
+- **The waiting list** is in the order people joined it. A place that comes free goes to the first in it, who is told.
+- **Check-in**: `GetCheckInCode` gives who runs the plan a code that changes with the time
+  (`TOKULY_PLANS_CHECK_IN_CODE_SECONDS`), `CheckIn` takes it from somebody who came, `CheckInParticipant` ticks them off by hand.
+- **Rewordings of a community's plan are kept** for its staff and site moderation
+  ([removed and edited content](community.md#removed-and-edited-content)).
+- **A token reaches the plans of a circle by that circle's scope**: those among friends with `plans:read` / `plans:write`,
+  those of a community with `community:read` / `community:write`. A token with one of them lists only what it reaches,
+  and gets `INSUFFICIENT_SCOPE` for the rest.
+- **An event's old address leads to its plan.** An event kept its ID as it became a plan, so `/g/<handle>/events/<id>`
+  is `/plans/<id>` in either app, and a link to it anywhere is the plan's card.
 
 ## Behaviour
 
@@ -55,9 +95,9 @@ and the calendar of what is coming: everything a person has with a date, of ever
 - **A plan's place says only where.** One that was found by meeting halfway on the map
   ([geo](geo.md#meeting-halfway)) is a place like any other: the request has no field for how it was found or for whose
   position went into it, and none is to be added.
-- **The calendar has everything with a date.** `GetCalendar` answers with the plans not declined, the deadlines of open
-  polls, countdowns, milestones and birthdays, and with what the other domains have: the community events the caller goes
-  to, their exams, their assignments not done, and the audio rooms and streams planned for a time that they host or asked
+- **The calendar has everything with a date.** `GetCalendar` answers with the plans not declined, the plans
+  of a community they answered 行く or たぶん or wait for a place in, the deadlines of open polls, countdowns, milestones and birthdays,
+  and with what the other domains have: their exams, their assignments not done, and the audio rooms and streams planned for a time that they host or asked
   to be reminded of. Each domain says itself what is the caller's and what they may see now (`DatedSource`,
   [below](#for-other-domains)); the calendar adds no rule of its own, and an API token sees of another domain only what
   its scope for that domain reads. What lasts several days (`end_date`) is on each of them, so a day in the middle of a
@@ -73,9 +113,12 @@ and the calendar of what is coming: everything a person has with a date, of ever
   (Tokuly Bot, with their leave). A plan keeps, per field, everyone who ever wrote its title or place, former
   organizers too, so their words leave only with all their consent and past no block (chat withholds them). A block
   does not take the plan itself out: what is missing would tell about it.
-- `tokuly_core::dated` — a domain that has something with a date registers a `DatedSource` with `core.dated` (community,
-  school, spaces and live do), and it is in the calendar: with its title, when it is, and the page it opens. A new kind
+- `tokuly_core::dated` — a domain that has something with a date registers a `DatedSource` with `core.dated` (school,
+  spaces and live do), and it is in the calendar: with its title, when it is, and the page it opens. A new kind
   gets a `dated::Kind`, a `CalendarEntryKind` and its colour.
+- `circle::Communities` — implemented by the community domain: who may read, answer and run a community's plans, who
+  hears of them, what goes into its log. `Plans` answers it with what it asks of its plans (`community.rs`): their number,
+  what a closed community, an erased member or the end of the retention does to them.
 - `tokuly_core::outings` (`OutingSource for Plans`) — a plan's place, whether it is still ahead, and who is in it and has
   not declined, for [trips to a plan](geo.md#on-the-way-to-a-plan). Geo decides who sees the way.
 
@@ -91,7 +134,8 @@ Emitted:
 - `plans.plan.people_changed` — who is in a plan and has not declined changed, or the plan is gone. It names the plan
   only; the payload is in `tokuly_core::outings`.
 - `subject.deleted` — a plan was deleted (`SUBJECT_TYPE_PLAN`): its host's account was erased and nobody was left to
-  take it over. A cancelled plan stays readable and is not announced.
+  take it over, or a community's plan was emptied after the retention. A cancelled plan stays readable and is not
+  announced.
 
 Consumed (durable consumer `plans`, `Plans::handle_event`; idempotent, and judging by the state found rather than by
 arrival order: an event about a restored friendship changes nothing, one about a lifted block counts as the end of the
@@ -106,11 +150,13 @@ friendship, one about a missing row is not an error):
   answers; counters and couple invitations end. Plans they both answered keep both.
 - `social.user.blocked` — exactly the same, so nothing tells a blocked person from an unfriended one.
 - `admin.content.removed` — `SUBJECT_TYPE_PLAN`: the plan disappears for everyone in it (`PLAN_NOT_FOUND`), its
-  reminders are dropped.
+  reminders are dropped. A community's plan is kept for the retention, and the takedown is in the community's log.
+- `media.asset.deleted` — the cover is cleared.
 
 ## Realtime
 
-`PlansEvent`, always user-scoped; plan and poll events carry IDs and counters, never names or comments, so the same
+A community's plan is announced to whoever has the community open, as
+[`plan_changed`](community.md#realtime) with IDs only, and to nobody else here. The rest is `PlansEvent`, always user-scoped; plan and poll events carry IDs and counters, never names or comments, so the same
 event is right for every participant.
 
 | Event | Sent to | When |
@@ -179,9 +225,10 @@ or a "today" notice after the day, is dropped.
 - **Profile cards** (shown to the owner and friends only): `plans.free` while the owner has a status and the viewer is
   in its audience; `plans.anniversary` for a couple counter both partners chose to show; `plans.countdown` for up to
   three pinned countdowns, nearest first.
+- **Upload purposes** of a cover: `COMMUNITY_BANNER`, `BANNER`, `CHANNEL_BANNER`, `NOTE_IMAGE` or `THUMBNAIL`.
 - **Data exporter** `plans`.
 
 ## Settings
 
-`TOKULY_PLANS_*`: the participant cap of a plan or poll, how long "free now" lasts, the worker interval and the local
-hours of the day-before and morning notices. Keys and defaults are in `tokuly.example.toml`.
+`TOKULY_PLANS_*`: the participant cap of a plan or poll, how long "free now" lasts, the worker interval, the local
+hours of the day-before and morning notices, and how long a check-in code is shown. Keys and defaults are in `tokuly.example.toml`.

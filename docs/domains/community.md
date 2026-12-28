@@ -1,12 +1,12 @@
 # community — コミュニティ
 
-Crate `tokuly-community`, migrations `2300_community.sql` to `2316_community_moderated_without_erased.sql`, API `tokuly.community.v1` (`CommunityService`,
-`CommunityBoardService`, `CommunityModerationService`, `CommunityEventService`, `CommunityDiscoveryService`),
-realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images,
-event covers) and `stamp` (stamps in posts).
+Crate `tokuly-community`, migrations `2300_community.sql` to `2318_community_events_are_plans.sql`, API `tokuly.community.v1` (`CommunityService`,
+`CommunityBoardService`, `CommunityModerationService`, `CommunityDiscoveryService`),
+realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images),
+`plans` (its calendar) and `stamp` (stamps in posts).
 
 Places for a class, a club, a game, an 推し, a neighbourhood, a study group, a tech topic: members with roles,
-boards (channels holding threads and replies, optionally anonymous), events with RSVP, announcements and the
+boards (channels holding threads and replies, optionally anonymous), plans its members answer, announcements and the
 community's own safety tools. Discovery by category, tag, trend, and from friends and school.
 
 ## Behaviour
@@ -31,6 +31,21 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
   moderators editing at once lose nothing of each other's. The log names each word; what changes nothing is not logged.
 - **Staff exemptions.** In named channels the staff's posts skip slow mode, the word filter and auto-hide; in
   anonymous channels they do not, since a post that sails past the filter would be known to be the staff's.
+
+### Its plans
+
+**A community's event is a plan whose circle is the community** ([plans](plans.md#a-plan-and-its-circle)). The plans
+domain keeps it, with everything a plan has; this domain keeps none of it and has no event of its own. What it says is
+who (`plans.rs`, `circle::Communities`), from the same table and the same checks as for its boards:
+
+- **Seeing** a plan is reading the community: anyone for a public one, members otherwise, site moderation on record.
+  Seeing who comes is opening the member directory.
+- **Answering**, writing in the checklist and the split bill, and checking in are for members who are not timed out.
+- **Making** one takes the permission to create events, which the community's settings give to members or to the staff.
+- **Editing, calling off, deleting and checking people in** are the host's while they are a member, and the staff's. What
+  the staff did to a member's plan is in the moderation log.
+- Closing the community takes its plans with it; leaving it, or being removed or banned, ends one's answers to those not
+  over yet, and the places go to the waiting list.
 
 ### Anonymous channels
 
@@ -74,14 +89,14 @@ A post shows a pseudonym ("あおいペンギン #k3f9") instead of its author.
 Deleting, rewording, deleting a channel or closing the community is not a way to make something disappear before
 anyone acted on it.
 
-- A removed thread, reply or event **keeps its content and uploads** for the retention, counted from the removal (a
+- A removed thread, reply or plan **keeps its content and uploads** for the retention, counted from the removal (a
   closed community: from the closing), never from when it was written. Members do not see it. The uploads leave their
   public addresses at once, those of a deleted channel or a closed community with the job `community.sweep`
   ([withdrawn](media.md#withdrawn-assets)): only a moderation case shows them from then on.
 - It **stays reportable**: the subject keeps resolving for whoever could read it, with a neutral title, no image and
   `interactions_enabled` false.
-- **Edits keep history** (`community_revisions`): every rewording of a thread, reply or event stores the replaced
-  version. A post or event can be reworded a bounded number of times (`TOO_MANY_EDITS`), so the original is never
+- **Edits keep history** (`community_revisions`): every rewording of a thread, reply or plan stores the replaced
+  version. A post can be reworded a bounded number of times (`TOO_MANY_EDITS`), so the original is never
   dropped. A rename of a community records the old name, handle and description in the moderation log.
 - The staff and site moderation read all of it through `CommunityModerationService.GetContentHistory`; authors of
   anonymous posts stay pseudonyms, and removed content comes without its pictures. A closed community has no staff: only site moderation reads what was in it.
@@ -91,7 +106,7 @@ anyone acted on it.
 
 ### Numbers
 
-The replies of a thread, the threads of a community and of a channel, and who comes to an event are for each reader as
+The replies of a thread, the threads of a community and of a channel, and who comes to a plan are for each reader as
 many as the list behind the number has for them (`counts.rs`,
 [the rule](../develop/backend/cross-domain.md#content-only-some-may-see)). Stored is what is in public view. A reader's
 number is that, less the named posts and the answers of people in a block with them, and with the hidden posts they
@@ -100,16 +115,16 @@ list: their own, and for the staff the hidden replies of a thread. Each is one q
 - Anonymous posts are taken off for nobody: a number that did would say who wrote one.
 - What site moderation opens by its role is not in its numbers: opening it is on record.
 - `member_count` and `places_left` are facts about the whole, which the member cap and the waitlist go by: the same for
-  everybody. An event is full for whoever counts fewer going than it has places.
+  everybody. A plan is full for whoever counts fewer going than it has places.
 
 ### Notification levels and comments
 
-Per-member levels: ALL = everything; MENTIONS = mentions and announcements (plus reminders of events they answered);
+Per-member levels: ALL = everything; MENTIONS = mentions and announcements (plus reminders of plans they answered);
 NONE = nothing of that. Three kinds go out whatever the level, because they are about the member: `community.membership`,
 `community.moderation`, `community.event_update`.
 
 Threads, replies and communities take reactions but no comments (`own_replies`: a thread is answered with replies);
-events take both. Reactions on threads and replies, and comments and reactions on events (engagement), are for those
+plans take both. Reactions on threads and replies, and comments and reactions on the community's plans (engagement), are for those
 who could write there: members not timed out, of a role the channel's posting policy admits, so they are no way around
 "members only", a ban, a timeout or a moderators-only channel. The flag covers comments and reactions together; the channel's word filter and
 slow mode cannot reach text engagement stores.
@@ -158,8 +173,8 @@ Emitted:
 - `community.member.left` — `cause` is `left`, `removed`, `banned` or `account_deleted`.
 - `community.thread.deleted` — a thread was deleted (author, staff, review, site takedown); not for threads that go
   with a deleted channel or a closed community.
-- `subject.deleted` — a thread, reply, event or closed community was purged (`SUBJECT_TYPE_COMMUNITY_THREAD`, `_REPLY`,
-  `_EVENT`, `SUBJECT_TYPE_COMMUNITY`), by `purge_removed` after the retention. Removed posts answer reports until then,
+- `subject.deleted` — a thread, reply or closed community was purged (`SUBJECT_TYPE_COMMUNITY_THREAD`, `_REPLY`,
+  `SUBJECT_TYPE_COMMUNITY`), by `purge_removed` after the retention. Removed posts answer reports until then,
   so their removal itself is not announced this way.
 
 Requests to the generic domains:
@@ -167,24 +182,23 @@ Requests to the generic domains:
 - `search.changed` — kind `community` for communities that are not hidden; kind `thread` for visible, listed threads
   of **public** communities (`owner_id` unset for anonymous threads). A visibility change re-indexes or removes the
   threads (job `community.sweep`).
-- `activity.recorded` — `community.created`; `community.joined` and `community.event_attended` (both private); the last with
-  the venue as a named place ([`Where`](geo.md#where-things-happened)).
+- `activity.recorded` — `community.created`, and `community.joined` (private). `community.event_attended` comes from the plans.
 
 Consumed (durable consumer `community`, `Community::handle_event`, every handler idempotent):
 
 - `identity.user.deleted` — posts stay (shown as "deleted user"; anonymous ones keep their pseudonym). Gone:
-  memberships, answers to events not yet over (places go to the waitlist), join requests, follows, read markers, bans,
+  memberships, answers to plans not yet over (places go to the waitlist), join requests, follows, read markers, bans,
   poll votes. Numbers others watch do not move: polls keep their counts and reports the account filed still count.
   Invites they created are revoked; log entries lose the reference, except entries about an anonymous post, which keep
   the key its pseudonym is made from. A community they owned passes to the longest-serving admin, failing that
   moderator, then member, and is closed when nobody is left.
 - `engagement.report.created` — `COMMUNITY_THREAD` / `COMMUNITY_REPLY`: counted for auto-hide (see Behaviour).
-- `admin.content.removed` — `COMMUNITY` closes the community; `COMMUNITY_THREAD`, `_REPLY`, `_EVENT` remove the item
+- `admin.content.removed` — `COMMUNITY` closes the community; `COMMUNITY_THREAD`, `_REPLY` remove the item
   and write `CONTENT_TAKEN_DOWN` into the community's log; retained like anything removed. The owner is not notified
   here (admin does).
 - `admin.content.restored` — a thread or reply is shown again, unless it had been deleted or hidden before, and
   `CONTENT_RESTORED` is written into the log.
-- `media.asset.deleted` — icons, banners and covers are cleared; the image leaves posts; a reply that was only the
+- `media.asset.deleted` — icons and banners are cleared; the image leaves posts; a reply that was only the
   image is deleted.
 
 ## Realtime
@@ -193,7 +207,7 @@ Consumed (durable consumer `community`, `Community::handle_event`, every handler
 community, members otherwise; the site role opens no topic. Subscriptions end when access does (see
 [realtime](realtime.md#ending-subscriptions)): every membership change (removal, ban, leaving, timeout, role change)
 re-checks that person's subscription and their `subject:` subscriptions (comments and counters of threads, replies
-and events); a community that stops being public re-checks every subscriber; a closed community closes the topic
+and plans); a community that stops being public re-checks every subscriber; a closed community closes the topic
 after `community_changed { deleted }`.
 
 | Event | When |
@@ -205,7 +219,7 @@ after `community_changed { deleted }`.
 | `thread_counts_changed` | everybody's likes and replies moved: at once, then throttled per thread |
 | `thread_counts_outdated` | how far the reader's number of replies is from everybody's may have changed: read the thread again |
 | `channels_changed` | the channel list changed: fetch it again |
-| `calendar_event_changed` | an event was created, edited, answered, cancelled or removed: fetch it |
+| `plan_changed` | a plan of the community was created, edited, answered, cancelled or removed: fetch it |
 | `community_changed` | profile, member count, or closed |
 
 Posts on the topic carry no viewer state. **In a community that is not public the topic carries IDs only**, no
@@ -236,6 +250,8 @@ threads. Notifications about posts in anonymous channels carry the pseudonym in 
 | `community.review` | the staff | a post was hidden and waits for review |
 | `community.author_revealed` | the rest of the staff | someone looked up an anonymous author; names who looked and why, never the author |
 
+The two `community.event_*` kinds are sent by the plans domain, which asks here who hears of them.
+
 ## Background work
 
 - Event consumer `community`.
@@ -246,7 +262,7 @@ threads. Notifications about posts in anonymous channels carry the pseudonym in 
   deleted or a community changed visibility, and the uploads of what was deleted, off their public addresses; queued in the transaction that did it.
 - Timers: hot scores (`community.hot`, `TOKULY_COMMUNITY_HOT_INTERVAL_SECONDS`; threads active in the last 30 days, older ones drop to
   0), trend scores (`community.trends`, `TOKULY_COMMUNITY_TREND_INTERVAL_SECONDS`; recent joins, threads and replies weighed against
-  member count), event reminders (`community.reminders`, every minute), maintenance (`community.maintenance`, every 10
+  member count), maintenance (`community.maintenance`, every 10
   minutes: expired bans and old declined join requests, `purge_removed`).
 
 No handler or worker asks the pool for a second connection while it holds a transaction: what a transaction needs from
@@ -255,20 +271,19 @@ elsewhere is read before it opens (`tests/concurrency.rs` runs bursts against a 
 ## Registrations
 
 - **Subjects**: `SUBJECT_TYPE_COMMUNITY` (owner: the community's owner; ID or handle), `_THREAD` (UUID or short ID),
-  `_REPLY` and `_EVENT` (owner: the organiser). **The owner of a post in an anonymous channel is the nil UUID.**
+  and `_REPLY`; its plans are `SUBJECT_TYPE_PLAN` of the plans domain. **The owner of a post in an anonymous channel is the nil UUID.**
   Visibility follows the community's. `interactions_enabled` is false for locked or hidden threads and their replies,
-  cancelled events and removed content (which keeps resolving while retained). `counter_changed` keeps `like_count`
-  and `comment_count` on threads, replies and events.
+  and removed content (which keeps resolving while retained). `counter_changed` keeps `like_count`
+  and `comment_count` on threads and replies.
 - **Realtime topic guard** for the topic kind `community`.
 - **Profile card** `community.memberships` for public memberships the member chose to show; path
   `/communities?member=<user_id>`, the page of all of them (`ListUserCommunities`).
 - **Data exporter**, analytics events `community.thread` and `community.reply` (no user attached to anonymous posts).
-- **Upload purposes.** Icons: `COMMUNITY_ICON`; banners: `COMMUNITY_BANNER`; post images: `NOTE_IMAGE` / `CHAT_IMAGE`;
-  event covers: `COMMUNITY_BANNER`, `BANNER`, `CHANNEL_BANNER`, `NOTE_IMAGE` or `THUMBNAIL`.
+- **Upload purposes.** Icons: `COMMUNITY_ICON`; banners: `COMMUNITY_BANNER`; post images: `NOTE_IMAGE` / `CHAT_IMAGE`.
 
 ## Settings
 
 `TOKULY_COMMUNITY_*`: how many communities one account may own and join, member and channel caps, the default
 auto-hide report threshold (a community may set its own), post rates, the minimum member count for anonymous
-channels, the retention of removed content, the hot and trend score intervals and the event check-in code period.
+channels, the retention of removed content, and the hot and trend score intervals.
 Keys and defaults are in `tokuly.example.toml`.
