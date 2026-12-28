@@ -152,6 +152,15 @@ channel and a community.
   have by its nature says so (`only`), and tests hold each client to all the others. In the app a setting is a
   screen of the app, never the web's page; the web-only pages of [`product.md`](../product.md#web-only) carry
   the mark of what leaves the app. What waits for its reader in a page is said on its row and on its group.
+- **Being together right now is one list, one card and one form**, whatever the kind of place (a room, a hangout, a
+  study room, a watch party, a group's call). ルーム lists what is open with somebody the person knows inside, one card
+  for every kind (what it is, who is in it, one button to join), with the kinds as chips; the conversations have the
+  same kinds as chips over them, and a chip leads to its cards. "はじめる" opens one form that asks what to do first
+  (話す, たまる, 勉強する, 見る) and then what that kind needs; every entry that starts one kind opens it with that kind
+  chosen (`startTogether` of `features/create`). A group's call is started in the group, with one press. A new kind
+  joins both lists (`TogetherSource` on the server, `TOGETHER_KINDS` and `START_IDS` of `@tokuly/core/spaces/kinds`)
+  and gets no strip, card or start dialog of its own. The timer, the stage and the player stay inside each room, and
+  each kind keeps its page for finding new ones.
 - **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header. This is
   about destinations, not about what a person does with a thing (below).
 - **What has a name is found by it.** The search finds every area, sub-page and setting by its name and by the
@@ -742,6 +751,26 @@ component rather than drawing its own; a video's dislike is an entry of its more
   person gets what they may see of it. お気に入り is a collection everybody has; the star of a place puts it there.
 - **Out of a collection is not out of what is saved.** Taking a thing out of 保存したもの takes it out of every collection.
 - **あとで見る and playlists are something else**: they are for playing in order, and stay entries of a video's save menu.
+
+### Inviting to a room
+
+- **Inviting somebody to a room is one sheet**, whatever the room is (a group, a community, a watch party, a hangout, a
+  space, a study room): its link with the QR code, the friends to ask in, and who was asked and has not come. It is
+  `InviteSheet` of `features/invites` in each app, and nothing else draws an invite link or its QR code. The room's
+  own feature hands it an `InviteRoom` (its name, its links, its friends); what the room does not have, or this
+  person may not do, is left out and everything else stays in its place.
+- **All the links of a room are one list** (`LinksPanel`), in the sheet and wherever its keepers have a page for them:
+  a new one with an end, how many it lets in and a note where the server keeps these, each one's terms, who came by it,
+  a new link in place of it, ending it. A link is made with `USUAL_TERMS` unless somebody chooses.
+- **An invite link opens one landing page** (`InviteLanding`): what the room is, who invites where the server says it,
+  and one button: 参加する！, 参加をリクエスト where somebody lets people in, or the way in for who is a member. Signed out
+  the button makes an account (or signs in) and comes back to the page. A room that is not for this person says so there
+  in its own words.
+- In the app an invite of another Tokuly server says whose it is and opens there (`/elsewhere`): the app is on one
+  server at a time.
+- The words are the namespace `invites`, the answers `INVITES_ANSWERS`, what a room's links can do `RoomLinks`
+  (`@tokuly/core/invites`). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own. A friend's
+  invite to Tokuly itself is no room and has its own card (`features/friends`).
 
 ### Sharing
 

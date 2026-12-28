@@ -120,7 +120,7 @@ test("opening a room from the hub: a friend finds it, listens in and sees the ho
   const card = theirs.getByTestId("space-card").filter({ hasText: title }).first();
   await expect(card).toContainText("LIVE", { timeout: 20_000 });
   await expect(card).toContainText("#放課後");
-  await expect(theirs.getByTestId("friends-in-rooms")).toContainText("me");
+  await expect(theirs.getByTestId("together-room")).toContainText("me");
   await card.getByRole("link", { name: title }).click();
 
   // From outside: the stage is on show, the audience is not.
@@ -724,7 +724,8 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   await theirs.getByTestId("leave-hangout").click();
   await expect(page.getByTestId("hangout-inside-count")).toHaveText("今1人いるよ");
   await theirs.getByRole("link", { name: "もどる" }).click();
-  await expect(theirs.getByTestId("friends-in-rooms")).toContainText("いつメン");
+  await theirs.getByRole("tab", { name: "みつける" }).click();
+  await expect(theirs.getByTestId("together-hangout")).toContainText("いつメン");
 
   // The address the server uses for a hangout leads to the same page.
   await theirs.goto(`/hangouts/${hangoutId}`);

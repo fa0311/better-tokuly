@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate } from "@tanstack/react-router";
+import { Navigate } from "@tanstack/react-router";
 import type { video } from "@tokuly/api";
 import { partyRoomKey } from "@tokuly/core/video";
 import { GUEST_NAME_MAX, guestNameRule } from "@tokuly/core/video/rules";
@@ -7,15 +7,14 @@ import { PartyPopper } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "#/components/ui/form";
-import { LogoMark } from "#/components/ui/logo";
-import { NotRead, notRead } from "#/components/ui/not-read";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { InviteLanding } from "#/features/invites";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { partyClient, videoKeys } from "../api";
 import { PartyRoomView } from "./party-room";
-import { PartyEnded, PartyPreviewCard, usePartyPreview } from "./party-screen";
+import { PartyEnded, usePartyInvitation, usePartyPreview } from "./party-screen";
 
 const NAME_KEY = "tokuly.party.guestName";
 const tokenKey = (code: string) => `tokuly.party.guest.${code}`;
@@ -29,7 +28,7 @@ function remembered(key: string): string {
 }
 
 /**
- * `/join/party/<code>`: the page a party's link opens, for anyone. People
+ * `/join/party/<code>`: the landing page (`#/features/invites`) of a party, for anyone. People
  * with an account are passed on to the room inside the app; others see what
  * is playing and — when the host allows guests — join with just a name.
  * A guest's seat survives a reload of the tab.
@@ -39,6 +38,7 @@ export function PartyGuestScreen({ code }: { code: string }) {
   const status = useSessionStatus();
   const queryClient = useQueryClient();
   const preview = usePartyPreview(code);
+  const invitation = usePartyInvitation();
   const [rememberedName] = useState(() => remembered(NAME_KEY));
   const [seat, setSeat] = useState<{ session: video.PartySession; token: string } | null>(null);
   const [left, setLeft] = useState(false);
@@ -118,73 +118,53 @@ export function PartyGuestScreen({ code }: { code: string }) {
   }
 
   const party = preview.data?.party;
+  if (party?.endedAt)
+    return (
+      <main className="grid min-h-dvh place-items-center bg-bg p-4">
+        <PartyEnded />
+      </main>
+    );
+  // The seat of this tab is being taken again: what is under it is not shown for a moment.
+  if (join.isPending && !join.variables.guestName)
+    return (
+      <main className="min-h-dvh bg-bg">
+        <PaneSpinner />
+      </main>
+    );
   return (
-    <main className="flex min-h-dvh flex-col bg-bg">
-      <header className="flex h-16 items-center gap-3 px-4">
-        <Link to="/" aria-label="Tokuly">
-          <LogoMark className="size-10" />
-        </Link>
-        <span className="flex-1" />
-        <Link
-          to="/login"
-          search={{ redirect: `/party/${code}` }}
-          className="pressable sticker-sm inline-flex h-10 items-center rounded-full bg-surface px-4 text-sm font-bold"
-        >
-          {t("party.guest.signIn")}
-        </Link>
-      </header>
-      <div className="grid flex-1 place-items-center p-4">
-        {status === "unknown" ||
-        preview.isPending ||
-        (join.isPending && !join.variables.guestName) ? (
-          <PaneSpinner />
-        ) : notRead(preview) || !party ? (
-          <NotRead query={preview} namespace="video" />
-        ) : party.endedAt ? (
-          <PartyEnded />
-        ) : (
-          <PartyPreviewCard preview={preview.data}>
-            {left && (
-              <p className="mb-3 text-sm font-bold text-ink-soft">{t("party.guest.left")}</p>
-            )}
-            {party.allowGuests ? (
-              <form.AppForm>
-                <form.Form className="flex flex-col gap-3 text-left">
-                  <form.AppField name="name" validators={{ onChange: guestNameRule }}>
-                    {(field) => (
-                      <field.TextField
-                        namespace="video"
-                        label={t("party.guest.name")}
-                        maxLength={GUEST_NAME_MAX}
-                        autoComplete="nickname"
-                        placeholder={t("party.guest.namePlaceholder")}
-                        hint={t("party.guest.nameHint")}
-                      />
-                    )}
-                  </form.AppField>
-
-                  <form.SubmitButton size="lg" block icon={<PartyPopper className="size-5" />}>
-                    {t("party.guest.join")}
-                  </form.SubmitButton>
-                </form.Form>
-              </form.AppForm>
-            ) : (
-              <>
-                <p className="text-sm leading-relaxed text-ink-soft">
-                  {t("party.guest.membersOnly")}
-                </p>
-                <Link
-                  to="/login"
-                  search={{ redirect: `/party/${code}` }}
-                  className="pressable sticker mt-4 inline-flex h-12 items-center rounded-full bg-brand px-6 font-bold text-on-brand"
-                >
-                  {t("party.guest.signInToJoin")}
-                </Link>
-              </>
-            )}
-          </PartyPreviewCard>
-        )}
-      </div>
-    </main>
+    <InviteLanding
+      query={preview}
+      namespace="video"
+      invitation={preview.data && invitation(preview.data, { join: () => {}, joining: false })}
+      outside={{
+        here: `/party/${code}`,
+        says: left
+          ? t("party.guest.left")
+          : party?.allowGuests === false
+            ? t("party.guest.membersOnly")
+            : undefined,
+        asGuest: party?.allowGuests && (
+          <form.AppForm>
+            <form.Form className="flex flex-col gap-3 text-start">
+              <form.AppField name="name" validators={{ onChange: guestNameRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="video"
+                    label={t("party.guest.name")}
+                    maxLength={GUEST_NAME_MAX}
+                    autoComplete="nickname"
+                    placeholder={t("party.guest.namePlaceholder")}
+                    hint={t("party.guest.nameHint")}
+                  />
+                )}
+              </form.AppField>
+              <form.SubmitButton size="lg" block icon={<PartyPopper className="size-5" />}>
+                {t("party.guest.join")}
+              </form.SubmitButton>
+            </form.Form>
+          </form.AppForm>
+        ),
+      }}
+    />
   );
 }

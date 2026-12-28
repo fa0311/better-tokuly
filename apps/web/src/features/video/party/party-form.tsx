@@ -87,7 +87,7 @@ export function NewPartyFields({ of, onDone }: { of?: PartyOf; onDone(): void })
         loading={start.isPending}
         disabled={!picked}
         onClick={() => picked && start.mutate(picked.id)}
-        data-testid="start-party"
+        data-testid="party-start"
       >
         {t("party.startAction")}
       </Button>

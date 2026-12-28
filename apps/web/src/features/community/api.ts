@@ -55,10 +55,6 @@ export function useMembers(communityId: string, query: string, role: community.M
   );
 }
 
-export function useInvites(communityId: string) {
-  return withItems(useInfiniteQuery(communityQueries.invites(communityClient, communityId)));
-}
-
 export function useJoinRequests(communityId: string) {
   return withItems(useInfiniteQuery(communityQueries.joinRequests(communityClient, communityId)));
 }

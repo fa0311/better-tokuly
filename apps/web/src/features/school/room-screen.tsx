@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, school } from "@tokuly/api";
+import { common, maxItems, school } from "@tokuly/api";
 import { journal, pushTo } from "@tokuly/core/query";
 import {
   audienceKey,
@@ -31,16 +31,15 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { UserRow, useNameOf } from "#/components/identity";
-import { PeoplePicker, PersonChip } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { ReportDialog } from "#/features/engagement";
+import { InviteSheet } from "#/features/invites";
 import { cn } from "#/lib/cn";
 import { useJoinAsked } from "#/lib/join-asked";
 import { realtime } from "#/lib/realtime";
@@ -54,6 +53,9 @@ import { setActiveSession, useActiveSession } from "./session-store";
 import { SubjectSelect } from "./subject-select";
 import { studiedSecondsAt, syncClock, timerAt } from "./timer";
 import { TimerFace } from "./timer-card";
+
+/** Friends that can be invited in one go. */
+const MAX_INVITES = maxItems(school.InviteToStudyRoomRequestSchema, "userIds");
 
 /** A reaction floating up: translated where it is shown, so the live effect does not need `t`. */
 interface Burst {
@@ -505,7 +507,11 @@ export function RoomScreen({ roomId }: { roomId: string }) {
       </div>
 
       {dialog === "settings" && <RoomDialog room={room} onClose={() => setDialog(undefined)} />}
-      {dialog === "invite" && <InviteDialog room={room} onClose={() => setDialog(undefined)} />}
+      <InviteDialog
+        room={room}
+        open={dialog === "invite"}
+        onOpenChange={(open) => !open && setDialog(undefined)}
+      />
       <ConfirmDialog
         open={dialog === "close"}
         onOpenChange={(open) => !open && setDialog(undefined)}
@@ -532,72 +538,45 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   );
 }
 
-/** Host: invites friends and takes invitations back. */
-function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): void }) {
+/** Host: inviting to the room (`#/features/invites`), and taking invitations back. */
+function InviteDialog({
+  room,
+  open,
+  onOpenChange,
+}: {
+  room: school.StudyRoom;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+}) {
   const { t } = useTranslation("school");
-  const nameOf = useNameOf();
   const queryClient = useQueryClient();
-  const [chosen, setChosen] = useState<common.UserSummary[]>([]);
-  const done = () => void queryClient.invalidateQueries({ queryKey: schoolKeys.room(room.id) });
-  const invite = useMutation({
-    mutationFn: () =>
-      roomClient().inviteToStudyRoom({
-        roomId: room.id,
-        userIds: chosen.map((user) => user.id),
-      }),
-    onSuccess: () => {
-      say(SCHOOL_ANSWERS, "rooms.invitedToast", { count: chosen.length });
-      setChosen([]);
-      done();
-    },
-    onError: toastError,
-  });
+  const done = () => queryClient.invalidateQueries({ queryKey: schoolKeys.room(room.id) });
   const uninvite = useMutation({
     mutationFn: (userId: string) => roomClient().uninviteFromStudyRoom({ roomId: room.id, userId }),
     onSuccess: done,
     onError: toastError,
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("rooms.invite")}
-      description={t("rooms.inviteLead")}
-      footer={
-        <Button
-          loading={invite.isPending}
-          disabled={chosen.length === 0}
-          onClick={() => invite.mutate()}
-        >
-          {t("rooms.inviteAction")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {room.invitees.length > 0 && (
-          <div>
-            <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("rooms.invitees")}</p>
-            <ul className="flex flex-wrap gap-1.5">
-              {room.invitees.map((user) => (
-                <li key={user.id}>
-                  <PersonChip
-                    user={user}
-                    label={t("rooms.uninvite", { name: nameOf({ user }) })}
-                    onRemove={() => uninvite.mutate(user.id)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <PeoplePicker
-          picked={chosen}
-          onChange={setChosen}
-          taken={[...room.invitees, ...room.members.flatMap(({ user }) => user ?? [])].map(
-            (user) => user.id,
-          )}
-        />
-      </div>
-    </Dialog>
+    <InviteSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      room={{
+        name: room.title,
+        lead: t("rooms.inviteLead"),
+        namespace: "school",
+        friends: {
+          taken: [...room.invitees, ...room.members.flatMap(({ user }) => user ?? [])].map(
+            ({ id }) => id,
+          ),
+          limit: MAX_INVITES,
+          invite: async (userIds) => {
+            await roomClient().inviteToStudyRoom({ roomId: room.id, userIds });
+            void done();
+            return userIds.length;
+          },
+        },
+        invited: { people: room.invitees, takeBack: (userId) => uninvite.mutate(userId) },
+      }}
+    />
   );
 }

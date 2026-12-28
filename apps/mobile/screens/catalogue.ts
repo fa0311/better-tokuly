@@ -97,6 +97,14 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(auth)/sign-in.tsx": guest("login.tsx"),
     "(auth)/sign-up.tsx": guest("signup.tsx"),
     "(auth)/server.tsx": guest(),
+    "(auth)/invitation.tsx": {
+      notAScreen:
+        "the landing page of the invite that opened the app, signed out; it reads the waiting link, so it has no address of its own",
+    },
+    "elsewhere.tsx": guest(undefined, {
+      search: () => `url=${encodeURIComponent("https://tokuly.example/join/aB3dE6gH9j")}`,
+      note: "an invite of another Tokuly server",
+    }),
     "(app)/(pages)/invite/[code].tsx": member("invite.$code.tsx", {
       params: (w) => ({ code: w.friendInviteCode }),
       note: "the main person's own invite code",
@@ -163,12 +171,6 @@ export const APP_SCREENS: Record<string, Entry> = {
     }),
     "(app)/(pages)/chat/[id]/info.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
-    }),
-    "(app)/(pages)/chat/[id]/invites/index.tsx": member(undefined, {
-      params: (w) => ({ id: w.chat.group }),
-    }),
-    "(app)/(pages)/chat/[id]/invites/[invite].tsx": member(undefined, {
-      params: (w) => ({ id: w.chat.group, invite: w.chat.groupInvite.id }),
     }),
     "(app)/(pages)/chat/[id]/requests.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),

@@ -77,7 +77,7 @@ test("an anonymous group is made, joined and talked in without either side seein
   await expect(theirs.getByTestId("anonymous-notice")).toContainText(NOT_HIDDEN);
   await theirs.getByLabel("オーナーと管理者へのひとこと").fill("1年のだれかです");
   await theirs.getByRole("button", { name: "参加をリクエスト" }).click();
-  await expect(theirs.getByTestId("group-invite")).toContainText("リクエストを送ったよ");
+  await expect(theirs.getByTestId("invitation")).toContainText("リクエストを送ったよ");
 
   const answers = await chatAnswers(page);
   await page.goto(`/chat/${conversationId}`);

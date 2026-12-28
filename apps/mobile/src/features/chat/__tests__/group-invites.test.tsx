@@ -2,24 +2,30 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, chat, create, groupInvites } from "@tokuly/api";
 import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
-import { GroupInviteDetailScreen, GroupInvitesScreen } from "../invites-screen";
+import { useGroupInvites } from "../invites";
 import { JoinRequestsScreen } from "../join-requests-screen";
 import { GroupInviteScreen } from "../join-screen";
 import { RemovedMembersScreen } from "../removed-members-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual<object>("#/features/session/store"),
+  useMe: () => ({ user: { id: "me" } }),
+}));
+beforeEach(() => useSessionStore.setState({ state: { status: "signedIn" } as never }));
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), setParams: jest.fn() },
+  router: { push: jest.fn(), replace: jest.fn() },
+  Link: ({ children }: { children: ReactNode }) => children,
 }));
 
 const account = { id: "aoi", handle: "aoi", displayName: "あおい" };
@@ -52,6 +58,7 @@ function server(answers: Record<string, unknown> = {}, role = chat.MemberRole.OW
     listGroupInviteUses: { uses: [], page: { nextCursor: "" } },
     listGroupJoinRequests: { requests: [{ user: aoi }] },
     listRemovedMembers: { members: [{ user: aoi }], page: { nextCursor: "" } },
+    getCapabilities: { capabilities: {} },
     updateGroup: { conversation },
     ...answers,
   };
@@ -97,65 +104,84 @@ it("opens the group's page for an invite's link", () => {
   expect(screenFor("/join/group/Ab12Cd34Ef56Gh78")).toBe("/chat/join/Ab12Cd34Ef56Gh78");
 });
 
-it("makes a link for a week and opens it", async () => {
+/** The group's invite sheet, open at its links. */
+function Links({ conversation }: { conversation: chat.Conversation }) {
+  const inviting = useGroupInvites(conversation);
+  useEffect(() => inviting.open("links"), [inviting.open]);
+  return inviting.sheet;
+}
+const showLinks = (conversation = group(chat.MemberRole.OWNER)) =>
+  show(<Links conversation={conversation} />);
+const openLink = async (code: string) =>
+  fireEvent.press(await screen.findByTestId(`invite-${code}Code0123456789`));
+
+it("makes a link for a week and shows it to be scanned", async () => {
   const sent = server({ createGroupInvite: { invite: invite("new") } });
-  await show(<GroupInvitesScreen conversationId="g1" />);
+  await showLinks();
   await fireEvent.press(await screen.findByTestId("invite-create"));
-  await waitFor(() =>
-    expect(router.push).toHaveBeenCalledWith({
-      pathname: "/chat/[id]/invites/[invite]",
-      params: { id: "g1", invite: "new" },
-    }),
-  );
+  expect(await screen.findByTestId("invite-qr")).toBeTruthy();
+  expect(screen.getByText("https://tokuly.example/join/group/newCode0123456789")).toBeTruthy();
   expect(sent).toEqual([
     'createGroupInvite {"conversationId":"g1","expiresInSeconds":604800,"maxUses":0}',
   ]);
 });
 
-it("leaves the group's rules to its managers", async () => {
-  server({}, chat.MemberRole.MEMBER);
-  await show(<GroupInvitesScreen conversationId="g1" />);
+it("leaves the group's rules, and who came by a link, to its managers", async () => {
+  server();
+  await showLinks(group(chat.MemberRole.MEMBER, true));
   expect(await screen.findByTestId("invite-create")).toBeTruthy();
   expect(screen.queryByTestId("invites-approval")).toBeNull();
+  await openLink("a");
+  expect(await screen.findByTestId("invite-revoke")).toBeTruthy();
+  expect(screen.queryByTestId("invite-joined")).toBeNull();
 });
 
-it("ends a link once asked, and goes back", async () => {
+it("shows a manager who came by a link", async () => {
+  server({ listGroupInviteUses: { uses: [{ user: account }], page: { nextCursor: "" } } });
+  await showLinks();
+  await openLink("a");
+  expect(await screen.findByText("あおい")).toBeTruthy();
+});
+
+it("ends a link once asked, and goes back to the others", async () => {
   const sent = server();
-  await show(<GroupInviteDetailScreen conversationId="g1" inviteId="a" />);
+  await showLinks();
+  await openLink("a");
   await fireEvent.press(await screen.findByTestId("invite-revoke"));
   await answerNextConfirm(true);
-  await waitFor(() => expect(router.back).toHaveBeenCalled());
+  expect(await screen.findByTestId("invite-links")).toBeTruthy();
   expect(sent).toEqual(['revokeGroupInvite {"conversationId":"g1","inviteId":"a"}']);
 });
 
 it("shows the new link in place of one that was reset", async () => {
   server({ resetGroupInvite: { invite: invite("b") } });
-  await show(<GroupInviteDetailScreen conversationId="g1" inviteId="a" />);
+  await showLinks();
+  await openLink("a");
   await fireEvent.press(await screen.findByTestId("invite-reset"));
   await answerNextConfirm(true);
-  await waitFor(() => expect(router.setParams).toHaveBeenCalledWith({ invite: "b" }));
+  expect(await screen.findByText("https://tokuly.example/join/group/bCode0123456789")).toBeTruthy();
 });
 
 it("offers no code to pass on once a link ended", async () => {
   server({ listGroupInvites: { invites: [invite("a", { active: false, useCount: 2 })] } });
-  await show(<GroupInviteDetailScreen conversationId="g1" inviteId="a" />);
-  expect(await screen.findByText("2人が使用 · もう使えないよ")).toBeTruthy();
+  await showLinks();
+  expect(await screen.findByText(/2人が使用 · もう使えないよ/)).toBeTruthy();
+  await openLink("a");
+  expect(await screen.findByTestId("invite-ended")).toBeTruthy();
   expect(screen.queryByTestId("invite-qr")).toBeNull();
   expect(screen.queryByTestId("invite-revoke")).toBeNull();
 });
 
 it("neither limits nor counts who comes by a link of an anonymous group", async () => {
-  const conversation = create(chat.ConversationSchema, {
-    ...group(chat.MemberRole.OWNER),
-    kind: chat.ConversationKind.ANONYMOUS_GROUP,
-  });
-  server({
-    getConversation: { conversation, readCursors: [] },
-    listGroupInvites: { invites: [invite("a", { creator: undefined })] },
-  });
-  await show(<GroupInvitesScreen conversationId="g1" />);
-  expect(await screen.findByTestId("invite-expiry")).toBeTruthy();
-  expect(screen.queryByTestId("invite-uses")).toBeNull();
+  server({ listGroupInvites: { invites: [invite("a", { creator: undefined })] } });
+  await showLinks(
+    create(chat.ConversationSchema, {
+      ...group(chat.MemberRole.OWNER),
+      kind: chat.ConversationKind.ANONYMOUS_GROUP,
+    }),
+  );
+  expect(await screen.findByTestId("invite-expiry-3600")).toBeTruthy();
+  expect(screen.queryByTestId("invite-uses-0")).toBeNull();
   expect(screen.queryByText(/人が使用/)).toBeNull();
 });
 
@@ -190,7 +216,7 @@ describe("the page an invite opens", () => {
       },
     });
     await show(<GroupInviteScreen code="abc" />);
-    await fireEvent.press(await screen.findByTestId("group-invite-join"));
+    await fireEvent.press(await screen.findByTestId("invitation-join"));
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith({
         pathname: "/chat/[id]",
@@ -199,13 +225,25 @@ describe("the page an invite opens", () => {
     );
   });
 
+  it("shows somebody signed out the room, and the ways to an account", async () => {
+    useSessionStore.setState({ state: { status: "signedOut" } as never });
+    server({
+      previewGroupInvite: { ...preview, standing: groupInvites.GroupInviteStanding.NONE },
+    });
+    await show(<GroupInviteScreen code="abc" />);
+    expect(await screen.findByText("放課後メンバー")).toBeTruthy();
+    expect(screen.getByTestId("invitation-sign-up")).toBeTruthy();
+    expect(screen.getByTestId("invitation-sign-in")).toBeTruthy();
+    expect(screen.queryByTestId("invitation-join")).toBeNull();
+  });
+
   it("waits where the managers approve", async () => {
     server({
       previewGroupInvite: { ...preview, standing: groupInvites.GroupInviteStanding.REQUESTED },
     });
     await show(<GroupInviteScreen code="abc" />);
-    expect(await screen.findByTestId("group-invite-requested")).toBeTruthy();
-    expect(screen.queryByTestId("group-invite-join")).toBeNull();
+    expect(await screen.findByTestId("invitation-asked")).toBeTruthy();
+    expect(screen.queryByTestId("invitation-join")).toBeNull();
   });
 
   it.each([
@@ -217,7 +255,7 @@ describe("the page an invite opens", () => {
       previewGroupInvite: new ConnectError("no", code, new Headers({ "x-tokuly-error": reason })),
     });
     await show(<GroupInviteScreen code="abc" />);
-    expect(await screen.findByTestId("group-invite-invalid")).toBeTruthy();
+    expect(await screen.findByTestId("invitation-invalid")).toBeTruthy();
     expect(screen.getByText(text)).toBeTruthy();
   });
 });

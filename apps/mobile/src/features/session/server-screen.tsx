@@ -20,12 +20,19 @@ type Problem = "unreachable" | "notTokuly" | "failed" | VersionMismatch;
  * `tokuly.example` or a full address. It is checked to be a Tokuly server
  * before the app moves there (`switchServer`).
  */
-export function ServerScreen({ onBack = () => router.back() }: { onBack?: () => void }) {
+export function ServerScreen({
+  address: offered = SERVER_URL || OFFERED_SERVER,
+  onBack = () => router.back(),
+}: {
+  /** What stands in the field. */
+  address?: string;
+  onBack?: () => void;
+}) {
   const { t } = useTranslation("mobile");
   const [problem, setProblem] = useState<Problem | null>(null);
   const addressOf = (typed: string) => serverAddress(typed, { allowLocalHttp: ALLOW_LOCAL_HTTP });
   const form = useAppForm({
-    defaultValues: { address: ownAddress(SERVER_URL || OFFERED_SERVER) },
+    defaultValues: { address: ownAddress(offered) },
     onSubmit: async ({ value }) => {
       const address = addressOf(value.address);
       if ("problem" in address) return;

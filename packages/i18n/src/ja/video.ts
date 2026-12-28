@@ -305,7 +305,6 @@ export default {
     keepWatching: "動画のページへ",
     preview: {
       host: "{{name}}さんがホスト",
-      join: "参加する",
       hiddenVideo: "参加すると動画が見られるよ",
     },
     guest: {
@@ -313,8 +312,6 @@ export default {
       namePlaceholder: "みんなに見えるなまえ",
       nameHint: "24文字まで。このパーティーの中だけで使われるよ",
       join: "ゲストで参加する",
-      signIn: "ログイン",
-      signInToJoin: "ログインして参加する",
       membersOnly: "このパーティーに参加するにはログインが必要だよ。",
       left: "パーティーから退出したよ。もう一度参加することもできるよ。",
     },
@@ -338,15 +335,8 @@ export default {
     },
     invite: {
       action: "招待",
-      title: "パーティーに招待する",
       leadGuests: "このリンクを送ると、アカウントがない人もゲストとして参加できるよ！",
       leadMembers: "このリンクを送ろう！参加にはログインが必要だよ。",
-      qr: "招待リンクのQRコード",
-      copy: "リンクをコピー",
-      friends: "ともだちを招待する",
-      pick: "招待する人をえらんでね",
-      send: "{{count}}人に招待を送る",
-      sent: "{{count}}人に招待を送ったよ！",
     },
     change: {
       title: "動画を変える",

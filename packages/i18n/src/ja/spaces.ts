@@ -27,6 +27,7 @@ export default {
   },
   together: {
     title: "今みんながいるところ",
+    now: "今のみんな",
     filter: "どんなところ？",
     all: "すべて",
     kinds: {
@@ -172,13 +173,7 @@ export default {
     unpin: "はずす",
   },
   invites: {
-    title: "招待した人",
-    add: "ともだちをさそう",
-    empty: "まだだれも招待してないよ",
-    revoke: "とりけす",
-    pick: "だれをさそう？",
     pickBody: "さそった人には通知がとどくよ。",
-    send: "さそう",
   },
   bans: {
     title: "BANした人",
@@ -348,8 +343,6 @@ export default {
     reminderOff: "リマインドをやめたよ",
     pinned: "ピン留めしたよ",
     unpinned: "ピン留めをはずしたよ",
-    invited: "{{count}}人をさそったよ！",
-    invitedNone: "もうみんなさそってあるみたい",
     unbanned: "BANを解除したよ",
     onStage: "{{name}}がステージに上がったよ",
     stageInvited: "{{name}}をステージに招待したよ",

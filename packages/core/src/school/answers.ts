@@ -14,7 +14,6 @@ export const SCHOOL_ANSWERS = answers("school", {
   "exams.deleted": "done",
   "rooms.leftToast": "done",
   "rooms.closedToast": "done",
-  "rooms.invitedToast": "done",
   "log.added": "done",
   "log.deleted": "done",
   "study.cheerSent": { tone: "done", icon: "📣" },

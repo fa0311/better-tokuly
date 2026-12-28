@@ -19,18 +19,17 @@ import {
 } from "@tokuly/core/community/rules";
 import { newPoll, type PollDraft, THREAD_POLL } from "@tokuly/core/polls";
 import { router } from "expo-router";
-import { BarChart3, ImagePlus, Sticker, X } from "lucide-react-native";
-import { useState } from "react";
+import { BarChart3, ImagePlus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
+import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { PollEditor } from "#/features/polls";
-import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -53,14 +52,13 @@ export function ComposeThreadScreen({
   share?: string;
 }) {
   const { t } = useTranslation(NS);
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const found = useCommunity(handle);
   const c = found.data;
   const channels = useChannels(c?.id ?? "", Boolean(c));
   const open = (channels.data ?? []).filter((each) => each.canPost);
-  const [pickingStamp, setPickingStamp] = useState(false);
   const photos = usePhotoUploads(MAX_IMAGES);
-  const { colors } = useTheme();
   const create = useMutation({
     mutationFn: (asked: Parameters<ReturnType<typeof boardClient>["createThread"]>[0]) =>
       asAccount(() => boardClient().createThread(asked)),
@@ -109,6 +107,12 @@ export function ComposeThreadScreen({
     values.poll,
     Boolean(values.body.trim() || values.stamp || values.poll),
   ]);
+  const body = useComposerField({
+    initial: share,
+    completes: { mentions: "handles" },
+    onChange: (text) => form.setFieldValue("body", text),
+  });
+  const people = usePeopleSuggestions(body);
   const chosen = open.find((each) => each.id === channelId) ?? open[0];
 
   if (!c) return <CommunityMissing query={found} />;
@@ -151,64 +155,60 @@ export function ComposeThreadScreen({
       </form.AppField>
       <form.AppField name="body" validators={{ onChange: threadBodyRule }}>
         {(field) => (
-          <field.TextField
-            namespace={NS}
-            testID="compose-body"
-            label={t("compose.body")}
-            multiline
-            maxLength={THREAD_BODY_LENGTH}
-            placeholder={t("compose.bodyPlaceholder")}
-            style={{ minHeight: 160 }}
-          />
+          <Field label={t("compose.body")}>
+            <MessageComposer
+              look="box"
+              rows={5}
+              field={body}
+              label={t("compose.body")}
+              placeholder={t("compose.bodyPlaceholder")}
+              max={THREAD_BODY_LENGTH}
+              inputMax={THREAD_BODY_LENGTH}
+              suggestions={people}
+              adds={[
+                {
+                  key: "photo",
+                  label: t("compose.addImage"),
+                  icon: ImagePlus,
+                  disabled: photos.full,
+                  onPress: photos.pick,
+                },
+                {
+                  key: "poll",
+                  label: t("polls:title"),
+                  icon: BarChart3,
+                  disabled: Boolean(poll),
+                  onPress: () => form.setFieldValue("poll", newPoll(THREAD_POLL)),
+                },
+              ]}
+              stamp={{ onPick: (picked) => form.setFieldValue("stamp", picked) }}
+              attached={
+                (stamp || photos.photos.length > 0) && (
+                  <View className="gap-2 px-2">
+                    <PhotoStrip photos={photos.photos} onRemove={photos.remove} everyone="fixed" />
+                    {stamp && (
+                      <View className="self-start">
+                        <StampImage stamp={stamp} size={112} />
+                        <Pressable
+                          testID="compose-remove-stamp"
+                          accessibilityRole="button"
+                          accessibilityLabel={t("compose.removeStamp")}
+                          onPress={() => form.setFieldValue("stamp", undefined)}
+                          className="absolute -top-1 -right-2 rounded-full bg-ink p-1"
+                        >
+                          <X color={colors.surface} size={14} />
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                )
+              }
+            />
+            <field.Errors namespace={NS} />
+          </Field>
         )}
       </form.AppField>
-      <View className="flex-row items-center gap-1">
-        <Pressable
-          testID="compose-add-photo"
-          accessibilityRole="button"
-          accessibilityLabel={t("compose.addImage")}
-          disabled={photos.full}
-          onPress={photos.pick}
-          className={`rounded-full p-2.5 ${photos.full ? "opacity-40" : ""}`}
-        >
-          <ImagePlus color={colors.brand} size={22} />
-        </Pressable>
-        {photos.node}
-        <Pressable
-          testID="compose-add-stamp"
-          accessibilityRole="button"
-          accessibilityLabel={t("compose.stamp")}
-          onPress={() => setPickingStamp(true)}
-          className="rounded-full p-2.5"
-        >
-          <Sticker color={colors.brand} size={22} />
-        </Pressable>
-        <Pressable
-          testID="compose-add-poll"
-          accessibilityRole="button"
-          accessibilityLabel={t(poll ? "polls:remove" : "polls:add")}
-          accessibilityState={{ selected: Boolean(poll) }}
-          onPress={() => form.setFieldValue("poll", poll ? undefined : newPoll(THREAD_POLL))}
-          className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
-        >
-          <BarChart3 color={colors.brand} size={22} />
-        </Pressable>
-      </View>
-      <PhotoStrip photos={photos.photos} onRemove={photos.remove} everyone="fixed" />
-      {stamp && (
-        <View className="self-start">
-          <StampImage stamp={stamp} size={112} />
-          <Pressable
-            testID="compose-remove-stamp"
-            accessibilityRole="button"
-            accessibilityLabel={t("compose.removeStamp")}
-            onPress={() => form.setFieldValue("stamp", undefined)}
-            className="absolute -top-1 -right-2 rounded-full bg-ink p-1"
-          >
-            <X color={colors.surface} size={14} />
-          </Pressable>
-        </View>
-      )}
+      {photos.node}
       <form.AppField name="poll" validators={{ onChange: threadPollRule }}>
         {(field) =>
           poll && (
@@ -244,14 +244,6 @@ export function ComposeThreadScreen({
           {t("compose.post")}
         </form.SubmitButton>
       </form.AppForm>
-      <StampPicker
-        visible={pickingStamp}
-        onPick={(picked) => {
-          form.setFieldValue("stamp", picked);
-          setPickingStamp(false);
-        }}
-        onClose={() => setPickingStamp(false)}
-      />
     </Page>
   );
 }

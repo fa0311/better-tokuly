@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { errorReason, isNotFound, type video } from "@tokuly/api";
-import { partyRoomKey } from "@tokuly/core/video";
-import { PartyPopper, Play, Users } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { partyHref, partyRoomKey } from "@tokuly/core/video";
+import { Play, Users } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
+import { Chip } from "#/components/ui/card";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FloatingBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { type Invitation, InviteCard } from "#/features/invites";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
 import { useTranslation } from "#/lib/use-translation";
@@ -27,48 +28,30 @@ export function usePartyPreview(code: string) {
   });
 }
 
-/** The card of a party one is about to join; `children` is the way in (a button, or a guest's name form). */
-export function PartyPreviewCard({
-  preview,
-  children,
-}: {
-  preview: video.PreviewPartyResponse;
-  children: ReactNode;
-}) {
+/** A party one is about to join, as its landing page shows it (`#/features/invites`). */
+export function usePartyInvitation() {
   const { t } = useTranslation("video");
-  const party = preview.party;
   return (
-    <div
-      className="sticker w-full max-w-md rounded-card bg-surface p-5 text-center"
-      data-testid="party-preview"
-    >
-      <p className="inline-flex items-center gap-1.5 rounded-full bg-pink px-3 py-1 text-sm font-black text-white">
-        <PartyPopper className="size-4" />
-        {t("party.title")}
-      </p>
-      {party?.video ? (
-        <>
-          <Thumbnail video={party.video} sizes={400} className="mt-4" />
-          <h1 className="mt-3 line-clamp-2 text-xl leading-snug font-black">{party.video.title}</h1>
-        </>
-      ) : (
-        <h1 className="mt-4 text-xl font-black">{t("party.preview.hiddenVideo")}</h1>
-      )}
-      <p className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm font-bold text-ink-soft">
-        {preview.host && (
-          <span className="inline-flex items-center gap-1.5">
-            <MemberAvatar member={preview.host} size="xs" />
-            {t("party.preview.host", { name: preview.host.name })}
-          </span>
-        )}
+    { party, host }: video.PreviewPartyResponse,
+    way: { join(): void; joining: boolean },
+  ): Invitation => ({
+    cover: party?.video && <Thumbnail video={party.video} sizes={400} className="rounded-none" />,
+    name: party?.video?.title ?? t("party.preview.hiddenVideo"),
+    inviter: host && {
+      face: <MemberAvatar member={host} size="xs" />,
+      says: t("party.preview.host", { name: host.name }),
+    },
+    facts: (
+      <>
+        <Chip>{`🎉 ${t("party.title")}`}</Chip>
         <span className="inline-flex items-center gap-1">
           <Users className="size-4" />
           {t("party.watching", { count: party?.memberCount ?? 0 })}
         </span>
-      </p>
-      <div className="mt-5">{children}</div>
-    </div>
-  );
+      </>
+    ),
+    standing: { is: "welcome", ...way },
+  });
 }
 
 /** A party that is over. */
@@ -102,7 +85,6 @@ export function PartyEnded({ videoId }: { videoId?: string }) {
  * it back, and everyone else sees what is playing before they join.
  */
 export function PartyScreen({ code }: { code: string }) {
-  const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [session, setSession] = useState<video.PartySession | undefined>(() =>
@@ -110,6 +92,7 @@ export function PartyScreen({ code }: { code: string }) {
   );
   const [seat, setSeat] = useState(0);
   const preview = usePartyPreview(code);
+  const invitation = usePartyInvitation();
   const partyId = preview.data?.party?.id ?? "";
   const open = Boolean(preview.data?.party) && !preview.data?.party?.endedAt;
 
@@ -184,17 +167,13 @@ export function PartyScreen({ code }: { code: string }) {
   return (
     <Scroller className="relative grid place-items-center p-4 pb-32 md:pb-4">
       <FloatingBack />
-      <PartyPreviewCard preview={preview.data}>
-        <Button
-          size="lg"
-          block
-          icon={<PartyPopper className="size-5" />}
-          loading={join.isPending}
-          onClick={() => join.mutate()}
-        >
-          {t("party.preview.join")}
-        </Button>
-      </PartyPreviewCard>
+      <InviteCard
+        invitation={invitation(preview.data, {
+          join: () => join.mutate(),
+          joining: join.isPending,
+        })}
+        outside={{ here: partyHref(code) }}
+      />
     </Scroller>
   );
 }

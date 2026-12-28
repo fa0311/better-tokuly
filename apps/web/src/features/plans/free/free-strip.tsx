@@ -82,14 +82,27 @@ function useFreeNow() {
  * first, then what its host has to say about now (`children`), then each friend's with its
  * "あそぼ！". The app's `FreeRow` is the same.
  */
-export function FreeRow({ className, children }: { className?: string; children?: ReactNode }) {
+export function FreeRow({
+  className,
+  label,
+  children,
+}: {
+  className?: string;
+  /** What the row is, where it holds more than who is free. */
+  label?: string;
+  children?: ReactNode;
+}) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   // Unread is quiet: the row then offers to say ひま oneself, as it does while nobody is free.
   const { now, statuses, mine, say, open, asobo, sheets } = useFreeNow();
   const quiet = !mine && statuses.length === 0 && !children;
   return (
-    <section aria-label={t("free.strip.title")} className={className} data-testid="free-row">
+    <section
+      aria-label={label ?? t("free.strip.title")}
+      className={className}
+      data-testid="free-row"
+    >
       <div className="scrollbar-none -mx-4 flex h-14 items-start gap-2 overflow-x-auto px-4">
         {mine ? (
           <Link
