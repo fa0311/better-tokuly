@@ -252,7 +252,7 @@ export function CalendarScreen() {
         <Text className="px-1 pt-2 text-xs text-ink-faint">
           {t("calendar.monthSummary", {
             month: formatMonth(month, i18n.language),
-            count: entries.length,
+            count: shown.length,
           })}
         </Text>
         <Button
