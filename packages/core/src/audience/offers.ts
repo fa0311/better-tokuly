@@ -1,7 +1,11 @@
-import { ask, common, identity, moments, plans, school, spaces } from "@tokuly/api";
-import type { AudienceKey, AudienceOffer } from "./index";
+/**
+ * What each place offers (`AudienceField`), the same on the web and in the app. A place whose API
+ * has values of its own is in the file named after that API (`@tokuly/core/audience/plans`), so that
+ * a page loads the API of its own place and not of all.
+ */
 
-/** What each place offers (`AudienceField`), the same on the web and in the app. */
+import { common } from "@tokuly/api";
+import type { AudienceKey, AudienceOffer } from "./index";
 
 const { Visibility } = common;
 
@@ -46,30 +50,12 @@ export const NOTES_START_FOR = {
   private: Visibility.PRIVATE,
 } satisfies AudienceOffer<common.Visibility>;
 
-/** The birthday (settings). */
-export const BIRTHDAY_FOR = {
-  public: identity.Audience.EVERYONE,
-  friends: identity.Audience.FRIENDS,
-  private: identity.Audience.NOBODY,
-} satisfies AudienceOffer<identity.Audience>;
-
-/** The list of one's friends, and one's あしあと (settings). */
-export const PROFILE_FOR = {
-  ...BIRTHDAY_FOR,
-  friendsOfFriends: identity.Audience.FRIENDS_OF_FRIENDS,
-} satisfies AudienceOffer<identity.Audience>;
-
 /** A registered place. */
 export const PLACE_FOR = {
   public: Visibility.PUBLIC,
   friends: Visibility.FRIENDS,
   private: Visibility.PRIVATE,
 } satisfies AudienceOffer<common.Visibility>;
-
-export const MOMENT_FOR = {
-  friends: moments.MomentAudience.FRIENDS,
-  closeFriends: moments.MomentAudience.CLOSE_FRIENDS,
-} satisfies AudienceOffer<moments.MomentAudience>;
 
 export const VLOG_FOR = {
   friends: "friends",
@@ -100,47 +86,3 @@ export const DROP_FOR = {
   circle: "circle",
   chosen: "people",
 } as const satisfies AudienceOffer<string>;
-
-export const FREE_FOR = {
-  friends: plans.FreeAudience.FRIENDS,
-  bestFriends: plans.FreeAudience.BEST_FRIENDS,
-  chosen: plans.FreeAudience.CHOSEN,
-} satisfies AudienceOffer<plans.FreeAudience>;
-
-/** Pinned to the profile, a countdown is seen by every friend. */
-export const COUNTDOWN_FOR = {
-  friends: plans.CountdownSharing.PROFILE,
-  chosen: plans.CountdownSharing.CHOSEN,
-  private: plans.CountdownSharing.PRIVATE,
-} satisfies AudienceOffer<plans.CountdownSharing>;
-
-export const SPACE_FOR = {
-  public: spaces.SpaceAudience.PUBLIC,
-  friends: spaces.SpaceAudience.FRIENDS,
-  invited: spaces.SpaceAudience.INVITED,
-} satisfies AudienceOffer<spaces.SpaceAudience>;
-
-export const STUDY_ROOM_FOR = {
-  public: school.RoomAudience.PUBLIC,
-  friends: school.RoomAudience.FRIENDS,
-  invited: school.RoomAudience.INVITED,
-} satisfies AudienceOffer<school.RoomAudience>;
-
-export const TIMETABLE_FOR = {
-  friends: school.TimetableAudience.FRIENDS,
-  chosen: school.TimetableAudience.CHOSEN,
-  private: school.TimetableAudience.NOBODY,
-} satisfies AudienceOffer<school.TimetableAudience>;
-
-/** That one is studying now. */
-export const STUDYING_FOR = {
-  friends: school.StudyVisibility.FRIENDS,
-  private: school.StudyVisibility.NOBODY,
-} satisfies AudienceOffer<school.StudyVisibility>;
-
-/** An answer: its narrowest still reaches whoever asked. */
-export const ANSWER_FOR = {
-  public: ask.AnswerAudience.PUBLIC,
-  friends: ask.AnswerAudience.FRIENDS,
-  asker: ask.AnswerAudience.PRIVATE,
-} satisfies AudienceOffer<ask.AnswerAudience>;

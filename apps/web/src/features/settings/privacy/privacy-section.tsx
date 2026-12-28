@@ -1,11 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { common, identity } from "@tokuly/api";
-import {
-  type AudienceOffer,
-  BIRTHDAY_FOR,
-  NOTES_START_FOR,
-  PROFILE_FOR,
-} from "@tokuly/core/audience";
+import { type AudienceOffer, NOTES_START_FOR } from "@tokuly/core/audience";
+import { BIRTHDAY_FOR, PROFILE_FOR } from "@tokuly/core/audience/identity";
 import type { SettingsChange } from "@tokuly/core/settings";
 import { Ban, ChevronRight } from "lucide-react";
 import { useState } from "react";

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { media, moments } from "@tokuly/api";
 import { AFTER, momentThings } from "@tokuly/core/actions";
-import { MOMENT_FOR } from "@tokuly/core/audience";
+import { MOMENT_FOR } from "@tokuly/core/audience/moments";
 import {
   CAPTION_MAX,
   cleanCaption,

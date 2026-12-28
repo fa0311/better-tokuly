@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, plans } from "@tokuly/api";
-import { COUNTDOWN_FOR } from "@tokuly/core/audience";
+import { COUNTDOWN_FOR } from "@tokuly/core/audience/plans";
 import {
   addDays,
   COUNTDOWN_PRESETS,

@@ -1,5 +1,6 @@
 import { common, identity } from "@tokuly/api";
-import { BIRTHDAY_FOR, NOTES_START_FOR, PROFILE_FOR } from "@tokuly/core/audience";
+import { NOTES_START_FOR } from "@tokuly/core/audience";
+import { BIRTHDAY_FOR, PROFILE_FOR } from "@tokuly/core/audience/identity";
 import type { SettingsChange } from "@tokuly/core/settings";
 import { router } from "expo-router";
 import { Ban } from "lucide-react-native";

@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, fromDate, spaces, toMillis } from "@tokuly/api";
-import { SPACE_FOR } from "@tokuly/core/audience";
+import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { answerSpace, parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
 import {
   PLANNED_SPACE_FIELD_OF_REASON,

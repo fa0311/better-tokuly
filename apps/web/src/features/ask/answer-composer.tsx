@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ask, type common } from "@tokuly/api";
 import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
-import { ANSWER_FOR } from "@tokuly/core/audience";
+import { ANSWER_FOR } from "@tokuly/core/audience/ask";
 import { Smile, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";

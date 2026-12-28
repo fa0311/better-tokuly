@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { type common, plans } from "@tokuly/api";
-import { FREE_FOR } from "@tokuly/core/audience";
+import { FREE_FOR } from "@tokuly/core/audience/plans";
 import { addDays, combine, formatDay, formatTime, timeOf, todayYmd, ymd } from "@tokuly/core/plans";
 import {
   FREE_AREA_MAX,

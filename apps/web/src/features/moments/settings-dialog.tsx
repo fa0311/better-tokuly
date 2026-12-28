@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
-import { MOMENT_FOR } from "@tokuly/core/audience";
+import { MOMENT_FOR } from "@tokuly/core/audience/moments";
 import { momentKeys } from "@tokuly/core/moments";
 import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";

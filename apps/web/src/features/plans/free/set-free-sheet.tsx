@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, fromDate, plans, toDate } from "@tokuly/api";
-import { FREE_FOR } from "@tokuly/core/audience";
+import { FREE_FOR } from "@tokuly/core/audience/plans";
 import { freeClock } from "@tokuly/core/plans";
 import {
   FREE_AREA_MAX,

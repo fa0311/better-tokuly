@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
-import { TIMETABLE_FOR } from "@tokuly/core/audience";
+import { TIMETABLE_FOR } from "@tokuly/core/audience/school";
 import {
   clockInput,
   dayLabel,

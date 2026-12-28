@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ConnectError, media, moments } from "@tokuly/api";
 import { AFTER, momentThings } from "@tokuly/core/actions";
-import { MOMENT_FOR } from "@tokuly/core/audience";
+import { MOMENT_FOR } from "@tokuly/core/audience/moments";
 import { beingChecked } from "@tokuly/core/media";
 import {
   CAPTION_MAX,

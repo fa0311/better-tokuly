@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
 import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
-import { ANSWER_FOR } from "@tokuly/core/audience";
+import { ANSWER_FOR } from "@tokuly/core/audience/ask";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

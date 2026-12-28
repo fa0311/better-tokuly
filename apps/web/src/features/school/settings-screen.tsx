@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type MessageInitShape, school } from "@tokuly/api";
-import { STUDYING_FOR } from "@tokuly/core/audience";
+import { STUDYING_FOR } from "@tokuly/core/audience/school";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";

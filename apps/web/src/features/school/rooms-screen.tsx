@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
-import { STUDY_ROOM_FOR } from "@tokuly/core/audience";
+import { STUDY_ROOM_FOR } from "@tokuly/core/audience/school";
 import {
   audienceKey,
   createRoomRequest,

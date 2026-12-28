@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { type common, school } from "@tokuly/api";
-import { STUDY_ROOM_FOR } from "@tokuly/core/audience";
+import { STUDY_ROOM_FOR } from "@tokuly/core/audience/school";
 import type { RoomForm } from "@tokuly/core/school";
 import { roomCapRule, roomTitleRule, SCHOOL_NAME_MAX } from "@tokuly/core/school/rules";
 import { useTranslation } from "react-i18next";

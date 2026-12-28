@@ -1,5 +1,6 @@
 import { spaces, toMillis } from "@tokuly/api";
-import { audienceOf, SPACE_FOR } from "@tokuly/core/audience";
+import { audienceOf } from "@tokuly/core/audience";
+import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { compactCount } from "@tokuly/core/engagement";
 import { insideOf } from "@tokuly/core/spaces";
 import { lightFormat } from "date-fns";
