@@ -1,14 +1,15 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { geo, maxItems, media } from "@tokuly/api";
+import { HISTORY_ANSWERS } from "@tokuly/core/history/answers";
 import { DAY_MEMO_FIELD_OF_REASON, DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
 import { ImagePlus, X } from "lucide-react";
-import { toast } from "sonner";
 import { PictureVeil, usePictureUploads } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useAddMedia } from "#/features/media";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient, historyKeys } from "./api";
 
@@ -50,7 +51,7 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
         });
         formApi.reset({ text: saved?.text ?? "" }, { keepDefaultValues: true });
         await queryClient.invalidateQueries({ queryKey: historyKeys.all });
-        toast.success(saved?.text || saved?.photos.length ? t("memo.saved") : t("memo.removed"));
+        say(HISTORY_ANSWERS, saved?.text || saved?.photos.length ? "memo.saved" : "memo.removed");
       } catch (error) {
         showRefusal(formApi, error, DAY_MEMO_FIELD_OF_REASON, "history");
       }

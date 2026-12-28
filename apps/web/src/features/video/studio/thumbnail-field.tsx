@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { media, type video } from "@tokuly/api";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Camera, ImagePlus, RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +10,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { JPEG_QUALITY } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useUploadState } from "#/lib/upload-stage";
 import { useTranslation } from "#/lib/use-translation";
@@ -93,7 +95,7 @@ export function ThumbnailField({
     onSuccess: (updated, image) => {
       if (updated) storeVideo(queryClient, videoKey, updated);
       setPicking(false);
-      toast.success(image ? t("studio.thumbnail.saved") : t("studio.thumbnail.reset"));
+      say(VIDEO_ANSWERS, image ? "studio.thumbnail.saved" : "studio.thumbnail.reset");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });
@@ -105,7 +107,7 @@ export function ThumbnailField({
       const frame = await captureFrame(element);
       change.mutate(Object.assign(frame, { name: "thumbnail.jpg" }));
     } catch {
-      toast.error(t("studio.thumbnail.captureFailed"));
+      say(VIDEO_ANSWERS, "studio.thumbnail.captureFailed");
     }
   };
 

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import { putConversation, storeCreated } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -13,6 +14,7 @@ import { toast } from "#/components/toast";
 import { LinkCard } from "#/features/engagement/link-card";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { openTargets, type Target, TargetPicker } from "./target-picker";
 
@@ -57,7 +59,7 @@ export function ShareToChatScreen({ url, title }: { url: string; title?: string 
       const failed = answer.results.find((result) => result.status === "rejected");
       if (failed) toast.error(errorMessage(failed.reason, { namespace: "chat" }));
       if (sent.length === 0) return;
-      toast.success(t("share.done", { count: sent.length }));
+      say(CHAT_ANSWERS, "share.done", { count: sent.length });
       router.back();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));

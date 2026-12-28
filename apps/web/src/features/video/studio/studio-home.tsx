@@ -4,6 +4,7 @@ import { video } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { beingChecked } from "@tokuly/core/media";
 import { FILTER_STATUS, type StudioFilter as Filter } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   BarChart3,
   Eye,
@@ -35,6 +36,7 @@ import { StudioWelcome } from "#/features/creator-studio/studio-welcome";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useWatchedAsset } from "#/lib/withheld";
 import {
@@ -177,10 +179,11 @@ function VideoList({ channelId }: { channelId: string }) {
       if (updated?.summary)
         patchVideoEverywhere(queryClient, updated.summary.id, () => updated.summary ?? null);
       refresh();
-      toast.success(
+      say(
+        VIDEO_ANSWERS,
         updated?.summary?.status === VideoStatus.PUBLISHED
-          ? t("studio.toast.published")
-          : t("studio.toast.publishWhenReady"),
+          ? "studio.toast.published"
+          : "studio.toast.publishWhenReady",
       );
     },
     onError,
@@ -192,7 +195,7 @@ function VideoList({ channelId }: { channelId: string }) {
       if (updated?.summary)
         patchVideoEverywhere(queryClient, updated.summary.id, () => updated.summary ?? null);
       refresh();
-      toast.success(t("studio.toast.unpublished"));
+      say(VIDEO_ANSWERS, "studio.toast.unpublished");
     },
     onError,
   });
@@ -202,7 +205,7 @@ function VideoList({ channelId }: { channelId: string }) {
       setDeleting(null);
       removeVideoEverywhere(queryClient, summary.id);
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
-      toast.success(t("studio.toast.deleted"));
+      say(VIDEO_ANSWERS, "studio.toast.deleted");
     },
     onError: (error) => {
       setDeleting(null);
@@ -415,12 +418,11 @@ function UploadRow({ job }: { job: UploadJob }) {
 /** Makes a channel the posting identity used when none is chosen. */
 export function useSetDefaultChannel() {
   const queryClient = useQueryClient();
-  const { t } = useTranslation("video");
   return useMutation({
     mutationFn: (channelId: string) => channelClient().setDefaultChannel({ channelId }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: videoKeys.myChannels });
-      toast.success(t("studio.toast.defaultSet"));
+      say(VIDEO_ANSWERS, "studio.toast.defaultSet");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });

@@ -1,8 +1,9 @@
 import { Slider as BaseSlider } from "@base-ui/react/slider";
 import { durationLimit } from "@tokuly/core/errors";
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Spinner } from "#/components/ui/spinner";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { ToolButtons } from "./tool-buttons";
 import { trimVideo, videoDuration } from "./trim";
@@ -90,7 +91,7 @@ export function TrimTool({
     } catch (error) {
       // Why, for whoever looks into it: the browser's console and a test's trace keep it.
       console.error("trim: the video could not be cut", error);
-      toast.error(t("editor.trim.failed"));
+      say(MEDIA_ANSWERS, "editor.trim.failed");
     } finally {
       setProgress(null);
     }

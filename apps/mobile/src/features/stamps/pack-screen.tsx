@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, stamp } from "@tokuly/api";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { Gone, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { NS, setInstalled, useCreatorPreview, usePack } from "./data";
 import { openCreator, PackCover, PriceTag, Shelf } from "./parts";
 import { StampGrid } from "./picker";
@@ -160,7 +162,7 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
     setBusy(true);
     try {
       if (await setInstalled(queryClient, pack.id, installed))
-        toast(installed ? t("toast.installed") : t("toast.uninstalled"));
+        say(STAMPS_ANSWERS, installed ? "toast.installed" : "toast.uninstalled");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
     } finally {

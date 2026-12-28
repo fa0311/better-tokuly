@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
 import { playlistTitle, videoKeys } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Stack } from "expo-router";
 import { Play } from "lucide-react-native";
 import { type ReactNode, useEffect } from "react";
@@ -15,6 +16,7 @@ import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { movePlaylistItem, usePlaylist, usePlaylistItems, useSaveTo } from "./data";
 import { openVideo, VideoCard } from "./video-card";
 
@@ -43,7 +45,9 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   const removable = found.isOwner && found.kind !== PlaylistKind.LIKED;
   const sortable = found.isOwner && found.kind === PlaylistKind.CUSTOM;
   const remove = async (summary: video.VideoSummary) => {
-    if (await saveTo(found.id, summary, false))
+    if (
+      await saveTo(found.id, summary, false, () => say(VIDEO_ANSWERS, "playlist.toast.itemRemoved"))
+    )
       void queryClient.invalidateQueries({ queryKey: videoKeys.playlistItems(playlistId) });
   };
   const menuOf = (summary: video.VideoSummary) =>

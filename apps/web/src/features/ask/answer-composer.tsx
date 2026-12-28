@@ -1,16 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ask, type common } from "@tokuly/api";
 import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ANSWER_FOR } from "@tokuly/core/audience/ask";
 import { Smile, X } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient } from "./api";
 import {
@@ -69,7 +70,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
     onSuccess: (answered) => {
       if (!existing) dropFromInbox(queryClient, question.id);
       refreshAnswers(queryClient, answered);
-      toast.success(existing ? t("answer.saved") : t("answer.done"));
+      say(ASK_ANSWERS, existing ? "answer.saved" : "answer.done");
       onClose();
     },
     onError: toastError,

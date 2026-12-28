@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media, moments } from "@tokuly/api";
 import { momentKeys, REALMOJI_FACES, realmojiGlyph } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { Camera, Trash2 } from "lucide-react-native";
@@ -24,6 +25,7 @@ import {
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentRealmojis } from "./data";
@@ -76,7 +78,7 @@ export function MomentLibraryScreen() {
         .setRealmoji({ emoji, assetId: asset.id }, { signal: abort.signal });
       ensureActive(account);
       void queryClient.invalidateQueries({ queryKey: momentKeys.realmojis });
-      toast.success(t("library.saved"));
+      say(MOMENTS_ANSWERS, "library.saved");
     } catch (error) {
       if (!(error instanceof AccountChanged) && !abort.signal.aborted)
         toast.error(errorMessage(error, { namespace: "moments" }));
@@ -111,7 +113,7 @@ export function MomentLibraryScreen() {
       const file = result?.media[0];
       if (file) void save(account, emoji, file);
     } catch (error) {
-      if (!(error instanceof AccountChanged)) toast.error(t("composer.captureFailed"));
+      if (!(error instanceof AccountChanged)) say(MOMENTS_ANSWERS, "composer.captureFailed");
     }
   };
 

@@ -10,9 +10,9 @@ import {
   receivedSubject,
   responseTabs,
 } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -25,6 +25,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportButton, ReportDialog } from "#/features/engagement";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -119,7 +120,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
     mutationFn: () => promptClient().closePrompt({ promptId: prompt.id }),
     onSuccess: () => {
       refreshPrompt(queryClient, prompt.id);
-      toast.success(t("prompts.page.closedToast"));
+      say(ASK_ANSWERS, "prompts.page.closedToast");
       setConfirm(null);
     },
     onError: toastError,
@@ -127,7 +128,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
   const remove = useMutation({
     mutationFn: () => promptClient().deletePrompt({ promptId: prompt.id }),
     onSuccess: async () => {
-      toast.success(t("prompts.page.deletedToast"));
+      say(ASK_ANSWERS, "prompts.page.deletedToast");
       await navigate({ to: "/ask/prompts", replace: true });
       queryClient.removeQueries({ queryKey: askKeys.prompt(prompt.id) });
       void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
@@ -254,7 +255,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     mutationFn: () => promptClient().deleteResponse({ responseId: response.id }),
     onSuccess: () => {
       refresh();
-      toast.success(t("prompts.page.responseDeleted"));
+      say(ASK_ANSWERS, "prompts.page.responseDeleted");
       setDialog(null);
     },
     onError: toastError,
@@ -264,7 +265,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
       boxClient().blockSender({ target: { case: "promptResponseId", value: response.id } }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
-      toast.success(t("inbox.toast.blocked"));
+      say(ASK_ANSWERS, "inbox.toast.blocked");
       setDialog(null);
     },
     onError: toastError,
@@ -423,7 +424,7 @@ function FriendView({
             submitLabel={t("prompts.page.respondSubmit")}
             onSend={async (input) => {
               await promptClient().respondToPrompt({ promptId: prompt.id, ...input });
-              toast.success(t("prompts.page.responded"));
+              say(ASK_ANSWERS, "prompts.page.responded");
               refreshPrompt(queryClient, prompt.id);
             }}
           />

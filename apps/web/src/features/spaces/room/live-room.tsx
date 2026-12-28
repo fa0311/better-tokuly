@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, spaces } from "@tokuly/api";
 import { shortAddress } from "@tokuly/core/hosts";
-import { answerSpace, isModerator, onStage, patchSpace } from "@tokuly/core/spaces";
+import { answerSpace, isModerator, onStage, patchSpace, STAGE_TOAST } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   Ban,
   ChevronDown,
@@ -36,6 +37,8 @@ import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
 import { cn } from "#/lib/cn";
+import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { spaceClient, useParticipants, useSpacesConfig } from "../api";
@@ -124,9 +127,9 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
       expectEnd(spaceId);
       await answerSpace(queryClient, spaceId, spaceClient().endSpace({ spaceId }));
       await leaveVenue(queryClient);
-      toast.success(t("toast.ended"));
-    } catch {
-      toast.error(t("toast.endFailed"));
+      say(SPACES_ANSWERS, "toast.ended");
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "spaces" }));
     }
     setLeaving(false);
     setSheet(null);
@@ -158,7 +161,9 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
         );
         if (me && onStage(me.role)) roleChanged(queryClient, spaceId, me.role);
       },
-      done: accept ? t("toast.youAreOnStage") : undefined,
+      said: accept
+        ? () => say(SPACES_ANSWERS, "toast.youAreOnStage", {}, { id: STAGE_TOAST })
+        : undefined,
     });
   const stepDown = () =>
     act.mutate({
@@ -169,6 +174,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
         );
         roleChanged(queryClient, spaceId, Role.LISTENER);
       },
+      said: () => say(SPACES_ANSWERS, "toast.backToAudience", {}, { id: STAGE_TOAST }),
     });
 
   // In a public room anyone inside may bring friends; otherwise that is the moderators' call.
@@ -362,7 +368,10 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                                 spaceId,
                                 userId: entry.user?.id ?? "",
                               }),
-                            done: t("toast.onStage", { name: nameOf({ user: entry.user }) }),
+                            said: () =>
+                              say(SPACES_ANSWERS, "toast.onStage", {
+                                name: nameOf({ user: entry.user }),
+                              }),
                           })
                         }
                       >

@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,9 +13,9 @@ import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { adoptMe } from "./data";
 
@@ -30,7 +31,7 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
         return adoptMe(account, { ...me, deletionScheduledAt: undefined });
       }),
     onSuccess: (kept) => {
-      if (kept) toast.success(t("data.deletion.cancelled"));
+      if (kept) say(SETTINGS_ANSWERS, "data.deletion.cancelled");
     },
   });
   const scheduled = toDate(me.deletionScheduledAt);
@@ -116,7 +117,7 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
         });
         if (!done) return;
         onClose();
-        toast.success(t("data.deletion.requested"));
+        say(SETTINGS_ANSWERS, "data.deletion.requested");
       } catch (error) {
         setRefused(refuseFields(formApi, error, DELETION_FIELD_OF_REASON, "settings"));
       }

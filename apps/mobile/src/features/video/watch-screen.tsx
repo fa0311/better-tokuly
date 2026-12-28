@@ -11,6 +11,7 @@ import {
   UpNextCountdown,
   videoKeys,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -37,6 +38,7 @@ import { webLink } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
+import { say } from "#/lib/say";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { useBeingChecked } from "#/lib/withheld";
 import { useCaptions, useStreams } from "./captions";
@@ -434,7 +436,9 @@ function Actions({
           : current,
       );
     flip(!inWatchLater);
-    if (!(await saveTo("WL", summary, !inWatchLater))) flip(inWatchLater);
+    const said = () =>
+      say(VIDEO_ANSWERS, inWatchLater ? "save.removedWatchLater" : "save.addedWatchLater");
+    if (!(await saveTo("WL", summary, !inWatchLater, said))) flip(inWatchLater);
   };
 
   // A video's like is its rating; the dislike sits in the more menu.

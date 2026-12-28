@@ -11,6 +11,7 @@ import {
   uploadProblem,
   uploadStage,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { router, useLocalSearchParams } from "expo-router";
 import { Camera, CircleCheck, Film, RotateCw, X } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
@@ -46,6 +47,7 @@ import {
 import { type OnTheMap, OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useVideo } from "../data";
 import { ChannelPicker } from "./channel-picker";
@@ -168,16 +170,13 @@ function sayLeft(post: Post): void {
   // One that has a draft already is done in a moment, and says so then; one that stopped has the
   // studio's pill.
   if (post.draft || post.status === "failed" || post.status === "interrupted") return;
-  toast(
-    i18n.t(post.videoDraft?.publish ? "studio.upload.left.whenReady" : "studio.upload.left.going", {
-      ns: "video",
-    }),
+  say(
+    VIDEO_ANSWERS,
+    post.videoDraft?.publish ? "studio.upload.left.whenReady" : "studio.upload.left.going",
+    {},
     {
       id: videoToastId(post),
-      action: {
-        label: i18n.t("studio.upload.see", { ns: "video" }),
-        onClick: () => router.push({ pathname: "/studio/upload", params: { post: post.id } }),
-      },
+      step: () => router.push({ pathname: "/studio/upload", params: { post: post.id } }),
     },
   );
 }

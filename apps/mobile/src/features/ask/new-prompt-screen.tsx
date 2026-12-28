@@ -7,6 +7,7 @@ import {
   PROMPT_MAX,
   type PromptDuration,
 } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { PROMPT_FIELD_OF_REASON, promptRule } from "@tokuly/core/ask/rules";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -17,6 +18,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, promptClient } from "./data";
 
@@ -45,6 +47,7 @@ export function NewPromptScreen() {
         );
         if (!answer?.prompt) return;
         void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
+        say(ASK_ANSWERS, "prompts.form.created");
         router.replace(`/ask/p/${answer.prompt.id}`);
       } catch (error) {
         showRefusal(formApi, error, PROMPT_FIELD_OF_REASON, "ask");

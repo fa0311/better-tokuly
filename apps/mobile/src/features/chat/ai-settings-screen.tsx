@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { chat } from "@tokuly/api";
 import { BOT_TOOL_SWITCHES, type BotToolSwitch } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { API_KEY_FIELD_OF_REASON, API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
@@ -11,8 +12,8 @@ import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { EmptyState, NotRead, notRead, Page, Row, Section, Skeleton } from "#/components/page";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import {
@@ -34,7 +35,7 @@ export function AiSettingsScreen() {
   const choose = useAssistSettingsChange(
     (input: { provider: chat.AiProvider; off: boolean }) =>
       assistClient().chooseAssistProvider(input),
-    t("aiSettings.saved"),
+    () => say(CHAT_ANSWERS, "aiSettings.saved"),
   );
   if (notRead(settings))
     return (
@@ -270,7 +271,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
         );
         if (!answer) return;
         store(answer.settings);
-        toast.success(t("aiSettings.keySaved"));
+        say(CHAT_ANSWERS, "aiSettings.keySaved");
         formApi.reset();
       } catch (error) {
         showRefusal(formApi, error, API_KEY_FIELD_OF_REASON, "chat");
@@ -281,7 +282,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
   const { submitting } = useSubmitting(form);
   const remove = useAssistSettingsChange(
     () => assistClient().removeOwnApiKey({ provider }),
-    t("aiSettings.keyRemoved"),
+    () => say(CHAT_ANSWERS, "aiSettings.keyRemoved"),
   );
   const id = chat.AiProvider[provider];
   const name = t(`aiAdmin.providers.${id}`);

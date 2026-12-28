@@ -13,6 +13,7 @@ import {
   manages,
   putAnswer,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { ownAddress } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { Copy, Plus, RefreshCw, Share2, Trash2 } from "lucide-react-native";
@@ -30,6 +31,7 @@ import { toast } from "#/components/toast";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { conversationClient, inviteClient, useConversation } from "./data";
 import { dateTime } from "./text";
@@ -235,7 +237,7 @@ function InviteDetail({
       queryClient.setQueryData<groupInvites.GroupInvite[]>(key, (list) => [next, ...(list ?? [])]);
       void queryClient.invalidateQueries({ queryKey: key });
       router.setParams({ invite: next.id });
-      toast.success(t("invite.resetDone"));
+      say(CHAT_ANSWERS, "invite.resetDone");
     },
     onError: failed,
   });
@@ -243,7 +245,7 @@ function InviteDetail({
     mutationFn: () => inviteClient().revokeGroupInvite(which),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: key });
-      toast.success(t("invite.revoked"));
+      say(CHAT_ANSWERS, "invite.revoked");
       router.back();
     },
     onError: failed,

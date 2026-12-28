@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -15,6 +16,7 @@ import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { CreateSheet } from "./create-sheet";
 import {
@@ -201,7 +203,7 @@ function Hangouts() {
       );
       if (!answered) return;
       if (accept) {
-        toast.success(t("toast.hangoutJoined"));
+        say(SPACES_ANSWERS, "toast.hangoutJoined");
       } else forgetHangout(queryClient, hangout.id);
       void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
     } catch (error) {

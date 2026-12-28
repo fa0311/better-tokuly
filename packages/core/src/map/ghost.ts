@@ -13,6 +13,13 @@ export const GHOST_MODES = [
 export const ghostModeKey = (mode: geo.GhostMode) =>
   GHOST_MODES.find((entry) => entry.mode === mode)?.key ?? "precise";
 
+/** What is said once it is chosen. */
+export const GHOST_SAID = {
+  precise: "ghost.set.precise",
+  blurred: "ghost.set.blurred",
+  frozen: "ghost.set.frozen",
+} as const;
+
 /** For how long the next change holds, 0 until it is changed again; `key` under `map:ghost.timers`. */
 export const GHOST_TIMERS = [
   { seconds: 0, key: "forever" },

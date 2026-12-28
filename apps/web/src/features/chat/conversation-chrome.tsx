@@ -22,7 +22,6 @@ import {
   Search,
   Video,
 } from "lucide-react";
-import { toast } from "sonner";
 import { type NameOf, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
@@ -35,6 +34,7 @@ import { ActionButtons } from "#/features/engagement/action-buttons";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFriendsById, useFriendsKnown } from "#/features/map/data";
 import { cn } from "#/lib/cn";
+import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
@@ -108,7 +108,7 @@ export function ConversationHeader({
     "aria-description": notYet,
     className: cn(!callsShown && "invisible", notYet && "opacity-55"),
     onClick: () =>
-      notYet ? void toast(notYet) : void startCall(queryClient, conversation.id, video),
+      notYet ? void explain(notYet) : void startCall(queryClient, conversation.id, video),
   });
 
   const subtitle =

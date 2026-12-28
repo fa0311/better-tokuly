@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf } from "#/components/identity";
@@ -11,6 +12,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev, keys, nextCursorOf, PAGE_SIZE } from "./api";
 import { HeldWebhooks } from "./held-webhooks";
@@ -37,7 +39,7 @@ export function AuthorizedAppsScreen() {
     mutationFn: (appId: string) => authorizationClient().revokeAuthorizedApp({ appId }),
     onSuccess: async () => {
       setRevoking(undefined);
-      toast.success(t("revoked"));
+      say(SETTINGS_ANSWERS, "connectedApps:revoked");
       await queryClient.invalidateQueries({ queryKey: keys.authorized });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "dev" })),

@@ -108,3 +108,9 @@ export class UnsavedSettings {
     return this.layers.length === 0;
   }
 }
+
+/** What is said of a picture of one's profile. */
+export const PICTURE_SAID = {
+  avatar: { changed: "profile.avatar.changed", removed: "profile.avatar.removed" },
+  banner: { changed: "profile.banner.changed", removed: "profile.banner.removed" },
+} as const;

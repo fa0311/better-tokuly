@@ -4,6 +4,7 @@ import { type common, geo, maxItems } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { mapKeys } from "@tokuly/core/map";
 import { checkInWhere, type FoundPlace, nearbyPlaces, placeEmoji } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import {
   CHECK_IN_FIELD_OF_REASON,
   CHECK_IN_MESSAGE_MAX,
@@ -11,7 +12,6 @@ import {
 } from "@tokuly/core/places/rules";
 import { MapPinned } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -19,6 +19,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { currentPosition, type LatLng, placeClient, placeKeys, refusedPosition } from "./api";
 import { GazetteerCredit } from "./credit";
@@ -94,9 +95,15 @@ export function CheckInDialog({
         void queryClient.invalidateQueries({ queryKey: mapKeys.happeningDays });
         onOpenChange(false);
         const { place, center } = visit ?? {};
-        toast.success(
-          t("checkIn.done"),
-          next(place ? { place } : center ? { point: { lat: center.lat, lng: center.lng } } : {}),
+        say(
+          PLACES_ANSWERS,
+          "checkIn.done",
+          {},
+          {
+            ...next(
+              place ? { place } : center ? { point: { lat: center.lat, lng: center.lng } } : {},
+            ),
+          },
         );
       } catch (error) {
         showRefusal(formApi, error, CHECK_IN_FIELD_OF_REASON, "places");

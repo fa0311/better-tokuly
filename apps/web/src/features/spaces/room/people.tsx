@@ -1,6 +1,7 @@
 import { spaces } from "@tokuly/api";
 import type { Voices } from "@tokuly/core/spaces";
 import { isModerator, onStage } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -19,6 +20,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { spaceClient } from "../api";
@@ -210,7 +212,12 @@ export function PersonSheet({
                       const response = await spaceClient().inviteToStage({ spaceId, userId });
                       return response.onStage;
                     },
-                    done: t(shown.handRaisedAt ? "toast.onStage" : "toast.stageInvited", { name }),
+                    said: () =>
+                      say(
+                        SPACES_ANSWERS,
+                        shown.handRaisedAt ? "toast.onStage" : "toast.stageInvited",
+                        { name },
+                      ),
                   })
                 }
               />
@@ -233,7 +240,7 @@ export function PersonSheet({
                 onSelect={() =>
                   act({
                     call: () => spaceClient().muteSpeaker({ spaceId, userId }),
-                    done: t("toast.muted", { name }),
+                    said: () => say(SPACES_ANSWERS, "toast.muted", { name }),
                   })
                 }
               />
@@ -263,7 +270,10 @@ export function PersonSheet({
                         userId,
                         cohost: shown.role !== Role.COHOST,
                       }),
-                    done: shown.role === Role.COHOST ? undefined : t("toast.cohostNamed", { name }),
+                    said:
+                      shown.role === Role.COHOST
+                        ? undefined
+                        : () => say(SPACES_ANSWERS, "toast.cohostNamed", { name }),
                   })
                 }
               />
@@ -303,7 +313,10 @@ export function PersonSheet({
           act({
             call: () =>
               spaceClient().removeParticipant({ spaceId, userId, ban: confirming === "ban" }),
-            done: t(confirming === "ban" ? "toast.banned" : "common:people.removed", { name }),
+            said: () =>
+              say(SPACES_ANSWERS, confirming === "ban" ? "toast.banned" : "common:people.removed", {
+                name,
+              }),
           })
         }
       />
@@ -319,7 +332,7 @@ export function PersonSheet({
               const response = await spaceClient().transferHost({ spaceId, userId });
               return response.space;
             },
-            done: t("toast.transferred", { name }),
+            said: () => say(SPACES_ANSWERS, "toast.transferred", { name }),
           })
         }
       />

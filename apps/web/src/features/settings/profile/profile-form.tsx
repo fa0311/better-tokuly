@@ -11,6 +11,7 @@ import {
   PROFILE_FIELD_OF_REASON,
   schoolNameRule,
 } from "@tokuly/core/profile/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
@@ -19,6 +20,7 @@ import { refuseFields, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient, profileClient } from "#/lib/api";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe, keys } from "../data";
 import { Group } from "../shell/settings-page";
@@ -65,7 +67,7 @@ export function ProfileForm({ me }: { me: identity.Me }) {
         schoolName: changes.schoolName ?? savedSchool,
       });
       void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
-      toast.success(t("settings:profile.saved"));
+      say(SETTINGS_ANSWERS, "profile.saved");
     },
   });
 

@@ -1,13 +1,14 @@
 import { durationLimit } from "@tokuly/core/errors";
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { usePinch } from "@use-gesture/react";
 import { Camera, Flashlight, FlashlightOff, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Segmented } from "#/components/ui/choice-chips";
 import { Sheet } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
 import { RECORDING_BITRATE } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import {
   CameraPermission,
@@ -185,7 +186,7 @@ function CameraBody({
     if (!video.current) return;
     const blob = await snap(video.current, framing);
     if (!blob) {
-      toast.error(t("camera.captureFailed"));
+      say(MEDIA_ANSWERS, "camera.captureFailed");
       return;
     }
     onCaptured(new File([blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg" }));
@@ -228,7 +229,7 @@ function CameraBody({
       setElapsed(0);
       const kind = session.mimeType || type || "video/webm";
       if (chunks.length === 0) {
-        toast.error(t("camera.captureFailed"));
+        say(MEDIA_ANSWERS, "camera.captureFailed");
         return;
       }
       onCaptured(

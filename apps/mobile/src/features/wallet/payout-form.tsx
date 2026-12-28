@@ -20,6 +20,7 @@ import {
   payoutNoteRule,
   walletKeys,
 } from "@tokuly/core/wallet";
+import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { randomUUID } from "expo-crypto";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,7 +31,7 @@ import { reasonOf, refuseFields, SentFields, useAppForm, useSubmitting } from "#
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { asAccount } from "./data";
 
 /** A request on its way, in the mutation cache of the account: one at a time, however often the button is tapped. */
@@ -70,7 +71,7 @@ export function PayoutForm({
       onClose();
       if (!answer) return;
       payoutAnswered(queryClient, answer);
-      toast.success(t("payout.toast.requested"));
+      say(WALLET_ANSWERS, "payout.toast.requested");
     },
     onError: async (error) => {
       if (errorReason(error) === "PRICE_CHANGED") {

@@ -2,10 +2,10 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { askKeys, PROMPT_DURATIONS, PROMPT_MAX, type PromptDuration } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { PROMPT_FIELD_OF_REASON, promptRule } from "@tokuly/core/ask/rules";
 import { SmilePlus } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
@@ -16,6 +16,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiPicker } from "#/features/engagement";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { promptClient, useFriendPrompts, usePromptsOf } from "./api";
 import { Counter, SectionTitle } from "./parts";
@@ -100,7 +101,7 @@ function CreatePromptDialog({ onClose }: { onClose(): void }) {
           durationSeconds: PROMPT_DURATIONS[value.duration],
         });
         void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
-        toast.success(t("prompts.form.created"));
+        say(ASK_ANSWERS, "prompts.form.created");
         onClose();
         void navigate({ to: "/ask/prompts/$promptId", params: { promptId: prompt!.id } });
       } catch (error) {

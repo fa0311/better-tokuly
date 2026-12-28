@@ -8,6 +8,7 @@ import {
   putAnswer,
   storeAnswer,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { Bot, ChevronRight } from "lucide-react-native";
@@ -21,6 +22,7 @@ import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { assistClient, useAssistSettings, useAssistSettingsChange } from "./ai-settings";
 import { conversationClient } from "./data";
@@ -33,7 +35,7 @@ import { conversationClient } from "./data";
  */
 
 /** Switches the bot on for the account, asking first who may receive what they ask it (`enableBot`). */
-export function useEnableBot(done?: string) {
+export function useEnableBot(said?: () => void) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   return useAssistSettingsChange((_: undefined) => {
@@ -61,7 +63,7 @@ export function useEnableBot(done?: string) {
       },
       async (request) => (mine() ? assistClient().setBotEnabled(request) : undefined),
     );
-  }, done);
+  }, said);
 }
 
 /** Ends an answer the person asked for; what was written stays. A failure is a toast. */
@@ -122,7 +124,7 @@ export function useOpenBot(
 export function BotOffBanner({ peer }: { peer?: common.UserSummary }) {
   const { t } = useTranslation("chat");
   const settings = useAssistSettings();
-  const enable = useEnableBot(t("bot.turnedOn"));
+  const enable = useEnableBot(() => say(CHAT_ANSWERS, "bot.turnedOn"));
   const data = settings.data;
   if (!data?.bot || peer?.id !== data.bot.id) return null;
   const off = !data.botEnabled;
@@ -167,7 +169,7 @@ const MENTION_HINTS = {
 export function BotMentionHint({ text }: { text: string }) {
   const { t } = useTranslation("chat");
   const settings = useAssistSettings();
-  const enable = useEnableBot(t("bot.turnedOn"));
+  const enable = useEnableBot(() => say(CHAT_ANSWERS, "bot.turnedOn"));
   const hint = botHint(settings.data, text);
   if (!hint) return null;
   return (
@@ -283,7 +285,7 @@ export function InviteBotButton({
       ),
     onSuccess: (answer) => {
       if (answer === undefined) return;
-      toast.success(t("bot.invited"));
+      say(CHAT_ANSWERS, "bot.invited");
       onAdded();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),

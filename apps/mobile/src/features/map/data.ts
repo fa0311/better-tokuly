@@ -9,7 +9,6 @@ import {
   geoEventTold,
   keepSnapshots,
   liveSharesQuery,
-  type MapNews,
   type MapWords,
   mapFriendsQuery,
   mapKeys,
@@ -22,11 +21,11 @@ import { serverNow } from "@tokuly/core/server/clock";
 import { useCallback, useEffect } from "react";
 import { useHeld } from "#/components/held";
 import { nameAsGiven, useNameOf } from "#/components/identity";
-import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { tell } from "#/lib/say";
 import { useLocations } from "./locations-store";
 
 export const locationClient = () => api().service(geo.LocationService);
@@ -113,13 +112,6 @@ export const useMapViews = () =>
     staleTime: 60_000,
   });
 
-/** What everybody hears the moment it happens (an SOS, an arrival), whatever screen is open. */
-function announce({ tone, text, icon }: MapNews): void {
-  if (tone === "alarm") toast.error(text, { duration: 15_000 });
-  else if (tone === "success") toast.success(text);
-  else toast(text, { icon });
-}
-
 /**
  * Asks for the ghost settings again the moment a timed rule ends (by the server's clock), so that
  * what is shown is never a rule that is over.
@@ -177,7 +169,7 @@ export function useMapSync(): void {
       friendsTold(queryClient, useLocations.getState(), frame);
       if (frame.topic || frame.body.case !== "geo") return;
       const news = geoEventTold(queryClient, frame.body.value, myId, words);
-      if (news) announce(news);
+      if (news) tell(news);
     });
     client.start();
     const offSnapshots = keepSnapshots(client, (cancelled) =>

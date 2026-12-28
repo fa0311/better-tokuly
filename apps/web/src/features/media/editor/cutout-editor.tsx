@@ -1,4 +1,5 @@
 import { errorReason, media } from "@tokuly/api";
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import {
   BRUSH,
   type CutoutFrame,
@@ -34,6 +35,7 @@ import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useHotkeys } from "#/lib/hotkeys";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -116,7 +118,7 @@ export function CutoutEditor({
         if (errorReason(error) !== "CUTOUT_UNAVAILABLE") throw error;
         return stage.current !== current || current.cutColour();
       });
-      if (!found) toast(t("editor.cutout.magicNothing"));
+      if (!found) say(MEDIA_ANSWERS, "editor.cutout.magicNothing");
     } catch (error) {
       if (stage.current === current) toast.error(errorMessage(error, { namespace: "media" }));
     } finally {
@@ -131,9 +133,9 @@ export function CutoutEditor({
     try {
       const image = await current.export();
       if (image) onDone(image);
-      else toast.error(t("editor.cutout.nothingLeft"));
+      else say(MEDIA_ANSWERS, "editor.cutout.nothingLeft");
     } catch {
-      toast.error(t("editor.exportFailed"));
+      say(MEDIA_ANSWERS, "editor.exportFailed");
     } finally {
       setExporting(false);
     }

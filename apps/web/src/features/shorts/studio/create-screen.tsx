@@ -15,6 +15,7 @@ import {
   type SoundChoice,
   soundInput,
 } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { Plus, Scissors, Shuffle, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -38,6 +39,7 @@ import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
@@ -159,7 +161,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
 
   const chooseFile = async (file: File) => {
     if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name)) {
-      toast.error(t("create.notVideo"));
+      say(SHORTS_ANSWERS, "create.notVideo");
       return;
     }
     const url = URL.createObjectURL(file);
@@ -167,7 +169,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
       const facts = await probeVideo(url);
       if (facts.width > 0 && facts.width / facts.height > MAX_ASPECT + 0.01) {
         URL.revokeObjectURL(url);
-        toast.error(t("errors:SHORT_NOT_VERTICAL"));
+        say(SHORTS_ANSWERS, "errors:SHORT_NOT_VERTICAL");
         return;
       }
       take({ kind: "file", file, url, duration: facts.durationSeconds });
@@ -298,15 +300,17 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
       });
       handedOver.current = true;
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
-      toast.success(
-        short?.status === shorts.ShortStatus.PUBLISHED ? t("create.published") : t("create.done"),
-        short && next({ post: { kind: "short", id: short.id } }),
+      say(
+        SHORTS_ANSWERS,
+        short?.status === shorts.ShortStatus.PUBLISHED ? "create.published" : "create.done",
+        {},
+        { ...(short && next({ post: { kind: "short", id: short.id } })) },
       );
       void navigate({ to: "/shorts/studio" });
     } catch (error) {
       setPhase({ step: "idle" });
       if (controller.signal.aborted) {
-        toast.message(t("create.cancelled"));
+        say(SHORTS_ANSWERS, "create.cancelled");
         return;
       }
       // Pressing "post" again tries once more, without uploading what is up already.

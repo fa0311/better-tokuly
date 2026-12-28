@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
 import { COPY_ANSWERS } from "@tokuly/core/copy/answers";
 import { createShare, revokeShare, runningShares, SHARE_DURATIONS } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { SHARE_FIELD_OF_REASON, SHARE_LABEL_MAX, shareLabelRule } from "@tokuly/core/map/rules";
 import { Copy, Eye, Link2, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -50,7 +51,7 @@ export function SharesPart() {
         formApi.reset({ ...value, label: "" }, { keepDefaultValues: true });
         if (share && (await copyText(shareLink(share))))
           say(COPY_ANSWERS, "map:shares.createdCopied");
-        else toast.success(t("shares.created"));
+        else say(MAP_ANSWERS, "shares.created");
       } catch (error) {
         showRefusal(formApi, error, SHARE_FIELD_OF_REASON, "map");
       }
@@ -60,7 +61,7 @@ export function SharesPart() {
     mutationFn: (share: geo.LiveShare) => revokeShare(queryClient, locationClient, share.id),
     onSuccess: () => {
       setRevoking(null);
-      toast.success(t("shares.revoked"));
+      say(MAP_ANSWERS, "shares.revoked");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });

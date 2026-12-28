@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { liveQueries, storeIngest } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { RefreshCw } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ErrorNote, LoadFailed, Skeleton } from "#/components/page";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { streamClient } from "../data";
 import { CopyField, SecretField } from "./secret-field";
@@ -29,7 +30,7 @@ export function IngestPanel({ streamId }: { streamId: string }) {
       account.api.service(live.LiveStreamService).rotateStreamKey({ streamId }),
     ({ ingest }) => {
       storeIngest(queryClient, streamId, ingest);
-      toast.success(t("ingest.rotated"));
+      say(LIVE_ANSWERS, "ingest.rotated");
     },
     { once: true, forget: true },
   );

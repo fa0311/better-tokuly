@@ -1,5 +1,6 @@
 import { type common, maxItems, video } from "@tokuly/api";
 import { ownAddress } from "@tokuly/core/hosts";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Copy, Send, Share2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,8 +9,8 @@ import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { PeoplePicker } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { alertError } from "../data";
 import { type PartyRoom, partyLink } from "./data";
@@ -46,7 +47,7 @@ export function InviteSheet({
     setSending(true);
     try {
       await room.client.inviteToParty({ partyId: party.id, userIds: picked.map(({ id }) => id) });
-      toast.success(t("party.invite.sent", { count: picked.length }));
+      say(VIDEO_ANSWERS, "party.invite.sent", { count: picked.length });
       setPicked([]);
     } catch (error) {
       alertError(error);

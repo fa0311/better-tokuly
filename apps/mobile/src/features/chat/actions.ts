@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type chat, fromDate } from "@tokuly/api";
 import { dropConversation, putAnswer } from "@tokuly/core/chat";
-import { useTranslation } from "react-i18next";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { conversationClient, markRead, markUnread, respondToRequest } from "./data";
 
 /** How long a mute lasts; `null` = until the person unmutes. */
@@ -19,16 +20,15 @@ export type MuteFor = number | null;
  */
 export function useConversationActions() {
   const queryClient = useQueryClient();
-  const { t } = useTranslation("chat");
 
-  const attempt = async (work: () => Promise<void>, done?: string): Promise<boolean> => {
+  const attempt = async (work: () => Promise<void>, said?: () => void): Promise<boolean> => {
     try {
       const answered = await asAccount(async () => {
         await work();
         return true;
       });
       if (!answered) return false;
-      if (done) toast.success(done);
+      said?.();
       return true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
@@ -39,7 +39,7 @@ export function useConversationActions() {
   const update = (
     conversation: chat.Conversation,
     change: { pinned?: boolean; muted?: boolean; mutedUntil?: Date; archived?: boolean },
-    done: string,
+    said: () => void,
   ) =>
     attempt(async () => {
       await putAnswer(queryClient, conversation.id, () =>
@@ -51,21 +51,25 @@ export function useConversationActions() {
           archived: change.archived,
         }),
       );
-    }, done);
+    }, said);
 
   return {
     setPinned: (conversation: chat.Conversation, pinned: boolean) =>
-      update(conversation, { pinned }, pinned ? t("toast.kept") : t("toast.unkept")),
+      update(conversation, { pinned }, () =>
+        say(CHAT_ANSWERS, pinned ? "toast.kept" : "toast.unkept"),
+      ),
     mute: (conversation: chat.Conversation, forMs: MuteFor) =>
       update(
         conversation,
         { muted: true, mutedUntil: forMs === null ? undefined : new Date(Date.now() + forMs) },
-        t("toast.muted"),
+        () => say(CHAT_ANSWERS, "toast.muted"),
       ),
     unmute: (conversation: chat.Conversation) =>
-      update(conversation, { muted: false }, t("toast.unmuted")),
+      update(conversation, { muted: false }, () => say(CHAT_ANSWERS, "toast.unmuted")),
     setArchived: (conversation: chat.Conversation, archived: boolean) =>
-      update(conversation, { archived }, archived ? t("toast.archived") : t("toast.unarchived")),
+      update(conversation, { archived }, () =>
+        say(CHAT_ANSWERS, archived ? "toast.archived" : "toast.unarchived"),
+      ),
     /** How long what is sent from now on stays (0: for good). */
     setDisappearing: (conversation: chat.Conversation, afterSeconds: number) =>
       attempt(async () => {
@@ -96,13 +100,16 @@ export function useConversationActions() {
           });
           dropConversation(queryClient, conversation.id);
         },
-        clearHistory ? t("toast.cleared") : t("toast.hidden"),
+        () => say(CHAT_ANSWERS, clearHistory ? "toast.cleared" : "toast.hidden"),
       ),
     leave: (conversation: chat.Conversation) =>
-      attempt(async () => {
-        await conversationClient().leaveConversation({ conversationId: conversation.id });
-        dropConversation(queryClient, conversation.id);
-      }, t("common:people.left")),
+      attempt(
+        async () => {
+          await conversationClient().leaveConversation({ conversationId: conversation.id });
+          dropConversation(queryClient, conversation.id);
+        },
+        () => say(CHAT_ANSWERS, "common:people.left"),
+      ),
     /** Answers a message request. Declining is silent for the sender and drops the conversation. */
     respond: (conversation: chat.Conversation, accept: boolean) =>
       attempt(
@@ -110,7 +117,7 @@ export function useConversationActions() {
           await respondToRequest(queryClient, conversation.id, accept);
           if (!accept) dropConversation(queryClient, conversation.id);
         },
-        accept ? t("toast.requestAccepted") : t("toast.requestDeclined"),
+        () => say(CHAT_ANSWERS, accept ? "toast.requestAccepted" : "toast.requestDeclined"),
       ),
   };
 }

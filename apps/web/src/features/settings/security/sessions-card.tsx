@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, type identity, toMillis } from "@tokuly/api";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Globe, Laptop, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { Group, StateChip } from "../shell/settings-page";
@@ -49,10 +51,9 @@ export function SessionsCard() {
       );
     },
     onSuccess: (_, target) =>
-      toast.success(
-        target.kind === "one"
-          ? t("security.sessions.revoked")
-          : t("security.sessions.revokedOthers"),
+      say(
+        SETTINGS_ANSWERS,
+        target.kind === "one" ? "security.sessions.revoked" : "security.sessions.revokedOthers",
       ),
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
     onSettled: () => {

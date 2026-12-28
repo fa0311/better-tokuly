@@ -8,6 +8,7 @@ import {
   birthdateReasonRule,
   birthdateRule,
 } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,10 +16,10 @@ import { Text, View } from "react-native";
 import { ConfirmDialog } from "#/components/confirm";
 import { reasonOf, showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead, Page, Section } from "#/components/page";
-import { toast } from "#/components/toast";
 import { type Account, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { deviceZone } from "#/platform/device";
 import { BirthdateQuestion } from "./birthdate-question";
 import { settingsKeys, useBirthdate } from "./data";
@@ -200,12 +201,11 @@ function ConfirmChange({
           // Another account took over meanwhile: the answer is not shown to it.
           if (!isActive(account)) return;
           onOpenChange(false);
-          toast.success(
-            t(
-              response.route === identity.BirthdateChangeRoute.CORRECTION
-                ? "birthdate.change.done"
-                : "birthdate.change.asked",
-            ),
+          say(
+            SETTINGS_ANSWERS,
+            response.route === identity.BirthdateChangeRoute.CORRECTION
+              ? "birthdate.change.done"
+              : "birthdate.change.asked",
           );
           if (response.settings) queryClient.setQueryData(settingsKeys.settings, response.settings);
           queryClient.setQueryData(settingsKeys.birthdate, response.state);

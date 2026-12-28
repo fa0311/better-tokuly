@@ -30,10 +30,10 @@ export function useAssistSettings() {
   });
 }
 
-/** A change of the account's own settings that keeps what the server answers; `done` is said once it is made. No answer: nothing was changed. */
+/** A change of the account's own settings that keeps what the server answers; `said` runs once it is made. No answer: nothing was changed. */
 export function useAssistSettingsChange<T>(
   change: (input: T) => Promise<{ settings?: chat.AssistSettings } | undefined>,
-  done?: string,
+  said?: () => void,
 ) {
   const store = useStoreAssistSettings();
   return useMutation({
@@ -41,7 +41,7 @@ export function useAssistSettingsChange<T>(
     onSuccess: (answer) => {
       if (!answer) return;
       store(answer.settings);
-      if (done) toast.success(done);
+      said?.();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
   });

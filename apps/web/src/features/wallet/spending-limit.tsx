@@ -11,6 +11,7 @@ import {
   walletKeys,
   walletQueries,
 } from "@tokuly/core/wallet";
+import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import type { TFunction } from "i18next";
 import { ChevronRight, ShieldCheck } from "lucide-react";
@@ -24,6 +25,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { SectionTitle } from "./parts";
@@ -176,11 +178,9 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
       walletClient().setSpendingLimit({ limitYen: limitYen ?? undefined }),
     onSuccess: (response, limitYen) => {
       if (response.limit) queryClient.setQueryData(walletKeys.spendingLimit, response.limit);
-      toast.success(
-        limitYen === null
-          ? t("limit.cleared")
-          : t("limit.saved", { amount: yen(limitYen, i18n.language) }),
-      );
+      say(WALLET_ANSWERS, limitYen === null ? "limit.cleared" : "limit.saved", {
+        amount: limitYen === null ? undefined : yen(limitYen, i18n.language),
+      });
     },
   });
   /** A limit chosen with one press. */

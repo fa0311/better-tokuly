@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { identity } from "@tokuly/api";
 import { accountKeys, canAddAccount, deviceAccountsQuery } from "@tokuly/core/session";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Check, LogOut, Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { Group, SettingsPage, StateChip } from "../shell/settings-page";
 import { useSwitchAccount } from "./use-switch-account";
@@ -36,7 +38,7 @@ export function AccountsSection() {
     mutationFn: (sessionId: string) => authClient().removeDeviceAccount({ sessionId }),
     onSuccess: () => {
       setRemoving(null);
-      toast.success(t("removed"));
+      say(SETTINGS_ANSWERS, "accounts:removed");
       return queryClient.invalidateQueries({ queryKey: accountKeys.deviceAccounts });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "accounts" })),

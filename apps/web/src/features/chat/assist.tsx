@@ -11,6 +11,7 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
+import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { assistClient } from "./api";
 import { answerQuestion, resendAgreed, sendAgreed, useAssist } from "./assist-agreement";
@@ -291,7 +292,7 @@ export function AssistButton({
         "grid size-10 shrink-0 place-items-center rounded-full text-brand hover:bg-surface-2 disabled:text-ink-faint",
         refused && "opacity-55",
       )}
-      onClick={refused ? () => void toast(refused) : undefined}
+      onClick={refused ? () => explain(refused) : undefined}
     >
       {busy ? <Spinner className="size-5" /> : <Sparkles className="size-5" />}
     </button>

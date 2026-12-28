@@ -13,6 +13,7 @@ import {
   stampKeys,
   stampTextChanges,
 } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import {
   Crown,
   ExternalLink,
@@ -40,6 +41,7 @@ import { useFilePicker } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { studioClient, usePack } from "./api";
 import { StampMaker } from "./editor/stamp-maker";
@@ -93,10 +95,11 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     mutationFn: () => studioClient().submitPack({ packId: summary!.id }),
     onSuccess: (response) => {
       apply(response.pack);
-      toast.success(
+      say(
+        STAMPS_ANSWERS,
         response.pack?.summary?.status === stamp.PackStatus.PUBLISHED
-          ? t("toast.published")
-          : t("toast.submitted"),
+          ? "toast.published"
+          : "toast.submitted",
       );
     },
     onError,
@@ -106,7 +109,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     onSuccess: (response) => {
       apply(response.pack);
       setConfirmUnpublish(false);
-      toast.success(t("toast.unpublished"));
+      say(STAMPS_ANSWERS, "toast.unpublished");
     },
     onError,
   });
@@ -114,7 +117,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     mutationFn: () => studioClient().deletePack({ packId: summary!.id }),
     onSuccess: async () => {
       setConfirmDelete(false);
-      toast.success(t("toast.packDeleted"));
+      say(STAMPS_ANSWERS, "toast.packDeleted");
       await navigate({ to: "/stamps/studio" });
       await queryClient.invalidateQueries({ queryKey: stampKeys.all });
     },
@@ -142,7 +145,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   const saveListing = async (_: PackListing, changes: ReturnType<typeof packChanges>) => {
     const response = await studioClient().updatePack({ packId: summary!.id, ...changes });
     apply(response.pack);
-    toast.success(t("toast.packSaved"));
+    say(STAMPS_ANSWERS, "toast.packSaved");
   };
 
   /** Uploads ready-made files one after another and adds what made it to the pack. */
@@ -150,7 +153,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     if (!summary || files.length === 0) return;
     const { room } = packState(pack!, profile.data);
     const accepted = files.slice(0, room);
-    if (accepted.length < files.length) toast(t("studio.pack.tooMany", { count: room }));
+    if (accepted.length < files.length) say(STAMPS_ANSWERS, "studio.pack.tooMany", { count: room });
     if (accepted.length === 0) return;
 
     setUpload({ done: 0, total: accepted.length });
@@ -173,11 +176,11 @@ export function StudioPackScreen({ packId }: { packId: string }) {
           ).pack,
         );
       }
-      if (ready.length > 0) toast.success(t("toast.stampsAdded", { count: ready.length }));
+      if (ready.length > 0) say(STAMPS_ANSWERS, "toast.stampsAdded", { count: ready.length });
     } catch (error) {
       onError(error);
     }
-    if (failed > 0) toast.error(t("studio.pack.uploadFailed", { count: failed }));
+    if (failed > 0) say(STAMPS_ANSWERS, "studio.pack.uploadFailed", { count: failed });
     setUpload(null);
   };
 
@@ -429,7 +432,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
         submitLabel={t("studio.pack.makeSubmit")}
         onSubmit={async (made) => {
           apply((await studioClient().addStamps({ packId: summary.id, stamps: [made] })).pack);
-          toast.success(t("toast.stampsAdded", { count: 1 }));
+          say(STAMPS_ANSWERS, "toast.stampsAdded", { count: 1 });
         }}
       />
       {editing && (
@@ -638,7 +641,7 @@ function StampEditor({
         });
         // The answer carries only the stamp; the pack is read again so every copy of it agrees.
         await packChanged(queryClient, undefined);
-        toast.success(t("toast.renamed"));
+        say(STAMPS_ANSWERS, "toast.renamed");
         onClose();
       } catch (error) {
         const message = refuseFields(form, error, STAMP_META_FIELDS, "stamps");
@@ -650,7 +653,7 @@ function StampEditor({
     mutationFn: () => studioClient().updatePack({ packId, coverStampId: ref.id }),
     onSuccess: (response) => {
       onChanged(response.pack);
-      toast.success(t("toast.coverSet"));
+      say(STAMPS_ANSWERS, "toast.coverSet");
       // What was typed is still to be saved.
       if (Object.keys(stampTextChanges(opened, form.state.values)).length === 0) onClose();
     },
@@ -660,7 +663,7 @@ function StampEditor({
     mutationFn: () => studioClient().removeStamp({ stampId: ref.id }),
     onSuccess: (response) => {
       onChanged(response.pack);
-      toast.success(t("toast.stampRemoved"));
+      say(STAMPS_ANSWERS, "toast.stampRemoved");
       onClose();
     },
     onError,

@@ -1,4 +1,5 @@
 import { durationLimit } from "@tokuly/core/errors";
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { Camera, Images } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,7 @@ import { FullScreenModal } from "#/components/full-screen-modal";
 import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CameraScreen } from "./camera-screen";
 import { PictureEditor } from "./editor-screen";
@@ -85,9 +87,9 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
     const owner = account.current;
     if (!owner || !stillHere(owner) || incoming.length === 0) return;
     const usable = incoming.filter((media) => rules.kinds.includes(media.kind));
-    if (usable.length < incoming.length) toast.error(t("add.wrongKind"));
+    if (usable.length < incoming.length) say(MEDIA_ANSWERS, "add.wrongKind");
     const room = Math.max(0, rules.max);
-    if (usable.length > room) toast.error(t("add.tooMany", { count: room }));
+    if (usable.length > room) say(MEDIA_ANSWERS, "add.tooMany", { count: room });
     const kept = usable.slice(0, room);
     const done: LocalMedia[] = [];
     let editRest = true;
@@ -98,7 +100,7 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
         if (limit && media.duration !== undefined && media.duration > limit + 0.5) {
           // Too long for the surface: cut it here, or leave it out.
           if (!tools.includes("trim")) {
-            toast.error(t("add.tooLong", { limit: durationLimit(i18n, limit) }));
+            say(MEDIA_ANSWERS, "add.tooLong", { limit: durationLimit(i18n, limit) });
             continue;
           }
           const trimmed = await trimmer.trim(media, limit);

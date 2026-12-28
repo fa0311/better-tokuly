@@ -1,10 +1,10 @@
 import { useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { chat } from "@tokuly/api";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { API_KEY_FIELD_OF_REASON, API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { KeyRound, Send, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -12,6 +12,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import {
@@ -35,7 +36,7 @@ export function AiSettingsScreen() {
   const choose = useAssistSettingsChange(
     (input: { provider: chat.AiProvider; off: boolean }) =>
       assistClient().chooseAssistProvider(input),
-    t("aiSettings.saved"),
+    () => say(CHAT_ANSWERS, "aiSettings.saved"),
   );
   const data = settings.data;
   const standard = data?.providers.find((option) => option.isDefault);
@@ -184,14 +185,14 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
   const store = useStoreAssistSettings();
   const remove = useAssistSettingsChange(
     () => assistClient().removeOwnApiKey({ provider }),
-    t("aiSettings.keyRemoved"),
+    () => say(CHAT_ANSWERS, "aiSettings.keyRemoved"),
   );
   const form = useAppForm({
     defaultValues: { key: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
         store((await assistClient().setOwnApiKey({ provider, apiKey: value.key.trim() })).settings);
-        toast.success(t("aiSettings.keySaved"));
+        say(CHAT_ANSWERS, "aiSettings.keySaved");
         formApi.reset();
       } catch (error) {
         showRefusal(formApi, error, API_KEY_FIELD_OF_REASON, "chat");

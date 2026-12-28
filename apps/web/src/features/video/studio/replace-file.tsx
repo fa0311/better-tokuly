@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { media, toMillis, video } from "@tokuly/api";
 import { beingChecked } from "@tokuly/core/media";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { FileVideo, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +10,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError } from "#/components/ui/form";
 import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { uploadFile, waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient } from "../api";
@@ -77,7 +79,7 @@ export function ReplaceFile({
     onSuccess: (updated) => {
       setStep({ kind: "idle" });
       onStored(updated);
-      toast.success(t("studio.replace.started"));
+      say(VIDEO_ANSWERS, "studio.replace.started");
     },
     onError: (error) => {
       if (abort.current?.signal.aborted) return setStep({ kind: "idle" });
@@ -90,7 +92,7 @@ export function ReplaceFile({
       (await videoClient().cancelVideoReplacement({ videoId: summary.id })).video,
     onSuccess: (updated) => {
       onStored(updated);
-      toast.success(t("studio.replace.cancelled"));
+      say(VIDEO_ANSWERS, "studio.replace.cancelled");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });

@@ -10,6 +10,7 @@ import {
   whomKey,
 } from "@tokuly/core/drops";
 import { compactAge } from "@tokuly/core/format";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { Image } from "expo-image";
 import { Flag, MapPin, PackageOpen, Trash2 } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
@@ -28,8 +29,8 @@ import { asAccount } from "#/features/session/as-account";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { useNow } from "#/lib/clock";
 import { errorMessage, notThere } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { dropClient } from "../data";
 import { reportFreshFix } from "../fresh-fix";
@@ -90,7 +91,7 @@ export function DropPanel({
   const gone = notThere(read.error) || read.data === null;
   useEffect(() => {
     if (!gone) return;
-    toast(i18n.t("map:drops.gone"));
+    say(MAP_ANSWERS, "drops.gone");
     onGone();
   }, [gone, onGone]);
   if (gone) return null;
@@ -121,7 +122,7 @@ function Sealed({ drop, onSharing }: { drop: geo.Drop; onSharing(): void }) {
         return true;
       }),
     onSuccess: (opened) => {
-      if (opened) toast.success(t("drops.opened"));
+      if (opened) say(MAP_ANSWERS, "drops.opened");
     },
   });
   const refused = open.error && errorMessage(open.error, { namespace: "map" });
@@ -318,7 +319,7 @@ function DeleteDrop({ drop, onGone }: { drop: geo.Drop; onGone(): void }) {
       }),
     onSuccess: (removed) => {
       if (!removed) return;
-      toast.success(t("drops.deleted"));
+      say(MAP_ANSWERS, "drops.deleted");
       onGone();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),

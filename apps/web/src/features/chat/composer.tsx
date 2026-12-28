@@ -12,6 +12,7 @@ import {
   nextPostAt,
   type Shown,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import {
@@ -49,6 +50,7 @@ import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useNowUntil } from "#/lib/use-now-until";
@@ -262,23 +264,23 @@ export function Composer({
   const attach = async (picked: File[]) => {
     if (picked.length === 0) return;
     if (textOnly) {
-      if (limited) toast.error(t("composer.requestTextOnly"));
+      if (limited) say(CHAT_ANSWERS, "composer.requestTextOnly");
       return;
     }
     const fits = secret
       ? picked.filter((file) => file.size <= capabilities.maxSecretFileBytes)
       : picked;
     if (fits.length < picked.length)
-      toast.error(t("secret.fileTooLarge", { size: byteSize(capabilities.maxSecretFileBytes) }));
+      say(CHAT_ANSWERS, "secret.fileTooLarge", { size: byteSize(capabilities.maxSecretFileBytes) });
     const room = maxFiles - files.length;
-    if (fits.length > room) toast.error(t("composer.tooManyFiles", { count: maxFiles }));
+    if (fits.length > room) say(CHAT_ANSWERS, "composer.tooManyFiles", { count: maxFiles });
     const settled = await Promise.allSettled(
       fits.slice(0, Math.max(0, room)).map((file) => describeFile(file)),
     );
     const described = settled.flatMap((result) =>
       result.status === "fulfilled" ? [result.value] : [],
     );
-    if (described.length < settled.length) toast.error(t("composer.photoUnreadable"));
+    if (described.length < settled.length) say(CHAT_ANSWERS, "composer.photoUnreadable");
     setFiles((current) => [...current, ...described]);
     input.current?.focus({ preventScroll: true });
   };
@@ -404,9 +406,7 @@ export function Composer({
   /** The assistant's version replaces the draft; the toast offers the way back. */
   const rewritten = (next: string, original: string) => {
     change(next, next.length);
-    toast(t("assist.rewritten"), {
-      action: { label: t("assist.undo"), onClick: () => change(original, original.length) },
-    });
+    say(CHAT_ANSWERS, "assist.rewritten", {}, { step: () => change(original, original.length) });
   };
 
   if (closed) {

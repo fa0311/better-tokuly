@@ -1,11 +1,18 @@
 import { type common, errorReason, type social } from "@tokuly/api";
-import { askForBump, claimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/core/map";
+import {
+  askForBump,
+  type ClaimProblem,
+  claimProblem,
+  PRECISE_ENOUGH_METERS,
+} from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { nameAsGiven } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, reasonText } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { interactionClient } from "./data";
 import { reportFreshFix } from "./fresh-fix";
 
@@ -14,16 +21,14 @@ import { reportFreshFix } from "./fresh-fix";
  * place. Each says in a toast what came of it.
  */
 
-const t = (key: string, words?: object) => i18n.t(key, { ns: "map", ...words });
-
 /** What the friend is called where it was sent from. */
 type Whom = { user: common.UserSummary; name: string };
 
 /** Sends it as the account that tapped; a refusal is said, and answers `false`. */
-async function send(request: () => Promise<unknown>, done: string): Promise<boolean> {
+async function send(request: () => Promise<unknown>, said: () => void): Promise<boolean> {
   try {
     if ((await asAccount(request)) === undefined) return false;
-    toast.success(done);
+    said();
     return true;
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "map" }));
@@ -38,17 +43,26 @@ export const throwReaction = (
 ) =>
   send(
     () => interactionClient().sendMapReaction({ userIds, intensity, ...reaction }),
-    t("reactions.sent"),
+    () => say(MAP_ANSWERS, "reactions.sent"),
   );
 
 export const buzz = ({ user, name }: Whom) =>
-  send(() => interactionClient().buzz({ userId: user.id }), t("nudge.buzzSent", { name }));
+  send(
+    () => interactionClient().buzz({ userId: user.id }),
+    () => say(MAP_ANSWERS, "nudge.buzzSent", { name }),
+  );
 
 export const knock = ({ user, name }: Whom, count = 1) =>
   send(
     () => interactionClient().knock({ userId: user.id, count }),
-    t("nudge.knockSent", { name, count }),
+    () => say(MAP_ANSWERS, "nudge.knockSent", { name, count }),
   );
+
+/** A refused position, with a retry. */
+const showClaimProblem = (problem: ClaimProblem, retry: () => void): void =>
+  void toast.error(reasonText(problem) ?? "", {
+    action: { label: i18n.t("common:actions.retry"), onClick: retry },
+  });
 
 let bumping = false;
 
@@ -58,13 +72,13 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
   bumping = true;
   // The bump is of the account that tapped, also after the wait for a position.
   const owner = currentAccount();
-  const waiting = toast.loading(t("bump.waiting"));
+  const waiting = toast.loading(i18n.t("map:bump.waiting"));
   try {
     const own = await reportFreshFix();
-    if (!own) return void toast.error(t("bump.needLocation"));
+    if (!own) return void say(MAP_ANSWERS, "bump.needLocation");
     // An approximate position is refused anyway: said without asking.
     if (own.accuracyMeters > PRECISE_ENOUGH_METERS)
-      return void toast.error(i18n.t("LOCATION_TOO_COARSE", { ns: "errors" }));
+      return showClaimProblem("LOCATION_TOO_COARSE", () => void tryBump(myId, intensity));
     const bump = await asAccount(
       async () => ({
         met: await askForBump(interactionClient(), own, intensity),
@@ -73,18 +87,16 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
     );
     if (!bump) return;
     const other = bump.met?.participants.find((participant) => participant.id !== myId);
-    if (!bump.met || !other) return void toast(t("bump.nobody"));
+    if (!bump.met || !other) return void say(MAP_ANSWERS, "bump.nobody");
     const name = nameAsGiven({ user: other });
-    toast.success(
-      bump.met.friendRequestCreated
-        ? t("bump.requestSent", { name })
-        : t("reactions.bumped", { name, count: bump.met.pairCount }),
-    );
+    say(MAP_ANSWERS, bump.met.friendRequestCreated ? "bump.requestSent" : "reactions.bumped", {
+      name,
+      count: bump.met.pairCount,
+    });
   } catch (error) {
     const problem = claimProblem(errorReason(error));
-    toast.error(
-      problem ? i18n.t(problem, { ns: "errors" }) : errorMessage(error, { namespace: "map" }),
-    );
+    if (problem) showClaimProblem(problem, () => void tryBump(myId, intensity));
+    else toast.error(errorMessage(error, { namespace: "map" }));
   } finally {
     toast.dismiss(waiting);
     bumping = false;

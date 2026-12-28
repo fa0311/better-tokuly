@@ -3,11 +3,12 @@ import { common, engagement, geo } from "@tokuly/api";
 import { engagementKeys, favorPlace, refreshSaved } from "@tokuly/core/engagement";
 import { historyQueries } from "@tokuly/core/history";
 import { type LatLng, placeKeys, placeQueries, withDismissed } from "@tokuly/core/places";
-import { useTranslation } from "react-i18next";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { positionSoon, RECENT_FIX_MS, readLocationAccess } from "#/platform/location";
 
 export { asAccount };
@@ -46,7 +47,6 @@ export function usePlace(placeId: string) {
 
 /** Puts a place into the caller's お気に入り, or takes it out. */
 export function useFavorPlace(placeId: string) {
-  const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (favorite: boolean) =>
@@ -65,7 +65,7 @@ export function useFavorPlace(placeId: string) {
         queryKey: engagementKeys.subject({ type: common.SubjectType.PLACE, id: placeId }),
       });
       void refreshSaved(queryClient);
-      toast.success(t(favorite ? "place.savedToast" : "place.unsavedToast"));
+      say(PLACES_ANSWERS, favorite ? "place.savedToast" : "place.unsavedToast");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

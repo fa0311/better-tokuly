@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { LOCALE_METADATA, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
 import { Check } from "lucide-react";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { SelectField } from "#/components/ui/select";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { type Language, normalizeLanguage, setLanguage } from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe } from "../data";
 import { Group } from "../shell/settings-page";
@@ -40,7 +42,7 @@ export function RegionCard({ me }: { me: identity.Me }) {
       accountClient().updateProfile(patch),
     onSuccess: (response, patch) => {
       adoptMe(response.me);
-      if (patch.timeZone) toast.success(t("account.region.timeZoneSaved"));
+      if (patch.timeZone) say(SETTINGS_ANSWERS, "account.region.timeZoneSaved");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });

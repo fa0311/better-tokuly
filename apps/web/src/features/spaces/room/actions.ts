@@ -6,8 +6,8 @@ import { errorMessage } from "#/lib/errors";
 /** Something a person does in a room: the call, and what to say when it worked. */
 export interface RoomAction {
   call(): Promise<unknown>;
-  /** A toast for success; most actions show for themselves on the stage. */
-  done?: string;
+  /** Says that it worked; most actions show for themselves on the stage. */
+  said?(): void;
   /** Runs after success, before the lists of people are asked for again. */
   after?(): void;
 }
@@ -23,7 +23,7 @@ export function useRoomAction(spaceId: string) {
   return useMutation({
     mutationFn: (action: RoomAction) => action.call(),
     onSuccess: (_result, action) => {
-      if (action.done) toast.success(action.done);
+      action.said?.();
       action.after?.();
       void queryClient.invalidateQueries({ queryKey: spacesKeys.everyParticipants(spaceId) });
     },

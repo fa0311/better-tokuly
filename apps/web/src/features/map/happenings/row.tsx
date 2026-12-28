@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import { foundWords } from "@tokuly/core/drops";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { type Happening, mayTakeOff, takeOffMap } from "@tokuly/core/happenings";
 import { MapPinOff, MoreVertical } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
@@ -12,6 +13,7 @@ import { Menu } from "#/components/ui/menu";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useOpenHappening } from "./open";
@@ -120,7 +122,7 @@ function OwnMenu({ thing }: { thing: Happening }) {
   const takeOff = useMutation({
     mutationFn: () =>
       takeOffMap(queryClient, () => api().service(geo.WhereService), thing.where?.id ?? ""),
-    onSuccess: () => toast.success(t("happenings.takenOff")),
+    onSuccess: () => say(ENGAGEMENT_ANSWERS, "map:happenings.takenOff"),
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
   return (

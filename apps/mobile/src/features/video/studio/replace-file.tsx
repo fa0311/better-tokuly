@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { media, toMillis, video } from "@tokuly/api";
 import { beingChecked } from "@tokuly/core/media";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Camera, Film, RefreshCw } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -12,6 +13,7 @@ import { useRecordingLimit } from "#/features/media/limits";
 import { submitPost, usePosts } from "#/features/media/posts";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useWatchedAsset } from "#/lib/withheld";
 import { videoClient } from "../data";
@@ -59,7 +61,7 @@ export function ReplaceFile({
         confirmLabel: t("studio.replace.confirm"),
         onConfirm: () =>
           void submitPost({ kind: "videoFile", videoFile: { videoId: summary.id } }, [picked]).then(
-            () => toast.success(t("studio.replace.started")),
+            () => say(VIDEO_ANSWERS, "studio.replace.started"),
             (error: unknown) => toast.error(errorMessage(error, { namespace: "video" })),
           ),
       }),
@@ -71,7 +73,7 @@ export function ReplaceFile({
     onSuccess: (updated) => {
       if (!updated) return;
       onStored(updated);
-      toast.success(t("studio.replace.cancelled"));
+      say(VIDEO_ANSWERS, "studio.replace.cancelled");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });

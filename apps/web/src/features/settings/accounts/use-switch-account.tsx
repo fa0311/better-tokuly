@@ -1,11 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useHeldAccount, useNameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { enterAccount } from "./enter-account";
 import { SwitchCodeForm } from "./switch-code-form";
@@ -29,7 +31,7 @@ export function useSwitchAccount(to?: string): {
       setAsking(account);
       return;
     }
-    toast.success(t("switched", { name: nameOf({ user: response.me?.user }) }));
+    say(SETTINGS_ANSWERS, "accounts:switched", { name: nameOf({ user: response.me?.user }) });
     await enterAccount(to);
   };
   const change = useMutation({

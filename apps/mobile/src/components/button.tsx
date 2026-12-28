@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { toast } from "#/components/toast";
+import { explain } from "#/lib/say";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 /** The web's button variants: what fills the pill, what is written on it, and whether it is a sticker. */
@@ -119,7 +119,7 @@ export function Button({
       accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(loading) }}
       accessibilityHint={refused}
       disabled={inactive}
-      onPress={refused ? () => toast(refused) : onPress}
+      onPress={refused ? () => explain(refused) : onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={[

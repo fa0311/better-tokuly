@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, maxItems, toMillis } from "@tokuly/api";
 import { chatKeys, personId, putConversation, storeCreated } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { randomUUID } from "expo-crypto";
 import { CornerUpRight } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -15,6 +16,7 @@ import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { messageClient, useWho } from "./data";
 import { openTargets, type Target, TargetPicker } from "./target-picker";
@@ -203,7 +205,7 @@ export function ForwardSheet({
       if (!sent) return;
       for (const conversation of sent.opened) putConversation(queryClient, conversation);
       for (const copy of sent.messages) storeCreated(queryClient, copy);
-      toast.success(t("forward.done", { count: sent.count }));
+      say(CHAT_ANSWERS, "forward.done", { count: sent.count });
       onClose();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));

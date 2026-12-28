@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
 import { dayVideoLabel, makeVlogDayVideo } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { Clapperboard, Download } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useVlogDayVideo, vlogClient } from "./api";
 
@@ -26,9 +27,12 @@ export function DayVideoButton({ date, empty }: { date: string; empty: boolean }
       link.click();
     },
     onError: (error) =>
-      toast.error(t("vlog.dayVideo.failed"), {
-        description: errorMessage(error, { namespace: "moments" }),
-      }),
+      say(
+        MOMENTS_ANSWERS,
+        "vlog.dayVideo.failed",
+        {},
+        { detail: errorMessage(error, { namespace: "moments" }) },
+      ),
   });
   const ready = !empty && video?.status === READY;
   return (
