@@ -136,12 +136,12 @@ const LEVELS = ["bg-surface-3", "bg-brand/25", "bg-brand/50", "bg-brand/75", "bg
 
 /**
  * A year of study as a calendar of small squares, one column per week
- * (Monday on top), darker for longer days; it opens on the newest weeks.
+ * (Monday on top), darker for longer days; it opens on the newest weeks. Someone else's when `userId` is set.
  */
-export function Heatmap() {
+export function Heatmap({ userId = "" }: { userId?: string }) {
   const { t, i18n } = useTranslation(NS);
   const { data, isPending, isError, error, refetch, isLoadingError } = useQuery(
-    schoolQueries.heatmap(studyClient),
+    schoolQueries.heatmap(studyClient, userId),
   );
   const scroller = useRef<ScrollViewInstance>(null);
   if (isPending) return <Spinner />;

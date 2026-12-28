@@ -2,15 +2,17 @@ import { useMutation } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { lastCheerStillCounts, studyTime } from "@tokuly/core/school";
 import { router } from "expo-router";
+import { DoorOpen } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { INK_ON_BRIGHT } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asAccount, NS, studyClient, useAccountNow, useStudyingFriends } from "./data";
 import { SubjectPill } from "./parts";
 
@@ -20,11 +22,12 @@ const isBreak = (phase: school.TimerPhase) =>
 /**
  * Friends who are studying right now, as the server lets the caller see
  * them (a friend who hides their studying is not in the list), each with
- * 「がんばれ！」.
+ * the way into the room they study in and 「がんばれ！」.
  */
 export function StudyingFriends() {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
+  const { colors } = useTheme();
   const { data, error, isPending, dataUpdatedAt, refetch } = useStudyingFriends();
   const { ms: now } = useAccountNow(30_000);
   if (isPending) return <Spinner />;
@@ -78,6 +81,16 @@ export function StudyingFriends() {
                 </Text>
               </View>
             </View>
+            {friend.roomId ? (
+              <IconButton
+                testID={`studying-room-${friend.roomId}`}
+                label={t("study.joinRoom", { title: friend.roomTitle })}
+                icon={<DoorOpen size={20} color={colors.ink} />}
+                onPress={() =>
+                  router.push({ pathname: "/school/room", params: { roomId: friend.roomId } })
+                }
+              />
+            ) : null}
             {friend.user && <CheerButton userId={friend.user.id} name={name} />}
           </View>
         );
@@ -93,12 +106,14 @@ export function CheerButton({ userId, name }: { userId: string; name: string }) 
   const cheer = useMutation({
     mutationFn: () => asAccount(() => studyClient().cheerStudy({ userId })),
     onSuccess: (answer) => {
-      if (answer) setSent(true);
+      if (!answer) return;
+      setSent(true);
+      toast.success(t("study.cheerSent", { name }));
     },
     onError: (error) => {
       if (lastCheerStillCounts(error)) {
         setSent(true);
-        toast.error(t("study.cheerTooSoon"));
+        toast(t("study.cheerTooSoon"));
       } else toast.error(errorMessage(error, { namespace: NS }));
     },
   });

@@ -1,11 +1,10 @@
 import { useStore } from "@tanstack/react-form";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import {
   isBreak,
   phaseKey,
   refreshSchool,
-  schoolKeys,
   studyTime,
   type TimerView,
   timerText,
@@ -18,18 +17,20 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Button } from "#/components/button";
-import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { Spinner } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
+import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { Cheers } from "./cheers";
 import { studiedSecondsAt, timerAt } from "./clock";
-import { asAccount, NS, settingsClient, studyClient } from "./data";
+import { asAccount, NS, studyClient, useProgress, useSchoolSettings } from "./data";
 import { SubjectPill } from "./parts";
 import { askForReminders, useReminderPermission } from "./reminders";
 import { loadSession, takeSession, timerAccount, useStudyTimer } from "./session";
@@ -96,10 +97,7 @@ export function TimerCard() {
 
 function Idle() {
   const { t } = useTranslation(NS);
-  const settings = useQuery({
-    queryKey: schoolKeys.settings,
-    queryFn: async () => (await settingsClient().getSchoolSettings({})).settings,
-  });
+  const settings = useSchoolSettings();
   const form = useAppForm({
     defaultValues: { mode: "stopwatch" as Mode, subjectId: "", memo: "" },
     onSubmit: async ({ value, formApi }) => {
@@ -142,6 +140,16 @@ function Idle() {
               rounds: pomodoro?.rounds || 4,
             })
           : t("timer.stopwatchHint")}
+        {mode === "pomodoro" && (
+          <Text
+            testID="timer-lengths"
+            accessibilityRole="link"
+            onPress={() => router.push("/school/settings")}
+            className="font-bold text-brand"
+          >
+            {`  ${t("timer.changeLengths")}`}
+          </Text>
+        )}
       </Text>
       <form.AppField name="subjectId">
         {(field) => (
@@ -173,9 +181,8 @@ function Idle() {
 }
 
 function Running({ session }: { session: school.StudySession }) {
-  const { t, i18n } = useTranslation(NS);
+  const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const queryClient = useQueryClient();
   const now = useNow(250);
   const view = timerAt(session.timer, now);
   const studied = studiedSecondsAt(session, now);
@@ -201,32 +208,7 @@ function Running({ session }: { session: school.StudySession }) {
     onSuccess: (next) => next && takeSession(next),
     onError: fail,
   });
-  const stop = useMutation({
-    mutationFn: () => asAccount(() => studyClient().stopStudySession({})),
-    onSuccess: (response) => {
-      if (!response) return;
-      takeSession(undefined);
-      refreshSchool(queryClient, "study", "studying");
-      const seconds = response.session?.studiedSeconds ?? 0;
-      const progress = response.progress;
-      const reachedNow =
-        progress?.goalReached && progress.todaySeconds - seconds < progress.goalMinutes * 60;
-      toast(
-        reachedNow
-          ? t("timer.goalReached")
-          : t("timer.stopped", { time: studyTime(seconds, i18n.language) }),
-      );
-    },
-    onError: fail,
-  });
-  const confirmStop = () =>
-    void confirm({
-      title: t("timer.stopTitle"),
-      description: t("timer.stopBody"),
-      confirmLabel: t("timer.finish"),
-      cancelLabel: t("timer.keepGoing"),
-      onConfirm: () => stop.mutate(),
-    });
+  const [sheet, setSheet] = useState<"stop" | "cheers">();
 
   return (
     <>
@@ -239,13 +221,18 @@ function Running({ session }: { session: school.StudySession }) {
           </Text>
         ) : null}
         {session.cheerCount > 0 && (
-          <Text
+          <Pressable
             testID="timer-cheers"
-            className="overflow-hidden rounded-full bg-sun px-2.5 py-0.5 text-sm font-black"
-            style={{ color: INK_ON_BRIGHT }}
+            accessibilityRole="button"
+            accessibilityLabel={t("study.cheersCount", { count: session.cheerCount })}
+            hitSlop={8}
+            onPress={() => setSheet("cheers")}
+            className="h-7 justify-center rounded-full bg-sun px-2.5"
           >
-            📣 {session.cheerCount}
-          </Text>
+            <Text className="text-sm font-black" style={{ color: INK_ON_BRIGHT }}>
+              📣 {session.cheerCount}
+            </Text>
+          </Pressable>
         )}
       </View>
       {session.roomId ? (
@@ -295,9 +282,8 @@ function Running({ session }: { session: school.StudySession }) {
             testID="timer-stop"
             variant="danger"
             icon={<Square size={16} color="#ffffff" />}
-            loading={stop.isPending}
             disabled={control.isPending}
-            onPress={confirmStop}
+            onPress={() => setSheet("stop")}
           >
             {t("timer.stop")}
           </Button>
@@ -322,7 +308,76 @@ function Running({ session }: { session: school.StudySession }) {
           {t("mobile:school.timerNote", { minutes: Math.round(idleSeconds / 60) })}
         </Text>
       )}
+      <Sheet visible={sheet === "stop"} onClose={() => setSheet(undefined)} testID="timer-stopping">
+        {sheet === "stop" && <StopForm session={session} onDone={() => setSheet(undefined)} />}
+      </Sheet>
+      <Sheet
+        visible={sheet === "cheers"}
+        onClose={() => setSheet(undefined)}
+        testID="timer-cheers-sheet"
+      >
+        <View className="gap-3 pb-4">
+          <Text className="text-xl font-black text-ink">{t("study.cheersTitle")}</Text>
+          <Cheers sessionId={session.id} />
+        </View>
+      </Sheet>
     </>
+  );
+}
+
+/** Ends the session, with a last chance to note what was done. */
+function StopForm({ session, onDone }: { session: school.StudySession; onDone(): void }) {
+  const { t, i18n } = useTranslation(NS);
+  const queryClient = useQueryClient();
+  const form = useAppForm({
+    defaultValues: { memo: session.memo },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await asAccount(() => studyClient().stopStudySession(value));
+        if (!response) return;
+        takeSession(undefined);
+        refreshSchool(queryClient, "study", "studying");
+        const seconds = response.session?.studiedSeconds ?? 0;
+        const progress = response.progress;
+        const reachedNow =
+          progress?.goalReached && progress.todaySeconds - seconds < progress.goalMinutes * 60;
+        toast.success(
+          reachedNow
+            ? t("timer.goalReached")
+            : t("timer.stopped", { time: studyTime(seconds, i18n.language) }),
+        );
+        onDone();
+      } catch (error) {
+        showRefusal(formApi, error, {}, NS);
+      }
+    },
+  });
+  return (
+    <FormScrollView contentContainerClassName="gap-4 pb-4">
+      <View className="gap-0.5">
+        <Text className="text-xl font-black text-ink">{t("timer.stopTitle")}</Text>
+        <Text className="text-sm text-ink-soft">{t("timer.stopBody")}</Text>
+      </View>
+      <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="timer-stop-memo"
+            label={t("timer.memo")}
+            maxLength={SCHOOL_MEMO_MAX}
+            placeholder={t("timer.memoPlaceholder")}
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton testID="timer-finish" block>
+          {t("timer.finish")}
+        </form.SubmitButton>
+      </form.AppForm>
+      <Button testID="timer-keep-going" block variant="ghost" onPress={onDone}>
+        {t("timer.keepGoing")}
+      </Button>
+    </FormScrollView>
   );
 }
 
@@ -333,10 +388,7 @@ const FACE_SIZE = 256;
 
 /**
  * The face of a timer: the digits (counting up for a stopwatch, down for a
- * pomodoro phase) inside a ring that empties with the phase.
- */
-/**
- * A timer as a ring and its digits. `studiedSeconds` is the caller's own
+ * pomodoro phase) inside a ring that empties with the phase. `studiedSeconds` is the caller's own
  * study time (left out for a room the caller is not in: a stopwatch then
  * shows how long the room's timer has run).
  */
@@ -408,9 +460,10 @@ export function TimerFace({ view, studiedSeconds }: { view: TimerView; studiedSe
   );
 }
 
-/** The way to the timer on the school screen: what it shows now, or an invitation to start. */
+/** The way to the timer on the school screen: what it shows now, or today's study time and the streak. */
 export function TimerEntry() {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
+  const { data: progress } = useProgress();
   const { colors } = useTheme();
   const session = useStudyTimer((state) => state.session);
   return (
@@ -427,7 +480,11 @@ export function TimerEntry() {
         {session ? (
           <EntryClock session={session} />
         ) : (
-          <Text className="text-sm font-bold text-on-brand">{t("mobile:school.timerStart")}</Text>
+          <Text testID="school-timer-today" className="text-sm font-bold text-on-brand">
+            {progress
+              ? `${t("study.today")} ${studyTime(progress.todaySeconds, i18n.language)} · 🔥 ${t("study.streakDays", { count: progress.streakDays })}`
+              : " "}
+          </Text>
         )}
       </View>
       <Play size={20} color={colors["on-brand"]} />

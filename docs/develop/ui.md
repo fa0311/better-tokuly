@@ -747,3 +747,9 @@ empty state), so a
 screen can be carried over by reading it. In the app, a sticker-outlined block is a `Card` (a quiet one a
 `Panel`), a label over a control is a `Field` (`TextField` is one), a number in a range is a `Slider`, and the
 end of a paged list is `LoadMore` (`loadMore(query)` for a list's `onEndReached`).
+
+**An app screen has everything its web page has**: every action, every entry of its menus, every fact it states,
+and its loading, empty, failed and offline states. What the web says in a dialog the app may say in a sheet or a
+screen of its own, but no row of the app names the web as the place where a thing is done. What stays on the web
+is the short list of [`product.md`](../product.md#web-only). A page that gains something gains it in both apps in the
+same change.
