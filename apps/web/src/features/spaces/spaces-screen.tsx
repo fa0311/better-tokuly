@@ -18,14 +18,22 @@ import { useBadge } from "#/stores/badges";
 import { useLiveSpaces, useMySpaces, usePopularTags, useUpcomingSpaces } from "./api";
 import { HangoutsTab } from "./hangout/hangouts-tab";
 import { MySpaceActions } from "./my-space-actions";
-import { FriendsInRoomsStrip } from "./presence";
 import { ReminderButton } from "./reminder-button";
 import { SpaceCard } from "./space-card";
 import { SpaceForm } from "./space-form";
-import type { SpacesTab } from "./spaces-search";
+import type { SpacesSearch, SpacesTab } from "./spaces-search";
+import { TogetherList } from "./together";
 
 /** The way in to the audio rooms: what is on, what is coming, the person's hangouts and own rooms. */
-export function SpacesScreen({ tab, tag }: { tab: SpacesTab; tag: string }) {
+export function SpacesScreen({
+  tab,
+  tag,
+  kind,
+}: {
+  tab: SpacesTab;
+  tag: string;
+  kind: SpacesSearch["kind"];
+}) {
   const { t } = useTranslation("spaces");
   const navigate = useNavigate();
   const invitations = useBadge("spaces");
@@ -66,8 +74,13 @@ export function SpacesScreen({ tab, tag }: { tab: SpacesTab; tag: string }) {
         {tab === "discover" && (
           <Discover
             tag={tag}
-            onTag={(next) =>
-              void navigate({ to: "/spaces", search: next ? { tag: next } : {}, replace: true })
+            kind={kind}
+            onSearch={(next) =>
+              void navigate({
+                to: "/spaces",
+                search: { tag: tag || undefined, kind, ...next },
+                replace: true,
+              })
             }
             onCreate={() => setCreating("now")}
           />
@@ -88,22 +101,22 @@ type Language = "" | "ja" | "en";
 
 function Discover({
   tag,
-  onTag,
+  kind,
+  onSearch,
   onCreate,
 }: {
   tag: string;
-  onTag(tag: string): void;
+  kind: SpacesSearch["kind"];
+  onSearch(next: Pick<SpacesSearch, "tag" | "kind">): void;
   onCreate(): void;
 }) {
   const { t } = useTranslation("spaces");
   const [language, setLanguage] = useState<Language>("");
   const [remindersOnly, setRemindersOnly] = useState(false);
-  const friends = useLiveSpaces(spaces.LiveScope.FRIENDS);
   const trending = useLiveSpaces(spaces.LiveScope.PUBLIC, tag, language);
   const upcoming = useUpcomingSpaces(tag, language, remindersOnly);
   // Unread is quiet: a filter; the rooms are listed without it.
   const tags = usePopularTags(language);
-  const withFriends = friends.data?.pages.flatMap((page) => page.spaces) ?? [];
   // A tag that is being filtered by stays on offer, also when nothing is live under it.
   const offered = [
     ...(tag && !tags.data?.some((entry) => entry.tag === tag) ? [tag] : []),
@@ -112,21 +125,7 @@ function Discover({
 
   return (
     <div className="flex flex-col gap-8">
-      <FriendsInRoomsStrip />
-
-      {notRead(friends) && (
-        <NotRead query={friends} namespace="spaces" loading={<Held />} compact />
-      )}
-      {withFriends.length > 0 && (
-        <Section title={t("discover.friends")}>
-          <Grid>
-            {withFriends.map((space) => (
-              <SpaceCard key={space.id} space={space} />
-            ))}
-          </Grid>
-          <LoadMore query={friends} />
-        </Section>
-      )}
+      <TogetherList kind={kind} onKind={(next) => onSearch({ kind: next })} />
 
       <Section
         title={t("discover.trending")}
@@ -149,7 +148,7 @@ function Discover({
               <FilterChip
                 key={entry}
                 active={tag === entry}
-                onClick={() => onTag(tag === entry ? "" : entry)}
+                onClick={() => onSearch({ tag: tag === entry ? undefined : entry })}
               >
                 #{entry}
               </FilterChip>

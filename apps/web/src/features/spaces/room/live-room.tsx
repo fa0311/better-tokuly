@@ -39,6 +39,7 @@ import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
@@ -117,6 +118,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
     await enterSpace(queryClient, space);
     setEntering(false);
   };
+  useJoinAsked(spaceId, !inside, () => void enter());
   const leave = async () => {
     setLeaving(true);
     await leaveVenue(queryClient);

@@ -16,13 +16,13 @@ env:
       PASSWORD: ${PASSWORD}
 
 # The friend opens their room now (see the script), and the rooms from the last tab show it
-# under ともだちがいるルーム.
+# under 今みんながいるところ.
 - runScript: ../scripts/space-room.js
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: spaces }
 - extendedWaitUntil:
-    visible: { id: "spaces-friends" }
+    visible: { id: "together-room" }
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 23-spaces

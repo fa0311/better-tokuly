@@ -11,6 +11,7 @@ import { EmptyState, FloatingBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
+import { useJoinAsked } from "#/lib/join-asked";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, videoKeys } from "../api";
 import { Thumbnail } from "../video-card";
@@ -140,6 +141,7 @@ export function PartyScreen({ code }: { code: string }) {
   });
 
   const current = session ?? existing.data ?? undefined;
+  useJoinAsked(partyId, open && !existing.isPending && !current, () => join.mutate());
   if (current?.party && current.self) {
     return (
       <PartyRoomView

@@ -100,6 +100,8 @@
     "./link-cards": "./src/link-cards/index.ts",
     "./live": "./src/live/index.ts",
     "./spaces": "./src/spaces/index.ts",
+    "./spaces/joining": "./src/spaces/joining.ts",
+    "./spaces/kinds": "./src/spaces/kinds.ts",
     "./stamps": "./src/stamps/index.ts",
     "./stamps/shelves": "./src/stamps/shelves.ts",
     "./stamps/tabs": "./src/stamps/tabs.ts",

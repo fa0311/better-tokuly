@@ -34,6 +34,7 @@ import { ActionButtons } from "#/features/engagement/action-buttons";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFriendsById, useFriendsKnown } from "#/features/map/data";
 import { cn } from "#/lib/cn";
+import { useJoinAsked } from "#/lib/join-asked";
 import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
@@ -329,6 +330,9 @@ function CallBanner() {
   const { conversation, accepted } = useConversationContext();
   const call = useLiveCall(conversation.activeCallId);
   const mine = useCallSession((state) => state.active?.callId);
+  useJoinAsked(call?.id ?? "", accepted && !mine, () => {
+    if (call) void joinCall(queryClient, call);
+  });
   // One that runs says by itself that there are calls here.
   if (!call || !accepted || mine === call.id) return null;
   const joined = joinedParticipants(call);

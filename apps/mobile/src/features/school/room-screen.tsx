@@ -38,6 +38,7 @@ import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { useJoinAsked } from "#/lib/join-asked";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -191,6 +192,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
     },
     onError: fail,
   });
+  useJoinAsked(room.id, !room.joined, () => join.mutate());
   const leave = useMutation({
     mutationFn: () => asAccount(() => roomClient().leaveStudyRoom({})),
     onSuccess: (response) => {

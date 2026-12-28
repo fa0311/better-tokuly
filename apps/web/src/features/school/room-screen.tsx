@@ -42,6 +42,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
+import { useJoinAsked } from "#/lib/join-asked";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -158,6 +159,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     },
     onError: toastError,
   });
+  useJoinAsked(roomId, room !== undefined && !room?.joined, () => join.mutate());
   const leave = useMutation({
     mutationFn: () => roomClient().leaveStudyRoom({}),
     onSuccess: (response) => {

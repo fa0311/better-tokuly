@@ -9,6 +9,7 @@ import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { useJoinAsked } from "#/lib/join-asked";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { alertError } from "../data";
@@ -70,6 +71,7 @@ export function PartyScreen({ code }: { code: string }) {
   };
 
   const current = session ?? existing.data ?? undefined;
+  useJoinAsked(partyId, open && !existing.isPending && !current, () => void join());
   if (current?.party && current.self)
     return (
       <PartyRoomView
