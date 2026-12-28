@@ -7,12 +7,13 @@ import argparse
 import json
 import math
 import random
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from itertools import groupby
 from pathlib import Path
+from typing import Iterator
 
 import torch
 from torch.utils.data import Dataset
@@ -23,6 +24,9 @@ DEFAULT_MODEL = "google-bert/bert-base-multilingual-cased"
 DEFAULT_MODEL_REVISION = "3f076fdb1ab68d5b2880cb87a0886f315b8146f8"
 DEFAULT_AFFINITY_HALF_LIFE_DAYS = 30
 SERVING_POOL_SIZE = 500
+# Not categories: IDEA writes `None` where there is none, and `test` on the articles its experiment put into the readers' lists by hand,
+# which says that somebody was shown the article.
+NO_CATEGORY = {"none", "test"}
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,30 @@ class Example:
     label: int
     group: int
     fallback_score: float = 0.0
+    clicks_so_far: int = 0
+
+
+@dataclass(frozen=True)
+class Query:
+    """A reader who opens articles they have not read, and what was known of them just before."""
+
+    user_id: str
+    available_at: float
+    history: tuple[str, ...]
+    events: tuple[Interaction, ...]
+    targets: tuple[str, ...]
+    consumed: frozenset[str]
+
+
+@dataclass(frozen=True)
+class Split:
+    """The queries before one global moment, and the first of each reader after it."""
+
+    cutoff: float
+    training: list[Query]
+    validation: list[Query]
+    # Readers of each article before the cutoff.
+    popularity: Counter[str]
 
 
 def read_json(path: Path):
@@ -91,7 +119,7 @@ def read_articles(path: Path) -> dict[str, Article]:
                 categories.append(value.strip())
             elif isinstance(value, list):
                 categories.extend(item.strip() for item in value if isinstance(item, str) and item.strip())
-        categories = list(dict.fromkeys(categories))
+        categories = [name for name in dict.fromkeys(categories) if name.casefold() not in NO_CATEGORY]
         if article_id and (outlet or categories):
             try:
                 published_at = timestamp(row.get("datePublished"))
@@ -146,24 +174,10 @@ def latest_click_history(events: list[Interaction]) -> list[str]:
     return sorted(last_clicked_at, key=lambda article_id: (last_clicked_at[article_id], article_id))
 
 
-def sample_negatives(
-    candidates: list[str],
-    publication_times: list[float],
-    articles: dict[str, Article],
-    available_at: float,
-    consumed: set[str],
-    count: int,
-    rng: random.Random,
-) -> list[str]:
-    eligible = [article_id for article_id in serving_pool(candidates, publication_times, available_at) if article_id not in consumed]
+def sample_negatives(catalog: Catalog, query: Query, count: int, rng: random.Random) -> list[str]:
+    eligible = [article_id for article_id in catalog.pool_at(query.available_at) if article_id not in query.consumed]
     rng.shuffle(eligible)
     return eligible[:count]
-
-
-def serving_pool(candidates: list[str], publication_times: list[float], available_at: float) -> list[str]:
-    available_end = bisect_right(publication_times, available_at)
-    available_start = max(available_end - SERVING_POOL_SIZE, 0)
-    return candidates[available_start:available_end]
 
 
 def affinity_at(
@@ -194,6 +208,93 @@ def feed_score(article: Article, affinity: dict[str, float], available_at: float
     return freshness * math.exp(min(6.0, max(-6.0, interest)) * 0.35)
 
 
+class Catalog:
+    """The articles in the order they came out."""
+
+    def __init__(self, articles: dict[str, Article]):
+        published = sorted((article.published_at, article_id) for article_id, article in articles.items())
+        self.times = [published_at for published_at, _ in published]
+        self.ids = [article_id for _, article_id in published]
+
+    def pool_at(self, available_at: float) -> list[str]:
+        """What the feed ranks at that moment: the newest articles."""
+        end = bisect_right(self.times, available_at)
+        return self.ids[max(end - SERVING_POOL_SIZE, 0) : end]
+
+
+def split_queries(
+    sequences: dict[str, list[Interaction]], catalog: Catalog, validation_fraction: float, *, first_only: bool = True
+) -> Split:
+    """`first_only`: one validation query per reader, so that whoever reads much does not count for more."""
+    all_events = sorted(event.occurred_at for user_events in sequences.values() for event in user_events)
+    if len(all_events) < 2:
+        raise ValueError("the dataset needs at least two dated interactions")
+    cutoff = all_events[min(max(int(len(all_events) * (1 - validation_fraction)), 1), len(all_events) - 1)]
+    split = Split(cutoff, [], [], Counter())
+    for user_id, events in sorted(sequences.items()):
+        before = [event for event in events if event.occurred_at < cutoff]
+        if not before:
+            continue
+        split.popularity.update({event.article_id for event in before})
+        history: list[str] = []
+        past: list[Interaction] = []
+        # Repeated reads update the history, but a target is an article the reader had not opened.
+        for occurred_at, together in groupby(events, key=lambda event: event.occurred_at):
+            together = list(together)
+            opened = list(dict.fromkeys(event.article_id for event in together))
+            reachable = set(catalog.pool_at(occurred_at))
+            targets = tuple(article_id for article_id in opened if article_id not in history and article_id in reachable)
+            if history and targets:
+                query = Query(
+                    user_id, occurred_at, tuple(history), tuple(past), targets, frozenset(history) | frozenset(opened)
+                )
+                (split.validation if occurred_at >= cutoff else split.training).append(query)
+                if first_only and occurred_at >= cutoff:
+                    break
+            for article_id in opened:
+                if article_id in history:
+                    history.remove(article_id)
+                history.append(article_id)
+            past.extend(together)
+    return split
+
+
+def first_reads(sequences: dict[str, list[Interaction]]) -> dict[str, list[float]]:
+    """When each article was opened, once per reader."""
+    reads: dict[str, list[float]] = defaultdict(list)
+    for events in sequences.values():
+        for article_id, occurred_at in {event.article_id: event.occurred_at for event in reversed(events)}.items():
+            reads[article_id].append(occurred_at)
+    return {article_id: sorted(times) for article_id, times in reads.items()}
+
+
+def pairs(
+    query: Query,
+    slate: list[tuple[str, int]],
+    group: int,
+    articles: dict[str, Article],
+    reads: dict[str, list[float]],
+    max_history: int,
+    affinity_half_life_days: int | None = None,
+) -> Iterator[Example]:
+    """The reader with each article of the slate, and what the baselines say of it (the feed's score with a half-life)."""
+    at = query.available_at
+    history = article_history(list(query.history), articles, max_history, at)
+    affinity = affinity_half_life_days and affinity_at(list(query.events), articles, at, affinity_half_life_days)
+    for article_id, label in slate:
+        article = articles[article_id]
+        yield Example(
+            history,
+            article_id,
+            article.features_at(at),
+            article.published_at,
+            label,
+            group,
+            0.0 if affinity is None else feed_score(article, affinity, at),
+            bisect_left(reads.get(article_id, []), at),
+        )
+
+
 def build_examples(
     sequences: dict[str, list[Interaction]],
     articles: dict[str, Article],
@@ -206,137 +307,43 @@ def build_examples(
     validation_fraction: float,
     seed: int,
     affinity_half_life_days: int = DEFAULT_AFFINITY_HALF_LIFE_DAYS,
-) -> tuple[list[Example], list[Example], Counter[str], float]:
+) -> tuple[list[Example], list[Example], Split]:
+    """The pairs to train on, the validation slates, and the queries: `group` of a slate is its place in `validation`."""
     rng = random.Random(seed)
-    all_events = sorted(event.occurred_at for user_events in sequences.values() for event in user_events)
-    if len(all_events) < 2:
-        raise ValueError("the dataset needs at least two dated interactions")
-    cutoff_index = min(max(int(len(all_events) * (1 - validation_fraction)), 1), len(all_events) - 1)
-    validation_cutoff = all_events[cutoff_index]
-
-    published = sorted((article.published_at, article_id) for article_id, article in articles.items())
-    publication_times = [published_at for published_at, _ in published]
-    published_ids = [article_id for _, article_id in published]
-    training_positives: list[tuple[str, str, set[str], float]] = []
-    validation_users: list[tuple[str, list[Interaction], list[str], set[str], float]] = []
-    popularity: Counter[str] = Counter()
-
-    for user_id, events in sorted(sequences.items()):
-        training_events = [event for event in events if event.occurred_at < validation_cutoff]
-        training_items = [event.article_id for event in training_events]
-        if not training_items:
-            continue
-        popularity.update(set(training_items))
-        training_history: list[str] = []
-        seen_training: set[str] = set()
-        for occurred_at, same_time_events in groupby(training_events, key=lambda event: event.occurred_at):
-            same_time_items = list(dict.fromkeys(event.article_id for event in same_time_events))
-            new_items = [article_id for article_id in same_time_items if article_id not in seen_training]
-            reachable_items = set(serving_pool(published_ids, publication_times, occurred_at))
-            train_targets = [article_id for article_id in new_items if article_id in reachable_items]
-            if training_history and train_targets:
-                history = article_history(training_history, articles, max_history, occurred_at)
-                consumed_prefix = seen_training | set(same_time_items)
-                for article_id in train_targets:
-                    training_positives.append((history, article_id, consumed_prefix, occurred_at))
-            for article_id in same_time_items:
-                if article_id in training_history:
-                    training_history.remove(article_id)
-                training_history.append(article_id)
-            seen_training.update(same_time_items)
-
-        # Simulate a reader continuing after the global cutoff. Repeated reads
-        # update history, but the target must be a previously unseen article.
-        history_items = latest_click_history(training_events)
-        history_events = training_events.copy()
-        seen = set(training_items)
-        validation_events = [event for event in events if event.occurred_at >= validation_cutoff]
-        for occurred_at, same_time_events in groupby(validation_events, key=lambda event: event.occurred_at):
-            same_time_events = list(same_time_events)
-            same_time_items = list(dict.fromkeys(event.article_id for event in same_time_events))
-            new_items = [article_id for article_id in same_time_items if article_id not in seen]
-            reachable_items = set(serving_pool(published_ids, publication_times, occurred_at))
-            validation_targets = [article_id for article_id in new_items if article_id in reachable_items]
-            if validation_targets:
-                validation_users.append(
-                    (
-                        article_history(history_items, articles, max_history, occurred_at),
-                        history_events.copy(),
-                        validation_targets,
-                        seen | set(same_time_items),
-                        occurred_at,
-                    )
-                )
-                break
-            for article_id in same_time_items:
-                if article_id in history_items:
-                    history_items.remove(article_id)
-                history_items.append(article_id)
-            history_events.extend(same_time_events)
-            seen.update(same_time_items)
-
+    catalog = Catalog(articles)
+    split = split_queries(sequences, catalog, validation_fraction)
+    reads = first_reads(sequences)
+    positives = [(query, article_id) for query in split.training for article_id in query.targets]
     if max_train_positives:
-        rng.shuffle(training_positives)
-        training_positives = training_positives[:max_train_positives]
-    rng.shuffle(validation_users)
-    validation_users = validation_users[:max_valid_users] if max_valid_users else validation_users
+        rng.shuffle(positives)
+        positives = positives[:max_train_positives]
+    rng.shuffle(split.validation)
+    if max_valid_users:
+        del split.validation[max_valid_users:]
 
     training: list[Example] = []
-    for history, positive_id, consumed, available_at in training_positives:
-        training.append(
-            Example(
-                history,
-                positive_id,
-                articles[positive_id].features_at(available_at),
-                articles[positive_id].published_at,
-                1,
-                -1,
-            )
-        )
-        for negative_id in sample_negatives(
-            published_ids, publication_times, articles, available_at, consumed, negatives_per_positive, rng
-        ):
-            training.append(
-                Example(
-                    history,
-                    negative_id,
-                    articles[negative_id].features_at(available_at),
-                    articles[negative_id].published_at,
-                    0,
-                    -1,
-                )
-            )
-
+    for query, positive_id in positives:
+        slate = [(positive_id, 1), *((one, 0) for one in sample_negatives(catalog, query, negatives_per_positive, rng))]
+        training.extend(pairs(query, slate, -1, articles, reads, max_history))
     validation: list[Example] = []
-    for group, (history, history_events, positive_ids, consumed, available_at) in enumerate(validation_users):
-        affinity = affinity_at(history_events, articles, available_at, half_life_days=affinity_half_life_days)
-        for positive_id in positive_ids:
-            validation.append(
-                Example(
-                    history,
-                    positive_id,
-                    articles[positive_id].features_at(available_at),
-                    articles[positive_id].published_at,
-                    1,
-                    group,
-                    feed_score(articles[positive_id], affinity, available_at),
-                )
-            )
-        for negative_id in sample_negatives(
-            published_ids, publication_times, articles, available_at, consumed, validation_negatives, rng
-        ):
-            validation.append(
-                Example(
-                    history,
-                    negative_id,
-                    articles[negative_id].features_at(available_at),
-                    articles[negative_id].published_at,
-                    0,
-                    group,
-                    feed_score(articles[negative_id], affinity, available_at),
-                )
-            )
-    return training, validation, popularity, validation_cutoff
+    for group, query in enumerate(split.validation):
+        negatives = sample_negatives(catalog, query, validation_negatives, rng)
+        slate = [*((one, 1) for one in query.targets), *((one, 0) for one in negatives)]
+        validation.extend(pairs(query, slate, group, articles, reads, max_history, affinity_half_life_days))
+    return training, validation, split
+
+
+def baselines(validation: list[Example], popularity: Counter[str]) -> dict[str, dict[str, float]]:
+    """What a ranking has to beat, on the same slates."""
+    return {
+        # Every read until the moment of the query: what a server can count. The bar.
+        "popularity_so_far": ranking_metrics(validation, [float(example.clicks_so_far) for example in validation]),
+        # Reads before the cutoff alone. It knows nothing of an article that came out later, so it says little.
+        "popularity_at_cutoff": ranking_metrics(
+            validation, [float(popularity[example.article_id]) for example in validation]
+        ),
+        "feed_score_category_proxy": ranking_metrics(validation, [example.fallback_score for example in validation]),
+    }
 
 
 class RankingDataset(Dataset):
@@ -370,6 +377,11 @@ class PairCollator:
 
 
 def ranking_metrics(examples: list[Example], scores: list[float]) -> dict[str, float]:
+    return {name: float(values.mean()) for name, values in metrics_per_query(examples, scores).items()}
+
+
+def metrics_per_query(examples: list[Example], scores: list[float]) -> dict[str, torch.Tensor]:
+    """In the order of the groups."""
     ordered_scores = [0.0] * len(examples)
     groups: dict[int, list[int]] = defaultdict(list)
     for index, example in enumerate(examples):
@@ -387,12 +399,11 @@ def ranking_metrics(examples: list[Example], scores: list[float]) -> dict[str, f
     predictions = torch.tensor(ordered_scores, dtype=torch.float32)
     targets = torch.tensor([example.label for example in examples], dtype=torch.long)
     indexes = torch.tensor([example.group for example in examples], dtype=torch.long)
+    options = {"empty_target_action": "error", "aggregation": lambda values, dim: values}
     return {
-        "mrr": float(RetrievalMRR(empty_target_action="error")(predictions, targets, indexes=indexes)),
-        "recall@10": float(RetrievalRecall(top_k=10, empty_target_action="error")(predictions, targets, indexes=indexes)),
-        "ndcg@10": float(
-            RetrievalNormalizedDCG(top_k=10, empty_target_action="error")(predictions, targets, indexes=indexes)
-        ),
+        "mrr": RetrievalMRR(**options)(predictions, targets, indexes=indexes),
+        "recall@10": RetrievalRecall(top_k=10, **options)(predictions, targets, indexes=indexes),
+        "ndcg@10": RetrievalNormalizedDCG(top_k=10, **options)(predictions, targets, indexes=indexes),
     }
 
 
@@ -453,7 +464,7 @@ def main() -> None:
 
     articles = read_articles(args.dataset_dir / "articles.json")
     sequences = read_sequences(args.dataset_dir / "interactions.json", articles)
-    training, validation, popularity, validation_cutoff = build_examples(
+    training, validation, split = build_examples(
         sequences,
         articles,
         max_history=args.max_history,
@@ -489,6 +500,8 @@ def main() -> None:
         dataloader_pin_memory=False,
         dataloader_num_workers=0,
         remove_unused_columns=False,
+        per_device_eval_batch_size=args.batch_size * 8,
+        bf16=torch.cuda.is_available() and not args.cpu,
         use_cpu=args.cpu,
         seed=args.seed,
         data_seed=args.seed,
@@ -505,12 +518,7 @@ def main() -> None:
     probabilities = torch.softmax(torch.as_tensor(prediction.predictions), dim=-1)[:, 1].tolist()
     metrics = {
         "fine_tuned_transformer": ranking_metrics(validation, probabilities),
-        "popularity_baseline": ranking_metrics(
-            validation, [float(popularity[example.article_id]) for example in validation]
-        ),
-        "feed_score_category_proxy_baseline": ranking_metrics(
-            validation, [example.fallback_score for example in validation]
-        ),
+        **baselines(validation, split.popularity),
     }
 
     trainer.save_model(str(args.output))
@@ -533,7 +541,7 @@ def main() -> None:
         "validation_fraction": args.validation_fraction,
         "affinity_half_life_days": args.affinity_half_life_days,
         "serving_pool_size": SERVING_POOL_SIZE,
-        "validation_cutoff_utc": datetime.fromtimestamp(validation_cutoff, timezone.utc).isoformat(),
+        "validation_cutoff_utc": datetime.fromtimestamp(split.cutoff, timezone.utc).isoformat(),
         "train_pairs": len(training),
         "validation_users": len({example.group for example in validation}),
         "metrics": metrics,
