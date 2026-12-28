@@ -54,7 +54,7 @@ export function MonthGrid({
   day(day: string, inMonth: boolean): MonthDay | undefined;
   /** The days are still being read. */
   busy?: boolean;
-  /** Of the month; a day's is `<testId>-<YYYY-MM-DD>`. */
+  /** Of the month; that of a day that says something is `<testId>-<YYYY-MM-DD>`. */
   testId?: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -103,14 +103,15 @@ export function MonthGrid({
           .flat()
           .map((day) => {
             const inMonth = monthOf(day) === month;
+            const said = describe(day, inMonth);
             return (
               <Day
                 key={day}
                 day={day}
                 inMonth={inMonth}
                 isToday={day === today}
-                testId={testId && `${testId}-${day}`}
-                {...describe(day, inMonth)}
+                testId={said && testId && `${testId}-${day}`}
+                {...said}
               />
             );
           })}

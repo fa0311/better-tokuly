@@ -55,7 +55,7 @@ export function MonthGrid({
   firstMonth?: string;
   lastMonth?: string;
   day(day: string, inMonth: boolean): MonthDay | undefined;
-  /** Of the month; a day's is `<testID>-<YYYY-MM-DD>`. */
+  /** Of the month; that of a day that says something is `<testID>-<YYYY-MM-DD>`. */
   testID: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -99,14 +99,15 @@ export function MonthGrid({
         <View key={week[0]} className="flex-row">
           {week.map((day) => {
             const inMonth = monthOf(day) === month;
+            const said = describe(day, inMonth);
             return (
               <View key={day} className="aspect-square flex-1 p-0.5">
                 <Day
                   number={Number(day.slice(8))}
                   inMonth={inMonth}
                   isToday={day === today}
-                  testID={`${testID}-${day}`}
-                  {...describe(day, inMonth)}
+                  testID={said && `${testID}-${day}`}
+                  {...said}
                 />
               </View>
             );
@@ -134,7 +135,7 @@ function Day({
   ink,
   mark,
   corner,
-}: Partial<MonthDay> & { number: number; inMonth: boolean; isToday: boolean; testID: string }) {
+}: Partial<MonthDay> & { number: number; inMonth: boolean; isToday: boolean; testID?: string }) {
   const { colors } = useTheme();
   const plain = onPress && inMonth ? colors["ink-soft"] : colors["ink-faint"];
   return (
