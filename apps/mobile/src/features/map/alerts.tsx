@@ -54,7 +54,7 @@ export function AlertSheet({
 }
 
 function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; onDone(): void }) {
-  const { t } = useTranslation(["map", "places"]);
+  const { t, i18n } = useTranslation(["map", "places"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const own = useLocations((state) => state.own);
@@ -77,6 +77,7 @@ function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; on
         trigger,
         recurring,
         names: { thisSpot: t("safety.thisSpot"), mySpot: t("safety.mySpotName") },
+        language: i18n.language,
       }),
     onSuccess: ({ pending }) => {
       toast.success(t(pending ? "safety.createdPending" : "safety.created"));

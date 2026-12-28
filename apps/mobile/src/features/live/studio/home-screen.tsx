@@ -5,11 +5,12 @@ import { compactCount } from "@tokuly/core/engagement";
 import { liveQueries } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Gift, Layers, Plus, Radio, ShieldCheck } from "lucide-react-native";
+import { Gift, Layers, Radio, ShieldCheck } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
@@ -58,18 +59,15 @@ export function LiveStudioScreen() {
     );
   return (
     <Page testID="live-studio">
+      <NewButton testID="live-studio-new" onPress={() => router.push("/studio/live/new")}>
+        {t("studio.new")}
+      </NewButton>
       {channels.length > 1 && (
         <View className="-mx-4">
           <ChannelPicker channels={channels} selectedId={channelId} onSelect={select} />
         </View>
       )}
-      <Button
-        testID="live-studio-new"
-        icon={<Plus size={18} color={colors["on-brand"]} />}
-        onPress={() => router.push("/studio/live/new")}
-      >
-        {t("studio.new")}
-      </Button>
+
       <View accessibilityLabel={t("studio.tools")} className="flex-row flex-wrap gap-2">
         {TOOLS.map(({ path, icon: Icon, label }) => (
           <Button

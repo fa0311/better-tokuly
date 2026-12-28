@@ -625,7 +625,7 @@ export default {
   overlays: {
     title: "OBSオーバーレイ",
     lead: "配信画面にチャットやアラートを重ねるウィジェット。URLをOBSの「ブラウザ」ソースに貼りつけるだけ！",
-    add: "ウィジェットを追加",
+    add: "追加",
     addTitle: "ウィジェットを追加",
     create: "追加する",
     created: "ウィジェットを追加したよ！",

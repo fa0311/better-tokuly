@@ -132,7 +132,6 @@ type. Two features can be built side by side without touching the same file.
 | --- | --- | --- |
 | `background.tsx` | a component | runs on every page while signed in: realtime listeners, toasts, ringing |
 | `hub-card.tsx` | a component | a widget on the hub page instead of the tile |
-| `nav.ts` | `NavClaim` | which primary item (map, chat, notes, watch) is lit on the area's routes, beyond its sub-pages |
 | `link-actions.ts` | `LinkActions` | what can be done with the area's things from their card in a conversation |
 | `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot: a number, the owner's own number, a link to its page about them, a more-menu entry, a card, a tab |
 | `badges.ts` | `BadgeSource` | the area's badge, from its queries |
@@ -148,8 +147,8 @@ type. Two features can be built side by side without touching the same file.
 
 - A new area is reachable once `@tokuly/core/navigation` lists it: as a sub-page of a section
   (`SUB_PAGES`), or, rarely, as a hub entry (`HUB_ENTRIES`, at most twelve). `src/seams/reachability.test.ts`
-  fails for a route nobody leads to. A `nav.ts` is needed only for routes outside the sub-pages that
-  belong under a primary item.
+  fails for a route nobody leads to. Which primary item is lit on a route outside the sub-pages is
+  `PRIMARY_PATHS` there.
 - Unfriending and blocking call `forgetUser(queryClient, userId)` (`#/seams/forget-user`); a
   feature that caches other people's content takes theirs out in its `forget-user.ts`, or drops
   its lists. A block also runs every `forget-blocked-user.ts`.

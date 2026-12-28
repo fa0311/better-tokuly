@@ -22,6 +22,9 @@ import {
 } from "./listing";
 import { reelAt, reelQuery } from "./reel";
 
+/** Pushed: the same in both languages. */
+const told = (value: feed.Happening) => create(feed.HappenedSchema, { ja: value, en: value });
+
 const entry = (id: string, userId = "aoi") => ({
   id: `entry-${id}`,
   actor: { id: userId },
@@ -97,16 +100,40 @@ describe("what stands until it ends", () => {
     ]);
   });
 
+  it("puts what happened in the listings in the app's language", () => {
+    for (const [language, words] of [
+      ["ja", "写真をのせたよ"],
+      ["en-US", "Posted a photo"],
+    ] as const) {
+      const queryClient = new QueryClient();
+      const key = mapKeys.happeningsIn("anywhere");
+      queryClient.setQueryData<Listing>(key, []);
+      const said = (summary: string) => ({ activity: { ...entry("n"), summary } });
+      applyFeedEvent(queryClient, language, {
+        event: {
+          case: "happened",
+          value: create(feed.HappenedSchema, {
+            ja: said("写真をのせたよ"),
+            en: said("Posted a photo"),
+          }),
+        },
+        goneReadNumber: 0n,
+      });
+      const listing = queryClient.getQueryData<Listing>(key);
+      expect(listing?.map(({ activity }) => activity?.summary)).toEqual([words]);
+    }
+  });
+
   it("has its sheet asked for again when it is told anew, or something left the map", async () => {
     const queryClient = new QueryClient();
     const tell = (event: feed.FeedEvent["event"]) =>
-      applyFeedEvent(queryClient, { event, goneReadNumber: 0n });
+      applyFeedEvent(queryClient, "ja", { event, goneReadNumber: 0n });
     const hold = () => queryClient.setQueryData(mapKeys.drop("d"), null);
     const stale = () => queryClient.getQueryState(mapKeys.drop("d"))?.isInvalidated;
     hold();
-    tell({ case: "happened", value: left("other") });
+    tell({ case: "happened", value: told(left("other")) });
     expect(stale()).toBe(false);
-    tell({ case: "happened", value: left("d") });
+    tell({ case: "happened", value: told(left("d")) });
     await vi.waitFor(() => expect(stale()).toBe(true));
     for (const event of [
       { case: "goneWhereId", value: "w" },
@@ -133,7 +160,7 @@ describe("a post whose place is held with its engagement", () => {
 
   it("loses the place with what is taken off the map, and nothing else does", async () => {
     const { queryClient, state } = setUp();
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneWhereId", value: "other" },
       goneReadNumber: 0n,
     });
@@ -145,7 +172,7 @@ describe("a post whose place is held with its engagement", () => {
 
   it("is asked for again when everything of somebody left the map", async () => {
     const { queryClient, state } = setUp();
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneUserId", value: "aoi" },
       goneReadNumber: 0n,
     });
@@ -164,7 +191,7 @@ describe("what is told in another order than it was read in", () => {
   const allGone = (value: string, goneReadNumber: bigint) =>
     ({ event: { case: "goneUserId", value }, goneReadNumber }) as const;
   const happened = (value: feed.Happening) =>
-    ({ event: { case: "happened", value }, goneReadNumber: 0n }) as const;
+    ({ event: { case: "happened", value: told(value) }, goneReadNumber: 0n }) as const;
   const key = mapKeys.happeningsIn("anywhere");
   const held = (queryClient: QueryClient) =>
     ids(queryClient.getQueryData<Listing>(key))?.flat() ?? [];
@@ -190,10 +217,10 @@ describe("what is told in another order than it was read in", () => {
       queryClient.getQueryData<{ pages: moments.ListFriendMomentsResponse[] }>(momentKeys.friends)
         ?.pages[0]?.moments[0]?.where?.id,
     ];
-    applyFeedEvent(queryClient, gone("short", 6n));
+    applyFeedEvent(queryClient, "ja", gone("short", 6n));
     expect(everywhere()).toEqual(["short", "short", "short"]);
     // It closed once more while that was read.
-    applyFeedEvent(queryClient, gone("short", 7n));
+    applyFeedEvent(queryClient, "ja", gone("short", 7n));
     expect(everywhere()).toEqual([undefined, "", undefined]);
   });
 
@@ -205,10 +232,10 @@ describe("what is told in another order than it was read in", () => {
       read("earlier", 4n),
       read("mine", 4n, "mei"),
     ]);
-    applyFeedEvent(queryClient, gone("old", 5n));
-    applyFeedEvent(queryClient, gone("new", 5n));
+    applyFeedEvent(queryClient, "ja", gone("old", 5n));
+    applyFeedEvent(queryClient, "ja", gone("new", 5n));
     expect(held(queryClient)).toEqual(["trip", "new", "earlier", "mine"]);
-    applyFeedEvent(queryClient, allGone("aoi", 5n));
+    applyFeedEvent(queryClient, "ja", allGone("aoi", 5n));
     expect(held(queryClient)).toEqual(["trip", "new", "mine"]);
   });
 
@@ -223,7 +250,7 @@ describe("what is told in another order than it was read in", () => {
       const client = () => ({ listHappenings: () => answered }) as never;
       const reading = queryClient.fetchQuery(happeningQueries.newest(client));
       await Promise.resolve();
-      applyFeedEvent(queryClient, gone("short", 6n));
+      applyFeedEvent(queryClient, "ja", gone("short", 6n));
       answer({ happenings: [read("short", readNumber)] });
       expect(ids(await reading)?.flat()).toEqual(left);
     }
@@ -244,15 +271,15 @@ describe("what is told in another order than it was read in", () => {
   it("does not take in what was read before it was found gone and arrives after", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(key, []);
-    applyFeedEvent(queryClient, gone("short", 6n));
+    applyFeedEvent(queryClient, "ja", gone("short", 6n));
     // Said again by an older reading: the later one still counts.
-    applyFeedEvent(queryClient, gone("short", 3n));
-    applyFeedEvent(queryClient, allGone("mei", 6n));
-    applyFeedEvent(queryClient, happened(read("short", 5n)));
-    applyFeedEvent(queryClient, happened(read("hers", 6n, "mei")));
+    applyFeedEvent(queryClient, "ja", gone("short", 3n));
+    applyFeedEvent(queryClient, "ja", allGone("mei", 6n));
+    applyFeedEvent(queryClient, "ja", happened(read("short", 5n)));
+    applyFeedEvent(queryClient, "ja", happened(read("hers", 6n, "mei")));
     expect(held(queryClient)).toEqual([]);
-    applyFeedEvent(queryClient, happened(read("short", 7n)));
-    applyFeedEvent(queryClient, happened(read("hers", 7n, "mei")));
+    applyFeedEvent(queryClient, "ja", happened(read("short", 7n)));
+    applyFeedEvent(queryClient, "ja", happened(read("hers", 7n, "mei")));
     expect(held(queryClient)).toEqual(["hers", "short"]);
   });
 
@@ -265,7 +292,7 @@ describe("what is told in another order than it was read in", () => {
   it("goes whenever it was read when no reading is named", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(key, [read("a", 7n), read("b", 7n)]);
-    applyFeedEvent(queryClient, gone("a", 0n));
+    applyFeedEvent(queryClient, "ja", gone("a", 0n));
     dropHappening(queryClient, "b");
     expect(held(queryClient)).toEqual([]);
   });
@@ -302,8 +329,8 @@ describe("what an app holds", () => {
 
   it("changes in every part of it with an event", () => {
     const { queryClient, held } = setUp();
-    applyFeedEvent(queryClient, {
-      event: { case: "happened", value: happening("new") },
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "happened", value: told(happening("new")) },
       goneReadNumber: 0n,
     });
     expect(held("anywhere")).toEqual(["new", "a", "m"]);
@@ -347,14 +374,17 @@ describe("what an app holds", () => {
         items: [{ activity: entry("a") }, { activity: entry("photo") }],
       } as object),
     );
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneWhereId", value: "photo" },
       goneReadNumber: 0n,
     });
     expect(held("here")).toEqual(["trip", "note"]);
     expect(reel(queryClient)).toEqual(["a"]);
-    applyFeedEvent(queryClient, { event: { case: "goneWhereId", value: "a" }, goneReadNumber: 0n });
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "goneWhereId", value: "a" },
+      goneReadNumber: 0n,
+    });
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneWhereId", value: "taken" },
       goneReadNumber: 0n,
     });
@@ -368,9 +398,12 @@ describe("what an app holds", () => {
     const { queryKey } = happenedQuery(() => ({}) as never, { lat: 1, lng: 2 });
     const held = () => ids(queryClient.getQueryData<Listing>(queryKey))?.flat();
     queryClient.setQueryData(queryKey, [happening("a"), happening("b"), happening("m", "mei")]);
-    applyFeedEvent(queryClient, { event: { case: "goneWhereId", value: "a" }, goneReadNumber: 0n });
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "goneWhereId", value: "a" },
+      goneReadNumber: 0n,
+    });
     expect(held()).toEqual(["b", "m"]);
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneUserId", value: "aoi" },
       goneReadNumber: 0n,
     });
@@ -380,19 +413,22 @@ describe("what an app holds", () => {
   it("ignores what it does not know", () => {
     const { queryClient, placed } = setUp();
     const before = queryClient.getQueryData(mapKeys.happeningsIn("anywhere"));
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneWhereId", value: "unknown" },
       goneReadNumber: 0n,
     });
-    applyFeedEvent(queryClient, { event: { case: "goneWhereId", value: "" }, goneReadNumber: 0n });
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "goneWhereId", value: "" },
+      goneReadNumber: 0n,
+    });
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneUserId", value: "ren" },
       goneReadNumber: 0n,
     });
-    applyFeedEvent(queryClient, { event: { case: undefined }, goneReadNumber: 0n });
+    applyFeedEvent(queryClient, "ja", { event: { case: undefined }, goneReadNumber: 0n });
     expect(queryClient.getQueryData(mapKeys.happeningsIn("anywhere"))).toBe(before);
     expect(placed()).toEqual(["1", "2"]);
-    applyFeedEvent(new QueryClient(), {
+    applyFeedEvent(new QueryClient(), "ja", {
       event: { case: "goneUserId", value: "aoi" },
       goneReadNumber: 0n,
     });
@@ -408,14 +444,17 @@ describe("what an app holds", () => {
     await vi.waitFor(() => expect(answers).toHaveLength(1));
     answers[0]?.({ happenings: [happening("a"), happening("cafe"), happening("m", "mei")] });
     await vi.waitFor(() => expect(held()).toEqual(["a", "cafe", "m"]));
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneUserId", value: "aoi" },
       goneReadNumber: 0n,
     });
     expect(held()).toEqual(["m"]);
     await vi.waitFor(() => expect(answers).toHaveLength(2));
     // What goes while it is read again does not come back with the answer.
-    applyFeedEvent(queryClient, { event: { case: "goneWhereId", value: "m" }, goneReadNumber: 0n });
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "goneWhereId", value: "m" },
+      goneReadNumber: 0n,
+    });
     answers[1]?.({ happenings: [happening("cafe"), happening("m", "mei")] });
     await vi.waitFor(() => expect(held()).toEqual(["cafe"]));
     off();
@@ -435,10 +474,16 @@ describe("what an app holds", () => {
       queryClient.getQueryData<feed.GetMapStoryTrayResponse>(mapKeys.storyTray)?.entries.length;
     await vi.waitFor(() => expect(tray()).toBe(1));
     entries = [];
-    applyFeedEvent(queryClient, { event: { case: "goneWhereId", value: "a" }, goneReadNumber: 0n });
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "goneWhereId", value: "a" },
+      goneReadNumber: 0n,
+    });
     await vi.waitFor(() => expect(tray()).toBe(0));
-    applyFeedEvent(queryClient, { event: { case: "goneWhereId", value: "b" }, goneReadNumber: 0n });
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "goneWhereId", value: "b" },
+      goneReadNumber: 0n,
+    });
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneUserId", value: "aoi" },
       goneReadNumber: 0n,
     });
@@ -454,7 +499,10 @@ describe("what an app holds", () => {
       ({ listMapStories: () => new Promise((resolve) => (answer = resolve)) }) as never;
     const read = queryClient.fetchQuery(reelQuery(client, "aoi", "me"));
     await Promise.resolve();
-    applyFeedEvent(queryClient, { event: { case: "goneWhereId", value: "a" }, goneReadNumber: 0n });
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "goneWhereId", value: "a" },
+      goneReadNumber: 0n,
+    });
     const items = [{ activity: entry("a") }, { activity: entry("b") }];
     answer({ reels: [{ user: { id: "aoi" }, items }] });
     await read;
@@ -469,8 +517,8 @@ describe("what an app holds", () => {
     await Promise.resolve();
     dropHappening(queryClient, "gone");
     dropHappeningsOf(queryClient, "mei");
-    applyFeedEvent(queryClient, {
-      event: { case: "happened", value: happening("new") },
+    applyFeedEvent(queryClient, "ja", {
+      event: { case: "happened", value: told(happening("new")) },
       goneReadNumber: 0n,
     });
     answer({ happenings: [happening("gone"), happening("m", "mei"), happening("a")] });

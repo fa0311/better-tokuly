@@ -219,8 +219,10 @@ message FriendLocation {
   // Name of a custom or public place they are at, when shared.
   string place_name = 13;
   string place_emoji = 14;
-  // Coarse area name, e.g. "渋谷区" or "Shibuya, Tokyo".
-  string locality = 15;
+  // Coarse area name, e.g. "渋谷区" and "Shibuya, Tokyo". In both languages in
+  // the list and in what is pushed: a push has no request to take one from, and
+  // the apps it reaches may each be in another.
+  tokuly.common.v1.LocalizedText locality = 15;
   // ISO 3166-1 alpha-2 country code of the position.
   string country_code = 16;
   // App is open right now (green halo).
@@ -1010,9 +1012,9 @@ enum RegionKind {
 message Region {
   string id = 1;
   RegionKind kind = 2;
-  string name = 3;
-  // Localized name for the caller's language, when known.
-  string local_name = 4;
+  // In both languages: a region entered for the first time is pushed, and a
+  // push has no request to take one from.
+  tokuly.common.v1.LocalizedText name = 3;
   string country_code = 5;
   double area_km2 = 6;
   tokuly.common.v1.LatLng center = 7;

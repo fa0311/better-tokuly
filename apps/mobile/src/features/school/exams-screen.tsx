@@ -9,6 +9,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -50,6 +51,9 @@ export function ExamsScreen() {
         })
       }
     >
+      <NewButton testID="exam-add" onPress={() => router.push("/school/exam-form")}>
+        {t("exams.add")}
+      </NewButton>
       <Block
         title={t("due.title")}
         action={
@@ -75,19 +79,7 @@ export function ExamsScreen() {
           <ChevronRight size={16} color={colors.brand} />
         </Pressable>
       </Block>
-      <Block
-        title={t("exams.title")}
-        action={
-          <Button
-            testID="exam-add"
-            size="sm"
-            icon={<Plus size={16} color={colors.surface} />}
-            onPress={() => router.push("/school/exam-form")}
-          >
-            {t("exams.add")}
-          </Button>
-        }
-      >
+      <Block title={t("exams.title")}>
         {notRead(exams) ? (
           <NotRead
             query={exams}

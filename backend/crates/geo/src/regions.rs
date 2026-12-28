@@ -8,7 +8,10 @@ use std::{collections::HashMap, io::BufRead as _, sync::Arc};
 
 use parking_lot::RwLock;
 use tokuly_core::prelude::*;
-use tokuly_proto::geo::{Region, RegionKind};
+use tokuly_proto::{
+    common::LocalizedText,
+    geo::{Region, RegionKind},
+};
 
 use crate::{
     Geo,
@@ -44,17 +47,20 @@ pub struct RegionMeta {
     pub center: Point,
 }
 
+fn said(ja: &str, en: &str) -> LocalizedText {
+    LocalizedText { ja: ja.to_owned(), en: en.to_owned(), ..Default::default() }
+}
+
 impl RegionMeta {
     pub fn display_name(&self, ja: bool) -> &str {
         if ja && !self.name_ja.is_empty() { &self.name_ja } else { &self.name }
     }
 
-    pub fn to_proto(&self, ja: bool) -> Region {
+    pub fn to_proto(&self) -> Region {
         Region {
             id: self.id.clone(),
             kind: self.kind.into(),
-            name: self.name.clone(),
-            local_name: if ja { self.name_ja.clone() } else { String::new() },
+            name: said(self.display_name(true), &self.name).into(),
             country_code: self.country_code.clone(),
             area_km2: self.area_km2,
             center: math::lat_lng(self.center.0, self.center.1).into(),
@@ -79,12 +85,11 @@ impl RegionIndex {
     }
 
     /// The whole world as a region.
-    pub fn world(&self, ja: bool) -> Region {
+    pub fn world(&self) -> Region {
         Region {
             id: WORLD_ID.to_owned(),
             kind: RegionKind::REGION_KIND_WORLD.into(),
-            name: "World".to_owned(),
-            local_name: if ja { "世界".to_owned() } else { String::new() },
+            name: said("世界", "World").into(),
             area_km2: self.world_area_km2,
             ..Default::default()
         }
@@ -441,14 +446,14 @@ mod tests {
     }
 
     #[test]
-    fn region_messages_carry_the_local_name_only_when_asked() {
+    fn region_messages_carry_the_name_in_both_languages() {
         let tokyo =
             RegionMeta { name: "Tokyo".into(), name_ja: "東京都".into(), ..meta("JP-13", KIND_ADMIN1, "JP") };
-        assert_eq!(tokyo.to_proto(true).local_name, "東京都");
-        assert_eq!(tokyo.to_proto(false).local_name, "");
+        let name = tokyo.to_proto().name;
+        assert_eq!((name.ja.as_str(), name.en.as_str()), ("東京都", "Tokyo"));
         assert_eq!((tokyo.display_name(true), tokyo.display_name(false)), ("東京都", "Tokyo"));
         assert_eq!(meta("X", KIND_COUNTRY, "X").display_name(true), "X", "falls back to the English name");
-        let world = RegionIndex { world_area_km2: 1.5e8, ..Default::default() }.world(true);
-        assert_eq!((world.id.as_str(), world.local_name.as_str(), world.area_km2), (WORLD_ID, "世界", 1.5e8));
+        let world = RegionIndex { world_area_km2: 1.5e8, ..Default::default() }.world();
+        assert_eq!((world.id.as_str(), world.name.ja.as_str(), world.area_km2), (WORLD_ID, "世界", 1.5e8));
     }
 }

@@ -1,7 +1,9 @@
+import { primaryOf } from "@tokuly/core/navigation";
 import { type Href, router, useNavigationContainerRef, useRootNavigationState } from "expo-router";
 import { CommonActions } from "expo-router/react-navigation";
 import { useEffect } from "react";
-import { isTabRoute } from "./destinations";
+import { TABS } from "#/seams/tabs";
+import { isTabRoute, pageOf } from "./destinations";
 
 /**
  * The tabs under everything else. The signed-in app is a stack of what covers the whole screen (a
@@ -18,22 +20,32 @@ interface Level {
 
 const levelOf = (route: Level["routes"][number] | undefined) => route?.state as Level | undefined;
 
-/** The tab shown last, in front or under what was opened from it: the bar marks it. */
-export function markedTab(level: Level | undefined): string | undefined {
+/**
+ * The tab the bar marks: the one in front, or the one the page in front belongs to however it was
+ * opened, as on the web. What covers the bar marks nothing: the page under it does.
+ */
+export function markedTab(level: Level | undefined, ofPages = false): string | undefined {
   for (const route of (level?.routes ?? [])
     .slice(0, (level?.index ?? Number.POSITIVE_INFINITY) + 1)
     .reverse()) {
-    if (route.name !== "(tabs)") {
-      const found = markedTab(levelOf(route));
-      if (found) return found;
-      continue;
+    if (route.name === "(tabs)") {
+      const tabs = levelOf(route);
+      const shown = tabs?.routes[tabs.index ?? tabs.routes.length - 1]?.name;
+      // Just pushed, its own state is not made yet: where it is going is in its parameters.
+      return shown ?? (route.params as { screen?: string } | undefined)?.screen ?? "map";
     }
-    const tabs = levelOf(route);
-    const shown = tabs?.routes[tabs.index ?? tabs.routes.length - 1]?.name;
-    // Just pushed, its own state is not made yet: where it is going is in its parameters.
-    return shown ?? (route.params as { screen?: string } | undefined)?.screen ?? "map";
+    if (ofPages) return tabOfPage(route);
+    const found = markedTab(levelOf(route), route.name === "(pages)");
+    if (found) return found;
   }
   return undefined;
+}
+
+/** The tab of the primary item a page is of; the web's page shown in the app says which it is. */
+function tabOfPage({ name, params }: Level["routes"][number]): string | undefined {
+  const shown = name === "web" ? (params as { path?: string } | undefined)?.path : undefined;
+  const primary = primaryOf(pathOf(shown ?? pageOf(name)));
+  return TABS.find((tab) => tab.primary === primary)?.name;
 }
 
 export function useMarkedTab(): string {

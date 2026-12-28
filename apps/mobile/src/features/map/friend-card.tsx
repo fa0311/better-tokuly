@@ -96,7 +96,7 @@ export function FriendCard({
         {location && (
           <View className="flex-row items-center gap-2">
             <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-black text-ink">
-              📍 {placeText(placeWords(location), t) || t("friend.somewhere")}
+              📍 {placeText(placeWords(location), t, i18n.language) || t("friend.somewhere")}
             </Text>
             {distance !== null && (
               <Text testID="friend-distance" className="text-sm font-black text-ink-soft">

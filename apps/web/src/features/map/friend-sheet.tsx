@@ -55,8 +55,8 @@ import { useMapUi } from "./ui-store";
 
 /** Where someone is, in words (`placeWords`); empty while it is not known. */
 export function usePlaceText(): (location: geo.FriendLocation | undefined) => string {
-  const { t } = useTranslation("map");
-  return (location) => (location ? placeText(placeWords(location), t) : "");
+  const { t, i18n } = useTranslation("map");
+  return (location) => (location ? placeText(placeWords(location), t, i18n.language) : "");
 }
 
 /** The panel for a friend: who, where, how they are doing, and everything you can do with them. */

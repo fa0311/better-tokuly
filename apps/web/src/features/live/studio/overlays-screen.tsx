@@ -30,6 +30,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow, TextField } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -506,8 +507,13 @@ function Overlays({
   channelId,
   ask,
   onUnsaved,
+  creating,
+  onCreating: setCreating,
 }: {
   channelId: string;
+  /** The form of a new widget is open: its button is in the page's header. */
+  creating: boolean;
+  onCreating(creating: boolean): void;
   /** Asks before the open widget is closed with unsaved changes. */
   ask: LeaveGuard["ask"];
   onUnsaved(unsaved: boolean): void;
@@ -515,7 +521,6 @@ function Overlays({
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [openId, setOpenId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
   const overlays = useQuery(liveQueries.overlays(overlayClient, channelId));
   const presets = useQuery(liveQueries.overlayPresets(overlayClient));
   const form = useAppForm({
@@ -598,17 +603,6 @@ function Overlays({
               </Section>
             );
           })}
-          {list.length < OVERLAY_LIMIT && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              icon={<Plus className="size-4" />}
-              // The new widget opens in place of the one that is open.
-              onClick={() => ask(() => setCreating(true))}
-            >
-              {t("overlays.add")}
-            </Button>
-          )}
         </div>
       )}
       <form.AppForm>
@@ -667,9 +661,28 @@ export function OverlaysScreen() {
   const { query, channels, channel } = useStudioChannel();
   const channelId = channel?.summary?.id;
   const [unsaved, setUnsaved] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const overlays = useQuery({
+    ...liveQueries.overlays(overlayClient, channelId ?? ""),
+    enabled: Boolean(channelId),
+  });
   const guard = useLeaveGuard(unsaved);
   return (
-    <Page title={t("overlays.title")} back="/studio/live">
+    <Page
+      title={t("overlays.title")}
+      back="/studio/live"
+      actions={
+        channelId && (
+          <NewButton
+            disabled={!overlays.data || overlays.data.length >= OVERLAY_LIMIT}
+            // The new widget opens in place of the one that is open.
+            onClick={() => guard.ask(() => setCreating(true))}
+          >
+            {t("overlays.add")}
+          </NewButton>
+        )
+      }
+    >
       {query.isPending ? (
         <PaneSpinner />
       ) : !channelId ? (
@@ -683,7 +696,14 @@ export function OverlaysScreen() {
             selectedId={channelId}
             onSelect={(id) => guard.ask(() => selectStudioChannel(id))}
           />
-          <Overlays key={channelId} channelId={channelId} ask={guard.ask} onUnsaved={setUnsaved} />
+          <Overlays
+            key={channelId}
+            channelId={channelId}
+            ask={guard.ask}
+            onUnsaved={setUnsaved}
+            creating={creating}
+            onCreating={setCreating}
+          />
         </>
       )}
     </Page>

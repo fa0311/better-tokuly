@@ -3,7 +3,7 @@ import { navLabelOf } from "#/features/navigation/destinations";
 import { targetOf } from "#/features/notifications/target";
 import { SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
-import { HUB, waitingInHub } from "../hub";
+import { HUB } from "../hub";
 import { screenFor } from "../links";
 import { coversTabBar, SCREENS, widthOf } from "../screens";
 import { rowsOf, SETTINGS_ROWS } from "../settings";
@@ -15,12 +15,12 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 /** What the features plug in today: moving them onto the seams changed nothing a person sees. */
 describe("the features on the seams", () => {
   it("the tabs: the five primary items, in the bar's order, with their counters", () => {
-    expect(TABS.map((tab) => [tab.name, tab.badge, tab.noHeader ?? false])).toEqual([
+    expect(TABS.map((tab) => [tab.name, tab.item.badge, tab.noHeader ?? false])).toEqual([
       ["map", undefined, true],
       ["chats", "chat", false],
       ["notes", undefined, false],
       ["shorts", undefined, true],
-      ["me", "hub", false],
+      ["me", "notifications", false],
     ]);
     // The same five as the web (`@tokuly/core/navigation`); a sixth area is a sub-page or a hub entry.
     expect(TABS.length).toBe(MAX_PRIMARY_ITEMS);
@@ -41,8 +41,6 @@ describe("the features on the seams", () => {
       ["create", ["create", "stamps"]],
       ["account", ["wallet", "settings"]],
     ]);
-    // What waits behind an entry (a friend request) or the bell still shows on the bar, on the hub's tab.
-    expect(waitingInHub({ friends: 2, notifications: 3, chat: 5 })).toBe(5);
     // In the order and under the names of the web (`SETTINGS_PAGES`).
     const listed = SETTINGS_GROUPS.flatMap((group) => rowsOf(group.id));
     expect(listed.map((row) => [row.group, row.id])).toEqual([
@@ -344,7 +342,8 @@ describe("the features on the seams", () => {
     // The hub's entry, the section's switcher and the page's title are one word (#1452): あそぶ opens
     // あそぶ, not 予定.
     expect(navLabelOf("plans/index")).toBe("common:nav.plans");
-    expect(navLabelOf("notes/lists/index")).toBe("common:nav.noteLists");
+    // A page with a switcher is titled with its section, as on the web.
+    expect(navLabelOf("notes/lists/index")).toBe("common:nav.notes");
     expect(navLabelOf("notifications")).toBe("common:nav.notifications");
     // A parent's own page takes the hub entry's name, not its first pill's.
     expect(navLabelOf("school/index")).toBe("common:nav.school");

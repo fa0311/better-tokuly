@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
 import { useState } from "react";
-import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NewButton } from "#/components/ui/new-button";
 import { Page, Skeleton } from "#/components/ui/page";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
@@ -27,11 +26,7 @@ export function PlaylistLibraryScreen() {
       wide
       title={t("playlist.libraryTitle")}
       back="/watch"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("playlist.new")}
-        </Button>
-      }
+      actions={<NewButton onClick={() => setCreating(true)}>{t("playlist.new")}</NewButton>}
     >
       {lists.isPending ? (
         <div className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-4">

@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { cn } from "#/lib/cn";
@@ -67,9 +68,7 @@ export function AdminNewsScreen() {
               <span className="hidden sm:inline">{t("staff.sources.refreshAll")}</span>
               <span className="sm:hidden">{t("staff.sources.refreshAllShort")}</span>
             </Button>
-            <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-              {t("staff.sources.add")}
-            </Button>
+            <NewButton onClick={() => setAdding(true)}>{t("staff.sources.add")}</NewButton>
           </>
         )
       }

@@ -256,8 +256,7 @@ impl LocationService for Geo {
         handle(async {
             // Public: the token is the permission. A broken sign-in is still reported.
             ctx.maybe_user_id()?;
-            ok(Geo::get_live_share(self, request.token, &ctx.client().ip, self.replies_in_japanese(&ctx).await?)
-                .await?)
+            ok(Geo::get_live_share(self, request.token, &ctx.client().ip).await?)
         })
         .await
     }
@@ -269,9 +268,7 @@ impl LocationService for Geo {
     ) -> ServiceResult<ServiceStream<WatchLiveShareResponse>> {
         handle(async {
             ctx.maybe_user_id()?;
-            let stream =
-                Geo::watch_live_share(self, request.token, &ctx.client().ip, self.replies_in_japanese(&ctx).await?)
-                    .await?;
+            let stream = Geo::watch_live_share(self, request.token, &ctx.client().ip).await?;
             Ok(Response::new(stream))
         })
         .await

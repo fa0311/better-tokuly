@@ -99,7 +99,7 @@ test("a trip's recap says how far it was, lists what was posted, and goes when i
   expect(onPost).toHaveBeenCalled();
 
   await act(async () =>
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneWhereId", value: "w1" },
       goneReadNumber: 0n,
     }),
@@ -107,7 +107,7 @@ test("a trip's recap says how far it was, lists what was posted, and goes when i
   await waitFor(() => expect(screen.queryByText("橋をわたった")).toBeNull());
   expect(onGone).not.toHaveBeenCalled();
   await act(async () =>
-    applyFeedEvent(queryClient, {
+    applyFeedEvent(queryClient, "ja", {
       event: { case: "goneWhereId", value: "way" },
       goneReadNumber: 0n,
     }),

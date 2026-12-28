@@ -23,17 +23,17 @@ import {
   roomTitleRule,
   SCHOOL_NAME_MAX,
 } from "@tokuly/core/school/rules";
-import { Globe, Lock, Plus, Users } from "lucide-react";
+import { Globe, Lock, Users } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { UserName } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -59,11 +59,7 @@ export function RoomsScreen() {
   return (
     <SchoolPage
       section="rooms"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("rooms.create")}
-        </Button>
-      }
+      actions={<NewButton onClick={() => setCreating(true)}>{t("rooms.create")}</NewButton>}
     >
       <p className="mb-4 rounded-card bg-surface-2 px-4 py-3 text-sm text-ink-soft">
         {t("rooms.lead")}

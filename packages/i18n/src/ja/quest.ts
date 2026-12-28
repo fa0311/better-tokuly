@@ -175,8 +175,6 @@ export default {
     noTitle: "つけない",
     noTitles: "称号つきのバッジをゲットすると、ここでえらべるよ",
     titleFrom: "{{emoji}} {{name}}",
-    titleSaved: "称号をつけたよ！",
-    titleRemoved: "称号をはずしたよ",
   },
   streaks: {
     empty: "まだストリークがないよ",

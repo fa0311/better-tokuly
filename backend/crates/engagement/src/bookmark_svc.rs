@@ -83,7 +83,7 @@ impl BookmarkService for Engagement {
                 })
                 .collect();
             let previews = bookmarks.iter_mut().filter_map(|bookmark| bookmark.subject.as_option_mut());
-            self.name_links_in(viewer, &self.core.reply_language(&ctx).await?, previews).await;
+            self.finish_previews(viewer, &self.core.reply_language(&ctx).await?, previews).await;
             ok(ListBookmarksResponse { bookmarks, page: info.into(), ..Default::default() })
         })
         .await

@@ -29,7 +29,7 @@ export function CreateAlertDialog({
   onOpenChange(open: boolean): void;
   subjectId?: string;
 }) {
-  const { t } = useTranslation(["map", "places"]);
+  const { t, i18n } = useTranslation(["map", "places"]);
   const queryClient = useQueryClient();
   const friends = useFriendsById();
   const own = useLocations((state) => state.own);
@@ -53,6 +53,7 @@ export function CreateAlertDialog({
         trigger,
         recurring,
         names: { thisSpot: t("safety.thisSpot"), mySpot: t("safety.mySpotName") },
+        language: i18n.language,
       }),
     onSuccess: ({ pending }) => {
       toast.success(t(pending ? "safety.createdPending" : "safety.created"));

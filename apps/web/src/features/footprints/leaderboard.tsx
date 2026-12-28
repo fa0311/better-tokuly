@@ -30,7 +30,7 @@ export function Leaderboard({
   scope: Scope;
   onScope(scope: Scope): void;
 }) {
-  const { t } = useTranslation("footprints");
+  const { t, i18n } = useTranslation("footprints");
   const me = useMe();
   const scopeValue =
     scope === "friends" ? geo.LeaderboardScope.FRIENDS : geo.LeaderboardScope.GLOBAL;
@@ -55,7 +55,10 @@ export function Leaderboard({
           onChange={onRegion}
           options={[
             { value: "world", label: t("leaderboard.world") },
-            ...regions.map((region) => ({ value: region.id, label: regionName(region) })),
+            ...regions.map((region) => ({
+              value: region.id,
+              label: regionName(region, i18n.language),
+            })),
           ]}
         />
         <ChoiceChips

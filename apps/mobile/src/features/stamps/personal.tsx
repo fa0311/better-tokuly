@@ -1,18 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import { refreshHoldings, stampKeys } from "@tokuly/core/stamps";
-import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { Pressable, ScrollView, Text } from "react-native";
 import { LoadFailed, Spinner } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
-import { INK_ON_BRIGHT } from "#/lib/theme";
 import { NS, usePersonal } from "./data";
 import { useStampMaker } from "./maker";
 import { StampImage } from "./stamp-image";
@@ -39,12 +36,16 @@ export function usePersonalStampMaker(made?: () => void) {
  * The person's own stamps, as the web's tab: made here out of a picture, opened with a tap to
  * name, mark or delete one, held and dragged into another order.
  */
-export function PersonalStamps() {
+export function PersonalStamps({
+  maker,
+}: {
+  /** The maker, which the screen's header opens. */
+  maker: ReturnType<typeof usePersonalStampMaker>;
+}) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const personal = usePersonal();
   const [opened, setOpened] = useState<stamp.Stamp>();
-  const maker = usePersonalStampMaker();
   const reorder = useWrite({
     scope: "stamp-personal-order",
     namespace: NS,
@@ -64,29 +65,15 @@ export function PersonalStamps() {
       <LoadFailed error={personal.error} retry={() => void personal.refetch()} namespace={NS} />
     );
   const stamps = personal.data ?? [];
-  const make = (
-    <Button
-      testID="stamp-make"
-      size="sm"
-      variant="lime"
-      icon={<Plus size={16} color={INK_ON_BRIGHT} />}
-      onPress={maker.open}
-    >
-      {t("library.make")}
-    </Button>
-  );
   return (
     <>
       {stamps.length === 0 ? (
         <Nothing of="ownStamps" runs={{ makeStamp: maker.open }} />
       ) : (
         <ScrollView contentContainerClassName="gap-3 px-3 py-3">
-          <View className="flex-row items-center gap-3">
-            <Text className="flex-1 px-1 text-xs font-bold text-ink-soft">
-              {t(stamps.length > 1 ? "library.personalHint" : "library.personalLead")}
-            </Text>
-            {make}
-          </View>
+          <Text className="px-1 text-xs font-bold text-ink-soft">
+            {t(stamps.length > 1 ? "library.personalHint" : "library.personalLead")}
+          </Text>
           <Sortable
             testID="stamp-personal"
             items={stamps}
@@ -112,7 +99,6 @@ export function PersonalStamps() {
           </Sortable>
         </ScrollView>
       )}
-      {maker.node}
       {opened?.stampRef && (
         <StampSheet stamp={opened.stampRef} item={opened} onClose={() => setOpened(undefined)} />
       )}

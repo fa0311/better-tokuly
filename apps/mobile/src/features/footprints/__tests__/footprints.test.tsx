@@ -40,8 +40,7 @@ jest.mock("@maplibre/maplibre-react-native", () => {
 const tokyo = create(geo.RegionSchema, {
   id: "JP-13",
   kind: geo.RegionKind.ADMIN1,
-  name: "Tokyo",
-  localName: "東京都",
+  name: { ja: "東京都", en: "Tokyo" },
   countryCode: "JP",
 });
 

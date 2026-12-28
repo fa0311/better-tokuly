@@ -8,7 +8,7 @@ const ORIGIN = "https://tokuly.example";
 
 function target(
   url: string,
-  fields: { available?: boolean; title?: string; imageUrl?: string } = {},
+  fields: { available?: boolean; title?: string; imageUrl?: string; emoji?: string } = {},
   type = common.SubjectType.VIDEO,
 ) {
   const available = fields.available ?? true;
@@ -19,6 +19,7 @@ function target(
       available,
       title: fields.title ?? "",
       imageUrl: fields.imageUrl ?? "",
+      emoji: fields.emoji ?? "",
     },
   });
 }
@@ -73,6 +74,10 @@ describe("the card of a link", () => {
       kind: "live",
       title: "配信",
       state: "onAir",
+    });
+    expect(toLinkCard(target("u", {}, common.SubjectType.PLACE))).toMatchObject({ emoji: "📍" });
+    expect(toLinkCard(target("u", { emoji: "☕" }, common.SubjectType.PLACE))).toMatchObject({
+      emoji: "☕",
     });
     expect(toLinkCard(target("u", {}, common.SubjectType.PLAN))).toMatchObject({
       kind: "plan",

@@ -2,13 +2,13 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Link, useNavigate } from "@tanstack/react-router";
 import { stamp } from "@tokuly/api";
 import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
-import { BadgeCheck, ChevronRight, Plus, ShieldCheck } from "lucide-react";
+import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { useTranslation } from "#/lib/use-translation";
@@ -60,24 +60,17 @@ export function StudioScreen() {
       });
   };
 
-  const newPack = (
-    <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-      {t("studio.newPack")}
-    </Button>
-  );
+  const newPack = <NewButton onClick={() => setCreating(true)}>{t("studio.newPack")}</NewButton>;
 
   return (
-    <StudioPage>
+    <StudioPage actions={newPack}>
       <div className="flex flex-col gap-5">
         <CreatorCard profile={profile.data} loading={profile.isPending} />
 
         <section aria-label={t("studio.packs")} className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-black">
-              {official ? t("studio.officialPacks") : t("studio.packs")}
-            </h2>
-            {newPack}
-          </div>
+          <h2 className="text-lg font-black">
+            {official ? t("studio.officialPacks") : t("studio.packs")}
+          </h2>
           <div className="flex flex-wrap gap-2">
             {admin && (
               <ChoiceChips<Scope>

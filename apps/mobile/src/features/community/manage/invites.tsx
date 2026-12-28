@@ -10,7 +10,7 @@ import {
   inviteHref,
 } from "@tokuly/core/community";
 import { INVITE_FIELD_OF_REASON, inviteNoteRule } from "@tokuly/core/community/rules";
-import { Copy, Plus, QrCode, Share2, Trash2 } from "lucide-react-native";
+import { Copy, QrCode, Share2, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
@@ -21,6 +21,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf } from "#/components/identity";
+import { NewButton } from "#/components/new-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -80,15 +81,9 @@ export function InvitesSection({ community: c }: { community: community.Communit
   return (
     <>
       <Notice>{t("invite.hint")}</Notice>
-      <View className="self-start">
-        <Button
-          testID="invite-create"
-          icon={<Plus size={18} color={colors["on-brand"]} />}
-          onPress={() => setOpen("new")}
-        >
-          {t("invite.create")}
-        </Button>
-      </View>
+      <NewButton testID="invite-create" onPress={() => setOpen("new")}>
+        {t("invite.create")}
+      </NewButton>
       <StaffList
         testID="invites"
         query={invites}

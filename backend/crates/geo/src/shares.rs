@@ -234,22 +234,17 @@ impl Geo {
     }
 
     /// The sharer's pin as a share link shows it.
-    async fn shared_location(&self, owner: Uuid, ja: bool) -> AppResult<Option<FriendLocation>> {
+    async fn shared_location(&self, owner: Uuid) -> AppResult<Option<FriendLocation>> {
         let ctx = self.ctx_of(owner).await?;
         let state = self.load_state(owner).await?;
         let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
         let subject = Subject { id: owner, pin, ctx: &ctx, online: false, weather: None };
-        Ok(visibility::share_view(&self.view_env(Utc::now()), &subject, ja))
+        Ok(visibility::share_view(&self.view_env(Utc::now()), &subject))
     }
 
     /// Public: what a share link shows. `client_ip` rate-limits lookups and
     /// counts each visitor once an hour.
-    pub(crate) async fn get_live_share(
-        &self,
-        token: &str,
-        client_ip: &str,
-        ja: bool,
-    ) -> AppResult<GetLiveShareResponse> {
+    pub(crate) async fn get_live_share(&self, token: &str, client_ip: &str) -> AppResult<GetLiveShareResponse> {
         self.core.cache.rate_limit(limits::GEO_SHARE_VIEW, client_ip, 120, Duration::from_secs(60)).await?;
         let share = self.live_share(token).await?;
         let user = tokuly_identity::summary(&self.core, share.user_id).await?;
@@ -268,7 +263,7 @@ impl Geo {
             user: user.into(),
             label: share.label,
             expires_at: ts(share.expires_at),
-            location: self.shared_location(share.user_id, ja).await?.into(),
+            location: self.shared_location(share.user_id).await?.into(),
             ..Default::default()
         })
     }
@@ -278,7 +273,6 @@ impl Geo {
         &self,
         token: &str,
         client_ip: &str,
-        ja: bool,
     ) -> AppResult<ServiceStream<WatchLiveShareResponse>> {
         self.core.cache.rate_limit(limits::GEO_SHARE_WATCH, client_ip, 30, Duration::from_secs(60)).await?;
         if !looks_like_token(token) {
@@ -287,7 +281,7 @@ impl Geo {
         // Listen before reading anything, so neither an update nor the end falls in between.
         let mut updates = self.core.bus.subscribe(realtime::topic_subject(&topic(token))).await?;
         let share = self.live_share(token).await?;
-        let current = self.shared_location(share.user_id, ja).await?;
+        let current = self.shared_location(share.user_id).await?;
         let (sender, receiver) = mpsc::channel(16);
         let shutdown = self.core.shutdown.clone();
         let (geo, token) = (self.clone(), token.to_owned());
