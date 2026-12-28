@@ -238,6 +238,9 @@ function Filters({
       {filtered && !recommended && (
         <Text className="text-xs font-bold text-ink-faint">{t("order.filteredHint")}</Text>
       )}
+      {(tags.isLoadingError || sources.isLoadingError) && (
+        <NotRead compact query={[tags, sources]} namespace={NS} />
+      )}
       {chips.length > 0 && (
         <ScrollView
           horizontal

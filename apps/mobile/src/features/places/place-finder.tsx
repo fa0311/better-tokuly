@@ -46,6 +46,7 @@ export function PlaceFinder({
   // A search is not sent on every keystroke.
   const [words] = useDebounce(text.trim(), 300);
   const [shown, setShown] = useState<FoundPlace | null>(null);
+  // Unread is quiet: its own button asks for the position again.
   const here = useDevicePosition();
   const position = here.data ?? null;
   const found = placeFinderQuery(placeClient, words, position);

@@ -7,7 +7,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { LoadFailed, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Section } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import {
@@ -39,10 +39,8 @@ export function InterestsScreen() {
       refreshControl={<PullRefreshControl refresh={() => tags.refetch()} />}
     >
       <Text className="px-1 text-sm leading-5 text-ink-soft">{t("interests.lead")}</Text>
-      {tags.isPending ? (
-        <Spinner />
-      ) : tags.isLoadingError ? (
-        <LoadFailed error={tags.error} namespace={NS} retry={() => void tags.refetch()} />
+      {notRead(tags) ? (
+        <NotRead query={tags} namespace={NS} />
       ) : (
         <>
           <Group
@@ -111,6 +109,7 @@ function TrainingConsent() {
   const { t } = useTranslation(NS);
   const consent = useNewsTrainingConsent();
   const change = useSetTrainingConsent();
+  if (notRead(consent)) return <NotRead compact query={consent} namespace={NS} loading={null} />;
   if (!consent.data) return null;
   return (
     <Section>

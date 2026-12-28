@@ -1,12 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { errorReason } from "@tokuly/api";
 import type { PaymentSheet as Paying } from "@tokuly/core/miniapps";
+import { unreadBecause } from "@tokuly/core/query";
 import { formatCoins } from "@tokuly/core/wallet";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { FormError } from "#/components/ui/form";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { type BalanceState, useBalance } from "#/features/wallet";
 import { useArmed } from "#/lib/armed";
@@ -102,20 +104,23 @@ export function PaymentQuestion({
             <Coins amount={payment.amount} size="lg" />
           </p>
         </div>
-        <dl className="flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-4 font-bold">
-          <Line label={t("appPayment.balance")} testId="mini-app-payment-balance">
-            <BalanceValue balance={balance} value={coins} />
-          </Line>
-          <Line label={t("appPayment.after")} testId="mini-app-payment-after">
-            <BalanceValue
-              balance={balance}
-              value={
-                coins === undefined || short ? undefined : coins - (trial ? 0n : payment.amount)
-              }
-              none={short}
-            />
-          </Line>
-        </dl>
+        {unreadBecause(balance.read) === "failed" ? (
+          <NotRead compact query={balance.read} />
+        ) : (
+          <dl className="flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-4 font-bold">
+            <Line label={t("appPayment.balance")} testId="mini-app-payment-balance">
+              <BalanceValue value={coins} />
+            </Line>
+            <Line label={t("appPayment.after")} testId="mini-app-payment-after">
+              <BalanceValue
+                value={
+                  coins === undefined || short ? undefined : coins - (trial ? 0n : payment.amount)
+                }
+                none={short}
+              />
+            </Line>
+          </dl>
+        )}
         <p className="text-sm leading-relaxed text-ink-soft">
           {trial ? t("appPayment.trial.note") : t("appPayment.note", { name: app.name })}
         </p>
@@ -197,17 +202,15 @@ function useCurrentBalance(open: boolean, error: unknown): BalanceState {
 }
 
 function BalanceValue({
-  balance,
   value,
   none = false,
 }: {
-  balance: BalanceState;
   value: bigint | undefined;
   /** There is no such amount. */
   none?: boolean;
 }) {
   if (value !== undefined) return <Coins amount={value} />;
-  if (none || balance.read.isLoadingError) return "－";
+  if (none) return "－";
   return <Skeleton className="h-6 w-16" />;
 }
 

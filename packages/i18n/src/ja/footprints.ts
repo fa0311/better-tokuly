@@ -88,12 +88,8 @@ export default {
     none: "{{name}}のあしあとはまだないみたい",
     countries_one: "{{count}}か国",
     countries_other: "{{count}}か国",
-    notFound: "ユーザーが見つからないよ",
     privateTitle: "{{name}}のあしあとはひみつ",
     privateBody: "見せてもらえるようになったら、ここに表示されるよ",
-    failedTitle: "読み込めなかったよ",
-    failedBody: "通信の調子がわるいみたい。もう一度ためしてね",
-    retry: "もう一度",
   },
   import: {
     title: "インポート",

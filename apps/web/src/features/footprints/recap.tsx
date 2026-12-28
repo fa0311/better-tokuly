@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useHandleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -67,7 +68,8 @@ export function RecapDialog({
   const { t, i18n } = useTranslation("footprints");
   const queryClient = useQueryClient();
   const me = useMe();
-  const { data: recap } = useRecap();
+  const query = useRecap();
+  const recap = query.data;
   const count = Number(recap?.newCellCount ?? 0);
 
   useEffect(() => {
@@ -130,7 +132,9 @@ export function RecapDialog({
         ) : undefined
       }
     >
-      {!recap ? null : count === 0 ? (
+      {!recap ? (
+        <NotRead compact query={query} namespace="footprints" />
+      ) : count === 0 ? (
         <Nothing of="footprintsRecap" />
       ) : (
         <>

@@ -12,11 +12,10 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { OAuthPage } from "#/features/dev/oauth/parts";
 import { leaveFor } from "#/features/dev/oauth/redirect";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { paymentClient } from "./api";
@@ -94,8 +93,7 @@ function Request({ id }: { id: string }) {
         body={t("appPayment.page.notFound")}
       />
     );
-  if (readFailed(read) || !read.data?.payment)
-    return <LoadFailed error={read.error} retry={() => void read.refetch()} />;
+  if (notRead(read) || !read.data.payment) return <NotRead query={read} namespace={NS} />;
 
   const { payment, app, redirectHost, redirectUrl } = read.data;
   const outcome = outcomeOf(payment);

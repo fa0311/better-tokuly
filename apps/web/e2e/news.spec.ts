@@ -453,7 +453,7 @@ test.describe("reading the news", () => {
     const missing = "01a200cd-8ef4-753d-aefe-000000000000";
     await page.goto(`/news/articles/${missing}`);
     await expect(page).toHaveURL(new RegExp(`/news/${missing}$`));
-    await expect(page.getByText("このニュースはもう読めないみたい")).toBeVisible();
+    await expect(page.getByTestId("gone")).toBeVisible();
     await page.getByRole("link", { name: "ニュース一覧へ" }).click();
     await expect(page).toHaveURL(/\/news$/);
   });

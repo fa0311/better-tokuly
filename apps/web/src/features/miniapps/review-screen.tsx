@@ -15,8 +15,8 @@ import { Card, Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
@@ -25,7 +25,6 @@ import { REVIEW_NOTE_MAX, reviewNoteRule } from "#/features/dev/rules";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -106,9 +105,8 @@ function List({ list, query }: { list: ReviewList; query: string }) {
     // While a new search is on its way the last results of this list stay.
     placeholderData: (previous, of) => (of?.queryKey[2] === list ? previous : undefined),
   });
-  if (queue.isPending) return <Skeleton className="h-48" />;
-  if (readFailed(queue))
-    return <LoadFailed error={queue.error} retry={() => void queue.refetch()} namespace={NS} />;
+  if (notRead(queue))
+    return <NotRead query={queue} namespace={NS} loading={<Skeleton className="h-48" />} />;
   const reviews = queue.data.pages.flatMap((page) => page.reviews);
   if (reviews.length === 0) {
     if (query) return <EmptyState emoji="🔍" title={t("store.noMatch")} />;
