@@ -96,7 +96,7 @@ function Discover() {
   );
   const mineShown = new Set(myPlanned.map((space) => space.id));
   const audioOff = config.data?.audioEnabled === false;
-  const unread = [friends, trending].find(notRead);
+  const reads = [friends, trending, mine, upcoming];
   return (
     <>
       <ScrollView
@@ -144,8 +144,8 @@ function Discover() {
           ))}
         </Shelf>
         <LoadMore button query={trending} />
-        {unread ? (
-          <NotRead query={unread} />
+        {reads.some(notRead) ? (
+          <NotRead query={reads} namespace="spaces" />
         ) : friendRooms.length + publicRooms.length === 0 ? (
           <Nothing of="spaces" runs={{ space: () => setCreating("now") }} />
         ) : null}

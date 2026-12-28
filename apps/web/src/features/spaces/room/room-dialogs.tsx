@@ -19,6 +19,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -170,8 +171,8 @@ export function InvitesDialog({
           </Button>
         }
       >
-        {invites.isPending ? (
-          <PaneSpinner />
+        {notRead(invites) ? (
+          <NotRead query={invites} loading={<PaneSpinner />} />
         ) : invited.length === 0 ? (
           <p className="py-6 text-center text-sm font-bold text-ink-faint">{t("invites.empty")}</p>
         ) : (
@@ -225,8 +226,8 @@ export function BansDialog({
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t("bans.title")}>
-      {bans.isPending ? (
-        <PaneSpinner />
+      {notRead(bans) ? (
+        <NotRead query={bans} loading={<PaneSpinner />} />
       ) : banned.length === 0 ? (
         <p className="py-6 text-center text-sm font-bold text-ink-faint">{t("bans.empty")}</p>
       ) : (

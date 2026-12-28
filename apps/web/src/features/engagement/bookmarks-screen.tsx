@@ -15,15 +15,14 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   bookmarkClient,
@@ -304,15 +303,17 @@ function BookmarkList({ collectionId }: { collectionId: string }) {
   const query = useBookmarks(collectionId);
   const bookmarks = query.data?.pages.flatMap((page) => page.bookmarks) ?? [];
 
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <Held>
-        <ListSkeleton />
-      </Held>
-    );
-  if (readFailed(query))
-    return (
-      <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="engagement" />
+      <NotRead
+        query={query}
+        loading={
+          <Held>
+            <ListSkeleton />
+          </Held>
+        }
+        namespace="engagement"
+      />
     );
   if (bookmarks.length === 0) {
     return collectionId ? (
@@ -398,11 +399,16 @@ function Reacted() {
   const query = useMyReactions();
   const subjects = query.data?.pages.flatMap((page) => page.subjects) ?? [];
 
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <Held>
-        <ListSkeleton />
-      </Held>
+      <NotRead
+        query={query}
+        loading={
+          <Held>
+            <ListSkeleton />
+          </Held>
+        }
+      />
     );
   if (subjects.length === 0) return <Nothing of="reactions" />;
   return (

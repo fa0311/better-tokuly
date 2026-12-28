@@ -48,6 +48,7 @@ function FollowContext(props: ProfileSectionProps) {
   const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const { colors } = useTheme();
+  // Unread is quiet: the profile is whole without who follows whom; the lists say it.
   const { data: summary, isReading } = useProfileFollows(props);
   const { user, isSelf } = props;
   // Who among one's own follows follows them comes with the summary, not with the card.

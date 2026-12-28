@@ -9,6 +9,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -112,10 +113,16 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
         {t("split.title")}
       </SectionTitle>
 
-      {expenses.isPending || split.isPending ? (
-        <Held>
-          <Skeleton className="h-28 rounded-card" />
-        </Held>
+      {notRead(expenses) || notRead(split) ? (
+        <NotRead
+          query={[expenses, split]}
+          namespace="plans"
+          loading={
+            <Held>
+              <Skeleton className="h-28 rounded-card" />
+            </Held>
+          }
+        />
       ) : (expenses.data?.length ?? 0) === 0 && settlements.length === 0 ? (
         <div className="rounded-card bg-surface px-4 py-6 text-center">
           <p className="text-3xl">🧾</p>

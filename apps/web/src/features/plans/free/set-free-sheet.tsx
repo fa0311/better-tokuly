@@ -75,6 +75,7 @@ export function SetFreeSheet({
 }) {
   const { t, i18n } = useTranslation("plans");
   const queryClient = useQueryClient();
+  // Unread is quiet: the form opens with nobody chosen, and its picker reads the friends itself.
   const friends = useFriends();
   const myId = useMe()?.user?.id ?? "";
   const [rememberedIds, setRememberedIds] = useState<string[]>([]);

@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { fromDate, isNotFound, plans, toDate } from "@tokuly/api";
+import { fromDate, plans, toDate } from "@tokuly/api";
 import {
   ANSWER_MARK,
   buildSlots,
@@ -51,9 +51,9 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
 import { EmojiPicker, TextLinkCard } from "#/features/engagement";
@@ -84,39 +84,32 @@ const ANSWERS = [
 /** `/plans/polls/<id or short id>`: answer a date poll, see everyone's answers, and turn it into a plan. */
 export function PollScreen({ pollId }: { pollId: string }) {
   const { t } = useTranslation("plans");
-  const { data: poll, isPending, error, refetch } = usePoll(pollId);
-  if (isPending) {
-    return (
-      <Page title={t("poll.title")} back="/plans" wide>
-        <Skeleton className="h-40 rounded-card" />
-        <Skeleton className="mt-4 h-64 rounded-card" />
-      </Page>
-    );
-  }
-  if (!poll) {
+  const query = usePoll(pollId);
+  const poll = query.data;
+  if (notRead(query) || !poll)
     return (
       <Page title={t("poll.title")} back="/plans">
-        {error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="plans" />
-        ) : (
-          <EmptyState
-            emoji="🫥"
-            title={t("poll.notFound")}
-            body={t("poll.notFoundBody")}
-            action={
-              <Link
-                to="/plans"
-                search={{ tab: "polls" }}
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                {t("plan.backToPlans")}
-              </Link>
-            }
-          />
-        )}
+        <NotRead
+          query={query}
+          namespace="plans"
+          loading={
+            <>
+              <Skeleton className="h-40 rounded-card" />
+              <Skeleton className="mt-4 h-64 rounded-card" />
+            </>
+          }
+          gone={
+            <Link
+              to="/plans"
+              search={{ tab: "polls" }}
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("plan.backToPlans")}
+            </Link>
+          }
+        />
       </Page>
     );
-  }
   return <LoadedPoll poll={poll} />;
 }
 

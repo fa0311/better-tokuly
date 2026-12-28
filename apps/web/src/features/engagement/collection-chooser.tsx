@@ -14,6 +14,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -44,6 +45,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const collections = useCollectionsFor(subject, true);
+  // Unread is quiet: the collections say what is saved; this only offers to take it out of all of them.
   const { data: state } = useEngagement(subject);
   const bookmark = useBookmark(subject);
   const [busyId, setBusyId] = useState<string>();
@@ -103,11 +105,16 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
         </>
       }
     >
-      {collections.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-12" />
-          <Skeleton className="h-12" />
-        </div>
+      {notRead(collections) ? (
+        <NotRead
+          query={collections}
+          loading={
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          }
+        />
       ) : (
         <ul className="flex flex-col gap-1">
           {named.length === 0 && (

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
@@ -23,12 +24,17 @@ export function HangoutsTab() {
   const board = useHangouts();
   const [creating, setCreating] = useState(false);
 
-  if (board.isPending)
+  if (notRead(board))
     return (
-      <div className="grid gap-4 md:grid-cols-2">
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-      </div>
+      <NotRead
+        query={board}
+        loading={
+          <div className="grid gap-4 md:grid-cols-2">
+            <Skeleton className="h-28" />
+            <Skeleton className="h-28" />
+          </div>
+        }
+      />
     );
   const hangouts = board.data?.hangouts ?? [];
   const invitations = board.data?.invitations ?? [];

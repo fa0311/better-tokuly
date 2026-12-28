@@ -71,7 +71,6 @@ export default {
     noChatsBody: "Start chatting with a friend!",
     noCommunities: "You are not in any community",
     noCommunitiesBody: "Join one that looks fun!",
-    communityGone: "This community cannot be found",
   },
   map: {
     open: "Open the map",

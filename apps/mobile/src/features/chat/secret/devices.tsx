@@ -11,7 +11,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
-import { LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -198,8 +198,8 @@ export function SecretDevicesSheet({
             />
             {peer && <SafetySection conversationId={conversation.id} myId={myId} person={peer} />}
           </ScrollView>
-        ) : listed.isPending ? (
-          <Spinner />
+        ) : notRead(listed) ? (
+          <NotRead query={listed} loading={<Spinner />} />
         ) : (
           <ScrollView className="px-3" contentContainerClassName="gap-4 pb-4">
             <View>

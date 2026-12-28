@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { errorReason } from "@tokuly/api";
 import { normalizeAddress } from "@tokuly/core/federation";
 import { Card } from "#/components/ui/card";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -16,8 +17,8 @@ export function RemoteProfileScreen({ address }: { address: string }) {
   const off = errorReason(lookup.error) === "FEDERATION_OFF";
   return (
     <Page title={t("account.title")} back={{ fallback: "/settings/federation" }}>
-      {lookup.isPending ? (
-        <Skeleton className="h-40" />
+      {notRead(lookup) ? (
+        <NotRead query={lookup} loading={<Skeleton className="h-40" />} />
       ) : lookup.data?.account ? (
         <Card className="p-4">
           <RemoteAccountCard account={lookup.data.account} />

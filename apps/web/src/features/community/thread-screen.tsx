@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, community, isNotFound } from "@tokuly/api";
+import { common, community } from "@tokuly/api";
 import {
   communityHref,
   communityKeys,
@@ -56,10 +56,10 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReactionBar } from "#/features/engagement";
 import { useTextInLine } from "#/features/engagement/link-target";
@@ -85,7 +85,6 @@ export function ThreadScreen({
   /** A reply to bring into view and highlight: the `?reply=<id>` of a notification link. */
   focusReplyId?: string;
 }) {
-  const { t } = useTranslation(NS);
   const c = useCurrentCommunity();
   const queryClient = useQueryClient();
   const query = useThread(threadId);
@@ -113,27 +112,21 @@ export function ThreadScreen({
       .catch(() => {});
   }, [threadUuid, member, unread, queryClient, c.id]);
 
-  if (query.isPending)
-    return (
-      <Page title={c.name} back={back}>
-        <Held>
-          <Skeleton className="h-64 rounded-card" />
-        </Held>
-      </Page>
-    );
   // Taken down while it was open: what was read of it does not stay.
-  const gone = isNotFound(query.error);
-  if (!thread || gone || thread.communityId !== c.id) {
+  if (notRead(query) || !thread || thread.communityId !== c.id)
     return (
       <Page title={c.name} back={back}>
-        {query.error && !gone ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace={NS} />
-        ) : (
-          <EmptyState emoji="🫥" title={t("thread.gone")} body={t("thread.goneBody")} />
-        )}
+        <NotRead
+          query={query}
+          namespace={NS}
+          loading={
+            <Held>
+              <Skeleton className="h-64 rounded-card" />
+            </Held>
+          }
+        />
       </Page>
     );
-  }
   return (
     <Page title={<EmojiText text={c.name} />} back={back}>
       <ThreadBody community={c} thread={thread} focusReplyId={focusReplyId} />
@@ -154,6 +147,7 @@ function ThreadBody({
   const [newestFirst, setNewestFirst] = useState(false);
   const [replyTo, setReplyTo] = useState<community.Reply>();
   const [stampId, setStampId] = useState<string>();
+  // Unread is quiet: the thread is whole without the name of its board.
   const channels = useChannels(c.id);
   const channel = channels.data?.find((each) => each.id === thread.channelId);
   const replies = useReplies(thread.id, newestFirst);

@@ -10,7 +10,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { EmptyState, LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -36,21 +36,19 @@ export function AiSettingsScreen() {
       assistClient().chooseAssistProvider(input),
     t("aiSettings.saved"),
   );
-  if (settings.isLoadingError)
+  if (notRead(settings))
     return (
-      <LoadFailed
+      <NotRead
+        query={settings}
+        loading={
+          <Page>
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-64 w-full" />
+          </Page>
+        }
         testID="ai-settings-failed"
         namespace="chat"
-        error={settings.error}
-        retry={() => void settings.refetch()}
       />
-    );
-  if (settings.isPending)
-    return (
-      <Page>
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </Page>
     );
   const data = settings.data;
   if (!data || data.providers.length === 0)

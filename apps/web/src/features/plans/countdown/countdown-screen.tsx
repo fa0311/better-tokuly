@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { isNotFound, plans } from "@tokuly/api";
+import { plans } from "@tokuly/api";
 import { countdownParts, tintOf } from "@tokuly/core/plans";
 import { profileKeys } from "@tokuly/core/profile";
 import { Pencil, Pin, PinOff, Repeat, Sparkles, Trash2 } from "lucide-react";
@@ -10,8 +10,8 @@ import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -29,16 +29,12 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
   const me = useMe();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const {
-    data: countdown,
-    isPending,
-    error,
-    refetch,
-  } = useQuery({
+  const query = useQuery({
     queryKey: keys.countdown(countdownId),
     queryFn: async () =>
       (await anniversaryClient().getCountdown({ countdownId })).countdown ?? null,
   });
+  const countdown = query.data;
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
@@ -86,37 +82,25 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
     onError,
   });
 
-  if (isPending) {
+  if (notRead(query) || !countdown)
     return (
       <Page title={t("countdown.title")} back="/plans">
-        <Skeleton className="h-72 rounded-card" />
+        <NotRead
+          query={query}
+          namespace="plans"
+          loading={<Skeleton className="h-72 rounded-card" />}
+          gone={
+            <Link
+              to="/plans"
+              search={{ tab: "moments" }}
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("plan.backToPlans")}
+            </Link>
+          }
+        />
       </Page>
     );
-  }
-  if (!countdown) {
-    return (
-      <Page title={t("countdown.title")} back="/plans">
-        {error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="plans" />
-        ) : (
-          <EmptyState
-            emoji="⌛"
-            title={t("countdown.notFound")}
-            body={t("countdown.notFoundBody")}
-            action={
-              <Link
-                to="/plans"
-                search={{ tab: "moments" }}
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                {t("plan.backToPlans")}
-              </Link>
-            }
-          />
-        )}
-      </Page>
-    );
-  }
 
   const mine = countdown.owner?.id === me?.user?.id;
   const pinned = countdown.sharing === plans.CountdownSharing.PROFILE;

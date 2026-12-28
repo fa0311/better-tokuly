@@ -26,7 +26,7 @@ import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { LoadFailed, Page, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { Nothing } from "#/features/create/nothing";
 import { messageFriend } from "#/features/friends/message";
@@ -53,20 +53,20 @@ export function FreeScreen() {
   const mine = board.mine && !hasFreeEnded(board.mine, now) ? board.mine : undefined;
   const statuses = board.statuses.filter((status) => status.user && !hasFreeEnded(status, now));
 
-  if (board.paging.isLoadingError)
-    return (
-      <LoadFailed
-        testID="free-failed"
-        namespace="plans"
-        error={board.paging.error}
-        retry={() => void board.paging.refetch()}
-      />
-    );
-  if (board.isPending)
+  if (notRead(board.paging))
     return (
       <Page>
-        <Skeleton className="h-60 w-full" />
-        <Skeleton className="h-24 w-full" />
+        <NotRead
+          query={board.paging}
+          namespace="plans"
+          testID="free-failed"
+          loading={
+            <>
+              <Skeleton className="h-60 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </>
+          }
+        />
       </Page>
     );
   return (
@@ -211,14 +211,12 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
   return (
     <View className="gap-2">
       <Heading title={t("free.answers.title")} />
-      {query.isPending ? (
-        <Skeleton className="h-16 w-full" />
-      ) : query.isLoadingError ? (
-        <LoadFailed
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          loading={<Skeleton className="h-16 w-full" />}
           compact
           namespace="plans"
-          error={query.error}
-          retry={() => void query.refetch()}
         />
       ) : answers.length === 0 ? (
         <Text className="rounded-card border-2 border-dashed border-line px-4 py-5 text-center text-sm font-bold text-ink-soft">
@@ -366,14 +364,12 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
           </Button>
         }
       />
-      {alerts.query.isPending ? (
-        <Skeleton className="h-14 w-full" />
-      ) : alerts.query.isLoadingError ? (
-        <LoadFailed
-          compact
+      {notRead(alerts.query) ? (
+        <NotRead
+          query={alerts.query}
           namespace="plans"
-          error={alerts.query.error}
-          retry={() => void alerts.query.refetch()}
+          loading={<Skeleton className="h-14 w-full" />}
+          compact
         />
       ) : alerts.users.length === 0 ? (
         <Text className="px-1 text-sm text-ink-soft">{t("free.alerts.empty")}</Text>

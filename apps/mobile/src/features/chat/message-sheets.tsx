@@ -10,7 +10,7 @@ import { Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -83,15 +83,8 @@ export function ReactionsSheet({
             ]}
           />
         </View>
-        {reactions.isPending ? (
-          <Spinner />
-        ) : reactions.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={reactions.error}
-            namespace="chat"
-            retry={() => void reactions.refetch()}
-          />
+        {notRead(reactions) ? (
+          <NotRead query={reactions} loading={<Spinner />} compact namespace="chat" />
         ) : (
           <FlashList
             testID="reaction-list"
@@ -145,15 +138,8 @@ export function ReceiptsSheet({
             })}
           </Text>
         )}
-        {receipts.isPending ? (
-          <Spinner />
-        ) : receipts.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={receipts.error}
-            namespace="chat"
-            retry={() => void receipts.refetch()}
-          />
+        {notRead(receipts) ? (
+          <NotRead query={receipts} loading={<Spinner />} compact namespace="chat" />
         ) : receipts.data.receipts.length === 0 ? (
           <EmptyState emoji="👀" title={t("receipts.none")} />
         ) : (

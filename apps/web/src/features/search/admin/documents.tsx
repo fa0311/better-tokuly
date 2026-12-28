@@ -8,8 +8,8 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { useAppForm } from "#/components/ui/form";
-import { EmptyState, Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient, searchClient } from "../api";
 import { KindTile } from "../kind-icon";
@@ -77,13 +77,18 @@ export function Documents() {
             {t("staff.documents.hint")}
           </p>
         </div>
-        {query.length === 0 ? null : results.isPending ? (
-          <div className="flex flex-col gap-2 px-4 pb-4" aria-busy>
-            <Skeleton className="h-14" />
-            <Skeleton className="h-14" />
-          </div>
-        ) : readFailed(results) ? (
-          <EmptyState emoji="🌀" title={staffErrorMessage(results.error)} />
+        {query.length === 0 ? null : notRead(results) ? (
+          <NotRead
+            query={results}
+            namespace="search"
+            loading={
+              <div className="flex flex-col gap-2 px-4 pb-4" aria-busy>
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+              </div>
+            }
+            compact
+          />
         ) : hits.length === 0 ? (
           <p className="px-5 pb-5 text-sm text-ink-soft">{t("staff.documents.none", { query })}</p>
         ) : (

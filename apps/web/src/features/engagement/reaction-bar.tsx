@@ -1,4 +1,4 @@
-import { engagement, isApiError, toMillis } from "@tokuly/api";
+import { engagement, errorReason, toMillis } from "@tokuly/api";
 import {
   compactCount,
   emojiReaction,
@@ -14,6 +14,7 @@ import { UserRow } from "#/components/identity";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -72,6 +73,7 @@ export function ReactionBar({ subject, like = true, className }: ReactionBarProp
  */
 export function ReactionChips({ subject, className }: { subject: Subject; className?: string }) {
   const { t } = useTranslation("engagement");
+  // Unread is quiet: the chips stand under what the page is about, which is whole without them.
   const { data } = useEngagement(subject);
   const react = useReact(subject);
   const unreact = useUnreact(subject);
@@ -214,11 +216,12 @@ export function AddReactionButton({
 /** Who reacted, most recent first, with a filter per emoji. Who liked is only listed for the subject's owner. */
 export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose(): void }) {
   const { t } = useTranslation("engagement");
+  // Unread is quiet: the list under the filters says it.
   const { data } = useEngagement(subject);
   const [emoji, setEmoji] = useState("");
   const query = useReactors(subject, emoji, true);
   const reactors = query.data?.pages.flatMap((page) => page.reactors) ?? [];
-  const isPrivate = isApiError(query.error);
+  const isPrivate = errorReason(query.error) === "REACTION_LIST_PRIVATE";
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("reactions.whoTitle")}>
@@ -241,16 +244,20 @@ export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose
           ))}
         </div>
       )}
-      {query.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-12" />
-          <Skeleton className="h-12" />
-        </div>
-      ) : reactors.length === 0 ? (
-        <EmptyState
-          emoji={isPrivate ? "🙈" : "🫧"}
-          title={isPrivate ? t("reactions.listPrivate") : t("reactions.nobody")}
+      {isPrivate ? (
+        <EmptyState emoji="🙈" title={t("reactions.listPrivate")} />
+      ) : notRead(query) ? (
+        <NotRead
+          query={query}
+          loading={
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          }
         />
+      ) : reactors.length === 0 ? (
+        <EmptyState emoji="🫧" title={t("reactions.nobody")} />
       ) : (
         <ul className="flex flex-col">
           {reactors.map(

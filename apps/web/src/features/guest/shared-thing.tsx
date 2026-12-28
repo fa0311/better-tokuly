@@ -18,6 +18,7 @@ interface PublicCard {
  */
 export function SharedThing({ path }: { path?: string }) {
   const { t } = useTranslation("auth");
+  // Unread is quiet: the sign-in form is whole without the picture of the link that led here.
   const card = useQuery({
     queryKey: sharedThingKey(path),
     queryFn: async (): Promise<PublicCard | null> => {

@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { isNotFound, spaces } from "@tokuly/api";
+import { spaces } from "@tokuly/api";
 import { spacesKeys } from "@tokuly/core/spaces";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { useSpace } from "../api";
 import { ExitNotice } from "../exit-notice";
@@ -47,32 +47,22 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
       />
     );
   }
-  if (query.isPending)
+  if (notRead(query) || !space)
     return (
       <Page title={t("title")} back="/spaces">
-        <Skeleton className="h-64" />
-      </Page>
-    );
-  if (!space)
-    return (
-      <Page title={t("title")} back="/spaces">
-        {query.error && !isNotFound(query.error) ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="spaces" />
-        ) : (
-          <EmptyState
-            emoji="🫥"
-            title={t("room.notFound")}
-            body={t("room.notFoundBody")}
-            action={
-              <Link
-                to="/spaces"
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-              >
-                {t("exit.toList")}
-              </Link>
-            }
-          />
-        )}
+        <NotRead
+          query={query}
+          namespace="spaces"
+          loading={<Skeleton className="h-64" />}
+          gone={
+            <Link
+              to="/spaces"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+            >
+              {t("exit.toList")}
+            </Link>
+          }
+        />
       </Page>
     );
   if (space.state === spaces.SpaceState.SCHEDULED) return <ScheduledRoom space={space} />;

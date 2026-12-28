@@ -7,9 +7,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
 import { formatDateTime, Pane, staffErrorMessage, type Tone, ToneChip } from "./parts";
@@ -51,15 +51,19 @@ export function Indexes() {
     onSettled: () => setRebuilding(undefined),
   });
 
-  if (stats.isPending) {
+  if (notRead(stats))
     return (
-      <div className="flex flex-col gap-2" aria-busy>
-        <Skeleton className="h-16" />
-        <Skeleton className="h-64" />
-      </div>
+      <NotRead
+        query={stats}
+        namespace="search"
+        loading={
+          <div className="flex flex-col gap-2" aria-busy>
+            <Skeleton className="h-16" />
+            <Skeleton className="h-64" />
+          </div>
+        }
+      />
     );
-  }
-  if (readFailed(stats)) return <EmptyState emoji="🌀" title={staffErrorMessage(stats.error)} />;
   const data = stats.data;
   const kindName = (index: search.IndexStats) =>
     isKind(index.kind) ? t(`kinds.${kindSlug(index.kind)}`) : index.indexUid;

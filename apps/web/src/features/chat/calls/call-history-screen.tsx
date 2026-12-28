@@ -8,6 +8,7 @@ import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, PageBody, PageHeader, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
@@ -53,12 +54,17 @@ export function CallHistoryScreen() {
             { value: "missed", label: t("calls.missed") },
           ]}
         />
-        {calls.isPending ? (
-          <div className="flex flex-col gap-2">
-            {[0, 1, 2].map((index) => (
-              <Skeleton key={index} className="h-16" />
-            ))}
-          </div>
+        {notRead(calls) ? (
+          <NotRead
+            query={calls}
+            loading={
+              <div className="flex flex-col gap-2">
+                {[0, 1, 2].map((index) => (
+                  <Skeleton key={index} className="h-16" />
+                ))}
+              </div>
+            }
+          />
         ) : rows.length === 0 ? (
           missedOnly ? (
             <EmptyState emoji="🙌" title={t("calls.emptyMissed")} />

@@ -1,20 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, type plans } from "@tokuly/api";
 import { planKeys } from "@tokuly/core/plans";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { notRead, Page } from "#/components/page";
 import { CommentThread, commentKeys } from "#/features/comments";
-import { notThere } from "#/lib/errors";
 import { usePlan } from "./data";
 import { PlanMissing } from "./parts";
 
 /** The comments of a plan, for the people in it: the app's one comment thread. */
 export function PlanCommentsScreen({ planId }: { planId: string }) {
-  const { data: plan, isPending, isError, error, refetch, isLoadingError } = usePlan(planId);
-  if (isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !plan) return <PlanMissing />;
+  const query = usePlan(planId);
+  const plan = query.data;
+  if (notRead(query) || !plan) return <PlanMissing query={query} />;
   return <Comments plan={plan} />;
 }
 

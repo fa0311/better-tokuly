@@ -13,6 +13,7 @@ import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
@@ -72,10 +73,15 @@ export function FederationScreen() {
   return (
     <SettingsPage title={t("title")}>
       <Group title={t("group")} lead={t("lead")} flush>
-        {settings.isPending ? (
-          <Held>
-            <Skeleton className="h-16" />
-          </Held>
+        {notRead(settings) ? (
+          <NotRead
+            query={settings}
+            loading={
+              <Held>
+                <Skeleton className="h-16" />
+              </Held>
+            }
+          />
         ) : (
           <SwitchRow
             label={
@@ -207,10 +213,15 @@ function Following() {
         )}
       </Group>
       <Group title={t("following.title")} flush>
-        {following.isPending ? (
-          <Held>
-            <Skeleton className="h-19" />
-          </Held>
+        {notRead(following) ? (
+          <NotRead
+            query={following}
+            loading={
+              <Held>
+                <Skeleton className="h-19" />
+              </Held>
+            }
+          />
         ) : rows.length === 0 ? (
           <p className="px-3 py-3 text-sm text-ink-soft">{t("following.empty")}</p>
         ) : (
@@ -245,10 +256,15 @@ function HiddenServers() {
   if (!hidden.isPending && hosts.length === 0) return null;
   return (
     <Group title={t("servers.title")} flush>
-      {hidden.isPending ? (
-        <Held>
-          <Skeleton className="h-14" />
-        </Held>
+      {notRead(hidden) ? (
+        <NotRead
+          query={hidden}
+          loading={
+            <Held>
+              <Skeleton className="h-14" />
+            </Held>
+          }
+        />
       ) : (
         <ul>
           {hosts.map((host) => (
@@ -298,10 +314,15 @@ function Followers() {
 
   return (
     <Group title={t("followers.title")} flush>
-      {followers.isPending ? (
-        <Held>
-          <Skeleton className="h-19" />
-        </Held>
+      {notRead(followers) ? (
+        <NotRead
+          query={followers}
+          loading={
+            <Held>
+              <Skeleton className="h-19" />
+            </Held>
+          }
+        />
       ) : rows.length === 0 ? (
         <p className="px-3 py-3 text-sm text-ink-soft">{t("followers.empty")}</p>
       ) : (

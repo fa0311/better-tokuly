@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
@@ -45,8 +46,8 @@ export function DevicesDialog({
       title={t("devices.title")}
       description={t("devices.body")}
     >
-      {!data ? (
-        <PaneSpinner />
+      {notRead(devices) || !data ? (
+        <NotRead query={devices} loading={<PaneSpinner />} compact />
       ) : (
         <div className="flex flex-col gap-4">
           {data.microphones.length > 0 ? (

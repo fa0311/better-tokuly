@@ -10,42 +10,20 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { notRead, Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
-import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
 import { useCountdown, usePlanZone } from "../data";
+import { PlanMissing } from "../parts";
 import { CountdownSheet } from "./countdown-sheet";
 import { countdownLook } from "./tint";
 
 /** `/plans/countdowns/<id>`: one countdown, big; its owner pins, changes or deletes it. */
 export function CountdownScreen({ countdownId }: { countdownId: string }) {
-  const { t } = useTranslation("plans");
-  const {
-    data: countdown,
-    isPending,
-    isError,
-    error,
-    refetch,
-    isLoadingError,
-  } = useCountdown(countdownId);
-  if (isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !countdown) {
-    return (
-      <Page testID="countdown-missing">
-        <EmptyState
-          emoji="⌛"
-          title={t("countdown.notFound")}
-          body={t("countdown.notFoundBody")}
-          action={<Button onPress={() => router.replace("/plans")}>{t("plan.backToPlans")}</Button>}
-        />
-      </Page>
-    );
-  }
+  const query = useCountdown(countdownId);
+  const countdown = query.data;
+  if (notRead(query) || !countdown) return <PlanMissing query={query} />;
   return <LoadedCountdown countdown={countdown} />;
 }
 
