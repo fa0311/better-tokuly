@@ -19,7 +19,7 @@ import { ProgressBar, SectionTitle, TitlePill } from "./parts";
 export function QuestHomeScreen() {
   const { t } = useTranslation("quest");
   return (
-    <Page title={t("title")} section="quest" wide actions={<BalancePill />}>
+    <Page title={t("title")} section="quest" actions={<BalancePill />}>
       <div className="grid gap-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
         <div className="flex flex-col gap-7">
           <LevelCard />

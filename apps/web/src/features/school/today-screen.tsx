@@ -55,7 +55,7 @@ export function TodayScreen() {
   });
 
   return (
-    <SchoolPage section="today" wide>
+    <SchoolPage section="today">
       <div className="grid gap-x-6 lg:grid-cols-2 lg:items-start">
         <div className="min-w-0">
           <ClassNowCard />

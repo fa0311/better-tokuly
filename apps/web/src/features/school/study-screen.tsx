@@ -29,7 +29,7 @@ import { TimerCard } from "./timer-card";
 export function StudyScreen() {
   const { t } = useTranslation("school");
   return (
-    <SchoolPage section="study" wide>
+    <SchoolPage section="study">
       <div className="grid gap-x-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-start">
         <div className="min-w-0">
           <TimerCard />

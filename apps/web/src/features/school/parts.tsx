@@ -16,6 +16,7 @@ export function SchoolPage({
   back,
   actions,
   wide,
+  oneColumn,
   children,
 }: {
   section?: Section;
@@ -23,6 +24,7 @@ export function SchoolPage({
   back?: string;
   actions?: ReactNode;
   wide?: boolean;
+  oneColumn?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation("school");
@@ -31,6 +33,7 @@ export function SchoolPage({
       title={title ?? t("title")}
       back={back}
       wide={wide}
+      oneColumn={oneColumn}
       section={section ? "school" : undefined}
       actions={actions}
     >
