@@ -524,7 +524,7 @@ impl Engagement {
     ) -> AppResult<(Vec<Collection>, PageInfo)> {
         let after: Option<(DateTime<Utc>, Uuid)> = page.decode()?;
         let (after_time, after_id) = after.unzip();
-        let hidden: Vec<Uuid> = self.hidden_from(viewer).await?.iter().copied().collect();
+        let hidden: Vec<Uuid> = self.hidden_from(viewer).await?.to_vec();
         let mut rows: Vec<CollectionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLLECTION_COLUMNS} FROM bookmark_collections c
              WHERE NOT c.is_default
