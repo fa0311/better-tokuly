@@ -255,8 +255,8 @@ test("a followed thread with news is over the conversations until it is read", a
     { threadId: thread.id, body: "たこ焼きがいい！" },
     owner,
   );
-  await page.reload();
-  await expect(page.getByTestId("now-threads")).toContainText("新しい返信");
+  // No push says so: the row asks again while it is looked at.
+  await expect(page.getByTestId("now-threads")).toContainText("新しい返信", { timeout: 45_000 });
   await page.getByTestId("now-threads").click();
   await expect(page).toHaveURL(/\/communities/);
   await page
