@@ -29,6 +29,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { LoadFailed, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
@@ -465,25 +466,15 @@ function TermChips({
   chosen: string;
   onChoose(termId: string): void;
 }) {
-  const { colors } = useTheme();
+  const { t } = useTranslation(NS);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-      {terms.map((term) => {
-        const on = term.id === chosen;
-        return (
-          <Pressable
-            key={term.id}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
-            onPress={() => onChoose(term.id)}
-            className={`h-9 justify-center rounded-full px-4 ${on ? "bg-ink" : "bg-surface"}`}
-            style={on ? sticker(colors, "sm") : undefined}
-          >
-            <Text className={`font-bold ${on ? "text-surface" : "text-ink"}`}>{term.name}</Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+    <ChoiceChips
+      rail
+      label={t("terms.choose")}
+      options={terms.map((term) => ({ value: term.id, label: term.name }))}
+      value={chosen}
+      onChange={onChoose}
+    />
   );
 }
 
@@ -556,27 +547,16 @@ function Brushes({
         </Pressable>
       </View>
       {pattern !== undefined && (
-        <View className="flex-row gap-2" accessibilityLabel={t("timetable.pattern")}>
-          {(
-            [
-              [school.WeekPattern.EVERY, "timetable.everyWeek"],
-              [school.WeekPattern.A, "timetable.weekA"],
-              [school.WeekPattern.B, "timetable.weekB"],
-            ] as const
-          ).map(([value, label]) => (
-            <Pressable
-              key={value}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: value === pattern }}
-              onPress={() => onPattern(value)}
-              className={`h-9 flex-1 items-center justify-center rounded-full ${value === pattern ? "bg-ink" : "bg-surface"}`}
-            >
-              <Text className={`font-bold ${value === pattern ? "text-surface" : "text-ink"}`}>
-                {t(label)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <ChoiceChips
+          label={t("timetable.pattern")}
+          options={[
+            { value: school.WeekPattern.EVERY, label: t("timetable.everyWeek") },
+            { value: school.WeekPattern.A, label: t("timetable.weekA") },
+            { value: school.WeekPattern.B, label: t("timetable.weekB") },
+          ]}
+          value={pattern}
+          onChange={onPattern}
+        />
       )}
     </View>
   );

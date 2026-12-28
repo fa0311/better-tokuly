@@ -6,10 +6,10 @@ import { BadgeCheck, ChevronRight, Plus, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -80,19 +80,22 @@ export function StudioScreen() {
           </div>
           <div className="flex flex-wrap gap-2">
             {admin && (
-              <Tabs<Scope>
+              <ChoiceChips<Scope>
+                label={t("common:choose.show")}
                 value={scope}
                 onChange={setScope}
-                items={[
+                options={[
                   { value: "mine", label: t("studio.scope.mine") },
                   { value: "official", label: t("studio.scope.official") },
                 ]}
               />
             )}
-            <Tabs<PackFilter>
+            <ChoiceChips<PackFilter>
+              label={t("common:choose.show")}
+              rail
               value={filter}
               onChange={setFilter}
-              items={FILTERS.map((value) => ({ value, label: t(`studio.filters.${value}`) }))}
+              options={FILTERS.map((value) => ({ value, label: t(`studio.filters.${value}`) }))}
             />
           </div>
 

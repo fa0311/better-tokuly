@@ -4,17 +4,11 @@ import { eventPhase, isMember, placesLeft } from "@tokuly/core/community";
 import { CalendarClock, MapPin, Video } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  type ScrollViewInstance,
-  Text,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName, UserRow } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
@@ -297,26 +291,16 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
   return (
     <View className="gap-3">
       <Text className="px-1 text-lg font-black text-ink">{t("event.attendees")}</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {LISTS.map(({ key }) => {
-          const on = key === list;
-          return (
-            <Pressable
-              key={key}
-              testID={`attendees-${key}`}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              onPress={() => setList(key)}
-              className={`h-9 justify-center rounded-full px-4 ${on ? "bg-ink" : "bg-surface"}`}
-              style={on ? sticker(colors, "sm") : undefined}
-            >
-              <Text className={`text-sm font-bold ${on ? "text-surface" : "text-ink"}`}>
-                {`${t(`event.list.${key}`)} ${counts[key]}`}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <ChoiceChips
+        testID="attendees"
+        label={t("event.attendees")}
+        options={LISTS.map(({ key }) => ({
+          value: key,
+          label: `${t(`event.list.${key}`)} ${counts[key]}`,
+        }))}
+        value={list}
+        onChange={setList}
+      />
       <View
         testID="event-attendees"
         className="gap-1 rounded-card bg-surface p-2"

@@ -4,13 +4,14 @@ import { useLocalSearchParams } from "expo-router";
 import { Copy } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import { CopyTermSheet } from "./copy-sheet";
 import {
   NS,
@@ -32,7 +33,6 @@ export function FriendScreen() {
   const nameOf = useNameOf();
   const { userId = "" } = useLocalSearchParams<{ userId: string }>();
   const { t, i18n } = useTranslation(NS);
-  const { colors } = useTheme();
   const [termId, setTermId] = useState("");
   const timetable = useFriendTimetable(userId, termId);
   const friend = useFriendTimetables().data?.find((item) => item.user?.id === userId)?.user;
@@ -98,29 +98,13 @@ export function FriendScreen() {
               </View>
             </View>
             {terms.length > 1 ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2"
-              >
-                {terms.map((item) => {
-                  const on = item.id === term.id;
-                  return (
-                    <Pressable
-                      key={item.id}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: on }}
-                      onPress={() => setTermId(item.id)}
-                      className={`h-9 justify-center rounded-full px-4 ${on ? "bg-ink" : "bg-surface"}`}
-                      style={on ? sticker(colors, "sm") : undefined}
-                    >
-                      <Text className={`font-bold ${on ? "text-surface" : "text-ink"}`}>
-                        {item.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+              <ChoiceChips
+                rail
+                label={t("terms.choose")}
+                options={terms.map((item) => ({ value: item.id, label: item.name }))}
+                value={term.id}
+                onChange={setTermId}
+              />
             ) : (
               <Text className="px-1 font-black text-ink-soft">{term.name}</Text>
             )}

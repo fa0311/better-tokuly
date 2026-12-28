@@ -55,7 +55,7 @@ something they cannot do extends them; it never writes its own.
 
 Two things switch between sibling pages, and they are not interchangeable. `Tabs` (a rail with a moving
 marker, with `TabPages` or `TabSwipe`) switches the views of one screen: the address stays, the pages sit side
-by side and swipe. `SectionSwitcher` (a row of pills, `features/navigation/section-switcher.tsx`) moves between
+by side and swipe. `SectionSwitcher` (a row of names, `features/navigation/section-switcher.tsx`) moves between
 the sub-pages of a section, which are screens of their own listed in `@tokuly/core/navigation` (`SUB_PAGES`):
 it navigates, and back leaves the section. Its bare row, `SectionPills`, is only for a tab screen that shows
 those same sub-pages in place (みる); a feature that wants to switch its own views uses `Tabs`.
@@ -105,7 +105,7 @@ there). Two features can be built side by side without touching the same file.
   icon-only pill (`src/components/tab-bar.tsx`): floating over the map, docked under the other tabs. The
   hub under じぶん is the web's tiles (`src/features/navigation/hub-sections.tsx`). お知らせ is a bell (`NotificationsBell`) on the
   map and on じぶん; じぶん's tab counts what waits behind its entries and the bell.
-- A section's sub-pages (`SUB_PAGES`) switch in one row of pills, `SectionSwitcher`
+- A section's sub-pages (`SUB_PAGES`) switch in one row of names, `SectionSwitcher`
   (`src/features/navigation/`): the map's chrome, the notes tab and みる draw it themselves; every
   pushed screen that is a sub-page gets it from the signed-in layout (`SectionFrame`). Where a
   destination opens is what the links seam says (`destinations.ts` asks `screenFor`), so the hub, the

@@ -1082,7 +1082,7 @@ test("drafts and scheduled videos are the owner's alone; a video can be unpublis
   await expect(page.getByText("公開を予約したよ！")).toBeVisible();
   await expect(page.getByTestId("video-status")).toContainText("に公開");
   await page.goto("/studio/videos");
-  await page.getByRole("tab", { name: "公開予約" }).click();
+  await page.getByRole("radio", { name: "公開予約" }).click();
   await expect(page.getByTestId("studio-video").filter({ hasText: draft.title })).toBeVisible();
 
   // Cancel the schedule, publish now, and the visitor can watch.
@@ -1140,8 +1140,11 @@ test("studio analytics show a channel's and a video's numbers", async ({ page, m
   await expect(page.getByTestId("trend-chart")).toBeVisible();
   await expect(page.getByRole("region", { name: "どこから見に来た？" })).toBeVisible();
   // The period is the one filter: it scopes every number below it.
-  await page.getByRole("tab", { name: "過去7日" }).click();
-  await expect(page.getByRole("tab", { name: "過去7日" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("radio", { name: "過去7日" }).click();
+  await expect(page.getByRole("radio", { name: "過去7日" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   await expect(page.getByTestId("trend-chart")).toBeVisible();
   // The chart can be read with the keyboard: its value text names a day and a number.
   const readout = page.getByTestId("trend-chart").getByRole("slider");

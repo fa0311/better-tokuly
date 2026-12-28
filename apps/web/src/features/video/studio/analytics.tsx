@@ -4,9 +4,9 @@ import { errorReason, type video } from "@tokuly/api";
 import { relativeTime } from "@tokuly/core/format";
 import { ANALYTICS_RANGES, type AnalyticsRange, trafficSourceKey } from "@tokuly/core/video";
 import { type ReactNode, useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
@@ -46,10 +46,11 @@ export function RangePicker({
 }) {
   const { t } = useTranslation("video");
   return (
-    <Tabs<`${RangeDays}`>
+    <ChoiceChips<`${RangeDays}`>
+      label={t("common:choose.period")}
       value={`${days}`}
       onChange={(value) => onChange(Number(value) as RangeDays)}
-      items={ANALYTICS_RANGES.map((range) => ({
+      options={ANALYTICS_RANGES.map((range) => ({
         value: `${range}` as const,
         label: t("studio.analytics.lastDays", { count: range }),
       }))}
@@ -174,11 +175,12 @@ function ReportView({
       </div>
 
       <ChartCard title={t(`studio.analytics.daily.${metric}`)}>
-        <Tabs<Metric>
+        <ChoiceChips<Metric>
+          label={t("common:choose.show")}
           className="mb-4"
           value={metric}
           onChange={setMetric}
-          items={[
+          options={[
             { value: "views", label: t("studio.analytics.views") },
             { value: "watchTime", label: t("studio.analytics.watchTime") },
             { value: "subscribers", label: t("studio.analytics.newSubscribers") },

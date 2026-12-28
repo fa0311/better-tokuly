@@ -35,6 +35,7 @@ import { RelationButton } from "#/components/relation-button";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -42,7 +43,6 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import {
   CommentThread,
   commentsPart,
@@ -491,8 +491,10 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
   return (
     <section className="mt-4">
       <SectionTitle>{t("event.attendees")}</SectionTitle>
-      <Tabs<(typeof LISTS)[number]["value"]>
-        items={LISTS.map(({ value }) => ({
+      <ChoiceChips<(typeof LISTS)[number]["value"]>
+        label={t("common:choose.show")}
+        rail
+        options={LISTS.map(({ value }) => ({
           value,
           label: `${t(`event.list.${value}`)} ${counts[value]}`,
         }))}

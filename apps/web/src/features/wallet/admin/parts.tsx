@@ -2,6 +2,7 @@ import type { common } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -43,24 +44,13 @@ export function FilterChips<T extends string | number>({
   options: { value: T; label: string }[];
 }) {
   return (
-    <fieldset className="scrollbar-none flex gap-1.5 overflow-x-auto" aria-label={label}>
+    <fieldset className="scrollbar-none flex gap-2 overflow-x-auto" aria-label={label}>
       {options.map((option) => {
         const active = option.value === value;
         return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "h-8 shrink-0 rounded-full border-2 px-3 text-xs font-black whitespace-nowrap transition-colors",
-              active
-                ? "border-ink bg-ink text-surface"
-                : "border-line bg-surface text-ink-soft hover:border-ink-faint hover:text-ink",
-            )}
-          >
+          <FilterChip key={option.value} active={active} onClick={() => onChange(option.value)}>
             {option.label}
-          </button>
+          </FilterChip>
         );
       })}
     </fieldset>

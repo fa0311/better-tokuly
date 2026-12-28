@@ -3,9 +3,9 @@ import { geo } from "@tokuly/api";
 import { activityMeta, historyQueries } from "@tokuly/core/history";
 import { placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PlaceRow, placeClient } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -64,8 +64,10 @@ export function StatsPanel() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Tabs<Period>
-        items={[
+      <ChoiceChips<Period>
+        label={t("common:choose.period")}
+        rail
+        options={[
           { value: "week", label: t("stats.week") },
           { value: "month", label: t("stats.month") },
           { value: "year", label: t("stats.year") },

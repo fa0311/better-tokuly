@@ -13,6 +13,7 @@ import {
 import { BarChart3, Check, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { EmojiText } from "#/features/emoji";
@@ -244,29 +245,23 @@ export function CreatePollDialog({
             {t("poll.addOption")}
           </Button>
         )}
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
+        <div className="flex flex-col gap-2">
+          <span aria-hidden className="px-1 text-sm font-bold text-ink-soft">
             {t("poll.duration")}
-          </legend>
-          {POLL_DURATIONS.map((seconds) => (
-            <button
-              key={seconds}
-              type="button"
-              aria-pressed={duration === seconds}
-              onClick={() => form.setFieldValue("duration", seconds)}
-              className={cn(
-                "h-9 rounded-full border-2 px-3.5 text-sm font-black",
-                duration === seconds
-                  ? "border-ink bg-sun text-[#17122b]"
-                  : "border-line text-ink-soft hover:text-ink",
-              )}
-            >
-              {seconds < 60
-                ? t("poll.seconds", { count: seconds })
-                : t("poll.minutes", { count: seconds / 60 })}
-            </button>
-          ))}
-        </fieldset>
+          </span>
+          <ChoiceChips
+            label={t("poll.duration")}
+            options={POLL_DURATIONS.map((seconds) => ({
+              value: seconds,
+              label:
+                seconds < 60
+                  ? t("poll.seconds", { count: seconds })
+                  : t("poll.minutes", { count: seconds / 60 }),
+            }))}
+            value={duration}
+            onChange={(next) => form.setFieldValue("duration", next)}
+          />
+        </div>
       </FormDialog>
     </form.AppForm>
   );

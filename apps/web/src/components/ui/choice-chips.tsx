@@ -1,6 +1,7 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import {
+  type ComponentProps,
   type CSSProperties,
   createContext,
   type ReactNode,
@@ -24,6 +25,22 @@ export const chipClass = (active: boolean): string =>
       ? "border-ink bg-brand text-on-brand"
       : "border-line bg-surface text-ink-soft hover:border-ink-faint",
   );
+
+/** A chip that is pressed on and off by itself: one of several filters that may be on together. */
+export function FilterChip({
+  active,
+  className,
+  ...props
+}: Omit<ComponentProps<"button">, "type" | "aria-pressed"> & { active: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      className={cn(chipClass(active), className)}
+      {...props}
+    />
+  );
+}
 
 type Value = string | number;
 
@@ -142,8 +159,8 @@ export function Choice<T extends Value>({
 }
 
 /**
- * One choice among a few, as chips; the chosen one is inked. For a sort, a filter of one list
- * or a value in a form; a switch between views is `Tabs`. The chips wrap, or with `rail` stay
+ * One choice among a few, as chips; the chosen one has the brand's colour. For a sort, a filter
+ * of one list or a value in a form; a switch between views is `Tabs`. The chips wrap, or with `rail` stay
  * in one row that scrolls sideways (the chosen one kept in view). The app has the same
  * component.
  */
@@ -154,7 +171,13 @@ export function ChoiceChips<T extends Value>({
   rail,
   ...choosing
 }: Choosing<T> & {
-  options: readonly { value: T; label: ReactNode; "aria-label"?: string }[];
+  options: readonly {
+    value: T;
+    label: ReactNode;
+    /** A small count of what waits behind the choice. */
+    badge?: number;
+    "aria-label"?: string;
+  }[];
   /** What is being chosen, for assistive technology. */
   label: string;
   className?: string;
@@ -181,6 +204,11 @@ export function ChoiceChips<T extends Value>({
           className={chipClass}
         >
           {option.label}
+          {option.badge ? (
+            <span className="rounded-full bg-pink px-1.5 text-[11px] font-black text-white tabular-nums">
+              {option.badge}
+            </span>
+          ) : null}
         </Choice>
       ))}
     </ChoiceGroup>

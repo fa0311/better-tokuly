@@ -311,7 +311,7 @@ test("the list of visits can be narrowed to one place", async ({ page, request, 
   await expect(visits.nth(0)).toContainText("あさのカフェ");
 
   // A range that ended before today has nothing in it.
-  await page.getByRole("tab", { name: "期間をえらぶ" }).click();
+  await page.getByRole("radio", { name: "期間をえらぶ" }).click();
   const yesterday = new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE }).format(
     new Date(Date.now() - 24 * 3_600_000),
   );
@@ -336,7 +336,7 @@ test("the statistics add up the distance, the visits and the ways of getting aro
   await expect(top.getByRole("link", { name: /あさのカフェ/ })).toBeVisible();
   await expect(top.getByRole("link", { name: /ひるの公園/ })).toBeVisible();
 
-  await page.getByRole("tab", { name: "ぜんぶ" }).click();
+  await page.getByRole("radio", { name: "ぜんぶ" }).click();
   await expect(page.getByTestId("stats-distance")).toBeVisible();
 });
 

@@ -21,15 +21,15 @@ import {
 } from "@tokuly/core/school/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient } from "./data";
 import { DayInput } from "./day-input";
 import { SubjectChoice } from "./subject-choice";
@@ -259,33 +259,15 @@ function Chips<T extends string | number>({
   options: { value: T; label: string }[];
   onChange(value: T): void;
 }) {
-  const { colors } = useTheme();
   return (
     <Field label={label}>
-      <View
-        className="flex-row flex-wrap gap-2"
-        accessibilityRole="radiogroup"
-        accessibilityLabel={label}
-      >
-        {options.map((option) => {
-          const on = option.value === value;
-          return (
-            <Pressable
-              key={String(option.value)}
-              testID={`${testID}-${option.value}`}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              onPress={() => onChange(option.value)}
-              className={`h-10 justify-center rounded-full px-4 ${on ? "bg-ink" : "bg-surface-2"}`}
-              style={on ? sticker(colors, "sm") : undefined}
-            >
-              <Text className={`font-black ${on ? "text-surface" : "text-ink"}`}>
-                {option.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <ChoiceChips
+        testID={testID}
+        label={label}
+        options={options}
+        value={value}
+        onChange={onChange}
+      />
     </Field>
   );
 }

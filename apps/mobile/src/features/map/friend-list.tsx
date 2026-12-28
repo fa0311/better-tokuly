@@ -5,9 +5,9 @@ import { Battery, BatteryCharging, Plus, Search, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
@@ -171,11 +171,12 @@ export function FriendList({
             )}
             {search === "" && <Search size={16} color={colors["ink-soft"]} />}
           </View>
-          <Tabs
+          <ChoiceChips
+            label={t("common:choose.order")}
             testID="map-friend-sort"
             value={sort}
             onChange={setSort}
-            items={[
+            options={[
               { value: "distance", label: t("list.byDistance") },
               { value: "recent", label: t("list.byRecent") },
             ]}

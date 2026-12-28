@@ -15,9 +15,10 @@ import {
 } from "@tokuly/core/engagement";
 import { compactAge } from "@tokuly/core/format";
 import { SmilePlus, UsersRound } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { FilterChip } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -321,27 +322,21 @@ export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(
             className="grow-0"
             contentContainerClassName="gap-1.5 px-4 pb-2"
           >
-            <FilterChip active={emoji === ""} onPress={() => setEmoji("")} testID="reactors-all">
-              <Text
-                className={`text-sm font-black ${emoji === "" ? "text-surface" : "text-ink-soft"}`}
-              >
-                {t("reactions.all")}
-              </Text>
-            </FilterChip>
+            <FilterChip
+              active={emoji === ""}
+              label={t("reactions.all")}
+              onPress={() => setEmoji("")}
+              testID="reactors-all"
+            />
             {data.emojiCounts.map((entry) => (
               <FilterChip
                 key={entry.emoji}
                 active={emoji === entry.emoji}
+                leading={<ReactionEmoji emoji={entry.emoji} custom={entry.custom} size={18} />}
+                label={String(entry.count)}
                 onPress={() => setEmoji(entry.emoji)}
                 testID={`reactors-${entry.emoji}`}
-              >
-                <ReactionEmoji emoji={entry.emoji} custom={entry.custom} size={18} />
-                <Text
-                  className={`text-sm font-black ${emoji === entry.emoji ? "text-surface" : "text-ink-soft"}`}
-                >
-                  {entry.count}
-                </Text>
-              </FilterChip>
+              />
             ))}
           </ScrollView>
         )}
@@ -396,31 +391,5 @@ export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(
         )}
       </View>
     </Sheet>
-  );
-}
-
-function FilterChip({
-  active,
-  onPress,
-  testID,
-  children,
-}: {
-  active: boolean;
-  onPress(): void;
-  testID?: string;
-  children: ReactNode;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      className={`h-8 flex-row items-center gap-1 rounded-full border-2 px-3 ${
-        active ? "border-ink bg-ink" : "border-line"
-      }`}
-    >
-      {children}
-    </Pressable>
   );
 }

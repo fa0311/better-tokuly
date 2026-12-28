@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, useFieldContext, withForm } from "#/components/ui/form";
@@ -15,7 +16,6 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
-import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
@@ -583,8 +583,9 @@ function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: stri
   return (
     <>
       <div className="mb-2 flex items-center gap-2">
-        <Tabs
-          items={LOG_FILTERS.map((value) => ({
+        <ChoiceChips
+          label={t("common:choose.show")}
+          options={LOG_FILTERS.map((value) => ({
             value: String(value),
             label: t(`webhooks.delivery.filter.${value}`),
           }))}
