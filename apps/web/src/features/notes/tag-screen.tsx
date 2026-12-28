@@ -17,6 +17,7 @@ export function TagScreen({ tag: raw }: { tag: string }) {
   const tag = normalizeHashtag(raw);
   const context = { text: tag ? `#${tag} ` : "" };
   useNotesFrom(context);
+  // Unread is quiet: only the count; `Timeline` reads the same and says it.
   const query = useTimeline({ kind: "hashtag", tag: tag ?? "" }, Boolean(tag));
 
   if (!tag) {
@@ -46,7 +47,7 @@ export function TagScreen({ tag: raw }: { tag: string }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-black">#{tag}</p>
           <p className="text-sm font-bold text-ink-soft">
-            {query.isPending ? "\u00a0" : t("tag.count", { count })}
+            {!query.data ? "\u00a0" : t("tag.count", { count })}
           </p>
         </div>
       </div>

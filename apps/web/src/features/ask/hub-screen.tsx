@@ -7,6 +7,7 @@ import { type ComponentType, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -73,14 +74,20 @@ export function HubScreen() {
               </span>
             )}
           </div>
-          {settings.isPending ? (
-            // The words a new box shows (it starts closed): an open one has a question of its own.
-            <Held>
-              <Skeleton className="mt-3 border-2 border-transparent px-4 py-3 text-lg leading-snug font-black">
-                💌 {t("settings.promptPlaceholder")}
-              </Skeleton>
-              <Skeleton className="mt-3 px-1 text-sm font-bold">{t("hub.closedLead")}</Skeleton>
-            </Held>
+          {notRead(settings) ? (
+            <NotRead
+              query={settings}
+              compact
+              // The words a new box shows (it starts closed): an open one has a question of its own.
+              loading={
+                <Held>
+                  <Skeleton className="mt-3 border-2 border-transparent px-4 py-3 text-lg leading-snug font-black">
+                    💌 {t("settings.promptPlaceholder")}
+                  </Skeleton>
+                  <Skeleton className="mt-3 px-1 text-sm font-bold">{t("hub.closedLead")}</Skeleton>
+                </Held>
+              }
+            />
           ) : (
             <>
               <p
@@ -104,7 +111,7 @@ export function HubScreen() {
               label={t("hub.openSwitch")}
               hint={t("hub.openHint")}
               checked={open}
-              disabled={settings.isPending}
+              disabled={!settings.data}
               onChange={(next) => setOpen.mutate(next)}
             />
           </div>
@@ -122,7 +129,7 @@ export function HubScreen() {
               <Button
                 className="flex-1"
                 data-testid="ask-start"
-                disabled={settings.isPending}
+                disabled={!settings.data}
                 loading={setOpen.isPending}
                 onClick={() => setOpen.mutate(true)}
               >
@@ -205,8 +212,8 @@ export function HubScreen() {
           >
             {t("hub.friendPrompts")}
           </SectionTitle>
-          {friendPrompts.isPending ? (
-            <Skeleton className="h-20" />
+          {notRead(friendPrompts) ? (
+            <NotRead query={friendPrompts} compact loading={<Skeleton className="h-20" />} />
           ) : prompts.length === 0 ? (
             <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
               🍃 {t("hub.friendPromptsEmpty")}

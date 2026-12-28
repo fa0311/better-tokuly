@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useNextStep } from "#/features/engagement/next-step";
 import {
@@ -57,8 +58,8 @@ export function MomentCameraScreen() {
 
   return (
     <Page title={t("camera.title")} back={{ fallback: "/moments" }}>
-      {today.isPending ? (
-        <Skeleton className="aspect-[3/4] w-full" />
+      {notRead(today) ? (
+        <NotRead query={today} loading={<Skeleton className="aspect-[3/4] w-full" />} />
       ) : phase.kind === "waiting" ? (
         <EmptyState emoji="⏳" title={t("camera.noPrompt")} body={t("today.waitingBody")} />
       ) : phase.kind === "posted" ? (

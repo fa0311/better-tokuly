@@ -26,7 +26,7 @@ import { ColorSwatches } from "#/components/color-swatches";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -34,7 +34,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount } from "./data";
@@ -105,8 +105,8 @@ export function ChannelsScreen() {
             onChange={setTab}
           />
         )}
-        {list.isPending ? (
-          <Spinner />
+        {notRead(list) ? (
+          <NotRead query={list} loading={<Spinner />} />
         ) : rows.length === 0 ? (
           query ? (
             <EmptyState emoji="📺" title={t("empty.search", { query })} />
@@ -199,13 +199,9 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   useCreateSubject(() =>
     signedIn && channel.data && !channel.data.archived ? { note: { channel: channelId } } : {},
   );
-  if (channel.isPending) return <Spinner />;
+  if (notRead(channel)) return <NotRead query={channel} namespace="channels" />;
   const data = channel.data;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (channel.isLoadingError && !notThere(channel.error))
-    return <LoadFailed error={channel.error} retry={() => void channel.refetch()} />;
-  if (notThere(channel.error) || !data)
-    return <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />;
+  if (!data) return <Gone />;
   const pages = timeline.data?.pages ?? [];
   const pinned = pages[0]?.pinned ?? [];
   const list = [

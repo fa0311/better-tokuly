@@ -89,8 +89,6 @@ export default {
   },
   box: {
     title: "{{name}}'s question box",
-    notFound: "Question box not found",
-    notFoundBody: "The link may be wrong, or this box is not for you to see",
     closed: "Not taking questions right now",
     friendsOnly: "Only friends can ask",
     addFriend: "View profile",
@@ -202,8 +200,6 @@ export default {
   },
   question: {
     title: "Q&A",
-    notFound: "You can't see this question",
-    notFoundBody: "It was deleted, or it is only for certain people",
     waiting: "Waiting for an answer",
     waitingBody: "We'll tell you when it's answered",
     yours: "You asked this",
@@ -263,8 +259,6 @@ export default {
       ],
     },
     page: {
-      notFound: "Prompt not found",
-      notFoundBody: "It was deleted, or only friends can see it",
       tabs: { received: "Received", published: "Published", held: "Filtered" },
       emptyReceived: "No responses yet",
       emptyReceivedBody: "Your friends were notified, give them a moment!",

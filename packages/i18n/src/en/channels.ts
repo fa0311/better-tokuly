@@ -31,8 +31,6 @@ export default {
   owner: "Owner",
   moderator: "Moderator",
   settings: "Settings",
-  notFound: "Channel not found",
-  notFoundBody: "It's gone, or you can't see it",
   backToList: "All channels",
   chip: "Channel: {{name}}",
   form: {

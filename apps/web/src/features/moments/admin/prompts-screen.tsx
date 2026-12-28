@@ -6,12 +6,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 
 const adminClient = () => api().service(moments.MomentAdminService);
@@ -69,9 +68,7 @@ function Regions() {
     minute: "2-digit",
   });
 
-  if (regions.isPending) return <Skeleton className="h-96" />;
-  if (readFailed(regions))
-    return <LoadFailed error={regions.error} retry={() => void regions.refetch()} />;
+  if (notRead(regions)) return <NotRead query={regions} loading={<Skeleton className="h-96" />} />;
 
   return (
     <div className="flex max-w-3xl flex-col gap-4">

@@ -14,7 +14,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -154,15 +154,7 @@ export function StoryArchiveScreen() {
             })}
           </View>
         ))}
-        {calendar.isPending && <Spinner />}
-        {calendar.isLoadingError && (
-          <LoadFailed
-            compact
-            error={calendar.error}
-            namespace="stories"
-            retry={() => void calendar.refetch()}
-          />
-        )}
+        {notRead(calendar) && <NotRead query={calendar} compact namespace="stories" />}
       </Card>
       <View className="min-h-11 flex-row items-center gap-2">
         <Text accessibilityRole="header" className="flex-1 text-lg font-black text-ink">
@@ -225,14 +217,8 @@ export function StoryArchiveScreen() {
           </View>
         )}
         ListEmptyComponent={
-          archive.isPending ? (
-            <Spinner />
-          ) : archive.isLoadingError ? (
-            <LoadFailed
-              error={archive.error}
-              namespace="stories"
-              retry={() => void archive.refetch()}
-            />
+          notRead(archive) ? (
+            <NotRead query={archive} loading={<Spinner />} namespace="stories" />
           ) : (
             <Nothing of="stories" />
           )

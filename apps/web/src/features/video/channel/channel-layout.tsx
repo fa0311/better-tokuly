@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { common, isNotFound, type video } from "@tokuly/api";
+import { common, type video } from "@tokuly/api";
 import { Clapperboard, Pencil } from "lucide-react";
 import { ABOVE_FACE, OwnBackdrop, OwnFace } from "#/components/being-checked";
 import {
@@ -15,11 +15,9 @@ import {
   ProfileActionLink,
   ProfileCount,
   ProfileCounts,
-  ProfileFailed,
   ProfileLayout,
-  ProfileMissing,
   ProfileMoreButton,
-  ProfileSkeleton,
+  ProfileNotRead,
   ProfileTabs,
 } from "#/components/profile";
 import { EmptyState } from "#/components/ui/page";
@@ -66,13 +64,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
     },
   );
 
-  if (page.isPending) return <ProfileSkeleton wide />;
-  if ((!channel || !summary) && page.error && !isNotFound(page.error))
-    return <ProfileFailed error={page.error} retry={() => void page.refetch()} namespace="video" />;
-  if (!channel || !summary)
-    return (
-      <ProfileMissing emoji="📡" title={t("channel.notFound")} body={t("channel.notFoundBody")} />
-    );
+  if (!channel || !summary) return <ProfileNotRead query={page} wide namespace="video" />;
 
   const tabs = CHANNEL_TABS.filter((tab) => !tab.ownerOnly || isOwner);
   // `/c/<handle>/<tab>`: the segment after the handle names the open tab.

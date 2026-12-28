@@ -42,6 +42,7 @@ export function InboxScreen() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("inbox");
   const counts = useInboxCounts().data;
+  // Unread is quiet: only to mark what was seen; `Folder` reads the same and says it.
   const query = useInbox(FOLDERS[tab]);
   const questions = query.data?.pages.flatMap((page) => page.questions) ?? [];
 

@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { NotRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
@@ -65,6 +66,7 @@ export function MomentCalendarScreen({ open }: { open?: string }) {
           </Button>
         </div>
         {/* Its line is there for a month that is still being read. */}
+        {calendar.isLoadingError && <NotRead query={calendar} compact />}
         <p
           className={cn("mt-1 text-xs font-black text-ink-soft", !calendar.data && "invisible")}
           data-testid="moment-calendar-summary"

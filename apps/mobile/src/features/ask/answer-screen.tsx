@@ -8,36 +8,22 @@ import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
-import { notThere } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useQuestion } from "./data";
 import { Counter, Picture, Sender, showAskError } from "./parts";
 
 /** `/ask/answer/<id>`: answering a question of one's own box, or editing that answer. */
 export function AnswerScreen({ questionId }: { questionId: string }) {
-  const { t } = useTranslation("ask");
   const me = useMe();
-  const {
-    data: question,
-    isPending,
-    isError,
-    error,
-    refetch,
-    isLoadingError,
-  } = useQuestion(questionId);
-  if (isPending) return <Spinner />;
+  const query = useQuestion(questionId);
+  const question = query.data;
+  if (notRead(query)) return <NotRead query={query} />;
   // Only the owner of the box answers; anyone else is refused by the server, so there is nothing here for them.
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !question || question.owner?.id !== me?.user?.id)
-    return (
-      <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />
-    );
+  if (!question || question.owner?.id !== me?.user?.id) return <Gone />;
   return <AnswerForm question={question} />;
 }
 

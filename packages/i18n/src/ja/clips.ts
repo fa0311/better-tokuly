@@ -14,8 +14,6 @@ export default {
   publicHint: "公開するとプロフィールに表示されて、だれでも見られるよ",
   noteCount: "ノート {{count}}",
   by: "@{{handle}}さんのクリップ",
-  notFound: "クリップが見つからないよ",
-  notFoundBody: "なくなったか、非公開のクリップみたい",
   notesEmpty: "このクリップにはまだノートがないよ",
   notesEmptyBody: "ノートのメニューから「クリップに追加」できるよ！",
   edit: "編集",

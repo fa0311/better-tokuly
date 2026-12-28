@@ -35,7 +35,6 @@ export default {
     emptyTimelineBody: "When members post, their notes show up here!",
     noMembers: "No one here yet",
     noMembersBody: "Add the people you want to read!",
-    notFound: "List not found",
     leaveConfirm: {
       title: "Leave “{{name}}”?",
       body: "You'll be taken off this list.",
@@ -87,7 +86,6 @@ export default {
     noKeywords: "No keywords (everything)",
     lastMatched: "Last catch {{time}}",
     never: "Nothing caught yet",
-    notFound: "Antenna not found",
     edit: "Edit",
     delete: "Delete",
     emptyTimeline: "Nothing caught yet",

@@ -508,12 +508,12 @@ an icon, a description or a third choice.
   toast.
 - **A read that failed is not "not found" and not "nothing here".** Every screen draws a read through `NotRead`
   while `notRead(query)` (`components/ui/not-read.tsx` on the web, `components/page.tsx` in the app; the rule is
-  `packages/core/src/query/first-read.ts`): the skeleton while it is on its way, `LoadFailed` when it failed, which
-  says what went wrong and offers another try, `Gone` when it is not there. An empty state is only for a read that
-  came back empty. In a sheet, a panel of the map or a card among others it is `compact`.
-  `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a list of it, and says nothing when it
-  fails. A part that is an extra to its page may stay away then, and says so above the read:
-  `// Unread is quiet: <why>`.
+  `packages/core/src/query/first-read.ts`): the skeleton while it is on its way, `LoadFailed` when it failed,
+  which says what went wrong and offers another try, `Gone` when it is not there (also when the read came
+  without it). An empty state is only for a read that came back empty. In a sheet, a panel of the map or a card
+  among others it is `compact`. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
+  list of it, and says nothing when it fails. A part that is an extra to its page may stay away then, and says
+  so above the read: `// Unread is quiet: <why>`.
 - **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
   words everywhere, since the server does not always tell which. It takes the way on as its `action`; no screen has
   a "not found" of its own. A link or a code that was never good (an invite, a sign-in code) says that instead.

@@ -136,7 +136,7 @@ test("a guest gets no profile of somebody strangers cannot find, and every page 
     hidden,
   );
   await page.goto(`/u/${hidden.handle}`);
-  await expect(page.getByText("ユーザーが見つからないよ")).toBeVisible();
+  await expect(page.getByTestId("gone")).toBeVisible();
   await expect(page.getByText(hidden.handle)).toBeHidden();
 
   await page.goto("/map");

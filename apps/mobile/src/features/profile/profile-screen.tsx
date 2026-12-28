@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Code, type common, errorReason, identity, isApiError, toDate } from "@tokuly/api";
+import { type common, identity, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { Pencil } from "lucide-react-native";
@@ -10,7 +10,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { UserName, useHeldAccount, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, ProfileSkeleton } from "#/components/page";
+import { Gone, NotRead, notRead, ProfileSkeleton } from "#/components/page";
 import {
   ProfileBio,
   ProfileCount,
@@ -46,20 +46,15 @@ import {
  * `hub` (じぶん) the hub takes the place of the links and the tabs.
  */
 export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode }) {
-  const { t } = useTranslation("profile");
-  const { data, isPending, error, refetch } = useQuery({
+  const read = useQuery({
     ...profileQuery(profileClient, handle),
     enabled: Boolean(handle),
   });
-  const profile = data?.profile;
+  const profile = read.data?.profile;
   const user = useHeldAccount(profile?.user);
-  if (isPending) return <ProfileSkeleton />;
-  // Offline or a server error is not "no such person": it says so and can be tried again.
-  const gone =
-    errorReason(error) === "USER_NOT_FOUND" || (isApiError(error) && error.code === Code.NotFound);
-  if (error && !data && !gone)
-    return <LoadFailed testID="profile-failed" error={error} retry={() => void refetch()} />;
-  if (!profile || !user) return <EmptyState emoji="🫥" title={t("notFound")} />;
+  if (notRead(read))
+    return <NotRead testID="profile-failed" query={read} loading={<ProfileSkeleton />} />;
+  if (!profile || !user) return <Gone />;
   return <PersonProfile profile={profile} user={user} hub={hub} />;
 }
 

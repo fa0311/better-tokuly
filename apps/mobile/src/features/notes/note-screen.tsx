@@ -6,7 +6,7 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNewest } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { CommentsSheet, CommentThread } from "#/features/comments";
 import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
@@ -39,13 +39,14 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const myId = useMe()?.user?.id ?? "";
   const first = thread.data?.pages[0];
   const note = first?.note;
-  const earlierComments = useEngagement(noteSubject(noteId)).data?.commentCount ?? 0;
+  const engagement = useEngagement(noteSubject(noteId));
+  const earlierComments = engagement.data?.commentCount ?? 0;
 
   if (notRead(thread)) return <NotRead query={thread} />;
   if (!note || deleted.has(note.id))
     return (
       <View className="flex-1 bg-bg" testID="note-not-found">
-        <EmptyState emoji="🫥" title={t("thread.notFound")} body={t("thread.notFoundBody")} />
+        <Gone />
       </View>
     );
 
@@ -90,6 +91,10 @@ export function NoteScreen({ noteId }: { noteId: string }) {
         ListFooterComponent={
           thread.isFetchingNextPage ? (
             <Spinner />
+          ) : !thread.hasNextPage && engagement.isLoadingError ? (
+            <View className="px-4 pt-6 pb-4">
+              <NotRead query={engagement} compact />
+            </View>
           ) : !thread.hasNextPage && earlierComments > 0 ? (
             // A note's comments are its replies; those written before stay readable here until none are left.
             <View className="px-4 pt-6 pb-4" testID="earlier-comments">

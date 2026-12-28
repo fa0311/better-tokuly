@@ -1,7 +1,6 @@
 export default {
   bot: "Bot",
   botOwner: "@{{handle}} さんのBot",
-  notFound: "ユーザーが見つからないよ",
   joined: "{{name}}さんが参加して {{count}}日が経ったよ",
   distance: "フレンドの君へ！{{distance}}先で待っているよ。",
   mutual: "共通のともだち {{count}}人",

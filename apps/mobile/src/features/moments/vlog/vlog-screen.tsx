@@ -23,7 +23,7 @@ import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/features/history/data";
@@ -104,17 +104,12 @@ function FriendVlogs() {
   const refresh = usePullRefresh(() => friends.refetch());
   const hours = vlogHours(friends.data?.pages.flatMap((page) => page.vlogs) ?? []);
 
-  if (friends.isError && !friends.data)
+  if (notRead(friends))
     return (
       <View className="p-4">
-        <LoadFailed
-          testID="vlog-friends-failed"
-          error={friends.error}
-          retry={() => void friends.refetch()}
-        />
+        <NotRead testID="vlog-friends-failed" query={friends} />
       </View>
     );
-  if (friends.isPending) return <Spinner />;
   return (
     <FlashList
       testID="vlog-friends"
@@ -146,14 +141,10 @@ function GroupVlogs({
   useEffect(() => {
     if (!chosen && first) choose(first);
   }, [chosen, first]);
-  if (groups.isError && !groups.data)
+  if (groups.isLoadingError)
     return (
       <View className="p-4">
-        <LoadFailed
-          testID="vlog-groups-failed"
-          error={groups.error}
-          retry={() => void groups.refetch()}
-        />
+        <NotRead testID="vlog-groups-failed" query={groups} />
       </View>
     );
   if (groups.data?.length === 0) return <Nothing of="vlogGroups" />;
@@ -215,14 +206,8 @@ function GroupHours({
           </View>
         }
         ListEmptyComponent={
-          group.isError && !group.data ? (
-            <LoadFailed
-              testID="vlog-group-failed"
-              error={group.error}
-              retry={() => void group.refetch()}
-            />
-          ) : group.isPending ? (
-            <Spinner />
+          notRead(group) ? (
+            <NotRead testID="vlog-group-failed" query={group} />
           ) : (
             <EmptyState emoji="🎞️" title={t("vlog.groupEmpty")} body={t("vlog.groupEmptyBody")} />
           )
@@ -323,14 +308,8 @@ function MyVlogs() {
           </View>
         }
         ListEmptyComponent={
-          day.isError && !day.data ? (
-            <LoadFailed
-              testID="vlog-mine-failed"
-              error={day.error}
-              retry={() => void day.refetch()}
-            />
-          ) : day.isPending ? (
-            <Spinner />
+          notRead(day) ? (
+            <NotRead testID="vlog-mine-failed" query={day} />
           ) : (
             <EmptyState emoji="🎞️" title={t("vlog.mineEmpty")} body={t("vlog.mineEmptyBody")} />
           )

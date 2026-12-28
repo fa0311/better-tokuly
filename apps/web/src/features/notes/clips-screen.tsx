@@ -1,19 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
-import { isNotFound } from "@tokuly/api";
 import { Globe, Lock, Paperclip, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
 import { useMe } from "#/stores/session";
@@ -56,18 +55,20 @@ export function ClipsScreen({ handle }: { handle?: string }) {
       }
     >
       {own && <p className="mb-3 text-sm font-bold text-ink-soft">{t("lead")}</p>}
-      {readFailed(owner) || (owner.isSuccess && !owner.data) ? (
-        owner.error && !isNotFound(owner.error) ? (
-          <LoadFailed error={owner.error} retry={() => void owner.refetch()} namespace="clips" />
-        ) : (
-          <EmptyState emoji="🔍" title={t("notFound")} />
-        )
+      {owner.isLoadingError ? (
+        <NotRead query={owner} namespace="clips" />
+      ) : owner.isSuccess && !owner.data ? (
+        <Gone />
       ) : (
         <div className="flex flex-col gap-3">
-          {clips.isPending &&
-            Array.from({ length: 3 }, (_, index) => (
-              <Skeleton key={index} className="h-20 rounded-card" />
-            ))}
+          {notRead(clips) && (
+            <NotRead
+              query={clips}
+              loading={Array.from({ length: 3 }, (_, index) => (
+                <Skeleton key={index} className="h-20 rounded-card" />
+              ))}
+            />
+          )}
           {clips.isSuccess &&
             rows.length === 0 &&
             (own ? <Nothing of="clips" /> : <EmptyState emoji="📎" title={t("emptyOther")} />)}

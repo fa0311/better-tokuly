@@ -259,7 +259,7 @@ test("a friend's vlog joins what happened at a place, opens its page, and goes w
   await rpc(request, "tokuly.moments.v1.VlogService/DeleteVlog", { vlogId: vlog }, hina);
   await expect(card).toHaveCount(0, { timeout: 20_000 });
   await page.goto(`/vlog/${vlog}`);
-  await expect(page.getByTestId("vlog-gone")).toBeVisible();
+  await expect(page.getByTestId("gone")).toBeVisible();
 });
 
 test("pressing the map opens the point there, with a note, a plan and a place filled in", async ({

@@ -1,6 +1,6 @@
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type common, isNotFound, maxItems, notes } from "@tokuly/api";
+import { type common, maxItems, notes } from "@tokuly/api";
 import { inParts } from "@tokuly/core/friends";
 import { listKeys } from "@tokuly/core/notes";
 import {
@@ -21,14 +21,13 @@ import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -127,15 +126,8 @@ export function ListsScreen() {
 
 function MyLists({ onCreate }: { onCreate(): void }) {
   const lists = useLists();
-  if (lists.isPending) return <RowsSkeleton />;
-  if (readFailed(lists))
-    return (
-      <LoadFailed
-        error={lists.error}
-        retry={() => void lists.refetch()}
-        namespace={LISTS_NS.namespace}
-      />
-    );
+  if (notRead(lists))
+    return <NotRead query={lists} loading={<RowsSkeleton />} namespace={LISTS_NS.namespace} />;
   if (lists.data.length === 0) return <Nothing of="noteLists" runs={{ noteList: onCreate }} />;
   return (
     <div className="flex flex-col gap-2">
@@ -153,15 +145,8 @@ function PagedLists({
   query: ReturnType<typeof useFollowedLists> | ReturnType<typeof useListsContainingMe>;
   empty: ReactNode;
 }) {
-  if (query.isPending) return <RowsSkeleton />;
-  if (readFailed(query))
-    return (
-      <LoadFailed
-        error={query.error}
-        retry={() => void query.refetch()}
-        namespace={LISTS_NS.namespace}
-      />
-    );
+  if (notRead(query))
+    return <NotRead query={query} loading={<RowsSkeleton />} namespace={LISTS_NS.namespace} />;
   const lists = query.data.pages.flatMap((page) => page.lists);
   if (lists.length === 0) return empty;
   return (
@@ -194,21 +179,10 @@ export function ListScreen({ listId }: { listId: string }) {
   const query = useList(listId);
   const list = query.data;
 
-  if (query.error && !isNotFound(query.error) && !query.data) {
+  if (query.data === null || query.isLoadingError) {
     return (
       <NotesPage title={t("lists.title")} back="/notes/lists">
-        <LoadFailed
-          error={query.error}
-          retry={() => void query.refetch()}
-          namespace={LISTS_NS.namespace}
-        />
-      </NotesPage>
-    );
-  }
-  if (query.data === null || (query.error && !query.data)) {
-    return (
-      <NotesPage title={t("list.notFound")} back="/notes/lists">
-        <EmptyState emoji="🫥" title={t("list.notFound")} />
+        <NotRead query={query} namespace={LISTS_NS.namespace} />
       </NotesPage>
     );
   }
@@ -435,8 +409,8 @@ function Members({ list, own }: { list: notes.NoteList; own: boolean }) {
           {t("list.addMembers")}
         </Button>
       )}
-      {members.isPending ? (
-        <RowsSkeleton />
+      {notRead(members) ? (
+        <NotRead query={members} loading={<RowsSkeleton />} />
       ) : rows.length === 0 ? (
         <EmptyState
           emoji="🌱"
