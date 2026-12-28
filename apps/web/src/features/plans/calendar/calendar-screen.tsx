@@ -190,7 +190,7 @@ export function CalendarScreen({
             </h2>
           </div>
           {notRead(calendar) ? (
-            <NotRead query={calendar} loading={<Skeleton className="h-24 rounded-card" />} />
+            <NotRead query={calendar} loading={<Skeleton className="h-19 rounded-card" />} />
           ) : dayEntries.length === 0 ? (
             <p className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
               {t("calendar.emptyDay")}
