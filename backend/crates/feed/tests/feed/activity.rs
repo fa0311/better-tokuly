@@ -199,10 +199,19 @@ async fn summaries_and_labels_follow_the_readers_language() {
     let japanese = &ctx.my_log(&alice).await[0];
     assert_eq!((japanese.summary.as_str(), japanese.kind_label.as_str()), ("ボブさんとバンプしました！", "バンプ"));
 
-    // Bob reads in English: the same entry, his language.
+    // The same entry in the language of the app that asks; the account's, when a
+    // program asks for none.
+    let feed = async |language: &str| -> Activity {
+        let request = ListFriendsActivityRequest::default();
+        let answer: ListFriendsActivityResponse =
+            ctx.call_in(language, ACTIVITY, "ListFriendsActivity", &bob, &request).await;
+        answer.cards[0].activity.as_option().unwrap().clone()
+    };
+    assert_eq!(feed("").await.kind_label, "バンプ");
+    let activity = feed("en").await;
     ctx.set_locale(&bob, "en").await;
-    let english = &ctx.friends_feed(&bob).await[0];
-    let activity = english.activity.as_option().unwrap();
+    assert_eq!(feed("").await, activity);
+    assert_eq!(feed("ja").await.kind_label, "バンプ");
     assert_eq!((activity.summary.as_str(), activity.kind_label.as_str()), ("Bumped with Bob!", "Bumps"));
     assert_eq!(activity.kind, "social.bumped", "the kind stays machine-readable for client-side templates");
 

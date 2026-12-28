@@ -43,7 +43,7 @@ export function useOpenHappening({
       user !== undefined &&
       user.id !== viewerId &&
       reels.some(({ stories }) => stories.some(({ id }) => id === subjectId));
-    if (plays) router.push({ pathname: "/stories/[userId]", params: { userId: user.id } });
+    if (plays) router.push({ pathname: "/stories/of/[userId]", params: { userId: user.id } });
     else if (thing.post && thing.where) onPost(thing);
     else if (thing.flag) onFlag(thing);
     else if (thing.drop) onDrop(thing);

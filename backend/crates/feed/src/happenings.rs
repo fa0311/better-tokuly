@@ -436,7 +436,7 @@ impl HappeningService for Feed {
             let after: Option<(Time, Uuid)> = page.decode()?;
             let only = parse_opt_id(&request.user_id)?;
             let one = parse_opt_id(&request.where_id)?;
-            let mut reader = self.reader_for(user_id).await?;
+            let mut reader = self.reader(&ctx).await?;
             reader.beyond_log = auth.scopes().cloned();
             let mut owners = self.visible_friends(user_id, &reader.hidden).await?;
             match only {

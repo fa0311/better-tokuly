@@ -521,8 +521,26 @@ impl TestApp {
         user: Option<&TestUser>,
         request: &Req,
     ) -> Result<Resp, RpcError> {
+        self.call_in("ja", procedure, user, request).await
+    }
+
+    /// [`Self::call`] from a client in `language` (`Accept-Language`); an
+    /// empty one is not said.
+    pub async fn call_in<Req: Serialize, Resp: DeserializeOwned>(
+        &self,
+        language: &str,
+        procedure: &str,
+        user: Option<&TestUser>,
+        request: &Req,
+    ) -> Result<Resp, RpcError> {
         let body = serde_json::to_vec(request).expect("testkit: encode request");
-        let bytes = self.unary(self.request(procedure, user, "application/json", Bytes::from(body))).await?;
+        let mut request = self.request(procedure, user, "application/json", Bytes::from(body));
+        request.headers_mut().remove("accept-language");
+        if !language.is_empty() {
+            let language = language.parse().expect("testkit: a language");
+            request.headers_mut().insert("accept-language", language);
+        }
+        let bytes = self.unary(request).await?;
         serde_json::from_slice(&bytes).map_err(|e| {
             panic!("testkit: {procedure} returned undecodable JSON ({e}): {}", String::from_utf8_lossy(&bytes))
         })

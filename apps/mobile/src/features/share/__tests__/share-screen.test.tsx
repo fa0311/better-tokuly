@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { chat, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { useIncomingShare } from "expo-sharing";
+import { toast } from "#/components/toast";
 import ShareBackground from "../background";
 import { ShareScreen } from "../share-screen";
 import { useHanded } from "../shared";
@@ -10,9 +11,19 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
   usePathname: () => "/",
 }));
+// The system names a copy it never made of a file it was not let read.
+jest.mock("expo-file-system", () => ({
+  File: class {
+    exists: boolean;
+    constructor(uri: string) {
+      this.exists = !uri.includes("kept-back");
+    }
+  },
+}));
 jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
 }));
+jest.mock("#/components/toast", () => ({ toast: { error: jest.fn() } }));
 jest.mock("../keep", () => ({
   keepShared: async (shared: { text: string; files: { uri: string }[] }) => ({
     ...shared,
@@ -105,6 +116,23 @@ describe("the share chooser", () => {
     expect(clearSharedPayloads).toHaveBeenCalled();
     expect(router.back).toHaveBeenCalled();
     expect(useHanded.getState().take("note")).toBeNull();
+  });
+
+  it("says a share it may not read before anywhere to send it is offered", async () => {
+    const keptBack = { ...picture, contentUri: "file:///cache/kept-back.pdf" };
+    incoming([{ ...keptBack, contentMimeType: "application/pdf" }]);
+    await render(<ShareScreen />);
+    expect(
+      await screen.findByText("シェアするものを読みこめなかったよ。もう一度ためしてね"),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("share-note")).toBeNull();
+  });
+
+  it("goes on with the rest when only a part cannot be read, and says so", async () => {
+    incoming([picture, { ...picture, contentUri: "file:///cache/kept-back.png" }]);
+    await render(<ShareScreen />);
+    expect(await screen.findByTestId("share-preview")).toBeTruthy();
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it("says so when nothing usable was shared", async () => {

@@ -480,27 +480,33 @@ impl Context {
 }
 
 impl Feed {
-    /// The reader of a request: the caller's language (their account's, or
-    /// the request's `Accept-Language` when anonymous) and block list.
+    /// The reader of a request: the language the app in front of them is in
+    /// (`Accept-Language`; their account's when the request names none) and
+    /// block list.
     pub(crate) async fn reader(&self, ctx: &RequestContext) -> AppResult<Reader> {
         let viewer = ctx.maybe_user_id()?;
         match viewer {
-            Some(user_id) => self.reader_for(user_id).await,
-            None => {
+            Some(user_id) => {
+                let mut reader = self.reader_for(user_id).await?;
                 let language = ctx.client().language;
-                Ok(Reader {
-                    viewer: None,
-                    locale: if language.is_empty() { "ja".to_owned() } else { language },
-                    hidden: Vec::new(),
-                    withheld: Vec::new(),
-                    beyond_log: None,
-                    read: ReadNumber::default(),
-                })
+                if !language.is_empty() {
+                    reader.locale = language;
+                }
+                Ok(reader)
             }
+            None => Ok(Reader {
+                viewer: None,
+                locale: ctx.reading_language(),
+                hidden: Vec::new(),
+                withheld: Vec::new(),
+                beyond_log: None,
+                read: ReadNumber::default(),
+            }),
         }
     }
 
-    /// The reader context of a signed-in user.
+    /// A user nobody's request speaks for (what is pushed to them): in their
+    /// account's language.
     pub(crate) async fn reader_for(&self, user_id: Uuid) -> AppResult<Reader> {
         let read = self.geo.read_number().await?;
         let locale: Option<String> = sqlx::query_scalar("SELECT locale FROM users WHERE id = $1")
