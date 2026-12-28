@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, notify } from "@tokuly/api";
 import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { InboxScreen } from "../inbox-screen";
 
@@ -13,6 +14,8 @@ jest.mock("#/features/session/account", () => ({
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("../push-card", () => ({ PushCard: () => null }));
+
+const refuses = { clear: false };
 
 /** The inbox service of one account: two entries, the first unread; every write it was sent. */
 function account() {
@@ -42,6 +45,18 @@ function account() {
         request.target.value.ids.includes(entry.id) ? { ...entry, read: true } : entry,
       );
       return { unread: unread(), markedCount: 1 };
+    },
+    getPreferences: async () => ({
+      preferences: create(notify.PreferencesSchema, {
+        categories: [{ category: "social", label: "ともだち" }],
+      }),
+    }),
+    clearNotifications: async (target: { category: string; readOnly: boolean }) => {
+      if (refuses.clear) throw new Error("no");
+      writes.push({ cleared: target });
+      const before = entries.length;
+      entries = entries.filter((entry) => target.readOnly && !entry.read);
+      return { unread: unread(), deletedCount: before - entries.length };
     },
     deleteNotifications: async ({ notificationIds }: { notificationIds: string[] }) => {
       writes.push({ deleted: notificationIds });
@@ -94,5 +109,35 @@ describe("InboxScreen rows", () => {
     fireEvent(screen.getAllByTestId("inbox-entry-n1")[0]!, "longPress");
     fireEvent.press(await screen.findByText("削除"));
     await waitFor(() => expect(writes).toEqual([{ deleted: ["n1"] }]));
+  });
+});
+
+describe("the inbox's menu", () => {
+  const clear = async (key: string) => {
+    answerNextConfirm(true);
+    await fireEvent.press(screen.getByTestId("inbox-more"));
+    await fireEvent.press(await screen.findByTestId(key));
+  };
+
+  it("clears what is read and keeps the rest", async () => {
+    const writes = await open();
+    await clear("sheet-clear-read");
+    await waitFor(() => expect(writes).toEqual([{ cleared: { category: "", readOnly: true } }]));
+    await waitFor(() => expect(screen.queryAllByTestId("inbox-entry-n2")).toHaveLength(0));
+    expect(screen.getAllByTestId("inbox-entry-n1").length).toBeGreaterThan(0);
+  });
+
+  it("brings the entries back when the server refuses", async () => {
+    refuses.clear = true;
+    await open();
+    await clear("sheet-clear-all");
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect((await screen.findAllByTestId("inbox-entry-n2")).length).toBeGreaterThan(0);
+    refuses.clear = false;
+  });
+
+  it("offers a category's own entries", async () => {
+    await open();
+    expect(await screen.findByText("ともだち")).toBeTruthy();
   });
 });

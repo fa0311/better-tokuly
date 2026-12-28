@@ -120,7 +120,7 @@ export function MapSheet({
   const dragRef = useRef<GestureType>(undefined);
   const scrollRef = useRef<GestureType>(undefined);
   const gestures = useMemo(() => ({ drag: dragRef, scroll: scrollRef }), []);
-  // It scrolls on where the finger has left it: what begins near its top soon does.
+  // The list goes on scrolling under a finger that has left it, over the sheet's top or the map.
   const scrolling = Gesture.Native().withRef(scrollRef).shouldCancelWhenOutside(false);
   const pan = Gesture.Pan()
     .withRef(dragRef)

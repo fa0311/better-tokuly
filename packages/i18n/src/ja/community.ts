@@ -80,6 +80,7 @@ export default {
     results: "見つかったコミュニティ",
     none: "ぴったりのコミュニティが見つからないよ",
     noneBody: "ないなら、つくっちゃおう！",
+    sortLabel: "ならび順",
     sort: { members: "メンバーが多い順", active: "にぎやかな順", new: "新しい順" },
   },
   create: {

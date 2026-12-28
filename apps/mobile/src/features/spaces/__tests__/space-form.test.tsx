@@ -7,7 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { CreateSheet } from "../create-sheet";
+import { SpaceForm } from "../space-form";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
@@ -55,7 +55,7 @@ async function show(mode: "now" | "later", made: () => object) {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <CreateSheet visible initialMode={mode} onClose={() => {}} />
+        <SpaceForm visible schedule={mode === "later"} onClose={() => {}} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -69,12 +69,12 @@ it("plans a room for later with its tags and opens it", async () => {
     space: create(spaces.SpaceSchema, { id: "s9", state: spaces.SpaceState.SCHEDULED }),
   }));
 
-  expect(screen.getByTestId("spaces-create-day")).toBeTruthy();
-  await fireEvent.changeText(screen.getByTestId("spaces-create-title"), "文化祭の作戦会議");
-  await fireEvent.changeText(screen.getByTestId("spaces-create-tags"), "#文化祭 雑談");
-  await fireEvent.press(screen.getByTestId("spaces-audience"));
-  await fireEvent.press(await screen.findByTestId("spaces-audience-public"));
-  await fireEvent.press(screen.getByTestId("spaces-create-start"));
+  expect(screen.getByTestId("space-form-day")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("space-form-title"), "文化祭の作戦会議");
+  await fireEvent.changeText(screen.getByTestId("space-form-tags"), "#文化祭 雑談");
+  await fireEvent.press(screen.getByTestId("space-form-audience"));
+  await fireEvent.press(await screen.findByTestId("space-form-audience-public"));
+  await fireEvent.press(screen.getByTestId("space-form-save"));
 
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/spaces/s9"));
   expect(sent).toHaveLength(1);
@@ -97,19 +97,19 @@ it("says under the field what is wrong, before it is sent and when the server re
       new Headers({ "x-tokuly-error": "INVALID_TAGS" }),
     );
   });
-  await fireEvent.press(screen.getByTestId("spaces-create-start"));
+  await fireEvent.press(screen.getByTestId("space-form-save"));
   expect(await screen.findByText("タイトルは1〜80文字で入れてね")).toBeOnTheScreen();
   expect(sent).toEqual([]);
 
-  await fireEvent.changeText(screen.getByTestId("spaces-create-title"), "作戦会議");
-  await fireEvent.changeText(screen.getByTestId("spaces-create-tags"), "#部活");
-  await fireEvent.press(screen.getByTestId("spaces-create-start"));
+  await fireEvent.changeText(screen.getByTestId("space-form-title"), "作戦会議");
+  await fireEvent.changeText(screen.getByTestId("space-form-tags"), "#部活");
+  await fireEvent.press(screen.getByTestId("space-form-save"));
   const refusal = "タグは5こまで、ひとつ30文字までだよ";
   expect(await screen.findByText(refusal)).toBeOnTheScreen();
   expect(sent).toHaveLength(1);
   // What was typed is still there, and the refusal goes with the tags it was about.
-  expect(screen.getByTestId("spaces-create-title").props.value).toBe("作戦会議");
-  await fireEvent.changeText(screen.getByTestId("spaces-create-tags"), "#雑談");
+  expect(screen.getByTestId("space-form-title").props.value).toBe("作戦会議");
+  await fireEvent.changeText(screen.getByTestId("space-form-tags"), "#雑談");
   await waitFor(() => expect(screen.queryByText(refusal)).toBeNull());
   expect(router.push).not.toHaveBeenCalled();
 });

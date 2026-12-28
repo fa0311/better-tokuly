@@ -56,3 +56,11 @@ export function takesNoFollow(profile: identity.Profile, summary: social.FollowS
     state !== social.FollowState.REQUESTED
   );
 }
+
+/** How long someone followed can be muted for, in seconds (0 = until unmuted); named by `follows:sheet.muteFor`. */
+export const FOLLOW_MUTES = [
+  { key: "hour", seconds: 3600 },
+  { key: "day", seconds: 86_400 },
+  { key: "week", seconds: 604_800 },
+  { key: "forever", seconds: 0 },
+] as const;

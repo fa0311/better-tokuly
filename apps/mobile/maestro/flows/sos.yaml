@@ -65,10 +65,25 @@ env:
 - tapOn: { id: "map-more" }
 - tapOn: { id: "map-sos" }
 - waitForAnimationToEnd
-# Taken back at once: the countdown is five seconds, and a slow machine takes some of them to tap.
-- longPressOn: { id: "sos-hold" }
-- tapOn: { id: "sos-cancel" }
-- assertNotVisible: { id: "sos-countdown-sheet" }
+# Taken back while it counts. The seconds go on whatever the machine does, so the tap waits for no
+# still screen; and where they ran out before it all the same, that SOS is ended and another held.
+- retry:
+    maxRetries: 3
+    commands:
+      - runFlow:
+          when:
+            visible: { id: "sos-resolve" }
+          commands:
+            - tapOn: { id: "sos-resolve" }
+            - extendedWaitUntil:
+                visible: { id: "sos-hold" }
+                timeout: 20000
+      - longPressOn: { id: "sos-hold", waitToSettleTimeoutMs: 50 }
+      - tapOn: { id: "sos-cancel", waitToSettleTimeoutMs: 50, retryTapIfNoChange: false }
+      - extendedWaitUntil:
+          notVisible: { id: "sos-countdown-sheet" }
+          timeout: 5000
+      - assertNotVisible: { id: "sos-mine" }
 - assertVisible: { id: "sos-hold" }
 # Left alone, it goes out by itself.
 - longPressOn: { id: "sos-hold" }

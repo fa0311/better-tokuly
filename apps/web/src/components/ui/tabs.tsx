@@ -1,6 +1,11 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useRef } from "react";
-import { keepPagePlace, revealTabbedView, useOpenInRail } from "#/components/ui/scroller";
+import {
+  keepPagePlace,
+  revealTabbedView,
+  useOpenInRail,
+  useRailEdges,
+} from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 
 export interface TabItem<T extends string> {
@@ -15,8 +20,9 @@ export interface TabItem<T extends string> {
  * `Tabs` (WAI-ARIA tabs: the arrow keys move between them, Enter or Space
  * chooses). The view each tab shows is the page's own, not a tab panel; a
  * tab leaves the page where it is (`keepPagePlace`; under a stuck header the
- * new view starts at its top, `revealTabbedView`), and the open tab is in
- * view when the rail scrolls sideways.
+ * new view starts at its top, `revealTabbedView`). When the tabs do not fit,
+ * the rail scrolls sideways, its edges fade where there is more, and the open
+ * tab is in view.
  */
 export function Tabs<T extends string>({
   items,
@@ -32,6 +38,7 @@ export function Tabs<T extends string>({
   const list = useRef<HTMLDivElement>(null);
   // More tabs than fit a phone scroll sideways: the open one is in view, however it was opened.
   useOpenInRail(list, '[aria-selected="true"]', value);
+  useRailEdges(list, items.map((item) => item.value).join());
   return (
     <BaseTabs.Root
       value={value}
@@ -51,6 +58,8 @@ export function Tabs<T extends string>({
         ref={list}
         className={cn(
           "scrollbar-none inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-surface-2 p-1",
+          "data-[more-left]:[--fade-left:1.75rem] data-[more-right]:[--fade-right:1.75rem]",
+          "[mask-image:linear-gradient(to_right,transparent,black_var(--fade-left,0px),black_calc(100%-var(--fade-right,0px)),transparent)]",
           className,
         )}
       >
