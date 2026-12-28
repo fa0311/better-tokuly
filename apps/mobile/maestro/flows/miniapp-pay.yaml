@@ -121,7 +121,7 @@ env:
       - extendedWaitUntil:
           visible: { id: "wallet-history-list" }
           timeout: 15000
-      - tapOn: "アプリで支払ったよ"
+      - tapOn: "アプリで支払ったよ|Paid in an app"
       - extendedWaitUntil:
           visible: { id: "wallet-entry-sheet" }
           timeout: 5000

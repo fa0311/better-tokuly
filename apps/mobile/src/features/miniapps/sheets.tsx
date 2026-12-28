@@ -219,6 +219,7 @@ export function ShareSheet({
   miniApp,
   card,
   to,
+  unread,
   busy,
   onShare,
   onCancel,
@@ -228,6 +229,8 @@ export function ShareSheet({
   card: Card | undefined;
   /** The conversation's name; empty until it is known. */
   to: string;
+  /** Said when the name could not be read, with another try. */
+  unread: ReactNode;
   /** The card is on its way. */
   busy: boolean;
   onShare(): void;
@@ -266,6 +269,7 @@ export function ShareSheet({
           </View>
         </View>
       )}
+      {unread}
     </MiniAppSheet>
   );
 }
