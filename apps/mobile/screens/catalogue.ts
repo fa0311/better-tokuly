@@ -108,10 +108,15 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("map", {
     "(app)/(pages)/(tabs)/map.tsx": member((variant) => `_app/map.tsx#${variant}`, {
-      variants: ["first-visit", "replay", "meet"],
-      search: (_, variant) => (variant === "first-visit" ? undefined : `panel=${variant}`),
+      variants: ["first-visit", "replay", "meet", "footprints", "footprints-all"],
+      search: (_, variant) =>
+        ({
+          replay: "panel=replay",
+          meet: "panel=meet",
+          footprints: "footprints=me",
+          "footprints-all": "footprints=all",
+        })[variant],
     }),
-    "(app)/(pages)/footprints.tsx": member("_app/footprints.tsx"),
     "(app)/(pages)/history/index.tsx": member("_app/history.index.tsx"),
     "(app)/history/delete.tsx": owner(undefined, { search: (w) => `date=${w.historyDate}` }),
     "(app)/(pages)/places/index.tsx": member("_app/places.index.tsx"),

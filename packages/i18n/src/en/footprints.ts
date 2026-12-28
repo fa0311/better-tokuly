@@ -30,6 +30,7 @@ export default {
   },
   map: {
     cellsHere: "{{count}} cells around here",
+    loading: "Loading…",
     noneHere: "Still foggy around here",
     truncated: "Zoom in to see more detail",
   },

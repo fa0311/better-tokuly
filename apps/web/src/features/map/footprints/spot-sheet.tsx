@@ -1,8 +1,8 @@
+import type { TurfSpot } from "@tokuly/core/footprints/turf";
 import { UserRow } from "#/components/identity";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriendsById, useFriendsKnown } from "../data";
 import { MapSheet } from "../sheet";
-import type { TurfSpot } from "../turf-store";
 import { useMapUi } from "../ui-store";
 
 /** Who knows a cell of turf: the few who know it best, each leading to their profile. */

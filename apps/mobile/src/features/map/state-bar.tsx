@@ -1,5 +1,5 @@
 import { MAP_STATES, type MapState } from "@tokuly/core/map";
-import { Hexagon, History, type LucideIcon, Sparkles, Target, X } from "lucide-react-native";
+import { Footprints, History, type LucideIcon, Sparkles, Target, X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -11,8 +11,8 @@ import { useHappenings } from "./happenings";
 const ICONS: Record<MapState, LucideIcon> = {
   replay: History,
   meet: Target,
+  footprints: Footprints,
   calm: Sparkles,
-  turf: Hexagon,
 };
 
 /**

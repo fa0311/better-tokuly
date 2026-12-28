@@ -135,7 +135,7 @@ test("the map leads to its sub-pages from its own chrome, and the bell to the no
   await page.goto("/map");
   const map = page.getByRole("navigation", { name: "マップのメニュー" });
   await map.getByRole("link", { name: "あしあと" }).click();
-  await expect(page).toHaveURL(/\/footprints$/);
+  await expect(page).toHaveURL(/\/map\?footprints=me$/);
   await expect(current(page)).toHaveAccessibleName("マップ");
   await page
     .getByRole("navigation", { name: "マップのメニュー" })
@@ -347,7 +347,7 @@ test("on a wide screen the rail holds the primary items, search and the bell, an
   const palette = page.getByRole("dialog", { name: "クイック検索" });
   await palette.getByRole("combobox").fill("あしあと");
   await palette.getByRole("option", { name: "あしあと マップ" }).click();
-  await expect(page).toHaveURL(/\/footprints$/);
+  await expect(page).toHaveURL(/\/map\?footprints=me$/);
   // The map starting behind it takes the main thread for seconds where WebGL is drawn in software, and the
   // palette's closing waits for its next frame.
   await expect(palette).toBeHidden({ timeout: 40_000 });

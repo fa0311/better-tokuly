@@ -16,17 +16,11 @@ describe("footprintMoments", () => {
   beforeEach(() => void vi.useFakeTimers({ now: 10_000_000 }));
   afterEach(() => void vi.useRealTimers());
 
-  function start(onFootprints = false) {
-    const page = { onFootprints };
+  function start() {
     const say = vi.fn();
     const refresh = vi.fn();
-    const moments = footprintMoments({
-      i18n,
-      onFootprints: () => page.onFootprints,
-      refresh,
-      say,
-    });
-    return { moments, say, refresh, page };
+    const moments = footprintMoments({ i18n, refresh, say });
+    return { moments, say, refresh };
   }
 
   it("tells new cells at once, then what gathered after a while", () => {
@@ -42,7 +36,7 @@ describe("footprintMoments", () => {
   });
 
   it("tells regions entered at once in one message", () => {
-    const { moments, say } = start(true);
+    const { moments, say } = start();
     moments.apply(progress(1, "日本"));
     moments.apply(progress(1, "東京都"));
     vi.advanceTimersByTime(400);
@@ -50,7 +44,7 @@ describe("footprintMoments", () => {
   });
 
   it("reads the numbers again once for many cells, and not after it stopped", () => {
-    const { moments, refresh, say } = start(true);
+    const { moments, refresh, say } = start();
     moments.apply(progress(1));
     moments.apply(progress(1));
     vi.advanceTimersByTime(4000);
@@ -59,7 +53,7 @@ describe("footprintMoments", () => {
     moments.stop();
     vi.advanceTimersByTime(10_000);
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(say).not.toHaveBeenCalled();
+    expect(say.mock.calls).toEqual([["live.newCells", { count: 1 }]]);
   });
 });
 

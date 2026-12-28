@@ -23,11 +23,11 @@ import { celebrate } from "./celebrate";
 import { flagEmoji } from "./meter";
 
 /** What was uncovered since the person last looked. Shared by the teaser and the dialog. */
-export function useRecap() {
-  return useQuery(footprintQueries.recap(footprintClient));
+export function useRecap(enabled = true) {
+  return useQuery({ ...footprintQueries.recap(footprintClient), enabled });
 }
 
-/** The nudge on the footprint page when there is something new to look at. */
+/** The nudge among one's numbers when there is something new to look at. */
 export function RecapTeaser({ recap, onOpen }: { recap: geo.GetRecapResponse; onOpen(): void }) {
   const { t } = useTranslation("footprints");
   const count = Number(recap.newCellCount);

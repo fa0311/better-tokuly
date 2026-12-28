@@ -166,6 +166,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
         "meet-places",
         "meet-empty",
         "meet-failed",
+        "footprints",
+        "footprints-all",
       ],
       search: (w, variant) =>
         variant === "friend"
@@ -178,7 +180,11 @@ export const WEB_SCREENS: Record<string, Entry> = {
                 ? "panel=replay"
                 : variant.startsWith("meet")
                   ? "panel=meet"
-                  : undefined,
+                  : variant === "footprints"
+                    ? "footprints=me"
+                    : variant === "footprints-all"
+                      ? "footprints=all"
+                      : undefined,
       act: async (page, variant) => {
         if (variant.startsWith("replay")) return replayIs(page, variant);
         if (variant.startsWith("meet")) return meetIs(page, variant);
@@ -192,7 +198,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
       },
     }),
     "share.$token.tsx": guest({ params: (w) => ({ token: w.liveShareToken }) }),
-    "_app/footprints.tsx": member(),
+    "_app/footprints.tsx": redirect("/map?footprints=me"),
     "_app/history.index.tsx": member(),
     "_app/history.$date.tsx": redirect("/lookback/<date>"),
     "_app/places.index.tsx": member(),

@@ -9,8 +9,10 @@ import { testQueryClient } from "#/testing/query";
 import { useFriendsById } from "../data";
 import { clearHappenings, useHappenings } from "../happenings";
 import { MapScreen } from "../map-screen";
-import { setTurf } from "../turf/store";
 
+/** The map tab's own address, as the router keeps it. */
+let mockParams: Record<string, string | undefined> = {};
+let mockSetParams: (next: object) => void = () => undefined;
 let mockMap: Record<string, (event: unknown) => void> = {};
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = require("react-native");
@@ -29,10 +31,17 @@ jest.mock("@maplibre/maplibre-react-native", () => {
   };
 });
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), setParams: jest.fn() },
+  router: { push: jest.fn(), setParams: (next: object) => mockSetParams(next) },
   useFocusEffect: () => undefined,
   useIsFocused: () => true,
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => {
+    const [, again] = require("react").useState();
+    mockSetParams = (next) => {
+      mockParams = { ...mockParams, ...next };
+      again({});
+    };
+    return mockParams;
+  },
   useNavigation: () => ({ setParams: jest.fn() }),
 }));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
@@ -79,7 +88,7 @@ const queryClient = testQueryClient();
 beforeEach(() => {
   jest.clearAllMocks();
   clearHappenings();
-  setTurf(false);
+  mockParams = {};
   jest.mocked(useFriendsById).mockReturnValue({ ren: create(social.FriendSchema, { user: ren }) });
 });
 afterEach(() => queryClient.clear());
@@ -116,15 +125,15 @@ const switchTurf = async () => {
 const tapMap = (lng: number, lat: number) =>
   act(() => mockMap.onPress?.({ nativeEvent: { lngLat: [lng, lat] } }));
 
-describe("turf on the map", () => {
+describe("everyone's footprints on the map", () => {
   it("is read once it is switched on, and a tap on a cell names who knows it", async () => {
     mockTurf.mockResolvedValue(answer(2));
     await openMap();
     expect(mockTurf).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("turf-bar")).toBeNull();
+    expect(screen.queryByTestId("footprints-bar")).toBeNull();
 
     await switchTurf();
-    await waitFor(() => expect(screen.getByTestId("turf-shown")).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByTestId("footprints-shown")).toBeOnTheScreen());
     expect(screen.getByTestId("turf").props.data.features).toHaveLength(1);
 
     await tapMap(HERE.lng, HERE.lat);
@@ -135,28 +144,30 @@ describe("turf on the map", () => {
     // Untouched ground opens nothing, and puts the sheet away.
     await tapMap(139.69, 35.65);
     expect(screen.queryByTestId("turf-panel")).toBeNull();
-    await fireEvent.press(screen.getByTestId("turf-close"));
+    await fireEvent.press(screen.getByTestId("footprints-close"));
     expect(screen.queryByTestId("turf")).toBeNull();
   });
 
-  it("is off on a calm map, which says why", async () => {
+  it("lies over a calm map, and starting the calm map leaves it", async () => {
     mockTurf.mockResolvedValue(answer());
     await openMap();
     await act(() => useHappenings.getState().setCalm(true));
     await switchTurf();
-    expect(screen.queryByTestId("turf-bar")).toBeNull();
-    expect(mockTurf).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("footprints-shown")).toBeOnTheScreen());
+    expect(screen.queryByTestId("calm-bar")).toBeNull();
+    await fireEvent.press(screen.getByTestId("footprints-close"));
+    expect(screen.getByTestId("calm-bar")).toBeOnTheScreen();
   });
 
   it("says that it could not be read, and reads again when asked", async () => {
     mockTurf.mockRejectedValue(new Error("no"));
     await openMap();
     await switchTurf();
-    await waitFor(() => expect(screen.getByTestId("turf-failed")).toBeOnTheScreen(), {
+    await waitFor(() => expect(screen.getByTestId("footprints-failed")).toBeOnTheScreen(), {
       timeout: 4000,
     });
     mockTurf.mockResolvedValue(answer());
-    await fireEvent.press(screen.getByTestId("turf-retry"));
-    await waitFor(() => expect(screen.getByTestId("turf-shown")).toBeOnTheScreen());
+    await fireEvent.press(screen.getByTestId("footprints-retry"));
+    await waitFor(() => expect(screen.getByTestId("footprints-shown")).toBeOnTheScreen());
   });
 });
