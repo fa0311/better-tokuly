@@ -2,16 +2,12 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { newPoll, THREAD_POLL } from "../polls";
 import {
-  checkInCodeRule,
   cleanLine,
   communityDescriptionRule,
   communityMutedWordRule,
   communityNameRule,
   communityTagsRule,
   communityTitleRule,
-  eventCapacityRule,
-  eventTimesProblem,
-  eventUrlRule,
   joinAnswerRule,
   joinQuestionRule,
   ruleBodyRule,
@@ -68,7 +64,7 @@ describe("the community rules", () => {
   });
 });
 
-describe("the rules of threads, events and the staff's pages", () => {
+describe("the rules of threads and the staff's pages", () => {
   it("want a title, all the answers, and a reason where one is asked for", () => {
     expect(reason(communityTitleRule, " ")).toBe("TITLE_INVALID");
     expect(reason(communityTitleRule, "あ".repeat(101))).toBe("TITLE_INVALID");
@@ -91,27 +87,5 @@ describe("the rules of threads, events and the staff's pages", () => {
     expect(reason(threadPollRule, undefined)).toBeUndefined();
     expect(reason(threadPollRule, poll)).toBeUndefined();
     expect(reason(threadPollRule, { ...poll, choices: ["はい", " はい"] })).toBe("POLL_INVALID");
-  });
-
-  it("say which end of an event's times is wrong", () => {
-    const at = (date: string, time: string, endDate = "", endTime = "") =>
-      eventTimesProblem({ date, time, endDate, endTime }, "Asia/Tokyo");
-    expect(at("2026-05-01", "18:00")).toBeUndefined();
-    expect(at("", "18:00")).toBe("start");
-    expect(at("2026-05-01", "")).toBe("start");
-    expect(at("2026-05-01", "18:00", "2026-05-01", "20:00")).toBeUndefined();
-    expect(at("2026-05-01", "18:00", "2026-05-01", "18:00")).toBe("end");
-    expect(at("2026-05-01", "18:00", "2026-05-01")).toBe("end");
-    expect(at("2026-05-01", "18:00", "2026-06-02", "18:00")).toBe("end");
-  });
-
-  it("check where an online event is, how many may come, and the door's code", () => {
-    expect(reason(eventUrlRule, "")).toBeUndefined();
-    expect(reason(eventUrlRule, "https://example.com/room")).toBeUndefined();
-    expect(reason(eventUrlRule, "example.com")).toBe("URL_INVALID");
-    expect(reason(eventCapacityRule, "")).toBeUndefined();
-    expect(reason(eventCapacityRule, "100001")).toBe("CAPACITY_INVALID");
-    expect(reason(checkInCodeRule, "123456")).toBeUndefined();
-    expect(reason(checkInCodeRule, "12345")).toBe("CODE_INVALID");
   });
 });

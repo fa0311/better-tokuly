@@ -107,7 +107,6 @@ export {
 export {
   bumpFlight,
   callHappenings,
-  eventHappenings,
   giftFlight,
   listedHappenings,
   merged,

@@ -2,22 +2,23 @@ syntax = "proto3";
 
 // Communities (コミュニティ): places for a class, a club, a game, an 推し, a
 // neighbourhood, a study group or a tech topic, with roles, boards (channels
-// holding threads and replies), events with RSVP and check-in, announcements
-// and the staff's safety tools. Behaviour rules: docs/domains/community.md.
+// holding threads and replies), announcements and the staff's safety tools. A
+// community's events are plans whose circle it is: tokuly.plans.v1.PlanService.
+// Behaviour rules: docs/domains/community.md.
 //
 // Conventions of this package:
 // - `community_id` accepts the community's UUID or its handle everywhere;
 //   `thread_id` the thread's UUID or its 11-character short ID.
 // - Likes, emoji reactions, bookmarks, comments and reports on communities,
-//   threads, replies and events go through tokuly.engagement.v1 with the
+//   threads, replies and plans go through tokuly.engagement.v1 with the
 //   subject types COMMUNITY, COMMUNITY_THREAD, COMMUNITY_REPLY and
-//   COMMUNITY_EVENT. Replies to threads are part of this package.
+//   PLAN. Replies to threads are part of this package.
 // - Who may do what is one table (`Permission`); every response that carries
 //   a `viewer` block tells the client what the caller may do, so clients
 //   never copy the table.
 // - Accounts with the site-wide `moderator` or `admin` role may read every
 //   community and reveal anonymous authors; that is how reports are handled.
-// - A removed thread, reply or event keeps its content for a retention
+// - A removed thread, reply or plan keeps its content for a retention
 //   period (30 days by default), counted from its removal. Members no longer
 //   see it; it can still be reported, and the staff and site moderation can
 //   still read it (GetContentHistory) and look up its author. Deleting or
@@ -33,6 +34,7 @@ import "google/protobuf/timestamp.proto";
 import "tokuly/common/v1/common.proto";
 import "tokuly/common/v1/options.proto";
 import "tokuly/media/v1/media.proto";
+import "tokuly/plans/v1/plans.proto";
 
 // ───────────────────────────── Communities ─────────────────────────────
 
@@ -217,7 +219,7 @@ enum Permission {
   PERMISSION_CREATE_INVITE = 2;
   PERMISSION_CREATE_EVENT = 3;
   // Delete other members' posts, pin and lock threads, work the review
-  // queue, edit and cancel other members' events.
+  // queue, edit and cancel other members' plans.
   PERMISSION_MODERATE_CONTENT = 4;
   // Approve and decline join requests; remove, time out and ban members of
   // a lower role; revoke invites.
@@ -264,7 +266,7 @@ message StringList {
 message CommunitySettings {
   // Plain members may create invites (otherwise moderators and up).
   bool members_can_invite = 1;
-  // Plain members may create events (otherwise moderators and up).
+  // Plain members may put plans on the community's calendar (otherwise moderators and up).
   bool members_can_create_events = 2;
 }
 
@@ -1366,14 +1368,14 @@ service CommunityModerationService {
   // PERMISSION_DENIED, CONFLICT_OF_INTEREST, POST_NOT_ANONYMOUS,
   // REASON_REQUIRED, REASON_TOO_LONG, RATE_LIMITED.
   rpc RevealAuthor(RevealAuthorRequest) returns (RevealAuthorResponse);
-  // A thread, a reply or an event as the staff may read it: what it says
+  // A thread, a reply or a plan as the staff may read it: what it says
   // now — also after it was removed, for as long as it is retained — and
   // what it said before each edit. This is what makes a report about an
   // edited or deleted post something that can be acted on. Authors of
   // anonymous posts stay pseudonyms. Needs MODERATE_CONTENT, or the
   // site-wide moderator role (which it takes for a closed community).
   // Errors: CONTENT_REQUIRED, THREAD_NOT_FOUND, REPLY_NOT_FOUND,
-  // EVENT_NOT_FOUND, PERMISSION_DENIED.
+  // PLAN_NOT_FOUND, PERMISSION_DENIED.
   rpc GetContentHistory(GetContentHistoryRequest) returns (GetContentHistoryResponse);
   // The moderation log, newest first. Needs VIEW_MODERATION_LOG.
   // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED.
@@ -1419,9 +1421,9 @@ enum ModerationAction {
   MODERATION_ACTION_CHANNEL_UPDATED = 25;
   MODERATION_ACTION_CHANNEL_DELETED = 26;
   MODERATION_ACTION_COMMUNITY_UPDATED = 27;
-  // Site moderation took content down (a thread, a reply or an event).
+  // Site moderation took content down (a thread, a reply or a plan).
   MODERATION_ACTION_CONTENT_TAKEN_DOWN = 28;
-  // A moderator removed or cancelled someone else's event.
+  // A moderator removed or cancelled someone else's plan.
   MODERATION_ACTION_EVENT_REMOVED = 29;
   MODERATION_ACTION_INVITE_REVOKED = 30;
   // Site moderation took back that it took a thread or a reply down.
@@ -1478,6 +1480,8 @@ message ReviewItem {
 }
 
 message ModerationLogEntry {
+  reserved 10;
+  reserved "event_id";
   string id = 1;
   ModerationAction action = 2;
   // Who did it; unset for automatic actions.
@@ -1492,7 +1496,8 @@ message ModerationLogEntry {
   string thread_id = 7;
   string reply_id = 8;
   string channel_id = 9;
-  string event_id = 10;
+  // A plan of the community.
+  string plan_id = 14;
   string reason = 11;
   // Action-specific values (see ModerationAction).
   map<string, string> details = 12;
@@ -1641,20 +1646,22 @@ message RevealAuthorResponse {
   MemberRole role = 2;
 }
 
-// A thread, a reply or an event.
+// A thread, a reply or a plan of the community (tokuly.plans.v1).
 message ContentRef {
+  reserved 3;
+  reserved "event_id";
   oneof content {
     string thread_id = 1;
     string reply_id = 2;
-    string event_id = 3;
+    string plan_id = 4;
   }
 }
 
-// What a post or an event said before one of its edits.
+// What a post or a plan said before one of its edits.
 message ContentRevision {
   // Empty for replies.
   string title = 1;
-  // The body of a post. For an event: its description, then its place
+  // The body of a post. For a plan: its description, then its place
   // (name, address) and link, each on a line of its own.
   string body = 2;
   // When this version was replaced.
@@ -1666,11 +1673,13 @@ message GetContentHistoryRequest {
 }
 
 message GetContentHistoryResponse {
+  reserved 3;
+  reserved "event";
   // What it says now (for a removed one: what it said when it was removed).
   oneof current {
     Thread thread = 1;
     Reply reply = 2;
-    CalendarEvent event = 3;
+    tokuly.plans.v1.Plan plan = 6;
   }
   // Set when it was removed.
   google.protobuf.Timestamp removed_at = 4;
@@ -1688,315 +1697,6 @@ message ListModerationLogRequest {
 message ListModerationLogResponse {
   repeated ModerationLogEntry entries = 1;
   tokuly.common.v1.PageInfo page = 2;
-}
-
-// ───────────────────────────── Events ─────────────────────────────
-
-// Events of a community: a time, a place (or online), a capacity with a
-// waitlist, RSVP, reminders and check-in.
-//
-// Reading follows the community (public: everyone; otherwise members).
-service CommunityEventService {
-  // Creates an event; the caller is its organiser and is going.
-  // Needs CREATE_EVENT.
-  // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED, TIMED_OUT, TITLE_INVALID,
-  // DESCRIPTION_TOO_LONG, TIME_INVALID (start in the past, end before start,
-  // longer than 31 days), PLACE_INVALID, URL_INVALID, CAPACITY_INVALID,
-  // ASSET_NOT_FOUND, ASSET_NOT_READY, ASSET_NOT_IMAGE, ASSET_WRONG_PURPOSE,
-  // RATE_LIMITED.
-  rpc CreateEvent(CreateEventRequest) returns (CreateEventResponse);
-  // Edits an event. Raising the capacity lets people off the waitlist;
-  // moving the start tells everyone who answered. What the title, the
-  // description, the place and the link said before stays on file for the
-  // staff, and they can be reworded 30 times. The organiser, or a member
-  // with MODERATE_CONTENT.
-  // Errors: EVENT_NOT_FOUND, PERMISSION_DENIED, TIMED_OUT, EVENT_CANCELLED,
-  // TOO_MANY_EDITS, RATE_LIMITED, plus the validation errors of CreateEvent.
-  rpc UpdateEvent(UpdateEventRequest) returns (UpdateEventResponse);
-  // Calls an event off; it stays visible as cancelled and everyone who
-  // answered is told. The organiser, or a member with MODERATE_CONTENT.
-  // Errors: EVENT_NOT_FOUND, PERMISSION_DENIED, TIMED_OUT, REASON_TOO_LONG.
-  rpc CancelEvent(CancelEventRequest) returns (CancelEventResponse);
-  // Removes an event. The organiser, or a member with MODERATE_CONTENT.
-  // Errors: EVENT_NOT_FOUND, PERMISSION_DENIED, TIMED_OUT.
-  rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse);
-  // One event.
-  // Errors: EVENT_NOT_FOUND, NOT_A_MEMBER.
-  rpc GetEvent(GetEventRequest) returns (GetEventResponse);
-  // The community's calendar: events overlapping a time range, earliest
-  // first. Without a range: upcoming and running events (or past ones,
-  // latest first).
-  // Errors: COMMUNITY_NOT_FOUND, NOT_A_MEMBER, RANGE_INVALID.
-  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse);
-  // The caller's calendar across communities: upcoming and running events
-  // they are going to, waitlisted for or interested in, earliest first.
-  rpc ListMyEvents(ListMyEventsRequest) returns (ListMyEventsResponse);
-  // Answers an event: going, interested or not going. When the event is
-  // full, "going" puts the caller on the waitlist; whoever is first on it
-  // moves up automatically when a place frees. Members only.
-  // Errors: EVENT_NOT_FOUND, NOT_A_MEMBER, TIMED_OUT, EVENT_CANCELLED,
-  // EVENT_ENDED, ANSWER_INVALID.
-  rpc Rsvp(RsvpRequest) returns (RsvpResponse);
-  // Who answered, by answer. Members see who is going, waitlisted and
-  // interested; check-in times are for the organiser and the staff.
-  // Errors: EVENT_NOT_FOUND, NOT_A_MEMBER.
-  rpc ListAttendees(ListAttendeesRequest) returns (ListAttendeesResponse);
-  // The code the organiser shows at the venue. It changes every minute or
-  // so; attendees enter the one on screen. The organiser, or a member with
-  // MODERATE_CONTENT.
-  // Errors: EVENT_NOT_FOUND, PERMISSION_DENIED, EVENT_CANCELLED,
-  // CHECK_IN_CLOSED (opens 1 hour before the start, closes 6 hours after the
-  // end).
-  rpc GetCheckInCode(GetCheckInCodeRequest) returns (GetCheckInCodeResponse);
-  // Checks the caller in with the code on the organiser's screen. Anyone
-  // who is going may check in; checking in twice changes nothing.
-  // Errors: EVENT_NOT_FOUND, NOT_A_MEMBER, NOT_GOING, EVENT_CANCELLED,
-  // CHECK_IN_CLOSED, CODE_INVALID, RATE_LIMITED.
-  rpc CheckIn(CheckInRequest) returns (CheckInResponse);
-  // Checks an attendee in by hand (a dead phone): a member who answered
-  // that they are going. The organiser confirms that answer and cannot
-  // give one for the member. The organiser, or a member with
-  // MODERATE_CONTENT.
-  // Errors: EVENT_NOT_FOUND, PERMISSION_DENIED, MEMBER_NOT_FOUND, NOT_GOING,
-  // EVENT_CANCELLED, CHECK_IN_CLOSED, RATE_LIMITED.
-  rpc CheckInAttendee(CheckInAttendeeRequest) returns (CheckInAttendeeResponse);
-}
-
-// An answer to an event.
-enum RsvpAnswer {
-  RSVP_ANSWER_UNSPECIFIED = 0;
-  RSVP_ANSWER_GOING = 1;
-  RSVP_ANSWER_INTERESTED = 2;
-  RSVP_ANSWER_NOT_GOING = 3;
-}
-
-// Where a member stands with an event.
-enum AttendanceStatus {
-  ATTENDANCE_STATUS_UNSPECIFIED = 0;
-  ATTENDANCE_STATUS_GOING = 1;
-  // Wants to go; the event is full.
-  ATTENDANCE_STATUS_WAITLISTED = 2;
-  ATTENDANCE_STATUS_INTERESTED = 3;
-  ATTENDANCE_STATUS_NOT_GOING = 4;
-}
-
-// Where an event takes place.
-message EventPlace {
-  // 1-100 characters.
-  string name = 1;
-  // Optional address, at most 200 characters.
-  string address = 2;
-  // Optional pin on the map.
-  tokuly.common.v1.LatLng location = 3;
-  // A place ID of the geo domain, when the place was picked from the map. Whether
-  // the reader may see that place is asked of the geo domain, not said here.
-  string place_id = 4;
-}
-
-// An event on a community's calendar.
-message CalendarEvent {
-  string id = 1;
-  string community_id = 2;
-  tokuly.common.v1.UserSummary organizer = 3;
-  // 1-100 characters.
-  string title = 4;
-  // At most 3000 characters.
-  string description = 5;
-  // Preview of the first link in `description`. While its state is PENDING, a
-  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
-  // is pushed.
-  tokuly.media.v1.LinkPreview link_preview = 24;
-  google.protobuf.Timestamp starts_at = 6;
-  google.protobuf.Timestamp ends_at = 7;
-  // Unset for online events.
-  EventPlace place = 8;
-  // The event happens online.
-  bool online = 9;
-  // Where to join an online event (https). Shown to members who are going.
-  string online_url = 10;
-  tokuly.common.v1.Image cover = 11;
-  // Places; 0 = unlimited.
-  int32 capacity = 12;
-  // Free places, whoever holds the others. Unset without a capacity.
-  optional int32 places_left = 25;
-  // This and the next three: as many as ListAttendees has for the caller, who
-  // does not see people in a block with them.
-  int32 going_count = 13;
-  int32 waitlist_count = 14;
-  int32 interested_count = 15;
-  // Members who checked in.
-  int32 attended_count = 16;
-  bool cancelled = 17;
-  // Why it was called off.
-  string cancel_reason = 18;
-  int64 like_count = 19;
-  int32 comment_count = 20;
-  google.protobuf.Timestamp created_at = 21;
-  // Path of the event in the web app.
-  string path = 22;
-  // Unset for anonymous callers.
-  CalendarEventViewer viewer = 23;
-}
-
-message CalendarEventViewer {
-  // Unspecified when the caller has not answered.
-  AttendanceStatus status = 1;
-  // Position on the waitlist from 1; 0 when not waitlisted.
-  int32 waitlist_position = 2;
-  google.protobuf.Timestamp checked_in_at = 3;
-  // The caller may edit, cancel and run check-in.
-  bool can_manage = 4;
-}
-
-message Attendee {
-  tokuly.common.v1.UserSummary user = 1;
-  AttendanceStatus status = 2;
-  google.protobuf.Timestamp responded_at = 3;
-  // Only for the organiser and the staff.
-  google.protobuf.Timestamp checked_in_at = 4;
-}
-
-message CreateEventRequest {
-  string community_id = 1;
-  string title = 2;
-  string description = 3;
-  google.protobuf.Timestamp starts_at = 4;
-  // Unset = two hours after the start.
-  google.protobuf.Timestamp ends_at = 5;
-  // Required unless `online`.
-  EventPlace place = 6;
-  bool online = 7;
-  string online_url = 8;
-  // Image upload (purpose COMMUNITY_BANNER, BANNER, CHANNEL_BANNER,
-  // NOTE_IMAGE or THUMBNAIL).
-  string cover_asset_id = 9;
-  // 0 = unlimited, at most 100000.
-  int32 capacity = 10;
-}
-
-message CreateEventResponse {
-  CalendarEvent event = 1;
-}
-
-message UpdateEventRequest {
-  string event_id = 1;
-  optional string title = 2;
-  optional string description = 3;
-  google.protobuf.Timestamp starts_at = 4;
-  google.protobuf.Timestamp ends_at = 5;
-  // Setting a place makes the event an in-person one.
-  EventPlace place = 6;
-  // True makes it an online event (the place is dropped).
-  optional bool online = 7;
-  optional string online_url = 8;
-  // Empty string removes the cover.
-  optional string cover_asset_id = 9;
-  optional int32 capacity = 10;
-}
-
-message UpdateEventResponse {
-  CalendarEvent event = 1;
-}
-
-message CancelEventRequest {
-  string event_id = 1;
-  // Told to everyone who answered; at most 300 characters.
-  string reason = 2;
-}
-
-message CancelEventResponse {
-  CalendarEvent event = 1;
-}
-
-message DeleteEventRequest {
-  string event_id = 1;
-}
-
-message DeleteEventResponse {}
-
-message GetEventRequest {
-  string event_id = 1;
-}
-
-message GetEventResponse {
-  CalendarEvent event = 1;
-}
-
-message ListEventsRequest {
-  string community_id = 1;
-  // Calendar range (both or neither); at most 92 days.
-  google.protobuf.Timestamp from = 2;
-  google.protobuf.Timestamp to = 3;
-  // Without a range: events that are over, latest first.
-  bool past = 4;
-  tokuly.common.v1.PageRequest page = 5;
-}
-
-message ListEventsResponse {
-  repeated CalendarEvent events = 1;
-  tokuly.common.v1.PageInfo page = 2;
-}
-
-message ListMyEventsRequest {
-  tokuly.common.v1.PageRequest page = 1;
-}
-
-message ListMyEventsResponse {
-  repeated CalendarEvent events = 1;
-  tokuly.common.v1.PageInfo page = 2;
-}
-
-message RsvpRequest {
-  string event_id = 1;
-  RsvpAnswer answer = 2;
-}
-
-message RsvpResponse {
-  CalendarEvent event = 1;
-}
-
-message ListAttendeesRequest {
-  string event_id = 1;
-  // Only this status; unspecified = going.
-  AttendanceStatus status = 2;
-  // Only members who checked in (organiser and staff).
-  bool checked_in_only = 3;
-  tokuly.common.v1.PageRequest page = 4;
-}
-
-message ListAttendeesResponse {
-  repeated Attendee attendees = 1;
-  tokuly.common.v1.PageInfo page = 2;
-}
-
-message GetCheckInCodeRequest {
-  string event_id = 1;
-}
-
-message GetCheckInCodeResponse {
-  // 6 digits.
-  string code = 1;
-  // When this code stops being shown; ask again then. (A code is accepted
-  // a little longer than it is shown.)
-  google.protobuf.Timestamp expires_at = 2;
-}
-
-message CheckInRequest {
-  string event_id = 1;
-  string code = 2;
-}
-
-message CheckInResponse {
-  CalendarEvent event = 1;
-}
-
-message CheckInAttendeeRequest {
-  string event_id = 1;
-  string user_id = 2;
-}
-
-message CheckInAttendeeResponse {
-  Attendee attendee = 1;
 }
 
 // ───────────────────────────── Discovery ─────────────────────────────
@@ -2109,7 +1809,7 @@ message ListPopularTagsResponse {
 
 // Pushed over the realtime gateway (as a tokuly.realtime.v1.Event).
 //
-// Board and calendar events travel on the topic `community:<community id>`,
+// Board and plan events travel on the topic `community:<community id>`,
 // which members may follow (anyone, for a public community). Membership and
 // staff events go straight to the users concerned.
 //
@@ -2123,6 +1823,8 @@ message ListPopularTagsResponse {
 //   the post quotes somebody with a block in place.
 // Hidden posts never appear on the topic.
 message CommunityEvent {
+  reserved 9;
+  reserved "calendar_event_changed";
   oneof event {
     ThreadCreated thread_created = 1;
     ThreadUpdated thread_updated = 2;
@@ -2132,7 +1834,7 @@ message CommunityEvent {
     ReplyRemoved reply_removed = 6;
     ThreadCountsChanged thread_counts_changed = 7;
     ChannelsChanged channels_changed = 8;
-    CalendarEventChanged calendar_event_changed = 9;
+    CommunityPlanChanged community_plan_changed = 15;
     CommunityChanged community_changed = 10;
     MembershipChanged membership_changed = 11;
     StaffQueueChanged staff_queue_changed = 12;
@@ -2216,13 +1918,12 @@ message ChannelsChanged {
   string community_id = 1;
 }
 
-// An event was created, edited, cancelled, removed, or its counters moved:
-// fetch it again. EVENT_NOT_FOUND = removed.
-message CalendarEventChanged {
+// A plan of the community (tokuly.plans.v1) was created, edited, cancelled,
+// removed, or its answers, checklist or cost split moved: fetch it again.
+// PLAN_NOT_FOUND = removed.
+message CommunityPlanChanged {
   string community_id = 1;
-  string event_id = 2;
-  reserved 3;
-  reserved "event";
+  string plan_id = 2;
 }
 
 // The community's profile or member count changed.

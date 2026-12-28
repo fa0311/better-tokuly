@@ -6,6 +6,7 @@ import {
   type QueryClient,
   QueryObserver,
 } from "@tanstack/react-query";
+import { Code, ConnectError } from "@tokuly/api";
 import { journal } from "@tokuly/core/query";
 import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import { AppState, type AppStateStatus } from "react-native";
@@ -201,6 +202,21 @@ describe("the query cache follows the phone", () => {
     expect(said.mock.calls[0]?.[0]).toBe(
       "最新の内容を読み込めなかった… いまは前の内容を表示しているよ",
     );
+
+    // What was there and is gone is said in its own place (`Gone`), not as a failure.
+    const link = new QueryObserver(queryClient, {
+      queryKey: ["link"],
+      queryFn: async () => {
+        throw new ConnectError("ended", Code.NotFound);
+      },
+      initialData: "room",
+      retry: false,
+    });
+    const offLink = link.subscribe(() => {});
+    await link.refetch();
+    expect(link.getCurrentResult()).toMatchObject({ data: "room", isRefetchError: true });
+    expect(said).toHaveBeenCalledTimes(1);
+    offLink();
 
     // Nothing on screen yet: `LoadFailed` in the list's place, no toast on top of it.
     const empty = new QueryObserver(queryClient, {

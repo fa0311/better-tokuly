@@ -1,16 +1,15 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import type { VoiceSession } from "@tokuly/core/voice";
 import { LogOut, Mic, MicOff, Volume2 } from "lucide-react";
 import { EmojiText } from "#/features/emoji";
+import { unblockAudio, useVoices, voice } from "#/features/voice";
 import { cn } from "#/lib/cn";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
-import { type ActiveVenue, leaveVenue, toggleMicrophone, unblockAudio, useVoices } from "./session";
 
 /** The pill itself: what plays, who talks, mute and leave. */
-export function Pill({ active }: { active: ActiveVenue }) {
+export function Pill({ active }: { active: VoiceSession }) {
   const { t } = useTranslation("spaces");
-  const queryClient = useQueryClient();
   const voices = useVoices(active.kind, active.id);
   const talking = voices.speaking.size > 0;
   const stands = useStandsOnBottom<HTMLDivElement>();
@@ -58,8 +57,8 @@ export function Pill({ active }: { active: ActiveVenue }) {
           type="button"
           aria-pressed={active.micOn}
           aria-label={t(active.micOn ? "room.mute" : "room.unmute")}
-          disabled={active.phase !== "connected" || active.paused}
-          onClick={() => void toggleMicrophone(queryClient)}
+          disabled={active.phase !== "connected"}
+          onClick={() => void voice.toggleMicrophone()}
           className={cn(
             round,
             "disabled:opacity-50",
@@ -71,7 +70,7 @@ export function Pill({ active }: { active: ActiveVenue }) {
       )}
       <button
         type="button"
-        onClick={() => void leaveVenue(queryClient)}
+        onClick={() => void voice.leave()}
         aria-label={t(active.kind === "space" ? "common:people.leave" : "hangout.leave")}
         className={cn(round, "bg-danger text-white")}
       >
@@ -81,7 +80,7 @@ export function Pill({ active }: { active: ActiveVenue }) {
   );
 }
 
-function PillTitle({ active, talking }: { active: ActiveVenue; talking: boolean }) {
+function PillTitle({ active, talking }: { active: VoiceSession; talking: boolean }) {
   const { t } = useTranslation("spaces");
   return (
     <>
@@ -102,15 +101,13 @@ function PillTitle({ active, talking }: { active: ActiveVenue; talking: boolean 
         </span>
         <span className="text-[11px] leading-tight font-bold opacity-70">
           {t(
-            active.paused
-              ? "mini.paused"
-              : active.phase === "connected"
-                ? talking
-                  ? "mini.talking"
-                  : "mini.listening"
-                : active.phase === "connecting"
-                  ? "room.connecting"
-                  : "mini.reconnecting",
+            active.phase === "connected"
+              ? talking
+                ? "mini.talking"
+                : "mini.listening"
+              : active.phase === "connecting"
+                ? "room.connecting"
+                : "mini.reconnecting",
           )}
         </span>
       </span>

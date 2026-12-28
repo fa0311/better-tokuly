@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { community } from "@tokuly/api";
+import { community, plans } from "@tokuly/api";
 import {
   CATEGORIES,
   handleOfPath,
@@ -28,6 +28,8 @@ import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { usePlanList } from "#/features/plans/api";
+import { PlanCard } from "#/features/plans/plan/plan-card";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -38,14 +40,12 @@ import {
   useFollowedThreads,
   useFriendsCommunities,
   useMyCommunities,
-  useMyEvents,
   usePopularTags,
   useSchoolCommunities,
   useTrending,
   useUserCommunities,
 } from "./api";
 import type { DiscoverSearch, DiscoverSort } from "./discover-search";
-import { EventCard } from "./events";
 import { CommunityCard, CommunityRow, SectionTitle } from "./parts";
 import { ThreadCard } from "./thread-card";
 
@@ -199,9 +199,10 @@ function MyCommunities() {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const mine = useMyCommunities();
-  // Unread is quiet: the communities are what the page is for; each has its own events and threads.
-  const events = useMyEvents();
-  // Unread is quiet: as the events.
+  // Unread is quiet: the communities are what the page is for; each has its own plans and threads.
+  const planned = usePlanList(plans.PlanListFilter.UPCOMING);
+  const upcoming = planned.data?.filter((plan) => plan.community) ?? [];
+  // Unread is quiet: as the plans.
   const followed = useFollowedThreads();
   const cancel = useMutation({
     mutationFn: (communityId: string) => communityClient().cancelJoinRequest({ communityId }),
@@ -260,20 +261,15 @@ function MyCommunities() {
         )}
       </div>
       <div className="min-w-0">
-        {(events.items?.length ?? 0) > 0 && (
+        {/* The list is of every plan: a community's may come after the first page of it. */}
+        {(upcoming.length > 0 || planned.paging.hasNextPage) && (
           <>
             <SectionTitle>{t("discover.myEvents")}</SectionTitle>
             <div className="flex flex-col gap-2">
-              {events.items?.map((event) => (
-                <EventCard
-                  key={event.id}
-                  event={event}
-                  handle={handleOfPath(event.path)}
-                  community={communities.find((c) => c.id === event.communityId)}
-                  named
-                />
+              {upcoming.map((plan) => (
+                <PlanCard key={plan.id} plan={plan} />
               ))}
-              <LoadMore query={events} />
+              <LoadMore query={planned.paging} />
             </div>
           </>
         )}

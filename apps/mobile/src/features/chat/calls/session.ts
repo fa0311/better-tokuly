@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { chat, errorReason } from "@tokuly/api";
 import { patchConversation, readConversation } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import type { VoiceGuest } from "@tokuly/core/voice";
 import {
   type LocalTrack,
   type LocalVideoTrack,
@@ -17,6 +18,7 @@ import { create } from "zustand";
 import { askPermission } from "#/components/permission";
 import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
+import { voice } from "#/features/voice/session";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { closeRoom, openRoom } from "#/lib/livekit";
@@ -29,7 +31,7 @@ import { startRoute } from "./audio-route";
  * LiveKit connection in this module, and the call screen (drawn over every
  * screen, `call-host.tsx`) shows both, so a call goes on while the person
  * looks elsewhere in the app. It belongs to the account that started or
- * answered it, and ends when that account leaves the device (`lifecycle.ts`).
+ * answered it, and ends when that account leaves the device (`features/voice/lifecycle.ts`).
  */
 export interface ActiveCall {
   /** Empty until the server has made the call. */
@@ -107,14 +109,26 @@ function noteCall(queryClient: QueryClient, call: chat.Call): void {
   );
 }
 
-/** Lets go of the connection and the devices, and closes the call screen. */
-async function close(): Promise<void> {
+/** The call to the voice session: it has the microphone, and a room entered from it ends it. */
+const inCall: VoiceGuest = {
+  room: { kind: "call", id: "", title: "", emoji: "" },
+  letGo: () => hangUp(),
+};
+
+/** Lets go of the connection and the devices, and closes the call screen. `true`: the way back into a room was offered. */
+async function close(): Promise<boolean> {
   const leaving = room;
   room = null;
   owner = null;
   useCallSession.setState({ active: null });
   stopScreen();
   if (leaving) await closeRoom(leaving);
+  return voice.giveBack(inCall);
+}
+
+/** The call is over, and not by this person's hand: they are told once, by the way back where there is one. */
+async function closeEnded(): Promise<void> {
+  if (!(await close())) say(CHAT_ANSWERS, "call.toast.ended");
 }
 
 async function connect(
@@ -122,7 +136,6 @@ async function connect(
   camera: boolean,
 ): Promise<void> {
   if (!credentials) throw new Error("no call credentials");
-  // An audio room the person is in ends first: one microphone, one audio session.
   const video = useCallSession.getState().active?.video ?? false;
   const session = await openRoom({ name: "call", letGo: () => hangUp() }, startRoute(video));
   // The person hung up while the connection was opening.
@@ -205,13 +218,13 @@ function busy(): boolean {
   return true;
 }
 
-function begin(
+async function begin(
   account: Account,
   conversationId: string,
   video: boolean,
   startedByMe: boolean,
   callId = "",
-): boolean {
+): Promise<boolean> {
   if (busy()) return false;
   owner = account;
   useCallSession.setState({
@@ -230,7 +243,11 @@ function begin(
       revision: 0,
     },
   });
-  return true;
+  await voice.lend(inCall);
+  if (useCallSession.getState().active) return true;
+  // Hung up while the room before it was being left.
+  voice.giveBack(inCall);
+  return false;
 }
 
 /**
@@ -243,10 +260,10 @@ export async function joinCall(
   onTaken?: () => void,
 ): Promise<void> {
   const account = currentAccount();
-  if (!account || busy()) return;
+  if (!account || busy() || !(await voice.mayLeaveFor({ kind: "call" }))) return;
   const devices = await askForDevices(call.video, Boolean(onTaken));
   if (!devices || !isActive(account)) return;
-  if (!begin(account, call.conversationId, call.video, false, call.id)) return;
+  if (!(await begin(account, call.conversationId, call.video, false, call.id))) return;
   onTaken?.();
   try {
     const response = await callService(account).joinCall({ callId: call.id });
@@ -269,9 +286,10 @@ export async function startCall(
   video: boolean,
 ): Promise<void> {
   const account = currentAccount();
-  if (!account || busy()) return;
+  if (!account || busy() || !(await voice.mayLeaveFor({ kind: "call" }))) return;
   const devices = await askForDevices(video, false);
-  if (!devices || !isActive(account) || !begin(account, conversationId, video, true)) return;
+  if (!devices || !isActive(account)) return;
+  if (!(await begin(account, conversationId, video, true))) return;
   try {
     const response = await callService(account).startCall({ conversationId, video });
     if (!useCallSession.getState().active) {
@@ -330,16 +348,10 @@ export async function hangUp(): Promise<void> {
       .catch(() => {});
 }
 
-/** `account` leaves the device: its call ends, and the server hears it with that account's API. */
-export async function hangUpAs(account: Account): Promise<void> {
-  if (owner?.api === account.api) await hangUp();
-}
-
 /** The call ended for everyone (an event said so): close the screen without leaving again. */
 export function callEnded(callId: string): void {
   if (useCallSession.getState().active?.callId !== callId) return;
-  say(CHAT_ANSWERS, "call.toast.ended");
-  void close();
+  void closeEnded();
 }
 
 export function setMinimized(minimized: boolean): void {

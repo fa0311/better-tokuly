@@ -1,30 +1,19 @@
 //! The numbers beside the lists of a community for one reader: as many
-//! threads, replies and attendees as the lists have for them.
+//! threads and replies as the lists have for them.
 //!
-//! What is stored counts the posts in public view and everybody's answers. A
-//! reader's own number is that, less the named posts and the answers of people
-//! in a block with them, and with the hidden posts their list shows: their own,
+//! What is stored counts the posts in public view. A reader's own number is
+//! that, less the named posts of people in a block with them, and with the hidden posts their list shows: their own,
 //! and for the community's staff everybody's hidden replies. Anonymous posts
 //! are left out for nobody ([`View::hides`](crate::render::View::hides)), so no number tells who wrote one.
 //! What site moderation opens by its role is not counted: opening it is on record.
 //!
-//! How many members a community has and how many seats of an event are left are
-//! facts about the whole, which its limit and its waitlist go by; they are the
-//! same for everybody.
+//! How many members a community has is a fact about the whole, which its limit
+//! goes by; it is the same for everybody.
 use std::collections::HashMap;
 
 use tokuly_core::prelude::*;
 
 use crate::{Community, access::Access};
-
-/// How far the numbers of an event are from everybody's.
-#[derive(Debug, Clone, Copy, Default, sqlx::FromRow)]
-pub(crate) struct AttendeesApart {
-    pub going: i32,
-    pub waitlisted: i32,
-    pub interested: i32,
-    pub attended: i32,
-}
 
 /// How many threads fewer or more a reader has in each channel.
 #[derive(Debug, Default)]
@@ -105,31 +94,5 @@ impl Community {
         .fetch_all(&self.core.db)
         .await?;
         Ok(ThreadsApart(rows))
-    }
-
-    /// How far the numbers of `events` are for whoever has `blocked` in a block with them.
-    pub(crate) async fn attendees_apart(
-        &self,
-        blocked: &[Uuid],
-        events: &[Uuid],
-    ) -> AppResult<HashMap<Uuid, AttendeesApart>> {
-        if blocked.is_empty() || events.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let rows: Vec<(Uuid, i32, i32, i32, i32)> = sqlx::query_as(
-            "SELECT event_id, -(count(*) FILTER (WHERE status = 1))::int, -(count(*) FILTER (WHERE status = 2))::int,
-                    -(count(*) FILTER (WHERE status = 3))::int, -(count(*) FILTER (WHERE checked_in_at IS NOT NULL))::int
-             FROM community_event_attendees WHERE event_id = ANY($1) AND user_id = ANY($2) GROUP BY event_id",
-        )
-        .bind(events)
-        .bind(blocked)
-        .fetch_all(&self.core.db)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|(event, going, waitlisted, interested, attended)| {
-                (event, AttendeesApart { going, waitlisted, interested, attended })
-            })
-            .collect())
     }
 }

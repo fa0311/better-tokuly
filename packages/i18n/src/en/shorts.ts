@@ -296,12 +296,7 @@ export default {
     saved: "Saved!",
   },
   analytics: {
-    title: "Shorts analytics",
     wholeChannel: "Whole channel",
-    rangeLabel: "Period",
-    range_one: "{{count}} day",
-    range_other: "{{count}} days",
-    counts: "Numbers",
     watch: "How people watched",
     notEnough: "Not enough data yet",
     watchNote:
@@ -312,11 +307,6 @@ export default {
     sources: "Where viewers came from",
     noSources: "No views yet",
     top: "Most viewed shorts",
-    viewsCount_one: "{{count}} view",
-    viewsCount_other: "{{count}} views",
-    hours: "{{hours}} h",
-    minutes: "{{minutes}} min",
-    seconds: "{{seconds}} s",
     metric: {
       views: "Views",
       uniqueViewers: "Viewers",

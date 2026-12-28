@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
-import { EventsScreen } from "#/features/community/events-screen";
+import { CommunityPlansScreen } from "#/features/community/plans-screen";
 
-export default function Events() {
+export default function CommunityPlans() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
-  return <EventsScreen key={handle} handle={handle} />;
+  return <CommunityPlansScreen key={handle} handle={handle} />;
 }

@@ -37,24 +37,15 @@ import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
+import { DevicesDialog, unblockAudio, useVoice, useVoices, voice } from "#/features/voice";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { spaceClient, useParticipants, useSpacesConfig } from "../api";
-import { DevicesDialog } from "../devices-dialog";
 import { AudienceLabel, LiveBadge, TagList } from "../parts";
-import {
-  enterSpace,
-  expectEnd,
-  leaveVenue,
-  roleChanged,
-  toggleMicrophone,
-  unblockAudio,
-  useAudioSession,
-  useVoices,
-} from "../session";
+import { enterSpace, expectEnd, roleChanged } from "../session";
 import { SpaceForm } from "../space-form";
 import { useRoomAction } from "./actions";
 import { AudienceTile, PersonSheet, StageTile } from "./people";
@@ -76,7 +67,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const config = useSpacesConfig().data;
-  const active = useAudioSession((state) =>
+  const active = useVoice((state) =>
     state.active?.kind === "space" && state.active.id === space.id ? state.active : null,
   );
   const inside = active !== null;
@@ -119,7 +110,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
   };
   const leave = async () => {
     setLeaving(true);
-    await leaveVenue(queryClient);
+    await voice.leave();
     void navigate({ to: "/spaces" });
   };
   const end = async () => {
@@ -127,7 +118,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
     try {
       expectEnd(spaceId);
       await answerSpace(queryClient, spaceId, spaceClient().endSpace({ spaceId }));
-      await leaveVenue(queryClient);
+      await voice.leave();
       say(SPACES_ANSWERS, "toast.ended");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
@@ -160,7 +151,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
               }
             : loaded,
         );
-        if (me && onStage(me.role)) roleChanged(queryClient, spaceId, me.role);
+        if (me && onStage(me.role)) roleChanged(spaceId, me.role);
       },
       said: accept
         ? () => say(SPACES_ANSWERS, "toast.youAreOnStage", {}, { id: STAGE_TOAST })
@@ -173,7 +164,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
         patchSpace(queryClient, spaceId, (loaded) =>
           loaded.viewer ? { ...loaded, viewer: { ...loaded.viewer, role: Role.LISTENER } } : loaded,
         );
-        roleChanged(queryClient, spaceId, Role.LISTENER);
+        roleChanged(spaceId, Role.LISTENER);
       },
       said: () => say(SPACES_ANSWERS, "toast.backToAudience", {}, { id: STAGE_TOAST }),
     });
@@ -275,16 +266,6 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
               >
                 <Spinner className="size-4" />
                 {t("room.reconnecting")}
-              </p>
-            )}
-            {active?.paused && (
-              <p
-                role="status"
-                className="flex items-center gap-2 rounded-2xl bg-sky px-4 py-3 text-sm font-bold text-[#17122b]"
-                data-testid="room-paused"
-              >
-                <span aria-hidden>📞</span>
-                {t("room.pausedForCall")}
               </p>
             )}
             {active?.audioBlocked && (
@@ -451,8 +432,8 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                     type="button"
                     aria-pressed={active.micOn}
                     aria-label={t(active.micOn ? "room.mute" : "room.unmute")}
-                    disabled={active.phase !== "connected" || active.paused}
-                    onClick={() => void toggleMicrophone(queryClient)}
+                    disabled={active.phase !== "connected"}
+                    onClick={() => void voice.toggleMicrophone()}
                     className={cn(
                       "pressable sticker inline-flex h-12 items-center gap-2 rounded-full px-5 font-black disabled:opacity-50",
                       active.micOn ? "bg-lime text-[#17122b]" : "bg-surface text-ink",

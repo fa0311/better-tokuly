@@ -91,17 +91,3 @@ output.communityCode = call(
   { communityId: theirs.id },
   friend.token,
 ).invite.code;
-output.hangoutCode = call(
-  "tokuly.invites.v1.RoomInviteService/CreateRoomInvite",
-  {
-    room: {
-      kind: "ROOM_KIND_HANGOUT",
-      id: call(
-        "tokuly.spaces.v1.HangoutService/CreateHangout",
-        { name: "となりのクラス", emoji: "🎒" },
-        friend.token,
-      ).hangout.id,
-    },
-  },
-  friend.token,
-).invite.code;

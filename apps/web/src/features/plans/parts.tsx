@@ -123,9 +123,15 @@ const RSVP_TONE: Record<number, string> = {
   [plans.Rsvp.DECLINED]: "bg-surface-3 text-ink-soft",
   [plans.Rsvp.INVITED]: "bg-pink text-white",
   [plans.Rsvp.WAITLISTED]: "bg-sky text-[#17122b]",
+  [plans.Rsvp.INTERESTED]: "bg-mint text-[#17122b]",
 };
 
 export function RsvpChip({ rsvp, className }: { rsvp: plans.Rsvp; className?: string }) {
   const { t } = useTranslation("plans");
   return <Chip className={cn(RSVP_TONE[rsvp], className)}>{t(`rsvp.short.${rsvpKey(rsvp)}`)}</Chip>;
+}
+
+/** The caller's own answer to a plan; nothing where nobody asked them for one (a community's plan). */
+export function MyAnswerChip({ plan }: { plan: plans.Plan }) {
+  return rsvpKey(plan.myRsvp) === "none" ? null : <RsvpChip rsvp={plan.myRsvp} />;
 }

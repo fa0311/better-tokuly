@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ja, NAMESPACES } from "./index";
+import { countsNotPassed } from "./counts";
+import { en, ja, NAMESPACES } from "./index";
 import { namedIn, unreadKeys } from "./read-check";
 
 /** Where the shared strings are read: both apps, the studio and the packages they share. */
@@ -39,5 +40,10 @@ describe("the shared strings", () => {
       (key) => !READ_BY_VALUE.some((group) => key.startsWith(group) || key.includes(`.${group}`)),
     );
     expect(unread).toEqual([]);
+  });
+  // The web's sources read its own namespaces too: `apps/web/src/i18n/used.test.ts`.
+  it("are read with a number wherever they have a singular", () => {
+    const readers = READERS.filter((path) => path !== "../../apps/web/src").flatMap(sources);
+    expect(readers.flatMap((code) => countsNotPassed(code, en)).join("\n")).toBe("");
   });
 });

@@ -9,11 +9,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { voice } from "#/features/voice";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient } from "./api";
-import { adoptSpace, ensureAudioFocus } from "./session";
+import { adoptSpace } from "./session";
 import { SpaceForm } from "./space-form";
 
 /**
@@ -41,7 +42,7 @@ export function MySpaceActions({
 
   const start = useMutation({
     mutationFn: async () =>
-      (await ensureAudioFocus())
+      (await voice.mayLeaveFor({ kind: "space", id: space.id }))
         ? answerSpace(queryClient, space.id, spaceClient().startSpace({ spaceId: space.id }))
         : null,
     onSuccess: async (response) => {

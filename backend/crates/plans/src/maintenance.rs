@@ -4,15 +4,18 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{
     events::{self as bus, ConsumeOptions, Event},
     export::DataExporter,
     jobs::{JobKind, Kind, Tick, Turns},
-    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, NotificationRequest},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind},
     prelude::*,
+    takedown::{self, Kept, RESTORED_TOPIC, Restored},
 };
 use tokuly_identity::maintenance::UserRef;
+use tokuly_media::assets;
 use tokuly_proto::{
     common::SubjectType,
     plans::{PlanChange, PlanRole, Rsvp},
@@ -25,13 +28,28 @@ use tokuly_social::{
 use crate::{
     Plans,
     anniversaries::anniversary_ended,
-    copy, outing,
-    plan::{PlanRow, plan_changed, plan_columns, plan_path},
+    circle::{StaffAct, StaffActKind},
+    copy,
+    notices::{self, Reminder},
+    outing,
+    participants::{in_split, plans_with, release_claims},
+    plan::{PlanRow, cover_holder, participant_ids, plan_changed, plan_columns, plan_path, remove_plan},
     polls::poll_deleted,
 };
 
 const USER_DELETED: &str = "identity.user.deleted";
 const CONTENT_REMOVED: &str = "admin.content.removed";
+const ASSET_DELETED: &str = "media.asset.deleted";
+
+/// A takedown only marks a plan (`removed_at`): its people, checklist and split stay.
+pub(crate) const KEPT: &[Kept] =
+    &[Kept { marked: true, ..Kept::content("plans", "plans", SubjectType::SUBJECT_TYPE_PLAN) }];
+
+/// Payload of `media.asset.deleted`, as far as this domain reads it.
+#[derive(Debug, serde::Deserialize)]
+struct AssetDeleted {
+    asset_id: Uuid,
+}
 
 /// Payload of `admin.content.removed`, as far as this domain reads it.
 #[derive(Debug, serde::Deserialize)]
@@ -39,6 +57,10 @@ struct ContentRemoved {
     #[serde(default)]
     subject_type: i32,
     subject_id: Uuid,
+    #[serde(default)]
+    reason: String,
+    #[serde(default)]
+    moderator_id: Option<Uuid>,
 }
 
 /// Sends whatever has become due ([`Plans::run_due_work`]), every `worker_interval_seconds`.
@@ -75,7 +97,7 @@ impl Plans {
         bus::consume(
             self.core.bus.clone(),
             "plans",
-            &[USER_DELETED, FRIEND_REMOVED, USER_BLOCKED, CONTENT_REMOVED],
+            &[USER_DELETED, FRIEND_REMOVED, USER_BLOCKED, CONTENT_REMOVED, RESTORED_TOPIC, ASSET_DELETED],
             ConsumeOptions::default(),
             self.core.shutdown.clone(),
             move |event| {
@@ -103,10 +125,26 @@ impl Plans {
             CONTENT_REMOVED => {
                 let removed: ContentRemoved = event.data()?;
                 if removed.subject_type == SubjectType::SUBJECT_TYPE_PLAN as i32 {
-                    self.take_down_plan(removed.subject_id).await
+                    self.take_down_plan(&removed, event.committed_at()).await
                 } else {
                     Ok(())
                 }
+            }
+            RESTORED_TOPIC => {
+                let restored: Restored = event.data()?;
+                if restored.subject_type == SubjectType::SUBJECT_TYPE_PLAN as i32 {
+                    self.give_plan_back(&restored).await
+                } else {
+                    Ok(())
+                }
+            }
+            // A file taken down by force: whatever showed it stops showing it.
+            ASSET_DELETED => {
+                sqlx::query("UPDATE plans SET cover = NULL, cover_asset_id = NULL WHERE cover_asset_id = $1")
+                    .bind(event.data::<AssetDeleted>()?.asset_id)
+                    .execute(&self.core.db)
+                    .await?;
+                Ok(())
             }
             _ => Ok(()),
         }
@@ -137,8 +175,8 @@ impl Plans {
         turns.end().map(|()| done)
     }
 
-    /// Reminds the people going (or maybe going) to the plans whose reminder
-    /// of this kind is due. Returns how many plans were handled.
+    /// Reminds the people going, maybe going or interested of the plans whose
+    /// reminder of this kind is due. Returns how many plans were handled.
     async fn send_plan_reminders(&self, reminder: Reminder) -> AppResult<u64> {
         let due: Vec<(Uuid, Uuid)> = sqlx::query_as(match reminder {
             Reminder::DayBefore => {
@@ -162,7 +200,8 @@ impl Plans {
     async fn send_plan_reminder(&self, reminder: Reminder, plan_id: Uuid, host_id: Uuid) -> AppResult<bool> {
         // A reminder speaks for the host. Who is in a block with them is
         // asked first: the transaction below uses its own connection only,
-        // and claims the plan only while it is still theirs.
+        // and claims the plan only while it is still theirs. (A community
+        // speaks for itself: see `remind_of_plan`.)
         let hidden = graph::blocked_ids_either(&self.core, host_id).await?;
         let mut tx = self.core.db.begin().await?;
         let claimed: Option<bool> = sqlx::query_scalar(match reminder {
@@ -196,7 +235,7 @@ impl Plans {
         // A reminder that came due again for a start time it was already
         // sent for (the lead time was changed back and forth) is dropped.
         if !sent_already {
-            remind_of_plan(&mut tx, reminder, &plan, &hidden).await?;
+            self.remind_of_plan(&mut tx, reminder, &plan, &hidden).await?;
         }
         tx.commit().await?;
         Ok(!sent_already)
@@ -283,6 +322,7 @@ impl Plans {
             "UPDATE plan_countdowns SET shared_ids = array_remove(shared_ids, $1) WHERE shared_ids @> ARRAY[$1]::uuid[]",
             "DELETE FROM plan_settings WHERE user_id = $1",
             "DELETE FROM plan_past_participants WHERE user_id = $1",
+            "UPDATE plan_participants SET checked_in_by = NULL WHERE checked_in_by = $1",
         ];
         for statement in SIMPLE {
             sqlx::query(*statement).bind(user_id).execute(&mut *tx).await?;
@@ -311,13 +351,21 @@ impl Plans {
         let plans: Vec<PlanRow> = sqlx::query_as(concat!(
             "SELECT ",
             plan_columns!(),
-            " FROM plans p JOIN plan_participants me ON me.plan_id = p.id AND me.user_id = $1 ORDER BY p.id FOR UPDATE OF p"
+            " FROM plans p WHERE p.id IN (",
+            plans_with!(),
+            ") ORDER BY p.id FOR UPDATE"
         ))
         .bind(user_id)
         .fetch_all(&mut *tx)
         .await?;
         let mut changed_plans = Vec::new();
+        let mut of_communities: Vec<&PlanRow> = Vec::new();
         for plan in &plans {
+            if plan.community_id.is_some() {
+                self.forget_in_community(&mut tx, plan, user_id).await?;
+                of_communities.push(plan);
+                continue;
+            }
             if plan.host_id == user_id {
                 // A co-host takes over, else whoever is going, else anyone.
                 let successor: Option<Uuid> = sqlx::query_scalar(
@@ -347,15 +395,7 @@ impl Plans {
                     .execute(&mut *tx)
                     .await?;
             }
-            let in_split: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM plan_expenses WHERE plan_id = $1 AND paid_by = $2)
-                     OR EXISTS(SELECT 1 FROM plan_expense_shares s JOIN plan_expenses e ON e.id = s.expense_id WHERE e.plan_id = $1 AND s.user_id = $2)
-                     OR EXISTS(SELECT 1 FROM plan_settlements WHERE plan_id = $1 AND (from_user_id = $2 OR to_user_id = $2))",
-            )
-            .bind(plan.id)
-            .bind(user_id)
-            .fetch_one(&mut *tx)
-            .await?;
+            let in_split = in_split(&mut tx, plan.id, user_id).await?;
             if in_split {
                 sqlx::query("UPDATE plan_participants SET role = $3, rsvp = $4, comment = '', waitlisted_at = NULL WHERE plan_id = $1 AND user_id = $2")
                     .bind(plan.id)
@@ -371,13 +411,7 @@ impl Plans {
                     .execute(&mut *tx)
                     .await?;
             }
-            sqlx::query(
-                "UPDATE plan_checklist_items SET claimed_by = NULL WHERE plan_id = $1 AND claimed_by = $2 AND NOT done",
-            )
-            .bind(plan.id)
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
+            release_claims(&mut tx, plan.id, user_id).await?;
             outing::people_changed(&mut tx, plan.id).await?;
             // Their place, if they had one, goes to the waitlist.
             if plan.is_active() {
@@ -402,7 +436,46 @@ impl Plans {
         for (plan_id, members) in grouped(plan_members) {
             self.push(members, plan_changed(plan_id, PlanChange::PLAN_CHANGE_PARTICIPANTS)).await;
         }
+        for plan in of_communities {
+            self.tell(plan, [], plan_changed(plan.id, PlanChange::PLAN_CHANGE_PARTICIPANTS)).await;
+        }
         Ok(())
+    }
+
+    /// The answer of an erased account to a community's plan, which stays its
+    /// plan. What is ahead it takes back; how many came to what is over is
+    /// history: the answer is counted from then on, and nobody's.
+    async fn forget_in_community(&self, conn: &mut PgConnection, plan: &PlanRow, user_id: Uuid) -> AppResult<()> {
+        let checked_in: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM plan_participants WHERE plan_id = $1 AND user_id = $2 AND checked_in_at IS NOT NULL)",
+        )
+        .bind(plan.id)
+        .bind(user_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !checked_in && !plan.is_over(now()) && plan.removed_at.is_none() {
+            return self.withdraw_answer(conn, plan, user_id).await;
+        }
+        sqlx::query(
+            "UPDATE plans p SET
+                 erased_going = erased_going + (m.rsvp = 2)::int, erased_maybe = erased_maybe + (m.rsvp = 3)::int,
+                 erased_waitlisted = erased_waitlisted + (m.rsvp = 5)::int,
+                 erased_interested = erased_interested + (m.rsvp = 6)::int,
+                 erased_attended = erased_attended + (m.checked_in_at IS NOT NULL)::int
+             FROM plan_participants m WHERE p.id = $1 AND m.plan_id = p.id AND m.user_id = $2",
+        )
+        .bind(plan.id)
+        .bind(user_id)
+        .execute(&mut *conn)
+        .await?;
+        let leave = if in_split(&mut *conn, plan.id, user_id).await? {
+            "UPDATE plan_participants SET rsvp = 4, comment = '', waitlisted_at = NULL, checked_in_at = NULL
+             WHERE plan_id = $1 AND user_id = $2"
+        } else {
+            "DELETE FROM plan_participants WHERE plan_id = $1 AND user_id = $2"
+        };
+        sqlx::query(leave).bind(plan.id).bind(user_id).execute(&mut *conn).await?;
+        release_claims(conn, plan.id, user_id).await
     }
 
     /// Two people stopped being friends, or one blocked the other: they
@@ -506,86 +579,150 @@ impl Plans {
         Ok(())
     }
 
-    /// A moderator removed a plan: it disappears for everyone in it.
-    async fn take_down_plan(&self, plan_id: Uuid) -> AppResult<()> {
+    /// A moderator removed a plan: it disappears for everyone in it, and a
+    /// community reads in its log what happened to its own.
+    async fn take_down_plan(&self, removed: &ContentRemoved, at: DateTime<Utc>) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        let taken_down = sqlx::query("UPDATE plans SET removed_at = now(), day_before_due_at = NULL, before_due_at = NULL, attended_due_at = NULL WHERE id = $1 AND removed_at IS NULL")
-            .bind(plan_id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected()
-            > 0;
-        if taken_down {
-            outing::people_changed(&mut tx, plan_id).await?;
+        let plan: Option<PlanRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            plan_columns!(),
+            " FROM plans p WHERE p.id = $1 AND p.removed_at IS NULL FOR UPDATE"
+        ))
+        .bind(removed.subject_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(plan) = plan else { return Ok(()) };
+        // Handled only after its reversal: the plan is back.
+        if takedown::was_restored_after(&mut *tx, removed.subject_type, plan.id, at).await? {
+            return Ok(());
         }
+        remove_plan(&mut tx, plan.id).await?;
+        if let Some(community_id) = plan.community_id {
+            let act = StaffAct {
+                plan_id: plan.id,
+                host_id: plan.host_id,
+                title: &plan.name(),
+                reason: &removed.reason,
+                how: StaffActKind::TakenDown,
+                by: removed.moderator_id,
+            };
+            self.communities()?.log(&mut tx, community_id, &act).await?;
+        }
+        let everyone: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM plan_participants WHERE plan_id = $1")
+            .bind(plan.id)
+            .fetch_all(&mut *tx)
+            .await?;
         tx.commit().await?;
-        if taken_down {
-            let everyone: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM plan_participants WHERE plan_id = $1")
-                .bind(plan_id)
-                .fetch_all(&self.core.db)
+        self.tell(&plan, everyone, plan_changed(plan.id, PlanChange::PLAN_CHANGE_REMOVED)).await;
+        Ok(())
+    }
+
+    /// The takedown of a plan was reversed: it is where it was, with its
+    /// people, cover, checklist and split, unless it had been deleted before the
+    /// takedown or its community has closed since. A reminder whose moment has
+    /// passed meanwhile is not sent.
+    async fn give_plan_back(&self, restored: &Restored) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let Some(before) = takedown::claim_marked(&mut tx, restored.action_id, "plans").await? else {
+            return Ok(());
+        };
+        let plan: Option<PlanRow> = match before["removed_at"].is_null() {
+            false => None,
+            true => {
+                sqlx::query_as(concat!(
+                    "SELECT ",
+                    plan_columns!(),
+                    " FROM plans p WHERE p.id = $1 AND p.removed_at IS NOT NULL AND p.purged_at IS NULL FOR UPDATE"
+                ))
+                .bind(restored.subject_id)
+                .fetch_optional(&mut *tx)
+                .await?
+            }
+        };
+        let closed = match plan.as_ref().and_then(|plan| plan.community_id) {
+            Some(community_id) => self.communities()?.name_on(&mut tx, community_id).await?.is_none(),
+            None => false,
+        };
+        let Some(plan) = plan.filter(|_| !closed) else {
+            tx.commit().await?;
+            return Ok(());
+        };
+        sqlx::query(
+            "UPDATE plans p SET removed_at = NULL,
+                 day_before_due_at = CASE WHEN k.day_before_due_at > now() THEN k.day_before_due_at END,
+                 before_due_at = CASE WHEN k.before_due_at > now() THEN k.before_due_at END,
+                 attended_due_at = k.attended_due_at
+             FROM jsonb_populate_record(NULL::plans, $2) k WHERE p.id = $1",
+        )
+        .bind(plan.id)
+        .bind(&before)
+        .execute(&mut *tx)
+        .await?;
+        assets::show_again(&mut tx, &[cover_holder(plan.id)]).await?;
+        outing::people_changed(&mut tx, plan.id).await?;
+        if let Some(community_id) = plan.community_id {
+            let act = StaffAct {
+                plan_id: plan.id,
+                host_id: plan.host_id,
+                title: &plan.name(),
+                reason: "",
+                how: StaffActKind::GivenBack,
+                by: None,
+            };
+            self.communities()?.log(&mut tx, community_id, &act).await?;
+        }
+        let everyone = participant_ids(&mut tx, plan.id).await?;
+        tx.commit().await?;
+        self.tell(&plan, everyone, plan_changed(plan.id, PlanChange::PLAN_CHANGE_UPDATED)).await;
+        Ok(())
+    }
+
+    /// Writes the reminder of a plan for everybody going, maybe going or
+    /// interested. Among friends without `hidden`: blocking the host stops
+    /// what the host's plan sends. A community reminds those who are in it and
+    /// did not turn its notices off.
+    async fn remind_of_plan(
+        &self,
+        conn: &mut PgConnection,
+        reminder: Reminder,
+        plan: &PlanRow,
+        hidden: &[Uuid],
+    ) -> AppResult<()> {
+        let now = now();
+        // A reminder that comes after the plan started (the worker was down)
+        // would only confuse.
+        let Some(starts_at) = plan.sort_at.filter(|starts_at| *starts_at > now && plan.is_active()) else {
+            return Ok(());
+        };
+        // Normally the configured lead time; the real one when the worker ran late.
+        let left = ((starts_at - now).num_seconds() + 59) / 60;
+        let minutes = if (left - plan.remind_minutes_before as i64).abs() <= 2 {
+            plan.remind_minutes_before
+        } else {
+            left.max(1) as i32
+        };
+        let mut people: Vec<Uuid> =
+            sqlx::query_scalar("SELECT user_id FROM plan_participants WHERE plan_id = $1 AND rsvp IN (2, 3, 6)")
+                .bind(plan.id)
+                .fetch_all(&mut *conn)
                 .await?;
-            self.push(everyone, plan_changed(plan_id, PlanChange::PLAN_CHANGE_REMOVED)).await;
+        let mut community = None;
+        if let Some(id) = plan.community_id {
+            let communities = self.communities()?;
+            community = communities.name_on(&mut *conn, id).await?;
+            if community.is_none() {
+                return Ok(());
+            }
+            people = communities.who_hears(&mut *conn, id, &people).await?;
+        } else {
+            people.retain(|user_id| !hidden.contains(user_id));
+        }
+        for user_id in people {
+            let request = notices::reminder(user_id, plan, community.as_ref(), reminder, minutes);
+            outbound::notify(&mut *conn, &request).await?;
         }
         Ok(())
     }
-}
-
-/// Which of a plan's two reminders.
-#[derive(Clone, Copy)]
-enum Reminder {
-    DayBefore,
-    Soon,
-}
-
-/// Writes the reminder of a plan for everybody going or maybe going, except
-/// `hidden`: blocking the host stops what the host's plan sends.
-async fn remind_of_plan(conn: &mut PgConnection, reminder: Reminder, plan: &PlanRow, hidden: &[Uuid]) -> AppResult<()> {
-    let now = now();
-    // A reminder that comes after the plan started (the worker was down)
-    // would only confuse.
-    let Some(starts_at) = plan.sort_at.filter(|starts_at| *starts_at > now && plan.is_active()) else {
-        return Ok(());
-    };
-    let text = match reminder {
-        Reminder::DayBefore => copy::reminder_day_before(&plan.name(), &plan.schedule().text()),
-        Reminder::Soon => {
-            // Normally the configured lead time; the real one when the worker ran late.
-            let left = ((starts_at - now).num_seconds() + 59) / 60;
-            let minutes = if (left - plan.remind_minutes_before as i64).abs() <= 2 {
-                plan.remind_minutes_before
-            } else {
-                left.max(1) as i32
-            };
-            copy::reminder_soon(&plan.name(), minutes, &plan.place_name)
-        }
-    };
-    let going: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT user_id FROM plan_participants WHERE plan_id = $1 AND rsvp IN ($2, $3) AND NOT (user_id = ANY($4))",
-    )
-    .bind(plan.id)
-    .bind(Rsvp::RSVP_GOING as i32 as i16)
-    .bind(Rsvp::RSVP_MAYBE as i32 as i16)
-    .bind(hidden)
-    .fetch_all(&mut *conn)
-    .await?;
-    for user_id in going {
-        let mut request = NotificationRequest::new(
-            user_id,
-            "plans.reminder",
-            text.title.clone(),
-            text.body.clone(),
-            plan_path(plan.id),
-        )
-        .subject(SubjectType::SUBJECT_TYPE_PLAN, plan.id)
-        .collapse(format!("plans.reminder:{}", plan.id));
-        // The host is the one behind a reminder, for whatever the
-        // notify domain decides by actor (mutes, blocks).
-        if user_id != plan.host_id {
-            request = request.actor(plan.host_id);
-        }
-        outbound::notify(&mut *conn, &request).await?;
-    }
-    Ok(())
 }
 
 /// Groups `(key, member)` pairs by key.
@@ -637,9 +774,12 @@ impl DataExporter for PlansExporter {
                      'id', p.id, 'title', p.title, 'emoji', p.emoji, 'description', p.description, 'host_id', p.host_id,
                      'start_at', p.start_at, 'start_date', p.start_date, 'end_at', p.end_at, 'end_date', p.end_date, 'time_zone', p.time_zone,
                      'place_name', p.place_name, 'place_address', p.place_address, 'place_lat', p.place_lat, 'place_lng', p.place_lng,
+                     'online', p.online, 'community_id', p.community_id,
                      'status', p.status, 'cancel_reason', p.cancel_reason, 'created_at', p.created_at,
-                     'my_role', m.role, 'my_rsvp', m.rsvp, 'my_comment', m.comment, 'invited_by', m.invited_by, 'responded_at', m.responded_at) ORDER BY p.id), '[]'::jsonb)
-                 FROM plans p JOIN plan_participants m ON m.plan_id = p.id AND m.user_id = $1 WHERE p.removed_at IS NULL", user_id).await?,
+                     'my_role', m.role, 'my_rsvp', m.rsvp, 'my_comment', m.comment, 'invited_by', m.invited_by, 'responded_at', m.responded_at,
+                     'checked_in_at', m.checked_in_at) ORDER BY p.id), '[]'::jsonb)
+                 FROM plans p LEFT JOIN plan_participants m ON m.plan_id = p.id AND m.user_id = $1
+                 WHERE p.removed_at IS NULL AND (m.user_id IS NOT NULL OR p.host_id = $1)", user_id).await?,
             "checklist_items": self.json(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object(
                      'plan_id', plan_id, 'kind', kind, 'text', text, 'written_by_me', created_by = $1, 'claimed_by_me', claimed_by = $1,

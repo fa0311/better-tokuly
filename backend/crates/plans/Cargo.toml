@@ -31,6 +31,7 @@ clap.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
 unicode-segmentation.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 # API packages only the tests name.

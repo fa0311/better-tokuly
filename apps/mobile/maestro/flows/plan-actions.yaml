@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: A plan started from a friend and from a place opens filled in; a plan and an event are answered from their cards in a chat
+name: A plan started from a friend and from a place opens filled in; a friend's and a community's are answered from their cards in a chat
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -55,7 +55,7 @@ env:
 - assertVisible: { id: "action-wayThere" }
 - assertVisible: { id: "action-share" }
 
-# In the talk, the plan's card is answered in place; the event's asks to join its community first.
+# In the talk, the plan's card is answered in place; the community's asks to join it first.
 - openLink: "tokuly://chat/${output.talkId}"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:

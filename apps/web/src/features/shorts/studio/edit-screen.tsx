@@ -214,8 +214,8 @@ function EditForm({
                 {t("studio.watch")}
               </Link>
               <Link
-                to="/shorts/studio/analytics"
-                search={{ short: short.shortId }}
+                to="/studio/analytics"
+                search={{ kind: "shorts", short: short.shortId }}
                 className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-bold"
               >
                 <BarChart3 className="size-4" />

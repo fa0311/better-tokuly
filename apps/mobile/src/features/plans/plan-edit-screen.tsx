@@ -14,7 +14,7 @@ import { usePlan, usePlanZone } from "./data";
 import { PlanFields } from "./plan-form";
 
 /**
- * Changes a plan (its host and co-hosts). Only what changed is sent; a new
+ * Changes a plan (whoever runs it). Only what changed is sent; a new
  * time or place tells everyone in the plan.
  */
 export function PlanEditScreen({ planId }: { planId: string }) {
@@ -29,6 +29,7 @@ function EditForm({ plan }: { plan: plans.Plan }) {
   const { t } = useTranslation("plans");
   const zone = usePlanZone();
   const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
   const [before] = useState(() => formFromPlan(plan, zone));
 
   const save = useMutation({
@@ -60,8 +61,14 @@ function EditForm({ plan }: { plan: plans.Plan }) {
   return (
     <Page testID="plan-edit">
       <form.AppForm>
-        <PlanFields form={form} withInvitees={false} />
-        <form.SubmitButton testID="plan-save" size="lg" block>
+        <PlanFields
+          form={form}
+          withInvitees={false}
+          offered={undefined}
+          cover={plan.cover}
+          onBusy={setBusy}
+        />
+        <form.SubmitButton testID="plan-save" size="lg" block disabled={busy}>
           {t("plan.save")}
         </form.SubmitButton>
       </form.AppForm>

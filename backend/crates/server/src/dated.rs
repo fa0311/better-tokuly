@@ -35,7 +35,7 @@ async fn the_calendar_shows_what_is_coming_in_every_domain_to_whom_it_concerns()
     let when = json!(at.to_rfc3339());
     let id = |answer: &Value, path: &str| answer.pointer(path).and_then(Value::as_str).unwrap().to_owned();
 
-    // The host's: an event, a room and a stream.
+    // The host's: plans in a community, a room and a stream.
     let handle = format!("d{}", tokuly_core::ids::random_base62(10).to_lowercase());
     let club = json!({
         "name": "写真部", "handle": handle, "category": "COMMUNITY_CATEGORY_CLUB",
@@ -46,9 +46,9 @@ async fn the_calendar_shows_what_is_coming_in_every_domain_to_whom_it_concerns()
     done(&app, &guest, "community.v1.CommunityService/JoinCommunity", club.clone()).await;
     let mut events = Vec::new();
     for title in ["撮影会", "気になる会", "中止の会"] {
-        let event = json!({ "communityId": club["communityId"], "title": title, "startsAt": when, "place": { "name": "公園" } });
-        let event = done(&app, &host, "community.v1.CommunityEventService/CreateEvent", event).await;
-        events.push(id(&event, "/event/id"));
+        let event = json!({ "communityId": club["communityId"], "title": title, "time": { "startAt": when }, "place": { "name": "公園" } });
+        let event = done(&app, &host, "plans.v1.PlanService/CreatePlan", event).await;
+        events.push(id(&event, "/plan/id"));
     }
     let room = json!({ "title": "夜のラジオ", "audience": "SPACE_AUDIENCE_PUBLIC", "scheduledAt": when });
     let room = done(&app, &host, "spaces.v1.SpaceService/ScheduleSpace", room).await;
@@ -65,10 +65,10 @@ async fn the_calendar_shows_what_is_coming_in_every_domain_to_whom_it_concerns()
     // Nothing of it is the guest's before they said that they go or want to be told.
     assert!(month_of(&app, &guest, day).await.is_empty());
     for (event, answer) in events.iter().zip(["GOING", "INTERESTED", "GOING"]) {
-        let answer = json!({ "eventId": event, "answer": format!("RSVP_ANSWER_{answer}") });
-        done(&app, &guest, "community.v1.CommunityEventService/Rsvp", answer).await;
+        let answer = json!({ "planId": event, "rsvp": format!("RSVP_{answer}") });
+        done(&app, &guest, "plans.v1.PlanService/RespondToPlan", answer).await;
     }
-    done(&app, &host, "community.v1.CommunityEventService/CancelEvent", json!({ "eventId": events[2] })).await;
+    done(&app, &host, "plans.v1.PlanService/CancelPlan", json!({ "planId": events[2] })).await;
     done(&app, &guest, "spaces.v1.SpaceService/SetReminder", json!({ "spaceId": room, "remind": true })).await;
     done(&app, &guest, "live.v1.LiveStreamService/SetReminder", json!({ "streamId": stream, "enabled": true })).await;
 
@@ -97,7 +97,7 @@ async fn the_calendar_shows_what_is_coming_in_every_domain_to_whom_it_concerns()
         .collect();
     let (on, starts) = (day.to_string(), exam_starts.to_string());
     let paths = [
-        format!("/g/{handle}/events/{}", events[0]),
+        format!("/plans/{}", events[0]),
         format!("/school/assignments?assignment={}", assignments[0]),
         format!("/school/exams/{exam}"),
         format!("/spaces/{room}"),
@@ -107,7 +107,7 @@ async fn the_calendar_shows_what_is_coming_in_every_domain_to_whom_it_concerns()
     assert_eq!(
         shown,
         BTreeSet::from([
-            ("EVENT", "撮影会", &*on, &*paths[0]),
+            ("PLAN", "撮影会", &*on, &*paths[0]),
             ("ASSIGNMENT", "英語のプリント", &*on, &*paths[1]),
             ("EXAM", "期末テスト", &*starts, &*paths[2]),
             ("ROOM", "夜のラジオ", &*on, &*paths[3]),
@@ -122,7 +122,7 @@ async fn the_calendar_shows_what_is_coming_in_every_domain_to_whom_it_concerns()
     assert_eq!(titles(&next), BTreeSet::from(["期末テスト"]));
     assert_eq!(exam_of(&next)["date"], starts);
 
-    // What the host holds is on their calendar (they go to their own events); nothing is on that of somebody it does not concern.
+    // What the host holds is on their calendar (they go to their own plans); nothing is on that of somebody it does not concern.
     let hosts = month_of(&app, &host, day).await;
     assert_eq!(titles(&hosts), BTreeSet::from(["撮影会", "気になる会", "夜のラジオ", "現像ライブ"]));
     assert!(month_of(&app, &stranger, day).await.is_empty());
@@ -140,7 +140,7 @@ async fn the_calendar_shows_what_is_coming_in_every_domain_to_whom_it_concerns()
         assert_eq!(titles(&entries), sees.into_iter().collect(), "{scopes:?}");
     }
 
-    // Out of the community, its event is gone; behind a block, so are the host's room and stream.
+    // Out of the community, its plan is gone; behind a block, so are the host's room and stream.
     done(&app, &guest, "community.v1.CommunityService/LeaveCommunity", club).await;
     let left = month_of(&app, &guest, day).await;
     assert_eq!(titles(&left), BTreeSet::from(["期末テスト", "英語のプリント", "夜のラジオ", "現像ライブ"]));
@@ -154,7 +154,7 @@ async fn the_calendar_shows_what_is_coming_in_every_domain_to_whom_it_concerns()
     assert_eq!(titles(&month_of(&app, &host, day).await), BTreeSet::from(["撮影会", "気になる会"]));
 }
 
-/// A trip and an event that go on for days are on each of them, so none of those days looks free.
+/// A trip and a community's plan that go on for days are on each of them, so none of those days looks free.
 #[tokio::test]
 async fn what_lasts_several_days_is_on_each_of_them() {
     let (app, _domains) = every_domain().await;
@@ -175,9 +175,9 @@ async fn what_lasts_several_days_is_on_each_of_them() {
     let club = done(&app, &host, "community.v1.CommunityService/CreateCommunity", club).await;
     let event = json!({
         "communityId": club["community"]["id"], "title": "写真展", "place": { "name": "公園" },
-        "startsAt": begins.to_rfc3339(), "endsAt": ends.to_rfc3339(),
+        "time": { "startAt": begins.to_rfc3339(), "endAt": ends.to_rfc3339() },
     });
-    done(&app, &host, "community.v1.CommunityEventService/CreateEvent", event).await;
+    done(&app, &host, "plans.v1.PlanService/CreatePlan", event).await;
 
     for month in [begins.date_naive(), next_month] {
         let entries = month_of(&app, &host, month).await;

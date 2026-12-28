@@ -15,11 +15,12 @@ import { router, usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
 import { nameAsGiven } from "#/components/identity";
 import { useMe } from "#/features/session/store";
+import { useVoice, voice } from "#/features/voice/session";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { MiniPlayer } from "./mini-player";
 import { emitBurst, isOwnBurst } from "./reactions";
-import { putOutside, roleChanged, useAudioSession } from "./session";
+import { putOutOfSpace, roleChanged } from "./session";
 import { useSpaceTopic } from "./topic";
 
 /**
@@ -32,7 +33,7 @@ import { useSpaceTopic } from "./topic";
 export default function SpacesBackground() {
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";
-  const activeSpaceId = useAudioSession((state) =>
+  const activeSpaceId = useVoice((state) =>
     state.active?.kind === "space" ? state.active.id : undefined,
   );
   useSpaceTopic(activeSpaceId);
@@ -47,7 +48,7 @@ export default function SpacesBackground() {
     const off = client.onFrame((frame) => {
       if (frame.body.case !== "spaces") return;
       const event = frame.body.value.event;
-      const active = useAudioSession.getState().active;
+      const active = useVoice.getState().active;
       switch (event.case) {
         case "reaction":
           if (!isOwnBurst(event.value.nonce))
@@ -62,8 +63,8 @@ export default function SpacesBackground() {
             break;
           }
           const now = onStage(participant.role);
-          if (onStage(active.role) === now) break;
-          roleChanged(queryClient, spaceId, participant.role);
+          if (active.mayTalk === now) break;
+          roleChanged(spaceId, participant.role);
           say(
             SPACES_ANSWERS,
             now ? "toast.youAreOnStage" : "toast.backToAudience",
@@ -74,7 +75,7 @@ export default function SpacesBackground() {
         }
         case "participantLeft":
           if (event.value.userId === myId)
-            putOutside("space", event.value.spaceId, exitReasonOf(event.value.reason));
+            putOutOfSpace(event.value.spaceId, exitReasonOf(event.value.reason));
           break;
         case "spaceUpdated": {
           const space = event.value.space;
@@ -82,7 +83,7 @@ export default function SpacesBackground() {
             space &&
             (space.state === spaces.SpaceState.ENDED || space.state === spaces.SpaceState.CANCELLED)
           )
-            putOutside("space", space.id, "ended");
+            putOutOfSpace(space.id, "ended");
           break;
         }
         case "speakerMuted":
@@ -102,7 +103,7 @@ export default function SpacesBackground() {
           break;
         }
         case "hangoutRemoved":
-          putOutside("hangout", event.value.hangoutId, "closed");
+          voice.putOutside("hangout", event.value.hangoutId, "closed");
           break;
         case "hangoutPresence": {
           if (event.value.user?.id !== myId) break;
@@ -114,7 +115,7 @@ export default function SpacesBackground() {
           // Out of the voice room without having left here: the server gave the connection up,
           // unless this person was just seen entering somewhere else.
           const elsewhere = Date.now() - enteredElsewhereAt < ELSEWHERE_WINDOW_MS;
-          putOutside("hangout", event.value.hangoutId, elsewhere ? "elsewhere" : "lost");
+          voice.putOutside("hangout", event.value.hangoutId, elsewhere ? "elsewhere" : "lost");
           break;
         }
         default:
@@ -143,7 +144,7 @@ export default function SpacesBackground() {
   // Being put outside is said wherever the person is; the venue's page then shows the details.
   useEffect(
     () =>
-      useAudioSession.subscribe(({ exit }, { exit: before }) => {
+      useVoice.subscribe(({ exit }, { exit: before }) => {
         if (!exit || (before?.kind === exit.kind && before.id === exit.id)) return;
         say(SPACES_ANSWERS, EXIT_SAID[exit.reason]);
       }),

@@ -1,17 +1,16 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { live, toMillis } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { compactCount } from "@tokuly/core/engagement";
-import { liveQueries } from "@tokuly/core/live";
+import { numbersHref } from "@tokuly/core/video/numbers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Gift, Layers, Radio, ShieldCheck } from "lucide-react-native";
+import { ChartNoAxesColumn, Gift, Layers, Radio, ShieldCheck } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { LoadFailed, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { hrefOf } from "#/features/navigation/destinations";
@@ -20,22 +19,33 @@ import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
 import { useTheme } from "#/lib/theme";
 import { MyClips } from "../clips";
-import { analyticsClient, useChannelStreams, useModeratedChannels } from "../data";
-import { Countdown, clock, formatMoment, thumbnailOf } from "../parts";
+import { useChannelStreams, useModeratedChannels } from "../data";
+import { Countdown, formatMoment, thumbnailOf } from "../parts";
 import { NoChannel, StatusChip } from "./parts";
 
 const { StreamStatus } = live;
 
 /** The tools around streaming, by the web's path; one the app has no screen for opens on the web. */
 const TOOLS = [
-  { path: "/studio/live/overlays", icon: Layers, label: "overlays.title" },
-  { path: "/studio/live/moderation", icon: ShieldCheck, label: "moderation.title" },
-  { path: "/live/gifts", icon: Gift, label: "giftHistory.title" },
+  {
+    id: "analytics",
+    path: numbersHref({ kind: "streams" }),
+    icon: ChartNoAxesColumn,
+    label: "video:studio.analytics.title",
+  },
+  { id: "overlays", path: "/studio/live/overlays", icon: Layers, label: "overlays.title" },
+  {
+    id: "moderation",
+    path: "/studio/live/moderation",
+    icon: ShieldCheck,
+    label: "moderation.title",
+  },
+  { id: "gifts", path: "/live/gifts", icon: Gift, label: "giftHistory.title" },
 ] as const;
 
-/** `/studio/live`: a channel's streams and how they went, the way to start one, and the tools around it. */
+/** `/studio/live`: a channel's streams, the way to start one, and the tools around it. */
 export function LiveStudioScreen() {
-  const { t } = useTranslation("live");
+  const { t } = useTranslation(["live", "video"]);
   const { colors } = useTheme();
   const me = useMe();
   const { query, channels, channel, select } = useStudioChannel();
@@ -60,10 +70,10 @@ export function LiveStudioScreen() {
       )}
 
       <View accessibilityLabel={t("studio.tools")} className="flex-row flex-wrap gap-2">
-        {TOOLS.map(({ path, icon: Icon, label }) => (
+        {TOOLS.map(({ id, path, icon: Icon, label }) => (
           <Button
-            key={path}
-            testID={`live-tool-${path.split("/").at(-1)}`}
+            key={id}
+            testID={`live-tool-${id}`}
             size="sm"
             variant="secondary"
             icon={<Icon size={16} color={colors.ink} />}
@@ -74,7 +84,6 @@ export function LiveStudioScreen() {
         ))}
       </View>
       <ChannelStreams key={channelId} channelId={channelId} />
-      <Reports key={`reports-${channelId}`} channelId={channelId} />
       {me?.user && (
         <View className="gap-2">
           <Heading>{t("clip.mine")}</Heading>
@@ -211,62 +220,5 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
         )}
       </View>
     </Pressable>
-  );
-}
-
-/** The streams of a channel that went on air, with their headline numbers; a tap opens the report. */
-function Reports({ channelId }: { channelId: string }) {
-  const { t, i18n } = useTranslation("live");
-  const emojiText = useEmojiText();
-  const query = useInfiniteQuery(liveQueries.reports(analyticsClient, channelId));
-  const reports = query.data?.pages.flatMap((page) => page.reports) ?? [];
-  if (query.isLoadingError)
-    return (
-      <LoadFailed
-        compact
-        testID="stream-reports-error"
-        error={query.error}
-        namespace="live"
-        retry={() => void query.refetch()}
-      />
-    );
-  if (reports.length === 0) return null;
-  const count = (value: bigint) => compactCount(Number(value), i18n.language);
-  return (
-    <View testID="stream-reports" className="gap-2">
-      <Heading>{t("studio.reports")}</Heading>
-      <Section>
-        {reports.map((report) => (
-          <Pressable
-            key={report.stream?.id}
-            testID={`report-${report.stream?.shortId}`}
-            accessibilityRole="button"
-            onPress={() =>
-              router.push(`/studio/live/${report.stream?.shortId ?? ""}/analytics` as never)
-            }
-            className="gap-1.5 border-b border-line px-4 py-3 active:bg-surface-2"
-          >
-            <Text numberOfLines={1} className="text-sm font-black text-ink">
-              {emojiText(report.stream?.title ?? "", 14)}
-            </Text>
-            <View className="flex-row flex-wrap gap-x-4 gap-y-1">
-              {(
-                [
-                  ["duration", clock(Number(report.durationSeconds))],
-                  ["peak", count(report.peakViewers)],
-                  ["chat", count(report.chatMessageCount)],
-                  ["gifts", count(report.giftCoins)],
-                ] as const
-              ).map(([key, value]) => (
-                <Text key={key} className="text-xs font-bold text-ink-soft">
-                  {t(`studio.report.${key}`)} <Text className="font-black text-ink">{value}</Text>
-                </Text>
-              ))}
-            </View>
-          </Pressable>
-        ))}
-      </Section>
-      <LoadMore button testID="stream-reports-more" query={query} />
-    </View>
   );
 }

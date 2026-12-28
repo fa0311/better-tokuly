@@ -36,7 +36,7 @@ describe("the checklist", () => {
     expect(checklistActions(PLAN, mine, "me")).toEqual(["release", "edit", "move", "delete"]);
     const theirs = item({ createdByUserId: "yui", claimedByUserId: "yui" });
     expect(checklistActions(PLAN, theirs, "me")).toEqual([]);
-    const host = { ...PLAN, myRole: plans.PlanRole.HOST };
+    const host = { ...PLAN, myRights: create(plans.PlanRightsSchema, { run: true }) };
     expect(checklistActions(host, theirs, "me")).toEqual(["release", "edit", "move", "delete"]);
   });
 

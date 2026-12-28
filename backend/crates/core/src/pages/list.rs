@@ -236,7 +236,9 @@ pub mod community {
         thread(handle, thread) = "/g/{handle}/t/{thread}", thread: SUBJECT_TYPE_COMMUNITY_THREAD;
         /// A thread, opened at one of its replies.
         reply(handle, thread, reply) = "/g/{handle}/t/{thread}{?reply}", thread: SUBJECT_TYPE_COMMUNITY_THREAD;
-        event(handle, event) = "/g/{handle}/events/{event}", event: SUBJECT_TYPE_COMMUNITY_EVENT;
+        /// Where a plan of the community was when it was an event: links to it
+        /// are out there and lead to the plan.
+        event(handle, event) = "/g/{handle}/events/{event}", event: SUBJECT_TYPE_PLAN;
         /// People who asked to join.
         requests(handle) = "/g/{handle}/manage/requests", handle: SUBJECT_TYPE_COMMUNITY;
         /// Posts held for review.
