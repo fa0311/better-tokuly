@@ -87,18 +87,18 @@ function pageAt(address: string) {
     : undefined;
 }
 
-/** The file of the route whose page is at `route`; of an address that only leads on, the page it leads to. */
+/** The file of the route whose page is at `route`. */
 function fileOf(route: string): string {
-  const file = ownFileOf(route);
-  const to = /throw redirect\(\{\s*to: "([^"]+)"/.exec(readFileSync(file, "utf8"))?.[1];
-  return to && !file.endsWith(".index.tsx") ? ownFileOf(to) : file;
-}
-
-function ownFileOf(route: string): string {
   const id = PAGES.find((page) => addressOf(page) === route) ?? "";
   const file = `${id.slice(1).replaceAll("/", ".").replace(/\.$/, ".index")}.tsx`;
   // The signed-in pages are in the folder of their layout.
   return join(SRC, "routes", file.replace(/^_app\./, "_app/"));
+}
+
+/** The page somebody is on in the end: that of `route`, or the one an address that moved leads to. */
+function landsAt(route: string): string {
+  const moved = /throw redirect\(\{\s*to: "([^"]+)"/.exec(readFileSync(fileOf(route), "utf8"));
+  return moved?.[1] ?? route;
 }
 
 describe("every address the server publishes", () => {
@@ -130,7 +130,10 @@ describe("every address the server publishes", () => {
       expect(pageAt(atComment ?? "")).toEqual(page);
       expect(isUuid(new URLSearchParams(atComment?.split("?")[1]).get("comment") ?? "")).toBe(true);
       // Every page reads `?comment=` in one place (`useCommentInAddress`): it has to show comments.
-      expect(showsComments(fileOf(page?.route ?? "")), `${example} shows no comments`).toBe(true);
+      expect(
+        showsComments(fileOf(landsAt(page?.route ?? ""))),
+        `${example} shows no comments`,
+      ).toBe(true);
     },
   );
 
