@@ -4,13 +4,11 @@ import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { router } from "expo-router";
 import { ChevronRight, Trash2 } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { NewButton } from "#/components/new-button";
-import { NotRead, notRead, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -26,17 +24,22 @@ const NS = { namespace: "circles" };
 const openCircle = (circle: social.Circle) =>
   router.push({ pathname: "/circles/[id]", params: { id: circle.id } });
 
+/** A part of the page of groups. The button that makes a new group is the page's. */
+export interface GroupPartProps {
+  creating: boolean;
+  onCreating(creating: boolean): void;
+}
+
 /**
- * `/circles`, as the web's: 親しいともだち first, then the viewer's own lists, dragged into a new
- * order (by their grip), opened, deleted; 新規 makes one.
+ * The circles of the page of groups, as the web's: 親しいともだち first, then the viewer's own
+ * lists, dragged into a new order (by their grip), opened, deleted.
  */
-export function CirclesScreen() {
+export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProps) {
   const { t } = useTranslation("circles");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const circles = useCircles();
   const nameOf = useCircleName();
-  const [creating, setCreating] = useState(false);
 
   const closeFriends = circles.data?.find(isCloseFriends);
   const custom = circles.data?.filter((circle) => !isCloseFriends(circle)) ?? [];
@@ -85,10 +88,7 @@ export function CirclesScreen() {
     });
 
   return (
-    <Page testID="circles-screen" refresh={() => circles.refetch()}>
-      <NewButton testID="circles-create" onPress={() => setCreating(true)}>
-        {t("create")}
-      </NewButton>
+    <>
       <Text className="px-1 text-sm leading-5 text-ink-soft">{t("lead")}</Text>
       {notRead(circles) ? (
         <NotRead query={circles} loading={<Spinner />} namespace={NS.namespace} />
@@ -159,6 +159,6 @@ export function CirclesScreen() {
         </>
       )}
       <CircleEditor visible={creating} onClose={() => setCreating(false)} onSaved={openCircle} />
-    </Page>
+    </>
   );
 }

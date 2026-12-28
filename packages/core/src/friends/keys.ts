@@ -9,6 +9,8 @@ export const friendKeys = {
   lists: ["social", "friends", "list"] as const,
   /** The viewer's friends filtered by name or handle (`""`: all of them); the map's list too. */
   list: (query: string) => ["social", "friends", "list", query] as const,
+  /** 親友: whom the server ranks, and the starred ones. */
+  best: ["social", "friends", "best"] as const,
   /** The pages of a people picker's friends. Apart from `lists`, whose answers have another shape. */
   pick: (query: string) => ["social", "pick", query] as const,
   /** What friends listen to right now. */

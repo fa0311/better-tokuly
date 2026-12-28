@@ -1,3 +1,5 @@
-import { CirclesScreen } from "#/features/friends/circles-screen";
+import { GroupsScreen } from "#/features/groups/groups-screen";
 
-export default CirclesScreen;
+export default function Circles() {
+  return <GroupsScreen own="circles" />;
+}

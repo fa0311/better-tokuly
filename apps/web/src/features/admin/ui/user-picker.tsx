@@ -1,7 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useQuery } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -61,7 +61,11 @@ export function UserPicker({
   const { t } = useTranslation("admin");
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
-  const [query] = useDebounce(text.trim(), 250);
+  // What Enter was pressed on before its accounts were there. It is searched at once, and its first
+  // account is picked when it comes; typing on, Escape and leaving the field take it back.
+  const [entered, setEntered] = useState<string>();
+  const [typed] = useDebounce(text.trim(), 250);
+  const query = entered ?? typed;
   const results = useQuery({
     queryKey: ["admin", "users", "picker", staffOnly, query],
     queryFn: () => searchAccounts(query, staffOnly),
@@ -74,8 +78,18 @@ export function UserPicker({
   const pick = (account: admin.AdminUser) => {
     onPick(account);
     setText("");
-    setOpen(false);
+    close();
   };
+  const close = () => {
+    setOpen(false);
+    setEntered(undefined);
+  };
+  const pickEntered = useEffectEvent(() => {
+    if (accounts[0]) pick(accounts[0]);
+  });
+  useEffect(() => {
+    if (entered !== undefined && results.isSuccess) pickEntered();
+  }, [entered, results.isSuccess]);
   // The line Enter picks: the first one as soon as there are results, or the one walked to.
   const highlighted = useRef<admin.AdminUser | undefined>(undefined);
 
@@ -87,11 +101,12 @@ export function UserPicker({
       mode="none"
       inline
       open={open}
-      onOpenChange={(next) => !next && setOpen(false)}
+      onOpenChange={(next) => !next && close()}
       value={text}
       onValueChange={(next, details) => {
         if (details.reason === "item-press") return;
         setText(next);
+        setEntered(undefined);
         setOpen(true);
       }}
       itemToStringValue={(account: admin.AdminUser) => account.user?.handle ?? ""}
@@ -103,24 +118,38 @@ export function UserPicker({
       }}
     >
       <div className={cn("relative", className)}>
-        <SearchFrame busy={results.isFetching && open} onClear={text !== "" && (() => setText(""))}>
+        <SearchFrame
+          busy={results.isFetching && open}
+          onClear={
+            text !== "" &&
+            (() => {
+              setText("");
+              setEntered(undefined);
+            })
+          }
+        >
           <Autocomplete.Input
             aria-label={label}
             // An inline list is expanded to Base UI for as long as it is mounted, and leaves Escape
             // to us.
             aria-expanded={open && accounts.length > 0}
             onFocus={() => setOpen(true)}
-            onBlur={() => setOpen(false)}
+            onBlur={close}
             onKeyDown={(event) => {
               if (event.key === "Escape" && open) {
                 event.preventDefault();
-                setOpen(false);
+                close();
                 return;
               }
               if (event.key !== "Enter" || isInputMethodKey(event)) return;
               event.preventBaseUIHandler();
               event.preventDefault();
-              if (open && highlighted.current) pick(highlighted.current);
+              if (!open) return;
+              // Until the accounts of what is in the field are there, the list is of what was typed
+              // before it.
+              const asked = text.trim();
+              if (asked !== query || !results.isSuccess) setEntered(asked || undefined);
+              else if (highlighted.current) pick(highlighted.current);
             }}
             placeholder={placeholder ?? t("common.userSearchPlaceholder")}
             className={searchInputClass}

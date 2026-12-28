@@ -21,7 +21,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
-import { CircleBadge, useCircleName } from "./circles-screen";
+import { CircleBadge, useCircleName } from "./circles-part";
 import { circleClient, circleKeys } from "./follow-data";
 import { RowsSkeleton, TieTags } from "./parts";
 

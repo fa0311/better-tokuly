@@ -32,6 +32,12 @@ export const friendQueries = {
     queryFn: () => client().listFriends({ query, page: { limit: 100 } }),
   }),
 
+  /** The viewer's 親友: the ranked ones, closest first, then those they starred. */
+  best: (client: Friends) => ({
+    queryKey: friendKeys.best,
+    queryFn: async () => (await client().listBestFriends({})).friends,
+  }),
+
   /** What friends listen to right now, of those who share it. Nothing pushes it: who shows it asks again. */
   playing: (client: Friends) => ({
     queryKey: friendKeys.playing,

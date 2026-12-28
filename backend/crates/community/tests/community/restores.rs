@@ -349,3 +349,59 @@ async fn a_community_s_plan_comes_back_whole_unless_it_was_deleted_before() {
         .unwrap();
     assert!(away, "it goes with its community");
 }
+
+/// A community that was closed and purged while a takedown in it could still be reversed: what comes back then stays
+/// removed, and goes with the community once the takedown is forgotten.
+#[tokio::test]
+async fn nothing_comes_back_into_a_purged_community() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let general = ctx.general(&owner, &community).await;
+    let (taken, open) =
+        (ctx.thread(&owner, &general, "消された", "本文").await, ctx.thread(&owner, &general, "ふつう", "本文").await);
+    let reply = ctx.reply(&owner, &open, "消された返信").await;
+    let mut takedowns = Vec::new();
+    for (kind, id) in [
+        (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &taken.id),
+        (SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id),
+    ] {
+        let takedown = ctx.app.take_down(kind, id).await;
+        ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+        takedowns.push(takedown);
+    }
+    let close = DeleteCommunityRequest { community_id: community.id.clone(), ..Default::default() };
+    let _: DeleteCommunityResponse =
+        ctx.call("CommunityService", "DeleteCommunity", Some(&owner), &close).await.unwrap();
+    let db = &ctx.app.core.db;
+    let age = async || {
+        for table in ["communities", "community_threads", "community_replies"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE {table} SET deleted_at = now() - interval '900 days' WHERE deleted_at IS NOT NULL"
+            )))
+            .execute(db)
+            .await
+            .unwrap();
+        }
+    };
+    let left = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM communities WHERE id = $1::uuid")
+            .bind(&community.id)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    };
+    age().await;
+    ctx.community.purge_removed().await.unwrap();
+    assert_eq!(left().await, 1, "it waits for what can still be reversed");
+
+    for takedown in &takedowns {
+        ctx.app.reverse_takedown(takedown).await;
+        ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+    }
+    age().await;
+    sqlx::query("UPDATE content_takedowns SET restored_at = now() - interval '900 days'").execute(db).await.unwrap();
+    tokuly_core::takedown::forget_restored(db, 30).await.unwrap();
+    ctx.community.purge_removed().await.unwrap();
+    assert_eq!(left().await, 0);
+}
