@@ -27,6 +27,7 @@ export {
 export { FOLLOW_PUSHES, FRIEND_PUSHES, forgetUserFriends } from "./forget";
 export { friendInviteHref } from "./invite";
 export { circleKeys, followKeys, friendKeys } from "./keys";
+export { type NearbyEnd, nearbySpot, searchNearby } from "./nearby";
 export {
   circleCandidatesToPick,
   friendsToPick,

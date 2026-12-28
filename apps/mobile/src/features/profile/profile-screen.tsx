@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, identity, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
+import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Pencil } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { Music, Pencil } from "lucide-react-native";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { UserName, useHeldAccount, useNameOf } from "#/components/identity";
 import { Gone, NotRead, notRead, ProfileSkeleton } from "#/components/page";
 import {
@@ -27,8 +29,9 @@ import { ActionButtons, ActionMain, useSlotActions } from "#/features/engagement
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useFriendActions } from "#/features/friends/actions";
 import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends/relation";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { profileClient } from "#/lib/api";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
 import {
   type ProfileSectionProps,
@@ -69,9 +72,18 @@ function PersonProfile({
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("profile");
+  const formatDistance = useFormatDistance();
   const { colors } = useTheme();
   const { isSelf, isFriend } = relationshipOf(profile);
   useCreateSubject(() => (isFriend ? { friend: user } : {}));
+  // The visit counts once per open profile (the server counts one a day).
+  const userId = user.id;
+  useEffect(() => {
+    if (isSelf) return;
+    profileClient()
+      .recordProfileView({ userId })
+      .catch(() => {});
+  }, [userId, isSelf]);
   const banner = useOwnPicture(profile.banner, isSelf);
   const blocked = profile.relationship === identity.Relationship.BLOCKED;
   const stats = profile.stats;
@@ -239,6 +251,14 @@ function PersonProfile({
       cards={
         <>
           <ProfileSlotView slot="card" {...section} />
+          {profile.distanceMeters !== undefined && (
+            <Card testID="profile-distance" tone="lime" className="px-4 py-3">
+              <Text className="font-black" style={{ color: INK_ON_BRIGHT }}>
+                {t("distance", { distance: formatDistance(profile.distanceMeters) })}
+              </Text>
+            </Card>
+          )}
+          <NowPlaying profile={profile} />
           {stats && stats.daysSinceJoined > 0 ? (
             <Text className="text-sm font-bold text-ink-soft">
               🎂 {t("joined", { name: nameOf({ user }), count: stats.daysSinceJoined })}
@@ -250,5 +270,43 @@ function PersonProfile({
     >
       {hub ?? (open && <open.Component {...section} />)}
     </ProfileLayout>
+  );
+}
+
+/** What the person listens to right now, leading to the track. */
+function NowPlaying({ profile }: { profile: identity.Profile }) {
+  const { t } = useTranslation("profile");
+  const playing = profile.nowPlaying;
+  if (!playing?.title) return null;
+  const { trackUrl } = playing;
+  return (
+    <Pressable
+      testID="profile-playing"
+      accessibilityRole="link"
+      disabled={!trackUrl}
+      onPress={() => void Linking.openURL(trackUrl)}
+    >
+      <Card className="flex-row items-center gap-3 p-3">
+        {playing.artworkUrl ? (
+          <Image
+            source={{ uri: playing.artworkUrl }}
+            style={{ width: 56, height: 56, borderRadius: 12 }}
+          />
+        ) : (
+          <View className="size-14 items-center justify-center rounded-xl bg-mint">
+            <Music size={24} color={INK_ON_BRIGHT} />
+          </View>
+        )}
+        <View className="flex-1">
+          <Text className="text-xs font-black text-success">{t("nowPlaying")}</Text>
+          <Text numberOfLines={1} className="font-black text-ink">
+            {playing.title}
+          </Text>
+          <Text numberOfLines={1} className="text-sm text-ink-soft">
+            {playing.artist}
+          </Text>
+        </View>
+      </Card>
+    </Pressable>
   );
 }
