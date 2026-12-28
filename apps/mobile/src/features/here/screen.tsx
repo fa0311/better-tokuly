@@ -142,13 +142,14 @@ export function HereScreen({ context }: { context: HereContext }) {
   const left = leftToMake(kinds, outcome);
   const chosen = (kind: HereKind) => kinds.includes(kind);
 
-  // What the note has of its own. Where its rules cannot be read the words can be written all the
-  // same, as in the composer: the server refuses the note and the rules then come up.
+  // What the note has of its own.
   const options = useNoteOptions({
     kept: setBefore,
     people: people.map(({ id }) => id),
     onTouched: () => setTouched(true),
   });
+  // Unread is quiet: the words can be written all the same, as in the composer; the server refuses
+  // the note and the rules then come up.
   const rules = useNoteRules();
   const mustAgree = rules.data !== undefined && !rules.data.agreed;
   const [notePlaceSet, setNotePlace] = useState<{ place: NotePlace | undefined }>();
