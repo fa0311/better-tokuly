@@ -53,8 +53,22 @@ export function useRoute(date: string) {
   return useQuery(historyQueries.route(historyClient, date, useAccountTimeZone()));
 }
 
-export function useVisits(from: Date | null) {
-  return useInfiniteQuery(historyQueries.visits(historyClient, from, null));
+/** The visits between two moments (`null`: no end), at one of the caller's places if `placeId` names it. */
+export function useVisits({
+  from,
+  to,
+  placeId,
+  enabled,
+}: {
+  from: Date | null;
+  to: Date | null;
+  placeId: string;
+  enabled: boolean;
+}) {
+  return useInfiniteQuery({
+    ...historyQueries.visits(historyClient, from, to, placeId),
+    enabled,
+  });
 }
 
 export function useNights() {

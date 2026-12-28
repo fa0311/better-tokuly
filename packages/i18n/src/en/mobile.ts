@@ -354,7 +354,6 @@ export default {
     recordingOff:
       "History is off right now: places you visit and the ways you take are not kept here.",
     openPrivacy: "Open privacy settings",
-    memoPhotos: "Its photos ({{count}}) stay as they are: add or remove them on the web",
   },
   news: {
     opensAt: "Opens {{host}} in the browser",
