@@ -167,6 +167,11 @@
   fieldset {
     min-inline-size: 0;
   }
+  /* A field too narrow for its hint ends it in "…". */
+  input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
+
   /*
    * A page whose tab switched to a shorter view stays as long as it was scrolled to
    * (`keepPagePlace` in `components/ui/scroller.tsx`): a box of no size, moved down to that

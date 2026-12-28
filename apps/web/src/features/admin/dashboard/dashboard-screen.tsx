@@ -548,78 +548,80 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
       {stream.consumers.length === 0 ? (
         <p className="px-4 pb-3 text-sm text-ink-faint">{t("dashboard.queues.noConsumers")}</p>
       ) : (
-        <table
-          className="mb-2 w-full text-sm"
-          aria-label={t("dashboard.queues.consumersOf", { stream: stream.name })}
-        >
-          <thead>
-            <tr className="text-xs text-ink-faint">
-              <th scope="col" className="px-4 py-1 text-left font-bold">
-                {t("dashboard.queues.consumer")}
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-bold">
-                {t("dashboard.queues.pending")}
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-bold">
-                {t("dashboard.queues.ackPending")}
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-bold">
-                {t("dashboard.queues.redelivered")}
-              </th>
-              <th scope="col" className="py-1 pr-4 pl-2 text-right font-bold">
-                {t("dashboard.queues.oldest")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {stream.consumers.map((consumer) => (
-              <Fragment key={consumer.name}>
-                <tr className="hover:bg-surface-2">
-                  <th
-                    scope="row"
-                    className="max-w-0 truncate px-4 py-1 text-left font-normal text-ink-soft"
-                  >
-                    {consumer.name}
-                  </th>
-                  <td
-                    className={cn(
-                      "px-2 py-1 text-right tabular-nums",
-                      consumer.pending > 0n && "font-black",
-                    )}
-                  >
-                    {formatCount(consumer.pending)}
-                  </td>
-                  <td className="px-2 py-1 text-right tabular-nums">
-                    {formatCount(consumer.ackPending)}
-                  </td>
-                  <td
-                    className={cn(
-                      "px-2 py-1 text-right tabular-nums",
-                      consumer.redelivered > 0n && "font-black text-danger",
-                    )}
-                  >
-                    {formatCount(consumer.redelivered)}
-                  </td>
-                  <td className="py-1 pr-4 pl-2 text-right tabular-nums">
-                    {waited(consumer.oldestAt)}
-                  </td>
-                </tr>
-                {consumer.blocked.map((blocked) => (
-                  <tr key={blocked.partition}>
-                    <td colSpan={5} className="px-4 pb-1 text-xs break-all text-danger">
-                      {t("dashboard.queues.blocked", {
-                        partition: blocked.partition,
-                        event: blocked.eventId,
-                        topic: blocked.topic,
-                        age: waited(blocked.since),
-                      })}
+        <div className="mb-2 overflow-x-auto">
+          <table
+            className="w-full text-sm"
+            aria-label={t("dashboard.queues.consumersOf", { stream: stream.name })}
+          >
+            <thead>
+              <tr className="text-xs text-ink-faint">
+                <th scope="col" className="px-4 py-1 text-left font-bold">
+                  {t("dashboard.queues.consumer")}
+                </th>
+                <th scope="col" className="px-2 py-1 text-right font-bold">
+                  {t("dashboard.queues.pending")}
+                </th>
+                <th scope="col" className="px-2 py-1 text-right font-bold">
+                  {t("dashboard.queues.ackPending")}
+                </th>
+                <th scope="col" className="px-2 py-1 text-right font-bold">
+                  {t("dashboard.queues.redelivered")}
+                </th>
+                <th scope="col" className="py-1 pr-4 pl-2 text-right font-bold">
+                  {t("dashboard.queues.oldest")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {stream.consumers.map((consumer) => (
+                <Fragment key={consumer.name}>
+                  <tr className="hover:bg-surface-2">
+                    <th
+                      scope="row"
+                      className="max-w-0 truncate px-4 py-1 text-left font-normal text-ink-soft"
+                    >
+                      {consumer.name}
+                    </th>
+                    <td
+                      className={cn(
+                        "px-2 py-1 text-right tabular-nums",
+                        consumer.pending > 0n && "font-black",
+                      )}
+                    >
+                      {formatCount(consumer.pending)}
+                    </td>
+                    <td className="px-2 py-1 text-right tabular-nums">
+                      {formatCount(consumer.ackPending)}
+                    </td>
+                    <td
+                      className={cn(
+                        "px-2 py-1 text-right tabular-nums",
+                        consumer.redelivered > 0n && "font-black text-danger",
+                      )}
+                    >
+                      {formatCount(consumer.redelivered)}
+                    </td>
+                    <td className="py-1 pr-4 pl-2 text-right tabular-nums">
+                      {waited(consumer.oldestAt)}
                     </td>
                   </tr>
-                ))}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+                  {consumer.blocked.map((blocked) => (
+                    <tr key={blocked.partition}>
+                      <td colSpan={5} className="px-4 pb-1 text-xs break-all text-danger">
+                        {t("dashboard.queues.blocked", {
+                          partition: blocked.partition,
+                          event: blocked.eventId,
+                          topic: blocked.topic,
+                          age: waited(blocked.since),
+                        })}
+                      </td>
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

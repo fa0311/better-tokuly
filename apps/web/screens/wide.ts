@@ -30,8 +30,14 @@ export async function cutOff(page: Page): Promise<string[]> {
     /** Where `box`, drawn by `element`, is cut: the box that cuts it and by how much. */
     const cutBy = (element: Element, box: DOMRect, text: boolean) => {
       let position = getComputedStyle(element).position;
+      // A box ends only its own lines in "…": what a flex row inside it holds is cut bare.
+      let inline = true;
+      let { left, right } = box;
+      let inside: Element | null = null;
       for (let at = text ? element : element.parentElement; at; at = at.parentElement) {
         const style = getComputedStyle(at);
+        if (inside) inline &&= getComputedStyle(inside).display === "inline";
+        inside = at;
         // Laid out against the window or a box further out, it is not cut by those between.
         const holds =
           at === element ||
@@ -45,14 +51,19 @@ export async function cutOff(page: Page): Promise<string[]> {
         if (at === document.body || at === root) break;
         if (style.overflowX === "visible") continue;
         if (style.overflowX === "auto" || style.overflowX === "scroll") return undefined;
-        if (style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none") return undefined;
         const frame = at.getBoundingClientRect();
         // Hidden from sight for screen readers, or folded up.
         if (frame.width < 2 || frame.height < 2) return undefined;
-        const over = Math.max(box.right - frame.right, frame.left - box.left);
+        if (style.webkitLineClamp !== "none" || (style.textOverflow === "ellipsis" && inline)) {
+          // It ends in "…" here, and a box further out may still cut that end.
+          left = Math.max(left, frame.left);
+          right = Math.min(right, frame.right);
+          continue;
+        }
+        const over = Math.max(right - frame.right, frame.left - left);
         if (over > slack) return { by: name(at), over };
       }
-      const over = Math.max(box.right - innerWidth, -box.left);
+      const over = Math.max(right - innerWidth, -left);
       return over > slack ? { by: "the window", over } : undefined;
     };
 

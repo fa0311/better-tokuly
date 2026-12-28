@@ -34,7 +34,7 @@ export function UserLine({ user }: { user: common.UserSummary | undefined }) {
   const { t } = useTranslation("emoji");
   if (!user || user.deleted) return <span className="text-ink-faint">{t("detail.noAuthor")}</span>;
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 align-middle">
       <Avatar user={user} size="xs" />
       <UserName user={user} link={false} className="font-bold" />
       <UserHandle user={user} className="text-ink-faint" />
