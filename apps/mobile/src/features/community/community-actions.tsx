@@ -6,7 +6,9 @@ import { useState } from "react";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
+import { InviteSheet, type InviteView } from "#/features/invites/sheet";
 import { useChannels } from "./data";
+import { useCommunityRoom } from "./invites";
 
 function useCommunityOffers(c: community.Community) {
   const channels = useChannels(c.id, isMember(c)).data;
@@ -57,6 +59,8 @@ export function CommunityActions({
   channelId?: string;
 }) {
   const [reporting, setReporting] = useState(false);
+  const [inviting, setInviting] = useState<InviteView>();
+  const room = useCommunityRoom(c);
   const subject = { type: common.SubjectType.COMMUNITY, id: c.id };
   const share = useShareSheet(subject, { title: c.name });
   return (
@@ -66,12 +70,13 @@ export function CommunityActions({
         about={c.name}
         runs={{
           ...makes(c.handle, channelId),
-          invite: () => router.push(`/g/${c.handle}/manage/invites`),
+          invite: () => setInviting("invite"),
           share: share.open,
           report: () => setReporting(true),
         }}
       />
       {share.sheet}
+      <InviteSheet room={room} view={inviting} onView={setInviting} />
       <ReportSheet subject={reporting ? subject : null} onClose={() => setReporting(false)} />
     </>
   );

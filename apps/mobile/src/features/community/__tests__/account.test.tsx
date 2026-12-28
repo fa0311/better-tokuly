@@ -97,7 +97,7 @@ describe("a community request answered after an account switch", () => {
     const sent = switchingAccount();
     await show(<ComposeThreadScreen handle="neko" />);
     await fireEvent.changeText(await screen.findByTestId("compose-title"), "はじめまして！");
-    await fireEvent.changeText(screen.getByTestId("compose-body"), "よろしくね");
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "よろしくね");
     await fireEvent.press(screen.getByTestId("compose-post"));
     await waitFor(() => expect(sent).toEqual(["thread"]));
     expect(router.back).not.toHaveBeenCalled();

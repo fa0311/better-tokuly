@@ -2,7 +2,6 @@ import { answers, onlyOn } from "../answers";
 
 /** What chat says (`../answers`). */
 export const CHAT_ANSWERS = answers("chat", {
-  "toast.membersAdded": "done",
   "aiSettings.keySaved": "done",
   "anonymous.personaSaved": "done",
   "aiSettings.nowNothing": "failed",
@@ -16,11 +15,6 @@ export const CHAT_ANSWERS = answers("chat", {
   "composer.tooManyFiles": "failed",
   "assist.rewritten": { tone: "done", step: "assist.undo", staysMs: 10000 },
   "forward.done": "done",
-  "invite.welcome": { tone: "done", icon: "🎉" },
-  "invite.requested": "done",
-  "invite.cancelled": "told",
-  "invite.resetDone": "done",
-  "invite.revoked": "done",
   "invite.approved": "done",
   "invite.declined": "done",
   "invite.allowed": "done",

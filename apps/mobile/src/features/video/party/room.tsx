@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { video } from "@tokuly/api";
+import { maxItems, video } from "@tokuly/api";
 import { unreadBecause } from "@tokuly/core/query";
 import {
   differsFromShared,
   PARTY_END_REASON_KEYS,
   PARTY_SYNC_INTERVAL_MS,
   type PartyExit,
+  partyHref,
   syncAction,
   videoKeys,
 } from "@tokuly/core/video";
@@ -38,6 +39,8 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { VideoStage } from "#/components/video-stage";
+import { InviteSheet } from "#/features/invites/sheet";
+import { webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
@@ -49,10 +52,12 @@ import { useReplacedFile } from "../replaced";
 import { ChangeVideoSheet } from "./change-video-sheet";
 import { PartyChat } from "./chat";
 import { type PartyRoom, usePartyRoom } from "./data";
-import { InviteSheet } from "./invite-sheet";
 import { PartyMembers } from "./members";
 
 const { PartyRole } = video;
+
+/** Friends that can be invited in one go. */
+const MAX_INVITES = maxItems(video.InviteToPartyRequestSchema, "userIds");
 
 /** A step between two time updates longer than this is a seek, not playback moving on. */
 const SEEK_SECONDS = 2;
@@ -253,10 +258,22 @@ export function PartyRoomView({
 
       <ActionSheet visible={menu} actions={actions} onClose={() => setMenu(false)} />
       <InviteSheet
-        visible={inviting}
-        onClose={() => setInviting(false)}
-        room={room}
-        allowGuests={party.allowGuests}
+        view={inviting ? "invite" : undefined}
+        onView={(view) => setInviting(view !== undefined)}
+        room={{
+          name: party.video?.title || t("party.title"),
+          lead: party.allowGuests ? t("party.invite.leadGuests") : t("party.invite.leadMembers"),
+          namespace: "video",
+          fixedLink: webLink(partyHref(party.code)),
+          friends: {
+            taken: [],
+            limit: MAX_INVITES,
+            invite: async (userIds) => {
+              await room.client.inviteToParty({ partyId: party.id, userIds });
+              return userIds.length;
+            },
+          },
+        }}
       />
       {canControl && (
         <ChangeVideoSheet

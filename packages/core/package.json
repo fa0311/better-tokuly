@@ -57,6 +57,7 @@
     "./history": "./src/history/index.ts",
     "./identity": "./src/identity/index.ts",
     "./identity/held": "./src/identity/held.ts",
+    "./invites": "./src/invites/index.ts",
     "./lookback": "./src/lookback/index.ts",
     "./lookback/address": "./src/lookback/address.ts",
     "./lookback/recap": "./src/lookback/recap.ts",

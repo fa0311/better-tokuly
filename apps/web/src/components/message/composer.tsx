@@ -27,15 +27,16 @@ export interface MessageComposerProps {
   /** The field's name, and what stands in it while it is empty (its name, unless said otherwise). */
   label: string;
   placeholder?: string;
-  sendLabel: string;
   /** How long a message may be, and how long this one is where the room counts its own way. */
   max: number;
   length?: number;
   /** More than this cannot be typed; without it a text that is too long is marked. */
   inputMax?: number;
-  canSend: boolean;
+  /** Sending. Without `onSend` the words are part of a form, whose own button sends them. */
+  onSend?(): void;
+  sendLabel?: string;
+  canSend?: boolean;
   sending?: boolean;
-  onSend(): void;
 
   // ── What the room takes ── (left out: it does not)
   adds?: ComposerAdd[];
@@ -65,6 +66,8 @@ export interface MessageComposerProps {
    * its buttons, in the same order; there Enter breaks the line and Ctrl+Enter sends.
    */
   look?: "line" | "box";
+  /** How many lines the empty field of a `box` shows. */
+  rows?: number;
   /** A room whose messages are one line: Enter always sends. */
   singleLine?: boolean;
   readOnly?: boolean;
@@ -89,7 +92,7 @@ export function MessageComposer({
   max,
   length = field.text.length,
   inputMax,
-  canSend,
+  canSend = false,
   sending,
   onSend,
   adds: every = [],
@@ -103,6 +106,7 @@ export function MessageComposer({
   attached,
   wait,
   look = "line",
+  rows,
   singleLine,
   readOnly,
   onBlur,
@@ -121,7 +125,7 @@ export function MessageComposer({
   const editing = about?.kind === "edit";
   const recording = voice?.recording ?? false;
   const send = () => {
-    if (canSend && !sending) onSend();
+    if (canSend && !sending) onSend?.();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -230,7 +234,8 @@ export function MessageComposer({
   const lastButton =
     voice && (recording || (idle && !wait))
       ? voice.control
-      : (wait ?? (
+      : (wait ??
+        (onSend && (
           <button
             type="button"
             aria-label={sendLabel}
@@ -243,7 +248,7 @@ export function MessageComposer({
           >
             {sending ? <Spinner className="size-5" /> : <SendHorizontal className="size-5" />}
           </button>
-        ));
+        )));
   const words = (
     <SuggestingTextArea
       field={field}
@@ -251,6 +256,7 @@ export function MessageComposer({
       placeholder={placeholder}
       suggestions={suggestions}
       suggestAt={line ? "above" : "below"}
+      rows={rows}
       tallest={line ? 148 : 240}
       inputMax={inputMax}
       invalid={left !== undefined && left < 0}

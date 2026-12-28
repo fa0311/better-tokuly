@@ -3,12 +3,6 @@ import { type CommunityDraft, draftFields, draftQuestions, draftRules, draftTags
 
 /** What the staff's pages of a community offer, send and read, the same on every app. */
 
-/** How long an invite works, in seconds; 0 is for good. */
-export const INVITE_EXPIRIES = [0, 3600, 86_400, 7 * 86_400, 30 * 86_400] as const;
-export const INVITE_EXPIRY_DEFAULT = 7 * 86_400;
-/** How many people an invite lets in; 0 is anyone. */
-export const INVITE_USES = [0, 1, 5, 10, 50, 100] as const;
-
 /** How long a member waits between two posts of a channel, in seconds; 0 is off. */
 export const SLOW_MODES = [0, 10, 30, 60, 300, 900, 3600, 21_600] as const;
 /** How many members' reports hide a post; 0 is the server's default. */
