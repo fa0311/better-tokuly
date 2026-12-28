@@ -76,6 +76,12 @@ describe("the mini player", () => {
     expect(screen.getByTestId("spaces-inside-bar-mic")).toBeSelected();
   });
 
+  it("is not there for a call, which its own screen makes small", async () => {
+    useVoice.setState({ active: { ...HANGOUT, kind: "call", minimized: true }, exit: null });
+    await showAt("/map");
+    expect(screen.queryByTestId("spaces-inside-bar")).toBeNull();
+  });
+
   it("stays out of the way on the venue's own screen and outside", async () => {
     useVoice.setState({ active: HANGOUT, exit: null });
     await showAt("/spaces/hangouts/h1");

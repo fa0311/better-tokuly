@@ -1807,6 +1807,7 @@ test("an answered call connects both sides and ends for both when one hangs up",
   await expect(page.getByRole("button", { name: "マイクをオン" })).toBeVisible();
   await page.getByRole("button", { name: "小さくする" }).click();
   await expect(page.getByTestId("call-pill")).toBeVisible();
+  await expect(page.getByTestId("mini-player")).toHaveCount(0);
   await page.getByRole("button", { name: "通話画面にもどる" }).click();
 
   await page.getByRole("button", { name: "通話を終了" }).click();
