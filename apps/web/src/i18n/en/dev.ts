@@ -419,7 +419,6 @@ export default {
     quickStart: "Create a token, then ask who you are calling as:",
     services: "Services",
     search: "Search methods",
-    clearSearch: "Clear search",
     noResults: "Nothing found",
     notFound: "This page does not exist",
     noFields: "No fields",
