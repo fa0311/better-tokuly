@@ -6,12 +6,11 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useFrameCallback,
-  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useMe } from "#/features/session/store";
-import { useHaptics } from "#/features/settings/preferences";
+import { useHaptics, useLiveliness } from "#/features/settings/preferences";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "../locations-store";
 import { FACE_POINTS, type MapView, projector } from "./geometry";
@@ -62,7 +61,7 @@ export function HappeningFlights({
 }) {
   const viewerId = useMe()?.user?.id ?? "";
   const calm = useHappenings((state) => state.calm);
-  const still = useReducedMotion();
+  const still = useLiveliness() === 0;
   const quiet = !useWatched() || calm || still;
   const [launches, setLaunches] = useState<readonly Launch[]>([]);
   const vibrate = useHaptics();

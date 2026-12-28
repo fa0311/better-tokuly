@@ -89,7 +89,7 @@ describe("every address the server publishes", () => {
        "/decisions/{id}": "screen",
        "/developers": "web view",
        "/developers/apps/{id}": "web view",
-       "/developers/authorized": "web view",
+       "/developers/authorized": "screen",
        "/developers/bots": "web view",
        "/developers/bots/{id}": "web view",
        "/developers/tokens": "web view",

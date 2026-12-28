@@ -7,7 +7,7 @@ import { GripVertical, ImagePlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
-import { InlineFriendPicker } from "#/components/friend-picker";
+import { PeoplePicker } from "#/components/people-picker";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Sortable } from "#/components/ui/sortable";
@@ -23,7 +23,7 @@ import { useMe } from "#/stores/session";
 import { addStory, storyClient } from "./api";
 
 const MAX_ITEMS = maxItems(notes.CreateStoryRequestSchema, "items") ?? Infinity;
-/** A close-friends story can be shown to at most this many friends. */
+/** A story for chosen friends can be shown to at most this many friends. */
 const MAX_AUDIENCE = 150;
 
 type Audience = "friends" | "chosen";
@@ -86,7 +86,7 @@ export function CreateStoryDialog({
       captions: {} as Record<string, string>,
       order: [] as string[],
       audience: "friends" as Audience,
-      chosen: [] as string[],
+      chosen: [] as common.UserSummary[],
       adultsOnly: false,
     },
     onSubmit: async ({ value, formApi }) => {
@@ -101,7 +101,7 @@ export function CreateStoryDialog({
             caption: (value.captions[key] ?? "").trim(),
           })),
           visibility: chosen ? common.Visibility.CHOSEN : common.Visibility.FRIENDS,
-          chosenUserIds: chosen ? value.chosen : [],
+          chosenUserIds: chosen ? value.chosen.map((user) => user.id) : [],
           adultsOnly: value.adultsOnly,
           onMap: map.onMap,
           idempotencyKey,
@@ -273,7 +273,14 @@ export function CreateStoryDialog({
               </p>
             )}
             {audience === "chosen" && (
-              <FriendPicker chosen={chosen} onChange={(ids) => form.setFieldValue("chosen", ids)} />
+              <div className="mt-2 rounded-2xl bg-surface-2 p-2">
+                <PeoplePicker
+                  picked={chosen}
+                  onChange={(people) => form.setFieldValue("chosen", people)}
+                  limit={MAX_AUDIENCE}
+                  className="mx-0 max-h-56 overflow-y-auto"
+                />
+              </div>
             )}
           </div>
           <form.AppField name="adultsOnly">
@@ -289,23 +296,5 @@ export function CreateStoryDialog({
         </div>
       </FormDialog>
     </form.AppForm>
-  );
-}
-
-/** Ticks the friends a story for chosen friends is shown to. */
-function FriendPicker({ chosen, onChange }: { chosen: string[]; onChange(ids: string[]): void }) {
-  const { t } = useTranslation("stories");
-  return (
-    <div className="mt-2 rounded-2xl bg-surface-2 p-2">
-      <InlineFriendPicker
-        selected={chosen}
-        onChange={onChange}
-        search={t("create.searchFriends")}
-        empty={t("create.noFriends")}
-        limit={MAX_AUDIENCE}
-        onFull={() => toast.error(t("create.audienceFull", { count: MAX_AUDIENCE }))}
-        className="max-h-56 overflow-y-auto"
-      />
-    </div>
   );
 }

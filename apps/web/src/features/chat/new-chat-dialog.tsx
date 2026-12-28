@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import {
@@ -12,13 +12,11 @@ import { ChevronRight, Lock, type LucideIcon, UsersRound, VenetianMask } from "l
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
-import { UserRow } from "#/components/identity";
+import { PeoplePicker } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
-import { BackButton, EmptyState, Skeleton } from "#/components/ui/page";
-import { Nothing } from "#/features/create/nothing";
-import { profileClient } from "#/lib/api";
+import { BackButton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { loadNow } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
@@ -28,11 +26,8 @@ import { conversationClient, useCapabilities, useFeature } from "./api";
 import { TalkToBotRow } from "./bot";
 import { putConversation } from "./conversations";
 import { errorMessage } from "./errors";
-import { FriendPicker } from "./friend-picker";
 import { GroupIconPicker } from "./group-icon";
 import { useOpenDirect } from "./open-direct";
-import { SearchField, SectionTitle } from "./parts";
-import { useFriends } from "./people";
 import { secretClient } from "./secret/start";
 
 type GroupKind = "group" | "anonymous" | "secret";
@@ -81,7 +76,7 @@ export function NewChatDialog({
           t("new.title")
         )
       }
-      className="sm:h-[min(42rem,calc(100dvh-4rem))]"
+      className="h-[85dvh] sm:h-[min(42rem,calc(100dvh-4rem))]"
     >
       {mode === "direct" ? (
         <StartDirect onGroup={setMode} onDone={done} />
@@ -100,38 +95,10 @@ function StartDirect({
   onDone(conversationId: string): void;
 }) {
   const { t } = useTranslation("chat");
-  const me = useMe();
-  const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
   const [starting, setStarting] = useState(false);
   const openDirect = useOpenDirect();
   const { has: secretTalks, reading } = useFeature("secretTalkEnabled");
   const secretNotYet = secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim().replace(/^@/, "")), 250);
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  const friends = useFriends(debounced);
-  const friendsFound = friends.data?.friends ?? [];
-  // Who takes no message from the viewer is not somebody to start a chat with.
-  const friendUsers = friendsFound.flatMap(({ user, reach }) =>
-    user && messageTo(user, reach, "web") ? [user] : [],
-  );
-  // Anyone can be found by handle.
-  const others = useQuery({
-    queryKey: ["identity", "search", debounced],
-    queryFn: () => profileClient().searchUsers({ query: debounced }),
-    enabled: debounced.length >= 2,
-  });
-  const strangers = (others.data?.results ?? []).flatMap((result) =>
-    result.user &&
-    result.user.id !== me?.user?.id &&
-    messageTo(result.user, result.reach, "web") &&
-    !friendUsers.some((friend) => friend.id === result.user!.id)
-      ? [result.user]
-      : [],
-  );
 
   const start = async (user: common.UserSummary) => {
     setStarting(true);
@@ -141,9 +108,16 @@ function StartDirect({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <SearchField value={query} onChange={setQuery} placeholder={t("new.search")} />
-      {!debounced && (
+    <PeoplePicker
+      from="everybody"
+      single
+      picked={[]}
+      onChange={([user]) => user && void start(user)}
+      busy={starting}
+      // Who takes no message from the viewer is not somebody to start a chat with.
+      offers={({ user, reach }) => messageTo(user, reach, "web") !== undefined}
+      empty="chatPeople"
+      above={
         <>
           <KindButton
             icon={UsersRound}
@@ -170,58 +144,10 @@ function StartDirect({
               onClick={() => onGroup("secret")}
             />
           )}
+          <TalkToBotRow onOpen={onDone} />
         </>
-      )}
-      {!debounced && <TalkToBotRow onOpen={onDone} />}
-      {friends.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index} className="h-14" />
-          ))}
-        </div>
-      ) : (
-        <>
-          {friendUsers.length > 0 && (
-            <div className="-mx-2">
-              <SectionTitle>{t("new.friends")}</SectionTitle>
-              {friendUsers.map((user) => (
-                <UserRow
-                  key={user.id}
-                  user={user}
-                  outlined
-                  disabled={starting}
-                  onClick={() => void start(user)}
-                />
-              ))}
-            </div>
-          )}
-          {strangers.length > 0 && (
-            <div className="-mx-2">
-              <SectionTitle>{t("new.others")}</SectionTitle>
-              {strangers.map((user) => (
-                <UserRow
-                  key={user.id}
-                  user={user}
-                  outlined
-                  disabled={starting}
-                  onClick={() => void start(user)}
-                />
-              ))}
-            </div>
-          )}
-          {/* With friends of whom none takes messages, "no friends yet" would be wrong. */}
-          {friendUsers.length === 0 &&
-            strangers.length === 0 &&
-            !others.isFetching &&
-            (debounced || friendsFound.length === 0) &&
-            (debounced ? (
-              <EmptyState emoji="🔍" title={t("new.noMatch")} body={t("new.noMatchBody")} />
-            ) : (
-              <Nothing of="chatPeople" />
-            ))}
-        </>
-      )}
-    </div>
+      }
+    />
   );
 }
 
@@ -376,7 +302,12 @@ function CreateGroup({ kind, onDone }: { kind: GroupKind; onDone(conversationId:
                       <p className="px-1 pb-2 text-sm font-bold text-ink-soft">
                         {t("group.members", { count: members.length })}
                       </p>
-                      <FriendPicker selected={members} onChange={change} limit={room} />
+                      <PeoplePicker
+                        picked={members}
+                        onChange={change}
+                        limit={room}
+                        empty="groupPeople"
+                      />
                     </>
                   )}
                 </field.Control>

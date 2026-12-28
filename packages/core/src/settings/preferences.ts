@@ -30,3 +30,20 @@ export function vibrates(settings: Stored): boolean {
 export function autoplays(settings: Stored): boolean {
   return settings?.appearance?.autoplay !== false;
 }
+
+/** ドパガキ度: how far things bounce and sparkle, from none at all (0) to everything (5). */
+export const LIVELINESS_MOST = 5;
+
+/** What motion is multiplied by at each level; the web's `look.css` has the same for its styles. */
+const LIVELINESS_FACTORS = [0, 0.5, 0.75, 1, 1.3, 1.6] as const;
+
+/** The account's level. */
+export function livelinessOf(settings: Stored): number {
+  const level = settings?.appearance?.dopamineLevel ?? 3;
+  return Math.min(LIVELINESS_MOST, Math.max(0, Math.round(level)));
+}
+
+/** How lively motion is at a level: 0 (none) to 1.6. */
+export function livelinessFactor(level: number): number {
+  return LIVELINESS_FACTORS[level] ?? 1;
+}

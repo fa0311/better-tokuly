@@ -3,6 +3,7 @@ import type { DistanceUnit } from "@tokuly/core/format";
 import {
   autoplays,
   distanceUnitOf,
+  LIVELINESS_MOST,
   MAP_STYLES,
   mapStyleOf,
   type SettingsChange,
@@ -29,7 +30,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useChangeSettings, useSettings } from "../data";
 import { canVibrate } from "../preferences";
 import { Group, SettingsPage } from "../shell/settings-page";
-import { MAX_LEVEL, setAppearance, useAppearance } from "./appearance-store";
+import { setAppearance, useAppearance } from "./appearance-store";
 import { DopaminePreview } from "./dopamine-preview";
 import { ThemePicker } from "./theme-picker";
 
@@ -72,7 +73,7 @@ export function AppearanceSection() {
             </span>
             {t(`appearance.dopamine.levels.${level}.name`)}
           </p>
-          <p className="text-xs font-bold text-ink-faint">0 – {MAX_LEVEL}</p>
+          <p className="text-xs font-bold text-ink-faint">0 – {LIVELINESS_MOST}</p>
         </div>
         <p className="mt-1 text-sm leading-relaxed text-ink-soft">
           {t(`appearance.dopamine.levels.${level}.body`)}
@@ -83,7 +84,7 @@ export function AppearanceSection() {
           valueText={`${level}: ${t(`appearance.dopamine.levels.${level}.name`)}`}
           value={level}
           min={0}
-          max={MAX_LEVEL}
+          max={LIVELINESS_MOST}
           step={1}
           // Felt while dragging; saved to the account once let go.
           onChange={(next) => setAppearance({ level: next })}

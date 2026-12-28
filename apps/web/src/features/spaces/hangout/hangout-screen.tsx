@@ -21,8 +21,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { FriendPicker } from "#/components/friend-picker";
 import { UserName, UserRow, useNameOf } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -454,12 +454,12 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         )}
       </section>
 
-      <FriendPicker
+      <PeoplePickerDialog
         open={sheet === "invite"}
         onOpenChange={(open) => !open && setSheet(null)}
         title={t("hangout.invite")}
         description={t("hangout.inviteBody")}
-        exclude={hangout.members.flatMap((member) => (member.user ? [member.user.id] : []))}
+        taken={hangout.members.flatMap((member) => (member.user ? [member.user.id] : []))}
         confirmLabel={t("invites.send")}
         loading={change.isPending}
         onConfirm={(users) => {

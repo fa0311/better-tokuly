@@ -205,7 +205,7 @@ describe("checking in", () => {
     const written = signIn();
     await show(<CheckInScreen />);
     await fireEvent.press(await screen.findByTestId("check-in-where-p1"));
-    await fireEvent.press(screen.getByTestId("check-in-with"));
+    await fireEvent.press(screen.getByTestId("check-in-friend-open"));
     await fireEvent.press(await screen.findByTestId("check-in-friend-mio"));
     await fireEvent.press(screen.getByTestId("check-in-friend-confirm"));
     await fireEvent.press(screen.getByTestId("check-in-submit"));

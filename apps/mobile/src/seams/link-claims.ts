@@ -4,7 +4,7 @@ import type { LinkTarget } from "./links";
  * The first path segments the app has screens of its own for, read from the link targets: what
  * the phone is told to open in the app instead of the browser (Android App Links, iOS Universal
  * Links). A target that opens the web view (`takesLink`) claims nothing: the browser shows that
- * page as well.
+ * page as well. One marked `unclaimed` claims nothing either.
  *
  * A target's first segment is read from its pattern, which must start in one of the shapes
  * every target has: `^\/word…`, `^\/(?:word\/more|other)…` or `^\/(?:word\/)?other…`. Another
@@ -35,6 +35,7 @@ export function firstSegments(pattern: RegExp): string[] {
 export function claimedSegments(targets: LinkTarget[]): string[] {
   const segments = new Set<string>();
   for (const target of targets)
-    if (!target.takesLink) for (const segment of firstSegments(target.path)) segments.add(segment);
+    if (!target.takesLink && !target.unclaimed)
+      for (const segment of firstSegments(target.path)) segments.add(segment);
   return [...segments].sort();
 }

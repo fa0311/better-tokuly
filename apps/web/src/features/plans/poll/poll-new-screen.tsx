@@ -13,6 +13,7 @@ import {
 } from "@tokuly/core/plans/rules";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
@@ -21,7 +22,6 @@ import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { pollClient, rememberPoll } from "../api";
 import { formatDay, fromDateTimeInput, planTimeZone } from "../dates";
-import { FriendChips } from "../friend-chips";
 import { DatePicker } from "./date-picker";
 
 /** The deadline field as a moment (ms, on the account's clock), or none while it is empty. */
@@ -213,12 +213,12 @@ export function PollNewScreen() {
             {(field) => (
               <field.Control>
                 {(invitees: common.UserSummary[], change) => (
-                  <FriendChips
+                  <PeopleField
                     label={t("poll.form.invitees")}
-                    users={invitees}
+                    picked={invitees}
                     onChange={change}
                     addLabel={t("poll.form.addInvitees")}
-                    pickerTitle={t("poll.form.inviteesTitle")}
+                    title={t("poll.form.inviteesTitle")}
                   />
                 )}
               </field.Control>

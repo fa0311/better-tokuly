@@ -19,6 +19,7 @@ import {
 } from "@tokuly/core/plans/rules";
 import { ChevronDown, SmilePlus } from "lucide-react";
 import { useState } from "react";
+import { PeopleField } from "#/components/people-picker";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { withForm } from "#/components/ui/form";
@@ -28,7 +29,6 @@ import { EmojiPicker } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
-import { FriendChips } from "../friend-chips";
 
 const QUICK_EMOJI = ["🎤", "🍜", "🎬", "🛍️", "⚽", "📚", "🎡", "☕", "🎮", "🎂"];
 
@@ -241,12 +241,12 @@ export const PlanFields = withForm({
             {(field) => (
               <field.Control>
                 {(invitees: common.UserSummary[], change) => (
-                  <FriendChips
+                  <PeopleField
                     label={t("plan.form.invitees")}
-                    users={invitees}
+                    picked={invitees}
                     onChange={change}
                     addLabel={t("plan.form.addInvitees")}
-                    pickerTitle={t("plan.form.inviteesTitle")}
+                    title={t("plan.form.inviteesTitle")}
                   />
                 )}
               </field.Control>

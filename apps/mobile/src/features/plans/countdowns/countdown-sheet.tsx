@@ -21,9 +21,9 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
+import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer } from "../actions";
 import { usePlanZone } from "../data";
@@ -69,7 +69,9 @@ export function CountdownSheet({
     sharing: countdown?.sharing || plans.CountdownSharing.PRIVATE,
     sharedWith: countdown?.sharedWith ?? ([] as common.UserSummary[]),
   }));
-  const [picking, setPicking] = useState<"date" | "friends" | null>(null);
+  const [picking, setPicking] = useState<"date" | null>(null);
+  // Who chooses "chosen friends" is asked which at once.
+  const [asked, setAsked] = useState(false);
 
   const save = useMutation({
     mutationFn: (value: typeof startsWith) => {
@@ -241,14 +243,12 @@ export function CountdownSheet({
                   accessibilityState={{ selected }}
                   onPress={() => {
                     form.setFieldValue("sharing", choice.value);
-                    if (choice.value === plans.CountdownSharing.CHOSEN) setPicking("friends");
+                    setAsked(sharedWith.length === 0);
                   }}
                   className={`rounded-full px-3 py-2 ${selected ? "bg-brand" : "bg-surface-2"}`}
                 >
                   <Text className={`text-sm font-black ${selected ? "text-on-brand" : "text-ink"}`}>
-                    {choice.value === plans.CountdownSharing.CHOSEN && sharedWith.length > 0
-                      ? t("plans:free.audience.chosenCount", { count: sharedWith.length })
-                      : t(`plans:countdown.sharing.${choice.key}`)}
+                    {t(`plans:countdown.sharing.${choice.key}`)}
                   </Text>
                 </Pressable>
               );
@@ -266,7 +266,18 @@ export function CountdownSheet({
                 onChange: ({ value }) => (value.length ? undefined : "SHARED_WITH_REQUIRED"),
               }}
             >
-              {(field) => <field.Errors namespace="plans" />}
+              {(field) => (
+                <>
+                  <PeopleField
+                    testID="countdown-friend"
+                    startOpen={asked}
+                    title={t("plans:countdown.form.chooseTitle")}
+                    picked={sharedWith}
+                    onChange={(users) => form.setFieldValue("sharedWith", users)}
+                  />
+                  <field.Errors namespace="plans" />
+                </>
+              )}
             </form.AppField>
           )}
         </View>
@@ -288,18 +299,6 @@ export function CountdownSheet({
         confirmLabel={t("plans:picker.confirm")}
         // iOS reports every turn of the wheel; the picker closes on its own.
         onChange={(day) => form.setFieldValue("date", day)}
-        onClose={() => setPicking(null)}
-      />
-      <FriendPicker
-        testID="countdown-friend"
-        visible={picking === "friends"}
-        title={t("plans:countdown.form.chooseTitle")}
-        initial={sharedWith}
-        confirmLabel={t("plans:picker.confirm")}
-        onConfirm={(users) => {
-          form.setFieldValue("sharedWith", users);
-          setPicking(null);
-        }}
         onClose={() => setPicking(null)}
       />
     </Sheet>

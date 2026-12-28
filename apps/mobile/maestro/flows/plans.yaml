@@ -110,7 +110,6 @@ env:
     env: { ID: counters-new }
 - tapOn: { id: "counter-friend" }
 - tapOn: { id: "${'counter-friend-picker-' + output.friend}" }
-- tapOn: { id: "counter-friend-picker-confirm" }
 - tapOn: { id: "counter-start" }
 - runFlow:
     file: ../subflows/tap-in-view.yaml
@@ -207,14 +206,14 @@ env:
       - hideKeyboard
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: plan-form-invite }
+    env: { ID: plan-friend-open }
 - tapOn: { id: "plan-friend-${output.friend}" }
 - tapOn: { id: "plan-friend-confirm" }
 - waitForAnimationToEnd
 - runFlow:
     when: { platform: iOS }
     commands:
-      - tapOn: { id: "plan-form-invitees-label" }
+      - tapOn: { id: "plan-friend-label" }
 - takeScreenshot: 29-plan-form
 - runFlow:
     file: ../subflows/tap-in-view.yaml

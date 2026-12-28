@@ -23,7 +23,6 @@ export default {
   scopes: {
     level: { none: "なし", read: "読む", write: "読む+書く" },
     sensitive: "要注意",
-    includesRead: "読み取りを含む",
     locationTitle: "位置情報",
     locationWarning:
       "あなたとともだちの現在地・移動履歴が見えるようになるよ。ほんとうに必要なときだけオンにしてね。",
@@ -192,25 +191,6 @@ export default {
       "Tokulyの中で開けなくなり、みんなが許可した権限も消えるよ。アプリそのものは残るよ。",
     deleted: "ミニアプリをやめたよ",
   },
-  authorized: {
-    title: "連携アプリ",
-    lead: "あなたのアカウントにアクセスできるアプリだよ。使っていないものは、解除しておくと安心！",
-    empty: "連携しているアプリはないよ",
-    emptyBody: "アプリに「Tokulyで連携」すると、ここに表示されるよ。",
-    since: "連携した日",
-    lastUsed: "最後のアクセス",
-    what: "このアプリができること({{count}})",
-    revoke: "連携を解除",
-    revokeTitle: "「{{name}}」の連携を解除する？",
-    revokeBody:
-      "このアプリは、すぐにあなたのアカウントにアクセスできなくなるよ。外部への自動送信(Webhook)も止まるよ。",
-    revoked: "連携を解除したよ",
-  },
-  held: {
-    title: "外部への自動送信(Webhook)",
-    what: "送られること({{count}})",
-    nothing: "いまはなにも送られないよ",
-  },
   bots: {
     title: "Bot",
     lead: "Botは、あなたが持ち主の別アカウントだよ。トークンを使って、APIから動かすよ。",
@@ -292,7 +272,6 @@ export default {
     description: "メモ",
     events: "受け取るイベント",
     eventCount: "{{count}}種類のイベント",
-    status: { 1: "動作中", 2: "一時停止", 3: "自動停止" },
     failures: "{{count}}回つづけて失敗",
     secret: "署名シークレット",
     previousSecretUntil: "前のシークレットでも署名されるのは",

@@ -5,22 +5,20 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { social } from "@tokuly/api";
-import { circleKeys } from "@tokuly/core/friends";
+import { type common, maxItems, social } from "@tokuly/api";
+import { circleCandidatesToPick, circleKeys, inParts } from "@tokuly/core/friends";
 import { Stack } from "expo-router";
-import { BellOff, Check, Pencil, Plus, UserPlus, X } from "lucide-react-native";
+import { BellOff, Pencil, Plus, UserPlus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
-import { useDebounce } from "use-debounce";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Card, Chip } from "#/components/card";
+import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, NotRead, notRead, Page, Spinner } from "#/components/page";
-import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -28,6 +26,7 @@ import { useTheme } from "#/lib/theme";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, circleClient, useCircleName } from "./circles";
 
+const ADDED_AT_ONCE = maxItems(social.AddCircleMembersRequestSchema, "userIds") ?? 1;
 const NS = { namespace: "circles" };
 
 /** Why someone can be in a circle: ともだち and/or フォロワー. */
@@ -57,6 +56,21 @@ export function CircleScreen({ circleId }: { circleId: string }) {
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
 
+  const add = useMutation({
+    mutationFn: (users: common.UserSummary[]) =>
+      asAccount((account) =>
+        inParts(users, ADDED_AT_ONCE, (userIds) =>
+          account.api.service(social.CircleService).addCircleMembers({ circleId, userIds }),
+        ),
+      ),
+    onSuccess: (response, users) => {
+      if (response === undefined) return;
+      toast.success(t("toast.added", { count: users.length }));
+      setAdding(false);
+    },
+    onError: (error) => toast.error(errorMessage(error, NS)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: circleKeys.all }),
+  });
   const remove = useMutation({
     mutationFn: (userId: string) =>
       asAccount((account) =>
@@ -184,118 +198,18 @@ export function CircleScreen({ circleId }: { circleId: string }) {
             </View>
           )}
           <CircleEditor visible={editing} onClose={() => setEditing(false)} circle={current} />
-          <Sheet visible={adding} onClose={() => setAdding(false)} testID="circle-candidates">
-            {adding && <Candidates circleId={circleId} />}
-          </Sheet>
+          <PeoplePickerSheet
+            visible={adding}
+            onClose={() => setAdding(false)}
+            testID="circle-candidate"
+            title={t("add")}
+            description={t("addLead")}
+            from={circleCandidatesToPick(circleClient, circleId)}
+            loading={add.isPending}
+            onConfirm={(users) => (users.length > 0 ? add.mutate(users) : setAdding(false))}
+          />
         </>
       )}
     </Page>
-  );
-}
-
-/** The people who can be added: friends and followers, searchable; each added at a tap. */
-function Candidates({ circleId }: { circleId: string }) {
-  const { t } = useTranslation("circles");
-  const { colors } = useTheme();
-  const queryClient = useQueryClient();
-  const [filter, setFilter] = useState("");
-  const [query] = useDebounce(filter.trim(), 300);
-  const key = circleKeys.candidates(circleId, query);
-  const candidates = useInfiniteQuery({
-    queryKey: key,
-    queryFn: ({ pageParam }) =>
-      circleClient().listCircleCandidates({
-        circleId,
-        query,
-        page: { limit: 30, cursor: pageParam },
-      }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
-
-  const add = useMutation({
-    mutationFn: (userId: string) =>
-      asAccount((account) =>
-        account.api.service(social.CircleService).addCircleMembers({ circleId, userIds: [userId] }),
-      ),
-    onSuccess: (response, userId) => {
-      if (response === undefined) return;
-      queryClient.setQueryData<InfiniteData<social.ListCircleCandidatesResponse>>(
-        key,
-        (data) =>
-          data && {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              candidates: page.candidates.map((candidate) =>
-                candidate.user?.id === userId ? { ...candidate, member: true } : candidate,
-              ),
-            })),
-          },
-      );
-      if (response.circle) queryClient.setQueryData(circleKeys.circle(circleId), response.circle);
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: circleKeys.members(circleId) }),
-        queryClient.invalidateQueries({ queryKey: circleKeys.list }),
-      ]);
-    },
-    onError: (error) => toast.error(errorMessage(error, NS)),
-  });
-
-  const rows = candidates.data?.pages.flatMap((page) => page.candidates) ?? [];
-  return (
-    <View className="max-h-[640px] flex-shrink gap-3 px-3 pt-1">
-      <Text className="text-xl font-black text-ink">{t("add")}</Text>
-      <Text className="-mt-2 text-sm text-ink-soft">{t("addLead")}</Text>
-      <TextField
-        passing
-        testID="circle-candidates-search"
-        label={t("searchPlaceholder")}
-        value={filter}
-        onChangeText={setFilter}
-        autoCapitalize="none"
-      />
-      <ScrollView className="max-h-96" keyboardShouldPersistTaps="handled">
-        {notRead(candidates) ? (
-          <NotRead query={candidates} loading={<Spinner />} compact namespace={NS.namespace} />
-        ) : rows.length === 0 ? (
-          <EmptyState
-            emoji="🔍"
-            title={query ? t("noCandidates.match") : t("noCandidates.title")}
-            body={query ? undefined : t("noCandidates.body")}
-          />
-        ) : (
-          <>
-            {rows.map(
-              (candidate) =>
-                candidate.user && (
-                  <UserRow
-                    key={candidate.user.id}
-                    testID={`circle-candidate-${candidate.user.handle}`}
-                    user={candidate.user}
-                    size="sm"
-                    note={ties(t, candidate.friend, candidate.follower)}
-                  >
-                    {candidate.member ? (
-                      <Chip testID={`circle-added-${candidate.user.handle}`}>{t("added")}</Chip>
-                    ) : (
-                      <Button
-                        testID={`circle-add-${candidate.user.handle}`}
-                        size="sm"
-                        icon={<Check size={16} color={colors["on-brand"]} />}
-                        disabled={add.isPending}
-                        onPress={() => add.mutate(candidate.user!.id)}
-                      >
-                        {t("addOne")}
-                      </Button>
-                    )}
-                  </UserRow>
-                ),
-            )}
-            <LoadMore query={candidates} button />
-          </>
-        )}
-      </ScrollView>
-    </View>
   );
 }

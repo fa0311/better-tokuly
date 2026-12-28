@@ -4,7 +4,7 @@ import { api } from "#/lib/api";
 
 /**
  * Every friend of the caller, for the pickers (one cache for every area's picker). Kept apart from
- * the picker (`components/friend-picker.tsx`): the areas' data modules use it, and the background
+ * the picker (`components/people-picker.tsx`): the areas' data modules use it, and the background
  * features load those, which must not bring the picker's dialog into every signed-in page.
  */
 export function useAllFriends(enabled = true) {

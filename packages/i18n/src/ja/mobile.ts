@@ -452,7 +452,6 @@ export default {
     consent: {
       title: "「{{name}}」に許可する？",
       lead: "Tokulyの外の人がつくったアプリだよ。許可するのは、このアプリにだけ・ここに書いてあることだけ。",
-      sensitive: "要注意",
       revokeHint: "許可は、ミニアプリの画面のメニューからいつでも取り消せるよ。",
       allow: "許可する",
       deny: "今はしない",
@@ -460,9 +459,6 @@ export default {
     friends: {
       title: "ともだちをえらぼう",
       lead: "えらんだともだちの表示名とアイコンだけを「{{name}}」にわたすよ（最大{{max}}人）。ユーザー名やTokulyのIDはわたらないよ。",
-      search: "ともだちをさがす",
-      none: "まだともだちがいないよ",
-      noMatch: "見つからなかったよ",
       give: "{{count}}人をわたす",
     },
     share: {

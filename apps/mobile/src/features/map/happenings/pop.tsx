@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { UserFace } from "#/components/identity";
-import { useHaptics } from "#/features/settings/preferences";
+import { useHaptics, useLiveliness } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
 import { isReplaying } from "../replay-store";
@@ -64,6 +64,8 @@ export function Pop({
   const scale = useSharedValue(0);
   const burst = useSharedValue(0);
   const lasts = popLasts(top);
+  const lively = useLiveliness();
+  const sparks = Math.round(SPARKS * lively);
   const vibrate = useHaptics();
   const latest = useRef(vibrate);
   useLayoutEffect(() => {
@@ -74,13 +76,15 @@ export function Pop({
     if (!isReplaying()) latest.current("light");
   }, []);
   useEffect(() => {
-    scale.value = withSpring(1, { damping: 9, stiffness: 190, mass: 0.7 });
-    burst.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
+    // The livelier, the further it springs past its size; not at all where nothing moves.
+    scale.value =
+      lively > 0 ? withSpring(1, { damping: 9 / lively, stiffness: 190, mass: 0.7 }) : 1;
+    burst.value = withTiming(1, { duration: 700 * lively, easing: Easing.out(Easing.cubic) });
     const settling = setTimeout(() => {
-      scale.value = withTiming(0.3, { duration: 200 });
+      if (lively > 0) scale.value = withTiming(0.3, { duration: 200 });
     }, lasts - 200);
     return () => clearTimeout(settling);
-  }, [scale, burst, lasts]);
+  }, [scale, burst, lasts, lively]);
   const card = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
     <Marker
@@ -95,10 +99,11 @@ export function Pop({
         style={{ width: WIDTH, height: HEIGHT }}
         className="items-center justify-end"
       >
-        {Array.from({ length: SPARKS }, (_, index) => (
+        {Array.from({ length: sparks }, (_, index) => (
           <Spark
             key={index}
             index={index}
+            of={sparks}
             burst={burst}
             color={
               [colors.pink, colors.sun, colors.lime, colors.sky, colors.brand][index % 5] as string
@@ -206,14 +211,17 @@ export function Speech({
 
 function Spark({
   index,
+  of,
   burst,
   color,
 }: {
   index: number;
+  /** How many there are around it. */
+  of: number;
   burst: SharedValue<number>;
   color: string;
 }) {
-  const angle = (index / SPARKS) * Math.PI * 2 + 0.3;
+  const angle = (index / of) * Math.PI * 2 + 0.3;
   const reach = 40 + (index % 3) * 14;
   const style = useAnimatedStyle(() => ({
     opacity: 1 - burst.value,

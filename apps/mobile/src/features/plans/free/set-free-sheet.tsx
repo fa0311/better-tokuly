@@ -24,15 +24,14 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, submitForm, useAppForm, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { useFriends } from "#/features/friends/data";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
-import { AvatarStack } from "../parts";
 import { DaySheet, TimeSheet } from "../when-sheets";
 import { type FreeChoice, rememberedAudience, useEndFree, useSetFree } from "./data";
 
@@ -121,7 +120,8 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
   });
   const { audience, chosen, window: picked } = useStore(form.store, (state) => state.values);
   const sending = useStore(form.store, (state) => state.isSubmitting);
-  const [picking, setPicking] = useState(false);
+  // Who chooses "chosen friends" is asked which at once.
+  const [asked, setAsked] = useState(false);
   const [more, setMore] = useState(Boolean(current?.areaName || current?.area));
   const [custom, setCustom] = useState(false);
   // The friends chosen last time, once the friend list knows who they are.
@@ -163,7 +163,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
             value={audience}
             onChange={(value) => {
               form.setFieldValue("audience", value);
-              if (value === plans.FreeAudience.CHOSEN && people.length === 0) setPicking(true);
+              setAsked(people.length === 0);
             }}
             options={[
               { value: plans.FreeAudience.FRIENDS, label: t("free.audience.friends") },
@@ -173,24 +173,14 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
           />
         </Field>
         {audience === plans.FreeAudience.CHOSEN && (
-          <View className="flex-row items-center gap-3">
-            {people.length > 0 && (
-              <>
-                <AvatarStack users={people} total={people.length} />
-                <Text className="shrink text-sm font-bold text-ink">
-                  {t("free.audience.chosenCount", { count: people.length })}
-                </Text>
-              </>
-            )}
-            <Button
-              testID="free-choose"
-              variant="secondary"
-              size="sm"
-              onPress={() => setPicking(true)}
-            >
-              {t("free.sheet.choose")}
-            </Button>
-          </View>
+          <PeopleField
+            testID="plan-friend"
+            startOpen={asked}
+            addLabel={t("free.sheet.choose")}
+            title={t("free.sheet.chooseTitle")}
+            picked={people}
+            onChange={(users) => form.setFieldValue("chosen", users)}
+          />
         )}
         <Disclosure
           testID="free-place"
@@ -291,18 +281,6 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
           <Text className="text-xs text-ink-soft">⏳ {t("free.sheet.expires")}</Text>
         )}
       </FormScrollView>
-      <FriendPicker
-        testID="plan-friend"
-        visible={picking}
-        title={t("free.sheet.chooseTitle")}
-        initial={people}
-        confirmLabel={t("free.sheet.choose")}
-        onConfirm={(users) => {
-          form.setFieldValue("chosen", users);
-          setPicking(false);
-        }}
-        onClose={() => setPicking(false)}
-      />
     </Sheet>
   );
 }

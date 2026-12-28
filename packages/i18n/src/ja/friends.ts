@@ -3,6 +3,13 @@ export default {
   tabs: { friends: "ともだち", requests: "リクエスト", find: "さがす", invite: "招待" },
   search: { placeholder: "なまえ または @ハンドル", empty: "見つからなかったよ" },
   picker: {
+    choose: "えらぶ",
+    picked: "えらんだ人",
+    nobody: "えらんだ人が、ここにならぶよ",
+    remove: "{{name}}さんを外す",
+    taken: "追加ずみ",
+    others: "ほかの人",
+    full: "えらべるのは{{count}}人までだよ",
     confirm: "これでOK",
     empty: "まだともだちがいないよ",
     emptyBody: "ともだちを追加すると、ここからさそえるよ！",

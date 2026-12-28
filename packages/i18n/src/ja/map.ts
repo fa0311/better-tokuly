@@ -182,6 +182,7 @@ export default {
     sos: "SOSが出てるから、いまのマップを見てね！",
   },
   meet: {
+    pick: "えらぶ",
     open: "まんなかで集まる",
     title: "だれと集まる？",
     find: "場所をさがす",

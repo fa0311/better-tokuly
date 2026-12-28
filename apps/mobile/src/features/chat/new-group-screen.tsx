@@ -11,22 +11,18 @@ import {
 } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Camera, Check, Lock } from "lucide-react-native";
+import { Camera, Lock } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as v from "valibot";
 import { showRefusal, useAppForm, useFieldError, useFieldPlace } from "#/components/form";
-import { UserRow } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { usePeoplePicker } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
-import { SearchField } from "#/components/search-field";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { Nothing } from "#/features/create/nothing";
-import { useFriends } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
 import { usePictureUpload } from "#/features/media/picture-upload";
 import type { LocalMedia } from "#/features/media/posts";
@@ -58,13 +54,7 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
   const { maxGroupMembers, maxSecretGroupMembers } = useCapabilities();
   // The creator is a member too.
   const room = (secret ? maxSecretGroupMembers : maxGroupMembers) - 1;
-  const [query, setQuery] = useState("");
   const [icon, setIcon] = useState<{ assetId: string; uri: string } | null>(null);
-  const friends = useFriends(query.trim().replace(/^@/, ""));
-  const people = (friends.data?.friends ?? []).flatMap((friend) =>
-    friend.user ? [friend.user] : [],
-  );
-
   const upload = usePictureUpload({
     purpose: media.AssetPurpose.AVATAR,
     namespace: "chat",
@@ -115,12 +105,13 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
     },
   });
   const members = useStore(form.store, (state) => state.values.members);
-  const toggle = (user: common.UserSummary) =>
-    form.setFieldValue("members", (held) =>
-      held.some((other) => other.id === user.id)
-        ? held.filter((other) => other.id !== user.id)
-        : [...held, user],
-    );
+  const people = usePeoplePicker({
+    testID: "pick",
+    limit: room,
+    empty: "groupPeople",
+    picked: members,
+    onChange: (users) => form.setFieldValue("members", users),
+  });
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="new-group-screen">
@@ -198,50 +189,10 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
               >
                 {() => <MembersLine count={members.length} />}
               </form.AppField>
-              <View className="flex-row">
-                <SearchField
-                  testID="group-search"
-                  value={query}
-                  onChange={setQuery}
-                  placeholder={t("picker.search")}
-                />
-              </View>
+              {people.head}
             </View>
           )}
-          {anonymous ? null : notRead(friends) ? (
-            <NotRead query={friends} namespace="friends" />
-          ) : people.length === 0 ? (
-            query ? (
-              <EmptyState emoji="🔍" title={t("picker.noMatch")} />
-            ) : (
-              <Nothing of="groupPeople" />
-            )
-          ) : (
-            <View className="px-2">
-              {people.map((user) => {
-                const selected = members.some((other) => other.id === user.id);
-                return (
-                  <UserRow
-                    key={user.id}
-                    testID={`pick-${user.handle}`}
-                    user={user}
-                    choice="checkbox"
-                    selected={selected}
-                    disabled={!selected && members.length >= room}
-                    onPress={() => toggle(user)}
-                  >
-                    <View
-                      className={`size-7 items-center justify-center rounded-full border-2 ${
-                        selected ? "border-brand bg-brand" : "border-line"
-                      }`}
-                    >
-                      {selected && <Check size={16} color={colors["on-brand"]} />}
-                    </View>
-                  </UserRow>
-                );
-              })}
-            </View>
-          )}
+          {!anonymous && <View className="px-2">{people.rows}</View>}
         </FormScrollView>
         <View className="border-t border-line bg-surface px-4 py-3">
           <form.AppForm>

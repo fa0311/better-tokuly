@@ -1,3 +1,4 @@
+import { LIVELINESS_MOST } from "@tokuly/core/settings";
 import { create } from "zustand";
 import {
   applyAppearance,
@@ -12,10 +13,8 @@ export interface Appearance {
   level: number;
 }
 
-export const MAX_LEVEL = 5;
-
 export function clampLevel(level: number): number {
-  return Math.min(MAX_LEVEL, Math.max(0, Math.round(level)));
+  return Math.min(LIVELINESS_MOST, Math.max(0, Math.round(level)));
 }
 
 /**
