@@ -36,7 +36,7 @@ export function SectionSwitcher({
   const open = (to: string) => {
     if (to === current?.path) return;
     const href = hrefOf(to);
-    if (tabOf(to)) openTab(href);
+    if (tabOf(to)) openTab(href, { afresh: true });
     // From a page to its neighbour, so back leads out of the section; a tab stays under its pages.
     else if (isNative(to) && !tabOf(current?.path ?? "")) router.replace(href as never);
     else router.push(href as never);

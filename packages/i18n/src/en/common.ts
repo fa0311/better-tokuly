@@ -63,6 +63,8 @@ export default {
     bookmarks: "Saved",
     drafts: "Drafts",
     activity: "Log",
+    lookback: "Look back",
+    recap: "Recap",
     video: "Videos",
     library: "Library",
     subscriptions: "Subscriptions",

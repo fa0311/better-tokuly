@@ -6,9 +6,9 @@ import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FillPage } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
-import { PaneSpinner } from "#/components/ui/spinner";
 import { Tabs } from "#/components/ui/tabs";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -21,7 +21,7 @@ import { ViewerList } from "../chat/viewers";
 import { ReceivedGifts } from "../gifts/history-screen";
 import { formatCount, useNow } from "../parts";
 import { clock } from "../player/live-player";
-import { CreatePollDialog, PollCard } from "../polls";
+import { CreatePollDialog, StreamPoll } from "../polls";
 import { useLiveRoom } from "../room";
 import { ViewerChart } from "./analytics";
 import { NoChannel, Section, Stat } from "./shared";
@@ -65,23 +65,11 @@ export function ControlRoomScreen({ streamId }: { streamId: string }) {
     </FillPage>
   );
   if (isNew) {
-    if (studio.query.isPending) return instead(<PaneSpinner />);
-    if (studio.query.isLoadingError)
-      return instead(
-        <LoadFailed error={studio.query.error} retry={() => void studio.query.refetch()} />,
-      );
+    if (notRead(studio.query)) return instead(<NotRead query={studio.query} />);
     if (!channel) return instead(<NoChannel resumeCreation />);
-    if (last.isPending) return instead(<PaneSpinner />);
-    if (last.isLoadingError)
-      return instead(
-        <LoadFailed error={last.error} retry={() => void last.refetch()} namespace="live" />,
-      );
+    if (notRead(last)) return instead(<NotRead query={last} namespace="live" />);
   } else {
-    if (query.isPending) return instead(<PaneSpinner />);
-    if (query.isLoadingError)
-      return instead(
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />,
-      );
+    if (notRead(query)) return instead(<NotRead query={query} namespace="live" />);
     if (!query.data?.viewer?.isOwner)
       return instead(
         <EmptyState
@@ -264,12 +252,12 @@ function PollsPane({ stream }: { stream: live.Stream }) {
           {t("poll.create")}
         </Button>
       )}
-      {open && <PollCard poll={open} canVote={false} canManage />}
+      {open && <StreamPoll poll={open} canVote={false} canManage />}
       {past.length > 0 && (
         <h3 className="mt-2 text-sm font-black text-ink-soft">{t("poll.past")}</h3>
       )}
       {past.map((poll) => (
-        <PollCard key={poll.id} poll={poll} canVote={false} canManage={false} />
+        <StreamPoll key={poll.id} poll={poll} canVote={false} canManage={false} />
       ))}
       {query.isLoadingError && (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
@@ -277,7 +265,7 @@ function PollsPane({ stream }: { stream: live.Stream }) {
       {!open && past.length === 0 && query.isSuccess && (
         <EmptyState emoji="📊" title={t("poll.emptyTitle")} body={t("poll.emptyBody")} />
       )}
-      <CreatePollDialog streamId={streamId} open={creating} onOpenChange={setCreating} />
+      {creating && <CreatePollDialog streamId={streamId} onClose={() => setCreating(false)} />}
     </div>
   );
 }

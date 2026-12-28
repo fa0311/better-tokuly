@@ -4,7 +4,7 @@ import type { ScreenEntry } from "#/seams/screens";
 export default [
   // Titled by the screen.
   { name: "activity" },
-  { name: "recap/index", options: () => ({ title: i18n.t("notes:recap.title") }) },
+  { name: "recap/index" },
   { name: "notes/[id]", options: () => ({ title: i18n.t("notes:thread.title") }) },
   {
     name: "notes/compose",
@@ -13,6 +13,10 @@ export default [
   },
   { name: "notes/channels/index" },
   { name: "notes/channels/[id]", options: () => ({ title: i18n.t("channels:title") }) },
+  {
+    name: "notes/channel-settings/[id]",
+    options: () => ({ title: i18n.t("channels:manage.title") }),
+  },
   {
     name: "notes/new-channel",
     options: () => ({ title: i18n.t("channels:form.createTitle"), presentation: "modal" }),

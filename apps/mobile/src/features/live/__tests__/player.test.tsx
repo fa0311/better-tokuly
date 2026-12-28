@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, live } from "@tokuly/api";
+import { watchOverWhep } from "@tokuly/webrtc/session";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { giveBackVoice, takeVoice } from "#/lib/livekit";
 import { LivePlayer } from "../player";
 
 const mockListeners = new Map<string, (event: unknown) => void>();
@@ -12,9 +14,13 @@ const mockPlayer = {
   },
   replaceAsync: jest.fn(async (_source: { uri: string }) => {}),
   play: jest.fn(),
+  pause: jest.fn(),
+  currentTime: 0,
+  currentLiveTimestamp: null,
   currentOffsetFromLive: null as number | null,
   maxResolution: null,
 };
+jest.mock("@tokuly/webrtc/session", () => ({ watchOverWhep: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("node:crypto").randomUUID() }));
 jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => mockPlayer }));
 
@@ -32,7 +38,11 @@ const playlist = (...sizes: string[]) =>
         ),
     );
 
-const watch = (hasLowerQualities = true) =>
+const watch = (
+  hasLowerQualities = true,
+  more: Partial<Record<"whepUrl" | "dvrUrl", string>> & { dvrWindowSeconds?: number } = {},
+  lowLatency = false,
+) =>
   render(
     <SafeAreaProvider
       initialMetrics={{
@@ -44,8 +54,10 @@ const watch = (hasLowerQualities = true) =>
         playback={create(live.PlaybackSchema, {
           hlsUrl: "https://a.test/index.m3u8",
           hasLowerQualities,
+          ...more,
         })}
-        lowLatency={false}
+        startedAtMs={Date.now() - 120_000}
+        lowLatency={lowLatency}
         onSessionLost={() => {}}
       />
     </SafeAreaProvider>,
@@ -149,4 +161,76 @@ test("a picture that fell behind is brought back by whoever watches, not by itse
   // What the player says of the session before it is not said of the new one.
   await second();
   expect(screen.getByTestId("live-edge")).toBeDisabled();
+});
+
+const lastUri = () => mockPlayer.replaceAsync.mock.calls.at(-1)?.[0]?.uri ?? "";
+const recorded = { dvrUrl: "https://a.test/dvr.m3u8?token=1", dvrWindowSeconds: 3600 };
+
+test("going back plays the recording from there, and its end is live again", async () => {
+  await watch(false, recorded);
+  await tell("statusChange", { status: "readyToPlay" });
+  await fireEvent.press(screen.getByTestId("live-back10"));
+  const asked = new URL(lastUri());
+  expect(asked.pathname).toBe("/dvr.m3u8");
+  expect(Date.now() - Date.parse(asked.searchParams.get("start") ?? "")).toBe(10_000);
+  expect(screen.getByTestId("live-edge")).toBeEnabled();
+  await tell("playToEnd", undefined);
+  expect(new URL(lastUri()).pathname).toBe("/index.m3u8");
+});
+
+test("a recording that cannot be played leads back to the live picture", async () => {
+  await watch(false, recorded);
+  await fireEvent.press(screen.getByTestId("live-back10"));
+  await tell("statusChange", { status: "error" });
+  expect(new URL(lastUri()).pathname).toBe("/index.m3u8");
+});
+
+test("a live picture that was paused goes on at the live edge", async () => {
+  await watch(false);
+  await fireEvent.press(screen.getByTestId("live-pause"));
+  expect(mockPlayer.pause).toHaveBeenCalled();
+  await fireEvent.press(screen.getByTestId("live-pause"));
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(2);
+});
+
+describe("next to no delay", () => {
+  const whep = { whepUrl: "https://a.test/whep?token=1" };
+  const session = () => {
+    const close = jest.fn();
+    jest.mocked(watchOverWhep).mockImplementation(async (_url, _token, onTrack) => {
+      onTrack({ toURL: () => "stream", getAudioTracks: () => [] } as never);
+      return {
+        connection: { addEventListener: jest.fn(), getStats: async () => new Map() },
+        close,
+      } as never;
+    });
+    return close;
+  };
+
+  test("plays over WebRTC where the streamer asked for it, and over HLS where it finds no way", async () => {
+    const close = session();
+    await watch(false, whep, true);
+    expect(await screen.findByTestId("live-pause")).toBeOnTheScreen();
+    expect(watchOverWhep).toHaveBeenCalledTimes(1);
+    expect(mockPlayer.replaceAsync).toHaveBeenCalledWith(null);
+    await screen.unmount();
+    expect(close).toHaveBeenCalled();
+
+    jest.mocked(watchOverWhep).mockRejectedValue(new Error("no way"));
+    await watch(false, whep, true);
+    await waitFor(() => expect(new URL(lastUri()).pathname).toBe("/index.m3u8"));
+  });
+
+  test("never ends a call for it", async () => {
+    session();
+    jest.mocked(watchOverWhep).mockClear();
+    const letGo = jest.fn();
+    const call = { name: "call", letGo };
+    await takeVoice(call);
+    await watch(false, whep, true);
+    await waitFor(() => expect(new URL(lastUri()).pathname).toBe("/index.m3u8"));
+    expect(watchOverWhep).not.toHaveBeenCalled();
+    expect(letGo).not.toHaveBeenCalled();
+    giveBackVoice(call);
+  });
 });

@@ -27,6 +27,7 @@ const light = {
   sun: "#ffd23f",
   coral: "#ff7a59",
   mint: "#3ddc97",
+  cobalt: "#2f63e0",
   danger: "#f0425f",
   success: "#1fb57a",
   live: "#ff2d55",

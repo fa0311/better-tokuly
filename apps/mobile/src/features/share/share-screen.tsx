@@ -126,6 +126,8 @@ export function ShareScreen() {
   const pictures = shared.files.filter((file) => file.kind === "image");
   const others = shared.files.length - pictures.length;
   const visual = shared.files.some((file) => file.kind === "image" || file.kind === "video");
+  // What a note takes of it; a document or a sound goes to a talk only.
+  const notable = visual || shared.text !== "";
   const conversations = (chats.data?.pages.flatMap((page) => page.conversations) ?? []).slice(
     0,
     CHATS,
@@ -218,16 +220,18 @@ export function ShareScreen() {
       </Section>
 
       <Section>
-        <Button
-          testID="share-note"
-          block
-          variant="ghost"
-          disabled={busy}
-          icon={<PenLine size={18} color={colors.ink} />}
-          onPress={() => void go("note", () => router.replace(composeHref()))}
-        >
-          {t("shareIn.note")}
-        </Button>
+        {notable && (
+          <Button
+            testID="share-note"
+            block
+            variant="ghost"
+            disabled={busy}
+            icon={<PenLine size={18} color={colors.ink} />}
+            onPress={() => void go("note", () => router.replace(composeHref()))}
+          >
+            {t("shareIn.note")}
+          </Button>
+        )}
         {visual && (
           <Button
             testID="share-story"

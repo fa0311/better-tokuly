@@ -14,18 +14,16 @@ import {
   isOpenAudience,
   NOTE_MAX_CHARS,
   type NotePlace,
-  newPoll,
   noteAudience,
   notesKeys,
-  type PollDraft,
   placeTag,
   pollInput,
-  pollReady,
   postsIntoChannel,
   replyAudience,
   startedAt,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
+import { checkPoll, NOTE_POLL, newPoll, type PollDraft } from "@tokuly/core/polls";
 import {
   BarChart3,
   CalendarClock,
@@ -61,6 +59,7 @@ import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { placeClient, placeKeys } from "#/features/places/api";
 import { PickPlaceDialog } from "#/features/places/find-place";
+import { PollEditor } from "#/features/polls/poll-editor";
 import { useSettings } from "#/features/settings";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
@@ -76,7 +75,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { postNote } from "./actions";
 import { draftClient, useHashtagSearch, useTrendingHashtags } from "./api";
-import { PollEditor, ScheduleField } from "./compose-extras";
+import { ResultsElsewhere, ScheduleField } from "./compose-extras";
 import { type ComposeContext, closeCompose } from "./compose-store";
 import { discardDraft, draftKey, loadDraft, saveDraft } from "./drafts";
 import { NoteBody } from "./note-card";
@@ -384,7 +383,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     !uploads.busy &&
     !post.isPending &&
     !saveToServer.isPending &&
-    (!poll || pollReady(poll)) &&
+    (!poll || checkPoll(poll, NOTE_POLL).ready) &&
     (!scheduleOpen || scheduleAt !== undefined);
   const submit = () =>
     scheduleOpen && scheduleAt ? saveToServer.mutate(scheduleAt) : post.mutate();
@@ -696,12 +695,20 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           )}
 
           {poll && (
-            <PollEditor
-              poll={poll}
-              forEveryone={(inChannel || audience.key === "public") && !adultsOnly}
-              onChange={setPoll}
-              onRemove={() => setPoll(undefined)}
-            />
+            <div className="mt-3">
+              <PollEditor
+                place={NOTE_POLL}
+                poll={poll}
+                onChange={setPoll}
+                onRemove={() => setPoll(undefined)}
+                note={
+                  // Everyone may see the note, so it goes to other servers if the account federates.
+                  (inChannel || audience.key === "public") &&
+                  !adultsOnly &&
+                  poll.results === "afterVoting" && <ResultsElsewhere />
+                }
+              />
+            </div>
           )}
           {scheduleOpen && (
             <ScheduleField
@@ -749,9 +756,9 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               <EyeOff className="size-5" />
             </ToolButton>
             <ToolButton
-              label={t("compose.poll.title")}
+              label={t("polls:title")}
               pressed={poll !== undefined}
-              onClick={() => setPoll(poll ? undefined : newPoll())}
+              onClick={() => setPoll(poll ? undefined : newPoll(NOTE_POLL))}
             >
               <BarChart3 className="size-5" />
             </ToolButton>

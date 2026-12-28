@@ -1,3 +1,4 @@
+import { parseLookback } from "@tokuly/core/lookback/address";
 import { parseConversationSearch } from "#/features/chat/conversation-search";
 import { parseDiscoverSearch } from "#/features/community/discover-search";
 import { parseThreadSearch } from "#/features/community/thread-search";
@@ -5,6 +6,7 @@ import { validateBrowseSearch } from "#/features/emoji/browse-search";
 import { parseFriendsSearch } from "#/features/friends/tabs";
 import { parseMapSearch } from "#/features/map/map-search";
 import { parseNotesSearch } from "#/features/notes/notes-search";
+import { parseAssignmentsSearch } from "#/features/school/assignments-search";
 import { parseDeviceSearch, parseTokenSearch } from "#/lib/link-secrets";
 
 /**
@@ -19,9 +21,11 @@ export const SEARCH_PARSERS: Record<string, (search: Record<string, unknown>) =>
   "/emoji": validateBrowseSearch,
   "/friends": parseFriendsSearch,
   "/g/$handle/t/$threadId": parseThreadSearch,
+  "/lookback": (search) => parseLookback(search),
   "/map": parseMapSearch,
   "/notes": parseNotesSearch,
   "/reset-password": parseTokenSearch,
+  "/school/assignments": parseAssignmentsSearch,
   "/undo-email-change": parseTokenSearch,
   "/verify-email": parseTokenSearch,
 };

@@ -7,7 +7,7 @@ export default [
   { name: "miniapps/index" },
   {
     name: "miniapps/[id]/about",
-    options: () => ({ title: i18n.t("mobile:miniApps.about.title") }),
+    options: () => ({ title: i18n.t("miniapps:about.title") }),
   },
   { name: "pay/[id]", options: () => ({ title: i18n.t("wallet:appPayment.page.title") }) },
 ] satisfies ScreenEntry[];

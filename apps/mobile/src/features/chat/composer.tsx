@@ -15,8 +15,18 @@ import {
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
+import { CHAT_POLL } from "@tokuly/core/polls";
 import { Image } from "expo-image";
-import { Aperture, Camera, FileText, Images, LayoutGrid, MapPin, X } from "lucide-react-native";
+import {
+  Aperture,
+  BarChart3,
+  Camera,
+  FileText,
+  Images,
+  LayoutGrid,
+  MapPin,
+  X,
+} from "lucide-react-native";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -34,6 +44,7 @@ import { pickFile } from "#/features/media/files";
 import type { LocalMedia } from "#/features/media/posts";
 import { VideoStill } from "#/features/media/video-still";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
+import { PollSheet } from "#/features/polls";
 import { useHanded } from "#/features/share/shared";
 import { useNowUntil } from "#/lib/clock";
 import { WEB_URL } from "#/lib/config";
@@ -136,6 +147,7 @@ export function Composer({
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [onceChosen, setOnceChosen] = useState(false);
   const [place, setPlace] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [miniApps, setMiniApps] = useState(false);
   const [saving, setSaving] = useState(false);
   // A manager of an anonymous group speaks as themselves there, or as the group.
@@ -381,8 +393,8 @@ export function Composer({
       </Text>
     );
 
-  // What the room takes: only words and stamps while a message request waits, and in a secret talk
-  // what can be encrypted here.
+  // What the room takes: only words, stamps and polls while a message request waits, and in a secret
+  // talk what can be encrypted here.
   const takes: ComposerAdd[] = [];
   if (!textOnly)
     takes.push(
@@ -427,6 +439,14 @@ export function Composer({
     );
   if (!textOnly && onRequestPov)
     takes.push({ key: "pov", label: t("composer.pov"), icon: Aperture, onPress: onRequestPov });
+  if (!secret)
+    takes.push({
+      key: "poll",
+      label: t("polls:title"),
+      icon: BarChart3,
+      disabled: mustWait,
+      onPress: () => setPolling(true),
+    });
   takes.push(...adds);
   if (!secret && assists)
     takes.push({
@@ -573,6 +593,24 @@ export function Composer({
             }}
           />
         </Suspense>
+      )}
+      {polling && (
+        <PollSheet
+          place={CHAT_POLL}
+          title={t("poll.title")}
+          submitLabel={t("composer.send")}
+          namespace="chat"
+          send={({ question, ...poll }) => {
+            send(queryClient, conversationId, {
+              text: question,
+              poll,
+              asGroup,
+              replyTo: replyTo ?? undefined,
+            });
+            onDone();
+          }}
+          onClose={() => setPolling(false)}
+        />
       )}
       <MiniAppPicker
         visible={miniApps}

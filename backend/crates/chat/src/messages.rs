@@ -9,6 +9,7 @@ use tokuly_media::{
     assets::{self, AssetRow},
     text_links,
 };
+use tokuly_polls::NewPoll;
 use tokuly_proto::{
     chat::{self as pb, list_messages_request::Position},
     common::{PageInfo, SubjectType},
@@ -172,12 +173,13 @@ impl Chat {
         let has_stamp = !req.stamp_id.is_empty();
         let has_media = !req.attachment_asset_ids.is_empty();
         let location = req.location.as_option();
-        let extras = usize::from(has_stamp) + usize::from(has_media) + usize::from(location.is_some());
+        let poll = req.poll.as_option();
+        let extras = [has_stamp, has_media, location.is_some(), poll.is_some()].into_iter().filter(|&has| has).count();
         ensure!(
             extras <= 1 && (text.is_empty() || !(has_stamp || location.is_some())),
             invalid,
             "MESSAGE_CONTENT_CONFLICT",
-            "a message is text, a stamp, media with an optional caption, or a location"
+            "a message is text, a stamp, media with an optional caption, a location, or a poll with an optional question"
         );
         ensure!(extras == 1 || !text.is_empty(), invalid, "MESSAGE_EMPTY", "the message is empty");
 
@@ -191,6 +193,10 @@ impl Chat {
             Draft { stamp_id: Some(stamp_id), ..Draft::from_user(msg::STAMP, user_id) }
         } else if let Some(location) = location {
             Draft { location: Some(validate_location(location)?), ..Draft::from_user(msg::LOCATION, user_id) }
+        } else if let Some(poll) = poll {
+            let poll = NewPoll::from_input(poll)?;
+            let (mentions, mention_all) = self.resolve_mentions(&access.conv, &text).await?;
+            Draft { text, mentions, mention_all, poll: Some(poll), ..Draft::from_user(msg::POLL, user_id) }
         } else {
             let attachments = self
                 .resolve_attachments(user_id, &req.attachment_asset_ids, CHAT_PURPOSES, content::MAX_ATTACHMENTS)
@@ -249,7 +255,7 @@ impl Chat {
             return Ok((access, existing, true));
         }
         let mut draft = self.compose(&access, req).await?;
-        let plain = matches!(draft.kind, msg::TEXT | msg::STAMP);
+        let plain = matches!(draft.kind, msg::TEXT | msg::STAMP | msg::POLL);
         let permit = self.ensure_can_send(&access, if plain { Content::Plain } else { Content::Rich }).await?;
         self.limit_sending(user_id).await?;
         draft.client_id = Some(req.client_id.clone());
@@ -373,23 +379,32 @@ impl Chat {
         Ok((access, updated))
     }
 
+    /// Whether the message is the caller's own, or theirs to see to: in a
+    /// group, managers do to the messages of those below them what these do
+    /// themselves (delete one, end its poll), as with removing members: the
+    /// owner to anyone's, admins to plain members' (and of people no longer in
+    /// the group). What was posted as the group is every manager's: a refusal
+    /// would tell whose it is.
+    pub(crate) async fn answers_for(&self, access: &Access, row: &MessageRow) -> AppResult<bool> {
+        if row.sender_id == Some(access.me.user_id) {
+            return Ok(true);
+        }
+        if !access.conv.is_group() || !access.me.manages() {
+            return Ok(false);
+        }
+        if row.as_group {
+            return Ok(true);
+        }
+        let author_role = match row.sender_id {
+            Some(author) => access::find_member(&self.core, row.conversation_id, author).await?.map(|m| m.role),
+            None => None,
+        };
+        Ok(access.me.role > author_role.unwrap_or(role::MEMBER))
+    }
+
     pub(crate) async fn delete_message(&self, user_id: Uuid, message_id: Uuid) -> AppResult<(Access, MessageRow)> {
         let (access, row) = self.message_access(user_id, message_id).await?;
-        let own = row.sender_id == Some(user_id);
-        // In a group, managers delete the messages of those below them, as
-        // with removing members: the owner anyone's, admins plain members'
-        // (and of people no longer in the group). What was posted as the
-        // group is every manager's: a refusal would tell whose it is.
-        let outranks = access.conv.is_group()
-            && access.me.manages()
-            && (row.as_group || {
-                let author_role = match row.sender_id {
-                    Some(author) => access::find_member(&self.core, row.conversation_id, author).await?.map(|m| m.role),
-                    None => None,
-                };
-                access.me.role > author_role.unwrap_or(role::MEMBER)
-            });
-        ensure!(own || outranks, denied, "NOT_ALLOWED", "you can only delete your own messages");
+        ensure!(self.answers_for(&access, &row).await?, denied, "NOT_ALLOWED", "you can only delete your own messages");
         ensure!(
             !matches!(row.kind, msg::SYSTEM | msg::CALL | msg::POV_REQUEST),
             precondition,
@@ -450,7 +465,7 @@ impl Chat {
         if !takedown && row.sender_id.is_some() && row.kind != msg::ENCRYPTED {
             sqlx::query("INSERT INTO chat_removed_texts (message_id, text, reason) VALUES ($1, $2, $3)")
                 .bind(message_id)
-                .bind(subjects::reported_text(&row))
+                .bind(subjects::reported_text(&mut tx, &row).await?)
                 .bind(removed::DELETED)
                 .execute(&mut *tx)
                 .await?;
@@ -492,6 +507,7 @@ impl Chat {
         release_uploads(&mut tx, &[message_id]).await?;
         sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM chat_view_once WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
+        tokuly_polls::delete(&mut tx, &[message_id]).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM chat_pins WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         // What Tokuly Bot looked up for it, with what it was asked to search for. The answer stays, and

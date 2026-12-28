@@ -125,14 +125,14 @@ describe("a new thread", () => {
     await show(<ComposeThreadScreen handle="neko" />);
     await fireEvent.changeText(await screen.findByTestId("compose-title"), "お昼なに食べる？");
     await fireEvent.press(screen.getByTestId("compose-add-poll"));
-    await fireEvent.changeText(screen.getByTestId("compose-poll-option-0"), "カレー");
-    await fireEvent.changeText(screen.getByTestId("compose-poll-option-1"), "カレー");
+    await fireEvent.changeText(screen.getByTestId("poll-input-0"), "カレー");
+    await fireEvent.changeText(screen.getByTestId("poll-input-1"), "カレー");
     await fireEvent.press(screen.getByTestId("compose-post"));
     expect(await screen.findByText(/^アンケートを確認してね/)).toBeOnTheScreen();
     expect(screen.getByTestId("compose-post")).toBeDisabled();
-    await fireEvent.changeText(screen.getByTestId("compose-poll-option-1"), "ラーメン");
-    await fireEvent(screen.getByTestId("compose-poll-multiple"), "valueChange", true);
-    await fireEvent.press(screen.getByTestId("compose-poll-deadline-day"));
+    await fireEvent.changeText(screen.getByTestId("poll-input-1"), "ラーメン");
+    await fireEvent(screen.getByTestId("poll-multiple"), "valueChange", true);
+    await fireEvent.press(screen.getByTestId("poll-for-86400"));
     await fireEvent.press(screen.getByTestId("compose-post"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]?.request).toMatchObject({

@@ -37,6 +37,7 @@ export default {
     sort: { all: "ぜんぶ", popular: "にんき", new: "しんちゃく" },
     count: "{{count}}個",
     categories: "カテゴリ",
+    sortLabel: "ならびかた",
     allCategories: "すべて",
     uncategorized: "未分類",
     empty: "まだ絵文字がないよ",
@@ -54,8 +55,6 @@ export default {
     showSensitiveHint: "オフのときは、ぼかして表示するよ。",
   },
   detail: {
-    notFound: "その絵文字は見つからないよ",
-    notFoundBody: "{{code}} はなくなったか、まだ公開されていないみたい。",
     showSensitive: "タップして表示する",
     hideSensitive: "またぼかす",
     toCatalog: "絵文字をさがす",

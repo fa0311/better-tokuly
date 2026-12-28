@@ -100,7 +100,11 @@ env:
 - tapOn: { id: "note-add-poll" }
 - tapOn: { id: "poll-input-0" }
 - inputText: "カラオケ"
-- tapOn: { id: "poll-input-1" }
+# The second choice is behind the bar while the keyboard is up.
+- runFlow: ../subflows/done-typing.yaml
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: poll-input-1 }
 - inputText: "ボウリング"
 # Not hideKeyboard: on Android that is a back press, which the composer answers with "keep
 # writing, discard or draft?" when the keyboard has already gone. The bar rides on the keyboard.
@@ -108,7 +112,7 @@ env:
 - extendedWaitUntil:
     visible: ${output.mine}
     timeout: 15000
-- assertVisible: { id: "note-poll" }
+- assertVisible: { id: "poll" }
 # On top, under the stories: the list has not moved past them.
 - assertVisible: { id: "day-row" }
 

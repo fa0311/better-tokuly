@@ -50,11 +50,6 @@ export function useVlogDayVideo(date: string, enabled: boolean) {
   return useQuery({ ...vlogQueries.dayVideo(vlogClient, date), enabled });
 }
 
-export function useVlogCalendar(of: string) {
-  const { year, month } = yearAndMonth(of);
-  return useQuery(vlogQueries.calendar(vlogClient, year, month));
-}
-
 export function useMomentCalendar(of: string) {
   const { year, month } = yearAndMonth(of);
   return useQuery(momentQueries.calendar(momentClient, year, month));

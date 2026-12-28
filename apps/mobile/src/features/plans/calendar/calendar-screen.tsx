@@ -1,25 +1,31 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { plans, toDate } from "@tokuly/api";
+import { plans } from "@tokuly/api";
 import { formatMonth, monthOf } from "@tokuly/core/format";
 import {
   CALENDAR_KINDS,
+  type ChosenKinds,
   calendarIcsEvents,
   calendarKindOf,
+  dotsOfDay,
   entriesByDay,
+  entriesOfKinds,
+  entryTimes,
   entryTitle,
   formatDay,
   formatTime,
   monthPlans,
   todayYmd,
+  toggleKind,
 } from "@tokuly/core/plans";
 import { localized } from "@tokuly/core/quest";
 import { router, Stack } from "expo-router";
 import { CalendarArrowDown, CalendarPlus, ChevronRight, Hourglass } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { FilterChip } from "#/components/choice-chips";
 import { UserFace } from "#/components/identity";
 import { MonthGrid } from "#/components/month-grid";
 import { NotRead, notRead, Page } from "#/components/page";
@@ -33,14 +39,14 @@ import { CountdownSheet } from "../countdowns/countdown-sheet";
 import { planClient, useCalendar, usePlanZone } from "../data";
 import { RsvpChip } from "../parts";
 
-/** Where an entry leads: its screen here (every plans path has one), else the web's. */
+/** Where an entry leads: its screen here, else the web's. */
 const openPath = (path: string) => router.push((screenFor(path) ?? webScreenHref(path)) as never);
 
 /**
- * `/plans/calendar`: the month with everything dated — plans, poll
- * deadlines, countdowns, milestones, friends' birthdays — as coloured dots,
- * the tapped day spelled out under it, a plan or a countdown on that day, and
- * the month as a calendar file.
+ * `/plans/calendar`: the month with everything dated — plans, events, exams, assignments, rooms,
+ * streams, poll deadlines, countdowns, milestones, friends' birthdays — as coloured dots, with a chip
+ * per kind that filters it, the tapped day spelled out under it, a plan or a countdown on that day,
+ * and the month as a calendar file.
  */
 export function CalendarScreen() {
   const { t, i18n } = useTranslation("plans");
@@ -51,8 +57,10 @@ export function CalendarScreen() {
   const [month, setMonth] = useState(monthOf(today));
   const [counting, setCounting] = useState(false);
   const calendar = useCalendar(month);
+  const [chosen, setChosen] = useState<ChosenKinds>([]);
   const entries = calendar.data ?? [];
-  const byDay = entriesByDay(entries);
+  const shown = entriesOfKinds(entries, chosen);
+  const byDay = entriesByDay(shown, month);
   const queryClient = useQueryClient();
   const exportMonth = useMutation({
     mutationFn: async () => {
@@ -98,10 +106,6 @@ export function CalendarScreen() {
           today={today}
           day={(date, inMonth) => {
             const items = inMonth ? (byDay.get(date) ?? []) : [];
-            // One dot per kind on the day, at most three.
-            const kinds = [
-              ...new Map(items.map((item) => [item.kind, calendarKindOf(item)])).values(),
-            ].slice(0, 3);
             const name = formatDay(date, i18n.language, today);
             return {
               label:
@@ -115,7 +119,7 @@ export function CalendarScreen() {
               chosen: date === day,
               active: items.length > 0,
               paper: date === day ? colors["brand-soft"] : undefined,
-              mark: kinds.map((kind) => (
+              mark: dotsOfDay(items).map((kind) => (
                 <View
                   key={kind.key}
                   className="size-1.5 rounded-full"
@@ -125,22 +129,28 @@ export function CalendarScreen() {
             };
           }}
         />
-        <View
-          accessibilityLabel={t("calendar.legend")}
-          className="flex-row flex-wrap gap-x-3 gap-y-1 px-2 pt-2 pb-1"
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          accessibilityLabel={t("calendar.filter")}
+          contentContainerStyle={{ gap: 8, paddingHorizontal: 8, paddingVertical: 8 }}
         >
-          {Object.values(CALENDAR_KINDS).map((kind) => (
-            <View key={kind.key} className="flex-row items-center gap-1">
-              <View
-                className="size-2 rounded-full"
-                style={{ backgroundColor: colors[kind.color] }}
-              />
-              <Text className="text-xs font-bold text-ink-soft">
-                {t(`calendar.kind.${kind.key}`)}
-              </Text>
-            </View>
+          {CALENDAR_KINDS.map((kind) => (
+            <FilterChip
+              key={kind.key}
+              testID={`calendar-kind-${kind.key}`}
+              active={chosen.includes(kind.key)}
+              label={t(`calendar.kind.${kind.key}`)}
+              leading={
+                <View
+                  className="size-3 rounded-full border border-surface"
+                  style={{ backgroundColor: colors[kind.color] }}
+                />
+              }
+              onPress={() => setChosen(toggleKind(chosen, kind.key))}
+            />
           ))}
-        </View>
+        </ScrollView>
       </Card>
 
       <View testID="calendar-day" className="gap-2">
@@ -153,12 +163,12 @@ export function CalendarScreen() {
           <NotRead query={calendar} />
         ) : dayEntries.length === 0 ? (
           <Text className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
-            {t("calendar.emptyDay")}
+            {t(chosen.length === 0 ? "calendar.emptyDay" : "calendar.emptyFiltered")}
           </Text>
         ) : (
           dayEntries.map((entry, index) => {
             const kind = calendarKindOf(entry);
-            const start = toDate(entry.startAt);
+            const { start, until } = entryTimes(entry, day);
             const label = entry.title ? localized(entry.label, i18n.language) : "";
             return (
               <Pressable
@@ -187,9 +197,21 @@ export function CalendarScreen() {
                         {label || t(`calendar.kind.${kind.key}`)}
                       </Text>
                     </View>
-                    <Text className="text-sm font-bold text-ink-soft">
-                      {start ? formatTime(start, i18n.language, zone) : t("calendar.allDay")}
-                    </Text>
+                    {start && (
+                      <Text className="text-sm font-bold text-ink-soft">
+                        {formatTime(start, i18n.language, zone)}
+                      </Text>
+                    )}
+                    {until && (
+                      <Text className="text-sm font-bold text-ink-soft">
+                        {t("calendar.until", { day: formatDay(until, i18n.language, today) })}
+                      </Text>
+                    )}
+                    {!start && !until && (
+                      <Text className="text-sm font-bold text-ink-soft">
+                        {t("calendar.allDay")}
+                      </Text>
+                    )}
                   </View>
                 </View>
                 {entry.kind === plans.CalendarEntryKind.PLAN &&
@@ -230,7 +252,7 @@ export function CalendarScreen() {
         <Text className="px-1 pt-2 text-xs text-ink-faint">
           {t("calendar.monthSummary", {
             month: formatMonth(month, i18n.language),
-            count: entries.length,
+            count: shown.length,
           })}
         </Text>
         <Button

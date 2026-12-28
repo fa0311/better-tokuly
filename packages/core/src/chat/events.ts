@@ -8,7 +8,14 @@ import {
   readConversation,
 } from "./conversation-cache";
 import { chatKeys } from "./keys";
-import { storeCreated, storeGrown, storeReaction, storeRead, storeUpdated } from "./message-cache";
+import {
+  storeCreated,
+  storeGrown,
+  storePoll,
+  storeReaction,
+  storeRead,
+  storeUpdated,
+} from "./message-cache";
 import { countsAsUnread, laterSeq, mentionsUser } from "./model";
 import type { MessagePager } from "./pager";
 import { personId } from "./person";
@@ -159,6 +166,9 @@ export function applyChatEvent(
       void queryClient.invalidateQueries({
         queryKey: ["chat", "reactions", event.value.messageId],
       });
+      break;
+    case "pollChanged":
+      storePoll(queryClient, event.value.conversationId, event.value);
       break;
     case "readReceipt":
       // Somebody of an anonymous group, not told who; named readers are the app's to keep.

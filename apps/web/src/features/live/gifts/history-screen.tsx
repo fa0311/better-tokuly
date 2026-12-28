@@ -5,8 +5,8 @@ import { liveQueries, tierByLevel } from "@tokuly/core/live";
 import { useState } from "react";
 import { UserByline, useNameOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
@@ -99,15 +99,19 @@ function GiftList({
 }) {
   const tiers = useGiftTiers().data?.tiers ?? [];
   const gifts = query.data?.pages.flatMap((page) => page.gifts) ?? [];
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-      </div>
+      <NotRead
+        query={query}
+        namespace="live"
+        loading={
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        }
+      />
     );
-  if (query.isLoadingError)
-    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />;
   if (gifts.length === 0) return <Nothing of={received ? "giftsReceived" : "giftsSent"} />;
   return (
     <>

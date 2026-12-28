@@ -8,6 +8,9 @@
 
 export {
   dropPath,
+  type FootprintsOf,
+  footprintsOf,
+  footprintsPath,
   foundPath,
   type MapPoint,
   type MapSubject,

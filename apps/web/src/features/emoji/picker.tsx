@@ -182,6 +182,7 @@ function PickerPanel({
   const catalog = useCatalog();
   const unicode = useUnicodeTable();
   const deck = useDeck();
+  // Unread is quiet: the shelf of recent ones is left out; every emoji is below.
   const recent = useRecentEmoji();
   const [tab, setTab] = useState(HOME);
   const [text, setText] = useState("");

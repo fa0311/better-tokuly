@@ -35,6 +35,7 @@ import notifications from "./notifications";
 import permissions from "./permissions";
 import places from "./places";
 import plans from "./plans";
+import polls from "./polls";
 import profile from "./profile";
 import profileBook from "./profileBook";
 import quest from "./quest";
@@ -82,6 +83,7 @@ export default {
   spaces,
   community,
   plans,
+  polls,
   places,
   history,
   footprints,

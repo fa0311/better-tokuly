@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { validateBrowseSearch } from "@tokuly/core/stamps/shelves";
 import { BrowseScreen } from "#/features/stamps/browse-screen";
-import { validateBrowseSearch } from "#/features/stamps/browse-search";
 
 export const Route = createFileRoute("/_app/stamps/browse")({
   // The search, shelf, tag and price filter live in the address:

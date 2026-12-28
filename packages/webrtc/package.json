@@ -7,6 +7,7 @@
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
+    "./keeps-up": "./src/keeps-up.ts",
     "./session": "./src/session.ts"
   },
   "scripts": {

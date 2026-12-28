@@ -561,7 +561,7 @@ test("a friends-only stream: a stranger cannot play it, and a friend who is unfr
   baseExpect(await reasonOf(getStream(request, stream.id, stranger))).toBe("STREAM_NOT_FOUND");
   const outsider = await browserOf(browser, testInfo, stranger);
   await outsider.goto(`/live/${stream.shortId}`);
-  await expect(outsider.getByText("この配信は見つからないよ")).toBeVisible();
+  await expect(outsider.getByTestId("gone")).toBeVisible();
   await expect(outsider.getByTestId("live-player")).toHaveCount(0);
   await outsider.context().close();
 
@@ -573,7 +573,7 @@ test("a friends-only stream: a stranger cannot play it, and a friend who is unfr
 
   // The friendship ends: the media server cuts the session and the page lands where a stranger's does.
   await rpc(request, "tokuly.social.v1.FriendService/RemoveFriend", { userId: friend.userId }, me);
-  await expect(viewer.getByText("この配信は見つからないよ")).toBeVisible({ timeout: 40_000 });
+  await expect(viewer.getByTestId("gone")).toBeVisible({ timeout: 40_000 });
   await expect(viewer.getByTestId("live-player")).toHaveCount(0);
   await viewer.context().close();
 });
@@ -858,9 +858,7 @@ test("a poll that opened and closed while the room was subscribing is listed onc
 
   // The gateway answers once the subscription is in place; the room reads the polls again then.
   gate.release();
-  await expect(
-    page.getByTestId("poll-card").filter({ hasText: "すきまのアンケート" }),
-  ).toBeVisible();
+  await expect(page.getByTestId("poll").filter({ hasText: "すきまのアンケート" })).toBeVisible();
   await expect(page.getByText("これまでのアンケート")).toBeVisible();
 });
 
@@ -875,7 +873,7 @@ test("a poll says what is wrong before it is sent, counting characters as the se
   await page.getByRole("button", { name: "アンケートをはじめる" }).click();
   const dialog = page.getByRole("dialog");
   const start = dialog.getByRole("button", { name: "スタート！" });
-  const option = (number: number) => dialog.getByLabel(`選択肢 ${number}`, { exact: true });
+  const option = (number: number) => dialog.getByLabel(`選択肢${number}`, { exact: true });
 
   // The same option twice (the server compares them cleaned): said, and nothing to send.
   await dialog.getByLabel("質問").fill("どれにする？");
@@ -891,7 +889,7 @@ test("a poll says what is wrong before it is sent, counting characters as the se
   await option(2).fill("👍🏽".repeat(50));
   await expect(start).toBeEnabled();
   await start.click();
-  await expect(page.getByTestId("poll-card")).toContainText("👍🏽".repeat(50));
+  await expect(page.getByTestId("poll")).toContainText("👍🏽".repeat(50));
 });
 
 test("a poll round trip: the streamer opens it, a viewer votes, the results move for both", async ({
@@ -911,15 +909,15 @@ test("a poll round trip: the streamer opens it, a viewer votes, the results move
   await page.getByRole("button", { name: "アンケートをはじめる" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("質問").fill("今日のおやつは？");
-  await dialog.getByLabel("選択肢 1").fill("たいやき");
-  await dialog.getByLabel("選択肢 2").fill("クレープ");
+  await dialog.getByLabel("選択肢1").fill("たいやき");
+  await dialog.getByLabel("選択肢2").fill("クレープ");
   await dialog.getByRole("button", { name: "スタート！" }).click();
 
-  const card = viewer.getByTestId("poll-card");
+  const card = viewer.getByTestId("poll");
   await expect(card).toContainText("今日のおやつは？");
   await card.getByRole("button", { name: "クレープ" }).click();
-  await expect(card.getByTestId("poll-share").last()).toHaveText("100%");
-  await expect(page.getByTestId("poll-card").getByTestId("poll-votes")).toHaveText("1票");
+  await expect(card.getByTestId("poll-share").last()).toHaveText("100%（1票）");
+  await expect(page.getByTestId("poll").getByTestId("poll-facts")).toContainText("1人が投票");
 
   const polls = await rpc<{ polls: { totalVotes?: string }[] }>(
     request,

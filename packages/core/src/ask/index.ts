@@ -3,7 +3,7 @@
  * options of the box, the inbox and the Q&A page, cache edits after a move
  * or an answer, what a pushed `AskEvent` changes, the limits and the share
  * links; compliment polls (`./polls`), flames (`./flames`) and prompts
- * (`./prompts`). The share card stays in the web app.
+ * (`./prompts`); the picture of a box or an answer to share (`./card`).
  */
 
 /** A text the server sends in both languages (a poll's question), in the app's. */
@@ -16,6 +16,17 @@ export {
   refreshInbox,
   rememberCounts,
 } from "./cache";
+export {
+  type AnswerCard,
+  type BoxCard,
+  CARD_COLORS,
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  type CardShape,
+  cardShapes,
+  roughWidth,
+  type ShareCard,
+} from "./card";
 export { flameQueries, hintOnOffer, hintShortfall, knownFlame, rememberFlame } from "./flames";
 export { askKeys } from "./keys";
 export {

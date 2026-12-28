@@ -5,7 +5,7 @@ import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text } from "react-native";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -61,11 +61,7 @@ export function PersonalStamps({
       void queryClient.invalidateQueries({ queryKey: stampKeys.personal });
     },
   });
-  if (personal.isPending) return <Spinner />;
-  if (personal.isLoadingError)
-    return (
-      <LoadFailed error={personal.error} retry={() => void personal.refetch()} namespace={NS} />
-    );
+  if (notRead(personal)) return <NotRead query={personal} namespace={NS} />;
   const stamps = personal.data ?? [];
   return (
     <>

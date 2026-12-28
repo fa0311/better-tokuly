@@ -1,10 +1,12 @@
 import { normalizeHashtag } from "@tokuly/core/notes";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { EmptyState } from "#/components/page";
 import { useCreateSubject } from "#/features/create/store";
 import { useTimeline } from "./data";
-import { Timeline } from "./timeline";
+import { RefreshInHeader } from "./refresh-button";
+import { Timeline, type TimelineHandle } from "./timeline";
 
 /** A hashtag's notes, newest first, with a way to write one with the tag. */
 export function TagScreen({ tag: raw }: { tag: string }) {
@@ -17,12 +19,15 @@ export function TagScreen({ tag: raw }: { tag: string }) {
 function TagTimeline({ tag }: { tag: string }) {
   const { t } = useTranslation("notes");
   useCreateSubject(() => ({ note: { text: `#${tag} ` } }));
+  const timeline = useRef<TimelineHandle>(null);
   const source = { kind: "hashtag", tag } as const;
   // The same query as the timeline's: its first page says how many notes carry the tag.
   const count = Number(useTimeline(source).data?.pages[0]?.hashtag?.noteCount ?? 0n);
   return (
     <View className="flex-1 bg-bg" testID="tag-screen">
+      <RefreshInHeader refresh={() => timeline.current?.refresh()} />
       <Timeline
+        ref={timeline}
         source={source}
         empty={<EmptyState emoji="🏷️" title={t("tag.empty", { tag })} body={t("tag.emptyBody")} />}
         header={

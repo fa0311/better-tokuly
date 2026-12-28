@@ -216,7 +216,7 @@ export function useOpenInRail(
 
 /**
  * Says on `rail` itself towards which edges it has more to scroll to (`data-more-left`,
- * `data-more-right`), for the fade of those edges. `content` changes when its items do.
+ * `data-more-right`), for the fade of those edges (`rail-fade` in `look.css`). `content` changes when its items do.
  */
 export function useRailEdges(rail: RefObject<HTMLElement | null>, content: string): void {
   // Again whenever other items are in it.

@@ -14,6 +14,7 @@ import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -21,8 +22,6 @@ import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
 import { shiftDate, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, shortKeys, useShort } from "../api";
 import type { AnalyticsSearch } from "./analytics-search";
@@ -69,10 +68,16 @@ export function AnalyticsScreen({
 
   return (
     <Page title={t("analytics.title")} back="/shorts/studio" wide>
-      {channelsQuery.isPending ? (
-        <Held>
-          <Skeleton className="h-96 rounded-card" />
-        </Held>
+      {notRead(channelsQuery) ? (
+        <NotRead
+          query={channelsQuery}
+          namespace="shorts"
+          loading={
+            <Held>
+              <Skeleton className="h-96 rounded-card" />
+            </Held>
+          }
+        />
       ) : channels.length === 0 ? (
         <EmptyState
           emoji="📊"
@@ -133,13 +138,12 @@ export function AnalyticsScreen({
               label: t("analytics.range", { count: value }),
             }))}
           />
-          {readFailed(report) || (search.short && readFailed(short)) ? (
-            <EmptyState
-              emoji="😵‍💫"
-              title={errorMessage(report.error ?? short.error, { namespace: "shorts" })}
+          {!report.data || (search.short && notRead(short)) ? (
+            <NotRead
+              query={search.short ? [report, short] : report}
+              namespace="shorts"
+              loading={<Skeleton className="h-96 rounded-card" />}
             />
-          ) : !report.data ? (
-            <Skeleton className="h-96 rounded-card" />
           ) : (
             <ReportView
               report={report.data}

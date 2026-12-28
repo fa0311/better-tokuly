@@ -131,7 +131,7 @@ export function MiniAppScreen({
   /** The person's own draft instead of the approved copy, in developer mode. */
   draft?: boolean;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation(["miniapps", "mobile"]);
   const { colors } = useTheme();
   const query = useMiniApp(appId, draft);
   const miniApp = query.data?.miniApp;
@@ -160,12 +160,12 @@ export function MiniAppScreen({
             </Text>
           ) : (
             <>
-              <Text className="text-lg font-black text-ink">{t("miniApps.unavailable")}</Text>
+              <Text className="text-lg font-black text-ink">{t("unavailable.title")}</Text>
               <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
             </>
           )}
           <Button center variant="secondary" onPress={() => goBack()}>
-            {t("miniApps.back")}
+            {t("back")}
           </Button>
         </View>
       </SafeAreaView>
@@ -213,7 +213,7 @@ function Host({
   const newest = useNewest();
   const titleOf = useTitleOf();
   const geolocationE2E = geolocationE2EConfig();
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation(["miniapps", "mobile"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const me = useMe();
@@ -573,7 +573,7 @@ function Host({
           <IconButton
             look="bar"
             testID="mini-app-menu"
-            label={t("miniApps.menu.open")}
+            label={t("menu.open")}
             onPress={() => setMenu(true)}
             icon={<MoreHorizontal size={22} color={colors.ink} />}
           />
@@ -586,8 +586,8 @@ function Host({
           </Text>
           <Text numberOfLines={1} className="text-[11px] font-bold text-ink-faint">
             {draft
-              ? t("miniApps.draft", { origin: shownAddress(origin) })
-              : t("miniApps.byline", {
+              ? t("draft", { origin: shownAddress(origin) })
+              : t("byline", {
                   handle: newest({ user: miniApp.developer }).user?.handle ?? "",
                 })}
           </Text>
@@ -605,7 +605,7 @@ function Host({
 
       {left ? (
         <View className="flex-1 items-center justify-center gap-3 px-6" testID="mini-app-left">
-          <Text className="text-center font-black text-ink">{t("miniApps.left")}</Text>
+          <Text className="text-center font-black text-ink">{t("mobile:miniApps.left")}</Text>
           <Button
             center
             variant="secondary"
@@ -614,7 +614,7 @@ function Host({
               setReloads(reloads + 1);
             }}
           >
-            {t("miniApps.menu.reload")}
+            {t("menu.reload")}
           </Button>
         </View>
       ) : !cleared ? (
@@ -679,7 +679,7 @@ function Host({
         actions={[
           {
             key: "mini-app-reload",
-            label: t("miniApps.menu.reload"),
+            label: t("menu.reload"),
             onPress: () => {
               setLeft(false);
               setReloads(reloads + 1);
@@ -689,7 +689,7 @@ function Host({
             ? [
                 {
                   key: "mini-app-revoke",
-                  label: t("miniApps.menu.revoke"),
+                  label: t("menu.revoke"),
                   destructive: true,
                   onPress: () => void revoke(),
                 },
@@ -701,7 +701,7 @@ function Host({
             : [
                 {
                   key: "mini-app-report",
-                  label: t("miniApps.menu.report"),
+                  label: t("menu.report"),
                   destructive: true,
                   onPress: () => setReporting(true),
                 },

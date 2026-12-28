@@ -132,7 +132,8 @@ faster; `nice` changed nothing.
 - **Memory**: macOS compresses and swaps before it kills anything, so free memory says nothing. `memguard.sh` acts when the kernel
   reports a memory pressure of `warning` for a minute, or when 2 GB went to swap within a minute (measured: jest with a
   worker per core brought a warning of less than half a minute, no swap, and it ended with the job); at `critical` it also stops small compilers. It stops the same things in the
-  same order as on Linux, and only what belongs to the project: a browser or a build of the owner's is left alone.
+  same order as on Linux, and only what belongs to the project: a browser or a build of the owner's is left alone. A checkout's web server
+  it stopped has that as the last line of its own log (`logs/web-<name>.log`).
 - **Disk**: `diskguard.sh` goes by the free space `df` shows for the data volume, which leaves out what macOS would purge.
 - **Load**: the load average counts threads that wait for a core for a moment, and one test browser that draws the map
   in software has dozens. A load of 20 with cores idle is not an overload: look at `top`'s idle share.

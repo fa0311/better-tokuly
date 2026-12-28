@@ -25,7 +25,7 @@ import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { toast } from "#/components/toast";
 import { pickFile } from "#/features/media/files";
@@ -110,15 +110,8 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
           {t("studio.subtitles.add")}
         </Button>
       </View>
-      {tracks.isPending ? (
-        <Spinner />
-      ) : tracks.isLoadingError ? (
-        <LoadFailed
-          testID="subtitles-failed"
-          error={tracks.error}
-          retry={() => void tracks.refetch()}
-          namespace="video"
-        />
+      {notRead(tracks) ? (
+        <NotRead query={tracks} namespace="video" testID="subtitles-failed" />
       ) : tracks.data.length === 0 ? (
         <EmptyState
           emoji="💬"
@@ -345,8 +338,8 @@ function SubtitleForm({
             </Button>
             <Text className="flex-1 text-xs text-ink-faint">{t("studio.subtitles.fileHint")}</Text>
           </View>
-          {track && stored.isPending ? (
-            <Spinner />
+          {track && notRead(stored) ? (
+            <NotRead query={stored} namespace="video" />
           ) : (
             <form.AppField name="content" validators={{ onChange: subtitleFileRule }}>
               {(field) => (

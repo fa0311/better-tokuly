@@ -349,7 +349,7 @@ test.describe("areas and settings", () => {
       .getByRole("option", { name: /あしあと/ })
       .first()
       .click();
-    await expect(page).toHaveURL(/\/footprints$/);
+    await expect(page).toHaveURL(/\/map\?footprints=me$/);
 
     await page.goto("/search");
     await searchBox(page).fill("ダークモード");

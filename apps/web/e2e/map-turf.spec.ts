@@ -87,7 +87,7 @@ test("friends' ground is on the map in who knows it best, a tap names them, and 
   await expect(page.getByTestId("point-sheet")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("point-sheet")).toHaveCount(0);
-  const line = page.getByTestId("turf-bar");
+  const line = page.getByTestId("footprints-bar");
   await expect(line).toHaveCount(0);
   await openFromMore(page, "みんなのなわばりを見る");
   await expect(line).toHaveAttribute("data-state", "shown");
@@ -103,20 +103,21 @@ test("friends' ground is on the map in who knows it best, a tap names them, and 
   await people.first().getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/u/${ren.handle}`));
 
-  // It starts off again, and a calm map has none.
+  // The address of the map has it on: back from the profile it is there, the plain map has none.
+  await page.goBack();
+  await expect(line).toBeVisible();
   await page.goto("/map");
   await mapAtRest(page);
   await expect(line).toHaveCount(0);
+  // It lies over a calm map, which is how the map is kept; starting that leaves it.
   await openFromMore(page, "みんなのなわばりを見る");
   await expect(line).toBeVisible();
   await openFromMore(page, "しずかなマップにする");
   await expect(line).toHaveCount(0);
+  await expect(page.getByTestId("calm-bar")).toBeVisible();
   await openFromMore(page, "みんなのなわばりを見る");
-  await expect(page.getByText("しずかなマップのあいだは、なわばりはお休みだよ")).toBeVisible();
-  await expect(line).toHaveCount(0);
-  // What was on under it is there again.
-  await page.getByTestId("calm-close").click();
   await expect(line).toBeVisible();
+  await expect(page.getByTestId("calm-bar")).toHaveCount(0);
   // Back leaves it, and the map is still there.
   await page.goBack();
   await expect(line).toHaveCount(0);
@@ -136,14 +137,14 @@ test("turf says when it cannot be read, and is there on another try", async ({
   await page.goto("/map");
   await mapAtRest(page);
   await openFromMore(page, "みんなのなわばりを見る");
-  const line = page.getByTestId("turf-bar");
+  const line = page.getByTestId("footprints-bar");
   await expect(line).toHaveAttribute("data-state", "failed");
   const before = await line.boundingBox();
   broken = false;
-  await page.getByTestId("turf-retry").click();
+  await page.getByTestId("footprints-retry").click();
   // Nobody but me has been here.
   await expect(line).toHaveAttribute("data-state", "empty");
   expect(await line.boundingBox()).toEqual(before);
-  await page.getByTestId("turf-close").click();
+  await page.getByTestId("footprints-close").click();
   await expect(line).toHaveCount(0);
 });

@@ -15,7 +15,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, ListSkeleton, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sortable } from "#/components/sortable";
 import { Tabs } from "#/components/tabs";
@@ -102,9 +102,7 @@ export function LibraryScreen({ initialTab = "packs" }: { initialTab?: LibraryTa
 function SearchResults({ query, onOpen }: { query: string; onOpen: OpenStamp }) {
   const { t } = useTranslation(NS);
   const found = useLibrarySearch(query);
-  if (found.isPending) return <GridSkeleton />;
-  if (found.isLoadingError)
-    return <LoadFailed error={found.error} retry={() => void found.refetch()} namespace={NS} />;
+  if (notRead(found)) return <NotRead query={found} namespace={NS} loading={<GridSkeleton />} />;
   const stamps = found.data?.stamps.filter((item) => item.stampRef) ?? [];
   if (stamps.length === 0)
     return (
@@ -131,8 +129,8 @@ function InstalledPacks() {
     );
   return (
     <ScrollView>
-      {installed.isPending ? (
-        <Spinner />
+      {notRead(installed) ? (
+        <NotRead query={installed} namespace={NS} />
       ) : packs.length === 0 ? (
         <Nothing of="stampPacks" />
       ) : (
@@ -160,11 +158,8 @@ function Favorites({ onOpen }: { onOpen: OpenStamp }) {
   const stamps = (favorites.data?.pages.flatMap((page) => page.stamps) ?? []).filter(
     (item) => item.stampRef && item.favorited,
   );
-  if (favorites.isPending) return <GridSkeleton />;
-  if (favorites.isLoadingError)
-    return (
-      <LoadFailed error={favorites.error} retry={() => void favorites.refetch()} namespace={NS} />
-    );
+  if (notRead(favorites))
+    return <NotRead query={favorites} namespace={NS} loading={<GridSkeleton />} />;
   if (stamps.length === 0) return <Nothing of="stampFavorites" />;
   return (
     <StampGrid
@@ -256,8 +251,6 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
       )}
     </View>
   );
-  if (recents.isLoadingError)
-    return <LoadFailed error={recents.error} retry={() => void recents.refetch()} namespace={NS} />;
   return (
     <StampGrid
       stamps={stamps}
@@ -276,7 +269,13 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
         ) : undefined
       }
       header={controls}
-      empty={recents.isPending ? <GridSkeleton /> : <Nothing of="stampRecents" />}
+      empty={
+        notRead(recents) ? (
+          <NotRead query={recents} namespace={NS} loading={<GridSkeleton />} />
+        ) : (
+          <Nothing of="stampRecents" />
+        )
+      }
     />
   );
 }
@@ -285,11 +284,8 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
 function Purchased() {
   const purchased = usePurchased();
   const packs = purchased.data?.pages.flatMap((page) => page.packs) ?? [];
-  if (purchased.isPending) return <ListSkeleton />;
-  if (purchased.isLoadingError)
-    return (
-      <LoadFailed error={purchased.error} retry={() => void purchased.refetch()} namespace={NS} />
-    );
+  if (notRead(purchased))
+    return <NotRead query={purchased} namespace={NS} loading={<ListSkeleton />} />;
   return (
     <FlashList
       testID="stamp-purchased"
@@ -356,9 +352,7 @@ function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
       ...day.entries.map((entry) => ({ kind: "sent" as const, key: entry.id, entry })),
     ]);
   }, [log.data, i18n.language, t]);
-  if (log.isPending) return <ListSkeleton />;
-  if (log.isLoadingError)
-    return <LoadFailed error={log.error} retry={() => void log.refetch()} namespace={NS} />;
+  if (notRead(log)) return <NotRead query={log} namespace={NS} loading={<ListSkeleton />} />;
   return (
     <FlashList
       testID="stamp-log"

@@ -46,7 +46,7 @@ test("the hub groups every area into named sections, with search on top", async 
 });
 
 test("the primary item a page belongs to stays lit on nested pages", async ({ page, me: _me }) => {
-  test.slow(); // eighteen page loads
+  test.slow(); // twenty page loads
   const cases: [path: string, item: string][] = [
     ["/map", "マップ"],
     ["/places", "マップ"],
@@ -55,8 +55,7 @@ test("the primary item a page belongs to stays lit on nested pages", async ({ pa
     ["/tag/e2e", "ノート"],
     ["/bookmarks", "ノート"],
     ["/collections?user=e2e", "ノート"],
-    ["/activity", "ノート"],
-    ["/stories/archive", "ノート"],
+    ["/activity?tab=friends", "ノート"],
     ["/watch", "みる"],
     ["/watch/playlists", "みる"],
     ["/news", "みる"],
@@ -70,7 +69,15 @@ test("the primary item a page belongs to stays lit on nested pages", async ({ pa
   }
 
   // Everything that is opened from the hub lights the hub's own slot.
-  for (const path of ["/me", "/wallet", "/settings/appearance", "/friends", "/studio"]) {
+  for (const path of [
+    "/me",
+    "/lookback",
+    "/recap",
+    "/wallet",
+    "/settings/appearance",
+    "/friends",
+    "/studio",
+  ]) {
     await page.goto(path);
     await expect(current(page), path).toHaveAccessibleName("じぶん");
   }
@@ -113,7 +120,6 @@ test("ノート's tools are sub-pages, reachable on every screen", async ({ page
     ["リスト", "/notes/lists"],
     ["アンテナ", "/notes/antennas"],
     ["下書き", "/notes/drafts"],
-    ["ログ", "/activity"],
     ["保存したもの", "/bookmarks"],
     ["タイムライン", "/notes"],
   ]) {
@@ -124,6 +130,11 @@ test("ノート's tools are sub-pages, reachable on every screen", async ({ page
       "page",
     );
   }
+  // One's own log is a kind of ふりかえり, and the way there from ノート stays.
+  await notes.getByRole("link", { name: "ログ", exact: true }).click();
+  await expect(page).toHaveURL(/\/lookback\?kind=log$/);
+  await expect(page.getByRole("radio", { name: "ログ" })).toBeChecked();
+  await page.goto("/notes");
   // The timeline's own views are tabs under it, メンション among them.
   await expect(page.getByRole("tab", { name: "メンション" })).toBeAttached();
 });
@@ -135,7 +146,7 @@ test("the map leads to its sub-pages from its own chrome, and the bell to the no
   await page.goto("/map");
   const map = page.getByRole("navigation", { name: "マップのメニュー" });
   await map.getByRole("link", { name: "あしあと" }).click();
-  await expect(page).toHaveURL(/\/footprints$/);
+  await expect(page).toHaveURL(/\/map\?footprints=me$/);
   await expect(current(page)).toHaveAccessibleName("マップ");
   await page
     .getByRole("navigation", { name: "マップのメニュー" })
@@ -347,10 +358,8 @@ test("on a wide screen the rail holds the primary items, search and the bell, an
   const palette = page.getByRole("dialog", { name: "クイック検索" });
   await palette.getByRole("combobox").fill("あしあと");
   await palette.getByRole("option", { name: "あしあと マップ" }).click();
-  await expect(page).toHaveURL(/\/footprints$/);
-  // The map starting behind it takes the main thread for seconds where WebGL is drawn in software, and the
-  // palette's closing waits for its next frame.
-  await expect(palette).toBeHidden({ timeout: 40_000 });
+  await expect(page).toHaveURL(/\/map\?footprints=me$/);
+  await expect(palette).toBeHidden();
   await expect(current(page)).toHaveAccessibleName("マップ");
 });
 

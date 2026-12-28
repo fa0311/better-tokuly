@@ -50,17 +50,17 @@ env:
 - tapOn: { id: "compose-add-poll" }
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: compose-poll-option-0 }
+    env: { ID: poll-input-0 }
 - inputText: "curry"
 - runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: compose-poll-option-1 }
+    env: { ID: poll-input-1 }
 - inputText: "ramen"
 - runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: compose-poll-deadline-day }
+    env: { ID: poll-for-86400 }
 - takeScreenshot: 36-community-compose-media
 - runFlow:
     file: ../subflows/tap-in-view.yaml

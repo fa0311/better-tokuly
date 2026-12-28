@@ -1110,6 +1110,64 @@ test("a POV request is answered with the camera, and the answer is kept once it 
   await expect(page.getByTestId("message").filter({ hasText: "保存済み" })).toBeVisible();
 });
 
+test("a poll is asked from the composer, both vote, the result moves, and who asked ends it", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  const other = await browserOf(browser, testInfo, friend);
+  await openConversation(other, conversationId);
+  await openConversation(page, conversationId);
+
+  await page.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("menuitem", { name: "アンケート" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("質問（なくてもOK）").fill("お昼どうする？");
+  await dialog.getByLabel("選択肢1").fill("カレー");
+  await expect(dialog.getByRole("button", { name: "送信" })).toBeDisabled();
+  await dialog.getByLabel("選択肢2").fill("ラーメン");
+  await dialog.getByRole("button", { name: "送信" }).click();
+  await expect(dialog).toBeHidden();
+
+  const mine = page.getByTestId("poll");
+  const theirs = other.getByTestId("poll");
+  await expect(theirs).toContainText("お昼どうする？");
+  await expect(theirs).toContainText("0人が投票");
+  await expect(theirs.getByRole("button", { name: "締め切る" })).toHaveCount(0);
+  const before = await mine.boundingBox();
+
+  // A tap is a vote; the other person's screen moves by itself.
+  await theirs.getByRole("button", { name: "ラーメン" }).click();
+  await expect(mine.getByTestId("poll-share")).toHaveText(["0%（0票）", "100%（1票）"]);
+  await mine.getByRole("button", { name: "カレー" }).click();
+  await expect(theirs.getByTestId("poll-share")).toHaveText(["50%（1票）", "50%（1票）"]);
+  await expect(mine.getByRole("button", { name: "投票を取り消す" })).toBeVisible();
+  expect((await mine.boundingBox())?.height).toBe(before?.height);
+  await expect(theirs.getByTestId("poll-facts")).toContainText("2人が投票");
+  // Another choice takes the place of the first, and a vote can be taken back.
+  await theirs.getByRole("button", { name: "カレー" }).click();
+  await expect(mine.getByTestId("poll-share")).toHaveText(["100%（2票）", "0%（0票）"]);
+  await theirs.getByRole("button", { name: "投票を取り消す" }).click();
+  await expect(mine.getByTestId("poll-facts")).toContainText("1人が投票");
+
+  await mine.getByRole("button", { name: "締め切る" }).click();
+  await expect(theirs).toHaveAttribute("data-closed", "true");
+  await expect(theirs.getByRole("button")).toHaveCount(0);
+  await expect(theirs.getByTestId("poll-facts")).toContainText("終了");
+  await expect(mine).toHaveAttribute("data-closed", "true");
+  // Votes, taking one back and the end move nothing under it.
+  expect((await mine.boundingBox())?.height).toBe(before?.height);
+  await other.context().close();
+
+  // The chat list says what it is.
+  await page.goto("/chat");
+  await expect(page.locator(`a[href="/chat/${conversationId}"]`).first()).toContainText(
+    "お昼どうする？",
+  );
+});
+
 test("a plan with the friend starts from the composer", async ({ page, request, me }) => {
   const { conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);

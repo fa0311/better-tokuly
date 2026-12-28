@@ -362,6 +362,8 @@ export default {
     file: "📎 File",
     files: "📎 {{count}} files",
     location: "📍 Location",
+    poll: "📊 Poll",
+    pollAsks: "📊 {{question}}",
     hello: "👋 Waved",
     povRequest: "📸 POV request",
     povReply: "📸 Sent a POV",
@@ -482,6 +484,7 @@ export default {
       files: "No files yet",
     },
   },
+  poll: { title: "Send a poll" },
   location: {
     why: "To put the pin where you are now.",
     shareTitle: "Share a location",

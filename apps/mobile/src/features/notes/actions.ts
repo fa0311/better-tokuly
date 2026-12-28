@@ -273,7 +273,6 @@ export function useVote(): (
     const { poll, refused } = answer;
     if (poll) patchNote(queryClient, note.id, (current) => ({ ...current, poll }));
     if (refused) fail(refused);
-    else say(NOTES_ANSWERS, "poll.voted");
     return !refused;
   };
 }

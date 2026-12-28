@@ -1,15 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { plans, toDate } from "@tokuly/api";
+import { plans } from "@tokuly/api";
 import { formatMonth } from "@tokuly/core/format";
 import {
   CALENDAR_KINDS,
   type CalendarKind,
+  type ChosenKinds,
   calendarIcsEvents,
   calendarKindOf,
+  dotsOfDay,
   entriesByDay,
+  entriesOfKinds,
+  entryTimes,
   entryTitle,
   monthPlans,
+  toggleKind,
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CalendarPlus, ChevronRight, Download, Hourglass } from "lucide-react";
@@ -18,6 +23,7 @@ import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { MonthGrid } from "#/components/ui/month-grid";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -37,6 +43,11 @@ import { RsvpChip } from "../plan/plan-card";
 /** The dot of each kind of entry (its colour in `@tokuly/core/plans`), as classes Tailwind can see. */
 const DOT: Record<CalendarKind["key"], string> = {
   plan: "bg-brand",
+  event: "bg-mint",
+  exam: "bg-ink",
+  assignment: "bg-lime",
+  room: "bg-cobalt",
+  stream: "bg-live",
   poll: "bg-sky",
   countdown: "bg-sun",
   anniversary: "bg-pink",
@@ -48,9 +59,9 @@ const kindOf = (entry: plans.CalendarEntry) => {
 };
 
 /**
- * `/plans/calendar`: the month with everything dated — plans, poll
- * deadlines, countdowns, milestones, friends' birthdays — the day that is
- * tapped spelled out next to it, and the month as an `.ics` file.
+ * `/plans/calendar`: the month with everything dated — plans, events, exams, assignments, rooms,
+ * streams, poll deadlines, countdowns, milestones, friends' birthdays — with a chip per kind that
+ * filters it, the day that is tapped spelled out next to it, and the month as an `.ics` file.
  */
 export function CalendarScreen({
   month,
@@ -67,9 +78,11 @@ export function CalendarScreen({
   const queryClient = useQueryClient();
   const calendar = useCalendar(month);
   const [counting, setCounting] = useState(false);
+  const [chosen, setChosen] = useState<ChosenKinds>([]);
   const today = todayYmd();
   const entries = calendar.data ?? [];
-  const byDay = entriesByDay(entries);
+  const shown = entriesOfKinds(entries, chosen);
+  const byDay = entriesByDay(shown, month);
   const dayEntries = byDay.get(day) ?? [];
 
   const exportMonth = useMutation({
@@ -129,7 +142,7 @@ export function CalendarScreen({
       }
     >
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-        <Card className="p-3 sm:p-5">
+        <Card className="min-w-0 p-3 sm:p-5">
           <MonthGrid
             month={month}
             onMonthChange={(next) =>
@@ -153,17 +166,24 @@ export function CalendarScreen({
               };
             }}
           />
-          <ul
-            className="mt-3 flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs font-bold text-ink-soft"
-            aria-label={t("calendar.legend")}
-          >
-            {Object.values(CALENDAR_KINDS).map((kind) => (
-              <li key={kind.key} className="flex items-center gap-1">
-                <span className={cn("size-2 rounded-full", DOT[kind.key])} aria-hidden />
-                {t(`calendar.kind.${kind.key}`)}
-              </li>
+          {/* One row that scrolls where the calendar is narrow, all of them in sight where it is wide. */}
+          <fieldset className="min-w-0 scrollbar-none -mx-3 mt-3 flex gap-2 overflow-x-auto overscroll-x-contain px-3 py-1 sm:-mx-5 sm:flex-wrap sm:px-5">
+            <legend className="sr-only">{t("calendar.filter")}</legend>
+            {CALENDAR_KINDS.map(({ key }) => (
+              <FilterChip
+                key={key}
+                active={chosen.includes(key)}
+                onClick={() => setChosen(toggleKind(chosen, key))}
+                data-testid={`calendar-kind-${key}`}
+              >
+                <span
+                  className={cn("size-2.5 rounded-full ring-2 ring-surface", DOT[key])}
+                  aria-hidden
+                />
+                {t(`calendar.kind.${key}`)}
+              </FilterChip>
             ))}
-          </ul>
+          </fieldset>
         </Card>
 
         <section aria-label={formatDay(day, i18n.language)} data-testid="calendar-day">
@@ -181,12 +201,12 @@ export function CalendarScreen({
             <NotRead query={calendar} loading={<Skeleton className="h-19 rounded-card" />} />
           ) : dayEntries.length === 0 ? (
             <p className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
-              {t("calendar.emptyDay")}
+              {t(chosen.length === 0 ? "calendar.emptyDay" : "calendar.emptyFiltered")}
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
               {dayEntries.map((entry, index) => {
-                const start = toDate(entry.startAt);
+                const { start, until } = entryTimes(entry, day);
                 const label = entry.title ? localized(entry.label, i18n.language) : "";
                 return (
                   <li key={`${entry.kind}-${entry.refId}-${index}`}>
@@ -215,9 +235,13 @@ export function CalendarScreen({
                             />
                             {label || t(`calendar.kind.${kindOf(entry).key}`)}
                           </span>
-                          <span>
-                            {start ? formatTime(start, i18n.language) : t("calendar.allDay")}
-                          </span>
+                          {start && <span>{formatTime(start, i18n.language)}</span>}
+                          {until && (
+                            <span>
+                              {t("calendar.until", { day: formatDay(until, i18n.language) })}
+                            </span>
+                          )}
+                          {!start && !until && <span>{t("calendar.allDay")}</span>}
                         </span>
                       </span>
                       {entry.kind === plans.CalendarEntryKind.PLAN &&
@@ -251,7 +275,7 @@ export function CalendarScreen({
           <p className="mt-4 px-1 text-xs text-ink-faint">
             {t("calendar.monthSummary", {
               month: formatMonth(month, i18n.language),
-              count: entries.length,
+              count: shown.length,
             })}
           </p>
         </section>
@@ -274,8 +298,8 @@ function Marks({ items }: { items: plans.CalendarEntry[] }) {
           +{more.length}
         </span>
       )}
-      {items.slice(0, 3).map((entry, index) => (
-        <span key={index} className={cn("size-1.5 rounded-full sm:hidden", kindOf(entry).dot)} />
+      {dotsOfDay(items).map(({ key }) => (
+        <span key={key} className={cn("size-1.5 rounded-full sm:hidden", DOT[key])} />
       ))}
     </span>
   );

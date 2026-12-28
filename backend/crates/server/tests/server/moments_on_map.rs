@@ -28,7 +28,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{FrameListener, TestApp, TestUser};
 use uuid::Uuid;
 
-const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "0600", "1300", "1400", "2500"];
+const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "0600", "1300", "1400", "2500", "2800"];
 const SPOT: (f64, f64) = (-41.234567, -120.345678);
 const MOMENT: SubjectType = SubjectType::SUBJECT_TYPE_MOMENT;
 const VLOG: SubjectType = SubjectType::SUBJECT_TYPE_VLOG;

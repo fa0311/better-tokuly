@@ -5,6 +5,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { useSlotActions } from "#/features/engagement/action-tiles";
 import { LeaveDropForm } from "#/features/map/drops/leave";
 import { useMomentToday } from "#/features/moments/data";
+import { CheckInSheet } from "#/features/places/check-in-sheet";
 import { useHangouts, useSpacesConfig } from "#/features/spaces/data";
 import { HangoutForm } from "#/features/spaces/hangout-form";
 import { making, useCreate } from "./store";
@@ -54,6 +55,7 @@ function CreateSheet() {
         onClose={() => useCreate.setState({ open: false })}
       />
       <HangoutForm visible={form === "hangout"} invited={friend && [friend]} onClose={done} />
+      <CheckInSheet visible={form === "checkIn"} onClose={done} />
       {here && <LeaveDropForm visible={form === "drop"} spot={here} onClose={done} />}
     </>
   );

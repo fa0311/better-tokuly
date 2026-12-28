@@ -1,7 +1,14 @@
 import type { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
 import { asPlayer, recordingUrl } from "@tokuly/core/live";
-import { type MediaSession, watchOverWhep } from "@tokuly/webrtc";
+import {
+  keepsUp,
+  type MediaSession,
+  type Received,
+  receivedOf,
+  WATCHED_SECONDS,
+  watchOverWhep,
+} from "@tokuly/webrtc";
 import type Hls from "hls.js";
 import {
   Maximize,
@@ -24,7 +31,6 @@ import { cn } from "#/lib/cn";
 import { createHls, loadHls, onWeakConnection } from "#/lib/hls";
 import { randomId } from "#/lib/random-id";
 import { useTranslation } from "#/lib/use-translation";
-import { keepsUp, type Received, receivedOf, WATCHED_SECONDS } from "./keeps-up";
 import { loadableCap } from "./loadable-cap";
 import { patientAbr } from "./patient-abr";
 

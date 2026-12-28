@@ -90,6 +90,7 @@ export default {
     rerollShort: "Swap",
     rerollLeft: "Mission swap: one left today",
     rerollUsed: "Mission swap: used for today",
+    rerollNone: "Mission swap: nothing to swap right now",
     rerolled: "Mission swapped!",
     rerollConfirm: {
       title: "Swap this mission?",
@@ -219,10 +220,6 @@ export default {
     },
     rules:
       "A streak grows by a day when both of you do something for the other on that day (a message, a stamp, a map reaction, a bump, a call…). It ends when either of you skips a day!",
-  },
-  flame: {
-    label: "{{count}}-day streak",
-    expiring: "{{count}}-day streak (about to end)",
   },
   ranking: {
     title: "Ranking",

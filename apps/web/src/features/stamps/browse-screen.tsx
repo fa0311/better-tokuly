@@ -1,31 +1,26 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { stamp } from "@tokuly/api";
-import { stampQueries } from "@tokuly/core/stamps";
+import {
+  type BrowseSearch,
+  PRICE_VALUE,
+  PRICES,
+  type Price,
+  SECTION_VALUE,
+  SECTIONS,
+  type Section,
+  stampQueries,
+} from "@tokuly/core/stamps";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
-import { type BrowseSearch, PRICES, type Price, SECTIONS, type Section } from "./browse-search";
 import { PackCard, PackGridSkeleton, TagPill } from "./parts";
-
-const SECTION_VALUE: Record<Section, stamp.StoreSection> = {
-  popular: stamp.StoreSection.POPULAR,
-  new: stamp.StoreSection.NEW,
-  featured: stamp.StoreSection.FEATURED,
-  official: stamp.StoreSection.OFFICIAL,
-};
-const PRICE_VALUE: Record<Price, stamp.PriceFilter> = {
-  all: stamp.PriceFilter.UNSPECIFIED,
-  free: stamp.PriceFilter.FREE,
-  paid: stamp.PriceFilter.PAID,
-};
 
 const PAGE_SIZE = 24;
 
@@ -73,6 +68,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
   );
   const items = packs.data?.pages.flatMap((page) => page.packs) ?? [];
   // Tags to narrow a shelf by, offered until one is chosen.
+  // Unread is quiet: a filter less over the packs, which say themselves when they were not read.
   const tags = useQuery({ ...stampQueries.tags(storeClient), enabled: !query && !tag });
 
   return (
@@ -127,10 +123,8 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
           </nav>
         )}
 
-        {packs.isPending ? (
-          <PackGridSkeleton count={12} />
-        ) : readFailed(packs) ? (
-          <EmptyState emoji="😵‍💫" title={t("store.error")} />
+        {notRead(packs) ? (
+          <NotRead query={packs} namespace="stamps" loading={<PackGridSkeleton count={12} />} />
         ) : items.length === 0 ? (
           <EmptyState
             emoji={query ? "🔍" : "🧺"}

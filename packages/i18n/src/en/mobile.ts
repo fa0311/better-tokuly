@@ -28,17 +28,10 @@ export default {
   },
   sharing: {
     explain: {
-      title: "Share where you are!",
-      body: "Turn it on and you show up on your friends' map. Blur or freeze yourself with ghost mode, and stop any time.",
       whileUsing: "First pick “Allow While Using App”",
       always: "Want your friends to see you while the app is closed? Then pick “Always”!",
     },
-    turnOn: "Turn on",
-    sharing: {
-      title: "Sharing your now",
-      foreground: "Friends see where you are while the app is open.",
-      background: "Friends get your now even while the app is closed.",
-    },
+    background: "Friends get your now even while the app is closed.",
     alwaysAsk: "Keep sharing when closed",
     alwaysHint: "Pick “Always” on the next screen",
     approximate:
@@ -52,17 +45,12 @@ export default {
       body: "Turn on location services in Control Center or Settings.",
     },
     openSettings: "Open Settings",
-    stopped: { title: "Sharing paused", body: "Friends see your last place." },
-    resume: "Resume",
-    stop: "Stop sharing",
     notification: {
       title: "Sharing your now",
       body: "Your friends' map shows where you are",
     },
   },
-  map: {
-    sharingTitle: "Location sharing",
-  },
+  map: {},
   friends: {
     addTitle: "Add friends",
     byInvite: "Add by invite link",
@@ -354,7 +342,6 @@ export default {
     recordingOff:
       "History is off right now: places you visit and the ways you take are not kept here.",
     openPrivacy: "Open privacy settings",
-    memoPhotos: "Its photos ({{count}}) stay as they are: add or remove them on the web",
   },
   news: {
     opensAt: "Opens {{host}} in the browser",
@@ -378,66 +365,11 @@ export default {
   },
   emoji: {
     pick: "Emoji",
-    deckEmptyBody: "Open an emoji and pin it to your deck!",
     submit: "Submit an emoji",
     submissions: "Your submissions",
   },
   miniApps: {
-    back: "Back",
-    byline: "A mini app by @{{handle}}",
-    draft: "Draft · {{origin}}",
-    about: {
-      title: "Mini app",
-      developer: "Made by",
-      grants: "What it can be given",
-      grantsLead:
-        "It asks for these, and nothing else, when it first needs each. Until you allow it, it gets nothing.",
-      noGrants: "Nothing.",
-      granted: "Allowed",
-      readGranted: "Reading allowed",
-      site: "Site it opens",
-      open: "Open",
-      send: "Send to a chat",
-      remove: "Remove",
-      removeTitle: "Remove “{{name}}”?",
-      removeLead: "It leaves your recently used, and what you allowed it is taken back.",
-    },
-    store: {
-      mine: "Recently used",
-      all: "All mini apps",
-      title: "Send a mini app",
-      lead: "The mini app you pick arrives in this chat as a card. Open it together!",
-      search: "Search mini apps",
-      empty: "No mini apps yet",
-      noMatch: "Nothing found. Try other words",
-      failed: "Couldn't load mini apps",
-    },
-    unavailable: "This mini app cannot be opened",
     left: "Pages outside the mini app cannot be opened here",
-    menu: {
-      open: "Menu",
-      reload: "Reload",
-      revoke: "Withdraw permissions",
-      report: "Report",
-    },
-    consent: {
-      title: 'Allow "{{name}}"?',
-      lead: "Somebody outside Tokuly made this app. You allow this app only, and only what is listed here.",
-      revokeHint: "You can withdraw this any time from the mini app's menu.",
-      allow: "Allow",
-      deny: "Not now",
-    },
-    friends: {
-      title: "Pick friends",
-      lead: 'Only the display name and picture of the friends you pick go to "{{name}}" (up to {{max}}), never their username or Tokuly ID.',
-      give: "Give them ({{count}})",
-    },
-    share: {
-      title: "Send to the chat?",
-      lead: '"{{name}}" wants to send this card to "{{to}}".',
-      send: "Send",
-    },
-    card: { label: "Mini app", open: "Open" },
   },
   shareIn: {
     title: "Share with Tokuly",

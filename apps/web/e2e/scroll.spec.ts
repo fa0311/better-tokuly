@@ -191,13 +191,14 @@ test("the edge of a row of tabs fades where more of them follow", async ({
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/notes");
   const tabs = page.getByRole("tablist").first();
-  const fades = async () => {
+  const fadesOf = async (rail: Locator) => {
     // A page without a screen draws no frame of its own, and says that it scrolled with the next one.
     await page.screenshot();
-    return tabs.evaluate((rail) =>
-      ["left", "right"].filter((side) => rail.hasAttribute(`data-more-${side}`)),
+    return rail.evaluate((element) =>
+      ["left", "right"].filter((side) => element.hasAttribute(`data-more-${side}`)),
     );
   };
+  const fades = () => fadesOf(tabs);
   await expect(tabs).toBeVisible();
   await expect.poll(fades).toEqual(["right"]);
   const rail = await tabs.boundingBox();
@@ -209,8 +210,15 @@ test("the edge of a row of tabs fades where more of them follow", async ({
   // Nothing moves for it.
   expect(await tabs.boundingBox()).toEqual(rail);
 
+  // The names of the section's pages above them do the same.
+  const names = page.getByTestId("section-switcher-notes").locator("> div");
+  await names.evaluate((element) => element.scrollTo({ left: 0 }));
+  await expect.poll(() => fadesOf(names)).toEqual(["right"]);
+  await names.evaluate((element) => element.scrollTo({ left: element.scrollWidth }));
+  await expect.poll(() => fadesOf(names)).toEqual(["left"]);
+
   // Where they all fit, there is no fade.
-  await page.goto("/activity");
+  await page.goto("/activity?tab=friends");
   await expect(page.getByRole("tab").first()).toBeVisible();
   await expect.poll(fades).toEqual([]);
 });

@@ -92,20 +92,6 @@
     {
       "reason": "To be built: #3088.",
       "calls": [
-        "emoji.EmojiService.clearRecentEmoji",
-        "emoji.EmojiService.listNewestEmoji",
-        "emoji.EmojiService.listPopularEmoji",
-        "emoji.EmojiService.resetDeck",
-        "emoji.EmojiService.searchEmoji",
-        "notes.NoteChannelService.addChannelModerator",
-        "notes.NoteChannelService.archiveChannel",
-        "notes.NoteChannelService.pinChannelNote",
-        "notes.NoteChannelService.removeChannelModerator",
-        "notes.NoteChannelService.removeChannelNote",
-        "notes.NoteChannelService.unpinChannelNote",
-        "notes.NoteChannelService.updateChannel",
-        "notes.NoteService.listNoteQuotes",
-        "quest.StreakService.getStreak"
       ]
     }
   ],

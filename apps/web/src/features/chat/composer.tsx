@@ -15,7 +15,8 @@ import {
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
-import { Camera, FileText, ImagePlus, LayoutGrid, MapPin, Play } from "lucide-react";
+import { CHAT_POLL } from "@tokuly/core/polls";
+import { BarChart3, Camera, FileText, ImagePlus, LayoutGrid, MapPin, Play } from "lucide-react";
 import { type ClipboardEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -29,6 +30,7 @@ import {
 } from "#/components/message";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { MiniAppPicker } from "#/features/miniapps";
+import { PollDialog } from "#/features/polls";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
@@ -116,6 +118,7 @@ export function Composer({
   const [onceChosen, setOnceChosen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [sharingPlace, setSharingPlace] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [pickingMiniApp, setPickingMiniApp] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -336,8 +339,8 @@ export function Composer({
     );
   }
 
-  // What the room takes: only words and stamps while a message request waits, and in a secret talk
-  // what can be encrypted here.
+  // What the room takes: only words, stamps and polls while a message request waits, and in a secret
+  // talk what can be encrypted here.
   const takes: ComposerAdd[] = [];
   if (!textOnly)
     takes.push({
@@ -371,6 +374,14 @@ export function Composer({
         onSelect: onRequestPov,
       });
   }
+  if (!secret)
+    takes.push({
+      key: "poll",
+      label: t("polls:title"),
+      icon: <BarChart3 />,
+      disabled: mustWait,
+      onSelect: () => setPolling(true),
+    });
   takes.push(...adds);
   if (!secret && assists) takes.push(assistant.add);
   const answered = editing ?? replyTo;
@@ -485,6 +496,16 @@ export function Composer({
         onOpenChange={setSharingPlace}
         onShare={(location) => deliver({ text: "", location })}
       />
+      {polling && (
+        <PollDialog
+          place={CHAT_POLL}
+          onClose={() => setPolling(false)}
+          title={t("poll.title")}
+          submitLabel={t("composer.send")}
+          namespace="chat"
+          send={({ question, ...poll }) => deliver({ text: question, poll })}
+        />
+      )}
       <MiniAppPicker
         open={pickingMiniApp}
         onOpenChange={setPickingMiniApp}

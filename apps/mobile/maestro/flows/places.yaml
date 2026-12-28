@@ -29,7 +29,7 @@ env:
 - takeScreenshot: 49-place
 - tapOn: { id: "action-checkIn" }
 - extendedWaitUntil:
-    visible: { id: "check-in" }
+    visible: { id: "check-in-message" }
     timeout: 15000
 - tapOn: { id: "check-in-message" }
 - inputText: "e2e check-in"
@@ -62,9 +62,10 @@ env:
     timeout: 15000
 
 # Deleted, after asking: the sheet it was opened from goes too.
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: place-delete }
+- tapOn: { id: "place-menu" }
+- waitForAnimationToEnd
+- takeScreenshot: 51-place-menu
+- tapOn: { id: "sheet-place-delete" }
 - tapOn: "DELETE|Delete|削除する"
 - extendedWaitUntil:
     notVisible: { id: "place-spot" }

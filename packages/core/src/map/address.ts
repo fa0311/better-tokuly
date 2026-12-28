@@ -53,6 +53,25 @@ export const replayPath = (date: string): string => `/map?panel=replay&day=${dat
 export const replayDayOf = ({ day }: Readonly<Record<string, unknown>>): string | undefined =>
   typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined;
 
+/**
+ * Whose あしあと the map shows as its layer: one's own (`me`), one's own and the friends' (`all`), or
+ * one person's (their user ID).
+ */
+export type FootprintsOf = string;
+
+/** The map with あしあと on. */
+export const footprintsPath = (of: FootprintsOf = "me"): string =>
+  `/map?footprints=${encodeURIComponent(of)}`;
+
+/** Whose あしあと an address of the map has on; `?panel=turf` is how everyone's was asked for before. */
+export function footprintsOf({
+  footprints,
+  panel,
+}: Readonly<Record<string, unknown>>): FootprintsOf | undefined {
+  if (typeof footprints === "string" && /^[\w-]+$/.test(footprints)) return footprints;
+  return panel === "turf" ? "all" : undefined;
+}
+
 /** The map at a drop. */
 export const dropPath = (dropId: string): string => `/map?drop=${encodeURIComponent(dropId)}`;
 

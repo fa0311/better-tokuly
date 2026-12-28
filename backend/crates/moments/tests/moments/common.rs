@@ -36,7 +36,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "0600", "1400", "2500"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "0600", "1400", "2500", "2800"];
 
 /// How long to wait for a realtime frame that should arrive.
 pub const SOON: Duration = Duration::from_secs(5);

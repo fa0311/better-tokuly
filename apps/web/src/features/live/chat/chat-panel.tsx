@@ -5,6 +5,7 @@ import { BarChart3, Pin, Settings2, Users, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserName, useNameOf, useNewest } from "#/components/identity";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
@@ -16,7 +17,7 @@ import { useGuest, useMe } from "#/stores/session";
 import { chatClient, useBlockedIds, useGiftTiers } from "../api";
 import { GiftDialog } from "../gifts/gift-dialog";
 import { useNow } from "../parts";
-import { CreatePollDialog, PollCard } from "../polls";
+import { CreatePollDialog, StreamPoll } from "../polls";
 import { useChatMessages } from "../room";
 import { GiftBubble } from "./chat-line";
 import { ChatList } from "./chat-list";
@@ -197,16 +198,16 @@ export function LiveChat({
       <PinnedMessage stream={stream} />
       <Highlights stream={stream} tiers={tiers} />
       {poll && (
-        <PollCard
+        <StreamPoll
           poll={poll}
           canVote={Boolean(viewer) && writable}
           canManage={Boolean(viewer?.isModerator)}
           className="mx-3 mt-2"
         />
       )}
-      {chat.isPending ? (
-        <div className="min-h-0 flex-1">
-          <PaneSpinner />
+      {notRead(chat) ? (
+        <div className="grid min-h-0 flex-1 place-items-center p-3">
+          <NotRead compact query={chat} namespace="live" loading={<PaneSpinner />} />
         </div>
       ) : (
         <ChatList
@@ -248,7 +249,7 @@ export function LiveChat({
       {viewer?.isModerator && (
         <>
           <ViewersDialog stream={stream} open={viewers} onOpenChange={setViewers} />
-          <CreatePollDialog streamId={streamId} open={polling} onOpenChange={setPolling} />
+          {polling && <CreatePollDialog streamId={streamId} onClose={() => setPolling(false)} />}
         </>
       )}
       <StampSheet stampId={stampId} onClose={() => setStampId(undefined)} />

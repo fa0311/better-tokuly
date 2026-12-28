@@ -4,8 +4,8 @@ import { liveQueries } from "@tokuly/core/live";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
-import { PaneSpinner } from "#/components/ui/spinner";
 import { accountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient } from "../api";
@@ -77,8 +77,8 @@ export function StreamAnalyticsScreen({ streamId }: { streamId: string }) {
   const count = (value: bigint | number) => formatCount(value, i18n.language);
   return (
     <Page title={t("analytics.title")} back={`/studio/live/${streamId}`}>
-      {query.isPending ? (
-        <PaneSpinner />
+      {notRead(query) ? (
+        <NotRead query={query} namespace="live" />
       ) : !analytics || !report ? (
         <EmptyState
           emoji="📈"

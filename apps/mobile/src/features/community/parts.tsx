@@ -222,7 +222,7 @@ export function ThreadCard({ thread, handle }: { thread: community.Thread; handl
           </Text>
         )}
         {thread.poll && (
-          <Text className="text-xs font-bold text-ink-soft">📊 {t("poll.title")}</Text>
+          <Text className="text-xs font-bold text-ink-soft">📊 {t("polls:title")}</Text>
         )}
       </View>
     </Pressable>

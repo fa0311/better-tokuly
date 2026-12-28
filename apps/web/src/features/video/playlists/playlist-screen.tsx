@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, isNotFound, toMillis, video } from "@tokuly/api";
+import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
 import { playlistTitle } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
@@ -17,14 +17,13 @@ import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { CommentThread } from "#/features/comments";
 import { ContentActions, MoreAction, SaveAction, ShareAction } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playlistClient, videoKeys } from "../api";
@@ -126,26 +125,19 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
     },
   });
 
-  if (playlistQuery.isPending) {
-    return (
-      <Page title={t("playlist.title")} back="/watch/playlists">
-        <Skeleton className="h-64 sm:h-44" />
-        <Skeleton className="mt-5 h-64" />
-      </Page>
-    );
-  }
   if (!playlist) {
     return (
       <Page title={t("playlist.title")} back="/watch/playlists">
-        {playlistQuery.error && !isNotFound(playlistQuery.error) ? (
-          <LoadFailed
-            error={playlistQuery.error}
-            retry={() => void playlistQuery.refetch()}
-            namespace="video"
-          />
-        ) : (
-          <EmptyState emoji="🫥" title={t("playlist.notFound")} body={t("playlist.notFoundBody")} />
-        )}
+        <NotRead
+          loading={
+            <>
+              <Skeleton className="h-64 sm:h-44" />
+              <Skeleton className="mt-5 h-64" />
+            </>
+          }
+          query={playlistQuery}
+          namespace="video"
+        />
       </Page>
     );
   }
@@ -264,16 +256,20 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       </header>
 
       <div className="mt-5">
-        {items.isPending ? (
-          <Held>
-            <div className="flex flex-col gap-3">
-              {[0, 1, 2].map((row) => (
-                <VideoCardSkeleton key={row} layout="row" />
-              ))}
-            </div>
-          </Held>
-        ) : readFailed(items) ? (
-          <LoadFailed error={items.error} retry={() => void items.refetch()} namespace="video" />
+        {notRead(items) ? (
+          <NotRead
+            query={items}
+            namespace="video"
+            loading={
+              <Held>
+                <div className="flex flex-col gap-3">
+                  {[0, 1, 2].map((row) => (
+                    <VideoCardSkeleton key={row} layout="row" />
+                  ))}
+                </div>
+              </Held>
+            }
+          />
         ) : rows.length === 0 ? (
           <EmptyState
             emoji="📼"

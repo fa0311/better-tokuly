@@ -1,7 +1,7 @@
 import type { notes } from "@tokuly/api";
 import { router } from "expo-router";
 import { MoreHorizontal, Pencil, Radio, Trash2 } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
@@ -14,16 +14,20 @@ import { useDeleteAntenna } from "./antenna-actions";
 import { AntennaEditor } from "./antenna-editor";
 import { useAntennaSummary } from "./antenna-summary";
 import { useAntenna } from "./data";
-import { Timeline } from "./timeline";
+import { RefreshInHeader } from "./refresh-button";
+import { Timeline, type TimelineHandle } from "./timeline";
 
 /** `/notes/antennas/<id>`: what one of the viewer's antennas collected, newest first. */
 export function AntennaScreen({ antennaId }: { antennaId: string }) {
+  const timeline = useRef<TimelineHandle>(null);
   const antenna = useAntenna(antennaId);
   if (notRead(antenna)) return <NotRead query={antenna} namespace="notelists" />;
   if (!antenna.data) return <Gone />;
   return (
     <View className="flex-1 bg-bg" testID="antenna-screen">
+      <RefreshInHeader refresh={() => timeline.current?.refresh()} />
       <Timeline
+        ref={timeline}
         source={{ kind: "antenna", antennaId }}
         empty={<Nothing of="antennaNotes" />}
         header={<AntennaHeader antenna={antenna.data} />}

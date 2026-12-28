@@ -52,5 +52,6 @@ const group = call(
 );
 output.me = me.handle;
 output.ren = ren.handle;
+output.renToken = ren.token;
 output.mio = mio.handle;
 output.group = group.conversation.id;

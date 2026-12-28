@@ -2,7 +2,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, fromDate, moments } from "@tokuly/api";
 import { zonedDate } from "@tokuly/core/format";
-import { shiftDay } from "@tokuly/core/history";
 import { videoLook } from "@tokuly/core/moments";
 import { router } from "expo-router";
 import { GestureHandlerRootView, State } from "react-native-gesture-handler";
@@ -13,7 +12,9 @@ import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { DayVlogs } from "../day";
 import { VlogCaptureScreen } from "../vlog/capture-screen";
+import { useMyVlogs } from "../vlog/data";
 import { VlogDetailScreen } from "../vlog/detail-screen";
 import { VlogScreen } from "../vlog/vlog-screen";
 
@@ -172,6 +173,12 @@ beforeEach(() => {
   mockParams = {};
 });
 
+/** The caller's own vlogs of today, as their day of ふりかえり has them. */
+function OwnDay() {
+  const day = useMyVlogs(today);
+  return day.data ? <DayVlogs date={today} vlogs={day.data} /> : null;
+}
+
 describe("the 2-second vlog", () => {
   it("lists friends' vlogs by the hour and opens one", async () => {
     serve({
@@ -208,55 +215,38 @@ describe("the 2-second vlog", () => {
     expect(await screen.findByText("ともだちのVlogはまだないよ")).toBeOnTheScreen();
   });
 
-  it("plays the day on as it was started when a vlog comes or goes meanwhile", async () => {
+  it("leads to one's own, which are kept in ふりかえり", async () => {
+    serve({ listFriendVlogs: () => ({ vlogs: [], page: { nextCursor: "" } }) });
+    await show(<VlogScreen />);
+    await fireEvent.press(await screen.findByTestId("vlog-own"));
+    expect(router.push).toHaveBeenCalledWith("/lookback?kind=vlog");
+  });
+
+  it("plays the day on as it was started when a vlog comes meanwhile", async () => {
     let day = [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })];
-    serve({
-      listFriendVlogs: () => ({ vlogs: [], page: { nextCursor: "" } }),
-      listMyVlogs: () => ({ vlogs: day }),
-      getVlogDayVideo: () => ({}),
-      getVlogCalendar: () => ({ days: [] }),
-    });
+    serve({ listMyVlogs: () => ({ vlogs: day }), getVlogDayVideo: () => ({}) });
     const queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
-    await show(<VlogScreen />, queryClient);
-    await fireEvent.press(await screen.findByTestId("vlog-tab-mine"));
-    expect(await screen.findByText("8時")).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("vlog-play-day"));
+    await show(<OwnDay />, queryClient);
+    await fireEvent.press(await screen.findByTestId("vlog-play-day"));
     expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
 
     day = [vlog("m0", { mine: true, hour: 6 }), ...day];
     await act(() => queryClient.invalidateQueries());
-    expect(await screen.findByText("6時")).toBeOnTheScreen();
-    day = [];
-    await act(() => queryClient.invalidateQueries());
-    expect(await screen.findByText("この日はまだ撮ってないよ")).toBeOnTheScreen();
-
+    expect(await screen.findByTestId("vlog-m0")).toBeOnTheScreen();
     expect(screen.getByTestId("vlog-day-player")).toBeOnTheScreen();
     expect(mockPlayer.replaceAsync).not.toHaveBeenCalled();
     expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
   });
 
-  it("shows the caller's day, steps to another one and plays a day through", async () => {
-    const calls = serve({
-      listFriendVlogs: () => ({ vlogs: [], page: { nextCursor: "" } }),
-      listMyVlogs: ({ date }: { date: string }) => ({
-        vlogs:
-          date === today
-            ? [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })]
-            : [],
+  it("plays a day through, and closes after the last", async () => {
+    serve({
+      listMyVlogs: () => ({
+        vlogs: [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })],
       }),
       getVlogDayVideo: () => ({}),
-      getVlogCalendar: () => ({ days: [{ date: today, count: 2 }] }),
     });
-    await show(<VlogScreen />);
-    await fireEvent.press(await screen.findByTestId("vlog-tab-mine"));
-
-    expect(await screen.findByText("8時")).toBeOnTheScreen();
-    expect(screen.getByText("12時")).toBeOnTheScreen();
-    expect(screen.getByTestId("vlog-day")).toHaveTextContent("きょう");
-    // There is no tomorrow to step to.
-    expect(screen.getByTestId("vlog-day-next")).toBeDisabled();
-
-    await fireEvent.press(screen.getByTestId("vlog-play-day"));
+    await show(<OwnDay />);
+    await fireEvent.press(await screen.findByTestId("vlog-play-day"));
     expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
     await emit("playToEnd");
     await waitFor(() =>
@@ -264,21 +254,8 @@ describe("the 2-second vlog", () => {
         uri: expect.stringContaining("/media/m2.mp4"),
       }),
     );
-    // The last clip's end closes the player.
     await emit("playToEnd");
     await waitFor(() => expect(screen.queryByTestId("vlog-day-player")).toBeNull());
-
-    await fireEvent.press(screen.getByTestId("vlog-day-previous"));
-    expect(await screen.findByText("この日はまだ撮ってないよ")).toBeOnTheScreen();
-    expect(screen.getByTestId("vlog-day")).toHaveTextContent("きのう");
-    expect(calls).toContainEqual(["listMyVlogs", { date: shiftDay(today, -1) }]);
-    expect(screen.getByTestId("vlog-play-day")).toBeDisabled();
-
-    // The calendar leads back to a day with vlogs.
-    await fireEvent.press(screen.getByTestId("vlog-day-choose"));
-    await fireEvent.press(await screen.findByTestId(`vlog-calendar-${today}`));
-    expect(await screen.findByText("8時")).toBeOnTheScreen();
-    expect(screen.getByTestId("vlog-day")).toHaveTextContent("きょう");
   });
 
   it("has the day made into one video, then saves it or sends it on", async () => {
@@ -286,7 +263,6 @@ describe("the 2-second vlog", () => {
     const ready = { status: READY, url: "/files/day.mp4", sizeBytes: 5000n };
     let video: object | undefined;
     const calls = serve({
-      listFriendVlogs: () => ({ vlogs: [], page: { nextCursor: "" } }),
       listMyVlogs: () => ({ vlogs: [vlog("m1", { mine: true })] }),
       getVlogDayVideo: () => ({ video }),
       makeVlogDayVideo: () => {
@@ -294,8 +270,7 @@ describe("the 2-second vlog", () => {
         return { video };
       },
     });
-    await show(<VlogScreen />);
-    await fireEvent.press(await screen.findByTestId("vlog-tab-mine"));
+    await show(<OwnDay />);
 
     const button = await screen.findByTestId("vlog-day-video");
     await waitFor(() => expect(button).toBeEnabled());

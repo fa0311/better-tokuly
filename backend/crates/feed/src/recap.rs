@@ -157,7 +157,8 @@ pub struct RecapData {
     /// Names of places, most frequent first.
     pub place_names: Vec<String>,
     pub region_count: i32,
-    pub region_names: Vec<String>,
+    /// The regions shown: the code, and the name the entry carried.
+    pub regions: Vec<(Option<String>, Option<String>)>,
     pub area_count: i32,
     /// Every day with at least one entry, in order.
     pub days: Vec<(NaiveDate, i32)>,
@@ -253,14 +254,14 @@ pub fn aggregate(rows: &[RecapRow], tz: Tz, generated_at: Time) -> RecapData {
         regional.then(|| non_empty(&row.region_code).or(non_empty(&row.region_name)).map(str::to_lowercase)).flatten()
     };
     let mut region_keys = HashSet::new();
-    let mut region_names: Vec<String> = Vec::new();
+    let mut regions: Vec<(Option<String>, Option<String>)> = Vec::new();
     for row in rows {
         if let Some(key) = region_key(row)
             && region_keys.insert(key)
-            && let Some(name) = non_empty(&row.region_name).or(non_empty(&row.region_code))
-            && region_names.len() < SHOWN_REGIONS
+            && regions.len() < SHOWN_REGIONS
         {
-            region_names.push(name.to_owned());
+            regions
+                .push((non_empty(&row.region_code).map(str::to_owned), non_empty(&row.region_name).map(str::to_owned)));
         }
     }
 
@@ -281,7 +282,7 @@ pub fn aggregate(rows: &[RecapRow], tz: Tz, generated_at: Time) -> RecapData {
         place_count: places.len() as i32,
         place_names,
         region_count: region_keys.len() as i32,
-        region_names,
+        regions,
         area_count: areas.len() as i32,
         days: days.into_iter().collect(),
         generated_at,
@@ -450,6 +451,16 @@ impl Feed {
             })
         });
         let busiest = busiest_day(&data.days);
+        // In the reader's language where the code says which region it is; the name kept with the entry
+        // is in the language its author had then.
+        let mut region_names: Vec<String> = Vec::with_capacity(data.regions.len());
+        for (code, kept) in &data.regions {
+            let known = match code {
+                Some(code) => self.geo.region_name(code, reader.locale.starts_with("ja")).await?,
+                None => None,
+            };
+            region_names.extend(known.or_else(|| kept.clone()).or_else(|| code.clone()));
+        }
         let day = |(date, count): (NaiveDate, i32)| RecapDay { date: date.to_string(), count, ..Default::default() };
 
         Ok(Recap {
@@ -479,7 +490,7 @@ impl Feed {
             place_count: data.place_count,
             place_names: data.place_names.clone(),
             region_count: data.region_count,
-            region_names: data.region_names.clone(),
+            region_names,
             area_count: data.area_count,
             busiest_day: busiest.map(day).into(),
             days: data.days.iter().copied().map(day).collect(),
@@ -819,7 +830,8 @@ mod tests {
         assert_eq!(data.place_count, 3);
         assert_eq!(data.place_names, vec!["喫茶トクリー", "大阪城公園"]);
         assert_eq!(data.region_count, 2);
-        assert_eq!(data.region_names, vec!["大阪府", "京都府"]);
+        let kept: Vec<_> = data.regions.iter().map(|(_, name)| name.as_deref()).collect();
+        assert_eq!(kept, [Some("大阪府"), Some("京都府")]);
         assert_eq!(data.area_count, 1);
     }
 

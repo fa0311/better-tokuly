@@ -27,17 +27,10 @@ export default {
   },
   sharing: {
     explain: {
-      title: "いまどこ？をシェアしよう！",
-      body: "オンにすると、ともだちのマップにあなたが出るよ。ゴーストモードでぼかしたり止めたりもできるし、いつでもやめられるよ。",
       whileUsing: "まずは「アプリの使用中は許可」を選んでね",
       always: "アプリを閉じている間も届けたいなら、そのあと「常に許可」に！",
     },
-    turnOn: "オンにする",
-    sharing: {
-      title: "いまを共有中",
-      foreground: "アプリを開いている間、ともだちにいまの場所が見えるよ。",
-      background: "アプリを閉じていても、ともだちにいまが届くよ。",
-    },
+    background: "アプリを閉じていても、ともだちにいまが届くよ。",
     alwaysAsk: "閉じている間も届ける",
     alwaysHint: "次の画面で「常に許可」を選んでね",
     approximate:
@@ -51,17 +44,12 @@ export default {
       body: "コントロールセンターや設定から位置情報サービスをオンにしてね。",
     },
     openSettings: "設定をひらく",
-    stopped: { title: "共有をお休み中", body: "ともだちには最後の場所のまま見えてるよ。" },
-    resume: "再開する",
-    stop: "共有をやめる",
     notification: {
       title: "いまを共有中",
       body: "ともだちのマップにあなたのいまを届けてるよ",
     },
   },
-  map: {
-    sharingTitle: "位置情報の共有",
-  },
+  map: {},
   friends: {
     addTitle: "ともだちを追加",
     byInvite: "招待リンクで追加",
@@ -359,7 +347,6 @@ export default {
   history: {
     recordingOff: "いまは履歴を記録してないよ。行った場所や通った道はここにのこらないよ",
     openPrivacy: "プライバシー設定をひらく",
-    memoPhotos: "写真 {{count}}枚はそのままのこるよ（写真の追加・削除はWebで）",
   },
   news: {
     opensAt: "{{host}} をブラウザでひらくよ",
@@ -383,66 +370,11 @@ export default {
   },
   emoji: {
     pick: "絵文字",
-    deckEmptyBody: "絵文字をひらいて「デッキにピンどめ」しよう！",
     submit: "絵文字を申請する",
     submissions: "じぶんの申請",
   },
   miniApps: {
-    back: "もどる",
-    byline: "@{{handle}} がつくったミニアプリ",
-    draft: "下書き · {{origin}}",
-    about: {
-      title: "ミニアプリ",
-      developer: "つくった人",
-      grants: "このミニアプリにわたすもの",
-      grantsLead:
-        "必要になったときに、ここに書いてあることだけを聞くよ。許可するまで、なにもわたらないよ。",
-      noGrants: "なにもわたさないよ。",
-      granted: "許可ずみ",
-      readGranted: "読むだけ許可ずみ",
-      site: "開くサイト",
-      open: "開く",
-      send: "チャットに送る",
-      remove: "はずす",
-      removeTitle: "「{{name}}」をはずす？",
-      removeLead: "「さいきん使った」から消えて、許可したことも取り消すよ。",
-    },
-    store: {
-      mine: "さいきん使った",
-      all: "みんなのミニアプリ",
-      title: "ミニアプリを送る",
-      lead: "えらんだミニアプリがこのトークにカードで届くよ。みんなで開いて使おう！",
-      search: "ミニアプリをさがす",
-      empty: "まだミニアプリがないよ",
-      noMatch: "見つからなかったよ。ちがうことばでさがしてみてね",
-      failed: "ミニアプリを読みこめなかったよ",
-    },
-    unavailable: "このミニアプリは開けないよ",
     left: "ミニアプリの外のページは開けないよ",
-    menu: {
-      open: "メニュー",
-      reload: "読みこみなおす",
-      revoke: "許可を取り消す",
-      report: "通報する",
-    },
-    consent: {
-      title: "「{{name}}」に許可する？",
-      lead: "Tokulyの外の人がつくったアプリだよ。許可するのは、このアプリにだけ・ここに書いてあることだけ。",
-      revokeHint: "許可は、ミニアプリの画面のメニューからいつでも取り消せるよ。",
-      allow: "許可する",
-      deny: "今はしない",
-    },
-    friends: {
-      title: "ともだちをえらぼう",
-      lead: "えらんだともだちの表示名とアイコンだけを「{{name}}」にわたすよ（最大{{max}}人）。ユーザー名やTokulyのIDはわたらないよ。",
-      give: "{{count}}人をわたす",
-    },
-    share: {
-      title: "チャットに送る？",
-      lead: "「{{name}}」がこのカードを「{{to}}」に送ろうとしているよ。",
-      send: "送る",
-    },
-    card: { label: "ミニアプリ", open: "開く" },
   },
   shareIn: {
     title: "Tokulyでシェア",

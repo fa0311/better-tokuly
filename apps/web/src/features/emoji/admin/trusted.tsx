@@ -10,6 +10,7 @@ import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -70,8 +71,8 @@ export function TrustedSubmitters() {
         />
       </div>
       <div className="mt-4 rounded-2xl border-2 border-line bg-surface">
-        {list.isPending ? (
-          <Skeleton className="m-3 h-24" />
+        {notRead(list) ? (
+          <NotRead query={list} namespace="emoji" loading={<Skeleton className="m-3 h-24" />} />
         ) : submitters.length === 0 ? (
           <EmptyState emoji="🤝" title={t("admin.trustedEmpty")} />
         ) : (

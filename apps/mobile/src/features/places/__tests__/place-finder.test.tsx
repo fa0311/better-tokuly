@@ -9,7 +9,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { CheckInScreen } from "../check-in-screen";
+import { CheckInSheet } from "../check-in-sheet";
 import { PlaceFinder } from "../place-finder";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -92,7 +92,9 @@ const show = (ui: ReactNode) =>
 const type = (words: string) =>
   fireEvent.changeText(screen.getByTestId("place-finder-search"), words);
 
+const onClose = jest.fn();
 beforeEach(() => {
+  onClose.mockClear();
   jest.clearAllMocks();
   jest.mocked(currentAccount).mockReturnValue({ id: "me" } as never);
   jest.mocked(isActive).mockReturnValue(true);
@@ -158,7 +160,7 @@ it("says that a search failed, not that nothing is there", async () => {
 
 it("checks in at a place that was looked for, without the phone's position", async () => {
   const { checkIns } = serve();
-  await show(<CheckInScreen />);
+  await show(<CheckInSheet visible onClose={onClose} />);
   await fireEvent.press(await screen.findByTestId("check-in-find"));
   await type("部室");
   await fireEvent.press(await screen.findByTestId("found-p2"));

@@ -59,6 +59,7 @@ env:
     direction: UP
     centerElement: true
 - tapOn: { id: "alert-new" }
+- tapOn: { id: "alert-friend-open" }
 - tapOn: { id: "${'alert-friend-' + output.friend}" }
 - waitForAnimationToEnd
 - takeScreenshot: map-panels-05-new-alert
@@ -110,12 +111,12 @@ env:
 - tapOn: { id: "map-more" }
 - tapOn: { id: "map-turf" }
 - extendedWaitUntil:
-    visible: { id: "turf-bar" }
+    visible: { id: "footprints-bar" }
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: map-panels-09-turf
 - back
 - extendedWaitUntil:
-    notVisible: { id: "turf-bar" }
+    notVisible: { id: "footprints-bar" }
     timeout: 10000
 - assertVisible: { id: "map-screen" }

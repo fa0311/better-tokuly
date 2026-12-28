@@ -27,6 +27,7 @@ pub mod content_tables;
 pub mod copies;
 mod core;
 pub mod ctx;
+pub mod dated;
 pub mod db;
 pub mod dead_letters;
 pub mod egress;

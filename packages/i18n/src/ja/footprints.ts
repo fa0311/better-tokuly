@@ -30,6 +30,7 @@ export default {
   },
   map: {
     cellsHere: "このあたり {{count}} マス",
+    loading: "よみこみ中…",
     noneHere: "このあたりはまだ霧の中",
     truncated: "ズームするともっと細かく見えるよ",
   },

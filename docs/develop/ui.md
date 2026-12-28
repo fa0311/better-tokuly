@@ -191,6 +191,8 @@ channel and a community.
   - **chips** sort or filter a list, or choose its period: outlined one by one, a chosen one in the brand's colour and
     no other (`ChoiceChips` for one of a few, `FilterChip` for those that may be on together).
 
+  Switcher and tabs scroll sideways where they do not fit, and fade at the edge where more follow.
+
   They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
   chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
   narrowed or over another time is a chip. Two choices for one list are a field over the chips (`SelectField`), not two
@@ -198,6 +200,13 @@ channel and a community.
 - **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
   (`SearchFrame` on the web). It is above the chips and the list it searches.
+- **One calendar of what is coming** (`/plans/calendar`): whether a day is free is answered there and nowhere else.
+  Whatever a person has with a date stands in it on every day it lasts: plans, events they go to, exams, assignments,
+  booked rooms, planned streams, deadlines of polls, countdowns, milestones, birthdays. Each kind has one colour, the same as
+  its dot under the day, its mark in the row and its chip; the chips narrow the calendar to the kinds that are pressed,
+  and none pressed shows them all. A row opens the thing itself. The list a thing has in its own section stays. A new
+  kind of thing with a date joins the calendar in the same change
+  ([`plans.md`](../domains/plans.md#for-other-domains)).
 - **One month grid** (`MonthGrid` in both apps): the month's name between its two arrows, the weekdays from Sunday, and
   always six weeks, so that nothing under it moves from month to month. A screen says what a day holds (a picture, a
   count, a dot) and what pressing it does; the grid draws the rest: today outlined in the brand's colour, a chosen day in
@@ -206,6 +215,11 @@ channel and a community.
   a kind, each entry opening the thing itself, with what can be done to it there. A new kind of record adds a part to
   this page, drawn by its own domain; it makes no calendar and no day page of its own, and whatever leads to a past day
   leads here.
+- **One's own past is one month grid** (`/lookback` in both apps, `@tokuly/core/lookback`): each day marks the kinds it
+  holds and opens to all of them; the chips leave one kind (`?kind=`), with the list and the actions that kind has. A new
+  kind is an entry of `LOOKBACK_KINDS` and a read of `pastQueries`. The addresses the kinds had before lead there with
+  their kind chosen, and what is done to all of one's past (deleting the history, clearing the log, who sees it) is in
+  the page's menu.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -250,18 +264,24 @@ profile and their conversation alike, and never asks again who is meant.
   friend, arrival alerts, trips, links. The own pin opens it at sharing, 👻 at ghost mode, a chip or a notice at what
   it is about, an address at its part (`/map?panel=trips`). A new setting of how one is seen is a part of it or in
   one, never a sheet or a menu entry of its own.
-- **The map's もっと has SOS, then what changes the map** (the replay, meeting halfway, turf, the calm map), the same in
+- **The map's もっと has SOS, then what changes the map** (the replay, meeting halfway, everyone's あしあと, the calm map), the same in
   the web and the app. What leads to a page or to a sheet about oneself is not in it.
 - **One bar for a state of the map.** What the map shows besides who is where now is a state (`MAP_STATES` of
   `@tokuly/core/map`), and `MapStateBar` of `features/map` in either app is its bar: over the tab bar, with the
   state's name, one line about it, the ✕ that leaves it, and under that what works it. One shows at a time
   (`mapState`); what is under it is there again once it is left. Back leaves it too, except the calm map, which is
   kept for the next visit. A new state is an entry of `MAP_STATES`, never a bar or a pressed button of its own.
+- **Where people have been is seen on the one map.** あしあと is one layer of it, turned in its bar: じぶん (one's own
+  cells out of the fog), みんな (the cells by friend), or the person whose あしあと was opened. Its address says whose
+  (`footprintsPath` of `@tokuly/core/map`: `/map?footprints=me`, `all`, a user ID), so its place in the switcher, a
+  profile, the ranking and a toast lead there, and the addresses it had before do. きろく in the bar opens the
+  numbers, the regions and the ranking in a sheet of the map; on a wide screen of the web it stands beside the map. No
+  other page has a map of cells, and a new number about them is a part of that sheet.
 - **One line for what is going on.** Under the name of the place, `StatusLine` has an SOS first, always, then a stop of
   sharing that friends have not heard of, ghost mode, trips, and why one's own pin is missing. It scrolls sideways, comes back to its
   start when an SOS begins, and has its room whatever is in it, so that nothing moves for an SOS or a gap in the
   connection. A tap opens what it is about. A new status is in this line.
-- **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
+- **A day is looked back at in one way.** The replay on the map and the day in ふりかえり use one player, `DayPlayer` of
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.
 - **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an
@@ -546,6 +566,7 @@ an icon, a description or a third choice.
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
+  In the app they stand at the top of the screen, over an open sheet too: above the sheet, not on what it asks.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
@@ -596,7 +617,7 @@ an icon, a description or a third choice.
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").
 - Android draws a sheet and a full-screen modal in windows over the app's own: the toasts are drawn in the window
-  in front (`WindowToaster` in the app's `components/toast.tsx`), so a screen need not know. The swipe and the button of
+  in front (`WindowToaster` in the app's `components/toast.tsx`), at the top of the screen, so a screen need not know. The swipe and the button of
   a toast work there too: a touch that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
   still puts what it can answer above its button.
 
@@ -726,6 +747,36 @@ component rather than drawing its own; a video's dislike is an entry of its more
 On the web the entries are `useShareEntries` (`features/engagement/sharing.tsx`), which `ShareAction` and
 `useSubjectMenu` list; in the app `useShareSheet` (`features/engagement/share-sheet.tsx`), with the
 screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?thing=` for a story.
+
+## Polls
+
+- **A poll looks and works the same wherever it is held**: in a note, a community thread, a live stream and a chat.
+  There is one card and one editor in each client, and a new place for polls takes them; it draws none of its own.
+- **A tap on a choice is the vote.** Where several can be chosen a tap ticks, and 投票する sends. Whoever may change
+  their vote taps another choice, or takes it back with 投票を取り消す; where a vote is final the card says so
+  before it is given.
+- **Every row keeps its place and its height** through voting, other people's votes and the end: only its bar and its
+  numbers move. The rows stay in the order they were asked. What cannot be pressed any more is no button. The card keeps
+  its height too: the room for its buttons is there from the start, and one that goes leaves its place (`pollRoom`).
+- **The card says how it stands** in one line: how many voted, until when, whether several can be chosen, and why there are no
+  numbers yet where the place holds them back. Votes come in by themselves. Who voted for what is shown to nobody.
+- **Whoever may end it finds 締め切る on the card**, not in a menu. A place that asks first keeps asking.
+- **The places differ only in what they take**: how many choices and how long, a question or none, for how long it can
+  run, whether several can be chosen, who sees the numbers when. Each is one `PollPlace`, whose numbers are the server's, so
+  the editor says what is wrong before it is sent.
+- The editor is a box in the composer of the post that asks it (a note, a thread), and a sheet or a dialog of its
+  own where the poll is what is sent (a stream, a chat).
+
+| Place | Its poll | Who votes | Who ends it |
+|---|---|---|---|
+| Note | `NOTE_POLL`, `pollOfNote` | who may see the note; final | its time |
+| Thread | `THREAD_POLL`, `pollOfThread` | who may post there; can be changed | its author and the moderators |
+| Stream | `STREAM_POLL`, `pollOfStream` | who watches; final | the streamer and the moderators |
+| Chat | `CHAT_POLL`, `pollOfMessage` | who may react to the message; can be changed | who may unsend the message |
+
+The model is `@tokuly/core/polls` (`PollView` for the card, `PollPlace` and `checkPoll` for the editor). `PollCard` and
+`PollEditor` are in `features/polls` of the web and the app, with `PollDialog` and `PollSheet` around the editor; the words are the
+`polls` namespace. The Studio, which only the streamer sees, draws its panel from the same model and words.
 
 ## Links to things
 

@@ -15,7 +15,7 @@ import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
 import { CommentThread, useCommentsPart } from "#/features/comments";
@@ -48,15 +48,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
   return (
     <Page testID="clip-screen" refresh={() => query.refetch()}>
       <Stack.Screen options={{ title: t("clip.pageTitle") }} />
-      {query.data ? (
-        <ClipView clip={query.data} />
-      ) : query.isPending ? (
-        <Spinner />
-      ) : query.isLoadingError ? (
-        <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
-      ) : (
-        <EmptyState emoji="✂️" title={t("clip.notFoundTitle")} body={t("clip.notFoundBody")} />
-      )}
+      {query.data ? <ClipView clip={query.data} /> : <NotRead query={query} namespace="live" />}
     </Page>
   );
 }

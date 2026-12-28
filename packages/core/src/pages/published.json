@@ -534,6 +534,12 @@
     "atComment": null
   },
   {
+    "template": "/school/assignments{?assignment}",
+    "example": "/school/assignments?assignment=aB3-x_9",
+    "webOnly": false,
+    "atComment": null
+  },
+  {
     "template": "/quest/u/{handle}",
     "example": "/quest/u/aB3-x_9",
     "webOnly": false,

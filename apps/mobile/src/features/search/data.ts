@@ -10,9 +10,11 @@ import { pointOf } from "@tokuly/core/map";
 import { nextCursor } from "@tokuly/core/query";
 import {
   type Kind,
+  type Sort,
   SUGGESTED_HITS,
   searchKeys,
   searchQueries,
+  sortValue,
   typedSuggestions,
 } from "@tokuly/core/search";
 import { SEARCH_ANSWERS } from "@tokuly/core/search/answers";
@@ -84,6 +86,10 @@ export function useTypeahead(text: string, near: Near | undefined) {
 /** A query to show the results of. */
 export interface Asked {
   query: string;
+  /** The order of the results; the best match first when absent. */
+  sort?: Sort;
+  /** Only what this account posted. */
+  owner?: string;
   /**
    * The person asked for it themselves: it is remembered in their recent
    * searches and counts towards trending. One opened from a link is not.
@@ -104,15 +110,17 @@ const PAGE_LIMIT = 20;
 /** The results of an asked query in one tab (`undefined`: every kind), page by page. */
 export function useResults(asked: Asked, kind: Kind | undefined, enabled = true) {
   const queryClient = useQueryClient();
-  const { query, remember, at } = asked;
+  const { query, sort, owner, remember, at } = asked;
   const tab = kind ?? search.SearchKind.UNSPECIFIED;
   return useInfiniteQuery({
-    queryKey: [...searchKeys.results(query, tab, undefined, undefined), at],
+    queryKey: [...searchKeys.results(query, tab, sort, owner), at],
     queryFn: async ({ pageParam, signal }) => {
       const response = await searchClient().search(
         {
           query,
           kind: tab,
+          sort: sortValue(sort),
+          ownerId: owner ?? "",
           page: { cursor: pageParam, limit: kind === undefined ? ALL_LIMIT : PAGE_LIMIT },
           skipHistory: !remember || pageParam !== "",
         },
@@ -125,6 +133,13 @@ export function useResults(asked: Asked, kind: Kind | undefined, enabled = true)
     initialPageParam: "",
     getNextPageParam: nextCursor,
     enabled: enabled && query.length > 0,
+    // Another order of the same query: its tabs and rows stay until the new order is there.
+    placeholderData: (shown, before) =>
+      before?.queryKey[2] === query &&
+      before.queryKey[3] === tab &&
+      before.queryKey[5] === (owner ?? "")
+        ? shown
+        : undefined,
     staleTime: 60_000,
   });
 }

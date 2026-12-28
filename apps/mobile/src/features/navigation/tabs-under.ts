@@ -88,9 +88,10 @@ const onlyFirst = (level: Level, inside: object) => ({
 /**
  * Back to the tabs, on `tab` (its route, with a query if need be: `map?panel=ghost`): everything
  * over them closes, at any depth, and no second set of tabs is stacked. One step for the
- * navigation: a step per level would each start from the state before the others.
+ * navigation: a step per level would each start from the state before the others. `afresh`: without
+ * what its address said before (the map without its あしあと).
  */
-export function openTab(tab: string): void {
+export function openTab(tab: string, { afresh = false } = {}): void {
   const href = `/${tab.replace(/^\//, "")}`;
   const [name = "", query] = href.slice(1).split("?");
   const signedIn = levelOf(
@@ -110,7 +111,11 @@ export function openTab(tab: string): void {
     name,
     path: href,
     // Without a query the tab stays as it was left.
-    params: query ? Object.fromEntries(new URLSearchParams(query)) : had?.params,
+    params: query
+      ? Object.fromEntries(new URLSearchParams(query))
+      : afresh
+        ? undefined
+        : had?.params,
   };
   const routes = had ? tabs.map((route) => (route === had ? opened : route)) : [...tabs, opened];
   container?.current?.dispatch({

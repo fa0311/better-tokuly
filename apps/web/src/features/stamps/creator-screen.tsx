@@ -1,11 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { isNotFound } from "@tokuly/api";
 import { stampKeys } from "@tokuly/core/stamps";
 import { ChevronRight } from "lucide-react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
@@ -26,17 +25,17 @@ export function CreatorScreen({ userId }: { userId: string }) {
 
   return (
     <Page title={t("creator.title")} back="/stamps" wide>
-      {packs.isPending ? (
-        <>
-          <Skeleton className="mb-5 h-24" />
-          <PackGridSkeleton />
-        </>
-      ) : !creator ? (
-        packs.error && !isNotFound(packs.error) ? (
-          <LoadFailed error={packs.error} retry={() => void packs.refetch()} namespace="stamps" />
-        ) : (
-          <EmptyState emoji="🧭" title={t("creator.notFound")} />
-        )
+      {!creator || notRead(packs) ? (
+        <NotRead
+          query={packs}
+          namespace="stamps"
+          loading={
+            <>
+              <Skeleton className="mb-5 h-24" />
+              <PackGridSkeleton />
+            </>
+          }
+        />
       ) : (
         <>
           <UserLink

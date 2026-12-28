@@ -26,12 +26,12 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -77,13 +77,17 @@ export function ReviewScreen() {
           />
           <div className="mt-4">
             {tab === "queue" &&
-              (queue.isPending ? (
-                <div className="flex flex-col gap-4">
-                  <Skeleton className="h-64" />
-                  <Skeleton className="h-64" />
-                </div>
-              ) : readFailed(queue) ? (
-                <EmptyState emoji="😵‍💫" title={t("store.error")} />
+              (notRead(queue) ? (
+                <NotRead
+                  query={queue}
+                  namespace="stamps"
+                  loading={
+                    <div className="flex flex-col gap-4">
+                      <Skeleton className="h-64" />
+                      <Skeleton className="h-64" />
+                    </div>
+                  }
+                />
               ) : (
                 <Queue
                   items={queue.data.pages.flatMap((page) => page.items)}
@@ -438,12 +442,18 @@ function StoreShelves() {
           />
         )}
       </div>
-      {packs.isPending ? (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {[0, 1, 2, 3].map((index) => (
-            <Skeleton key={index} className="h-32" />
-          ))}
-        </div>
+      {notRead(packs) ? (
+        <NotRead
+          query={packs}
+          namespace="stamps"
+          loading={
+            <div className="grid gap-3 lg:grid-cols-2">
+              {[0, 1, 2, 3].map((index) => (
+                <Skeleton key={index} className="h-32" />
+              ))}
+            </div>
+          }
+        />
       ) : items.length === 0 ? (
         <EmptyState
           emoji="🧺"

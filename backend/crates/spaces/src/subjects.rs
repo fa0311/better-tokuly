@@ -37,6 +37,7 @@ pub(crate) fn register(spaces: &Spaces) {
     let core = &spaces.core;
     core.topic_guards.register("space", Arc::new(SpaceGuard(spaces.clone())));
     core.subjects.register(SubjectType::SUBJECT_TYPE_SPACE, Arc::new(SpaceSubjects(spaces.clone())));
+    core.dated.register(Arc::new(spaces.clone()));
     core.exporters.register(Arc::new(SpacesExporter { core: core.clone() }));
     spaces.identity.add_profile_extension(Arc::new(InRoomCard(spaces.clone())));
 }

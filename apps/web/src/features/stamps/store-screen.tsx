@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { stamp } from "@tokuly/api";
-import { stampQueries } from "@tokuly/core/stamps";
+import { type Section, stampQueries } from "@tokuly/core/stamps";
 import { BadgeCheck, ChevronRight, LibraryBig, Palette } from "lucide-react";
 import { type ComponentType, useState } from "react";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { BalancePill } from "#/features/wallet";
@@ -12,14 +13,13 @@ import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
 import { PackCard, PackRow, SectionHeading, TagPill } from "./parts";
 
-type BrowseSection = "featured" | "popular" | "new" | "official";
-
 /** The stamp store's front page: search, shortcuts, and the featured, popular and new shelves. */
 export function StoreScreen() {
   const { t } = useTranslation("stamps");
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const { data, isPending, isLoadingError } = useQuery(stampQueries.storeHome(storeClient));
+  const home = useQuery(stampQueries.storeHome(storeClient));
+  const data = home.data;
   const empty = data && data.featured.length + data.popular.length + data.newest.length === 0;
 
   return (
@@ -53,14 +53,10 @@ export function StoreScreen() {
           </div>
         </div>
 
-        {isPending ? (
-          <StoreSkeleton />
-        ) : isLoadingError || empty || !data ? (
-          <EmptyState
-            emoji="🧸"
-            title={isLoadingError ? t("store.error") : t("store.empty")}
-            body={isLoadingError ? undefined : t("store.emptyBody")}
-          />
+        {!data ? (
+          <NotRead query={home} namespace="stamps" loading={<StoreSkeleton />} />
+        ) : empty ? (
+          <EmptyState emoji="🧸" title={t("store.empty")} body={t("store.emptyBody")} />
         ) : (
           <>
             {data.tags.length > 0 && (
@@ -130,7 +126,7 @@ function Shortcut({
   );
 }
 
-function MoreLink({ section }: { section: BrowseSection }) {
+function MoreLink({ section }: { section: Section }) {
   const { t } = useTranslation("stamps");
   return (
     <Link
@@ -151,7 +147,7 @@ function Shelf({
   packs,
 }: {
   title: string;
-  section: BrowseSection;
+  section: Section;
   packs: stamp.PackSummary[];
 }) {
   if (packs.length === 0) return null;

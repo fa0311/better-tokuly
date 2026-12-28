@@ -5,11 +5,13 @@ import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { compactAge } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { ImageDown } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Card } from "#/components/card";
+import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
@@ -21,7 +23,8 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
-import { INK_ON_BRIGHT } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { AnswerShareSheet } from "./share";
 
 /** An API failure in this area's words. */
 export const showAskError = (error: unknown): void => {
@@ -128,6 +131,8 @@ export function QaCard({
   extra?: ReactNode;
 }) {
   const { t } = useTranslation("ask");
+  const { colors } = useTheme();
+  const [sharing, setSharing] = useState(false);
   const answer = question.answer;
   const toPage = () => router.push(`/ask/q/${question.id}`);
   const text = (
@@ -174,6 +179,14 @@ export function QaCard({
                   />
                 </ContentActions>
               )}
+              {answer.audience === ask.AnswerAudience.PUBLIC && (
+                <IconButton
+                  testID="ask-share-answer"
+                  label={t("inbox.actions.shareAnswer")}
+                  icon={<ImageDown size={18} color={colors["ink-soft"]} />}
+                  onPress={() => setSharing(true)}
+                />
+              )}
               <AudienceBadge audience={answer.audience} />
               <View className="flex-1" />
               {answer.editedAt && (
@@ -184,6 +197,7 @@ export function QaCard({
           </View>
         </View>
       )}
+      {sharing && <AnswerShareSheet question={question} onClose={() => setSharing(false)} />}
     </Card>
   );
 }

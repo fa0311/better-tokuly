@@ -60,12 +60,30 @@ export function showClaim(
   void reread(queryClient, [keys.missions]);
 }
 
+/** Which line says how the day's swap stands: used, left, or left with nothing to swap now. */
+export function rerollLine(board: MissionList): "rerollUsed" | "rerollLeft" | "rerollNone" {
+  if (board.rerollsLeft === 0) return "rerollUsed";
+  const offered = [...board.daily, ...(board.weekly ? [board.weekly] : [])];
+  return offered.some((mission) => mission.rerollable) ? "rerollLeft" : "rerollNone";
+}
+
+/** With the day's last swap used, no other mission is offered for one. */
+function withoutSwaps(board: MissionList, left: number): MissionList {
+  if (left > 0) return board;
+  const settled = (mission: quest.Mission) => ({ ...mission, rerollable: false });
+  return {
+    ...board,
+    daily: board.daily.map(settled),
+    weekly: board.weekly && settled(board.weekly),
+  };
+}
+
 /** Shows the mission that took a rerolled one's slot, and the rerolls left. */
 export function showReroll(queryClient: QueryClient, response: quest.RerollMissionResponse): void {
   const mission = response.mission;
   if (!mission) return;
   pushTo<MissionList>(queryClient, keys.missions, (known) => ({
-    ...inSlot(known, mission),
+    ...withoutSwaps(inSlot(known, mission), response.rerollsLeft),
     rerollsLeft: response.rerollsLeft,
   }));
 }

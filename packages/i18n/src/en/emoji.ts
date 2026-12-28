@@ -37,6 +37,7 @@ export default {
     sort: { all: "All", popular: "Popular", new: "New" },
     count: "{{count}} emoji",
     categories: "Categories",
+    sortLabel: "Order",
     allCategories: "All",
     uncategorized: "Uncategorized",
     empty: "No emoji yet",
@@ -54,8 +55,6 @@ export default {
     showSensitiveHint: "They are blurred while this is off.",
   },
   detail: {
-    notFound: "That emoji isn't here",
-    notFoundBody: "{{code}} is gone, or not public yet.",
     showSensitive: "Tap to show it",
     hideSensitive: "Blur it again",
     toCatalog: "Browse emoji",

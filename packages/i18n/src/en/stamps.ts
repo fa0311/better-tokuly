@@ -42,6 +42,8 @@ export default {
   browse: {
     searchTitle: "Search results",
     sections: { popular: "Popular", new: "New", featured: "Featured", official: "Official" },
+    sectionLabel: "Shelf",
+    priceLabel: "Price",
     prices: { all: "All", free: "Free", paid: "Paid" },
     tags: "Popular tags",
     clearTag: "Remove #{{tag}}",
@@ -54,7 +56,6 @@ export default {
     profile: "View profile",
     profileLink: "Stamps",
     empty: "No published packs yet",
-    notFound: "Creator not found",
   },
   pack: {
     stamps: "Stamps",
@@ -71,8 +72,6 @@ export default {
     editInStudio: "Edit in the studio",
     moreByCreator: "More from this creator",
     noStamps: "No stamps in this pack yet",
-    notFound: "This pack can't be found",
-    notFoundBody: "It may have left the store, or the link is wrong",
     toStore: "To the store",
   },
   purchase: {
@@ -97,8 +96,6 @@ export default {
     edit: "Edit name",
     deleteTitle: "Delete this stamp?",
     deleteBody: "Messages that used it lose the picture. This can't be undone",
-    gone: "This stamp is no longer available",
-    goneBody: "It was deleted or left the store",
     personalMine: "A stamp you made",
     personalOfOther: "Made by a friend. Save it to use it yourself!",
   },

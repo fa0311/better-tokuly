@@ -32,6 +32,12 @@ message Cat {
 """
 
 
+class Help(unittest.TestCase):
+    def test_help_says_what_it_does(self):
+        done = subprocess.run([SCRIPT, "--help"], check=True, capture_output=True, text=True)
+        self.assertIn("compares two commits", done.stdout)
+
+
 class ApiVersion(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

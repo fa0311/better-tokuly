@@ -1,6 +1,6 @@
 import { RTCView } from "@livekit/react-native-webrtc";
 import { useQueryClient } from "@tanstack/react-query";
-import { common, errorReason, live } from "@tokuly/api";
+import { common, errorReason, live, toMillis } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
@@ -676,6 +676,7 @@ export function Stage({
             <View testID="control-monitor" className="flex-1 justify-center">
               <LivePlayer
                 playback={stream.playback}
+                startedAtMs={summary?.startedAt ? toMillis(summary.startedAt) : Date.now()}
                 lowLatency
                 muted
                 poster={summary && thumbnailOf(summary, 640)}

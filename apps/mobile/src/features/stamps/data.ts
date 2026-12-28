@@ -50,6 +50,11 @@ export function useStoreHome() {
   return useQuery(stampQueries.storeHome(storeClient));
 }
 
+/** The most used tags of the store. */
+export function useStoreTags(enabled: boolean) {
+  return useQuery({ ...stampQueries.tags(storeClient), enabled });
+}
+
 export function useShelf(filter: ShelfFilter) {
   return useInfiniteQuery(stampQueries.shelf(storeClient, filter, SHELF_PAGE));
 }

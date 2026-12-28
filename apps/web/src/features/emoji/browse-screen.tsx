@@ -1,21 +1,22 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type CatalogEmoji, emojiKeys, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
+import { type CatalogEmoji, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
 import { ClipboardList, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PersonFilter } from "#/components/profile";
 import { FilterChip } from "#/components/ui/choice-chips";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, HeaderButton, Page } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { emojiClient } from "./api";
 import { type BrowseSearch, SORTS, type Sort, validateBrowseSearch } from "./browse-search";
-import { useCatalog } from "./catalog";
+import { syncCatalog, useCatalog } from "./catalog";
 import { EmojiTile, TileGrid, TileSkeletons, useGrowingCount } from "./parts";
 import { setShowSensitive, useShowSensitive } from "./prefs";
 
@@ -139,7 +140,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
             categories={catalog.categories.map((entry) => entry.name)}
           />
         ) : catalog.status === "error" ? (
-          <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />
+          <LoadFailed error={undefined} retry={() => void syncCatalog()} />
         ) : (
           <TileSkeletons count={24} />
         )}
@@ -259,14 +260,11 @@ function SearchResults({ query, category }: { query: string; category: string | 
   const { t } = useTranslation("emoji");
   // The server ranks equal matches by popularity, which this browser's copy does not know.
   const results = useQuery({
-    queryKey: emojiKeys.search(query, category),
-    queryFn: async () =>
-      (await emojiClient().searchEmoji({ query, category, limit: 100 })).emojis.map(toCatalogEmoji),
+    ...emojiQueries.search(emojiClient, query, category),
     placeholderData: (previous) => previous,
   });
   if (results.isPending) return <TileSkeletons />;
-  if (readFailed(results))
-    return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;
+  if (notRead(results)) return <NotRead query={results} namespace="emoji" />;
   if (results.data.length === 0)
     return (
       <EmptyState
@@ -280,14 +278,9 @@ function SearchResults({ query, category }: { query: string; category: string | 
 
 function PopularResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
   const { t } = useTranslation("emoji");
-  const popular = useQuery({
-    queryKey: emojiKeys.popular,
-    queryFn: async () =>
-      (await emojiClient().listPopularEmoji({ limit: 100 })).emojis.map(toCatalogEmoji),
-  });
+  const popular = useQuery(emojiQueries.popular(emojiClient));
   if (popular.isPending) return <TileSkeletons />;
-  if (readFailed(popular))
-    return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;
+  if (notRead(popular)) return <NotRead query={popular} namespace="emoji" />;
   const emojis = popular.data.filter(keep);
   if (emojis.length === 0)
     return <EmptyState emoji="🌱" title={t("browse.noPopular")} body={t("browse.noPopularBody")} />;
@@ -296,16 +289,9 @@ function PopularResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
 
 function NewestResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
   const { t } = useTranslation("emoji");
-  const newest = useInfiniteQuery({
-    queryKey: emojiKeys.newest,
-    queryFn: ({ pageParam }) =>
-      emojiClient().listNewestEmoji({ page: { limit: 60, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const newest = useInfiniteQuery(emojiQueries.newest(emojiClient));
   if (newest.isPending) return <TileSkeletons />;
-  if (readFailed(newest))
-    return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;
+  if (notRead(newest)) return <NotRead query={newest} namespace="emoji" />;
   const emojis = newest.data.pages
     .flatMap((page) => page.emojis)
     .map(toCatalogEmoji)
@@ -326,8 +312,7 @@ function AuthorResults({ userId }: { userId: string }) {
   const { t } = useTranslation("emoji");
   const made = useInfiniteQuery(emojiQueries.author(emojiClient, userId));
   if (made.isPending) return <TileSkeletons />;
-  if (readFailed(made))
-    return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;
+  if (notRead(made)) return <NotRead query={made} namespace="emoji" />;
   const emojis = made.data.pages.flatMap((page) => page.emojis).map(toCatalogEmoji);
   if (emojis.length === 0) return <EmptyState emoji="🎨" title={t("browse.authorEmpty")} />;
   return (

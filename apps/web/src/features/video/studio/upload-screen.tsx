@@ -21,6 +21,7 @@ import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea, TextField } from "#/components/ui/field";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -102,10 +103,14 @@ export function UploadScreen() {
     input.add(event.dataTransfer.files);
   };
 
-  if (query.isPending) {
+  if (notRead(query)) {
     return (
       <Page title={t("studio.upload.title")} back="/studio">
-        <Skeleton className="h-72 rounded-card" />
+        <NotRead
+          query={query}
+          namespace="video"
+          loading={<Skeleton className="h-72 rounded-card" />}
+        />
       </Page>
     );
   }

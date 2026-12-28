@@ -16,9 +16,9 @@ test("a pushed sub-page gets its section's switcher, other screens do not", asyn
   expect(sectionOfPage("/moments")).toBe("notes");
   expect(sectionOfPage("/notes/n1")).toBeUndefined();
 
-  await render(<SectionFrame route="footprints">{null}</SectionFrame>);
+  await render(<SectionFrame route="places/index">{null}</SectionFrame>);
   expect(screen.getByTestId("section-switcher-map")).toBeOnTheScreen();
-  expect(screen.getByTestId("section-footprints").props.accessibilityState).toMatchObject({
+  expect(screen.getByTestId("section-places").props.accessibilityState).toMatchObject({
     selected: true,
   });
 });

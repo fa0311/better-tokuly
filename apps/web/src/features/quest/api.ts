@@ -47,11 +47,3 @@ export function useQuestProfile(userId: string | undefined) {
     enabled: Boolean(userId),
   });
 }
-
-/**
- * The first page of the signed-in player's streaks. The flame next to a
- * friend's name reads this list, so a screen full of friends asks once.
- */
-export function useStreakList(enabled = true) {
-  return useQuery({ ...questQueries.streakList(streakClient), enabled });
-}

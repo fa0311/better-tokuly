@@ -26,7 +26,7 @@ describe("the areas and settings the app's search finds", () => {
 
   it("opens an area and a setting", () => {
     find("あしあと")[0]?.open();
-    expect(router.push).toHaveBeenLastCalledWith("/footprints");
+    expect(router.navigate).toHaveBeenLastCalledWith("/map?footprints=me");
     find("ブロック")[0]?.open();
     expect(router.push).toHaveBeenLastCalledWith("/settings/blocked");
   });

@@ -344,6 +344,7 @@ export function VideoAnalytics({
 /** Views of the last 48 hours and the last hour, read again every minute while the page is open. */
 function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; value: string } }) {
   const { t, i18n } = useTranslation("video");
+  // Unread is quiet: the report below says what is wrong; a second apology would only be noise.
   const realtime = useQuery({
     queryKey: videoKeys.realtimeAnalytics(
       target.case === "channelId" ? "channel" : "video",
@@ -353,7 +354,6 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
     refetchInterval: 60_000,
   });
   if (realtime.isPending) return <Skeleton className="h-56 w-full" />;
-  // The report below says what is wrong; a second apology would only be noise.
   const { data } = realtime;
   if (!data) return null;
   const now = realtime.dataUpdatedAt;

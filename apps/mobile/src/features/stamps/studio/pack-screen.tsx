@@ -19,10 +19,10 @@ import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -48,24 +48,22 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   const { t } = useTranslation(NS);
   const query = usePack(packId);
   const pack = query.data;
-  if (query.isPending)
+  if (!pack || notRead(query))
     return (
-      <Page>
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </Page>
-    );
-  if (!pack && query.error && !notThere(query.error))
-    return (
-      <LoadFailed
+      <NotRead
         testID="studio-pack-error"
-        error={query.error}
+        query={query}
         namespace={NS}
-        retry={() => void query.refetch()}
+        loading={
+          <Page>
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-64 w-full" />
+          </Page>
+        }
       />
     );
-  if (!pack?.summary?.viewer?.canManage)
+  if (!pack.summary?.viewer?.canManage)
     return (
       <EmptyState
         emoji="🗝️"

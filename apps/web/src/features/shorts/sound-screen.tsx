@@ -4,7 +4,7 @@ import { shorts } from "@tokuly/api";
 import { imageUrl } from "@tokuly/core/shorts";
 import { Music2, Plus } from "lucide-react";
 import { UserName, useNameOf } from "#/components/identity";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
@@ -33,10 +33,12 @@ export function SoundScreen({ soundId }: { soundId: string }) {
 
   return (
     <Page title={t("sound.pageTitle")} back="/shorts" wide>
-      {query.isPending ? (
-        <Skeleton className="h-28 rounded-card" />
-      ) : !sound ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
+      {!sound || notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="shorts"
+          loading={<Skeleton className="h-28 rounded-card" />}
+        />
       ) : (
         <>
           <section className="sticker mb-5 flex flex-wrap items-center gap-4 rounded-card bg-surface p-4">

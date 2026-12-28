@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, notes } from "@tokuly/api";
+import { Code, ConnectError, create, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -12,6 +12,7 @@ import "#/lib/i18n";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
+import { ChannelSettingsScreen } from "../channel-settings";
 import { ChannelScreen, ChannelsScreen, NewChannelScreen } from "../channels-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -26,7 +27,10 @@ jest.mock("#/features/session/store", () => ({
 }));
 let mockActive = () => true;
 jest.mock("#/features/session/account", () => ({
-  currentAccount: () => ({ userId: "me" }),
+  currentAccount: () => ({
+    userId: "me",
+    api: jest.requireMock("#/lib/api").api(),
+  }),
   isActive: () => mockActive(),
 }));
 
@@ -41,12 +45,17 @@ const games = create(notes.NoteChannelSchema, {
 const note = create(notes.NoteSchema, { id: "n1", text: "今日なにする？" });
 
 /** One account's channel service; every write is listed. */
-function channelsOf() {
+function channelsOf(channel = games) {
   const written: { name: string; request: unknown }[] = [];
   const client = {
     service: () => ({
       listChannels: async () => ({ channels: [games] }),
-      getChannel: async () => ({ channel: games }),
+      getChannel: async () => ({ channel }),
+      pinChannelNote: async (request: unknown) => void written.push({ name: "pin", request }),
+      listChannelModerators: async () => ({ moderators: [] }),
+      getProfile: async () => {
+        throw new ConnectError("no", Code.NotFound, { "x-tokuly-error": "USER_NOT_FOUND" });
+      },
       getChannelTimeline: async () => ({ entries: [{ note }], pinnedNotes: [] }),
       followChannel: async (request: unknown) => {
         written.push({ name: "follow", request });
@@ -128,5 +137,22 @@ describe("note channels", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(router.replace).not.toHaveBeenCalled();
     expect(said).not.toHaveBeenCalled();
+  });
+
+  it("lets who runs it pin a note, and says that nobody has the name typed as a moderator", async () => {
+    const mine = create(notes.NoteChannelSchema, { ...games, isOwner: true });
+    const written = channelsOf(mine);
+    await show(<ChannelScreen channelId="ch1" />);
+    await fireEvent.press(await screen.findByTestId("channel-pin-n1"));
+    await waitFor(() =>
+      expect(written).toEqual([{ name: "pin", request: { channelId: "ch1", noteId: "n1" } }]),
+    );
+    await screen.unmount();
+
+    await show(<ChannelSettingsScreen channelId="ch1" />);
+    await fireEvent.press(await screen.findByText("モデレーター"));
+    await fireEvent.changeText(screen.getByTestId("channel-moderator-handle"), "@nobody");
+    await fireEvent.press(screen.getByTestId("channel-moderator-add"));
+    expect(await screen.findByText(/見つから/)).toBeOnTheScreen();
   });
 });

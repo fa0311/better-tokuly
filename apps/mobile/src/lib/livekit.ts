@@ -76,6 +76,31 @@ export async function closeRoom(room: Room): Promise<void> {
 }
 
 /**
+ * The voice for `owner` that only listens (a stream with next to no delay): the sound plays as
+ * music does. `false` when something else has the voice; a call or a room is not ended for it.
+ */
+export async function openListening(owner: VoiceHolder): Promise<boolean> {
+  if (holder && holder.name !== owner.name) return false;
+  await takeVoice(owner);
+  await AudioSession.configureAudio({
+    android: {
+      preferredOutputList: ["bluetooth", "headset", "speaker"],
+      audioTypeOptions: AndroidAudioTypePresets.media,
+    },
+    ios: { defaultOutput: "speaker" },
+  });
+  await AudioSession.startAudioSession();
+  return true;
+}
+
+/** `owner` listens no more; the session of whoever took over is left alone. */
+export async function closeListening(owner: VoiceHolder): Promise<void> {
+  if (holder !== owner) return;
+  holder = null;
+  await stopSession().catch(() => {});
+}
+
+/**
  * Stops the audio session, and waits until it has: Android stops it later, on another thread, and
  * a start that comes before that is lost, as when a call takes over from a room.
  */
