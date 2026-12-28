@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, type video } from "@tokuly/api";
 import { PLAYLIST_FOR } from "@tokuly/core/audience";
 import { TITLE_MAX, videoKeys } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   PLAYLIST_DESCRIPTION_MAX,
   playlistDescriptionRule,
@@ -17,6 +18,7 @@ import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { playlistClient } from "./data";
 import { useMyChannels } from "./studio/data";
 
@@ -59,6 +61,7 @@ export function PlaylistForm({
         void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
         void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
         onClose();
+        say(VIDEO_ANSWERS, "playlist.toast.created");
         onSaved(saved);
       } catch (error) {
         showRefusal(

@@ -13,6 +13,7 @@ import {
   refreshPrompt,
   responseTabs,
 } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
 import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
@@ -31,9 +32,9 @@ import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { PullRefreshControl } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, boxClient, promptClient } from "./data";
 import { Age, Picture, ReportSheet, Sender, showAskError } from "./parts";
@@ -112,7 +113,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
           .then((answer) => {
             if (!answer) return;
             refreshPrompt(queryClient, prompt.id);
-            toast(t("prompts.page.closedToast"));
+            say(ASK_ANSWERS, "prompts.page.closedToast");
           })
           .catch(showAskError),
     });
@@ -128,6 +129,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
             if (!answer) return;
             queryClient.removeQueries({ queryKey: askKeys.prompt(prompt.id) });
             void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
+            say(ASK_ANSWERS, "prompts.page.deletedToast");
             router.back();
           })
           .catch(showAskError),
@@ -231,7 +233,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     body: string,
     label: string,
     run: () => Promise<unknown>,
-    done: string,
+    said: () => void,
   ) =>
     void confirm({
       title: title,
@@ -243,7 +245,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
           .then((answer) => {
             if (answer === undefined) return;
             refresh();
-            toast.success(done);
+            said();
           })
           .catch(showAskError),
     });
@@ -257,7 +259,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
         return true;
       },
-      t("inbox.toast.blocked"),
+      () => say(ASK_ANSWERS, "inbox.toast.blocked"),
     );
   const remove = () =>
     askFirst(
@@ -265,7 +267,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
       t("prompts.page.confirmDeleteResponse.body"),
       t("prompts.page.confirmDeleteResponse.confirm"),
       () => promptClient().deleteResponse({ responseId: response.id }),
-      t("prompts.page.responseDeleted"),
+      () => say(ASK_ANSWERS, "prompts.page.responseDeleted"),
     );
   return (
     <View
@@ -475,7 +477,7 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
           }),
         );
         if (!answer) return;
-        toast.success(t("prompts.page.responded"));
+        say(ASK_ANSWERS, "prompts.page.responded");
         refreshPrompt(queryClient, prompt.id);
       } catch (error) {
         showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");

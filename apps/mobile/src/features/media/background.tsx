@@ -1,16 +1,19 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { AFTER } from "@tokuly/core/actions";
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { shortKeys } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { storyKeys } from "@tokuly/core/stories";
+import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { storeVideo, videoKeys } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { addNetworkStateListener } from "expo-network";
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
-import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { accountsOnDevice, currentAccount } from "#/features/session/account";
-import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import {
   dismissPost,
   followVideos,
@@ -21,12 +24,6 @@ import {
   usePosts,
 } from "./posts";
 
-const DONE = {
-  story: "posts.doneStory",
-  short: "posts.doneShort",
-  videoFile: "posts.doneVideoFile",
-} as const;
-
 /** What is said about a video: the newest word on it takes the place of the last. */
 export const videoToastId = (post: Pick<Post, "id">) => `video-${post.id}`;
 
@@ -36,38 +33,32 @@ function announceVideo(post: Post): void {
     pathname: "/studio/videos/[videoId]",
     params: { videoId: post.resultId ?? "" },
   } as const;
-  const text = i18n.t(
+  const watched = isWatched(post.id);
+  say(
+    VIDEO_ANSWERS,
     post.published === "now"
       ? "studio.toast.published"
       : post.published
         ? "studio.toast.publishWhenReady"
         : "studio.upload.left.draft",
-    { ns: "video" },
+    {},
+    watched ? {} : { id: videoToastId(post), step: () => router.push(studio) },
   );
-  if (isWatched(post.id)) {
-    toast.success(text);
-    router.replace(studio);
-    return;
-  }
-  toast.success(text, {
-    id: videoToastId(post),
-    action: {
-      label: i18n.t("studio.upload.see", { ns: "video" }),
-      onClick: () => router.push(studio),
-    },
-  });
+  if (watched) router.replace(studio);
 }
 
 /** A video that was refused with nobody looking at its page: why, and the way there. */
 function announceRefused(post: Post): void {
   if (post.sessionId !== currentAccount()?.sessionId || isWatched(post.id)) return;
-  toast.error(i18n.t("studio.upload.left.failed", { ns: "video", reason: post.error }), {
-    id: videoToastId(post),
-    action: {
-      label: i18n.t("studio.upload.see", { ns: "video" }),
-      onClick: () => router.push({ pathname: "/studio/upload", params: { post: post.id } }),
+  say(
+    VIDEO_ANSWERS,
+    "studio.upload.left.failed",
+    { reason: post.error },
+    {
+      id: videoToastId(post),
+      step: () => router.push({ pathname: "/studio/upload", params: { post: post.id } }),
     },
-  });
+  );
 }
 
 type NextStep = ReturnType<typeof useNextStep>;
@@ -84,14 +75,18 @@ function announceDone(next: Next): void {
   const sessionId = currentAccount()?.sessionId;
   for (const post of usePosts.getState().posts) {
     if (post.status !== "done" || post.sessionId !== sessionId) continue;
+    const id = post.resultId;
     if (post.kind === "video") announceVideo(post);
-    else
-      toast.success(
-        i18n.t(DONE[post.kind], { ns: "mobile" }),
-        post.kind === "videoFile" || !post.resultId
-          ? undefined
-          : next[post.kind]({ post: { kind: post.kind, id: post.resultId } }),
+    else if (post.kind === "videoFile") say(MEDIA_ANSWERS, "mobile:posts.doneVideoFile");
+    else if (post.kind === "story")
+      say(
+        STORIES_ANSWERS,
+        "create.posted",
+        {},
+        id ? next.story({ post: { kind: "story", id } }) : {},
       );
+    else
+      say(SHORTS_ANSWERS, "create.done", {}, id ? next.short({ post: { kind: "short", id } }) : {});
     dismissPost(post.id);
   }
 }

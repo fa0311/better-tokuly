@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces, toMillis } from "@tokuly/api";
 import { answerSpace, type Exit, minutesOf, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { router } from "expo-router";
 import { Bell, BellRing } from "lucide-react-native";
 import { useState } from "react";
@@ -14,6 +15,7 @@ import { EmptyState } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { spaceClient } from "./data";
 import { formatWhen } from "./parts";
@@ -41,7 +43,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
         ),
       );
       if (!answered) return;
-      toast(t(reminded ? "toast.reminderOff" : "toast.reminderOn"));
+      say(SPACES_ANSWERS, reminded ? "toast.reminderOff" : "toast.reminderOn");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
     } finally {
@@ -61,7 +63,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
       );
       if (!answered) return;
       void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
-      toast.success(t("toast.cancelled"));
+      say(SPACES_ANSWERS, "toast.cancelled");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
     } finally {

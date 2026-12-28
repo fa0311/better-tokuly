@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, media } from "@tokuly/api";
 import { putConversation } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import {
   GROUP_FIELD_OF_REASON,
   GROUP_NAME_MAX,
@@ -32,6 +33,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { AnonymousNotice } from "./anonymous";
 import { conversationClient, useCapabilities } from "./data";
@@ -88,7 +90,7 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
         });
         if (!answer?.conversation) return;
         putConversation(queryClient, answer.conversation);
-        toast.success(t("group.created"));
+        say(CHAT_ANSWERS, "group.created");
         // Back leads from the group to the list, not to the steps that made it.
         openTab("chats");
         router.push({ pathname: "/chat/[id]", params: { id: answer.conversation.id } });

@@ -22,6 +22,7 @@ import {
   replayDayOf,
   sosUserIds,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import type { Middle } from "@tokuly/core/meet";
 import { mapPanel } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
@@ -42,7 +43,7 @@ import { AccessibilityInfo, BackHandler, Keyboard, Pressable, Text, View } from 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { toast, Urgent } from "#/components/toast";
+import { Urgent } from "#/components/toast";
 import { useCreateSubject } from "#/features/create/store";
 import { useAccountTimeZone } from "#/features/history/data";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
@@ -53,6 +54,7 @@ import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { sideOf, useLayout } from "#/lib/layout";
 import { useMapStyle } from "#/lib/map-style";
+import { say } from "#/lib/say";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
 import { boundsOf, boundsOfPoints, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
 import {
@@ -382,13 +384,13 @@ export function MapScreen() {
   useEffect(() => {
     if (!replaying || !(alarm || aboutNow)) return;
     endReplay();
-    if (alarm) toast(t("replay.sos"));
+    if (alarm) say(MAP_ANSWERS, "replay.sos");
   }, [replaying, alarm, aboutNow]);
   // Meeting halfway is about now itself: only an SOS ends it.
   useEffect(() => {
     if (!meeting || !alarm) return;
     endMeet();
-    toast(t("meet.sos"));
+    say(MAP_ANSWERS, "meet.sos");
   }, [meeting, alarm]);
   const together = gatheringCrowds(replaying ? [] : gatherings, pins, inSos);
   const gathered = membersOf(together);
@@ -1287,7 +1289,7 @@ export function MapScreen() {
                     testID="map-turf"
                     refused={calm ? t("turf.calm") : undefined}
                     onPress={() => {
-                      if (calm) return toast(t("turf.calm"));
+                      if (calm) return say(MAP_ANSWERS, "turf.calm");
                       closePanel();
                       setTurf(!turfOn);
                     }}

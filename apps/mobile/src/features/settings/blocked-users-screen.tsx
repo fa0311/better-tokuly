@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -12,6 +13,7 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { unblockUser, useBlockedUsers } from "./data";
 
 /** The people you blocked, most recent first, each with "unblock". */
@@ -61,6 +63,11 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
       onConfirm: () => {
         setBusy(true);
         unblockUser(queryClient, user.id)
+          .then(
+            (done) =>
+              done &&
+              say(SETTINGS_ANSWERS, "privacy.blocked.unblocked", { name: nameOf({ user }) }),
+          )
           .catch((error) => toast.error(errorMessage(error, { namespace: "settings" })))
           .finally(() => setBusy(false));
       },

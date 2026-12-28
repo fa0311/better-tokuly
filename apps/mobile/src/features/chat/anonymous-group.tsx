@@ -9,6 +9,7 @@ import {
   SILENCE_TIMES,
   SLOW_MODE_TIMES,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import {
   PERSONA_FIELD_OF_REASON,
   PERSONA_NAME_MAX,
@@ -28,9 +29,9 @@ import { UserFace, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { conversationClient } from "./data";
@@ -174,7 +175,7 @@ function PersonaSheet({
           return true;
         });
         if (!saved) return;
-        toast.success(t("anonymous.personaSaved"));
+        say(CHAT_ANSWERS, "anonymous.personaSaved");
         onClose();
       } catch (refusal) {
         showRefusal(formApi, refusal, PERSONA_FIELD_OF_REASON, "chat");

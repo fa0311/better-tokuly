@@ -10,6 +10,7 @@ import {
   momentPhase,
   rememberPostedMoment,
 } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { ImagePlus, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ import {
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
@@ -230,8 +232,8 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
     },
     onSuccess: ({ moment }) => {
       if (moment) rememberPostedMoment(queryClient, moment);
-      toast.success(t("camera.posted"), moment && next(momentThings(moment)));
-      if (map.onMap && !moment?.where) toast(t("camera.locationFailed"));
+      say(MOMENTS_ANSWERS, "camera.posted", {}, { ...(moment && next(momentThings(moment))) });
+      if (map.onMap && !moment?.where) say(MOMENTS_ANSWERS, "camera.locationFailed");
       void navigate({ to: "/moments" });
     },
     onError: (error) => toast.error(errorMessage(error)),

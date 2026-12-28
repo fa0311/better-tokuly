@@ -1,11 +1,12 @@
 import { NetworkError, TransferError } from "@tokuly/core/errors";
 import type { MediaFile } from "@tokuly/core/media";
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import * as Sharing from "expo-sharing";
 import { askPermission } from "#/components/permission";
-import { toast } from "#/components/toast";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { fetchFile, forgetFetched, NoSpaceError, noRoomFor } from "#/platform/fetched";
 import { addToGallery } from "#/platform/gallery";
 
@@ -33,7 +34,7 @@ export async function keep(file: MediaFile, bytes: number): Promise<void> {
   } finally {
     forgetFetched();
   }
-  toast.success(tk("saved"));
+  say(MEDIA_ANSWERS, "keep.saved");
 }
 
 /** 「ほかのアプリに送る」: the file itself in the system's share sheet. */

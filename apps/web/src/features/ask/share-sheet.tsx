@@ -1,8 +1,8 @@
 import type { ask } from "@tokuly/api";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ownAddress } from "@tokuly/core/hosts";
 import { Download, Link2, Send, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -11,6 +11,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
 import { copyAndSay } from "#/lib/clipboard";
 import { loadNow } from "#/lib/load-module";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import type { Card } from "./card-image";
 import { answerShareUrl, boxShareUrl } from "./model";
@@ -80,7 +81,7 @@ export function ShareSheet({
     link.href = image.url;
     link.download = `tokuly-${card.handle}.png`;
     link.click();
-    toast.success(t("share.saved"));
+    say(ASK_ANSWERS, "share.saved");
   };
   const shareImage = async () => {
     try {

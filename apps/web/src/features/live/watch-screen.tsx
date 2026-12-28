@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, live, toMillis } from "@tokuly/api";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import {
   Bell,
   BellRing,
@@ -39,6 +40,7 @@ import {
 import { type PlayerHandle, SubscribeButton } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { giftClient, liveKeys, refreshStream, streamClient, useStream } from "./api";
@@ -235,7 +237,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
     onMutate: (enabled) => setReminder(enabled),
     onSuccess: ({ enabled }) => {
       setReminder(enabled);
-      toast.success(t(enabled ? "upcoming.reminderOn" : "upcoming.reminderOff"));
+      say(LIVE_ANSWERS, enabled ? "upcoming.reminderOn" : "upcoming.reminderOff");
       refreshStream(queryClient, streamId);
     },
     onError: (error, enabled) => {

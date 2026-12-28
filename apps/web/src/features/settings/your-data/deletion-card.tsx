@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { type identity, toDate } from "@tokuly/api";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { FormPasswordField } from "../account/password-field";
 import { adoptMe } from "../data";
@@ -50,7 +52,7 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
     mutationFn: () => accountClient().cancelAccountDeletion({}),
     onSuccess: () => {
       adoptMe({ ...me, deletionScheduledAt: undefined });
-      toast.success(t("data.deletion.cancelled"));
+      say(SETTINGS_ANSWERS, "data.deletion.cancelled");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
@@ -101,7 +103,7 @@ export function DeletionDialog({ me, onClose }: { me: identity.Me; onClose(): vo
           reason: value.reason.trim(),
         });
         adoptMe({ ...me, deletionScheduledAt: response.deletionScheduledAt });
-        toast.success(t("settings:data.deletion.requested"));
+        say(SETTINGS_ANSWERS, "data.deletion.requested");
         onClose();
       } catch (error) {
         const text = refuseFields(formApi, error, DELETION_FIELD_OF_REASON, "settings");

@@ -2,6 +2,7 @@ import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/brow
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type identity, toDate } from "@tokuly/api";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { ListRow, Skeleton } from "#/components/ui/page";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { FormPasswordField } from "../account/password-field";
 import { keys, refreshMe, useAuthCapabilities, usePasskeysAvailable } from "../data";
@@ -72,7 +74,7 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
     mutationFn: (passkeyId: string) => accountClient().deletePasskey({ passkeyId }),
     onSuccess: async () => {
       setRemoving((current) => ({ ...current, open: false }));
-      toast.success(t("security.passkeys.removed"));
+      say(SETTINGS_ANSWERS, "security.passkeys.removed");
       await changed();
     },
     onError: (error) => {
@@ -198,7 +200,7 @@ function AddPasskeyDialog({
           challengeId: begin.challengeId,
           credentialJson: JSON.stringify(credential),
         });
-        toast.success(t("settings:security.passkeys.addedToast"));
+        say(SETTINGS_ANSWERS, "security.passkeys.addedToast");
         await onAdded();
         onClose();
       } catch (error) {
@@ -206,7 +208,7 @@ function AddPasskeyDialog({
         // Closing the browser's passkey sheet is a decision, not a failure.
         if (name === "NotAllowedError" || name === "AbortError") return;
         // The authenticator already holds a passkey for this account.
-        if (name === "InvalidStateError") toast.error(t("errors:PASSKEY_EXISTS"));
+        if (name === "InvalidStateError") say(SETTINGS_ANSWERS, "errors:PASSKEY_EXISTS");
         else showRefusal(formApi, error, { INVALID_CREDENTIALS: "password" }, "settings");
       }
     },

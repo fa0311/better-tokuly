@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { ImagePlus, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Tabs } from "#/components/ui/tabs";
@@ -16,6 +16,7 @@ import {
 } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { JPEG_QUALITY, RECORDING_BITRATE } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
 import { useConversationContext } from "./conversation-context";
@@ -184,7 +185,7 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
   const choose = async (files: File[]) => {
     for (const file of files.slice(0, MAX_SHOTS - shots.length)) {
       if (!/^(image|video)\//.test(file.type)) {
-        toast.error(t("pov.onlyMedia"));
+        say(CHAT_ANSWERS, "pov.onlyMedia");
         continue;
       }
       await add(file, file.name);

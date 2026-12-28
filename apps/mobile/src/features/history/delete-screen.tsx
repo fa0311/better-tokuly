@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create, fromDate, geo } from "@tokuly/api";
 import { DELETED_HISTORY_KEYS, dayRange, historyKeys, shiftDay } from "@tokuly/core/history";
+import { HISTORY_ANSWERS } from "@tokuly/core/history/answers";
 import { DELETE_HISTORY_FIELD_OF_REASON, lastDayRule } from "@tokuly/core/history/rules";
 import { router, Stack, useNavigation } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
@@ -16,6 +17,7 @@ import { Page, Section } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, historyClient, NS, useAccountTimeZone, useAccountToday } from "./data";
 import { dayTitle } from "./parts";
@@ -74,7 +76,7 @@ export function DeleteHistoryScreen({ date }: { date?: string }) {
           create(geo.GetRouteResponseSchema, {}),
         );
       }
-      toast.success(t("delete.done"));
+      say(HISTORY_ANSWERS, "delete.done");
       // Closing is this screen's own: when the person already left it, the
       // answer forgets the cache all the same but moves nothing under them.
       if (navigation.isFocused()) router.back();

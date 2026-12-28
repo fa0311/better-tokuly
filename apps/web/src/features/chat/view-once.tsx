@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type chat, create, media } from "@tokuly/api";
 import { isGroup, onceStatus, storeAnswer } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { CircleAlert, EyeOff, Image as ImageIcon, Play } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { loadNow } from "#/lib/load-module";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { messageClient } from "./api";
 import { useConversationContext } from "./conversation-context";
@@ -153,7 +155,7 @@ export function useOnceViewer(): {
       const video = attachment.kind === media.AssetKind.VIDEO;
       const loaded = video
         ? attachment
-        : await pictureHere(attachment).catch(() => toast.error(t("viewOnce.notLoaded")));
+        : await pictureHere(attachment).catch(() => say(CHAT_ANSWERS, "viewOnce.notLoaded"));
       if (typeof loaded !== "object") return;
       if (!video) {
         letGo();

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { LogOut } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +13,7 @@ import { signOut, signOutDevice } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { useOnAppActive } from "#/lib/app-state";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { refreshMe } from "./data";
 import { ExportSection } from "./data-export";
@@ -62,7 +64,7 @@ function SignOutSection() {
       if (how === "device") return await signOutDevice();
       const { everywherePending } = await signOut(how === "everywhere");
       // Offline, the other devices are signed out later: the person is told, not left to assume.
-      if (everywherePending) toast(tm("settings.signOutAllPending"));
+      if (everywherePending) say(SETTINGS_ANSWERS, "data.signOut.everywherePending");
     } catch (error) {
       // The phone refused to write its storage: still signed in, and told so.
       toast.error(errorMessage(error));

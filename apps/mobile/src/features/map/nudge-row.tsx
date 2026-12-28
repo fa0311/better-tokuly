@@ -5,12 +5,12 @@ import { Smile, Sticker } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useReason } from "#/features/engagement/action-tiles";
 import { StampPicker } from "#/features/stamps/picker";
+import { explain } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { knock, throwReaction } from "./nudges";
 
@@ -209,7 +209,7 @@ export function NudgeRow({
               accessibilityLabel={t(slot.label)}
               accessibilityHint={refusal ?? t(`map:${hint}`)}
               onPress={() => {
-                if (refusal) toast(refusal);
+                if (refusal) explain(refusal);
                 else if (id === "knock") stackKnock();
                 else if (typeof run === "function") run();
               }}

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import {
   GROUP_FIELD_OF_REASON,
   GROUP_NAME_MAX,
@@ -20,6 +21,7 @@ import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { BackButton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { loadNow } from "#/lib/load-module";
+import { explain, say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { AnonymousNotice } from "./anonymous";
@@ -180,7 +182,7 @@ function KindButton({
       type="button"
       aria-disabled={refused ? true : undefined}
       aria-description={refused}
-      onClick={() => (refused ? void toast(refused) : onClick())}
+      onClick={() => (refused ? void explain(refused) : onClick())}
       className={cn(
         "pressable sticker flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-left",
         reading ? "invisible" : refused && "opacity-55",
@@ -244,7 +246,7 @@ function CreateGroup({
               });
         if (!conversation) return;
         putConversation(queryClient, conversation);
-        toast.success(t("group.created"));
+        say(CHAT_ANSWERS, "group.created");
         onDone(conversation.id);
         const name = kind === "secret" && v.parse(secretGroupNameRule, value.name);
         // The group is there: that it has no name yet is said beside it.

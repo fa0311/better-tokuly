@@ -74,7 +74,6 @@ export default {
     stamp: "Stamp",
     remove: "Take my reaction back",
     sending: "Sending…",
-    failed: "Couldn't react. Please try again.",
     needSelfie: "No selfie reaction for this face yet. Take one now!",
   },
   camera: {

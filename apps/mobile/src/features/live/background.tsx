@@ -1,11 +1,11 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { pushedEncoder, pushedStream, storeClip } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { router } from "expo-router";
 import { useEffect } from "react";
-import { toast } from "#/components/toast";
-import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 
 /**
  * A clip the viewer cut finished or failed (`LiveEvent.clip_updated`, to its creator only): the
@@ -16,14 +16,14 @@ import { realtime } from "#/lib/realtime";
 export function applyClipUpdated(queryClient: QueryClient, clip: live.Clip): void {
   storeClip(queryClient, clip);
   if (clip.status === live.ClipStatus.READY)
-    toast.success(i18n.t("live:clip.readyToast", { title: clip.title }), {
-      action: {
-        label: i18n.t("live:clip.open"),
-        onClick: () => router.push(`/clip/${clip.shortId}` as never),
-      },
-    });
+    say(
+      LIVE_ANSWERS,
+      "clip.readyToast",
+      { title: clip.title },
+      { step: () => router.push(`/clip/${clip.shortId}` as never) },
+    );
   else if (clip.status === live.ClipStatus.FAILED)
-    toast.error(i18n.t("live:clip.failedToast", { title: clip.title }));
+    say(LIVE_ANSWERS, "clip.failedToast", { title: clip.title });
 }
 
 /** Runs while someone is signed in, on every screen: what the live domain tells this one person. */

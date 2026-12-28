@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
 import { MOMENT_FOR } from "@tokuly/core/audience/moments";
 import { momentKeys } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { Dialog } from "#/components/ui/dialog";
@@ -9,6 +10,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useChangeSettings, useSettings } from "#/features/settings/data";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { momentClient, useMomentSettings } from "./api";
 
@@ -23,7 +25,7 @@ export function MomentSettingsDialog({ open, onClose }: { open: boolean; onClose
     onSuccess: ({ settings: saved }) => {
       queryClient.setQueryData(momentKeys.settings, saved);
       void queryClient.invalidateQueries({ queryKey: momentKeys.today });
-      toast.success(t("settings.saved"));
+      say(MOMENTS_ANSWERS, "settings.saved");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });

@@ -8,6 +8,7 @@ import {
   type PartyExit,
   syncAction,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   DoorOpen,
   ListVideo,
@@ -31,6 +32,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, playbackAgain, useVideo } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
@@ -164,7 +166,7 @@ export function PartyRoomView({
     mutationFn: (allowGuests: boolean) =>
       partyClient().updateParty({ partyId: party.id, allowGuests }),
     onSuccess: (_response, allowGuests) => {
-      toast.success(allowGuests ? t("party.guestsOn") : t("party.guestsOff"));
+      say(VIDEO_ANSWERS, allowGuests ? "party.guestsOn" : "party.guestsOff");
       void room.reload();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),

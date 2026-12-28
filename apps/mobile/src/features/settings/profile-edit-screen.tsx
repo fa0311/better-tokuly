@@ -10,6 +10,8 @@ import {
   PROFILE_FIELD_OF_REASON,
   schoolNameRule,
 } from "@tokuly/core/profile/rules";
+import { PICTURE_SAID } from "@tokuly/core/settings";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ChevronRight, NotebookPen } from "lucide-react-native";
@@ -38,6 +40,7 @@ import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
 import { AVATAR_FRAME, BANNER_FRAME, fitToFrame } from "./profile-image";
@@ -122,12 +125,12 @@ export function ProfileImages({ me }: { me: identity.Me }) {
         .service(identity.AccountService)
         .updateProfile(slot === "avatar" ? { avatarAssetId: assetId } : { bannerAssetId: assetId });
       if (!adopt(account, response.me)) return null;
-      return remove ? t(`settings:profile.${slot}.removed`) : t(`settings:profile.${slot}.changed`);
+      return PICTURE_SAID[slot][remove ? "removed" : "changed"];
     },
-    onSuccess: (done) => {
-      if (!done) return;
+    onSuccess: (said) => {
+      if (!said) return;
       void query.invalidateQueries({ queryKey: profileKeys.profiles });
-      toast.success(done);
+      say(SETTINGS_ANSWERS, said);
     },
     onError: (error) => {
       // Picked as an account that has been switched away from: nothing to say to the next one.
@@ -289,7 +292,7 @@ function ProfileForm({ me }: { me: identity.Me }) {
         schoolName: changes.schoolName ?? savedSchool,
       });
       void query.invalidateQueries({ queryKey: profileKeys.profiles });
-      toast.success(t("settings:profile.saved"));
+      say(SETTINGS_ANSWERS, "profile.saved");
     },
   });
   const form = useAppForm({

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, groupInvites } from "@tokuly/api";
 import { chatKeys, GROUP_INVITE_REFUSALS, groupInviteQueries } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { JOIN_MESSAGE_MAX } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -13,6 +14,7 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { AnonymousNotice } from "./anonymous";
 import { inviteClient } from "./data";
 
@@ -42,7 +44,7 @@ export function GroupInviteScreen({ code }: { code: string }) {
     onSuccess: ({ standing, conversation }) => {
       if (standing === Standing.MEMBER && conversation) {
         void queryClient.invalidateQueries({ queryKey: chatKeys.lists });
-        toast.success(t("invite.welcome"));
+        say(CHAT_ANSWERS, "invite.welcome");
         open(conversation.id);
       } else void refresh();
     },
@@ -51,7 +53,7 @@ export function GroupInviteScreen({ code }: { code: string }) {
   const cancel = useMutation({
     mutationFn: () => inviteClient().cancelGroupJoinRequest({ code }),
     onSuccess: () => {
-      toast(t("invite.cancelled"));
+      say(CHAT_ANSWERS, "invite.cancelled");
       void refresh();
     },
     onError: failed,

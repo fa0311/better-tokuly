@@ -1,5 +1,6 @@
 import { ownAddress } from "@tokuly/core/hosts";
 import { SETTINGS_GROUPS, type SettingsGroup } from "@tokuly/core/navigation";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { router } from "expo-router";
 import { LogOut } from "lucide-react-native";
 import { useState } from "react";
@@ -7,9 +8,9 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Page, Row, Section } from "#/components/page";
-import { toast } from "#/components/toast";
 import { signOut } from "#/features/session/session";
 import { SERVER_URL } from "#/lib/config";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { appVersion } from "#/platform/device";
 import { rowsOf, useGroupAttention } from "#/seams/settings";
@@ -47,7 +48,7 @@ export function SettingsScreen() {
   // Offline, the other devices are signed out later: the person is told, not left to assume.
   const signOutEverywhere = async () => {
     const { everywherePending } = await signOut(true);
-    if (everywherePending) toast(t("settings.signOutAllPending"));
+    if (everywherePending) say(SETTINGS_ANSWERS, "data.signOut.everywherePending");
   };
   const [askingSignOut, setAskingSignOut] = useState(false);
   const confirmSignOut = () => setAskingSignOut(true);

@@ -9,6 +9,7 @@ import {
   shownSuggestions,
   suggestionMark,
 } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { FileUp, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { placeClient, placeKeys } from "./api";
@@ -154,7 +156,7 @@ function Suggestions() {
         visibility: common.Visibility.PRIVATE,
       }),
     onSuccess: (response) => {
-      toast.success(t("suggestions.accepted", { name: response.place?.name ?? "" }));
+      say(PLACES_ANSWERS, "suggestions.accepted", { name: response.place?.name ?? "" });
       return queryClient.invalidateQueries({ queryKey: placeKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),

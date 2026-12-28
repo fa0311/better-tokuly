@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { ownAccount } from "@tokuly/core/hosts";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Download, PackageOpen, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { Group } from "../shell/settings-page";
 
@@ -36,7 +38,7 @@ export function ExportCard({ me }: { me: identity.Me }) {
   const start = useMutation({
     mutationFn: () => accountClient().requestDataExport({}),
     onSuccess: () => {
-      toast.success(t("data.export.requestedToast"));
+      say(SETTINGS_ANSWERS, "data.export.requestedToast");
       return queryClient.invalidateQueries({ queryKey: exportsKey });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),

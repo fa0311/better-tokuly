@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, live } from "@tokuly/api";
 import { CLIP_TITLE_LENGTH, liveQueries, storeClip } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
@@ -27,6 +28,7 @@ import {
 } from "#/features/engagement";
 import { playbackAgain, type ReadAgain, VideoPlayer } from "#/features/video";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { clipClient, liveKeys } from "../api";
@@ -75,7 +77,7 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
         });
         if (response.clip) storeClip(queryClient, response.clip);
         setRenaming(false);
-        toast.success(t("clip.renamed"));
+        say(LIVE_ANSWERS, "clip.renamed");
       } catch (error) {
         showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");
       }
@@ -85,7 +87,7 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
     mutationFn: () => clipClient().deleteClip({ clipId: clip.id }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
-      toast.success(t("clip.deleted"));
+      say(LIVE_ANSWERS, "clip.deleted");
       void navigate({ to: "/live" });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),

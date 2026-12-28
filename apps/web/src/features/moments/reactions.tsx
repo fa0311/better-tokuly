@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type MessageInitShape, media, moments } from "@tokuly/api";
 import { momentKeys, REALMOJI_FACES, realmojiGlyph, setMyReaction } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { Sticker } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { StampImage, StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { reactionClient, useRealmojis } from "./api";
@@ -73,7 +75,7 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
     )
       return takeBack.mutate();
     if (emoji === moments.RealmojiEmoji.INSTANT || !pictures.has(emoji)) {
-      if (emoji !== moments.RealmojiEmoji.INSTANT) toast(t("react.needSelfie"));
+      if (emoji !== moments.RealmojiEmoji.INSTANT) say(MOMENTS_ANSWERS, "react.needSelfie");
       return setTaking(emoji);
     }
     react.mutate({ reaction: { case: "realmoji", value: emoji } });

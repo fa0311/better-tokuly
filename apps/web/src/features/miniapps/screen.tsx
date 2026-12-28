@@ -20,6 +20,7 @@ import {
   QUIET_AFTER_NO_MS,
   startPayment,
 } from "@tokuly/core/miniapps";
+import { MINIAPPS_ANSWERS } from "@tokuly/core/miniapps/answers";
 import { rereadCoins } from "@tokuly/core/wallet";
 import type { Call, Card } from "@tokuly/miniapp/protocol";
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
@@ -36,6 +37,7 @@ import { API_PATH } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { callOnLeave } from "#/lib/leaving-call";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionStatus } from "#/stores/session";
 import {
@@ -347,7 +349,7 @@ function Frame({
         },
         paid: (trial) => {
           if (!trial) rereadCoins(queryClient);
-          toast.success(t(trial ? "wallet:appPayment.trial.paid" : "wallet:appPayment.paid"));
+          say(MINIAPPS_ANSWERS, trial ? "wallet:appPayment.trial.paid" : "wallet:appPayment.paid");
         },
         ended: () => {
           payment.current = null;
@@ -433,7 +435,7 @@ function Frame({
       if (pending.current !== asked) return;
       asked.answer({ shared: true });
       settle();
-      toast.success(t("share.done"));
+      say(MINIAPPS_ANSWERS, "share.done");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
     }
@@ -451,7 +453,7 @@ function Frame({
     try {
       await miniAppClient().revokeMiniAppGrant({ appId: miniApp.appId });
       await queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(miniApp.appId) });
-      toast.success(t("menu.revoked"));
+      say(MINIAPPS_ANSWERS, "menu.revoked");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
     }

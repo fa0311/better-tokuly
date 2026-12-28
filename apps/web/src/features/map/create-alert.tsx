@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type AlertSpot, alertSpots, createAlert, isLabelled } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import type { FoundPlace } from "@tokuly/core/places";
 import { BellPlus, MapPinned } from "lucide-react";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { PickPlaceDialog } from "#/features/places/find-place";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { safetyClient, useFriendsById } from "./data";
@@ -56,7 +58,7 @@ export function CreateAlertDialog({
         language: i18n.language,
       }),
     onSuccess: ({ pending }) => {
-      toast.success(t(pending ? "safety.createdPending" : "safety.created"));
+      say(MAP_ANSWERS, pending ? "safety.createdPending" : "safety.created");
       onOpenChange(false);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),

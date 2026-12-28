@@ -12,6 +12,7 @@ import {
   manages,
   personId,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { ownAddress } from "@tokuly/core/hosts";
 import {
   Check,
@@ -41,6 +42,7 @@ import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useShareEntries } from "#/features/engagement";
 import { copyAndSay } from "#/lib/clipboard";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, conversationClient } from "./api";
 import { useConversationContext } from "./conversation-context";
@@ -351,7 +353,7 @@ function InviteDialog({
     },
     onSuccess: (next) => {
       setConfirming(false);
-      toast.success(next ? t("invite.resetDone") : t("invite.revoked"));
+      say(CHAT_ANSWERS, next ? "invite.resetDone" : "invite.revoked");
       onChanged(next);
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -520,11 +522,9 @@ function RequestsDialog({
         approve,
       }),
     onSuccess: (_answer, { request, approve }) =>
-      toast.success(
-        approve
-          ? t("invite.approved", { name: nameOf({ user: who(request.user) }) })
-          : t("invite.declined"),
-      ),
+      say(CHAT_ANSWERS, approve ? "invite.approved" : "invite.declined", {
+        name: nameOf({ user: who(request.user) }),
+      }),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: () =>
       Promise.all([
@@ -614,7 +614,7 @@ function RemovedDialog({
         userId: personId(member.user) ?? "",
       }),
     onSuccess: (_answer, member) =>
-      toast.success(t("invite.allowed", { name: nameOf({ user: who(member.user) }) })),
+      say(CHAT_ANSWERS, "invite.allowed", { name: nameOf({ user: who(member.user) }) }),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: chatKeys.removedMembers(conversation.id) }),

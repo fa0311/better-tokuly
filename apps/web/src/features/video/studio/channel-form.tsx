@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, media, video } from "@tokuly/api";
 import type { HandleCheck } from "@tokuly/core/profile/rules";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   CHANNEL_FIELD_OF_REASON,
   CHANNEL_LINKS_MAX,
@@ -32,6 +33,7 @@ import { selectStudioChannel } from "#/features/creator-studio/channel-selection
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, useMyChannels, videoKeys } from "../api";
 import { afterChannelCreation, type NewChannelSearch } from "./channel-create-search";
@@ -159,7 +161,7 @@ function ChannelForm({
             links: { links },
             trailerVideoId: value.trailer === NO_TRAILER ? "" : value.trailer,
           });
-          toast.success(t("studio.channel.saved"));
+          say(VIDEO_ANSWERS, "studio.channel.saved");
         } else {
           const response = await channelClient().createChannel({
             name: value.name.trim(),
@@ -169,7 +171,7 @@ function ChannelForm({
             bannerAssetId: value.banner.assetId ?? "",
             links,
           });
-          toast.success(t("studio.channel.created"));
+          say(VIDEO_ANSWERS, "studio.channel.created");
           const created = response.channel;
           const createdId = created?.summary?.id;
           if (created && createdId) {
@@ -542,7 +544,7 @@ function DeleteChannelDialog({
     mutationFn: () => channelClient().deleteChannel({ channelId }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: videoKeys.all });
-      toast.success(t("studio.channel.deleted"));
+      say(VIDEO_ANSWERS, "studio.channel.deleted");
       onOpenChange(false);
       void leave(() => navigate({ to: "/studio" }));
     },

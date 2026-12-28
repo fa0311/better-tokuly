@@ -9,6 +9,7 @@ import {
   waitsForCheck,
   withDecision,
 } from "@tokuly/core/decisions";
+import { DECISIONS_ANSWERS } from "@tokuly/core/decisions/answers";
 import {
   APPEAL_FIELD_OF_REASON,
   APPEAL_TEXT_MAX,
@@ -16,9 +17,9 @@ import {
 } from "@tokuly/core/decisions/rules";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useState } from "react";
-import { toast } from "sonner";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { decisionClient } from "./api";
 
@@ -120,7 +121,7 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
           decisionKeys.list(appealToken),
           withDecision(appealed),
         );
-        toast.success(t("appeal.sent"));
+        say(DECISIONS_ANSWERS, "appeal.sent");
       } catch (refusal) {
         setError(refuseFields(formApi, refusal, APPEAL_FIELD_OF_REASON, NS));
       }

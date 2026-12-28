@@ -12,6 +12,7 @@ import {
   draftToUpdate,
   publishesWhenReady,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { DETAILS_FIELD_OF_REASON, PUBLISH_FIELD_OF_REASON } from "@tokuly/core/video/rules";
 import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -29,6 +30,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useBeingChecked } from "#/lib/withheld";
 import {
@@ -142,7 +144,7 @@ function Editor({
     onSubmit: async ({ value, formApi }) => {
       try {
         await save(value);
-        toast.success(t("studio.toast.saved"));
+        say(VIDEO_ANSWERS, "studio.toast.saved");
         // The form stays: a chapter added next is not called wrong because of this submit.
         if (formApi.state.values === value) formApi.reset(value);
       } catch (error) {
@@ -374,7 +376,7 @@ function StatusCard({
     mutationFn: () => videoClient().unpublishVideo({ videoId: summary.id }),
     onSuccess: ({ video: updated }) => {
       onStored(updated);
-      toast.success(t("studio.toast.unpublished"));
+      say(VIDEO_ANSWERS, "studio.toast.unpublished");
     },
     onError,
   });
@@ -385,7 +387,7 @@ function StatusCard({
       removeVideoEverywhere(queryClient, summary.id);
       queryClient.removeQueries({ queryKey: videoKeys.video(videoKey) });
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
-      toast.success(t("studio.toast.deleted"));
+      say(VIDEO_ANSWERS, "studio.toast.deleted");
       void leave(() => navigate({ to: "/studio/videos" }));
     },
     onError: (error) => {
@@ -547,12 +549,13 @@ function PublishDialog({
         });
         onPublished(updated);
         onOpenChange(false);
-        toast.success(
+        say(
+          VIDEO_ANSWERS,
           updated?.summary?.status === VideoStatus.PUBLISHED
-            ? t("studio.toast.published")
+            ? "studio.toast.published"
             : later
-              ? t("studio.toast.scheduled")
-              : t("studio.toast.publishWhenReady"),
+              ? "studio.toast.scheduled"
+              : "studio.toast.publishWhenReady",
         );
       } catch (error) {
         showRefusal(formApi, error, PUBLISH_FIELD_OF_REASON, "video");

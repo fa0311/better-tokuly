@@ -1,3 +1,4 @@
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import type { ThemeColors } from "@tokuly/core/theme";
 import { parseThemeFile } from "@tokuly/core/theme/file";
 import { FileUp } from "lucide-react-native";
@@ -10,6 +11,7 @@ import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { pickFile } from "#/features/media/files";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 
 /** Takes a theme file in, pasted or chosen, as on the web; its colours replace the editor's. */
@@ -29,9 +31,12 @@ export function ThemeImportSheet({
       if ("error" in read) return;
       onImport(read.colors);
       onClose();
-      toast.success(t("import.done"), {
-        description: read.skipped ? t("import.skipped", { count: read.skipped }) : undefined,
-      });
+      say(
+        SETTINGS_ANSWERS,
+        "themeEditor:import.done",
+        { count: read.skipped },
+        { detail: Boolean(read.skipped) },
+      );
     },
   });
 

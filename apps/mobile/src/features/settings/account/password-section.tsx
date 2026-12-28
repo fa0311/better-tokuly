@@ -6,13 +6,14 @@ import {
   currentPasswordRule,
   PASSWORD_FIELD_OF_REASON,
 } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { Section } from "#/components/page";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { NewPasswordField } from "#/features/session/new-password-field";
+import { say } from "#/lib/say";
 import { refreshMe } from "../data";
 import { securityKeys } from "../security-keys";
 
@@ -36,7 +37,7 @@ export function PasswordSection({ me }: { me: identity.Me }) {
       form.reset();
       // The server signed every other device out.
       void query.invalidateQueries({ queryKey: securityKeys.sessions });
-      toast.success(hadPassword ? t("account.password.changed") : t("account.password.created"));
+      say(SETTINGS_ANSWERS, hadPassword ? "account.password.changed" : "account.password.created");
     },
   });
   const form = useAppForm({

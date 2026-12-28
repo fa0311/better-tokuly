@@ -9,6 +9,7 @@ import {
   localized,
   rememberFlame,
 } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { formatCoins, walletQueries } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -25,10 +26,10 @@ import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, boxClient, complimentClient } from "./data";
 import { Age, showAskError } from "./parts";
@@ -203,7 +204,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
           .then((answer) => {
             if (!answer) return;
             void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
-            toast.success(t("inbox.toast.blocked"));
+            say(ASK_ANSWERS, "inbox.toast.blocked");
           })
           .catch(showAskError),
     });
@@ -320,10 +321,10 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
       if (answer.flame) rememberFlame(queryClient, answer.flame);
       void balance.refetch();
       // What was actually charged: nothing when this purchase had gone through already.
-      toast.success(
-        answer.coinsSpent > 0n
-          ? t("flames.purchase.boughtFor", { count: Number(answer.coinsSpent) })
-          : t("flames.purchase.bought"),
+      say(
+        ASK_ANSWERS,
+        answer.coinsSpent > 0n ? "flames.purchase.boughtFor" : "flames.purchase.bought",
+        { count: Number(answer.coinsSpent) },
       );
       onClose();
     },

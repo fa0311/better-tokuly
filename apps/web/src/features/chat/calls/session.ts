@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type chat, errorReason } from "@tokuly/api";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import type {
   LocalVideoTrack,
   Room,
@@ -13,6 +14,7 @@ import { create } from "zustand";
 import { askPermission } from "#/components/permission";
 import i18n from "#/lib/i18n";
 import { loadLiveKit, sessionWriters, startRoomAudio } from "#/lib/livekit";
+import { say } from "#/lib/say";
 import { claimAudioFocus, releaseAudioFocus } from "#/stores/audio-focus";
 import { callClient } from "../api";
 import { patchConversation, readConversation } from "../conversations";
@@ -202,7 +204,7 @@ async function connect(
   session.on(RoomEvent.Disconnected, () => {
     if (!mine()) return;
     // The connection is gone for good (the call ended, or the network did).
-    toast(t("call.toast.ended"));
+    say(CHAT_ANSWERS, "call.toast.ended");
     void close();
   });
 
@@ -218,7 +220,7 @@ async function connect(
       await session.localParticipant.setMicrophoneEnabled(true);
       update({ micOn: true });
     } catch {
-      toast.error(t("call.toast.noMicrophone"));
+      say(CHAT_ANSWERS, "call.toast.noMicrophone");
     }
   }
   if (video && mine() && (await askPermission("camera", { reason: t("call.cameraWhy") }))) {
@@ -227,14 +229,14 @@ async function connect(
       update({ cameraOn: true });
       await noteCamera(true);
     } catch {
-      toast.error(t("call.toast.noCamera"));
+      say(CHAT_ANSWERS, "call.toast.noCamera");
     }
   }
 }
 
 function begin(conversationId: string, video: boolean, startedByMe: boolean, callId = ""): boolean {
   if (useCallSession.getState().active) {
-    toast.error(t("call.toast.busy"));
+    say(CHAT_ANSWERS, "call.toast.busy");
     return false;
   }
   // A call has the microphone to itself: an audio room the person is in pauses until it ends.
@@ -351,7 +353,7 @@ export async function hangUp(): Promise<void> {
 /** The call ended for everyone (an event said so): close the screen without leaving again. */
 export function callEnded(callId: string): void {
   if (useCallSession.getState().active?.callId !== callId) return;
-  toast(t("call.toast.ended"));
+  say(CHAT_ANSWERS, "call.toast.ended");
   void close();
 }
 
@@ -367,7 +369,7 @@ export async function toggleMicrophone(): Promise<void> {
     await room.localParticipant.setMicrophoneEnabled(!active.micOn);
     update({ micOn: !active.micOn });
   } catch {
-    toast.error(t("call.toast.noMicrophone"));
+    say(CHAT_ANSWERS, "call.toast.noMicrophone");
   }
 }
 
@@ -380,7 +382,7 @@ export async function toggleCamera(): Promise<void> {
     update({ cameraOn: !active.cameraOn });
     if (!active.cameraOn) await noteCamera(active.frontCamera);
   } catch {
-    toast.error(t("call.toast.noCamera"));
+    say(CHAT_ANSWERS, "call.toast.noCamera");
   }
 }
 
@@ -394,7 +396,7 @@ export async function flipCamera(): Promise<void> {
     await track.restartTrack(cameraCapture(presets, front));
     await noteCamera(front);
   } catch {
-    toast.error(t("call.toast.noCamera"));
+    say(CHAT_ANSWERS, "call.toast.noCamera");
   }
 }
 
@@ -405,7 +407,7 @@ export async function chooseCamera(deviceId: string): Promise<void> {
     await room.switchActiveDevice("videoinput", deviceId, true);
     await noteCamera(true);
   } catch {
-    toast.error(t("call.toast.noCamera"));
+    say(CHAT_ANSWERS, "call.toast.noCamera");
   }
 }
 

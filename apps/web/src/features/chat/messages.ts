@@ -10,9 +10,11 @@ import {
   storeAnswer,
   storeCreated as storeCreatedIn,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { journal } from "@tokuly/core/query";
 import type { Payload } from "@tokuly/secret-talk/payload";
 import { loadNow } from "#/lib/load-module";
+import { say } from "#/lib/say";
 import { assistClient, chatKeys, conversationClient, messageClient } from "./api";
 import { readConversation } from "./conversations";
 import { useLive } from "./live";
@@ -144,6 +146,7 @@ export function useMessageActions() {
           : messageClient().unpinMessage({ messageId: message.id }),
       );
       void queryClient.invalidateQueries({ queryKey: chatKeys.pinned(message.conversationId) });
+      say(CHAT_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
     },
     /** Ends an answer of Tokuly Bot the viewer asked for; what was written stays. */
     stopAnswer: (message: chat.Message) =>

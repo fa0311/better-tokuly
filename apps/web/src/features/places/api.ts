@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, geo, social } from "@tokuly/api";
 import { engagementKeys, refreshSaved } from "@tokuly/core/engagement";
 import { type LatLng, placeKeys } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { toast } from "sonner";
 import { askPermission } from "#/components/permission";
 import { favorPlace } from "#/features/engagement";
@@ -9,7 +10,7 @@ import { accountTimeZone, zonedDate } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { currentPosition as devicePosition } from "#/lib/permissions";
-import { useTranslation } from "#/lib/use-translation";
+import { say } from "#/lib/say";
 
 export { DEFAULT_CENTER, type LatLng, placeKeys, toLatLng } from "@tokuly/core/places";
 
@@ -18,7 +19,6 @@ export const locationClient = () => api().service(geo.LocationService);
 
 /** Puts a place into the viewer's お気に入り, or takes it out; it shows at once and says so once it is. */
 export function useFavorPlace(placeId: string) {
-  const { t } = useTranslation("places");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (favorite: boolean) => {
@@ -33,7 +33,7 @@ export function useFavorPlace(placeId: string) {
       );
     },
     onSuccess: (_, favorite) =>
-      toast.success(favorite ? t("place.savedToast") : t("place.unsavedToast")),
+      say(PLACES_ANSWERS, favorite ? "place.savedToast" : "place.unsavedToast"),
     onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
     onSettled: () =>
       Promise.all([

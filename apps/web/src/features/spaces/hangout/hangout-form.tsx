@@ -3,12 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { common, spaces } from "@tokuly/api";
 import { answerHangout, rememberHangout, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   HANGOUT_FIELD_OF_REASON,
   HANGOUT_NAME_MAX,
   hangoutNameRule,
 } from "@tokuly/core/spaces/rules";
-import { toast } from "sonner";
 import { PeopleField } from "#/components/people-picker";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -16,6 +16,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/emoji";
 import { noteMade } from "#/features/engagement/next-step";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { hangoutClient } from "../api";
 
@@ -63,7 +64,7 @@ export function HangoutForm({
         if (!hangout) rememberHangout(queryClient, saved);
         void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
         onOpenChange(false);
-        if (hangout) return void toast.success(t("toast.saved"));
+        if (hangout) return void say(SPACES_ANSWERS, "toast.saved");
         // Its page says that it was made, with what can be done next.
         if (!saved) return;
         noteMade(saved.id);

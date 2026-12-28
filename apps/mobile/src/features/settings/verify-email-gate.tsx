@@ -1,15 +1,16 @@
 import type { identity } from "@tokuly/api";
 import { asksToVerifyEmail, watchEmailVerification } from "@tokuly/core/session";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Page } from "#/components/page";
-import { toast } from "#/components/toast";
 import { signOut } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { say } from "#/lib/say";
 import { EmailSection } from "./account/email-section";
 
 /**
@@ -55,7 +56,7 @@ function VerifyEmail({ me }: { me: identity.Me }) {
     if (api() !== account) return;
     const now = session.state;
     if (now.status === "signedIn" && now.me.emailVerificationRequired)
-      toast(t("verifyEmail.notYet"));
+      say(SETTINGS_ANSWERS, "verifyEmail.notYet");
   }
 
   return (

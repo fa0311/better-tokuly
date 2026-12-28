@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
 import { MOMENT_FOR } from "@tokuly/core/audience/moments";
 import { momentKeys, momentQueries } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AudienceField } from "#/components/audience-field";
@@ -11,6 +12,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useChangeSettings, useSettings } from "#/features/settings/data";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { momentClient } from "./data";
 
 type Change = { prompts?: boolean; audience?: moments.MomentAudience };
@@ -37,7 +39,7 @@ export function MomentSettingsScreen() {
       if (!answer) return;
       queryClient.setQueryData(momentKeys.settings, answer.settings);
       void queryClient.invalidateQueries({ queryKey: momentKeys.today });
-      toast.success(t("settings.saved"));
+      say(MOMENTS_ANSWERS, "settings.saved");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "moments" }));
     } finally {

@@ -11,6 +11,7 @@ import {
   overlayKindKey,
   overlaySettings,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import {
   NEW_OVERLAY_FIELD_OF_REASON,
   newOverlayNameRule,
@@ -39,6 +40,7 @@ import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { liveKeys, overlayClient } from "../api";
 import { SampleWidget } from "../overlay/sample";
@@ -329,7 +331,7 @@ function OverlayEditor({
         // What was changed while it was on its way is still to be saved.
         if (formApi.state.values === value) formApi.reset(value, { keepDefaultValues: true });
         store(response.overlay);
-        toast.success(t(resetGoal ? "overlays.goalReset" : "overlays.saved"));
+        say(LIVE_ANSWERS, resetGoal ? "overlays.goalReset" : "overlays.saved");
       } catch (error) {
         showRefusal(formApi, error, OVERLAY_FIELD_OF_REASON, "live");
       }
@@ -357,7 +359,7 @@ function OverlayEditor({
     onSuccess: (response) => {
       store(response.overlay);
       setRotating(false);
-      toast.success(t("overlays.rotated"));
+      say(LIVE_ANSWERS, "overlays.rotated");
     },
     onError: fail,
   });
@@ -367,14 +369,14 @@ function OverlayEditor({
       queryClient.setQueryData<live.Overlay[]>(liveKeys.overlays(channelId), (current) =>
         current?.filter((existing) => existing.id !== overlay.id),
       );
-      toast.success(t("overlays.deleted"));
+      say(LIVE_ANSWERS, "overlays.deleted");
     },
     onError: fail,
   });
   const test = useMutation({
     mutationFn: (kind: live.AlertKind) => overlayClient().sendTestAlert({ channelId, kind }),
     onSuccess: (response) =>
-      toast.success(t("overlays.testSent", { count: response.overlayCount })),
+      say(LIVE_ANSWERS, "overlays.testSent", { count: response.overlayCount }),
     onError: fail,
   });
 
@@ -543,7 +545,7 @@ function Overlays({
           setOpenId(overlay.id);
         }
         setCreating(false);
-        toast.success(t("overlays.created"));
+        say(LIVE_ANSWERS, "overlays.created");
       } catch (error) {
         showRefusal(formApi, error, NEW_OVERLAY_FIELD_OF_REASON, "live");
       }

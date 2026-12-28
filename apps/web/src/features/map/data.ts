@@ -17,10 +17,10 @@ import {
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useCallback, useEffect } from "react";
-import { toast } from "sonner";
 import { nameAsGiven, useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { tell } from "#/lib/say";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import {
@@ -122,9 +122,7 @@ export function applyGeoEvent(
 ): void {
   const news = geoEventTold(queryClient, event, myId, words);
   if (!news) return;
-  if (news.tone === "success") toast.success(news.text);
-  else if (news.tone === "alarm") toast.error(news.text, { duration: 15_000 });
-  else toast(news.text, { icon: news.icon });
+  tell(news);
   if (event.event.case === "tripUpdated") emitEffect({ kind: "celebrate", at: news.arrivedAt });
 }
 

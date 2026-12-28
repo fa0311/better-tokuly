@@ -10,6 +10,7 @@ import {
   tripsOf,
   tripTo,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -22,6 +23,7 @@ import { PlaceFinder } from "#/features/places/place-finder";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { tripClient } from "./data";
 import { useEta } from "./use-eta";
 
@@ -115,7 +117,7 @@ function Trip({
         ? endTrip(queryClient, tripClient, ending)
         : startTrip(queryClient, tripClient, { to: destination, mode, notify }),
     onSuccess: (_, ending) => {
-      toast.success(t(ending ? "trips.ended" : "trips.started"));
+      say(MAP_ANSWERS, ending ? "trips.ended" : "trips.started");
       onDone();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),

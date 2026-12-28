@@ -1,9 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { type AgreementHost, NotAgreed, repeatAgreed, withAgreement } from "@tokuly/core/chat";
-import { toast } from "sonner";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { create } from "zustand";
-import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useSessionStore } from "#/stores/session";
 import { assistClient, chatKeys } from "./api";
 
@@ -83,7 +83,7 @@ function agreementHost(userId: string, queryClient: QueryClient): AgreementHost 
     },
     nobody: () => {
       if (!isActive()) return;
-      toast.error(i18n.t("chat:aiSettings.nowNothing"));
+      say(CHAT_ANSWERS, "aiSettings.nowNothing");
       void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
     },
   };

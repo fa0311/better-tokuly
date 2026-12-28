@@ -7,12 +7,14 @@ import {
   payoutStatusKey,
   walletKeys,
 } from "@tokuly/core/wallet";
+import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asAccount } from "./data";
 import { coinText } from "./parts";
@@ -80,7 +82,7 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
     onSuccess: (answer) => {
       if (!answer) return;
       payoutAnswered(queryClient, answer);
-      toast.success(t("payout.toast.cancelled"));
+      say(WALLET_ANSWERS, "payout.toast.cancelled");
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "wallet" }));

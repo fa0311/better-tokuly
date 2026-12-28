@@ -11,6 +11,7 @@ import {
   UpNextCountdown,
   type WatchSearch,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { BarChart3, Clock3, ListPlus, PartyPopper, Pencil, ThumbsDown } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -30,6 +31,7 @@ import {
 } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useBeingChecked } from "#/lib/withheld";
 import { feedClient, playbackAgain, playlistClient, useVideo, videoClient, videoKeys } from "./api";
@@ -506,7 +508,7 @@ function Actions({
         viewer: current.viewer && { ...current.viewer, inWatchLater: add },
       })),
     onSuccess: (_result, add) => {
-      toast.success(add ? t("save.addedWatchLater") : t("save.removedWatchLater"));
+      say(VIDEO_ANSWERS, add ? "save.addedWatchLater" : "save.removedWatchLater");
       void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
     },
     onError: (error, add) => {

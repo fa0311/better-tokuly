@@ -21,6 +21,7 @@ import {
   skippedSuffices,
   withReport,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -35,6 +36,7 @@ import {
   watchPosition,
 } from "#/lib/permissions";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { onBeforeSignOut, useMe } from "#/stores/session";
@@ -241,8 +243,8 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
     );
     if (choice === "on") return;
     // Honest about what this browser can remember: without storage the question comes back.
-    if (kept) toast.success(t("sharing.turnedOn"));
-    else toast.success(t("sharing.turnedOnThisVisit"), { duration: 8000 });
+    if (kept) say(MAP_ANSWERS, "sharing.turnedOn");
+    else say(MAP_ANSWERS, "sharing.turnedOnThisVisit");
   },
   stop: async () => {
     const { userId } = get();
@@ -254,10 +256,10 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
     await new Promise((resolve) => setTimeout(resolve, OTHER_TABS_MS));
     // Resumed (here or in another tab) while waiting: a stop sent now would land on top of the new samples.
     if (get().userId !== userId || readChoice(userId) !== "off") return;
-    if (await tellServerStopped()) toast.success(t("sharing.stoppedToast"));
+    if (await tellServerStopped()) say(MAP_ANSWERS, "sharing.stoppedToast");
   },
   confirmStop: async () => {
-    if (await tellServerStopped()) toast.success(t("sharing.stoppedToast"));
+    if (await tellServerStopped()) say(MAP_ANSWERS, "sharing.stoppedToast");
   },
 }));
 

@@ -1,7 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
-import { answerSpace, isModerator, onStage, patchSpace, sortStage } from "@tokuly/core/spaces";
+import {
+  answerSpace,
+  isModerator,
+  onStage,
+  patchSpace,
+  STAGE_TOAST,
+  sortStage,
+} from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { router, Stack } from "expo-router";
 import {
   Ellipsis,
@@ -26,6 +34,7 @@ import { UserName, useNameOf } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { BurstLayer, EmojiRow, ROOM_EMOJI, sendBurst } from "./bursts";
 import { spaceClient, useParticipants, useSpace, useSpacesConfig } from "./data";
@@ -166,10 +175,13 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   };
   const end = async () => {
     expectEnd(spaceId);
-    await run(async () => {
-      await answerSpace(queryClient, spaceId, spaceClient().endSpace({ spaceId }));
-      await leaveVenue(queryClient);
-    }, t("toast.ended"));
+    await run(
+      async () => {
+        await answerSpace(queryClient, spaceId, spaceClient().endSpace({ spaceId }));
+        await leaveVenue(queryClient);
+      },
+      () => say(SPACES_ANSWERS, "toast.ended"),
+    );
   };
   const askLeave = () => {
     if (role !== Role.HOST) return void leave();
@@ -201,16 +213,21 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         );
         if (me && onStage(me.role)) roleChanged(queryClient, spaceId, me.role);
       },
-      accept ? t("toast.youAreOnStage") : undefined,
+      accept
+        ? () => say(SPACES_ANSWERS, "toast.youAreOnStage", {}, { id: STAGE_TOAST })
+        : undefined,
     );
   const stepDown = () =>
-    run(async () => {
-      await spaceClient().moveToAudience({ spaceId, userId: "" });
-      patchSpace(queryClient, spaceId, (loaded) =>
-        loaded.viewer ? { ...loaded, viewer: { ...loaded.viewer, role: Role.LISTENER } } : loaded,
-      );
-      roleChanged(queryClient, spaceId, Role.LISTENER);
-    }, t("toast.backToAudience"));
+    run(
+      async () => {
+        await spaceClient().moveToAudience({ spaceId, userId: "" });
+        patchSpace(queryClient, spaceId, (loaded) =>
+          loaded.viewer ? { ...loaded, viewer: { ...loaded.viewer, role: Role.LISTENER } } : loaded,
+        );
+        roleChanged(queryClient, spaceId, Role.LISTENER);
+      },
+      () => say(SPACES_ANSWERS, "toast.backToAudience", {}, { id: STAGE_TOAST }),
+    );
 
   // In a public room anyone inside may bring friends; otherwise that is the moderators' call.
   const mayInvite = moderator || (inside && space.audience === spaces.SpaceAudience.PUBLIC);
@@ -329,7 +346,10 @@ function LiveRoom({ space }: { space: spaces.Space }) {
                           spaceId,
                           userId: participant.user?.id ?? "",
                         }),
-                      t("toast.onStage", { name: nameOf({ user: participant.user }) }),
+                      () =>
+                        say(SPACES_ANSWERS, "toast.onStage", {
+                          name: nameOf({ user: participant.user }),
+                        }),
                     )
                   }
                 >

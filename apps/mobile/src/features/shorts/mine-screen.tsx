@@ -5,6 +5,7 @@ import { compactCount } from "@tokuly/core/engagement";
 import { AssetFailedError } from "@tokuly/core/errors";
 import { beingChecked } from "@tokuly/core/media";
 import { MAX_SECONDS, patchShortEverywhere, shortKeys } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { router } from "expo-router";
 import {
   ChartNoAxesColumn,
@@ -34,6 +35,7 @@ import { useMe } from "#/features/session/store";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useWatchedAsset } from "#/lib/withheld";
 import { ShortCover } from "./cover";
@@ -43,7 +45,7 @@ import { watch } from "./grid";
 
 const { ShortStatus } = shorts;
 
-const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "shorts" }));
+const sayWhy = (error: unknown) => toast.error(errorMessage(error, { namespace: "shorts" }));
 
 const STATUS: Partial<Record<shorts.ShortStatus, { key: string; box: string; ink: string }>> = {
   [ShortStatus.PUBLISHED]: { key: "published", box: "bg-lime", ink: INK_ON_BRIGHT },
@@ -192,7 +194,6 @@ function Analytics() {
 
 /** Pinning a short to its channel, and taking it off. */
 function usePin() {
-  const { t } = useTranslation("shorts");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (short: shorts.Short) =>
@@ -207,9 +208,9 @@ function usePin() {
       if (!updated) return;
       patchShortEverywhere(queryClient, short.id, () => updated);
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
-      toast.success(t(updated.pinned ? "studio.pinned" : "studio.unpinned"));
+      say(SHORTS_ANSWERS, updated.pinned ? "studio.pinned" : "studio.unpinned");
     },
-    onError: say,
+    onError: sayWhy,
   });
 }
 

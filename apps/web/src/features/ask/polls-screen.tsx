@@ -10,10 +10,10 @@ import {
   roundOpensAt,
   stillCooling,
 } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { serverNow } from "@tokuly/core/server/clock";
 import { Flame, Shuffle, SkipForward } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -24,6 +24,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useBurst } from "#/features/engagement";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { complimentClient } from "./api";
 import { localized } from "./model";
@@ -173,10 +174,7 @@ function PollView({
         complimentClient().vote({ pollId: poll.id, userId: user.id }),
         hold,
       ]);
-      toast.success(t("polls.sent", { name: nameOf({ user }) }), {
-        id: "ask-poll-sent",
-        duration: 1800,
-      });
+      say(ASK_ANSWERS, "polls.sent", { name: nameOf({ user }) }, { id: "ask-poll-sent" });
       onRound(response.round);
     } catch (error) {
       setPicked(null);
@@ -195,7 +193,7 @@ function PollView({
     } catch (error) {
       // Everyone who could be shown is on screen already: nothing went wrong.
       if (kind === "shuffle" && errorReason(error) === "NOT_ENOUGH_FRIENDS")
-        toast(t("polls.noOthers"));
+        say(ASK_ANSWERS, "polls.noOthers");
       else fail(error);
     } finally {
       setBusy(null);

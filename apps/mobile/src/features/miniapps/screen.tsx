@@ -17,6 +17,7 @@ import {
   QUIET_AFTER_NO_MS,
   startPayment,
 } from "@tokuly/core/miniapps";
+import { MINIAPPS_ANSWERS } from "@tokuly/core/miniapps/answers";
 import { rereadCoins } from "@tokuly/core/wallet";
 import { type Call, type Card, refuse } from "@tokuly/miniapp/protocol";
 import { randomUUID } from "expo-crypto";
@@ -41,6 +42,7 @@ import { webScreenOpened } from "#/features/web/open-screens";
 import { API_URL, SERVER_URL } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { clearWebData } from "#/platform/web-data";
 import {
@@ -424,7 +426,7 @@ function Host({
         },
         paid: (trial) => {
           if (!trial) rereadCoins(queryClient);
-          toast.success(t(trial ? "wallet:appPayment.trial.paid" : "wallet:appPayment.paid"));
+          say(MINIAPPS_ANSWERS, trial ? "wallet:appPayment.trial.paid" : "wallet:appPayment.paid");
         },
         ended: () => {
           payment.current = null;
@@ -525,6 +527,7 @@ function Host({
       if (!sent || pending.current !== asked) return;
       asked.answer({ shared: true });
       settle();
+      say(MINIAPPS_ANSWERS, "share.done");
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -537,7 +540,7 @@ function Host({
       );
       if (!revoked) return;
       await queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(miniApp.appId) });
-      toast(t("miniApps.menu.revoked"));
+      say(MINIAPPS_ANSWERS, "menu.revoked");
     } catch (error) {
       toast.error(errorMessage(error));
     }

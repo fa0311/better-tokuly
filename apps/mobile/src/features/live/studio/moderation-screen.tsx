@@ -12,6 +12,7 @@ import {
   RAID_POLICIES,
   raidPolicyKey,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { BANNED_WORD_FIELD_OF_REASON, bannedWordRule } from "@tokuly/core/live/rules";
 import { router } from "expo-router";
 import { Plus, X } from "lucide-react-native";
@@ -29,6 +30,7 @@ import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import {
   useBannedWords,
@@ -211,7 +213,7 @@ function Moderators({ channelId }: { channelId: string }) {
       ),
     (response) => {
       if (!response) return;
-      toast.success(t("moderation.added", { name: nameOf({ user: response.moderator?.user }) }));
+      say(LIVE_ANSWERS, "moderation.added", { name: nameOf({ user: response.moderator?.user }) });
       refresh();
     },
   );
@@ -234,7 +236,7 @@ function Moderators({ channelId }: { channelId: string }) {
     (account, userId: string) =>
       account.api.service(live.LiveChatService).removeModerator({ channelId, userId }),
     () => {
-      toast.success(t("moderation.removed"));
+      say(LIVE_ANSWERS, "moderation.removed");
       refresh();
     },
   );
@@ -302,7 +304,7 @@ function Restrictions({ channelId }: { channelId: string }) {
     (account, userId: string) =>
       account.api.service(live.LiveChatService).unrestrictChatUser({ channelId, userId }),
     () => {
-      toast.success(t("moderation.lifted"));
+      say(LIVE_ANSWERS, "moderation.lifted");
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
     },
     {
@@ -444,7 +446,7 @@ function Raids({ channelId }: { channelId: string }) {
       account.api.service(live.LiveStreamService).setRaidSettings({ channelId, acceptFrom }),
     (response) => {
       queryClient.setQueryData(liveKeys.raidSettings(channelId), response.settings ?? null);
-      toast.success(t("raid.saved"));
+      say(LIVE_ANSWERS, "raid.saved");
     },
   );
   const settings = query.data;

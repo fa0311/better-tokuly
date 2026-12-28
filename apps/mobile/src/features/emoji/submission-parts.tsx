@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { emoji } from "@tokuly/api";
 import { emojiKeys, shortcode } from "@tokuly/core/emoji";
+import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { router } from "expo-router";
 import { Pencil, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
@@ -81,7 +83,7 @@ export function OwnerActions({
         owner,
       );
       if (!done) return;
-      toast(t("submissions.withdrawn"));
+      say(EMOJI_ANSWERS, "submissions.withdrawn");
       onWithdrawn?.();
       void queryClient.invalidateQueries({ queryKey: emojiKeys.submissions });
       void queryClient.invalidateQueries({ queryKey: emojiKeys.submitter });

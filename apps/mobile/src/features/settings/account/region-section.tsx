@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { formatUtcOffset, searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import {
   type Language,
   LOCALE_METADATA,
@@ -20,6 +21,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { setAppLanguage } from "#/lib/language";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { deviceZone } from "#/platform/device";
 import { adoptMe } from "../data";
@@ -47,7 +49,7 @@ export function RegionSection({ me }: { me: identity.Me }) {
         return adoptMe(account, response.me);
       }),
     onSuccess: (done, patch) => {
-      if (done && patch.timeZone) toast.success(t("account.region.timeZoneSaved"));
+      if (done && patch.timeZone) say(SETTINGS_ANSWERS, "account.region.timeZoneSaved");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });

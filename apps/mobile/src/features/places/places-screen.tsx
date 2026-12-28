@@ -9,6 +9,7 @@ import {
   shownSuggestions,
   suggestionMark,
 } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { router } from "expo-router";
 import { FileUp, Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -22,6 +23,7 @@ import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTabParam } from "#/lib/tab-param";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import {
@@ -147,7 +149,7 @@ function Suggestions() {
       if (!answer) return;
       // It is a place now: not offered again while the server still lists it.
       dismiss(suggestion, all);
-      toast.success(t("suggestions.accepted", { name: answer.place?.name ?? "" }));
+      say(PLACES_ANSWERS, "suggestions.accepted", { name: answer.place?.name ?? "" });
       void queryClient.invalidateQueries({ queryKey: placeKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { media, type moments } from "@tokuly/api";
 import { momentKeys, REALMOJI_FACES, realmojiGlyph } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { Camera, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +10,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { reactionClient, useRealmojis } from "./api";
@@ -31,7 +33,7 @@ export function RealmojiLibraryDialog({ open, onClose }: { open: boolean; onClos
     },
     onSuccess: () => {
       void refresh();
-      toast.success(t("library.saved"));
+      say(MOMENTS_ANSWERS, "library.saved");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });

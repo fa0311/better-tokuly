@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, engagement, live, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { addChatMessages, isOpenStreamVisibility, refreshStream } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
@@ -34,6 +35,7 @@ import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl, webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { RECORDED_BUFFER } from "#/lib/playback";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { ChatLine } from "./chat-line";
@@ -154,7 +156,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
       const answer = await asAccount(() => streamClient().setReminder({ streamId, enabled }));
       if (!answer) return;
       setReminder(answer.enabled);
-      toast(t(answer.enabled ? "upcoming.reminderOn" : "upcoming.reminderOff"));
+      say(LIVE_ANSWERS, answer.enabled ? "upcoming.reminderOn" : "upcoming.reminderOff");
       refreshStream(queryClient, streamId);
     } catch (error) {
       setReminder(!enabled);

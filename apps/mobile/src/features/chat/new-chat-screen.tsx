@@ -6,7 +6,7 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { PeoplePicker } from "#/components/people-picker";
-import { toast } from "#/components/toast";
+import { explain } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { TalkToBotCard } from "./bot";
 import { useFeature } from "./data";
@@ -108,7 +108,7 @@ function KindCard({
       accessibilityElementsHidden={reading}
       importantForAccessibility={reading ? "no-hide-descendants" : "auto"}
       pointerEvents={reading ? "none" : "auto"}
-      onPress={() => (refused ? toast(refused) : onPress())}
+      onPress={() => (refused ? explain(refused) : onPress())}
       className={`mx-4 my-2 flex-row items-center gap-3 rounded-2xl border-2 border-ink bg-surface px-4 py-3 active:bg-surface-2 ${reading ? "opacity-0" : refused ? "opacity-55" : ""}`}
     >
       <View className={`size-11 items-center justify-center rounded-2xl ${tint}`}>

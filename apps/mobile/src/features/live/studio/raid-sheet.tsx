@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { liveKeys, raidTargetGone, storeStream } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { Image } from "expo-image";
 import { Radio, Swords } from "lucide-react-native";
 import { useState } from "react";
@@ -12,10 +13,10 @@ import { UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useRaidTargets } from "../data";
 import { thumbnailOf, ViewerCount } from "../parts";
 
@@ -40,13 +41,11 @@ export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): 
       onClose();
       if (!answer) return;
       storeStream(queryClient, answer.stream);
-      toast.success(
-        t("raid.done", {
-          count: Number(answer.viewerCount),
-          name: nameOf({ channel: answer.target?.channel }),
-          formatted: compactCount(Number(answer.viewerCount), i18n.language),
-        }),
-      );
+      say(LIVE_ANSWERS, "raid.done", {
+        count: Number(answer.viewerCount),
+        name: nameOf({ channel: answer.target?.channel }),
+        formatted: compactCount(Number(answer.viewerCount), i18n.language),
+      });
     },
     onError: (error) => {
       // It went off air since the list was read: not offered again.

@@ -9,6 +9,7 @@ import {
   stampKeys,
   stampQueries,
 } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { ChevronRight, Download, Heart, Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -22,6 +23,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient, storeClient, useToggleFavorite } from "./api";
 import { PackCover, PackMaker, PriceTag } from "./parts";
@@ -82,16 +84,16 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
     onSuccess: (response) => {
       switch (response.outcome) {
         case stamp.SaveOutcome.PACK_INSTALLED:
-          toast.success(t("toast.savedPack", { name: response.pack?.name ?? "" }));
+          say(STAMPS_ANSWERS, "toast.savedPack", { name: response.pack?.name ?? "" });
           break;
         case stamp.SaveOutcome.SAVED_AS_PERSONAL:
-          toast.success(t("toast.savedPersonal"));
+          say(STAMPS_ANSWERS, "toast.savedPersonal");
           break;
         case stamp.SaveOutcome.PURCHASE_REQUIRED:
           if (response.pack) setBuying(response.pack);
           break;
         default:
-          toast(t("toast.alreadySaved"));
+          say(STAMPS_ANSWERS, "toast.alreadySaved");
       }
       return refresh();
     },
@@ -102,7 +104,7 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
     onSuccess: () => {
       setConfirmDelete(false);
       onClose();
-      toast.success(t("toast.deleted"));
+      say(STAMPS_ANSWERS, "toast.deleted");
       return refreshHoldings(queryClient);
     },
     onError,
@@ -277,7 +279,7 @@ function PersonalStampForm({
           keywords: { keywords: parseStampWords(value.keywords) },
         });
         if (response.stamp) patchStamp(queryClient, stampId, response.stamp);
-        toast.success(t("toast.renamed"));
+        say(STAMPS_ANSWERS, "toast.renamed");
         await onDone();
       } catch (error) {
         const message = refuseFields(form, error, STAMP_META_FIELDS, "stamps");

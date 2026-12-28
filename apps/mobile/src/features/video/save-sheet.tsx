@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { playlistTitle, videoKeys } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,7 @@ import { create } from "zustand";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useCreatePlaylist, useMyPlaylists, useSaveTo } from "./data";
 
@@ -59,7 +61,9 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
         entry.id === playlist.id ? { ...entry, containsVideo: add } : entry,
       ),
     );
-    if (!(await saveTo(playlist.id, summary, add)))
+    const said = () =>
+      say(VIDEO_ANSWERS, add ? "save.added" : "save.removed", { name: playlistTitle(playlist, t) });
+    if (!(await saveTo(playlist.id, summary, add, said)))
       void queryClient.invalidateQueries({ queryKey: key });
   };
   const start = async () => {
