@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { openCollection } from "./collections";
 import { type Account, createAccount, expect, rpc, signInAs, test } from "./support";
 
 // The tests post through the composer and wait on several round trips.
@@ -196,10 +197,7 @@ test("a note goes into a new collection from its menu, and one shown to others i
 
   // Shown to everybody, with a few words, from the collection itself.
   await page.goto("/bookmarks");
-  await page
-    .getByRole("navigation", { name: "コレクション" })
-    .getByRole("button", { name: new RegExp(name) })
-    .click();
+  await openCollection(page, new RegExp(name));
   await expect(page.getByText("非公開", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "コレクションのメニュー" }).click();
   await page.getByRole("menuitem", { name: "編集" }).click();

@@ -24,7 +24,6 @@ import {
   BellRing,
   type LucideIcon,
   MessageSquare,
-  Plus,
   RefreshCw,
   Target,
   Trash2,
@@ -38,6 +37,7 @@ import { confirm } from "#/components/confirm";
 import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { useLeaveGuard } from "#/components/leave-guard";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -139,18 +139,15 @@ function Overlays({ channelId, picker }: { channelId: string; picker: React.Reac
       />
     );
   const list = overlays.data ?? [];
-  const add = (
-    <Button
-      testID="overlay-add"
-      variant={list.length === 0 ? "primary" : "secondary"}
-      icon={<Plus size={18} color={list.length === 0 ? colors["on-brand"] : colors.ink} />}
-      onPress={() => setCreating(true)}
-    >
-      {t("overlays.add")}
-    </Button>
-  );
   return (
     <Page testID="live-overlays" refresh={() => overlays.refetch()}>
+      <NewButton
+        testID="overlay-add"
+        disabled={list.length >= OVERLAY_LIMIT}
+        onPress={() => setCreating(true)}
+      >
+        {t("overlays.add")}
+      </NewButton>
       {picker}
       <Text className="px-1 text-sm leading-relaxed text-ink-soft">{t("overlays.lead")}</Text>
       {list.length === 0 ? (
@@ -158,46 +155,47 @@ function Overlays({ channelId, picker }: { channelId: string; picker: React.Reac
           emoji="🧩"
           title={t("overlays.emptyTitle")}
           body={t("overlays.emptyBody")}
-          action={add}
+          action={
+            <Button testID="overlay-add-first" onPress={() => setCreating(true)}>
+              {t("overlays.add")}
+            </Button>
+          }
         />
       ) : (
-        <>
-          {list.map((overlay) => {
-            const key = overlayKindKey(overlay.kind);
-            const Icon = ICONS[key];
-            const shown = openId === overlay.id;
-            return (
-              <Card key={overlay.id} testID={`overlay-${overlay.id}`} className="gap-4 p-4">
-                <View className="flex-row items-center gap-3">
-                  <Icon size={22} color={colors.ink} />
-                  <View className="min-w-0 flex-1">
-                    <Text numberOfLines={2} className="text-base font-black text-ink">
-                      {overlay.name || t(`overlays.kinds.${key}`)}
-                    </Text>
-                    <Text className="text-xs text-ink-soft">{t(`overlays.kinds.${key}`)}</Text>
-                  </View>
-                  <Button
-                    testID="overlay-configure"
-                    size="sm"
-                    variant="secondary"
-                    onPress={() => open(shown ? null : overlay.id)}
-                  >
-                    {t(shown ? "overlays.close" : "overlays.configure")}
-                  </Button>
+        list.map((overlay) => {
+          const key = overlayKindKey(overlay.kind);
+          const Icon = ICONS[key];
+          const shown = openId === overlay.id;
+          return (
+            <Card key={overlay.id} testID={`overlay-${overlay.id}`} className="gap-4 p-4">
+              <View className="flex-row items-center gap-3">
+                <Icon size={22} color={colors.ink} />
+                <View className="min-w-0 flex-1">
+                  <Text numberOfLines={2} className="text-base font-black text-ink">
+                    {overlay.name || t(`overlays.kinds.${key}`)}
+                  </Text>
+                  <Text className="text-xs text-ink-soft">{t(`overlays.kinds.${key}`)}</Text>
                 </View>
-                {shown && (
-                  <OverlayEditor
-                    overlay={overlay}
-                    presets={presets.data ?? []}
-                    channelId={channelId}
-                    onUnsaved={setUnsaved}
-                  />
-                )}
-              </Card>
-            );
-          })}
-          {list.length < OVERLAY_LIMIT && <View className="self-start">{add}</View>}
-        </>
+                <Button
+                  testID="overlay-configure"
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => open(shown ? null : overlay.id)}
+                >
+                  {t(shown ? "overlays.close" : "overlays.configure")}
+                </Button>
+              </View>
+              {shown && (
+                <OverlayEditor
+                  overlay={overlay}
+                  presets={presets.data ?? []}
+                  channelId={channelId}
+                  onUnsaved={setUnsaved}
+                />
+              )}
+            </Card>
+          );
+        })
       )}
       {creating && (
         <NewOverlay

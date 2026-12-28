@@ -10,7 +10,7 @@ import {
 } from "@tokuly/core/community";
 import { INVITE_FIELD_OF_REASON, inviteNoteRule } from "@tokuly/core/community/rules";
 import { ownAddress } from "@tokuly/core/hosts";
-import { Copy, Plus, QrCode, Trash2 } from "lucide-react";
+import { Copy, QrCode, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -30,18 +30,18 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useInvites } from "../api";
 import { Notice, useDurationLabel, useWhen } from "../parts";
+import type { SectionProps } from "./manage-screen";
 
 /** The link this app opens an invite at (the QR code carries the same). */
 const linkOf = (invite: community.Invite) => `${window.location.origin}${inviteHref(invite.code)}`;
 
 /** Invites: one token usable as a code, a link and a QR code, with an optional expiry and use limit. */
-export function InvitesSection({ community: c }: { community: community.Community }) {
+export function InvitesSection({ community: c, creating, onCreating: setCreating }: SectionProps) {
   const handleOf = useHandleOf();
   const { t } = useTranslation(NS);
   const when = useWhen();
   const queryClient = useQueryClient();
   const invites = useInvites(c.id);
-  const [creating, setCreating] = useState(false);
   const [showing, setShowing] = useState<community.Invite>();
   const [revoking, setRevoking] = useState<community.Invite>();
   const revoke = useMutation({
@@ -59,13 +59,6 @@ export function InvitesSection({ community: c }: { community: community.Communit
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("invite.hint")}</Notice>
-      <Button
-        className="self-start"
-        icon={<Plus className="size-4" />}
-        onClick={() => setCreating(true)}
-      >
-        {t("invite.create")}
-      </Button>
       {notRead(invites) ? (
         <NotRead query={invites} loading={<Skeleton className="h-24" />} namespace={NS} />
       ) : invites.items?.length === 0 ? (

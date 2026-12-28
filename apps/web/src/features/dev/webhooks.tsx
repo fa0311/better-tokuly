@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { shownAddress } from "@tokuly/core/hosts";
-import { ChevronRight, Plus, RefreshCw, RotateCw, Send, Trash2 } from "lucide-react";
+import { ChevronRight, RefreshCw, RotateCw, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -14,6 +14,7 @@ import { refuseFields, useAppForm, useFieldContext, withForm } from "#/component
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -216,11 +217,7 @@ export function WebhooksScreen({ botId }: { botId: string }) {
     <Page
       title={t("webhooks.title")}
       back={botId ? "/developers/bots" : "/developers"}
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={start}>
-          {t("webhooks.new")}
-        </Button>
-      }
+      actions={<NewButton onClick={start}>{t("webhooks.new")}</NewButton>}
     >
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">
         {botId ? t("webhooks.leadBot") : t("webhooks.lead")}

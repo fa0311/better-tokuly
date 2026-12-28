@@ -3,17 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type common, maxItems, notes } from "@tokuly/api";
 import { inParts } from "@tokuly/core/friends";
 import { listKeys } from "@tokuly/core/notes";
-import {
-  Globe,
-  Lock,
-  LogOut,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Trash2,
-  UserPlus,
-  X,
-} from "lucide-react";
+import { Globe, Lock, LogOut, MoreHorizontal, Pencil, Trash2, UserPlus, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserRow, useNameOf } from "#/components/identity";
@@ -23,6 +13,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -98,11 +89,7 @@ export function ListsScreen() {
     <NotesPage
       title={t("common:nav.notes")}
       section="notes"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("lists.new")}
-        </Button>
-      }
+      actions={<NewButton onClick={() => setCreating(true)}>{t("lists.new")}</NewButton>}
       toolbar={
         <Tabs<ListsTab>
           value={tab}

@@ -1,17 +1,15 @@
 import { FlashList } from "@shopify/flash-list";
 import { school } from "@tokuly/api";
 import { router } from "expo-router";
-import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { useTheme } from "#/lib/theme";
 import { NS, useAssignments } from "./data";
 import { AssignmentRow } from "./due";
 
@@ -26,12 +24,14 @@ const FILTERS: Record<Tab, school.AssignmentFilter> = {
 /** `/school/assignments`: the caller's assignments, still to do or done, and adding one. */
 export function AssignmentsScreen() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>("open");
   const counts = useAssignments(FILTERS[tab]).data;
   const add = () => router.push("/school/new-assignment");
   return (
     <View className="flex-1 bg-bg" testID="school-assignments-screen">
+      <NewButton testID="assignment-add" onPress={add}>
+        {t("assignments.addAction")}
+      </NewButton>
       <View className="gap-2 px-4 pt-3 pb-2">
         <Tabs
           testID="assignments-tab"
@@ -61,14 +61,6 @@ export function AssignmentsScreen() {
               </>
             )}
           </Text>
-          <Button
-            testID="assignment-add"
-            size="sm"
-            icon={<Plus size={16} color={colors["on-brand"]} />}
-            onPress={add}
-          >
-            {t("assignments.addAction")}
-          </Button>
         </View>
       </View>
       <TabPages values={["open", "done", "all"] as const} value={tab} onChange={setTab}>

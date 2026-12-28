@@ -7,13 +7,13 @@ import {
   timerText,
 } from "@tokuly/core/school";
 import { router } from "expo-router";
-import { Globe, Lock, Plus, Users } from "lucide-react-native";
+import { Globe, Lock, Users } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName } from "#/components/identity";
+import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
@@ -27,7 +27,6 @@ type RoomTab = "friends" | "public";
 /** `/school/rooms` (もくもく部屋): the room the caller is in, the rooms of friends and invitations, the public ones. */
 export function RoomsScreen() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const [tab, setTab] = useState<RoomTab>("friends");
   const mine = useRooms(school.RoomScope.MINE);
   const rooms = useRooms(tab === "friends" ? school.RoomScope.FRIENDS : school.RoomScope.PUBLIC);
@@ -36,17 +35,13 @@ export function RoomsScreen() {
 
   return (
     <Page testID="school-rooms" refresh={() => Promise.all([mine.refetch(), rooms.refetch()])}>
+      <NewButton testID="rooms-create" onPress={create}>
+        {t("rooms.create")}
+      </NewButton>
       <Text className="rounded-card bg-surface-2 px-4 py-3 text-sm text-ink-soft">
         {t("rooms.lead")}
       </Text>
-      <Button
-        testID="rooms-create"
-        block
-        icon={<Plus size={18} color={colors["on-brand"]} />}
-        onPress={create}
-      >
-        {t("rooms.create")}
-      </Button>
+
       {(mine.data ?? []).length > 0 && (
         <Block title={t("rooms.mine")}>
           {(mine.data ?? []).map((room) => (

@@ -5,7 +5,7 @@ import { offeredAudiences, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { beingChecked } from "@tokuly/core/media";
 import { formatCount, STUDIO_FILTERS, type StudioFilter, videoKeys } from "@tokuly/core/video";
 import { router } from "expo-router";
-import { ChartNoAxesColumn, Eye, Pencil, Plus, Upload } from "lucide-react-native";
+import { ChartNoAxesColumn, Eye, Pencil, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -14,6 +14,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { PostsPill } from "#/features/media/posts-pill";
@@ -44,17 +45,17 @@ export function StudioScreen() {
   if (!channel || !summary) return <Welcome />;
   return (
     <View className="flex-1 bg-bg" testID="studio-screen">
+      <NewButton testID="studio-upload" onPress={() => router.push("/studio/upload")}>
+        {t("studio.upload.action")}
+      </NewButton>
       <VideoList
         key={summary.id}
         header={
           <View className="gap-4 pb-2">
             <ChannelPicker channels={channels} selectedId={summary.id} onSelect={select} />
             <ChannelCard channel={channel} />
-            <View className="flex-row gap-3 px-4">
-              <View className="flex-1">
-                <UploadButton />
-              </View>
-              {channels.length < maxChannels && (
+            {channels.length < maxChannels && (
+              <View className="px-4">
                 <Button
                   testID="studio-add-channel"
                   variant="secondary"
@@ -63,29 +64,14 @@ export function StudioScreen() {
                 >
                   {t("studio.addChannel")}
                 </Button>
-              )}
-            </View>
+              </View>
+            )}
           </View>
         }
         channelId={summary.id}
       />
       <PostsPill kind="video" />
     </View>
-  );
-}
-
-function UploadButton() {
-  const { t } = useTranslation("video");
-  const { colors } = useTheme();
-  return (
-    <Button
-      testID="studio-upload"
-      block
-      icon={<Upload size={18} color={colors["on-brand"]} />}
-      onPress={() => router.push("/studio/upload")}
-    >
-      {t("studio.upload.action")}
-    </Button>
   );
 }
 

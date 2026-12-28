@@ -14,9 +14,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceChips } from "#/components/choice-chips";
+import { SelectField } from "#/components/form-rows";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { Gone, ListSkeleton, NotRead, notRead } from "#/components/page";
+import { NewButton } from "#/components/new-button";
+import { Gone, ListSkeleton, NotRead, notRead, Section } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -51,8 +52,15 @@ export function BookmarksScreen({
 }) {
   const { t } = useTranslation("engagement");
   const [tab, setTab] = useState<BookmarksTab>(initialTab);
+  const [collectionId, setCollectionId] = useState(collection);
+  const [creating, setCreating] = useState(false);
   return (
     <View testID="bookmarks-screen" className="flex-1 bg-bg">
+      {tab === "saved" && (
+        <NewButton testID="bookmarks-new-collection" onPress={() => setCreating(true)}>
+          {t("bookmarks.newCollection")}
+        </NewButton>
+      )}
       <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="bookmarks-tab"
@@ -62,83 +70,75 @@ export function BookmarksScreen({
         />
       </View>
       <TabPages values={BOOKMARK_TABS} value={tab} onChange={setTab}>
-        {(page) => (page === "saved" ? <Saved collection={collection} kind={kind} /> : <Reacted />)}
+        {(page) =>
+          page === "saved" ? (
+            <Saved collectionId={collectionId} onSelect={setCollectionId} kind={kind} />
+          ) : (
+            <Reacted />
+          )
+        }
       </TabPages>
-    </View>
-  );
-}
-
-function Saved({
-  collection,
-  kind: initialKind,
-}: {
-  collection: string;
-  kind: SavedKind | undefined;
-}) {
-  const { t } = useTranslation("engagement");
-  const collections = useCollections();
-  const collectionName = useCollectionName();
-  const [collectionId, setCollectionId] = useState(collection);
-  const [kind, setKind] = useState(initialKind);
-  const [creating, setCreating] = useState(false);
-  const selected = collections.data?.find((each) =>
-    collectionId ? each.id === collectionId : holdsEverything(each),
-  );
-  // A collection that was deleted (here or elsewhere) has no list to read.
-  const gone = Boolean(collections.data && !selected);
-  return (
-    <>
-      <SavedList
-        testID="bookmarks-saved"
-        collectionId={collectionId}
-        kind={kind}
-        onKindChange={setKind}
-        mine
-        gone={
-          gone ? (
-            <Gone
-              action={<Button onPress={() => setCollectionId("")}>{t("bookmarks.showAll")}</Button>}
-            />
-          ) : undefined
-        }
-        header={
-          <>
-            {collections.data && (
-              <ChoiceChips
-                rail
-                testID="bookmarks-collection"
-                label={t("bookmarks.collections")}
-                value={collectionId}
-                onChange={setCollectionId}
-                options={collections.data.map((each) => ({
-                  value: holdsEverything(each) ? "" : each.id,
-                  label: `${collectionName(each)} ${each.itemCount}`,
-                }))}
-              />
-            )}
-            <View className="items-start">
-              <Button
-                testID="bookmarks-new-collection"
-                variant="secondary"
-                size="sm"
-                onPress={() => setCreating(true)}
-              >
-                {t("bookmarks.newCollection")}
-              </Button>
-            </View>
-            {selected && !holdsEverything(selected) && (
-              <CollectionHeader collection={selected} mine onDeleted={() => setCollectionId("")} />
-            )}
-          </>
-        }
-      />
       {creating && (
         <CollectionDialog
           onClose={() => setCreating(false)}
           onSaved={(saved) => setCollectionId(saved.id)}
         />
       )}
-    </>
+    </View>
+  );
+}
+
+function Saved({
+  collectionId,
+  onSelect,
+  kind: initialKind,
+}: {
+  collectionId: string;
+  onSelect(id: string): void;
+  kind: SavedKind | undefined;
+}) {
+  const { t } = useTranslation("engagement");
+  const collections = useCollections();
+  const collectionName = useCollectionName();
+  const [kind, setKind] = useState(initialKind);
+  const selected = collections.data?.find((each) =>
+    collectionId ? each.id === collectionId : holdsEverything(each),
+  );
+  // A collection that was deleted (here or elsewhere) has no list to read.
+  const gone = Boolean(collections.data && !selected);
+  return (
+    <SavedList
+      testID="bookmarks-saved"
+      collectionId={collectionId}
+      kind={kind}
+      onKindChange={setKind}
+      mine
+      gone={
+        gone ? (
+          <Gone action={<Button onPress={() => onSelect("")}>{t("bookmarks.showAll")}</Button>} />
+        ) : undefined
+      }
+      header={
+        <>
+          {/* A second rail over the kinds would look like the first; the web has a field on a phone too. */}
+          <Section>
+            <SelectField
+              testID="bookmarks-collection"
+              label={t("bookmarks.collections")}
+              value={collectionId}
+              onChange={onSelect}
+              options={(collections.data ?? []).map((each) => ({
+                value: holdsEverything(each) ? "" : each.id,
+                label: `${collectionName(each)} ${each.itemCount}`,
+              }))}
+            />
+          </Section>
+          {selected && !holdsEverything(selected) && (
+            <CollectionHeader collection={selected} mine onDeleted={() => onSelect("")} />
+          )}
+        </>
+      }
+    />
   );
 }
 

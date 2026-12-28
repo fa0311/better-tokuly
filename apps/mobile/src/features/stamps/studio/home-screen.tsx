@@ -3,15 +3,15 @@ import { stamp } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
 import { router } from "expo-router";
-import { BadgeCheck, ChevronRight, Plus, ShieldCheck } from "lucide-react-native";
+import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { StatTile, StatTiles } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
@@ -31,7 +31,6 @@ const openPack = (pack: stamp.PackSummary) =>
 /** `/stamps/studio`: how the creator is doing, their packs in every state, and the way to a new one. */
 export function StampStudioScreen() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const admin = useMe()?.roles.includes("admin") ?? false;
   const [scope, setScope] = useState<"mine" | "official">("mine");
@@ -57,6 +56,9 @@ export function StampStudioScreen() {
       testID="stamp-studio"
       refresh={() => queryClient.refetchQueries({ queryKey: stampKeys.studio, type: "active" })}
     >
+      <NewButton testID="studio-new-pack" onPress={() => setCreating(true)}>
+        {t("studio.newPack")}
+      </NewButton>
       {profile.isPending ? (
         <Skeleton className="h-64 w-full" />
       ) : profile.data ? (
@@ -75,14 +77,6 @@ export function StampStudioScreen() {
           <Text accessibilityRole="header" className="shrink px-1 text-lg font-black text-ink">
             {official ? t("studio.officialPacks") : t("studio.packs")}
           </Text>
-          <Button
-            testID="studio-new-pack"
-            size="sm"
-            icon={<Plus size={16} color={colors["on-brand"]} />}
-            onPress={() => setCreating(true)}
-          >
-            {t("studio.newPack")}
-          </Button>
         </View>
         {admin && (
           <ChoiceChips
