@@ -1987,21 +1987,29 @@ async fn an_erased_account_leaves_no_dead_letters() {
 /// An app whose identity is built for `public_url` in production, as
 /// `tokuly api` would build it; `None` when start-up fails.
 async fn app_at(public_url: &str) -> Option<TestApp> {
+    app_with(public_url, tokuly_identity::IdentityConfig::default()).await
+}
+
+async fn app_with(public_url: &str, settings: tokuly_identity::IdentityConfig) -> Option<TestApp> {
     let plain = app().await;
     let mut cfg = plain.core.cfg.clone();
     cfg.public_url = public_url.to_owned();
     cfg.env = "production".to_owned();
     let core = tokuly_core::Core::connect(cfg).await.unwrap();
-    let identity = tokuly_identity::Identity::new(core, tokuly_identity::IdentityConfig::default()).ok()?;
+    let identity = tokuly_identity::Identity::new(core, settings).ok()?;
     Some(TestApp::start(MIGRATIONS, move |_core, _identity, router| identity.clone().register(router)).await)
 }
 
 async fn passkeys_available(app: &TestApp) -> bool {
+    capabilities(app).await.passkeys_available
+}
+
+async fn capabilities(app: &TestApp) -> AuthCapabilities {
     let response: GetAuthCapabilitiesResponse = app
         .call("tokuly.identity.v1.AuthService/GetAuthCapabilities", None, &GetAuthCapabilitiesRequest::default())
         .await
         .unwrap();
-    response.capabilities.into_option().unwrap().passkeys_available
+    response.capabilities.into_option().unwrap()
 }
 
 #[tokio::test]
@@ -2058,6 +2066,29 @@ async fn a_server_reached_by_a_domain_name_or_localhost_has_passkeys() {
             .await
             .unwrap();
         assert!(begin.options_json.contains("challenge"), "{public_url}");
+    }
+}
+
+/// The app offers a passkey only where the system will let it make one: over https, for the app the server names.
+#[tokio::test]
+async fn the_apps_that_can_use_passkeys_are_the_ones_the_server_names() {
+    use tokuly_proto::common::Platform;
+    let named = || tokuly_identity::IdentityConfig {
+        android_cert_sha256: vec!["AB"; 32].join(":"),
+        ios_app_id: "ABCDE12345.app.tokuly.mobile".into(),
+        ..Default::default()
+    };
+    let both = vec![Platform::PLATFORM_IOS, Platform::PLATFORM_ANDROID];
+    for (public_url, settings, expected) in [
+        ("https://tokuly.example", named(), both),
+        ("https://tokuly.example", Default::default(), vec![]),
+        ("http://localhost:8080", named(), vec![]),
+        ("https://192.168.1.10", named(), vec![]),
+    ] {
+        let app = app_with(public_url, settings).await.unwrap();
+        let platforms: Vec<_> =
+            capabilities(&app).await.passkey_app_platforms.iter().filter_map(|platform| platform.as_known()).collect();
+        assert_eq!(platforms, expected, "{public_url}");
     }
 }
 

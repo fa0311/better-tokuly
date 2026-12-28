@@ -34,6 +34,9 @@ export const appVersion = Application.nativeApplicationVersion ?? "dev";
 /** `ios` or `android`, as an error report names the app. */
 export const osKind: "ios" | "android" = Platform.OS === "ios" ? "ios" : "android";
 
+/** The model as its maker sells it (`Pixel 9`), when the phone says. */
+export const deviceModel: string | null = Device.modelName;
+
 /** The system and its version (`Android 15`, `iOS 19.1`). */
 export const osName =
   `${Platform.OS === "ios" ? "iOS" : "Android"} ${Device.osVersion ?? ""}`.trim();
