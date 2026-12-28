@@ -1,10 +1,9 @@
 import { community } from "@tokuly/api";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { EmojiText } from "#/features/emoji";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
 import { NS, useCommunity, useMyCommunities, useThreads } from "./api";
@@ -32,23 +31,31 @@ function Rows() {
 /** A community's threads in a deck column, named after the community. */
 export function ThreadsColumn({ params }: { params: DeckParams }) {
   const { t } = useTranslation(NS);
-  const { t: deck } = useTranslation("deck");
   const communityId = params.communityId ?? "";
   const found = useCommunity(communityId);
   const c = found.data;
   const threads = useThreads(communityId, NEWEST, Boolean(c));
   useDeckColumnTitle(c?.name);
 
-  if (readFailed(found))
-    return <LoadFailed error={found.error} retry={() => void found.refetch()} namespace={NS} />;
-  if (c === null) return <EmptyState emoji="🫥" title={deck("pick.communityGone")} />;
+  if (notRead(found) || !c)
+    return (
+      <NotRead
+        query={found}
+        namespace={NS}
+        loading={
+          <Scroller className="p-2">
+            <Rows />
+          </Scroller>
+        }
+      />
+    );
   const list = [...(threads.pinned ?? []), ...(threads.threads ?? [])].filter(
     (thread, index, all) => all.findIndex((other) => other.id === thread.id) === index,
   );
   return (
     <Scroller className="p-2">
-      {!c || threads.isPending ? (
-        <Rows />
+      {notRead(threads) ? (
+        <NotRead query={threads} namespace={NS} loading={<Rows />} />
       ) : list.length === 0 ? (
         <EmptyState emoji="🦗" title={t("thread.empty")} />
       ) : (
@@ -67,7 +74,7 @@ export function ThreadsColumn({ params }: { params: DeckParams }) {
 export function CommunityPicker({ onPick }: { onPick(params: DeckParams, title: string): void }) {
   const { t: deck } = useTranslation("deck");
   const mine = useMyCommunities();
-  if (mine.isPending) return <Rows />;
+  if (notRead(mine)) return <NotRead query={mine} loading={<Rows />} />;
   const communities = mine.communities ?? [];
   if (communities.length === 0)
     return (

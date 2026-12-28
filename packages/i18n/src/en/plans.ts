@@ -135,7 +135,6 @@ export default {
     remindMinutes: "Reminder {{count}} min before",
     hostedBy: "Hosted by {{name}}",
     notFound: "This plan could not be found",
-    notFoundBody: "It may have been called off, or you are no longer in it.",
     backToPlans: "Back to plans",
     cancelTitle: "Call this plan off?",
     cancelBody:
@@ -353,8 +352,6 @@ export default {
   },
   poll: {
     title: "Date poll",
-    notFound: "This date poll could not be found",
-    notFoundBody: "It may have been deleted, or you are not part of it.",
     new: "Start a date poll",
     newTitle: "New date poll",
     create: "Ask everyone!",
@@ -492,8 +489,6 @@ export default {
     celebrate: "Celebrate again",
     momentKicker: "Today is the day!",
     momentClose: "Yay!",
-    notFound: "This countdown could not be found",
-    notFoundBody: "It may have been deleted, or is no longer shared with you.",
     presets: {
       exam: "Exam",
       festival: "School festival",
@@ -564,8 +559,6 @@ export default {
     ended: "Counter ended",
     momentKicker: "With {{name}}",
     momentDetail: "{{days}} days. Congratulations!",
-    notFound: "This anniversary could not be found",
-    notFoundBody: "It may have ended, or the invitation was withdrawn.",
   },
   birthday: {
     title: "Friends' birthdays",

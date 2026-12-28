@@ -11,7 +11,12 @@ const reported = (body) =>
       name: "data.ts",
       text: `
         export function useThings() { return useQuery(things); }
-        export const useOwn = () => { const query = useThings(); return { ...query, more: 1 }; };`,
+        export const useOwn = () => { const query = useThings(); return { ...query, more: 1 }; };
+        export function useBoard() {
+          const query = useQuery(q);
+          const rows = query.data?.rows ?? [];
+          return { rows, paging: query };
+        }`,
     },
     { name: "screen.tsx", text: `export function Screen() {\n${body}\n}` },
   ]).map((line) => Number(line.split(":")[1]) - 1);
@@ -61,6 +66,21 @@ test("a read drawn through `NotRead`, or handed on whole, is answered for", () =
     [],
   );
   deepEqual(reported("const query = useQuery(q); return <Rows query={query} />;"), []);
+});
+
+test("a hook that gives the rows and the query apart is a read", () => {
+  deepEqual(
+    reported(`const { data, ...list } = useQuery(q);
+      return notRead(list.paging) ? <NotRead query={list.paging} /> : data.map((row) => <Row row={row} />);`),
+    [],
+  );
+  deepEqual(reported("const { rows } = useBoard(); return rows.length === 0 && <None />;"), [1]);
+  deepEqual(
+    reported(`const board = useBoard();
+      if (board.paging.isLoadingError) return <NotRead query={board.paging} />;
+      return board.rows.length === 0 && <None />;`),
+    [],
+  );
 });
 
 test("`LoadMore` stands under rows and does not answer for the first read", () => {

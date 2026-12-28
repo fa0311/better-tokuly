@@ -71,7 +71,6 @@ export default {
     noChatsBody: "ともだちとおしゃべりを始めてみよう！",
     noCommunities: "参加しているコミュニティがないよ",
     noCommunitiesBody: "気になるコミュニティに参加してみよう！",
-    communityGone: "このコミュニティは見つからないよ",
   },
   map: {
     open: "マップをひらく",

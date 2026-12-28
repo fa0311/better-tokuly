@@ -26,9 +26,7 @@ function counted(pattern: string): Record<string, number> {
 const NO_FORM: Record<string, number> = {
   "components/ui/form.tsx": 1, // the words in `FormError`, whose room is always there
   // In the place of what could not be shown.
-  "features/chat/assist.tsx": 2,
   "features/chat/bot-instructions.tsx": 1,
-  "features/chat/panels.tsx": 1,
   "features/community/event-screen.tsx": 1,
   "features/community/mod-dialogs.tsx": 1,
   "features/federation/federation-screen.tsx": 1,

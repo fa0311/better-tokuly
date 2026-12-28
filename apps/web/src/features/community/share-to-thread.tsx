@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { community } from "@tokuly/api";
 import { useState } from "react";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { useChannels, useMyCommunities } from "./api";
@@ -54,9 +55,18 @@ export function ShareToThread({ open, onOpenChange, url, onPicked }: ShareToThre
     );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t("shareTo.pick")}>
-      {mine.isPending || (picked && channels.isPending) ? (
-        <Spinner />
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setPicked(undefined);
+        onOpenChange(next);
+      }}
+      title={t("shareTo.pick")}
+    >
+      {notRead(mine) ? (
+        <NotRead query={mine} loading={<Spinner />} compact />
+      ) : picked && notRead(channels) ? (
+        <NotRead query={channels} namespace="community" loading={<Spinner />} compact />
       ) : mine.communities?.length ? (
         <ul className="flex flex-col gap-1" data-testid="share-communities">
           {mine.communities.map((each) => (

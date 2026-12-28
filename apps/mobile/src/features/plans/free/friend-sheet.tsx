@@ -46,6 +46,7 @@ export function FreeFriendSheet({
   const zone = usePlanZone();
   const now = useNow(15_000);
   const answer = useAnswerFree();
+  // Unread is quiet: the switch of an extra waits; the screen of ひま says it, with another try.
   const alerts = useFreeAlerts();
   const [message, setMessage] = useState("");
   const [answered, setAnswered] = useState(draft);

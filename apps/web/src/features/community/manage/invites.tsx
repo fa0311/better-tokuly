@@ -21,8 +21,8 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { copyAndSay } from "#/lib/clipboard";
@@ -66,10 +66,8 @@ export function InvitesSection({ community: c }: { community: community.Communit
       >
         {t("invite.create")}
       </Button>
-      {invites.isPending ? (
-        <Skeleton className="h-24" />
-      ) : invites.isLoadingError ? (
-        <LoadFailed error={invites.error} retry={() => void invites.refetch()} namespace={NS} />
+      {notRead(invites) ? (
+        <NotRead query={invites} loading={<Skeleton className="h-24" />} namespace={NS} />
       ) : invites.items?.length === 0 ? (
         <EmptyState emoji="💌" title={t("invite.empty")} body={t("invite.emptyBody")} />
       ) : (

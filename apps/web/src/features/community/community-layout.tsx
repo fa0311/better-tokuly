@@ -1,11 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet } from "@tanstack/react-router";
-import { isNotFound } from "@tokuly/api";
 import { canRead, isFollowable, rereadCommunity } from "@tokuly/core/community";
 import { useEffect } from "react";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page } from "#/components/ui/page";
-import { PaneSpinner } from "#/components/ui/spinner";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page } from "#/components/ui/page";
 import { useCreateSubject } from "#/features/create/store";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
@@ -46,18 +44,12 @@ export function CommunityLayout({ handle }: { handle: string }) {
     return release;
   }, [communityId, follows, refetch, queryClient]);
 
-  if (query.isPending) return <PaneSpinner />;
-  if (!community) {
+  if (notRead(query) || !community)
     return (
       <Page title={t("title")} back="/communities">
-        {query.error && !isNotFound(query.error) ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace={NS} />
-        ) : (
-          <EmptyState emoji="🫥" title={t("notFound.title")} body={t("notFound.body")} />
-        )}
+        <NotRead query={query} namespace={NS} />
       </Page>
     );
-  }
   return (
     <CommunityContext.Provider value={community}>
       {readable ? <Outlet /> : <FrontDoor />}

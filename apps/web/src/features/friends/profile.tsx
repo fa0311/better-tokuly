@@ -41,6 +41,7 @@ function FollowStats(props: ProfileSectionProps) {
 function FollowContext(props: ProfileSectionProps) {
   const nameOf = useNameOf();
   const { t } = useTranslation("follows");
+  // Unread is quiet: the profile is whole without who follows whom; the lists say it.
   const read = useProfileFollows(props);
   const summary = read.data;
   if (props.isSelf) return null;

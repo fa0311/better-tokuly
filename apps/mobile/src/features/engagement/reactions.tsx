@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { engagement, isApiError, toMillis } from "@tokuly/api";
+import { engagement, errorReason, toMillis } from "@tokuly/api";
 import { type CatalogEmoji, findEmoji } from "@tokuly/core/emoji";
 import {
   compactCount,
@@ -21,7 +21,7 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-na
 import { FilterChip } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useCatalog } from "#/features/emoji/catalog";
 import { recordEmojiUse } from "#/features/emoji/data";
@@ -139,6 +139,7 @@ export function ReactionSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("engagement");
+  // Unread is quiet: which one is chosen is only marked; a reaction can be given without it.
   const { data, isPending } = useEngagement(subject, visible);
   const change = useReactionChange(subject);
   const [more, setMore] = useState(false);
@@ -238,6 +239,7 @@ export function ReactionBar({
 export function ReactionChips({ subject }: { subject: Subject }) {
   const { t, i18n } = useTranslation("engagement");
   const { colors } = useTheme();
+  // Unread is quiet: the chips stand under what the page is about, which is whole without them.
   const { data } = useEngagement(subject);
   const change = useReactionChange(subject);
   const [listOpen, setListOpen] = useState(false);
@@ -293,6 +295,7 @@ export function ReactionChips({ subject }: { subject: Subject }) {
 export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(): void }) {
   const { t, i18n } = useTranslation("engagement");
   const { height } = useWindowDimensions();
+  // Unread is quiet: the list under the filters says it.
   const { data } = useEngagement(subject);
   const [emoji, setEmoji] = useState("");
   const query = useInfiniteQuery({
@@ -310,7 +313,7 @@ export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(
   });
   const reactors = query.data?.pages.flatMap((page) => page.reactors) ?? [];
   // The server refuses the whole list (who liked) to anyone but the owner.
-  const isPrivate = isApiError(query.error);
+  const isPrivate = errorReason(query.error) === "REACTION_LIST_PRIVATE";
   return (
     <Sheet visible onClose={onClose} testID="reactors-sheet">
       <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
@@ -340,20 +343,12 @@ export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(
             ))}
           </ScrollView>
         )}
-        {query.isPending ? (
-          <Spinner />
-        ) : query.isLoadingError && !isPrivate ? (
-          <LoadFailed
-            compact
-            error={query.error}
-            namespace="engagement"
-            retry={() => void query.refetch()}
-          />
+        {isPrivate ? (
+          <EmptyState emoji="🙈" title={t("reactions.listPrivate")} />
+        ) : notRead(query) ? (
+          <NotRead query={query} namespace="engagement" compact />
         ) : reactors.length === 0 ? (
-          <EmptyState
-            emoji={isPrivate ? "🙈" : "🫧"}
-            title={isPrivate ? t("reactions.listPrivate") : t("reactions.nobody")}
-          />
+          <EmptyState emoji="🫧" title={t("reactions.nobody")} />
         ) : (
           <FlashList
             testID="reactors-list"

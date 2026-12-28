@@ -57,6 +57,7 @@ export interface HangoutPresenceProps {
 export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
+  // Unread is quiet: where a friend is right now is said beside the page, which is whole without it.
   const inRooms = useFriendsInRooms();
   if (inRooms.isLoading) return <Held />;
   const friend = inRooms.data?.find((entry) => entry.user?.id === userId);
@@ -89,6 +90,7 @@ export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
 export function FriendsInRoomsStrip({ className }: { className?: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
+  // Unread is quiet: where a friend is right now is said beside the page, which is whole without it.
   const inRooms = useFriendsInRooms();
   if (inRooms.isLoading) return <Held />;
   const friends = inRooms.data ?? [];

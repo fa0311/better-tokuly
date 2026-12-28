@@ -18,12 +18,11 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { commentKeys, moderationClient } from "./api";
 
@@ -55,10 +54,13 @@ export function Rules() {
     },
   });
 
-  if (rules.isPending) return <Skeleton className="h-64 rounded-card" />;
-  if (readFailed(rules) || !rules.data)
+  if (notRead(rules))
     return (
-      <LoadFailed error={rules.error} retry={() => void rules.refetch()} namespace="comments" />
+      <NotRead
+        query={rules}
+        namespace="comments"
+        loading={<Skeleton className="h-64 rounded-card" />}
+      />
     );
   const settings = rules.data;
   const change = (patch: Partial<engagement.ModerationSettings>) =>
@@ -221,10 +223,8 @@ export function BlockedCommenters() {
   return (
     <div className="flex flex-col gap-3">
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("blocked.lead")}</p>
-      {list.isPending ? (
-        <Skeleton className="h-16" />
-      ) : readFailed(list) ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
+      {notRead(list) ? (
+        <NotRead query={list} loading={<Skeleton className="h-16" />} namespace="comments" />
       ) : commenters.length === 0 ? (
         <EmptyState emoji="🕊️" title={t("blocked.empty")} body={t("blocked.emptyBody")} />
       ) : (

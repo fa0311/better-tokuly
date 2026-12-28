@@ -4,6 +4,7 @@ import { CalendarDays, Plus } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -32,6 +33,7 @@ export function PlansScreen({
   const { t } = useTranslation("plans");
   const invited = usePlanList(plans.PlanListFilter.INVITED);
   const polls = usePolls();
+  // Unread is quiet: today's are greeted above the tabs; their own tab says it.
   const countdowns = useCountdowns();
   const waiting =
     polls.data?.filter((poll) => poll.status === plans.PollStatus.OPEN && !poll.answeredByMe)
@@ -97,8 +99,8 @@ export function PlansScreen({
             <Plus className="size-4" />
             {t("poll.new")}
           </Link>
-          {polls.isPending ? (
-            <ListSkeleton />
+          {notRead(polls.paging) ? (
+            <NotRead query={polls.paging} loading={<ListSkeleton />} />
           ) : polls.data?.length ? (
             <ul className="grid gap-3 lg:grid-cols-2">
               {polls.data.map((poll) => (
@@ -158,8 +160,8 @@ function PlansTabBody({ invitedCount }: { invitedCount: number }) {
           ]}
         />
       </div>
-      {list.isPending ? (
-        <ListSkeleton />
+      {notRead(list.paging) ? (
+        <NotRead query={list.paging} loading={<ListSkeleton />} />
       ) : list.data?.length ? (
         <ul className="grid gap-3 lg:grid-cols-2">
           {list.data.map((plan) => (

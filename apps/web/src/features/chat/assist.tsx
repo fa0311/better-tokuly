@@ -8,9 +8,9 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { assistClient } from "./api";
 import { answerQuestion, resendAgreed, sendAgreed, useAssist } from "./assist-agreement";
@@ -172,10 +172,13 @@ export function TranslationBlock({
           <X className="size-3.5" />
         </button>
       </p>
-      {translation.isPending ? (
-        <Spinner className="size-4 text-ink-faint" />
-      ) : readFailed(translation) ? (
-        <p className="text-danger">{errorMessage(translation.error)}</p>
+      {notRead(translation) ? (
+        <NotRead
+          query={translation}
+          namespace="chat"
+          loading={<Spinner className="size-4 text-ink-faint" />}
+          compact
+        />
       ) : (
         <p className="whitespace-pre-wrap break-words">{translation.data.text}</p>
       )}
@@ -322,10 +325,13 @@ export function SuggestedReplies({
       <div className="flex items-center gap-2">
         <Sparkles className="size-4 shrink-0 text-brand" />
         <div className="scrollbar-none flex min-w-0 flex-1 gap-2 overflow-x-auto">
-          {replies.isPending ? (
-            <Spinner className="size-5 text-ink-faint" />
-          ) : readFailed(replies) ? (
-            <p className="text-sm text-danger">{errorMessage(replies.error)}</p>
+          {notRead(replies) ? (
+            <NotRead
+              query={replies}
+              namespace="chat"
+              loading={<Spinner className="size-5 text-ink-faint" />}
+              compact
+            />
           ) : replies.data.replies.length === 0 ? (
             <p className="text-sm text-ink-soft">
               {t(leftOut ? "assist.skipped" : "assist.noSuggestions")}

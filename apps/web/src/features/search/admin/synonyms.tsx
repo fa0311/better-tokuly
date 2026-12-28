@@ -9,8 +9,8 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
 import { formatDateTime, Pane, staffErrorMessage } from "./parts";
@@ -49,13 +49,18 @@ export function Synonyms() {
       <p className="border-b-2 border-line px-4 py-3 text-sm leading-relaxed text-ink-soft">
         {t("staff.synonyms.lead")}
       </p>
-      {groups.isPending ? (
-        <div className="flex flex-col gap-2 p-4" aria-busy>
-          <Skeleton className="h-12" />
-          <Skeleton className="h-12" />
-        </div>
-      ) : readFailed(groups) ? (
-        <EmptyState emoji="🌀" title={staffErrorMessage(groups.error)} />
+      {notRead(groups) ? (
+        <NotRead
+          query={groups}
+          namespace="search"
+          loading={
+            <div className="flex flex-col gap-2 p-4" aria-busy>
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          }
+          compact
+        />
       ) : list.length === 0 ? (
         <EmptyState
           emoji="🔗"

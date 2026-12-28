@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { common, community, isNotFound } from "@tokuly/api";
+import { common, community } from "@tokuly/api";
 import {
   communityKeys,
   isMember,
@@ -27,7 +27,7 @@ import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
@@ -124,19 +124,14 @@ export function ThreadScreen({
       .catch(() => {});
   }, [threadUuid, member, unread, queryClient]);
 
-  if (query.isPending || (thread && searching)) return <Spinner />;
   // Taken down while it was open: what was read of it does not stay.
-  const gone = isNotFound(query.error) || (c && thread && thread.communityId !== c.id);
-  if (!thread || gone)
+  if (notRead(query) || !thread || (c && thread.communityId !== c.id))
     return (
-      <View className="flex-1 bg-bg" testID="thread-not-found">
-        {query.error && !gone ? (
-          <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
-        ) : (
-          <EmptyState emoji="🫥" title={t("thread.gone")} body={t("thread.goneBody")} />
-        )}
+      <View className="flex-1 bg-bg" testID="thread-missing">
+        <NotRead query={query} namespace={NS} />
       </View>
     );
+  if (searching) return <Spinner />;
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="thread-screen">
@@ -180,14 +175,8 @@ export function ThreadScreen({
             </>
           }
           ListEmptyComponent={
-            replies.isPending ? (
-              <Spinner />
-            ) : replies.isLoadingError ? (
-              <LoadFailed
-                error={replies.error}
-                namespace={NS}
-                retry={() => void replies.refetch()}
-              />
+            notRead(replies) ? (
+              <NotRead query={replies} loading={<Spinner />} namespace={NS} />
             ) : (
               <Text className="px-4 py-8 text-center text-sm text-ink-soft">
                 {t("reply.empty")}

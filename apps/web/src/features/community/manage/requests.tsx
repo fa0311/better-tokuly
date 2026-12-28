@@ -4,8 +4,8 @@ import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
@@ -29,11 +29,8 @@ export function RequestsSection({ community: c }: { community: community.Communi
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
-  if (requests.isPending) return <Skeleton className="h-32" />;
-  if (requests.isLoadingError)
-    return (
-      <LoadFailed error={requests.error} retry={() => void requests.refetch()} namespace={NS} />
-    );
+  if (notRead(requests))
+    return <NotRead query={requests} loading={<Skeleton className="h-32" />} namespace={NS} />;
   if (requests.items?.length === 0)
     return <EmptyState emoji="📭" title={t("manage.requests.empty")} />;
   return (

@@ -108,8 +108,6 @@ export default {
       speaker: "{{name}} (speaker)",
       listener: "{{name}}",
     },
-    notFound: "This room can't be found",
-    notFoundBody: "It may be over, or only open to certain people.",
   },
   person: {
     profile: "View profile",

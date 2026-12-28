@@ -91,6 +91,7 @@ export function SetFreeSheet(props: SetFreeProps) {
 function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: Remembered }) {
   const { t } = useTranslation("plans");
   const { colors } = useTheme();
+  // Unread is quiet: the form opens with nobody chosen, and its picker reads the friends itself.
   const friends = useFriends("");
   const set = useSetFree();
   const end = useEndFree();

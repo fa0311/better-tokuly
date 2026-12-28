@@ -29,6 +29,7 @@ import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { ContextActions, Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FillPage, HeaderButton, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
@@ -134,8 +135,8 @@ export function ConversationList({
       >
         {/* Who is free right now: "あそぼ！" starts right where the conversations are. */}
         {filter === "inbox" && !searching && <FreeRow className="px-2 pb-3" />}
-        {list.isPending ? (
-          <ConversationsSkeleton />
+        {notRead(list) ? (
+          <NotRead query={list} loading={<ConversationsSkeleton />} />
         ) : shown.length > 0 ? (
           <ul className="flex flex-col gap-0.5">
             {shown.map((conversation) => (

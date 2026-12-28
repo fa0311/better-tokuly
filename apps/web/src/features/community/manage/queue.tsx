@@ -7,8 +7,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
@@ -21,9 +21,8 @@ import { Notice, PostAuthor, PostBody, PostImages } from "../parts";
 export function QueueSection({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const queue = useReviewQueue(c.id);
-  if (queue.isPending) return <Skeleton className="h-40" />;
-  if (queue.isLoadingError)
-    return <LoadFailed error={queue.error} retry={() => void queue.refetch()} namespace={NS} />;
+  if (notRead(queue))
+    return <NotRead query={queue} loading={<Skeleton className="h-40" />} namespace={NS} />;
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("manage.queue.hint")}</Notice>

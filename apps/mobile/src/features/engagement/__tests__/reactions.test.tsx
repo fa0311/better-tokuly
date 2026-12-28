@@ -108,7 +108,10 @@ function server({
       return { reactions: summary };
     },
     listReactions: async () => {
-      if (reactorsRefused) throw new ConnectError("owner only", Code.PermissionDenied);
+      if (reactorsRefused)
+        throw new ConnectError("owner only", Code.PermissionDenied, {
+          "x-tokuly-error": "REACTION_LIST_PRIVATE",
+        });
       return {
         reactors: [
           {

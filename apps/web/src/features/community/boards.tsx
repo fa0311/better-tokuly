@@ -4,6 +4,7 @@ import { Lock, VenetianMask, X } from "lucide-react";
 import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
@@ -144,12 +145,18 @@ export function Boards({
       </div>
 
       <div className="mt-3 flex flex-col gap-2">
-        {threads.isPending || channels.isLoading ? (
-          <Held>
-            {Array.from({ length: 4 }, (_, index) => (
-              <Skeleton key={index} className="h-28" />
-            ))}
-          </Held>
+        {notRead(threads) || notRead(channels) ? (
+          <NotRead
+            query={[threads, channels]}
+            namespace={NS}
+            loading={
+              <Held>
+                {Array.from({ length: 4 }, (_, index) => (
+                  <Skeleton key={index} className="h-28" />
+                ))}
+              </Held>
+            }
+          />
         ) : pinned.length + list.length === 0 ? (
           make && canPost ? (
             <Nothing of="threads" {...make} />

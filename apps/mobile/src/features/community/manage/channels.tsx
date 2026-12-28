@@ -21,7 +21,7 @@ import { Chip } from "#/components/card";
 import { refuseFields, SentFields, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { LoadFailed, Skeleton } from "#/components/page";
+import { NotRead, notRead, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Sortable, SortableGrip } from "#/components/sortable";
@@ -72,14 +72,13 @@ export function ChannelsSection({ community: c }: { community: community.Communi
     { once: true },
   );
 
-  if (channels.isPending) return <Skeleton className="h-40 w-full" />;
-  if (channels.isLoadingError)
+  if (notRead(channels))
     return (
-      <LoadFailed
+      <NotRead
+        query={channels}
+        loading={<Skeleton className="h-40 w-full" />}
         testID="channels-error"
-        error={channels.error}
         namespace={NS}
-        retry={() => void channels.refetch()}
       />
     );
   const list = channels.data ?? [];

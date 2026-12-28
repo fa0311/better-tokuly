@@ -246,6 +246,8 @@ async function pushState(): Promise<PushState> {
 function PushRow() {
   const { t } = useTranslation("pwa");
   const installed = useIsStandalone();
+  // Unread is quiet: this browser is asked, not the server, and the row leads to the settings, which ask
+  // again.
   const push = useQuery({ queryKey: pwaKeys.push, queryFn: pushState, staleTime: 0 });
   if (push.isLoading) return <Held />;
   const state = push.data;
@@ -268,12 +270,10 @@ function PushRow() {
             : undefined
         }
         chip={
-          state ? (
+          state && (
             <StateChip tone={state === "on" ? "good" : state === "blocked" ? "warn" : "off"}>
               {t(`status.push.${state}`)}
             </StateChip>
-          ) : (
-            <Skeleton className="h-6 w-14 rounded-full" />
           )
         }
         trailing={<ChevronRight className="size-5 shrink-0 text-ink-faint" />}
@@ -286,6 +286,7 @@ function OfflineRow() {
   const { t } = useTranslation("pwa");
   const status = useWorker((state) => state.status);
   // The worker stores the offline page while it installs: look again once it runs.
+  // Unread is quiet: this browser's own store is asked; what cannot be read there is not ready.
   const offline = useQuery({
     queryKey: [...pwaKeys.offline, status],
     queryFn: offlineData,
@@ -366,7 +367,9 @@ function VersionRow() {
 function StorageGroup() {
   const { t, i18n } = useTranslation("pwa");
   const queryClient = useQueryClient();
+  // Unread is quiet: this browser is asked, and "storage.unknown" says that it does not tell.
   const use = useQuery({ queryKey: pwaKeys.storage, queryFn: storageUse, staleTime: 0 });
+  // Unread is quiet: this browser's own store is asked; the count is left out.
   const offline = useQuery({ queryKey: pwaKeys.offline, queryFn: offlineData, staleTime: 0 });
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -418,9 +421,11 @@ function StorageGroup() {
       ) : (
         <p className="text-sm leading-relaxed text-ink-soft">{t("storage.unknown")}</p>
       )}
-      <p className="mt-4 text-sm font-bold" data-testid="offline-files">
-        {t("storage.files", { count: offline.data?.files ?? 0 })}
-      </p>
+      {offline.data && (
+        <p className="mt-4 text-sm font-bold" data-testid="offline-files">
+          {t("storage.files", { count: offline.data.files })}
+        </p>
+      )}
       <Button
         variant="secondary"
         block

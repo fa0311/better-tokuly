@@ -6,6 +6,7 @@ import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { ListRow, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
@@ -71,8 +72,8 @@ export function ReactionsSheet({
           })),
         ]}
       />
-      {reactions.isPending ? (
-        <RowsSkeleton />
+      {notRead(reactions) ? (
+        <NotRead query={reactions} loading={<RowsSkeleton />} />
       ) : (
         <div className="-mx-3" data-testid="reaction-list">
           {rows.map((reaction) => (
@@ -126,8 +127,8 @@ export function ReceiptsSheet({
       }
       className="h-[70dvh] sm:h-[32rem]"
     >
-      {receipts.isPending ? (
-        <RowsSkeleton />
+      {notRead(receipts) ? (
+        <NotRead query={receipts} loading={<RowsSkeleton />} />
       ) : receipts.data && receipts.data.receipts.length > 0 ? (
         <div className="-mx-3" data-testid="receipt-list">
           {receipts.data.receipts.map((receipt) => (

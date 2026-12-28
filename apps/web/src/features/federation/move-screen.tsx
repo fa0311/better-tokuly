@@ -19,6 +19,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { FormPasswordField } from "#/features/settings/account/password-field";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
@@ -47,8 +48,8 @@ export function MoveScreen() {
     <SettingsPage title={t("move.title")}>
       {settings ? (
         <MoveSettings settings={settings} />
-      ) : read.isPending ? (
-        <Skeleton className="h-96" />
+      ) : notRead(read) ? (
+        <NotRead query={read} loading={<Skeleton className="h-96" />} />
       ) : (
         <LoadFailed error={read.error} retry={() => void read.refetch()} />
       )}
