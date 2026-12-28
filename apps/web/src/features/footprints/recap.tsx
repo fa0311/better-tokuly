@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type geo, toDate } from "@tokuly/api";
 import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
+import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { cellArt } from "@tokuly/core/footprints/hexes";
 import type { TFunction } from "i18next";
 import { Share2, Sparkles } from "lucide-react";
@@ -14,6 +15,7 @@ import { GazetteerCredit } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { accountTimeZone } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { footprintClient, footprintKeys, regionName } from "./api";
@@ -101,7 +103,7 @@ export function RecapDialog({
       link.download = file.name;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      toast.success(t("recap.saved"));
+      say(FOOTPRINT_ANSWERS, "recap.saved");
     },
     onError: (error) => {
       // Closing the share sheet is not a failure.

@@ -12,6 +12,7 @@ import {
   type StreakStatus,
   streakStatus,
 } from "@tokuly/core/quest";
+import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ import { useAccountNow, useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { streakClient } from "./api";
 import { ProgressBar, SectionTitle, useRemainingText } from "./parts";
@@ -62,12 +64,10 @@ export function StreaksScreen() {
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       void queryClient.invalidateQueries({ queryKey: questKeys.profiles });
       void balance.refresh();
-      toast.success(
-        t("streaks.restored", {
-          name: nameOf({ user: streak.friend }),
-          count: response.streak?.days ?? streak.lostDays,
-        }),
-      );
+      say(QUEST_ANSWERS, "streaks.restored", {
+        name: nameOf({ user: streak.friend }),
+        count: response.streak?.days ?? streak.lostDays,
+      });
     },
     onError: async (error, { streak }) => {
       if (errorReason(error) === "PRICE_CHANGED") {
@@ -83,12 +83,12 @@ export function StreaksScreen() {
       setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       if (restoreFailure(errorReason(error)) === "buy")
-        toast.error(t("errors:INSUFFICIENT_COINS"), {
-          action: {
-            label: t("streaks.buyCoins"),
-            onClick: () => void navigate({ to: "/wallet/buy" }),
-          },
-        });
+        say(
+          QUEST_ANSWERS,
+          "errors:INSUFFICIENT_COINS",
+          {},
+          { step: () => void navigate({ to: "/wallet/buy" }) },
+        );
       else toast.error(errorMessage(error, { namespace: "quest" }));
     },
   });

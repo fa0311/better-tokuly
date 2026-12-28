@@ -23,16 +23,13 @@ export default function QuestBackground() {
   const { i18n } = useTranslation("quest");
 
   useEffect(() => {
-    // The hook's `t` is new whenever any namespace loads; resubscribing then would drop the frames
-    // waiting for their handler. This one stays and reads the current language.
-    const t = i18n.getFixedT(null, "quest");
     const client = realtime();
     // Pushes sent before the connection was up, or while it was down, are lost: read again.
     const offWelcome = rereadOnWelcome(queryClient, client, [questKeys.all]);
     let celebrations: ReturnType<QuestCelebrations> | null = null;
     const offEvents = onFramesLoading("quest", () =>
       import("./frames").then(({ questCelebrations }) => {
-        celebrations = questCelebrations({ queryClient, router, t, language: () => i18n.language });
+        celebrations = questCelebrations({ queryClient, router, i18n });
         return celebrations.apply;
       }),
     );

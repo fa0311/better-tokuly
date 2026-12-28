@@ -1,0 +1,69 @@
+/**
+ * What is said once an action is done, or something happened by itself: the words, how they are
+ * meant and the step that may go with them, once for every app (`docs/develop/ui.md`, "Messages").
+ * Each area has its table in `<area>/answers.ts`; an app says a line of it with its `say`
+ * (`#/lib/say`), and `answers.test.ts` holds that both say every line. What went wrong is said in
+ * the server's words (`@tokuly/core/errors`).
+ */
+import type { i18n as I18n } from "i18next";
+
+/** `done`: what the person asked for. `told`: something they may want to know. `failed`: it did not go. */
+export type Tone = "done" | "told" | "warned" | "failed";
+
+export interface Answer {
+  tone: Tone;
+  /** The key of a second line; whoever says it leaves it out when there is nothing of it to say. */
+  detail?: string;
+  /** The key of what its button says; where that leads is given with the values. */
+  step?: string;
+  icon?: string;
+  /** How long it stays, where that is not what every other does. */
+  staysMs?: number;
+  /** The other app cannot say it: why. */
+  only?: { client: "web" | "app"; because: string };
+}
+
+export interface Answers<Key extends string = string> {
+  /** The i18n namespace its keys are in. */
+  namespace: string;
+  lines: Readonly<Record<Key, Tone | Answer>>;
+}
+
+export const answers = <Key extends string>(
+  namespace: string,
+  lines: Record<Key, Tone | Answer>,
+): Answers<Key> => ({ namespace, lines });
+
+export const answerOf = <Key extends string>({ lines }: Answers<Key>, key: Key): Answer => {
+  const line: Tone | Answer = lines[key];
+  return typeof line === "string" ? { tone: line } : line;
+};
+
+/** What the texts are filled with (a name, a `count`). */
+export type Values = Record<string, string | number>;
+
+/** An answer in the app's language, for its toast. */
+export interface Words extends Pick<Answer, "tone" | "icon" | "staysMs"> {
+  text: string;
+  detail?: string;
+  step?: string;
+}
+
+export function wordsOf<Key extends string>(
+  i18n: I18n,
+  table: Answers<Key>,
+  key: Key,
+  values: Values = {},
+  withDetail = true,
+): Words {
+  const { tone, icon, staysMs, detail, step } = answerOf(table, key);
+  const text = (name: string) => i18n.t(name, { ...values, ns: table.namespace });
+  return {
+    tone,
+    icon,
+    staysMs,
+    text: text(key),
+    detail: detail && withDetail ? text(detail) : undefined,
+    step: step && text(step),
+  };
+}
