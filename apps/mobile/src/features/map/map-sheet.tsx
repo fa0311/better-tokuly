@@ -11,12 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Text, View } from "react-native";
-import {
-  Gesture,
-  GestureDetector,
-  type GestureType,
-  type LongPressGesture,
-} from "react-native-gesture-handler";
+import { Gesture, GestureDetector, type GestureType } from "react-native-gesture-handler";
 import Animated, {
   scrollTo,
   useAnimatedRef,
@@ -37,6 +32,7 @@ const FLICK = 0.12;
 const WORTH_LOWERING = 48;
 const CONTENT = { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16 };
 
+type HoldGesture = ReturnType<typeof Gesture.LongPress>;
 type GestureRef = RefObject<GestureType | undefined>;
 const SheetGestures = createContext<{ drag: GestureRef; scroll: GestureRef } | null>(null);
 
@@ -44,7 +40,7 @@ const SheetGestures = createContext<{ drag: GestureRef; scroll: GestureRef } | n
  * For a gesture on something in the sheet that a moving finger must not end: the sheet is not
  * dragged by that finger until `gesture` has failed. What scrolls still does, as under any finger.
  */
-export function useOverSheet(gesture: LongPressGesture): LongPressGesture {
+export function useOverSheet(gesture: HoldGesture): HoldGesture {
   const sheet = useContext(SheetGestures);
   return sheet
     ? gesture.blocksExternalGesture(sheet.drag).simultaneousWithExternalGesture(sheet.scroll)
