@@ -21,11 +21,11 @@ import { submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { LoadFailed, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { RemoteAccountRow, RemoteAccountView } from "./remote-account";
@@ -163,10 +163,19 @@ function Following() {
           </Button>
         </View>
         {address && found.data?.account ? <RemoteAccountView account={found.data.account} /> : null}
-        {address && found.error ? (
+        {address && notThere(found.error) ? (
           <Text className="px-4 pb-3 text-sm font-bold text-danger">
             {errorMessage(found.error, { namespace: "federation" })}
           </Text>
+        ) : address && found.error ? (
+          <View className="px-4 pb-3">
+            <LoadFailed
+              compact
+              error={found.error}
+              namespace="federation"
+              retry={() => void found.refetch()}
+            />
+          </View>
         ) : null}
       </Section>
       <Section title={t("following.title")}>

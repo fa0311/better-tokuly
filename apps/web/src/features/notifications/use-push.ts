@@ -95,7 +95,8 @@ export function usePush() {
   else if (!offered) status = "unavailable";
   else if (permission === "denied") status = "denied";
   else if (permission !== "granted") status = "off";
-  else if (devices.isPending) status = "loading";
+  // Not read is not "off": whether this browser is registered nobody knows then.
+  else if (!devices.data) status = "loading";
   else if (!thisDevice) status = "off";
   // Registered for this session: it is on if the browser still holds its subscription,
   // which only the service worker can tell (and a cold one takes a moment to start).
@@ -149,13 +150,18 @@ export function usePush() {
 
   return {
     status,
-    /** What this server offers could not be read; `retry` asks again. */
-    error: config.data ? null : config.error,
-    retry: () => void config.refetch(),
+    /** What this server offers, or whether this browser is registered, could not be read; `retry` asks again. */
+    error: config.isLoadingError
+      ? config.error
+      : status === "loading" && devices.isLoadingError
+        ? devices.error
+        : null,
+    retry: () => {
+      for (const read of [config, devices]) if (read.isLoadingError) void read.refetch();
+    },
     /** The browser refuses notifications for this site, known before the server has answered. */
     blocked: supported && permission === "denied",
-    devices: devices.data ?? [],
-    devicesPending: devices.isPending,
+    devices,
     thisDevice,
     enable,
     disable,

@@ -2,9 +2,8 @@ import type { identity } from "@tokuly/api";
 import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { signOut } from "#/stores/session";
 import { BirthdateChange, useBirthdate } from "../birthdate/birthdate-change";
@@ -67,10 +66,8 @@ function Correcting({ me, onBack }: { me: identity.Me; onBack(): void }) {
       <div data-testid="too-young-birthdate">
         {birthdate.data ? (
           <BirthdateChange me={me} state={birthdate.data} />
-        ) : readFailed(birthdate) ? (
-          <LoadFailed error={birthdate.error} retry={() => birthdate.refetch()} />
         ) : (
-          <Skeleton className="h-64" />
+          <NotRead query={birthdate} loading={<Skeleton className="h-64" />} />
         )}
         <Button variant="ghost" block className="mt-4" onClick={onBack}>
           {t("tooYoung.back")}

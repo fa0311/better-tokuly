@@ -107,3 +107,48 @@ test("a read that says why it is quiet", () => {
   deepEqual(reported(`// Suggestions.\n// Unread is quiet: they are an extra.\n${read}`), []);
   deepEqual(reported(`// Unread is quiet:\n${read}`), [2]);
 });
+
+test("a skeleton in the place of what was read waits for it", () => {
+  deepEqual(
+    reported("const { data } = useQuery(q); return data ? <Rows of={data} /> : <Skeleton />;"),
+    [1],
+  );
+  deepEqual(
+    reported("const query = useQuery(q); if (!query.data) return <Spinner />; return <Card />;"),
+    [1],
+  );
+  deepEqual(
+    reported(`const query = useQuery(q);
+      return query.data ? <Card /> : <NotRead query={query} loading={<Skeleton />} />;`),
+    [],
+  );
+});
+
+test("a prop made from the query does not answer for it", () => {
+  const player = "<Player readAgain={playbackAgain(query)} />";
+  deepEqual(
+    reported(`const query = useQuery(q); if (query.isPending) return null; return ${player};`),
+    [1],
+  );
+});
+
+test("the error said by `LoadFailed` is an answer", () => {
+  deepEqual(
+    reported(`const query = useQuery(q);
+      if (query.isError) return <LoadFailed error={query.error} retry={retry} />;
+      return query.isPending ? null : <Card />;`),
+    [],
+  );
+});
+
+test("a component that waits for a query handed to it answers for it", () => {
+  const list = (body) =>
+    failedReads([{ name: "list.tsx", text: `function List({ query }) { ${body} }` }]).length;
+  deepEqual(list("if (query.isPending) return null; return <Rows of={query.data} />;"), 1);
+  deepEqual(
+    list("if (notRead(query)) return <NotRead query={query} />; return <Rows of={query.data} />;"),
+    0,
+  );
+  // Not a query: a write that is on its way.
+  deepEqual(list("return <Button loading={query.isPending} />;"), 0);
+});

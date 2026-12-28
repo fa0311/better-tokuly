@@ -1,4 +1,4 @@
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -16,11 +16,7 @@ export function BirthdatePage() {
   return (
     <SettingsPage title={t("birthdate.change.title")} back="/settings/profile">
       {!state ? (
-        birthdate.isLoadingError ? (
-          <LoadFailed error={birthdate.error} retry={() => birthdate.refetch()} />
-        ) : (
-          <Skeleton className="h-40" />
-        )
+        <NotRead query={birthdate} loading={<Skeleton className="h-40" />} />
       ) : state.birthdate ? (
         <BirthdateChange me={me} state={state} />
       ) : (
