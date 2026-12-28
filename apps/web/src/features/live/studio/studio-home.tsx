@@ -5,7 +5,7 @@ import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { liveQueries } from "@tokuly/core/live";
 import { BarChart3, Gift, Layers, Plus, Scissors, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
-import { AUDIENCE_ICONS } from "#/components/audience-field";
+import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";

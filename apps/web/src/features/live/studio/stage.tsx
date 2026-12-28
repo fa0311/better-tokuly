@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AUDIENCE_ICONS } from "#/components/audience-field";
+import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { PermissionNote } from "#/components/permission";

@@ -48,7 +48,7 @@ import {
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { AdultsOnlySwitch } from "#/components/adults-only";
-import { AUDIENCE_ICONS } from "#/components/audience-field";
+import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { UserHandle, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { askPermission } from "#/components/permission";
@@ -80,7 +80,7 @@ import { discardDraft, draftKey, loadDraft, saveDraft } from "./drafts";
 import { NoteBody } from "./note-card";
 import { RulesAgreement, useNoteRules } from "./rules";
 import { UploadTile, useUploads } from "./uploads";
-import { VisibilityChoices } from "./visibility";
+import { VisibilityChoices } from "./visibility-choices";
 
 // The places somebody can choose from: with the first look at them.
 const PickPlaceDialog = onDemand(

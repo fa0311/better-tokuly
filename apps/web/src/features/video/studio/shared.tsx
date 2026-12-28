@@ -3,7 +3,7 @@ import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { publishesWhenReady } from "@tokuly/core/video";
 import { CircleAlert, Clock3, Loader } from "lucide-react";
 import type { ReactNode } from "react";
-import { AUDIENCE_ICONS } from "#/components/audience-field";
+import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";

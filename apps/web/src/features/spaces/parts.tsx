@@ -1,7 +1,7 @@
 import type { common, spaces } from "@tokuly/api";
 import { audienceOf } from "@tokuly/core/audience";
 import { SPACE_FOR } from "@tokuly/core/audience/spaces";
-import { AUDIENCE_ICONS } from "#/components/audience-field";
+import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
