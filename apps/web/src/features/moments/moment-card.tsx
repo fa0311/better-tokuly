@@ -47,24 +47,7 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
         </span>
       </header>
       {moment.locked ? (
-        <MomentPair
-          moment={moment}
-          locked={
-            <>
-              <p className="text-sm font-black drop-shadow">{t("locked.title")}</p>
-              {canTake ? (
-                <Link
-                  to="/moments/camera"
-                  className="pressable sticker rounded-full bg-lime px-4 py-2 text-sm font-black text-[#17122b]"
-                >
-                  {t("locked.action")}
-                </Link>
-              ) : (
-                <p className="text-xs font-bold drop-shadow">{t("locked.waiting")}</p>
-              )}
-            </>
-          }
-        />
+        <MomentPair moment={moment} locked={<HowToUnlock canTake={canTake} />} />
       ) : (
         <MomentPair moment={moment} />
       )}
@@ -94,5 +77,26 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
         </div>
       )}
     </article>
+  );
+}
+
+/** On a locked moment: the way to unlock it. `onLeave`: what shows it makes way for the camera. */
+export function HowToUnlock({ canTake, onLeave }: { canTake: boolean; onLeave?(): void }) {
+  const { t } = useTranslation("moments");
+  return (
+    <>
+      <p className="text-sm font-black drop-shadow">{t("locked.title")}</p>
+      {canTake ? (
+        <Link
+          to="/moments/camera"
+          onClick={onLeave}
+          className="pressable sticker rounded-full bg-lime px-4 py-2 text-sm font-black text-[#17122b]"
+        >
+          {t("locked.action")}
+        </Link>
+      ) : (
+        <p className="text-xs font-bold drop-shadow">{t("locked.waiting")}</p>
+      )}
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
 import type { Happening } from "@tokuly/core/happenings";
-import { storyKeys } from "@tokuly/core/stories";
+import { storyKeys, storyPosts } from "@tokuly/core/stories";
 import { useOpenPath } from "#/features/engagement";
 import { openStoryViewer } from "#/features/stories";
 import { useMe } from "#/stores/session";
@@ -45,8 +45,8 @@ export function useOpenHappening(): (thing: Happening) => void {
       reels?.[reelIndex]?.stories.some(({ id }) => id === storyId)
     ) {
       openStoryViewer(
-        reels.map(({ user, stories }) => ({ user, stories })),
-        { reelIndex, storyId },
+        reels.map(({ user, stories }) => ({ user, posts: storyPosts(stories) })),
+        { reelIndex, postId: storyId },
       );
     } else if (thing.post && thing.where)
       push({

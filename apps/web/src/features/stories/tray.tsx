@@ -1,4 +1,5 @@
-import type { common, notes } from "@tokuly/api";
+import type { common } from "@tokuly/api";
+import { storyPosts } from "@tokuly/core/stories";
 import { type ReactNode, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
@@ -7,8 +8,9 @@ import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { useStoryTray, useUserStories } from "./api";
-import { openStoryViewer, type ViewerReel } from "./viewer-store";
+import { useUserStories } from "./api";
+import { useDayRow } from "./day";
+import { openStoryViewer } from "./viewer-store";
 
 // The faces of a profile and the hub come from here too: the composer comes with the first story made.
 const CreateStoryDialog = onDemand(
@@ -40,36 +42,24 @@ export function Ring({
   );
 }
 
-const toViewerReel = (reel: notes.StoryReel): ViewerReel => ({
-  user: reel.user,
-  stories: reel.stories,
-});
-
 /**
- * The story tray above the home timeline: the viewer's own reel first (it
- * posts the first one), then friends — those with something
- * unseen before the rest. A tap plays from that person on.
+ * The row above ともだち: what the viewer and their friends posted today, one ring for each person.
+ * The viewer's own comes first (it posts a story while there is nothing), then who has something
+ * unseen, then the rest. A tap plays from that person on.
  */
-export function StoryTray() {
+export function DayRow() {
   const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const me = useMe();
-  const tray = useStoryTray();
+  const { reels, isPending, failed, play } = useDayRow();
   const [creating, setCreating] = useState(false);
   if (!me?.user) return null;
 
-  const reels = tray.data ?? [];
-  const own = reels.find((reel) => reel.user?.id === me.user!.id);
-  const friends = reels.filter((reel) => reel.user?.id !== me.user!.id);
-  const play = (reel: notes.StoryReel) =>
-    openStoryViewer(reels.map(toViewerReel), { reelIndex: reels.indexOf(reel) });
+  const own = reels.find((reel) => reel.user.id === me.user!.id);
+  const friends = isPending ? [] : reels.filter((reel) => reel !== own);
 
   return (
-    <section
-      aria-label={t("tray.title")}
-      className="-mx-3 mb-2.5 sm:-mx-4"
-      data-testid="story-tray"
-    >
+    <section aria-label={t("tray.title")} className="-mx-3 mb-2.5 sm:-mx-4" data-testid="day-row">
       <ul className="scrollbar-none flex gap-2.5 overflow-x-auto px-3 pt-1 pb-1.5 sm:px-4">
         <li className="shrink-0">
           <button
@@ -77,7 +67,7 @@ export function StoryTray() {
             onClick={() => (own ? play(own) : setCreating(true))}
             aria-label={own ? t("tray.mine") : t("tray.add")}
             className="flex w-[4.75rem] flex-col items-center gap-1"
-            data-testid="story-reel-own"
+            data-testid="day-reel-own"
           >
             <Ring unseen={false} className={own ? undefined : "bg-transparent"}>
               <Avatar user={me.user} size="lg" />
@@ -87,7 +77,7 @@ export function StoryTray() {
             </span>
           </button>
         </li>
-        {tray.isPending &&
+        {isPending &&
           [0, 1, 2].map((index) => (
             <li
               key={index}
@@ -98,25 +88,23 @@ export function StoryTray() {
             </li>
           ))}
         {friends.map((reel) => (
-          <li key={reel.user?.id} className="shrink-0">
+          <li key={reel.user.id} className="shrink-0">
             <button
               type="button"
               onClick={() => play(reel)}
-              aria-label={t(reel.hasUnseen ? "tray.unseen" : "tray.seen", {
-                name: nameOf({ user: reel.user }),
-              })}
+              aria-label={t(reel.unseen ? "tray.unseen" : "tray.seen", { name: nameOf(reel) })}
               className="flex w-[4.75rem] flex-col items-center gap-1"
-              data-testid="story-reel"
-              data-unseen={reel.hasUnseen}
+              data-testid="day-reel"
+              data-unseen={reel.unseen}
             >
-              <Ring unseen={reel.hasUnseen}>
+              <Ring unseen={reel.unseen}>
                 <Avatar user={reel.user} size="lg" />
               </Ring>
               <span
                 className={cn(
                   // As high as the line under one's own ring, whatever a name brings along.
                   "flex h-4 w-full items-center justify-center text-xs",
-                  reel.hasUnseen ? "font-black text-ink" : "font-bold text-ink-faint",
+                  reel.unseen ? "font-black text-ink" : "font-bold text-ink-faint",
                 )}
               >
                 <UserName user={reel.user} link={false} className="min-w-0 justify-center" />
@@ -124,9 +112,9 @@ export function StoryTray() {
             </button>
           </li>
         ))}
-        {!tray.isPending && friends.length === 0 && (
+        {!isPending && friends.length === 0 && (
           <li className="flex min-w-0 items-center px-2 pb-5 text-sm leading-relaxed font-bold text-ink-faint">
-            {t("tray.empty")}
+            {t(failed ? "tray.failed" : "tray.empty")}
           </li>
         )}
       </ul>
@@ -149,7 +137,7 @@ export function StoryRing({ user, children }: { user: common.UserSummary; childr
     <button
       type="button"
       aria-label={t("tray.play", { name: nameOf({ user }) })}
-      onClick={() => openStoryViewer([{ user, stories: live }])}
+      onClick={() => openStoryViewer([{ user, posts: storyPosts(live) }])}
       // Around the picture, not in its place: the ring comes with the stories and moves nothing.
       className="pressable -m-[7px] block rounded-[2.2rem]"
       data-testid="story-ring"

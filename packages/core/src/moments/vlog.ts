@@ -18,7 +18,7 @@ export const vlogQueries = {
   friends: (client: Vlogs) => ({
     queryKey: vlogKeys.friends,
     queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
-      client().listFriendVlogs({ page: { cursor: pageParam, limit: 30 } }, { signal }),
+      client().listFriendVlogs({ page: { cursor: pageParam, limit: 100 } }, { signal }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
     persister: journal,
@@ -133,18 +133,13 @@ export const vlogAudience = (
   conversationId: choice === "group" ? conversationId : "",
 });
 
-/** Where these vlogs were filmed is not for the caller any more: they stay, off the map. */
-export function dropVlogPlaces(
-  queryClient: QueryClient,
-  gone: (vlog: moments.Vlog) => boolean,
-): void {
-  const placeless = (vlog: moments.Vlog) =>
-    vlog.where && gone(vlog) ? { ...vlog, where: undefined } : vlog;
+/** Applies `update` to every vlog that is cached: one by one, in the caller's days and in the lists. */
+function patchVlogs(queryClient: QueryClient, update: (vlog: moments.Vlog) => moments.Vlog): void {
   const all = (list: moments.Vlog[]) => {
-    const next = list.map(placeless);
+    const next = list.map(update);
     return next.some((vlog, index) => vlog !== list[index]) ? next : list;
   };
-  pushToAll<moments.Vlog>(queryClient, vlogKeys.vlogs, placeless);
+  pushToAll<moments.Vlog>(queryClient, vlogKeys.vlogs, update);
   pushToAll<moments.Vlog[]>(queryClient, vlogKeys.days, all);
   for (const key of [vlogKeys.friends, vlogKeys.groupLists])
     pushToAll<InfiniteData<moments.ListFriendVlogsResponse | moments.ListGroupVlogsResponse>>(
@@ -159,6 +154,21 @@ export function dropVlogPlaces(
       },
     );
 }
+
+/** Where these vlogs were filmed is not for the caller any more: they stay, off the map. */
+export const dropVlogPlaces = (
+  queryClient: QueryClient,
+  gone: (vlog: moments.Vlog) => boolean,
+): void =>
+  patchVlogs(queryClient, (vlog) =>
+    vlog.where && gone(vlog) ? { ...vlog, where: undefined } : vlog,
+  );
+
+/** The caller watched it: every list says so. */
+export const vlogViewed = (queryClient: QueryClient, vlogId: string): void =>
+  patchVlogs(queryClient, (vlog) =>
+    vlog.id === vlogId && !vlog.viewed ? { ...vlog, viewed: true } : vlog,
+  );
 
 /**
  * A vlog is gone: what holds it by itself forgets it, and a screen that shows it asks the server,

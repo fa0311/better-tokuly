@@ -1,23 +1,41 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, media, type notes, toMillis } from "@tokuly/api";
+import { common, media, type moments, type notes } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { compactAge } from "@tokuly/core/format";
+import { latenessText } from "@tokuly/core/moments";
 import {
+  type DayPost,
+  type DaySegment,
+  daySegments,
   itemMedia,
   itemThing,
+  postedAt,
+  postOf,
   reelStart,
   removeStory,
   STORY_REPLY_MAX,
-  type StorySegment,
+  seenMarker,
+  storyPosts,
   storyReply,
-  storySegments,
 } from "@tokuly/core/stories";
 import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Ellipsis, Eye, Send, Share2, Volume2, VolumeX, X } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronRight,
+  Ellipsis,
+  Eye,
+  LockKeyhole,
+  MessageCircle,
+  Send,
+  Share2,
+  SmilePlus,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react-native";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Pressable, Text, TextInput, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -39,6 +57,8 @@ import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useShowOnMap } from "#/features/engagement/show-on-map";
 import { useFriendsById } from "#/features/map/data";
 import { ViewerActions } from "#/features/media/viewer-actions";
+import { momentClient, useMomentToday } from "#/features/moments/data";
+import { vlogClient, vlogSource } from "#/features/moments/vlog/data";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
@@ -46,20 +66,14 @@ import { mediaUrl } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useLayout } from "#/lib/layout";
+import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { StoryGround } from "./cover";
-import {
-  storyClient,
-  useArchivedStories,
-  useHighlight,
-  useStory,
-  useStoryTray,
-  useUserStories,
-} from "./data";
+import { storyClient, useArchivedStories, useHighlight, useStory, useUserStories } from "./data";
+import { useDayRow } from "./day";
 import { HighlightPickerSheet, useDeleteHighlight } from "./highlights";
 import { STORY_EMOJI, useReactToStory } from "./reactions";
-import { seenMarker } from "./seen";
 import { ViewersSheet } from "./viewers-sheet";
 
 /** How long a photo or a card stays before the next one. */
@@ -76,52 +90,67 @@ const CONTROL = "rounded-full bg-black/35 p-2";
 
 interface Reel {
   user?: common.UserSummary;
-  stories: notes.Story[];
+  posts: DayPost[];
   /** Set when the reel is a highlight: its title is shown, and its owner can edit it from here. */
   highlight?: notes.Highlight;
 }
 
-const isVideo = (segment: StorySegment) => itemMedia(segment.item)?.kind === media.AssetKind.VIDEO;
+const SUBJECTS = {
+  story: common.SubjectType.STORY,
+  moment: common.SubjectType.MOMENT,
+  vlog: common.SubjectType.VLOG,
+} as const satisfies Record<DaySegment["kind"], common.SubjectType>;
 
-function videoSource(segment: StorySegment): string | undefined {
-  const attachment = itemMedia(segment.item);
+const isVideo = (segment: DaySegment) =>
+  segment.kind === "vlog" ||
+  (segment.kind === "story" && itemMedia(segment.item)?.kind === media.AssetKind.VIDEO);
+
+const videoOf = (segment: DaySegment): media.VideoInfo | undefined =>
+  segment.kind === "vlog"
+    ? segment.vlog.video
+    : segment.kind === "story"
+      ? itemMedia(segment.item)?.video
+      : undefined;
+
+function videoSource(segment: DaySegment): string | undefined {
+  if (segment.kind === "vlog") return vlogSource(segment.vlog);
+  const attachment = segment.kind === "story" ? itemMedia(segment.item) : undefined;
   const video = attachment?.video;
   return mediaUrl(video?.hlsUrl || video?.mp4Url || attachment?.url);
 }
 
-function pictureOf(segment: StorySegment): string | undefined {
-  const attachment = itemMedia(segment.item);
+function pictureOf(segment: DaySegment): string | undefined {
+  const attachment = segment.kind === "story" ? itemMedia(segment.item) : undefined;
   const image = attachment?.video?.poster ?? attachment?.image;
   return mediaUrl(image?.url || attachment?.url);
 }
 
+const captionOf = (segment: DaySegment): string =>
+  segment.kind === "story"
+    ? segment.item.caption
+    : segment.kind === "moment"
+      ? segment.moment.caption
+      : segment.vlog.caption;
+
 /**
- * Stories full screen, opened on one person's reel: the tray's reels play on
- * after it (a person's ring elsewhere plays only theirs). The reels are
+ * What people posted today, full screen, opened on one person's reel: the row's reels play on
+ * after it (somebody who is not in the row plays only their stories). The reels are
  * taken as they were when it opened, so nothing moves under the viewer.
  */
 export function StoryViewerScreen({ userId }: { userId: string }) {
-  const tray = useStoryTray();
-  const inTray = tray.data?.some((reel) => reel.user?.id === userId) ?? false;
-  const single = useUserStories(userId, !tray.isPending && !inTray);
+  const day = useDayRow();
+  const start = day.reels.findIndex((reel) => reel.user.id === userId);
+  const single = useUserStories(userId, !day.isPending && start < 0);
   const snapshot = useRef<{ reels: Reel[]; start: number } | null>(null);
   if (!snapshot.current) {
-    if (inTray && tray.data) {
-      const reels = tray.data.filter((reel) => reel.stories.some((story) => story.items.length));
+    if (!day.isPending && start >= 0) snapshot.current = { reels: day.reels, start };
+    else if (single.data?.length)
       snapshot.current = {
-        reels,
-        start: Math.max(
-          0,
-          reels.findIndex((reel) => reel.user?.id === userId),
-        ),
-      };
-    } else if (single.data?.length)
-      snapshot.current = {
-        reels: [{ user: single.data[0]?.owner, stories: single.data }],
+        reels: [{ user: single.data[0]?.owner, posts: storyPosts(single.data) }],
         start: 0,
       };
   }
-  const missing = !snapshot.current && !tray.isPending && !single.isPending;
+  const missing = !snapshot.current && !day.isPending && !single.isPending;
   useEffect(() => {
     // Nothing to play any more (expired, deleted, or no longer a friend's).
     if (missing) router.back();
@@ -143,7 +172,7 @@ export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
   const snapshot = useRef<Reel[] | null>(null);
   // Not a kept copy: whether it may be seen is the server's to say at this moment.
   if (!snapshot.current && query.isFetchedAfterMount && query.data?.items.length)
-    snapshot.current = [{ user: query.data.owner, stories: [query.data] }];
+    snapshot.current = [{ user: query.data.owner, posts: storyPosts([query.data]) }];
   const failed = query.isError && !notThere(query.error);
   const missing = !snapshot.current && query.isFetchedAfterMount && !query.isFetching && !failed;
   useEffect(() => {
@@ -175,7 +204,7 @@ export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; 
       .flatMap((page) => page.stories)
       .filter((story) => story.items.length);
     if (stories.some((story) => story.id === storyId))
-      snapshot.current = [{ user: me.user, stories }];
+      snapshot.current = [{ user: me.user, posts: storyPosts(stories) }];
   }
   const missing = !snapshot.current && !archive.isPending;
   useEffect(() => {
@@ -194,7 +223,11 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
     const stories = highlight.data.stories.filter((story) => story.items.length);
     if (stories.length)
       snapshot.current = [
-        { user: stories[0]?.owner, stories, highlight: highlight.data.highlight },
+        {
+          user: stories[0]?.owner,
+          posts: storyPosts(stories),
+          highlight: highlight.data.highlight,
+        },
       ];
   }
   const missing = !snapshot.current && !highlight.isPending;
@@ -221,7 +254,7 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
     <Player
       reels={snapshot.current}
       startReel={0}
-      startStory={snapshot.current[0]?.stories[0]?.id}
+      startStory={highlight.data?.stories.find((story) => story.items.length)?.id}
     />
   );
 }
@@ -237,17 +270,16 @@ function Player({
   startStory?: string;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("stories");
+  const { t } = useTranslation(["stories", "moments"]);
   const queryClient = useQueryClient();
   const { colors } = useTheme();
   const me = useMe();
   const { width } = useLayout();
   const [position, setPosition] = useState(() => {
-    const stories = reels[startReel]?.stories ?? [];
-    const at = startStory
-      ? storySegments(stories).findIndex((segment) => segment.story.id === startStory)
-      : -1;
-    return { reel: startReel, segment: at >= 0 ? at : reelStart(stories) };
+    const posts = reels[startReel]?.posts ?? [];
+    // One that is gone by now: as if none had been asked for.
+    const there = posts.some((post) => postOf(post).id === startStory);
+    return { reel: startReel, segment: reelStart(posts, there ? startStory : undefined) };
   });
   const [ready, setReady] = useState(false);
   const [holding, setHolding] = useState(false);
@@ -265,19 +297,29 @@ function Player({
   const [reacted, setReacted] = useState<Record<string, string>>({});
   /** The answer being written, to which story; the story waits for it. */
   const [reply, setReply] = useState({ storyId: "", text: "" });
-  const mark = useMemo(() => seenMarker(queryClient), [queryClient]);
+  const mark = useMemo(
+    () =>
+      seenMarker(queryClient, { stories: storyClient, moments: momentClient, vlogs: vlogClient }),
+    [queryClient],
+  );
+  /** The moment whose small picture was put in the place of the big one. */
+  const [swapped, setSwapped] = useState("");
   const progress = useSharedValue(0);
 
   const reel = reels[position.reel]!;
-  const segments = storySegments(reel.stories).filter((segment) => !removed.has(segment.story.id));
+  const segments = daySegments(reel.posts).filter((segment) => !removed.has(postOf(segment).id));
   const segment = segments[Math.min(position.segment, segments.length - 1)];
-  const subject = { type: common.SubjectType.STORY, id: segment?.story.id ?? "" };
+  const story = segment?.kind === "story" ? segment.story : undefined;
+  const subject = {
+    type: SUBJECTS[segment?.kind ?? "story"],
+    id: segment ? postOf(segment).id : "",
+  };
   const onMap = useShowOnMap(subject);
-  const share = useShareSheet(subject, { title: segment?.story.title });
+  const share = useShareSheet(subject, { title: story?.title });
   const reactToStory = useReactToStory();
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
-  const words = reply.storyId === segment?.story.id ? reply.text : "";
+  const words = reply.storyId === story?.id ? reply.text : "";
   const paused =
     holding ||
     keeping ||
@@ -299,7 +341,7 @@ function Player({
     if (next < 0) return;
     if (next >= reels.length) return close();
     setReady(false);
-    setPosition({ reel: next, segment: reelStart(reels[next]!.stories) });
+    setPosition({ reel: next, segment: reelStart(reels[next]!.posts) });
   };
   const next = () => {
     if (position.segment < segments.length - 1) {
@@ -334,7 +376,7 @@ function Player({
   const key = segment?.key;
   const video = segment ? isVideo(segment) : false;
   const source = segment && video ? videoSource(segment) : undefined;
-  useRenditionLimit(player, segment && itemMedia(segment.item)?.video);
+  useRenditionLimit(player, segment && videoOf(segment));
   live.current = { next, paused, video };
   useEffect(() => {
     if (source) void player.replaceAsync({ uri: source });
@@ -375,18 +417,30 @@ function Player({
     return () => clearInterval(timer);
   }, [key, video, player, progress]);
 
-  // Watching counts once the story is really shown.
-  const story = segment?.story;
+  // A video that is not there has nothing to wait for: its time is over at once.
+  const noVideo = video && !source;
   useEffect(() => {
-    if (story && ready && inFront) mark(story, mine);
-  }, [story, ready, inFront, mine, mark]);
+    if (noVideo) live.current.next();
+  }, [noVideo]);
+  // A locked moment is a blurred stand-in, drawn at once.
+  const locked = segment?.kind === "moment" && segment.moment.locked;
+  useEffect(() => {
+    if (key && locked) setReady(true);
+  }, [key, locked]);
+
+  // Watching counts once the post is really shown.
+  const watched = useEffectEvent(() => segment && mark(segment, mine));
+  useEffect(() => {
+    if (key && ready && inFront) watched();
+  }, [key, ready, inFront]);
 
   const bar = useAnimatedStyle(() => ({ width: `${Math.min(1, progress.value) * 100}%` }));
 
-  if (!segment || !story) return null;
+  if (!segment) return null;
 
-  const myReaction = reacted[story.id] ?? story.myReaction;
+  const myReaction = story ? (reacted[story.id] ?? story.myReaction) : "";
   const react = async (emoji: string) => {
+    if (!story) return;
     const taking = myReaction === emoji;
     setReacted({ ...reacted, [story.id]: taking ? "" : emoji });
     try {
@@ -398,7 +452,7 @@ function Player({
   };
   const sendReply = async () => {
     const text = words.trim();
-    if (!text || !reel.user) return;
+    if (!text || !story || !reel.user) return;
     // Said: the story goes on.
     Keyboard.dismiss();
     setReply({ storyId: "", text: "" });
@@ -413,6 +467,7 @@ function Player({
     }
   };
   const deleteStory = async () => {
+    if (!story) return;
     try {
       if (!(await asAccount(() => storyClient().deleteStory({ storyId: story.id })))) return;
       setRemoved(new Set(removed).add(story.id));
@@ -458,8 +513,9 @@ function Player({
       onPress: share.open,
     },
   ];
-  const posted = toMillis(story.createdAt);
-  const thing = itemThing(segment.item);
+  const posted = postedAt(segment);
+  const thing = segment.kind === "story" ? itemThing(segment.item) : undefined;
+  const caption = captionOf(segment);
   const highlight = reel.highlight;
   return (
     <View className="flex-1 bg-black" testID="story-viewer">
@@ -476,6 +532,13 @@ function Player({
             </View>
           ) : thing ? (
             <StoryGround />
+          ) : segment.kind === "moment" ? (
+            <MomentPicture
+              key={segment.key}
+              moment={segment.moment}
+              front={swapped === segment.key}
+              onReady={() => setReady(true)}
+            />
           ) : (
             <Image
               testID="story-picture"
@@ -522,7 +585,20 @@ function Player({
               <UserName testID="story-author" user={reel.user} className="font-black text-white" />
             )}
             {posted > 0 && (
-              <Text className="text-sm text-white/70">{compactAge(i18n, posted)}</Text>
+              <Text
+                testID={segment.kind === "story" ? undefined : "viewer-kind"}
+                className="shrink text-sm text-white/70"
+                numberOfLines={1}
+              >
+                {[
+                  segment.kind !== "story" &&
+                    t(segment.kind === "moment" ? "common:nav.moments" : "common:nav.vlog"),
+                  compactAge(i18n, posted),
+                  segment.kind === "moment" && latenessText(i18n, segment.moment.lateSeconds),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
             )}
             <View className="ml-auto flex-row items-center gap-1">
               {video && (
@@ -540,7 +616,7 @@ function Player({
                   )}
                 </Pressable>
               )}
-              {(mine || reel.user) && (
+              {(mine || reel.user) && !locked && (
                 <Pressable
                   testID="story-menu"
                   accessibilityRole="button"
@@ -564,16 +640,25 @@ function Player({
           </View>
           {/* Under the close button, where every viewer has them. */}
           <View className="flex-row items-start gap-2" pointerEvents="box-none">
-            <View className="min-w-0 flex-1" pointerEvents="none">
-              {story.title ? (
+            <View className="min-w-0 flex-1" pointerEvents="box-none">
+              {segment.kind === "moment" && !locked ? (
+                <MomentInset
+                  moment={segment.moment}
+                  front={swapped !== segment.key}
+                  onPress={() => setSwapped(swapped === segment.key ? "" : segment.key)}
+                />
+              ) : null}
+              {story?.title ? (
                 <Text className="text-base font-bold text-white">{story.title}</Text>
               ) : null}
             </View>
-            <ViewerActions
-              shown={itemMedia(segment.item)}
-              said={{ from: "story", mine }}
-              onBusy={setKeeping}
-            />
+            {segment.kind === "story" && (
+              <ViewerActions
+                shown={itemMedia(segment.item)}
+                said={{ from: "story", mine }}
+                onBusy={setKeeping}
+              />
+            )}
           </View>
         </View>
         {thing && (
@@ -584,14 +669,19 @@ function Player({
             onLeave={close}
           />
         )}
+        {locked && <HowToUnlock onLeave={close} />}
         <KeyboardAvoidingView pointerEvents="box-none">
           <View className="gap-2 px-3 pb-3" pointerEvents="box-none">
-            {segment.item.caption ? (
+            {caption ? (
               <Text className="self-center rounded-xl bg-black/50 px-3 py-1.5 text-center text-base text-white">
-                {segment.item.caption}
+                {caption}
               </Text>
             ) : null}
-            {mine ? (
+            {!story ? (
+              segment.kind !== "story" && (
+                <ToPage segment={segment} locked={locked} onLeave={close} />
+              )
+            ) : mine ? (
               <Pressable
                 testID="story-viewers"
                 accessibilityRole="button"
@@ -656,14 +746,14 @@ function Player({
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-      {mine && (
+      {story && mine && (
         <ViewersSheet
           storyId={story.id}
           visible={sheet === "viewers"}
           onClose={() => setSheet(null)}
         />
       )}
-      {!mine && (
+      {story && !mine && (
         <EmojiPicker
           visible={sheet === "emoji"}
           once
@@ -673,7 +763,7 @@ function Player({
           onClose={() => setSheet(null)}
         />
       )}
-      {mine && (
+      {story && mine && (
         <HighlightPickerSheet
           storyId={story.id}
           visible={sheet === "highlight"}
@@ -683,76 +773,76 @@ function Player({
       <ActionSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
+        // One's own moment and vlog are deleted on their page.
         actions={
-          mine
-            ? [
-                ...passOn,
-                ...(highlight
-                  ? [
-                      {
-                        key: "edit-highlight",
-                        label: t("viewer.editHighlight"),
-                        onPress: () =>
-                          router.push({
-                            pathname: "/stories/highlights/edit",
-                            params: { highlightId: highlight.id },
-                          }),
-                      },
-                      {
-                        key: "delete-highlight",
-                        label: t("viewer.deleteHighlight"),
-                        destructive: true,
-                        onPress: () =>
-                          void confirm({
-                            title: t("highlights.deleteTitle", { title: highlight.title }),
-                            description: t("highlights.deleteBody"),
-                            confirmLabel: t("highlights.delete"),
-                            cancelLabel: t("highlights.cancel"),
-                            danger: true,
-                            onConfirm: async () => {
-                              if (await deleteHighlight(highlight)) close();
-                            },
-                          }),
-                      },
-                    ]
-                  : [
-                      {
-                        key: "add-to-highlight",
-                        label: t("viewer.addToHighlight"),
-                        onPress: () => setSheet("highlight"),
-                      },
-                    ]),
-                {
-                  key: "delete",
-                  label: t("viewer.delete"),
-                  destructive: true,
-                  onPress: () =>
-                    void confirm({
-                      title: t("viewer.deleteTitle"),
-                      description: t("viewer.deleteBody"),
-                      confirmLabel: t("viewer.delete"),
-                      cancelLabel: t("create.cancel"),
-                      danger: true,
-                      onConfirm: () => void deleteStory(),
-                    }),
-                },
-              ]
-            : [
-                ...passOn,
-                {
-                  key: "report",
-                  label: t("viewer.report"),
-                  destructive: true,
-                  onPress: () => setSheet("report"),
-                },
-              ]
+          mine && !story
+            ? passOn
+            : mine
+              ? [
+                  ...passOn,
+                  ...(highlight
+                    ? [
+                        {
+                          key: "edit-highlight",
+                          label: t("viewer.editHighlight"),
+                          onPress: () =>
+                            router.push({
+                              pathname: "/stories/highlights/edit",
+                              params: { highlightId: highlight.id },
+                            }),
+                        },
+                        {
+                          key: "delete-highlight",
+                          label: t("viewer.deleteHighlight"),
+                          destructive: true,
+                          onPress: () =>
+                            void confirm({
+                              title: t("highlights.deleteTitle", { title: highlight.title }),
+                              description: t("highlights.deleteBody"),
+                              confirmLabel: t("highlights.delete"),
+                              cancelLabel: t("highlights.cancel"),
+                              danger: true,
+                              onConfirm: async () => {
+                                if (await deleteHighlight(highlight)) close();
+                              },
+                            }),
+                        },
+                      ]
+                    : [
+                        {
+                          key: "add-to-highlight",
+                          label: t("viewer.addToHighlight"),
+                          onPress: () => setSheet("highlight"),
+                        },
+                      ]),
+                  {
+                    key: "delete",
+                    label: t("viewer.delete"),
+                    destructive: true,
+                    onPress: () =>
+                      void confirm({
+                        title: t("viewer.deleteTitle"),
+                        description: t("viewer.deleteBody"),
+                        confirmLabel: t("viewer.delete"),
+                        cancelLabel: t("create.cancel"),
+                        danger: true,
+                        onConfirm: () => void deleteStory(),
+                      }),
+                  },
+                ]
+              : [
+                  ...passOn,
+                  {
+                    key: "report",
+                    label: t("viewer.report"),
+                    destructive: true,
+                    onPress: () => setSheet("report"),
+                  },
+                ]
         }
       />
       {share.sheet}
-      <ReportSheet
-        subject={sheet === "report" ? { type: common.SubjectType.STORY, id: story.id } : null}
-        onClose={() => setSheet(null)}
-      />
+      <ReportSheet subject={sheet === "report" ? subject : null} onClose={() => setSheet(null)} />
     </View>
   );
 }
@@ -786,5 +876,130 @@ function SegmentThing({
     >
       <LinkCard url={url} onLeave={onLeave} />
     </View>
+  );
+}
+
+/** The big picture of a moment, over the whole screen; locked, the blurred stand-in the server gives. */
+function MomentPicture({
+  moment,
+  front,
+  onReady,
+}: {
+  moment: moments.Moment;
+  /** The front camera's picture is the big one. */
+  front: boolean;
+  onReady(): void;
+}) {
+  const image = front ? moment.front : moment.back;
+  const url = moment.locked ? undefined : pictureUrl(image, 720);
+  return (
+    <Image
+      testID={moment.locked ? "moment-blur" : "story-picture"}
+      source={url ? { uri: url } : undefined}
+      placeholder={image?.thumbhash ? { thumbhash: image.thumbhash } : undefined}
+      placeholderContentFit={moment.locked ? "cover" : "contain"}
+      contentFit="contain"
+      style={{ flex: 1 }}
+      onLoad={onReady}
+      onError={onReady}
+    />
+  );
+}
+
+/** The other picture of a moment, small: a tap puts it in the big one's place. */
+function MomentInset({
+  moment,
+  front,
+  onPress,
+}: {
+  moment: moments.Moment;
+  front: boolean;
+  onPress(): void;
+}) {
+  const { t } = useTranslation("moments");
+  const image = front ? moment.front : moment.back;
+  return (
+    <Pressable
+      testID="moment-inset"
+      accessibilityRole="button"
+      accessibilityLabel={t("card.swap")}
+      onPress={onPress}
+      className="aspect-[3/4] w-24 overflow-hidden rounded-2xl border-2 border-black bg-black/50"
+    >
+      <Image
+        source={{ uri: pictureUrl(image, 96) }}
+        placeholder={image?.thumbhash ? { thumbhash: image.thumbhash } : undefined}
+        contentFit="cover"
+        style={{ flex: 1 }}
+      />
+    </Pressable>
+  );
+}
+
+/** On a locked moment: the way to unlock it, one's own. */
+function HowToUnlock({ onLeave }: { onLeave(): void }) {
+  const { t } = useTranslation("moments");
+  const canTake = Boolean(useMomentToday().data?.day);
+  return (
+    <View
+      testID="moment-locked"
+      pointerEvents="box-none"
+      className="flex-1 items-center justify-center gap-3 px-6"
+    >
+      <LockKeyhole color="white" size={32} />
+      <Text className="text-center font-black text-white">{t("locked.title")}</Text>
+      {canTake ? (
+        <Pressable
+          testID="moment-unlock"
+          accessibilityRole="button"
+          onPress={() => {
+            onLeave();
+            router.push("/moments");
+          }}
+          className="min-h-11 justify-center rounded-full bg-white px-5"
+        >
+          <Text className="font-black text-black">{t("locked.action")}</Text>
+        </Pressable>
+      ) : (
+        <Text className="text-center text-sm font-bold text-white">{t("locked.waiting")}</Text>
+      )}
+    </View>
+  );
+}
+
+/** From a moment or a vlog to its page: who reacted, what was said, and the owner's ways to delete it. */
+function ToPage({
+  segment,
+  locked,
+  onLeave,
+}: {
+  segment: Exclude<DaySegment, { kind: "story" }>;
+  /** Its page has nothing more to show before it is unlocked. */
+  locked: boolean;
+  onLeave(): void;
+}) {
+  const { t } = useTranslation("stories");
+  if (locked) return <View className="h-11" />;
+  const vlog = segment.kind === "vlog";
+  return (
+    <Pressable
+      testID="viewer-page"
+      accessibilityRole="button"
+      onPress={() => {
+        onLeave();
+        if (segment.kind === "vlog")
+          router.push({ pathname: "/vlog/[id]", params: { id: segment.vlog.id } });
+        else
+          router.push({
+            pathname: "/moments/friends/[momentId]",
+            params: { momentId: segment.moment.id },
+          });
+      }}
+      className="h-11 flex-row items-center gap-2 self-start rounded-full bg-black/50 px-4"
+    >
+      {vlog ? <MessageCircle color="white" size={18} /> : <SmilePlus color="white" size={18} />}
+      <Text className="font-black text-white">{t(vlog ? "viewer.toVlog" : "viewer.toMoment")}</Text>
+      <ChevronRight color="white" size={18} />
+    </Pressable>
   );
 }

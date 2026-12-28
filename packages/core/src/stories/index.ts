@@ -12,7 +12,20 @@ export {
   removeStory,
   storyCover,
 } from "./cache";
+export { type DayPosts, type DayReel, dayReels } from "./day";
 export { storyKeys } from "./keys";
 export { storyQueries } from "./queries";
 export { STORY_REPLY_MAX, storyReply } from "./reply";
-export { itemMedia, itemThing, reelStart, type StorySegment, storySegments } from "./segments";
+export { type DayClients, seenMarker } from "./seen";
+export {
+  type DayPost,
+  type DaySegment,
+  daySegments,
+  isUnseen,
+  itemMedia,
+  itemThing,
+  postedAt,
+  postOf,
+  reelStart,
+  storyPosts,
+} from "./segments";

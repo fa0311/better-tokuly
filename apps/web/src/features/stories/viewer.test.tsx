@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { common, create, notes } from "@tokuly/api";
+import { common, create, moments, notes } from "@tokuly/api";
+import { storyPosts } from "@tokuly/core/stories";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
@@ -10,8 +11,12 @@ import { openStoryViewer, useStoryViewer } from "./viewer-store";
 let confirm: () => Promise<void> = async () => {};
 let linkRead = true;
 const viewed = vi.hoisted(() => vi.fn(async () => ({})));
+const momentViewed = vi.hoisted(() => vi.fn(async () => ({})));
 
-vi.mock("#/features/emoji", () => ({ recordEmojiUse: vi.fn() }));
+vi.mock("#/features/emoji", () => ({
+  EmojiText: ({ text }: { text: string }) => text,
+  recordEmojiUse: vi.fn(),
+}));
 vi.mock("#/features/emoji/quick", () => ({ useQuickEmoji: () => [] }));
 vi.mock("#/features/engagement", () => ({
   EmojiPicker: () => null,
@@ -29,6 +34,12 @@ vi.mock("#/features/engagement/link-target", () => ({
   useLinkTarget: () => ({ isPending: !linkRead }),
 }));
 vi.mock("#/features/map/data", () => ({ useFriendsById: () => ({}) }));
+vi.mock("#/features/moments/api", () => ({
+  momentClient: () => ({ markMomentViewed: momentViewed }),
+  vlogClient: () => ({}),
+  useToday: () => ({ data: undefined }),
+}));
+vi.mock("#/features/moments/moment-card", () => ({ HowToUnlock: () => "unlock" }));
 vi.mock("#/features/notes", () => ({ isVideo: () => false, useAttachedVideo: vi.fn() }));
 vi.mock("#/components/identity", () => ({
   useHandleOf: () => () => "",
@@ -53,16 +64,21 @@ vi.mock("./highlights", () => ({
   HighlightPicker: () => null,
   useDeleteHighlight: () => vi.fn(),
 }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+}));
 vi.mock("#/lib/toast-room", () => ({ useStandsOnBottom: () => null }));
 vi.mock("./viewers", () => ({ ViewersDialog: () => null }));
 vi.mock("./api", () => ({
-  patchStory: vi.fn(),
   removeStory: vi.fn(),
   storyClient: () => ({ deleteStory: async () => ({}), markStoryViewed: viewed }),
   storyKeys: { viewers: () => ["viewers"] },
 }));
 vi.mock("#/lib/use-translation", () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ja" } }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "ja", t: (key: string) => key },
+  }),
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -71,9 +87,9 @@ window.matchMedia = vi.fn(() => ({ matches: true })) as never;
 it("closes when the last story it shows is deleted from it", async () => {
   const reel = {
     user: create(common.UserSummarySchema, { id: "me" }),
-    stories: [
+    posts: storyPosts([
       create(notes.StorySchema, { id: "s", items: [{ content: { case: "media", value: {} } }] }),
-    ],
+    ]),
   };
   openStoryViewer([reel]);
   const failed = vi.fn();
@@ -95,12 +111,12 @@ it("shows a thing as its card, counts it once the card is read, and closes as it
   const url = "https://tokuly.test/notes/1";
   const reel = {
     user: create(common.UserSummarySchema, { id: "friend" }),
-    stories: [
+    posts: storyPosts([
       create(notes.StorySchema, {
         id: "t",
         items: [{ content: { case: "thingUrl", value: url }, caption: "みて！" }],
       }),
-    ],
+    ]),
   };
   openStoryViewer([reel]);
   const page = document.createElement("div");
@@ -124,4 +140,36 @@ it("shows a thing as its card, counts it once the card is read, and closes as it
   expect(card?.textContent).toBe(url);
   await act(async () => card?.click());
   expect(useStoryViewer.getState().reels).toBeNull();
+});
+
+it("plays a moment: a locked one says how to unlock it and does not count, an open one does", async () => {
+  const day = (locked: boolean) => {
+    const moment = create(moments.MomentSchema, {
+      id: "m",
+      locked,
+      caption: locked ? "" : "放課後",
+    });
+    return {
+      user: create(common.UserSummarySchema, { id: "friend" }),
+      posts: [{ kind: "moment" as const, moment }],
+    };
+  };
+  const page = document.createElement("div");
+  const show = (locked: boolean) =>
+    act(async () =>
+      createRoot(page.appendChild(document.createElement("div"))).render(
+        <QueryClientProvider client={new QueryClient()}>
+          <StoryViewer reels={[day(locked)]} startReel={0} />
+        </QueryClientProvider>,
+      ),
+    );
+  await show(true);
+  expect(page.textContent).toContain("unlock");
+  expect(page.querySelector("[data-testid=viewer-page]")).toBeNull();
+  expect(momentViewed).not.toHaveBeenCalled();
+  page.replaceChildren();
+  await show(false);
+  expect(page.textContent).toContain("放課後");
+  expect(page.querySelector("a")?.getAttribute("href")).toBe("/moments/$momentId");
+  expect(momentViewed).toHaveBeenCalledWith({ momentId: "m" });
 });

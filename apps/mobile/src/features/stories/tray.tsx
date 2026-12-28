@@ -1,4 +1,4 @@
-import type { notes } from "@tokuly/api";
+import type { DayReel } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -6,29 +6,27 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Skeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
-import { useStoryTray } from "./data";
+import { useDayRow } from "./day";
 
-function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
+function Ring({ reel, mine }: { reel: DayReel; mine: boolean }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
   const user = reel.user;
   const name = nameOf({ user });
-  const unseen = !mine && reel.hasUnseen;
+  const unseen = !mine && reel.unseen;
   return (
     <Pressable
-      testID={`story-ring-${user?.handle}`}
+      testID={`story-ring-${user.handle}`}
       accessibilityRole="button"
       accessibilityLabel={
         mine ? t("tray.mine") : unseen ? t("tray.unseen", { name }) : t("tray.seen", { name })
       }
-      onPress={() =>
-        router.push({ pathname: "/stories/of/[userId]", params: { userId: user?.id ?? "" } })
-      }
+      onPress={() => router.push({ pathname: "/stories/of/[userId]", params: { userId: user.id } })}
       className="w-[72px] items-center gap-1"
     >
       <View
-        testID={unseen ? `story-unseen-${user?.handle}` : undefined}
+        testID={unseen ? `story-unseen-${user.handle}` : undefined}
         className="rounded-[22px] p-[3px]"
         style={{ borderWidth: 3, borderColor: unseen ? colors.pink : colors.line }}
       >
@@ -51,22 +49,21 @@ function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
 }
 
 /**
- * The row of rings: the viewer's own first (or the way to leave one), then
- * friends with stories they have not watched, then the rest. A ring opens
- * the viewer, which plays on through the row.
+ * The row above ともだち: what the viewer and their friends posted today (stories, いまの瞬間 and
+ * 2秒Vlog), one ring for each person. The viewer's own comes first (or the way to leave a story),
+ * then who has something they have not watched, then the rest. A ring opens the viewer, which plays
+ * on through the row.
  */
-export function StoryTray() {
+export function DayRow() {
   const { t } = useTranslation("stories");
   const me = useMe();
-  const tray = useStoryTray();
-  const reels = tray.data ?? [];
-  const myId = me?.user?.id;
-  const own = reels.find((reel) => reel.user?.id === myId);
-  const others = reels.filter((reel) => reel.user?.id !== myId);
+  const { reels, isPending, failed } = useDayRow();
+  const own = reels.find((reel) => reel.user.id === me?.user?.id);
+  const others = isPending ? [] : reels.filter((reel) => reel !== own);
   return (
     <ScrollView
       horizontal
-      testID="story-tray"
+      testID="day-row"
       showsHorizontalScrollIndicator={false}
       // A horizontal list is as tall as its rings, not as the room left on the screen.
       className="grow-0"
@@ -95,7 +92,7 @@ export function StoryTray() {
           </Pressable>
         )}
       </View>
-      {tray.isPending &&
+      {isPending &&
         [0, 1, 2].map((index) => (
           <View key={index} className="w-[72px] items-center gap-1">
             <Skeleton className="size-[70px] rounded-[22px]" />
@@ -103,11 +100,11 @@ export function StoryTray() {
           </View>
         ))}
       {others.map((reel) => (
-        <Ring key={reel.user?.id} reel={reel} mine={false} />
+        <Ring key={reel.user.id} reel={reel} mine={false} />
       ))}
-      {tray.data && others.length === 0 && (
+      {!isPending && others.length === 0 && (
         <Text className="self-center px-2 pb-4 text-sm font-bold text-ink-faint">
-          {t("tray.empty")}
+          {t(failed ? "tray.failed" : "tray.empty")}
         </Text>
       )}
     </ScrollView>

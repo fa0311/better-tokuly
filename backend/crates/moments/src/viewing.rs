@@ -21,7 +21,7 @@
 //!
 //! Every unlocked moment shown to someone other than its owner is recorded
 //! (`moment_deliveries`): they can still report it after it is gone.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tokuly_core::{adults_only, adults_only_shown, prelude::*, subject::Seen, wheres::ReadNumber};
 use tokuly_identity::users;
@@ -199,6 +199,7 @@ impl Moments {
         people.extend(reactions.values().flat_map(|(_, shown)| shown.iter().map(|r| r.user_id)));
         let names = tokuly_identity::summaries(core, &people).await?;
         let wheres = core.wheres.of_subjects(viewer, SubjectType::SUBJECT_TYPE_MOMENT, &open).await?;
+        let watched = self.watched_moments(viewer, &open).await?;
 
         let mut moments = Vec::with_capacity(rows.len());
         let mut delivered = Vec::new();
@@ -242,6 +243,7 @@ impl Moments {
                 my_reaction: my_reaction.into(),
                 mine,
                 adults_only: row.adults_only,
+                viewed: mine || watched.contains(&row.id),
                 audience: if mine { audience_enum(row.audience).into() } else { Default::default() },
                 ..Default::default()
             });
@@ -264,6 +266,37 @@ impl Moments {
             .await?;
         }
         Ok(())
+    }
+
+    /// `viewer` watched it. One's own and one that is still locked stay as they are.
+    pub(crate) async fn mark_moment_viewed(&self, viewer: Uuid, moment_id: Uuid) -> AppResult<()> {
+        let moment = self.require_visible(viewer, moment_id).await?;
+        if moment.user_id == viewer || !self.unlocked(viewer).await? {
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO moment_deliveries (moment_id, user_id, watched_at) VALUES ($1, $2, now())
+             ON CONFLICT (moment_id, user_id) DO UPDATE SET watched_at = now()
+             WHERE moment_deliveries.watched_at IS NULL",
+        )
+        .bind(moment.id)
+        .bind(viewer)
+        .execute(&self.core.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Of `ids`, the moments `viewer` watched.
+    async fn watched_moments(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let watched: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT moment_id FROM moment_deliveries
+             WHERE user_id = $1 AND moment_id = ANY($2) AND watched_at IS NOT NULL",
+        )
+        .bind(viewer)
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(watched.into_iter().collect())
     }
 
     /// Per moment: how many reactions the viewer may see, the newest few of
