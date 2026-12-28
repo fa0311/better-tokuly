@@ -14,7 +14,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace, useHeldChannel, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { Gone, NotRead, notRead } from "#/components/page";
 import { FloatingBack } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
@@ -57,25 +57,18 @@ const openPath = (path: string) => router.push((screenFor(path) ?? webScreenHref
 export function WatchLiveScreen({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const query = useStream(streamId);
+  const onward = (
+    <Button variant="secondary" onPress={() => router.replace("/live")}>
+      {t("notFound.action")}
+    </Button>
+  );
   // The way back is where the stream has it, while it is read and when it is not there.
-  if (notRead(query))
+  if (notRead(query) || !query.data)
     return (
       <SafeAreaView className="flex-1 bg-bg">
         <View className="flex-1 justify-center">
           <FloatingBack fallback="/live" />
-          <NotRead query={query} />
-        </View>
-      </SafeAreaView>
-    );
-  if (!query.data)
-    return (
-      <SafeAreaView testID="live-not-found" className="flex-1 bg-bg">
-        <View className="flex-1 justify-center gap-4 px-6">
-          <FloatingBack fallback="/live" />
-          <EmptyState emoji="📡" title={t("notFound.title")} body={t("notFound.body")} />
-          <Button variant="secondary" onPress={() => router.replace("/live")}>
-            {t("notFound.action")}
-          </Button>
+          {notRead(query) ? <NotRead query={query} gone={onward} /> : <Gone action={onward} />}
         </View>
       </SafeAreaView>
     );

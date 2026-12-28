@@ -6,6 +6,7 @@ import { Download, PackageOpen, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -46,10 +47,17 @@ export function ExportCard({ me }: { me: identity.Me }) {
 
   return (
     <Group title={t("data.export.title")} lead={t("data.export.lead")}>
-      {exports.isLoading ? (
-        <Held>
-          <Skeleton className="h-16" />
-        </Held>
+      {notRead(exports) ? (
+        <NotRead
+          compact
+          namespace="settings"
+          query={exports}
+          loading={
+            <Held>
+              <Skeleton className="h-16" />
+            </Held>
+          }
+        />
       ) : current ? (
         <div
           role="status"

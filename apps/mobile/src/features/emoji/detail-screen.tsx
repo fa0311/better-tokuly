@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { NS, saveDeck, useDeck, useEmojiDetail } from "./data";
@@ -27,22 +27,15 @@ export function DetailScreen({ name }: { name: string }) {
   const { t, i18n } = useTranslation(NS);
   const detail = useEmojiDetail(name);
   const [reveal, setReveal] = useState(false);
-  if (notRead(detail)) return <NotRead query={detail} />;
+  const toCatalog = (
+    <Button size="sm" onPress={() => router.replace("/emoji")}>
+      {t("detail.toCatalog")}
+    </Button>
+  );
+  if (notRead(detail)) return <NotRead query={detail} gone={toCatalog} />;
   const data = detail.data;
   const emoji = data?.emoji;
-  if (!data || !emoji)
-    return (
-      <EmptyState
-        emoji="🫥"
-        title={t("detail.notFound")}
-        body={t("detail.notFoundBody", { code: shortcode(name) })}
-        action={
-          <Button size="sm" onPress={() => router.replace("/emoji")}>
-            {t("detail.toCatalog")}
-          </Button>
-        }
-      />
-    );
+  if (!data || !emoji) return <Gone action={toCatalog} />;
   const entry = toCatalogEmoji(emoji);
   const code = shortcode(entry.name);
   const approved = data.state === EmojiState.APPROVED;

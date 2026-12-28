@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { FieldMessage } from "#/components/ui/field";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient, profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
@@ -137,15 +138,21 @@ export function ProfileForm({ me }: { me: identity.Me }) {
               />
             )}
           </form.AppField>
-          {profile.isPending ? (
-            // As tall as the field, whose hint has two lines on a narrow screen.
-            <div className="flex flex-col gap-1.5">
-              <span className="px-1 text-sm font-bold text-ink-soft">
-                {t("settings:profile.school.label")}
-              </span>
-              <Skeleton className="h-12" />
-              <FieldMessage hint={t("settings:profile.school.hint")} />
-            </div>
+          {notRead(profile) ? (
+            <NotRead
+              compact
+              query={profile}
+              // As tall as the field, whose hint has two lines on a narrow screen.
+              loading={
+                <div className="flex flex-col gap-1.5">
+                  <span className="px-1 text-sm font-bold text-ink-soft">
+                    {t("settings:profile.school.label")}
+                  </span>
+                  <Skeleton className="h-12" />
+                  <FieldMessage hint={t("settings:profile.school.hint")} />
+                </div>
+              }
+            />
           ) : (
             <form.AppField name="schoolName" validators={{ onChange: schoolNameRule }}>
               {(field) => (

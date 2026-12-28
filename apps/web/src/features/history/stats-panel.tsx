@@ -3,6 +3,7 @@ import { geo } from "@tokuly/api";
 import { activityMeta, historyQueries } from "@tokuly/core/history";
 import { placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -42,6 +43,7 @@ export function StatsPanel() {
           : null;
 
   const stats = useQuery(historyQueries.stats(historyClient, from));
+  // Unread is quiet: the numbers stand without the list of favourite places.
   // "Where I keep going" comes from my places: each carries how often I have been.
   const places = useQuery(placeQueries.mine(placeClient));
   const top = [...(places.data?.places ?? [])]
@@ -73,8 +75,8 @@ export function StatsPanel() {
         onChange={setPeriod}
       />
 
-      {stats.isPending ? (
-        <Skeleton className="mt-4 h-64" />
+      {notRead(stats) ? (
+        <NotRead query={stats} loading={<Skeleton className="mt-4 h-64" />} />
       ) : !data || nothing ? (
         <Nothing of="historyStats" />
       ) : (
