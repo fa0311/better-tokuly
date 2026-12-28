@@ -179,11 +179,21 @@ test("a day with two visits shows both in order, the way between them and the ro
 
   // Scrubbing back to the start shows an earlier time than the end of the day.
   const end = await page.getByTestId("replay-time").textContent();
-  await page.getByRole("slider", { name: "再生位置" }).focus();
+  await page.getByRole("slider", { name: "時刻" }).focus();
   await page.keyboard.press("Home");
   await expect(page.getByTestId("replay-time")).not.toHaveText(end ?? "");
-  await page.getByRole("button", { name: "ルートを再生" }).click();
+  await page.getByRole("button", { name: "再生", exact: true }).click();
   await expect(page.getByRole("button", { name: "一時停止" })).toBeVisible();
+
+  // The page leads to the same day on the map, and the map's bar back to the page.
+  await page.getByTestId("day-on-map").click();
+  await expect(page).toHaveURL(/\/map/);
+  await expect(page.locator("[data-testid=replay-bar][data-state=ready]")).toBeVisible({
+    timeout: MAP_TIMEOUT,
+  });
+  await page.getByTestId("replay-date").click();
+  await expect(page).toHaveURL(new RegExp(`/history/${today()}$`));
+  await expect(route).toBeVisible({ timeout: MAP_TIMEOUT });
 });
 
 test("a memo is saved with the day and marks it on the calendar", async ({ page, request, me }) => {

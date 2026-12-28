@@ -300,7 +300,6 @@ export default {
     commentCount: "{{count}}",
     commentsNone: "Nothing yet. Say something!",
     itemMenu: "What you can do with this item",
-    openInMaps: "Open in Maps",
     choose: "Choose",
     noDeadline: "No deadline",
     clearDay: "Clear the day",

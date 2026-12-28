@@ -513,7 +513,6 @@ export default {
     send: "この場所を送る",
     shared: "位置情報",
     open: "タップでマップをひらく",
-    directions: "マップアプリでひらく",
   },
   panel: {
     info: "トーク情報",

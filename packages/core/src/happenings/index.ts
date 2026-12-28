@@ -72,13 +72,12 @@ export { stillThere } from "./posted";
 export { recapIn, recapListing, wayMeters } from "./recap";
 export { reelAt, reelQuery, reelTrayQuery } from "./reel";
 export {
-  firstReplayDay,
   markIndex,
   nextMark,
+  ownReplay,
   playedFor,
   playsFrom,
   popsBetween,
-  REPLAY_DAYS,
   REPLAY_SPEEDS,
   type Replay,
   type ReplayMoment,
@@ -91,7 +90,7 @@ export {
   STEP_MS,
   type Traveller,
 } from "./replay";
-export { NO_REPLAY, type ReplayState, replayOpened } from "./replay-open";
+export { dayToPlay, NO_REPLAY, type ReplayState, replayOpened } from "./replay-open";
 export {
   isEmptyDay,
   type OwnWay,
@@ -101,6 +100,7 @@ export {
   replayMoved,
   replayNote,
   replayPlayed,
+  replayRested,
   replayToggled,
   showsDay,
 } from "./replay-state";

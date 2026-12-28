@@ -163,6 +163,7 @@ export default {
     next: "Next day",
     speed: "Speed {{speed}}×",
     close: "Back to the live map",
+    page: "Your day on {{day}}",
     onTheWay: "{{name}} on the way",
     note: {
       loading: "Loading...",

@@ -300,7 +300,6 @@ export default {
     commentCount: "{{count}}件",
     commentsNone: "まだないよ。ひとこと書いてみよう！",
     itemMenu: "この項目でできること",
-    openInMaps: "地図アプリでひらく",
     choose: "えらぶ",
     noDeadline: "しめきりなし",
     clearDay: "日にちを消す",
