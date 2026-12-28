@@ -1,4 +1,4 @@
-import { forAdults, notThere } from "@tokuly/api";
+import { forAdults, notThere, saysWhyNot } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { AdultsRating } from "#/components/adults-rating";
 import { Button } from "#/components/ui/button";
@@ -29,7 +29,7 @@ export function LoadFailed({
   const { t } = useTranslation("common");
   // For adults only: nothing went wrong, and trying again shows nothing else.
   const refused = forAdults(error);
-  if (notThere(error)) return <Gone compact={compact} />;
+  if (notThere(error)) return <Gone error={error} namespace={namespace} compact={compact} />;
   const State = compact ? SmallState : EmptyState;
   return (
     <div role="alert" data-testid={testId}>
@@ -51,22 +51,34 @@ export function LoadFailed({
 
 /**
  * What is not there for this person: deleted, taken down, over, or not theirs to see. The server does
- * not always tell which, so it is said in the same words everywhere. `action` is where to go instead.
+ * not always tell which, so it is said in the same words everywhere; given the `error` of the read, a
+ * reason the server did tell keeps its own words. `action` is where to go instead.
  */
 export function Gone({
+  error,
+  namespace,
   action,
   compact,
   "data-testid": testId = "gone",
 }: {
+  error?: unknown;
+  /** The namespace that holds the area's refusals. */
+  namespace?: string;
   action?: ReactNode;
   compact?: boolean;
   "data-testid"?: string;
 }) {
   const { t } = useTranslation("common");
+  const told = saysWhyNot(error);
   const State = compact ? SmallState : EmptyState;
   return (
     <div data-testid={testId}>
-      <State emoji="🫥" title={t("state.gone")} body={t("state.goneBody")} action={action} />
+      <State
+        emoji={told ? "🔒" : "🫥"}
+        title={told ? errorMessage(error, namespace ? { namespace } : undefined) : t("state.gone")}
+        body={told ? undefined : t("state.goneBody")}
+        action={action}
+      />
     </div>
   );
 }

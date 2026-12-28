@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { errorReason, groupInvites } from "@tokuly/api";
-import { groupInviteHref, groupInviteQueries } from "@tokuly/core/chat";
+import { GROUP_INVITE_REFUSALS, groupInviteHref, groupInviteQueries } from "@tokuly/core/chat";
 import { JOIN_MESSAGE_MAX } from "@tokuly/core/chat/rules";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -72,6 +72,7 @@ export function GroupInviteScreen({ code }: { code: string }) {
   });
 
   const group = preview.data;
+  const refusal = errorReason(preview.error);
   return (
     <main className="min-h-dvh bg-bg">
       <header className="mx-auto flex h-16 max-w-md items-center px-4">
@@ -80,10 +81,10 @@ export function GroupInviteScreen({ code }: { code: string }) {
         </Link>
       </header>
       <div className="mx-auto max-w-md px-4 pb-16">
-        {errorReason(preview.error) === "INVITE_INVALID" ? (
+        {refusal && GROUP_INVITE_REFUSALS.includes(refusal) ? (
           <EmptyState
             emoji="💔"
-            title={t("invite.invalid")}
+            title={refusal === "INVITE_INVALID" ? t("invite.invalid") : errorMessage(preview.error)}
             body={t("invite.invalidBody")}
             action={
               <Link to="/">
