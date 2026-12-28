@@ -7,6 +7,7 @@ import {
   runDir,
   type ShotRecord,
   shotFiles,
+  shotName,
   writeJson,
 } from "../../../tools/screens/run-files";
 import type { World } from "../../../tools/screens/world";
@@ -14,12 +15,14 @@ import { signInAs } from "../e2e/support";
 import { type Entry, isScreen, renewalOf, type Screen, WEB_SCREENS } from "./catalogue";
 import { address, settle } from "./open";
 import type { RouteFile } from "./routes";
+import { cutOff, NARROW } from "./wide";
 import { asAccount, renewals } from "./world";
 
 /**
  * One test per screen of the catalogue and per project (phone, desktop): opens it as its viewer in
  * the seeded world, waits until it has settled, photographs it and writes what it saw. A broken
- * screen is photographed and marked, and the test passes: it fails only without a picture.
+ * screen is photographed and marked, and the test passes: it fails only without a picture, and on
+ * a phone when something is cut at the side of a narrow window (`wide.ts`).
  */
 
 const dir = runDir();
@@ -113,6 +116,24 @@ function shoot(file: string, screen: Screen, variant: string): void {
           return false;
         },
       );
+    const cut: string[] = [];
+    if (testInfo.project.name === "phone")
+      for (const width of NARROW) {
+        await page.setViewportSize({ width, height: 740 });
+        let here: string[] = [];
+        // What measures itself draws again, and what is animated to its new size is on its way: only
+        // what stays cut is.
+        for (let look = 0; look < 4; look++) {
+          await page.waitForTimeout(300);
+          here = await cutOff(page);
+          if (!here.length) break;
+        }
+        if (!here.length) continue;
+        cut.push(...here.map((what) => `${width} px: ${what}`));
+        const picture = join(dir, "narrow", `${shotName(id)}.${width}.png`);
+        await page.screenshot({ path: picture, animations: "disabled" }).catch(() => {});
+      }
+    problems.push(...cut);
     const record: ShotRecord = {
       client,
       screen: id,
@@ -131,6 +152,7 @@ function shoot(file: string, screen: Screen, variant: string): void {
     writeJson(join(dir, files.record), record);
     // A broken screen is photographed all the same; a run that took no picture of one says so.
     expect(taken, `a picture of ${id}`).toBe(true);
+    expect(cut, `${url} is wider than a narrow phone`).toEqual([]);
   });
 }
 

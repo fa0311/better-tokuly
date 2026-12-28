@@ -44,7 +44,7 @@ function useDateTime() {
 export function Packs() {
   const [openImport, setOpenImport] = useState<string>();
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       <div className="flex flex-col gap-4">
         <ImportForm onStarted={setOpenImport} />
         {openImport && <ImportReport key={openImport} importId={openImport} />}
@@ -134,7 +134,7 @@ function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
             </span>
           </button>
           {input.node}
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <form.AppField name="policy">
               {(field) => (
                 <field.Control>

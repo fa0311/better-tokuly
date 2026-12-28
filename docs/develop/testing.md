@@ -301,6 +301,11 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   ended up, console and page errors, failed requests and how long it took. A screen that ended elsewhere, broke
   or never settled is photographed and marked, never skipped. The summary counts the pictures that exist; the
   command fails when one it set out to take is missing (the app's half too, and it names them).
+- **No page is wider than a phone.** On the phone project each screen is then made 360 and 320 px wide, and its test fails
+  when something is cut at the side of the window or of a box in it, or the page scrolls sideways
+  (`apps/web/screens/wide.ts`). What it found is among the screen's problems, the first thing cut in each box, and a
+  picture at that width is in the run's `narrow/`. A rail that scrolls, text that ends in "…", decoration (`aria-hidden`) and what lies
+  on a map are not cut.
 - **The app's half** (`apps/mobile/screens`) has a catalogue of its own: every file under `apps/mobile/app` is a
   screen, with the web route it pairs with, or says why it is not one. `--check` is part of the app's `test`
   script, so a new screen file gets its entry in the same pull request. The command needs `adb` with one device (or `ANDROID_SERIAL`),
@@ -339,7 +344,7 @@ repository; jobs stay isolated per runner.
 
 | Workflow | Triggers | Checks |
 |---|---|---|
-| `quick.yml` | every pull request | `tools/ci/doc-links.py`, the format and lint of the web, the packages and the app, the tests of the shared strings (`packages/i18n`: one nobody reads fails), the backend's format and lock file, `tools/ci/unified-features.sh`, `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`, `tools/ci/npx-versions.sh`: seconds, the checks that catch a broken tree |
+| `quick.yml` | every pull request | `tools/ci/doc-links.py`, the format and lint of the web, the packages and the app, `tools/ci/client-calls.mjs` (and its test), the tests of the shared strings (`packages/i18n`: one nobody reads fails), the backend's format and lock file, `tools/ci/unified-features.sh`, `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`, `tools/ci/npx-versions.sh`: seconds, the checks that catch a broken tree |
 | `quick-web.yml` | pull requests that touch what the web is built from | the web's build, startup size and unit tests: about two minutes |
 | `quick-mobile.yml` | pull requests that touch what the app is built from | the app's type check and component tests: under five minutes |
 | `ci.yml` | nightly, push to `rc/**`, manual (the SDK jobs only when asked) | everything: `buf lint`/`build`, `cargo fmt`/`clippy`/`check`, backend tests (binaries built once, split across runners; our libraries come from sccache where their inputs did not change, written by `main`, read by other branches), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/doc-links.py`, `tools/ci/env-example.sh`, the migration upgrade check, web, packages, mobile and Studio lint, typecheck, tests and build, workflow lint (zizmor) |

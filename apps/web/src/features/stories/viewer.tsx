@@ -532,7 +532,7 @@ export function StoryViewer({
         </div>
 
         {/* Taps beside the card are the stage's. */}
-        <div className="pointer-events-none relative z-10 grid min-h-0 flex-1 place-items-center px-4">
+        <div className="pointer-events-none relative z-10 grid min-h-0 flex-1 grid-cols-1 place-items-center px-4">
           {thing && (
             <SegmentThing
               key={segment.key}

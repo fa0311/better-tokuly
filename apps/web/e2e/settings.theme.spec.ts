@@ -115,7 +115,8 @@ test("the theme editor recolours the app, checks contrast and saves to the accou
 
   // Import: what is not a theme is refused; a theme replaces the colours.
   await press(page.getByRole("button", { name: "JSONを読み込む" }));
-  const dialog = page.getByRole("dialog");
+  // By its name: the one that asked about the reset may still be fading out.
+  const dialog = page.getByRole("dialog", { name: "テーマを読み込む" });
   const json = dialog.getByRole("textbox", { name: "テーマのJSON", exact: true });
   await json.focus();
   await page.keyboard.insertText('{"light":{}}');

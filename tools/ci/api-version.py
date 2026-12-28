@@ -41,7 +41,8 @@ def version_of(text, where):
 def contract(folder, tree):
     """The contract at `tree`, unpacked into `folder`."""
     folder.mkdir()
-    subprocess.run(["tar", "-x", "-C", str(folder)], input=git("archive", tree, *INPUTS), check=True)
+    # `-f -`: the tar of macOS reads a tape unless it is told the archive is what it is given.
+    subprocess.run(["tar", "-x", "-f", "-", "-C", str(folder)], input=git("archive", tree, *INPUTS), check=True)
     return folder
 
 
