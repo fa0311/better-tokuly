@@ -870,6 +870,8 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
   // Answers like an endpoint that knows nothing of challenges until it holds a secret.
   let secret = "";
   let status = 204;
+  /** Whether the server has a budget per host (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`; none by default). */
+  let limited = false;
   const server: Server = createServer((incoming, outgoing) => {
     incoming.resume();
     const challenge = String(incoming.headers["webhook-challenge"] ?? "");
@@ -894,7 +896,11 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
     itsSecret: string,
     { ofAnApp }: { ofAnApp: boolean },
   ) => {
-    await expect(where.getByText("未確認", { exact: true })).toBeVisible();
+    // Only where the server limits what goes to unproved hosts is there anything to say about one.
+    await expect(where.getByText("未確認", { exact: true })).toBeVisible({ visible: limited });
+    await expect(where.getByText("確認しなくても、Webhookはちゃんと届くよ。")).toBeVisible({
+      visible: !limited,
+    });
     await below.scrollIntoViewIfNeeded();
     const before = await below.boundingBox();
     const check = where.getByRole("button", { name: "確認する" });
@@ -919,6 +925,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
     secret = itsSecret;
     await again.click();
     await expect(dialog.getByText("確認できたよ！")).toBeVisible();
+    await expect(dialog.getByText(/小さな上限/)).toBeVisible({ visible: limited });
     await dialog.getByRole("button", { name: "閉じる" }).last().click();
     await expect(dialog).toBeHidden();
     await expect(where.getByText("確認ずみ", { exact: true })).toBeVisible();
@@ -927,7 +934,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
   };
 
   try {
-    let made: { webhook: { id: string }; secret: string };
+    let made: { webhook: { id: string; unprovedHostsLimited?: boolean }; secret: string };
     try {
       made = await rpc(
         request,
@@ -942,6 +949,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       );
       throw error;
     }
+    limited = made.webhook.unprovedHostsLimited ?? false;
     const section = (title: string) =>
       page.locator("section", { has: page.getByRole("heading", { name: title, exact: true }) });
     await page.goto(`/developers/webhooks/${made.webhook.id}`);

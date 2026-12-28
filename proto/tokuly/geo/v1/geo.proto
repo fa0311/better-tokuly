@@ -1755,14 +1755,15 @@ service DropService {
   // what their phone last reported to the server (ReportLocations), never from
   // this request. One that is open for the caller already answers as GetDrop.
   // With a gift in it, the first ones find their share, which is in their
-  // earnings when this answers. Only the person themselves takes coins: a token
-  // is refused while there are some for them (`Drop.gift` is
-  // DROP_GIFT_STATE_THERE), whatever its scopes, and the drop stays sealed. A
-  // bot's own token opens it, and leaves the coins to people.
+  // earnings when this answers. A token needs `wallet:write` for that besides
+  // `geo:write`: without it, it is refused while there are coins for the person
+  // (`Drop.gift` is DROP_GIFT_STATE_THERE), and the drop stays sealed. A bot's
+  // own token opens it, and leaves the coins to people.
   // One whose author deletes it at that very moment is answered as opened, with
   // what was found and without its place.
-  // Errors: DROP_GONE, DROP_HAS_COINS (a token, and coins are waiting), DROP_POSITION_STALE (the server has no position of the
-  // caller from the last two minutes: report one and ask again),
+  // Errors: DROP_GONE, INSUFFICIENT_SCOPE (a token without `wallet:write`,
+  // and coins are waiting), DROP_POSITION_STALE (the server has no position of
+  // the caller from the last two minutes: report one and ask again),
   // LOCATION_MOCKED (the phone says that another app makes its position up),
   // DROP_NOT_HERE (they are not there; not how far it is), RATE_LIMITED.
   rpc OpenDrop(OpenDropRequest) returns (OpenDropResponse);

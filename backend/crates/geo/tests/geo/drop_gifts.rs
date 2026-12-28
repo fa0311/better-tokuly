@@ -496,7 +496,7 @@ impl ApiTokenVerifier for TokensOf {
 }
 
 #[tokio::test]
-async fn an_application_moves_no_coins_whatever_its_scopes() {
+async fn an_application_leaves_no_coins_and_takes_none_without_the_wallet_scope() {
     let three = funded().await;
     let Three { ctx, aoi, ren, kai, spot } = &three;
     ctx.app.core.api_tokens.register(Arc::new(TokensOf(ren.id, ApiTokenKind::Personal)));
@@ -510,10 +510,12 @@ async fn an_application_moves_no_coins_whatever_its_scopes() {
     let all = with("geo:read,geo:write,wallet:read,wallet:write");
     for token in [&map, &all] {
         assert_eq!(three.call("CreateDrop", token, leaving.clone()).await.unwrap_err(), "SESSION_REQUIRED");
-        // It sees that there are coins, so that it can leave the drop to the person.
+        // It sees that there are coins before it opens the drop.
         let sealed = three.get(token, &with_gift).await.unwrap();
         assert_eq!(sealed["gift"], json!({ "state": "DROP_GIFT_STATE_THERE" }));
-        assert_eq!(three.open(token, &with_gift).await.unwrap_err(), "DROP_HAS_COINS");
+    }
+    for scopes in ["geo:read,geo:write", "geo:read,geo:write,wallet:read"] {
+        assert_eq!(three.open(&with(scopes), &with_gift).await.unwrap_err(), "INSUFFICIENT_SCOPE", "{scopes}");
         assert!(three.get(ren, &with_gift).await.unwrap().get("openedAt").is_none(), "the coins wait for the person");
     }
     three.open(&map, &without).await.unwrap();
@@ -539,19 +541,28 @@ async fn an_application_moves_no_coins_whatever_its_scopes() {
     assert_eq!(three.open(&map, &back).await.unwrap()["content"]["text"], "ここだよ");
 }
 
-/// The words of `wallet:write` are "Spend coins and claim the daily bonus": who agreed to them was not
-/// asked whether an application may take a gift that waits for them. A scope's words are never widened
-/// (#2831), so what takes the coins is asked for in words that say it (#2945).
+/// "Opening one that gives coins asks for what the wallet's scopes ask for" (#2861): with them they arrive as for a
+/// session, and once, however often the application asks.
 #[tokio::test]
-async fn a_token_that_may_spend_coins_was_not_allowed_to_take_a_gift() {
-    let three = funded().await;
-    let Three { ctx, ren, .. } = &three;
-    let id = three.leave(gift(100, 1)).await.unwrap();
-    ctx.app.core.api_tokens.register(Arc::new(TokensOf(ren.id, ApiTokenKind::OAuth)));
-    ctx.at(ren, three.spot).await;
-    let app = TestUser { token: "tkl_test,geo:read,geo:write,wallet:write".into(), ..ren.clone() };
-    assert!(three.open(&app, &id).await.is_err(), "the coins wait for the person");
-    assert_eq!((three.has(ren).await, three.held().await), ((0, 0), 100));
+async fn a_token_with_the_wallet_scope_finds_the_coins_once() {
+    for kind in [ApiTokenKind::OAuth, ApiTokenKind::Personal] {
+        let three = funded().await;
+        let Three { ctx, aoi, ren, kai, .. } = &three;
+        let id = three.leave(gift(100, 3)).await.unwrap();
+        ctx.app.core.api_tokens.register(Arc::new(TokensOf(ren.id, kind)));
+        ctx.at(ren, three.spot).await;
+        let app = TestUser { token: "tkl_test,geo:write,wallet:write".into(), ..ren.clone() };
+        // At once, again after it, and by the person themselves.
+        let (a, b, c) = tokio::join!(three.open(&app, &id), three.open(&app, &id), three.open(ren, &id));
+        for opened in [a.unwrap(), b.unwrap(), c.unwrap(), three.open(&app, &id).await.unwrap()] {
+            assert_eq!(opened["gift"], json!({ "state": "DROP_GIFT_STATE_FOUND", "foundCoins": "24" }));
+        }
+        assert_eq!((three.has(ren).await, three.held().await), ((0, 24), 66), "34, less 10 of the fee");
+        assert_eq!(three.entries(ren).await, ["geo.drop.gift"]);
+        // The next share is the next person's.
+        three.find(kai, &id).await;
+        assert_eq!((three.has(kai).await, three.has(aoi).await), ((0, 23), (FUND - 100, 0)));
+    }
 }
 
 #[tokio::test]

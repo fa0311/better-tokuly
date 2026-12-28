@@ -39,12 +39,21 @@ export function useAttemptText() {
   };
 }
 
-/** Whether a host has said that it wants webhooks. */
-function HostChip({ proved }: { proved: boolean }) {
+/**
+ * Whether a host has said that it wants webhooks. One that has not is nothing to mention where
+ * that changes nothing: its room stays empty, for when it has.
+ */
+function HostChip({ proved, matters }: { proved: boolean; matters: boolean }) {
   const { t } = useTranslation("dev");
   const [yes, no] = [t("webhooks.host.proved"), t("webhooks.host.notProved")];
   return (
-    <Chip className={cn("shrink-0", proved ? "bg-lime text-[#17122b]" : "bg-sun text-[#17122b]")}>
+    <Chip
+      className={cn(
+        "shrink-0 text-[#17122b]",
+        proved ? "bg-lime" : "bg-sun",
+        !proved && !matters && "invisible",
+      )}
+    >
       <SteadyText others={[yes, no]}>{proved ? yes : no}</SteadyText>
     </Chip>
   );
@@ -57,6 +66,7 @@ function HostChip({ proved }: { proved: boolean }) {
 function HostRow({
   host,
   proved,
+  matters,
   note,
   hint,
   ask,
@@ -64,6 +74,8 @@ function HostRow({
   /** In ASCII, as the server has it. */
   host: string;
   proved: boolean;
+  /** Whether this server limits what goes to a host that is not proved. */
+  matters: boolean;
   note?: string;
   /** What else may be the reason when the host is not proved, whatever it answered. */
   hint?: string;
@@ -85,7 +97,7 @@ function HostRow({
           <p className="font-mono text-sm font-bold break-all">{shownName(host)}</p>
           {note && <p className="text-xs text-ink-soft">{note}</p>}
         </div>
-        <HostChip proved={proved} />
+        <HostChip proved={proved} matters={matters} />
         <Button
           size="sm"
           variant="secondary"
@@ -115,7 +127,7 @@ function HostRow({
           )
         }
       >
-        {challenge.data && <Outcome {...challenge.data} hint={hint} />}
+        {challenge.data && <Outcome {...challenge.data} matters={matters} hint={hint} />}
       </Dialog>
     </>
   );
@@ -133,12 +145,22 @@ const FAILURES = [
  * What came of asking, and what to do about it. Asked again, a host may fail in another way: every
  * way takes the same room, so what is under it stays.
  */
-function Outcome({ result, attempt, retryAt, hint }: Challenged & { hint?: string | undefined }) {
+function Outcome({
+  result,
+  attempt,
+  retryAt,
+  matters,
+  hint,
+}: Challenged & { matters: boolean; hint?: string | undefined }) {
   const { t } = useTranslation("dev");
   const attemptText = useAttemptText();
   const zone = useAccountTimeZone();
   if (result === dev.WebhookChallengeResult.PASSED)
-    return <p className="text-sm leading-relaxed">{t("webhooks.host.results.1")}</p>;
+    return (
+      <p className="text-sm leading-relaxed">
+        {t(matters ? "webhooks.host.results.1" : "webhooks.host.passedUnlimited")}
+      </p>
+    );
   if (result === dev.WebhookChallengeResult.OVER_BUDGET)
     return (
       <p className="text-sm leading-relaxed" role="status">
@@ -202,13 +224,18 @@ export function WebhookHost({
       <HostRow
         host={new URL(webhook.url).hostname}
         proved={proved}
+        matters={webhook.unprovedHostsLimited}
         ask={async () => {
           const answer = await webhookClient().proveWebhookHost({ webhookId: webhook.id });
           onAsked(answer.webhook);
           return answer;
         }}
       />
-      <HostLead text={proved ? yes : no} others={[yes, no]} />
+      {webhook.unprovedHostsLimited ? (
+        <HostLead text={proved ? yes : no} others={[yes, no]} />
+      ) : (
+        <HostLead text={t("webhooks.host.unlimitedLead")} />
+      )}
     </Card>
   );
 }
@@ -236,7 +263,13 @@ export function AppWebhookHosts({ appId, disabled }: { appId: string; disabled: 
   if (rows.length === 0) return <Notice>{t("webhooks.host.none")}</Notice>;
   return (
     <Card className="flex flex-col gap-3 p-4">
-      <HostLead text={t("webhooks.host.appLead")} />
+      <HostLead
+        text={t(
+          rows.some((row) => row.unprovedHostsLimited)
+            ? "webhooks.host.appLead"
+            : "webhooks.host.unlimitedLead",
+        )}
+      />
       <ul className="flex flex-col divide-y-2 divide-line" aria-label={t("webhooks.host.title")}>
         {rows.map((row) => (
           <li key={row.host} className="py-3 first:pt-0 last:pb-0">
@@ -246,6 +279,7 @@ export function AppWebhookHosts({ appId, disabled }: { appId: string; disabled: 
               <HostRow
                 host={row.host}
                 proved={row.provedAt !== undefined}
+                matters={row.unprovedHostsLimited}
                 note={t("webhooks.host.count", { count: row.webhookCount })}
                 hint={t("webhooks.host.ownWebhook")}
                 ask={async () => {

@@ -111,13 +111,11 @@ and [redeems the code](#authorising) itself.
 | `NOT_IN_CONVERSATION` | `shareCard` needs a chat: the page was opened outside one, as a draft is. |
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
 | `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
-| `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. |
+| `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. A drop that has coins takes `wallet:write` besides ([below](#drops-with-coins-in-them)). |
 | `OWN_TOKEN_REQUIRED` | No application's token may do this, only a session or a token the person made themselves. |
 | `SESSION_REQUIRED` | No token may do this, only the person in Tokuly ([what stays closed](#scopes-and-consent)). |
 | `TOKEN_INVALID` | The token ran out, or [the consent it came from ended](#scopes-and-consent) or lost a scope it carries. A typed client authorises again by itself; after `session.fetch`, call `authorize`. |
 | `RATE_LIMITED` | Too many calls in a short time. Wait, then try again. |
-
-| `DROP_HAS_COINS` | A friend's gift is waiting in this drop: only the person takes it ([below](#drops-with-coins-in-them)). |
 
 `pay` adds four: `PAYMENT_DECLINED` (the person closed the sheet: a no), `INSUFFICIENT_COINS`, `SPENDING_LIMIT` (the
 limit the person set themselves; no number comes with it) and `PAYMENTS_OFF` (this Tokuly takes no payments to applications).
@@ -130,12 +128,10 @@ The browser's console names two more:
 
 ## Drops with coins in them
 
-With `geo:write` a mini app opens the [drops](../domains/geo.md#drops) that lie where the person is, but none that still has a gift of
-coins for them: `OpenDrop` answers `DROP_HAS_COINS` whatever the token's scopes, and the drop stays sealed. Ask before you
-offer it: while `drop.gift.state` is `DROP_GIFT_STATE_THERE`, show no button that opens it, and say that the person opens this one
-themselves on Tokuly's map. Once somebody else has found the coins the state is another one,
-and the drop opens like any other. Tokuly shows nothing of its own for it: a mini app's calls to the API are between the page and the server, and
-neither the web nor the app sees them.
+With `geo:write` a mini app opens the [drops](../domains/geo.md#drops) that lie where the person is. One that still has a gift of coins
+for them takes `wallet:write` besides: the coins arrive in the person's earnings, as when they open it on Tokuly's map. Without it
+`OpenDrop` answers `INSUFFICIENT_SCOPE`, and the drop stays sealed with its coins. You see it before you ask: `drop.gift.state` is
+`DROP_GIFT_STATE_THERE` while there are coins. How many arrived is told with `wallet:read`, which `wallet:write` includes.
 
 ## Selling something
 
@@ -234,7 +230,8 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
 A build can put the manifest up and submit it by itself, with a personal token of the developer's. Make one at
 `https://tokuly.example/developers/tokens` with the permission `dev:apps` alone and give it to the build as a secret. It
 reads your applications and bots, changes bots, and changes and submits manifests; it cannot change redirect URIs, delete
-anything or see a secret. An application you allow the permission cannot use it (`OWN_TOKEN_REQUIRED`).
+anything or see a secret. A deploy tool or CI service that is an OAuth application asks for the same permission and calls the
+same RPCs with the token of whoever allowed it.
 
 ```sh
 #!/bin/sh
@@ -411,7 +408,7 @@ have, and three of the mini app's own.
 | `friends` | the bridge's `pickFriends` |
 | `account` | a token that tells who the person is, by their ID for this mini app, and opens no RPC |
 | `<domain>:read`, `<domain>:write` | the RPCs of that domain, as for every application; writing includes reading |
-| `<domain>:<name>` (`live:broadcast`, `live:manage`) | what the domain's `write` leaves out; includes neither of the two. `dev:apps` works only in a token the developer made |
+| `<domain>:<name>` (`live:broadcast`, `live:manage`, `dev:apps`) | what the domain's `write` leaves out; includes neither of the two |
 
 - A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.

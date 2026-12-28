@@ -547,7 +547,7 @@ impl MiniAppService for Dev {
         request: ServiceRequest<'_, GetMiniAppReviewRequest>,
     ) -> ServiceResult<GetMiniAppReviewResponse> {
         handle(async {
-            let owner = ctx.require_own_credential()?.user_id;
+            let owner = ctx.user_id()?;
             let app = self.owned_app(parse_id(request.app_id)?, owner).await?;
             ok(GetMiniAppReviewResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
         })
@@ -560,7 +560,7 @@ impl MiniAppService for Dev {
         request: ServiceRequest<'_, SetMiniAppManifestRequest>,
     ) -> ServiceResult<SetMiniAppManifestResponse> {
         handle(async {
-            let owner = ctx.require_own_credential()?.user_id;
+            let owner = ctx.user_id()?;
             let req = request.to_owned_message();
             let app = self.active_owned_app(&req.app_id, owner).await?;
             let name = clean_name(&req.name, 30, "MINI_APP_NAME_INVALID", "the mini app's name")?;
@@ -619,7 +619,7 @@ impl MiniAppService for Dev {
         request: ServiceRequest<'_, SubmitMiniAppRequest>,
     ) -> ServiceResult<SubmitMiniAppResponse> {
         handle(async {
-            let owner = ctx.require_own_credential()?.user_id;
+            let owner = ctx.user_id()?;
             let app = self.active_owned_app(request.app_id, owner).await?;
             let row = self
                 .mini_app_row(app.id)

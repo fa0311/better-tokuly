@@ -2,6 +2,7 @@
 //! streams, buckets, indexes), as if it were a binary of its own.
 mod ask_looks_migration;
 mod ask_moderated_migration;
+mod ask_old_answers_migration;
 mod backlog;
 mod config_file;
 mod corrected_paths_migrations;
