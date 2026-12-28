@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { feed, isApiError } from "@tokuly/api";
+import { feed } from "@tokuly/api";
 import { kindEmoji } from "@tokuly/core/feed";
 import { lightFormat } from "date-fns";
 import type { TFunction } from "i18next";
@@ -11,12 +11,12 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { dopamineFactor } from "#/lib/appearance";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useRecap } from "./api";
 import { renderRecapImage } from "./recap-image";
@@ -138,19 +138,15 @@ export function RecapScreen({
         </Button>
       </div>
 
-      {recap.isPending ? (
-        <Held>
-          <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem]" />
-        </Held>
-      ) : readFailed(recap) || !recap.data ? (
-        <EmptyState
-          emoji="🌧️"
-          title={
-            isApiError(recap.error)
-              ? errorMessage(recap.error, { namespace: "notes" })
-              : t("recap.failed")
+      {notRead(recap) || !recap.data ? (
+        <NotRead
+          query={recap}
+          namespace="notes"
+          loading={
+            <Held>
+              <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem]" />
+            </Held>
           }
-          action={<Button onClick={() => void recap.refetch()}>{t("timeline.retry")}</Button>}
         />
       ) : recap.data.activityCount === 0 ? (
         <EmptyState

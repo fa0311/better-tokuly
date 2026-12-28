@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { isNotFound, type moments } from "@tokuly/api";
+import type { moments } from "@tokuly/api";
 import { whereQuery } from "@tokuly/core/map";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { Suspense } from "react";
@@ -7,9 +7,10 @@ import { AdultsRating } from "#/components/adults-rating";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ActionTiles } from "#/features/engagement";
 import { usePostActions } from "#/features/engagement/post-actions";
@@ -27,7 +28,8 @@ const StaticMapPreview = onDemand(
 export function MomentScreen({ momentId }: { momentId: string }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
-  const { data: moment, isPending, error, refetch } = useMoment(momentId);
+  const read = useMoment(momentId);
+  const moment = read.data;
   const reactions = useReactions(momentId, Boolean(moment && !moment.locked));
   const list = reactions.data?.pages.flatMap((page) => page.reactions) ?? [];
 
@@ -36,14 +38,14 @@ export function MomentScreen({ momentId }: { momentId: string }) {
       title={moment?.author ? t("card.by", { name: nameOf({ user: moment.author }) }) : t("title")}
       back={{ fallback: "/moments" }}
     >
-      {isPending ? (
-        <Skeleton className="aspect-[3/4] w-full" />
+      {notRead(read) ? (
+        <NotRead
+          query={read}
+          loading={<Skeleton className="aspect-[3/4] w-full" />}
+          namespace="moments"
+        />
       ) : !moment ? (
-        error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="moments" />
-        ) : (
-          <EmptyState emoji="🙈" title={t("notFound")} />
-        )
+        <Gone />
       ) : (
         <div className="flex flex-col gap-4" data-testid="moment-detail">
           <AdultsRating on={moment.adultsOnly} />
@@ -105,6 +107,7 @@ export function MomentScreen({ momentId }: { momentId: string }) {
                   </li>
                 ))}
               </ul>
+              {notRead(reactions) && <NotRead query={reactions} compact loading={null} />}
               <LoadMore query={reactions} />
             </section>
           )}

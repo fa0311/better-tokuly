@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -58,7 +59,9 @@ export function AddToClipSheet({ note, onClose }: { note: notes.Note; onClose():
         />
       ) : (
         <div className="flex flex-col gap-2">
-          {clips.isPending && <Skeleton className="h-14 rounded-2xl" />}
+          {notRead(clips) && (
+            <NotRead query={clips} compact loading={<Skeleton className="h-14 rounded-2xl" />} />
+          )}
           {clips.isSuccess && rows.length === 0 && (
             <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
               {t("sheet.empty")}

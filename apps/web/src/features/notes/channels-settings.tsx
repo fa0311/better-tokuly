@@ -11,6 +11,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { profileClient } from "#/lib/api";
@@ -133,8 +134,8 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
           </form.Form>
         </form.AppForm>
       )}
-      {moderators.isPending ? (
-        <Skeleton className="h-14 rounded-2xl" />
+      {notRead(moderators) ? (
+        <NotRead query={moderators} loading={<Skeleton className="h-14 rounded-2xl" />} />
       ) : moderators.data?.length ? (
         <ul className="flex flex-col gap-1" aria-label={t("manage.tabs.moderators")}>
           {moderators.data.map((user) => (

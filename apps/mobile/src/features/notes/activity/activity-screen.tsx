@@ -22,7 +22,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { ListSkeleton, LoadFailed, Skeleton, Spinner } from "#/components/page";
+import { ListSkeleton, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -206,10 +206,8 @@ function MyLog() {
         </View>
       }
       ListEmptyComponent={
-        query.isPending ? (
-          <ListSkeleton rows={6} />
-        ) : query.isLoadingError ? (
-          <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />
+        notRead(query) ? (
+          <NotRead query={query} loading={<ListSkeleton rows={6} />} namespace="notes" />
         ) : (
           <Nothing of="activity" />
         )
@@ -248,10 +246,8 @@ function FriendsLog() {
       ItemSeparatorComponent={() => <View className="h-2.5" />}
       onEndReached={() => loadMore(query)}
       ListEmptyComponent={
-        query.isPending ? (
-          <ListSkeleton rows={6} />
-        ) : query.isLoadingError ? (
-          <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />
+        notRead(query) ? (
+          <NotRead query={query} loading={<ListSkeleton rows={6} />} namespace="notes" />
         ) : (
           <Nothing of="friendsActivity" />
         )
@@ -277,7 +273,10 @@ function ActivityCard({ card, activity }: { card: feed.ActivityCard; activity: f
 
 function FeedNote({ noteId, activityId }: { noteId: string; activityId: string }) {
   const note = useNote(noteId);
-  if (note.isPending) return <Skeleton className="h-28 w-full rounded-card" />;
+  if (notRead(note))
+    return (
+      <NotRead query={note} compact loading={<Skeleton className="h-28 w-full rounded-card" />} />
+    );
   // A note that is gone (or no longer for the viewer's eyes) simply leaves the log.
   if (!note.data) return null;
   return (
@@ -427,8 +426,8 @@ function PreferencesSheet({ visible, onClose }: { visible: boolean; onClose(): v
       <View className="gap-3 px-4 pb-6">
         <Text className="text-lg font-black text-ink">{t("activity.preferences.title")}</Text>
         <Text className="text-sm text-ink-soft">{t("activity.preferences.body")}</Text>
-        {preferences.isPending ? (
-          <Spinner />
+        {notRead(preferences) ? (
+          <NotRead query={preferences} compact loading={<Spinner />} />
         ) : (
           kinds.map((entry) => (
             <SwitchRow

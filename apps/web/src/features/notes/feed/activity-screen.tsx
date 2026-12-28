@@ -13,6 +13,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
@@ -135,6 +136,7 @@ function MyLog() {
   const queryClient = useQueryClient();
   const [kind, setKind] = useState("");
   const query = useMyActivity(kind);
+  // Unread is quiet: only the filter over the log; the log says it when nothing can be read.
   const preferences = useActivityPreferences();
   // The filter stands above the log, once there is more than one kind.
   const [removing, setRemoving] = useState<feed.Activity>();
@@ -177,10 +179,15 @@ function MyLog() {
           ]}
         />
       )}
-      {query.isPending ? (
-        <Held>
-          <RowsSkeleton />
-        </Held>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          loading={
+            <Held>
+              <RowsSkeleton />
+            </Held>
+          }
+        />
       ) : activities.length === 0 ? (
         <Nothing of="activity" />
       ) : (
@@ -239,11 +246,16 @@ function MyLog() {
 function FriendsLog() {
   const query = useFriendsActivity("");
   const cards = query.data?.pages.flatMap((page) => page.cards) ?? [];
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <Held>
-        <RowsSkeleton />
-      </Held>
+      <NotRead
+        query={query}
+        loading={
+          <Held>
+            <RowsSkeleton />
+          </Held>
+        }
+      />
     );
   if (cards.length === 0) return <Nothing of="friendsActivity" />;
   return (
@@ -367,10 +379,16 @@ function PreferencesDialog({ onClose }: { onClose(): void }) {
       title={t("activity.preferences.title")}
       description={t("activity.preferences.body")}
     >
-      {preferences.isPending ? (
-        <Held>
-          <RowsSkeleton />
-        </Held>
+      {notRead(preferences) ? (
+        <NotRead
+          query={preferences}
+          compact
+          loading={
+            <Held>
+              <RowsSkeleton />
+            </Held>
+          }
+        />
       ) : (
         <div className="flex flex-col">
           {preferences.data?.map((entry) => (

@@ -11,11 +11,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, Page } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
 import { ReactionBar } from "#/features/engagement/reactions";
-import { notThere } from "#/lib/errors";
 import { useUprightClip } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { useVlog, vlogSource } from "./data";
@@ -44,34 +43,17 @@ export function VlogDetailScreen() {
     navigation.setOptions({ title });
   }, [navigation, title]);
 
-  if (query.isPending && !vlog)
+  const onward = (
+    <Button variant="secondary" onPress={() => router.replace("/vlog")}>
+      {t("vlog.title")}
+    </Button>
+  );
+  if (!vlog)
     return (
       <Page testID="vlog-detail">
-        <Spinner />
+        <NotRead testID="vlog-detail-failed" query={query} namespace="moments" gone={onward} />
       </Page>
     );
-  if (!vlog) {
-    if (query.isError && !notThere(query.error))
-      return (
-        <Page testID="vlog-detail">
-          <LoadFailed
-            testID="vlog-detail-failed"
-            error={query.error}
-            retry={() => void query.refetch()}
-          />
-        </Page>
-      );
-    return (
-      <Page testID="vlog-detail">
-        <View testID="vlog-gone">
-          <EmptyState emoji="🫥" title={t("vlog.detail.gone")} body={t("vlog.detail.goneBody")} />
-        </View>
-        <Button variant="secondary" onPress={() => router.replace("/vlog")}>
-          {t("vlog.title")}
-        </Button>
-      </Page>
-    );
-  }
 
   return (
     <Page testID="vlog-detail" refresh={() => query.refetch()}>

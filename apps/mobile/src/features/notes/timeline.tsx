@@ -12,7 +12,7 @@ import { type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { ListSkeleton, LoadFailed } from "#/components/page";
+import { ListSkeleton, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -244,10 +244,12 @@ export function Timeline({
 
   // The list is there from the first draw, and what the read came to takes its empty place: the
   // header stays the one a person is pressing, or has a sheet open from, when the notes arrive.
-  const nothing = timeline.isPending ? (
-    <ListSkeleton testID="timeline-loading" />
-  ) : timeline.isLoadingError ? (
-    <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
+  const nothing = notRead(timeline) ? (
+    <NotRead
+      query={timeline}
+      loading={<ListSkeleton testID="timeline-loading" />}
+      namespace="notes"
+    />
   ) : (
     empty
   );

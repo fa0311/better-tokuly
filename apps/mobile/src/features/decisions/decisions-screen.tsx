@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Gone, NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { decisionClient, NS } from "./data";
 import { DecisionList } from "./decision-list";
 import { DecisionView } from "./decision-view";
@@ -48,10 +48,8 @@ export function DecisionScreen({ decisionId }: { decisionId: string }) {
     <Page testID="decision-screen" refresh={() => detail.refetch()}>
       {detail.data ? (
         <DecisionView decision={detail.data} />
-      ) : notRead(detail) ? (
-        <NotRead query={detail} testID="decision-failed" gone={toList} />
       ) : (
-        <Gone action={toList} />
+        <NotRead query={detail} testID="decision-failed" gone={toList} />
       )}
     </Page>
   );

@@ -1,11 +1,11 @@
-import { isNotFound } from "@tokuly/api";
 import { normalizeHashtag, type TimelineSource } from "@tokuly/core/notes";
 import { ListChecks, Radio } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { Gone } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Nothing } from "#/features/create/nothing";
@@ -89,11 +89,8 @@ export function ListColumn({ params }: ColumnProps) {
   const listId = params.listId ?? "";
   const list = useList(listId);
   useDeckColumnTitle(list.data?.name);
-  if (list.error && !isNotFound(list.error) && !list.data)
-    return (
-      <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="notelists" />
-    );
-  if (list.data === null || list.error) return <EmptyState emoji="🫥" title={t("list.notFound")} />;
+  if (list.isLoadingError) return <NotRead query={list} namespace="notelists" />;
+  if (list.data === null) return <Gone />;
   return (
     <TimelineColumn
       source={{ kind: "list", listId }}
@@ -109,16 +106,8 @@ export function AntennaColumn({ params }: ColumnProps) {
   const antennaId = params.antennaId ?? "";
   const antenna = useAntenna(antennaId);
   useDeckColumnTitle(antenna.data?.name);
-  if (antenna.error && !isNotFound(antenna.error) && !antenna.data)
-    return (
-      <LoadFailed
-        error={antenna.error}
-        retry={() => void antenna.refetch()}
-        namespace="notelists"
-      />
-    );
-  if (antenna.data === null || (antenna.error && !antenna.data))
-    return <EmptyState emoji="🫥" title={t("antennas.notFound")} />;
+  if (antenna.isLoadingError) return <NotRead query={antenna} namespace="notelists" />;
+  if (antenna.data === null) return <Gone />;
   return (
     <TimelineColumn
       source={{ kind: "antenna", antennaId }}
@@ -141,6 +130,7 @@ interface PickerProps {
 /** A hashtag typed in, or one of those trending now. */
 export function HashtagPicker({ onPick }: PickerProps) {
   const { t } = useTranslation("deck");
+  // Unread is quiet: a help for the field above it, in which any tag can be typed.
   const trending = useTrendingHashtags();
   const pick = (chosen: string) => onPick({ tag: chosen }, `#${chosen}`);
   const form = useAppForm({
@@ -197,7 +187,8 @@ export function ListPicker({ onPick }: PickerProps) {
   const { t } = useTranslation("deck");
   const mine = useLists();
   const followed = useFollowedLists();
-  if (mine.isPending || followed.isPending) return <RowsSkeleton />;
+  if (notRead(mine) || notRead(followed))
+    return <NotRead query={[mine, followed]} compact loading={<RowsSkeleton />} />;
   const lists = [
     ...(mine.data ?? []),
     ...(followed.data?.pages.flatMap((page) => page.lists) ?? []),
@@ -223,7 +214,7 @@ export function ListPicker({ onPick }: PickerProps) {
 export function AntennaPicker({ onPick }: PickerProps) {
   const { t } = useTranslation("deck");
   const antennas = useAntennas();
-  if (antennas.isPending) return <RowsSkeleton />;
+  if (notRead(antennas)) return <NotRead query={antennas} compact loading={<RowsSkeleton />} />;
   if (!antennas.data?.length)
     return <EmptyState emoji="📡" title={t("pick.noAntennas")} body={t("pick.noAntennasBody")} />;
   return (

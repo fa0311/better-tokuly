@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { useNextStep } from "#/features/engagement/next-step";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -61,7 +62,8 @@ export function DraftsScreen() {
         onChange={(value) => setScheduledOnly(value === "scheduled")}
         className="mb-3"
       />
-      {!query.isPending && drafts.length === 0 && <Nothing of="drafts" />}
+      {notRead(query) && <NotRead query={query} loading={null} />}
+      {query.isSuccess && drafts.length === 0 && <Nothing of="drafts" />}
       <ul className="flex flex-col gap-2.5" data-testid="drafts">
         {drafts.map((draft) => (
           <li

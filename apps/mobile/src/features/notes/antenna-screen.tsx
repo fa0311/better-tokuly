@@ -7,9 +7,8 @@ import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { Gone, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
-import { notThere } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { useDeleteAntenna } from "./antenna-actions";
 import { AntennaEditor } from "./antenna-editor";
@@ -19,20 +18,9 @@ import { Timeline } from "./timeline";
 
 /** `/notes/antennas/<id>`: what one of the viewer's antennas collected, newest first. */
 export function AntennaScreen({ antennaId }: { antennaId: string }) {
-  const { t } = useTranslation("notelists");
   const antenna = useAntenna(antennaId);
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (antenna.isLoadingError && !notThere(antenna.error))
-    return (
-      <LoadFailed
-        error={antenna.error}
-        namespace="notelists"
-        retry={() => void antenna.refetch()}
-      />
-    );
-  if (notThere(antenna.error) || antenna.data === null)
-    return <EmptyState emoji="📡" title={t("antennas.notFound")} />;
-  if (!antenna.data) return <Spinner />;
+  if (notRead(antenna)) return <NotRead query={antenna} namespace="notelists" />;
+  if (!antenna.data) return <Gone />;
   return (
     <View className="flex-1 bg-bg" testID="antenna-screen">
       <Timeline

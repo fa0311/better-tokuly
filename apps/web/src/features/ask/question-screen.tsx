@@ -1,11 +1,11 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ask, common, create, isNotFound } from "@tokuly/api";
+import { ask, common, create } from "@tokuly/api";
 import { hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { MoreHorizontal, PenLine } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import { ReportButton } from "#/features/engagement";
@@ -18,27 +18,16 @@ import { useQuestionActions } from "./question-actions";
 /** One question with its answer and the comments on it: where notifications, search and shared links lead. */
 export function QuestionScreen({ questionId }: { questionId: string }) {
   const { t } = useTranslation("ask");
-  const { data: question, isPending, error, refetch } = useQuestion(questionId);
+  const read = useQuestion(questionId);
 
-  if (isPending) {
+  if (!read.data) {
     return (
       <Page title={t("question.title")} back="/ask">
-        <Skeleton className="h-48" />
+        <NotRead query={read} loading={<Skeleton className="h-48" />} namespace="ask" />
       </Page>
     );
   }
-  if (!question) {
-    return (
-      <Page title={t("question.title")} back="/ask">
-        {error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="ask" />
-        ) : (
-          <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />
-        )}
-      </Page>
-    );
-  }
-  return <QuestionView question={question} />;
+  return <QuestionView question={read.data} />;
 }
 
 function QuestionView({ question }: { question: ask.Question }) {

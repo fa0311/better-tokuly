@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { trendingQueries } from "@tokuly/core/notes";
 import { TrendingUp } from "lucide-react";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -55,12 +56,18 @@ export function TrendingHashtags({ layout }: { layout: "panel" | "strip" }) {
         <TrendingUp className="size-5 text-coral" />
         {t("trending.title")}
       </h2>
-      {trending.isPending ? (
-        <div className="mt-3 flex flex-col gap-2">
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-        </div>
+      {notRead(trending) ? (
+        <NotRead
+          query={trending}
+          compact
+          loading={
+            <div className="mt-3 flex flex-col gap-2">
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+            </div>
+          }
+        />
       ) : hashtags.length === 0 ? (
         <p className="mt-3 text-sm leading-relaxed text-ink-soft">{t("trending.empty")}</p>
       ) : (

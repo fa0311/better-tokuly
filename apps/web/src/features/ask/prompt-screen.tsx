@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ask, isNotFound, toMillis } from "@tokuly/api";
+import { type ask, toMillis } from "@tokuly/api";
 import {
   askKeys,
   promptQueries,
@@ -18,9 +18,9 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportButton, ReportDialog } from "#/features/engagement";
@@ -43,36 +43,29 @@ import { SendForm } from "./send-form";
 export function PromptScreen({ promptId }: { promptId: string }) {
   const { t } = useTranslation("ask");
   const me = useMe();
-  const { data, isPending, error, refetch } = usePrompt(promptId);
-  const prompt = data?.prompt;
+  const read = usePrompt(promptId);
+  const prompt = read.data?.prompt;
 
-  if (isPending) {
-    return (
-      <Page title={t("prompts.title")} back="/ask/prompts">
-        <Skeleton className="h-32" />
-        <Skeleton className="mt-4 h-40" />
-      </Page>
-    );
-  }
   if (!prompt?.owner) {
     return (
       <Page title={t("prompts.title")} back="/ask/prompts">
-        {error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="ask" />
-        ) : (
-          <EmptyState
-            emoji="🍃"
-            title={t("prompts.page.notFound")}
-            body={t("prompts.page.notFoundBody")}
-          />
-        )}
+        <NotRead
+          query={read}
+          loading={
+            <>
+              <Skeleton className="h-32" />
+              <Skeleton className="mt-4 h-40" />
+            </>
+          }
+          namespace="ask"
+        />
       </Page>
     );
   }
   return prompt.owner.id === me?.user?.id ? (
     <OwnerView prompt={prompt} />
   ) : (
-    <FriendView prompt={prompt} myResponse={data?.myResponse} />
+    <FriendView prompt={prompt} myResponse={read.data?.myResponse} />
   );
 }
 
@@ -199,8 +192,8 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
         }))}
       />
       <div className="mt-4 flex flex-col gap-3" data-testid="responses">
-        {query.isPending ? (
-          <Skeleton className="h-24" />
+        {notRead(query) ? (
+          <NotRead query={query} loading={<Skeleton className="h-24" />} />
         ) : responses.length === 0 ? (
           <EmptyState
             emoji={tab === "received" ? "📭" : tab === "published" ? "📌" : "🧹"}
@@ -444,8 +437,8 @@ function FriendView({
       )}
 
       <SectionTitle>{t("prompts.page.publishedTitle")}</SectionTitle>
-      {published.isPending ? (
-        <Skeleton className="h-24" />
+      {notRead(published) ? (
+        <NotRead query={published} loading={<Skeleton className="h-24" />} />
       ) : responses.length === 0 ? (
         <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
           🫧 {t("prompts.page.publishedEmpty")}

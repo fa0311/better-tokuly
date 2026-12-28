@@ -32,8 +32,6 @@ export default {
   owner: "オーナー",
   moderator: "モデレーター",
   settings: "設定",
-  notFound: "チャンネルが見つからないよ",
-  notFoundBody: "なくなったか、見られないチャンネルみたい",
   backToList: "チャンネル一覧へ",
   chip: "チャンネル: {{name}}",
   form: {

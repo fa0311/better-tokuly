@@ -15,13 +15,12 @@ import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { compactAge } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient, useSenderBlocks, useSettings } from "./api";
 import { BOX_PROMPT_MAX, MUTED_WORD_MAX, MUTED_WORDS_MAX, parseMutedWords } from "./model";
@@ -60,15 +59,7 @@ export function SettingsScreen() {
   if (!settings) {
     return (
       <Page title={t("settings.title")} back="/ask">
-        {readFailed(settingsQuery) ? (
-          <LoadFailed
-            error={settingsQuery.error}
-            retry={() => void settingsQuery.refetch()}
-            namespace="ask"
-          />
-        ) : (
-          <Skeleton className="h-64" />
-        )}
+        <NotRead query={settingsQuery} namespace="ask" loading={<Skeleton className="h-64" />} />
       </Page>
     );
   }
@@ -310,8 +301,8 @@ function SenderBlocks() {
   return (
     <div>
       <p className="mb-3 px-1 text-sm leading-relaxed text-ink-soft">{t("settings.blocksLead")}</p>
-      {query.isPending ? (
-        <Skeleton className="h-16" />
+      {notRead(query) ? (
+        <NotRead query={query} compact loading={<Skeleton className="h-16" />} />
       ) : blocks.length === 0 ? (
         <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
           🕊️ {t("settings.blocksEmpty")}

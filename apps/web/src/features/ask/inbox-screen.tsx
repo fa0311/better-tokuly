@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwipeableRow } from "#/components/ui/swipeable-row";
 import { Tabs } from "#/components/ui/tabs";
@@ -105,12 +106,17 @@ export function InboxScreen({
       />
 
       <div className="mt-4 flex flex-col gap-3" data-testid="inbox-list">
-        {query.isPending ? (
-          <>
-            <Skeleton className="h-28" />
-            <Skeleton className="h-28" />
-            <Skeleton className="h-28" />
-          </>
+        {notRead(query) ? (
+          <NotRead
+            query={query}
+            loading={
+              <>
+                <Skeleton className="h-28" />
+                <Skeleton className="h-28" />
+                <Skeleton className="h-28" />
+              </>
+            }
+          />
         ) : questions.length === 0 ? (
           tab === "inbox" ? (
             <Nothing of="questions" runs={{ askBox: () => setSharing(true) }} />

@@ -13,7 +13,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { openPath } from "#/features/history/open";
 import { useLiveliness } from "#/features/settings/preferences";
@@ -84,16 +84,16 @@ export function RecapScreen({ p }: { p?: string }) {
         />
       </View>
 
-      {recap.isPending ? (
-        <View testID="recap-loading">
-          <Skeleton className="aspect-[4/5] w-full max-w-md self-center rounded-[32px]" />
-        </View>
-      ) : recap.isLoadingError || !recap.data ? (
-        <LoadFailed
+      {notRead(recap) || !recap.data ? (
+        <NotRead
+          query={recap}
           testID="recap-failed"
-          error={recap.error ?? new Error(t("recap.failed"))}
           namespace="notes"
-          retry={() => void recap.refetch()}
+          loading={
+            <View testID="recap-loading">
+              <Skeleton className="aspect-[4/5] w-full max-w-md self-center rounded-[32px]" />
+            </View>
+          }
         />
       ) : recap.data.activityCount === 0 ? (
         <View testID="recap-empty">

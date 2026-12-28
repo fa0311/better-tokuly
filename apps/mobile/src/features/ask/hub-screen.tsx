@@ -64,7 +64,7 @@ export function HubScreen() {
           )}
         </View>
         {notRead(settings) ? (
-          <NotRead query={settings} />
+          <NotRead query={settings} compact />
         ) : (
           <>
             <View

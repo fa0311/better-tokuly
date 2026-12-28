@@ -222,8 +222,6 @@ export default {
   },
   thread: {
     title: "Note",
-    notFound: "This note can't be found",
-    notFoundBody: "It was deleted, or it isn't for your eyes.",
     toTimeline: "To the timeline",
     replies: "Replies",
     repliesCount: "Replies {{count}}",
@@ -327,7 +325,6 @@ export default {
     previousCard: "Previous card",
     nextCard: "Next card",
     cardOf: "Card {{index}} of {{count}}",
-    failed: "Couldn't load the recap…",
     empty: "{{title}} is still blank",
     emptyBody: "Post notes and hang out with friends, and a recap grows here!",
     toNotes: "Go to notes",

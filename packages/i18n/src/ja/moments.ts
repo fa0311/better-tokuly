@@ -189,7 +189,6 @@ export default {
       oceania: "ニュージーランド・フィジー・トンガ",
     },
   },
-  notFound: "この瞬間は見られないよ",
   friends: {
     open: "ともだちの瞬間を見る",
     someone: "ともだち",
@@ -277,8 +276,6 @@ export default {
     detail: {
       title: "{{name}}のVlog",
       mineTitle: "じぶんのVlog",
-      gone: "このVlogは見られないよ",
-      goneBody: "24時間たったか、消されたみたい。",
       unavailable: "この動画はまだ準備中だよ",
       play: "再生する",
       pause: "止める",
