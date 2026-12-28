@@ -110,11 +110,12 @@ Every feature, in every app and every domain, follows these.
   the first store release; no store build sells them without that decision.
 - **The app is the web made native.** Every user-facing feature the web has, the app has too, at the same level of
   finish (uploading videos, going live from the phone, buying coins included). A web feature without its app
-  counterpart is a gap to schedule, not a choice. Android is checked first. The status per route:
-  [`docs/develop/mobile-parity.md`](develop/mobile-parity.md); the rules every mobile feature follows:
+  counterpart is a gap to schedule, not a choice. Android is checked first. `tools/ci/client-calls.mjs` fails a
+  pull request after which one of the two calls something on the server that the other does not, unless
+  [`client-calls.json`](../tools/ci/client-calls.json) names it with its reason; the rules every mobile feature follows:
   [`docs/develop/mobile.md`](develop/mobile.md).
 
 ### Web-only
 
-The list is short and fixed: the deck, the command palette, the theme editor, the API explorer, and the admin and
+The list is short and fixed: the deck, the command palette, the API explorer, and the admin and
 developer pages. Nothing else stays web-only.

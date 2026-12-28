@@ -3,7 +3,7 @@
 What every screen of the web app and the phone app does the same way, so that a person who has learned one
 screen knows the others. The look (tokens, `sticker`, `pressable`, `glass`) and the code conventions are in
 [`apps/web/README.md`](../../apps/web/README.md) and [`apps/mobile/README.md`](../../apps/mobile/README.md);
-which web screens the app has is in [`mobile-parity.md`](mobile-parity.md).
+what only one of the two can do is in [`client-calls.json`](../../tools/ci/client-calls.json).
 
 A rule here is kept by a shared component, and by a lint rule or a test wherever one can check it. A screen
 that needs something a shared component cannot do extends the component; it never writes its own version, since
@@ -171,6 +171,10 @@ channel and a community.
   first thing (`Nothing`, below).
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
+- No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
+  for wide windows only says `grid-cols-1` as well, since without it the column is as wide as its widest content; a row of
+  buttons wraps; a table that needs more room scrolls in a box of its own. The gallery's phone run fails on what is
+  cut ([testing.md](testing.md#screenshot-gallery)).
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.
@@ -201,7 +205,9 @@ profile and their conversation alike, and never asks again who is meant.
   voice call at once; a video call is the first entry of its menu.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
-  page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see.
+  page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan or an event
+  whose place is only words has 経路 in the place of 向かう, and a place sent into a talk has it on its map: no
+  screen builds a link to a map app of its own, `openInMaps` of either app's `lib/maps` does.
 - **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.

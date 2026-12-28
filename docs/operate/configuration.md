@@ -300,7 +300,7 @@ Android (App Links):
 - Server: `TOKULY_ANDROID_CERT_SHA256` is the SHA-256 fingerprint of that build's signing key (`AB:CD:…`, comma-separated
   for several), and `TOKULY_ANDROID_PACKAGE` the package name if you changed it. The web then answers
   `/.well-known/assetlinks.json`; unset, it answers 404. The API reads the fingerprint too: people make their passkeys in
-  the app itself; unset, the app leads to the browser for that.
+  the app itself and sign in to it with them; unset, the app leads to the browser to make one and offers none at its sign-in.
 
 iOS (Universal Links):
 

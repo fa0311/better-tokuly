@@ -87,6 +87,11 @@ export const schoolQueries = {
     queryKey: keys.friendTimetable(userId, termId),
     queryFn: () => client().getFriendTimetable({ userId, termId }),
   }),
+  /** The caller's free periods of the week from `start`, each with the friends (`only`, or all) free then too. */
+  free: (client: Timetable, start: string, only: string[]) => ({
+    queryKey: keys.free(start, only),
+    queryFn: () => client().findCommonFreePeriods({ startDate: start, days: 7, userIds: only }),
+  }),
   /** The period times a term can start from. */
   presets: (client: Timetable) => ({
     queryKey: keys.presets,
@@ -132,7 +137,6 @@ export const schoolQueries = {
     getNextPageParam: (page: school.ListStudySessionsResponse) =>
       page.page?.nextCursor || undefined,
   }),
-  /** Friends studying right now, as the server lets the caller see them. */
   /** The week's ranking among friends who joined it: the week of `anchor`, this one when empty. */
   ranking: (client: Study, anchor = "") => ({
     queryKey: keys.ranking(anchor),
@@ -144,6 +148,7 @@ export const schoolQueries = {
     queryFn: async () =>
       (await client().listStudyCheers({ sessionId, page: { limit: 100 } })).cheers,
   }),
+  /** Friends studying right now, as the server lets the caller see them. */
   studying: (client: Study) => ({
     queryKey: keys.studying,
     queryFn: async () => (await client().listStudyingFriends({})).friends,

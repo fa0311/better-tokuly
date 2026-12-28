@@ -12,10 +12,8 @@ export default [
     name: "school/term",
     options: () => ({ title: i18n.t("mobile:school.termTitle"), presentation: "modal" }),
   },
-  {
-    name: "school/subject",
-    options: () => ({ title: i18n.t("school:subjects.add"), presentation: "modal" }),
-  },
+  { name: "school/subjects", options: () => ({ title: i18n.t("school:subjects.title") }) },
+  { name: "school/days-off", options: () => ({ title: i18n.t("school:overrides.title") }) },
   { name: "school/rooms" },
   { name: "school/room", options: () => ({ title: i18n.t("school:rooms.one") }) },
   {

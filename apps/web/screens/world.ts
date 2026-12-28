@@ -1592,13 +1592,21 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       },
       me,
     );
-    const { cases } = await rpc<{ cases?: { id: string }[] }>(
-      request,
-      "tokuly.admin.v1.ModerationService/ListCases",
-      {},
-      admin,
-    );
-    return cases?.[0]?.id ?? "";
+    // A worker makes the case of the report.
+    let found = "";
+    await expect
+      .poll(async () => {
+        const { cases } = await rpc<{ cases?: { id: string }[] }>(
+          request,
+          "tokuly.admin.v1.ModerationService/ListCases",
+          {},
+          admin,
+        );
+        found = cases?.[0]?.id ?? "";
+        return found;
+      })
+      .not.toBe("");
+    return found;
   });
 
   const decisions = await step(

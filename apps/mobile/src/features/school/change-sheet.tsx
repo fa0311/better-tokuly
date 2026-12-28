@@ -30,7 +30,9 @@ import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
-import { asAccount, NS, timetableClient, useSubjects } from "./data";
+import { asAccount, NS, timetableClient } from "./data";
+import { DayInput } from "./day-input";
+import { SubjectChoice } from "./subject-choice";
 
 /**
  * One period of one date, opened from the day's classes: a one-off change
@@ -69,7 +71,6 @@ function ChangeForm({
 }) {
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const subjects = useSubjects();
   const [opened] = useState(() => newChangeDraft(day, period));
   const changes = day.classes.filter((item) => item.period === period && item.changeId);
   const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
@@ -154,14 +155,17 @@ function ChangeForm({
             }}
           >
             {(field) => (
-              <field.TextField
-                namespace={NS}
-                testID="change-to-date"
-                label={t("change.toDate")}
-                placeholder="2026-12-01"
-                keyboardType="numbers-and-punctuation"
-                maxLength={10}
-              />
+              <field.Field label={t("change.toDate")} namespace={NS}>
+                {(day: string, change, wrong) => (
+                  <DayInput
+                    testID="change-to-date"
+                    label={t("change.toDate")}
+                    value={day}
+                    onChange={change}
+                    wrong={wrong}
+                  />
+                )}
+              </field.Field>
             )}
           </form.AppField>
           <Chips
@@ -182,21 +186,12 @@ function ChangeForm({
       )}
       {withClass && (
         <>
-          <Chips
+          <SubjectChoice
+            testID="change-subject"
             label={
               kind === school.ChangeKind.REPLACED ? t("change.replacedSubject") : t("subjects.one")
             }
-            testID="change-subject"
             value={subjectId}
-            options={[
-              ...(kind === school.ChangeKind.REPLACED
-                ? [{ value: "", label: t("subjects.none") }]
-                : []),
-              ...(subjects.data ?? []).map((subject) => ({
-                value: subject.id,
-                label: subject.name,
-              })),
-            ]}
             onChange={(next) => form.setFieldValue("subjectId", next)}
           />
           <FieldRow className="flex-row gap-3">

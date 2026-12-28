@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -28,28 +28,48 @@ export function AssignmentsScreen() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>("open");
+  const counts = useAssignments(FILTERS[tab]).data;
   const add = () => router.push("/school/new-assignment");
   return (
     <View className="flex-1 bg-bg" testID="school-assignments-screen">
-      <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
+      <View className="gap-2 px-4 pt-3 pb-2">
         <Tabs
           testID="assignments-tab"
           items={[
-            { value: "open", label: t("assignments.tabs.open") },
+            {
+              value: "open",
+              label: t("assignments.tabs.open"),
+              badge: tab === "open" ? 0 : (counts?.overdueCount ?? 0),
+            },
             { value: "done", label: t("assignments.tabs.done") },
             { value: "all", label: t("assignments.tabs.all") },
           ]}
           value={tab}
           onChange={setTab}
         />
-        <Button
-          testID="assignment-add"
-          size="sm"
-          icon={<Plus size={16} color={colors["on-brand"]} />}
-          onPress={add}
-        >
-          {t("assignments.addAction")}
-        </Button>
+        {/* The button keeps the line while the counts are on their way, or are nothing. */}
+        <View className="flex-row items-center justify-between gap-2 pl-1">
+          <Text testID="assignments-counts" className="flex-1 text-sm font-bold text-ink-soft">
+            {tab === "open" && counts && counts.openCount > 0 && (
+              <>
+                {t("assignments.openCount", { count: counts.openCount })}
+                {counts.overdueCount > 0 && (
+                  <Text className="text-danger">
+                    {` · ${t("assignments.overdueCount", { count: counts.overdueCount })}`}
+                  </Text>
+                )}
+              </>
+            )}
+          </Text>
+          <Button
+            testID="assignment-add"
+            size="sm"
+            icon={<Plus size={16} color={colors["on-brand"]} />}
+            onPress={add}
+          >
+            {t("assignments.addAction")}
+          </Button>
+        </View>
       </View>
       <TabPages values={["open", "done", "all"] as const} value={tab} onChange={setTab}>
         {(page) => <Assignments tab={page} onAdd={add} />}

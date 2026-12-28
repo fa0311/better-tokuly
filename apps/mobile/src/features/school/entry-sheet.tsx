@@ -1,15 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
-import type { GridEntry } from "@tokuly/core/school";
+import type { GridEntry, Slot } from "@tokuly/core/school";
 import {
   SCHOOL_MEMO_MAX,
   SCHOOL_NAME_MAX,
   schoolLineRule,
   schoolMemoRule,
 } from "@tokuly/core/school/rules";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -18,28 +20,27 @@ import { errorMessage } from "#/lib/errors";
 import { asAccount, NS, timetableClient } from "./data";
 
 /**
- * A class of the timetable, opened from the grid: its room, teacher and
- * memo (the memo only the caller sees), saved as the class of the same
- * slot; or the class taken out.
+ * A slot of the timetable, opened from the grid: its class's room, teacher and memo (the memo
+ * only the caller sees), saved as the class of the same slot; or the class taken out. A slot with
+ * a class in each of the A and B weeks offers both.
  */
 export function EntrySheet({
-  entry,
+  slot,
   termId,
   onClose,
   onChanged,
 }: {
-  entry: GridEntry | undefined;
+  /** Unset: closed. */
+  slot: Slot | undefined;
   termId: string;
   onClose(): void;
   onChanged(): void;
 }) {
   return (
-    <Sheet visible={Boolean(entry)} onClose={onClose} testID="timetable-entry">
-      {entry && (
-        // A new class is a new form.
-        <EntryForm
-          key={entry.id}
-          entry={entry}
+    <Sheet visible={Boolean(slot)} onClose={onClose} testID="timetable-entry">
+      {slot && (
+        <SlotForm
+          slot={slot}
           termId={termId}
           onDone={() => {
             onChanged();
@@ -48,6 +49,39 @@ export function EntrySheet({
         />
       )}
     </Sheet>
+  );
+}
+
+function SlotForm({ slot, ...form }: { slot: Slot; termId: string; onDone(): void }) {
+  const { t } = useTranslation(NS);
+  const classes = [slot.every, slot.a, slot.b].filter((entry): entry is GridEntry =>
+    Boolean(entry),
+  );
+  const [chosen, setChosen] = useState(classes[0]?.id);
+  const entry = classes.find((item) => item.id === chosen) ?? classes[0];
+  if (!entry) return null;
+  return (
+    <FormScrollView contentContainerClassName="gap-4">
+      {classes.length > 1 && (
+        <ChoiceChips
+          testID="entry-week"
+          label={t("timetable.pattern")}
+          value={entry.weekPattern}
+          onChange={(pattern) =>
+            setChosen(classes.find((item) => item.weekPattern === pattern)?.id)
+          }
+          options={classes.map((item) => ({
+            value: item.weekPattern,
+            label:
+              item.weekPattern === school.WeekPattern.B
+                ? t("timetable.weekB")
+                : t("timetable.weekA"),
+          }))}
+        />
+      )}
+      {/* Another class is another form. */}
+      <EntryForm key={entry.id} entry={entry} {...form} />
+    </FormScrollView>
   );
 }
 
@@ -96,7 +130,7 @@ function EntryForm({
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   return (
-    <FormScrollView contentContainerClassName="gap-4">
+    <>
       <View className="gap-0.5">
         <Text className="text-xl font-black text-ink">
           {entry.subject?.emoji ? `${entry.subject.emoji} ` : ""}
@@ -120,6 +154,7 @@ function EntryForm({
             namespace={NS}
             testID="entry-room"
             label={t("subjects.room")}
+            placeholder={entry.subject?.room}
             maxLength={SCHOOL_NAME_MAX}
           />
         )}
@@ -130,6 +165,7 @@ function EntryForm({
             namespace={NS}
             testID="entry-teacher"
             label={t("subjects.teacher")}
+            placeholder={entry.subject?.teacher}
             maxLength={SCHOOL_NAME_MAX}
           />
         )}
@@ -161,6 +197,6 @@ function EntryForm({
       >
         {t("timetable.removeClass")}
       </Button>
-    </FormScrollView>
+    </>
   );
 }

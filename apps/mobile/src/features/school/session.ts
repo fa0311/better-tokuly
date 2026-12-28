@@ -161,6 +161,18 @@ const REMINDER_ID = "school.study.idle";
 /** How long before the server's limit the reminder comes at the latest: time to pick the phone up. */
 const REMINDER_LEAD_SECONDS = 120;
 
+const REMINDER_WORDS = {
+  work: {
+    title: "mobile:school.phaseReminder.work.title",
+    body: "mobile:school.phaseReminder.work.body",
+  },
+  break: {
+    title: "mobile:school.phaseReminder.break.title",
+    body: "mobile:school.phaseReminder.break.body",
+  },
+  idle: { title: "mobile:school.idleReminder.title", body: "mobile:school.idleReminder.body" },
+} as const;
+
 /**
  * When the reminder for a timer going off screen now comes, in seconds from
  * now, and which one it is. The server gives up the idle limit after the
@@ -172,16 +184,16 @@ export function reminderFor(
   session: school.StudySession,
   idleSeconds: number,
   nowMs: number,
-): { seconds: number; key: string } {
+): { seconds: number; key: keyof typeof REMINDER_WORDS } {
   const believedMs = Math.max(heardAtMs, phaseEndAt(session.timer, heardAtMs) ?? 0);
   const latestMs = believedMs + (idleSeconds - REMINDER_LEAD_SECONDS) * 1000;
   const phaseEndMs = phaseEndAt(session.timer, nowMs);
   const key =
     phaseEndMs !== undefined && phaseEndMs <= latestMs
       ? isBreak(timerAt(session.timer, nowMs).phase)
-        ? "mobile:school.phaseReminder.break"
-        : "mobile:school.phaseReminder.work"
-      : "mobile:school.idleReminder";
+        ? "break"
+        : "work"
+      : "idle";
   const atMs = Math.min(phaseEndMs ?? latestMs, latestMs);
   return { seconds: Math.max(60, (atMs - nowMs) / 1000), key };
 }
@@ -212,8 +224,8 @@ export function remindBeforeIdle(): Promise<void> {
     await scheduleReminder(
       REMINDER_ID,
       {
-        title: i18n.t(`${reminder.key}.title`),
-        body: i18n.t(`${reminder.key}.body`),
+        title: i18n.t(REMINDER_WORDS[reminder.key].title),
+        body: i18n.t(REMINDER_WORDS[reminder.key].body),
         path: "/school/study",
         channel: "school",
       },

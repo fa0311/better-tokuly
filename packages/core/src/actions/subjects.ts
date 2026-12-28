@@ -37,6 +37,12 @@ export interface MeNow {
   community?: string;
 }
 
+/** Where a plan or an event is: a point, or only what somebody called it. */
+interface Whereabouts {
+  at?: Point;
+  called?: string;
+}
+
 /** What identifies each subject: enough to lead somewhere with it filled in. */
 export interface Subjects {
   /** A person: a friend, or a stranger on their profile (`said.relationship`). */
@@ -58,8 +64,8 @@ export interface Subjects {
     /** Whose page the author's name opens: a person's or a channel's. */
     author?: { handle: string; channel?: boolean };
   };
-  plan: { id: string; at?: Point };
-  event: { id: string; community: string; at?: Point };
+  plan: { id: string } & Whereabouts;
+  event: { id: string; community: string } & Whereabouts;
   /** By its handle. */
   community: { handle: string };
   /** A conversation as itself: a group chat, or the one a call was in. */
@@ -579,6 +585,15 @@ const SHARED_AS = {
 
 // ── A plan, an event ─────────────────────────────────────────────────────────────────────────
 
+/**
+ * A place with a point is gone to from here, and its sheet on the map has 経路; one that is only
+ * words has no point to go to, and a map app looks the words up.
+ */
+const GO_THERE: readonly Action<"plan" | "event">[] = [
+  { id: "wayThere", fits: ({ at }) => Boolean(at) },
+  { id: "directions", fits: ({ at, called }) => !at && Boolean(called) },
+];
+
 const PLAN: readonly Action<"plan">[] = [
   {
     // `PlanService/RespondToPlan`; the host is coming anyway.
@@ -592,7 +607,7 @@ const PLAN: readonly Action<"plan">[] = [
             ? { key: "errors:PLAN_OVER" }
             : true,
   },
-  { id: "wayThere", fits: ({ at }) => Boolean(at) },
+  ...GO_THERE,
   { id: "comments" },
   { id: "share" },
   { id: "showOnMap", path: ({ at }) => at && address("/map", { at: latLng(at) }) },
@@ -632,7 +647,7 @@ const EVENT: readonly Action<"event">[] = [
       return toMillis(said.endsAt) <= said.now ? { key: "errors:EVENT_ENDED" } : member;
     },
   },
-  { id: "wayThere", fits: ({ at }) => Boolean(at) },
+  ...GO_THERE,
   { id: "comments" },
   { id: "share", allowed: mayShare },
   { id: "showOnMap", path: ({ at }) => at && address("/map", { at: latLng(at) }) },

@@ -1,6 +1,8 @@
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { buyCoins } from "./coins";
 import {
   type Account,
+  atRest,
   befriend,
   createSharingAccount,
   expect,
@@ -119,7 +121,7 @@ test("a friend's drop is sealed until one is there, and tells its author who ope
   await page.goto(`/map?drop=${here}`);
   await expect(sheet.getByTestId("drop-says")).toHaveText("着いたね！ひらいてみよう");
   const openButton = sheet.getByRole("button", { name: "ひらく" });
-  await slidIn(sheet);
+  await atRest(sheet);
   const before = await openButton.boundingBox();
   await page.waitForTimeout(1_500);
   expect(await openButton.boundingBox()).toEqual(before);
@@ -144,42 +146,6 @@ test("a friend's drop is sealed until one is there, and tells its author who ope
   await expect(sheet).toBeHidden({ timeout: 15_000 });
   await expect(page.getByText("このドロップはもうないよ")).toBeVisible();
 });
-
-/** The sheet stands where it stays: beside the map it slides in by a few pixels. */
-const slidIn = (sheet: Locator) =>
-  expect
-    .poll(() =>
-      sheet.evaluate((element) => {
-        const above = [element, element.parentElement, ...element.querySelectorAll("*")];
-        return above.some((part) =>
-          part
-            ?.getAnimations()
-            .some(
-              ({ playState, effect }) =>
-                playState === "running" && effect?.getComputedTiming().endTime !== Infinity,
-            ),
-        );
-      }),
-    )
-    .toBe(false);
-
-/** Coins for `who`, as the shop sells them. */
-async function buyCoins(request: APIRequestContext, who: Account) {
-  const { packages } = await rpc<{ packages: { id: string; sku: string }[] }>(
-    request,
-    "tokuly.wallet.v1.WalletService/ListCoinPackages",
-    {},
-    who,
-  );
-  const packageId = packages.find(({ sku }) => sku === "coins_500")?.id;
-  const idempotencyKey = `buy-${who.handle}`;
-  await rpc(
-    request,
-    "tokuly.wallet.v1.WalletService/StartPurchase",
-    { packageId, idempotencyKey },
-    who,
-  );
-}
 
 const coinsOf = async (request: APIRequestContext, who: Account) => {
   const { balance } = await rpc<{ balance: { coins?: string; earnings?: string } }>(
@@ -214,7 +180,7 @@ test("coins are put in a drop, leave the wallet, and come back when it is delete
   await page.screenshot({ path: testInfo.outputPath("gift-short.png") });
 
   // Bought elsewhere, it is there without asking.
-  await buyCoins(request, me);
+  await buyCoins(request, me, "coins_500");
   await expect(gift.getByRole("alert")).toBeHidden({ timeout: 15_000 });
   await gift.getByRole("radio", { name: "先着3人でわける" }).click();
   await expect(gift).toContainText("手数料30%");
@@ -249,7 +215,7 @@ test("a friend's drop says that there is a gift in it, and the first one there f
   test.slow();
   const aoi = await createSharingAccount(request, "Aoi");
   await befriend(request, me, aoi);
-  await buyCoins(request, aoi);
+  await buyCoins(request, aoi, "coins_500");
   const withGift = async (key: string) => {
     const { drop } = await rpc<{ drop: { id: string } }>(
       request,
@@ -283,7 +249,7 @@ test("a friend's drop says that there is a gift in it, and the first one there f
   await expect(note).toHaveText(/コインのギフトが入ってるよ！/, { timeout: 20_000 });
   await expect(sheet).not.toContainText("100");
   const open = sheet.getByRole("button", { name: "ひらく" });
-  await slidIn(sheet);
+  await atRest(sheet);
   const before = await open.boundingBox();
   await page.waitForTimeout(1_500);
   expect(await open.boundingBox()).toEqual(before);

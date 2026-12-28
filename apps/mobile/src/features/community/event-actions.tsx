@@ -10,6 +10,7 @@ import { ActionRow, type ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useWayThere } from "#/features/map/way-there";
 import { errorMessage } from "#/lib/errors";
+import { openInMaps } from "#/lib/maps";
 import { asAccount, eventClient, NS } from "./data";
 import { useJoin } from "./membership";
 
@@ -24,6 +25,7 @@ export const eventSubject = (
   id: event.id,
   community: c.handle,
   at: event.online ? undefined : event.place?.location,
+  called: event.online ? undefined : event.place?.name,
 });
 
 export const eventOffers = (
@@ -115,6 +117,7 @@ export function useEventRuns(
         onPress: choose,
       })),
       wayThere: wayThere.open,
+      directions: () => event.place && openInMaps(event.place),
       comments: comments ?? (() => router.push(`/g/${c.handle}/e/${event.id}?comments=1`)),
       share: share.open,
     },

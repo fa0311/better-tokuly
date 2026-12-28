@@ -6,13 +6,14 @@ import type { LinkTarget } from "#/seams/links";
  * reminder and a friend's profile card lead), the assignments, where the
  * assignment reminders lead, the exams, the timetable, and the study rooms,
  * where an invitation leads, and a friend's timetable, where the card on
- * their profile leads, and the settings. The list of friends' timetables stays
- * on the web screens, signed in.
+ * their profile leads, the list of them with the free periods, and the settings. An address
+ * this version does not know (a newer server's) opens the web's page, signed in.
  */
 export default [
   { path: /^\/school\/?$/, screen: () => "/school" },
   { path: /^\/school\/study\/?$/, screen: () => "/school/study" },
   { path: /^\/school\/settings\/?$/, screen: () => "/school/settings" },
+  { path: /^\/school\/friends\/?$/, screen: () => "/school/friends" },
   { path: /^\/school\/assignments\/?$/, screen: () => "/school/assignments" },
   { path: /^\/school\/exams\/?$/, screen: () => "/school/exams" },
   { path: /^\/school\/exams\/([^/?#]+)\/?$/, screen: (match) => `/school/exam?examId=${match[1]}` },

@@ -33,8 +33,14 @@ output.words = `ベンチの裏を見てね ${friend.handle.slice(-4)}`;
 // Both have coins, and the friend's drop has some in it.
 for (const { handle, token } of [me, friend]) {
   const { packages } = call("tokuly.wallet.v1.WalletService/ListCoinPackages", {}, token);
-  const { id } = packages.find(({ sku }) => sku === "coins_500");
-  const purchase = { packageId: id, idempotencyKey: `buy-${handle}` };
+  const shown = packages.find(({ sku }) => sku === "coins_500");
+  const purchase = {
+    packageId: shown.id,
+    expectedPrice: shown.priceMinor,
+    expectedCurrency: shown.currency,
+    expectedCoins: String(Number(shown.coins) + Number(shown.bonusCoins || 0)),
+    idempotencyKey: `buy-${handle}`,
+  };
   call("tokuly.wallet.v1.WalletService/StartPurchase", purchase, token);
 }
 output.drop = call(

@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type MessageInitShape, school } from "@tokuly/api";
+import { STUDYING_FOR } from "@tokuly/core/audience/school";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { AudienceField } from "#/components/audience-field";
 import { Panel } from "#/components/card";
-import { SelectField, SwitchRow } from "#/components/form-rows";
+import { SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -104,21 +106,13 @@ export function SchoolSettingsScreen() {
             onCommit={(dailyGoalMinutes) => update.mutate({ dailyGoalMinutes })}
           />
         </View>
-        <SelectField
+        <AudienceField
           testID="school-settings-visibility"
-          label={t("settings.visibility")}
-          hint={t("settings.visibilityHint")}
-          value={String(data.studyVisibility || school.StudyVisibility.FRIENDS)}
-          onChange={(value) =>
-            update.mutate({ studyVisibility: Number(value) as school.StudyVisibility })
-          }
-          options={[
-            {
-              value: String(school.StudyVisibility.FRIENDS),
-              label: t("settings.visibilityFriends"),
-            },
-            { value: String(school.StudyVisibility.NOBODY), label: t("settings.visibilityNobody") },
-          ]}
+          what={t("settings.studying")}
+          offer={STUDYING_FOR}
+          value={data.studyVisibility || school.StudyVisibility.FRIENDS}
+          onChange={(studyVisibility) => update.mutate({ studyVisibility })}
+          note={t("settings.visibilityHint")}
         />
         <SwitchRow
           testID="school-settings-activity"
