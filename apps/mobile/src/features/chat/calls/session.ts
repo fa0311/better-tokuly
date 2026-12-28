@@ -115,15 +115,20 @@ const inCall: VoiceGuest = {
   letGo: () => hangUp(),
 };
 
-/** Lets go of the connection and the devices, and closes the call screen. */
-async function close(): Promise<void> {
+/** Lets go of the connection and the devices, and closes the call screen. `true`: the way back into a room was offered. */
+async function close(): Promise<boolean> {
   const leaving = room;
   room = null;
   owner = null;
   useCallSession.setState({ active: null });
   stopScreen();
   if (leaving) await closeRoom(leaving);
-  voice.giveBack(inCall);
+  return voice.giveBack(inCall);
+}
+
+/** The call is over, and not by this person's hand: they are told once, by the way back where there is one. */
+async function closeEnded(): Promise<void> {
+  if (!(await close())) say(CHAT_ANSWERS, "call.toast.ended");
 }
 
 async function connect(
@@ -346,8 +351,7 @@ export async function hangUp(): Promise<void> {
 /** The call ended for everyone (an event said so): close the screen without leaving again. */
 export function callEnded(callId: string): void {
   if (useCallSession.getState().active?.callId !== callId) return;
-  say(CHAT_ANSWERS, "call.toast.ended");
-  void close();
+  void closeEnded();
 }
 
 export function setMinimized(minimized: boolean): void {

@@ -425,13 +425,17 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
       interrupted = at;
     },
 
-    /** It is done with it. After a call that took the person out of a room, the way back is offered. */
-    giveBack(by: VoiceGuest): void {
-      if (guest !== by) return;
+    /**
+     * It is done with it. After a call that took the person out of a room, the way back is offered:
+     * then `true`, and that has said the call is over.
+     */
+    giveBack(by: VoiceGuest): boolean {
+      if (guest !== by) return false;
       guest = null;
       const back = interrupted;
       interrupted = null;
       if (back) media.offerBack(back.room, () => void enter(back));
+      return back !== null;
     },
 
     /** The room or hangout says the person is outside (an event): closes without leaving again. */

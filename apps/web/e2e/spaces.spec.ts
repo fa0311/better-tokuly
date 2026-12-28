@@ -622,6 +622,7 @@ test("taking a chat call while on stage: one step says what is left, and the way
   await theirs.getByRole("button", { name: "通話を終了" }).click();
   await expect(page.getByTestId("call-screen")).toHaveCount(0);
   await expect(page.getByText("通話がおわったよ。「通話とルーム」にもどる？")).toBeVisible();
+  await expect(page.getByText("通話が終了したよ")).toHaveCount(0);
   await page.getByRole("button", { name: "もどる", exact: true }).click();
   await expect(page.getByTestId("leave-room")).toBeVisible({ timeout: 20_000 });
   await theirs.context().close();
@@ -737,6 +738,86 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   await theirs.goto(`/hangouts/${hangoutId}`);
   await expect(theirs).toHaveURL(new RegExp(`/spaces/hangouts/${hangoutId}$`));
   await expect(theirs.getByTestId("hangout-inside")).toContainText("me");
+  await theirs.context().close();
+});
+
+test("from a room into a hangout: one step says what is left, then talking, another speaker, muted and out", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  const friend = await friendOf(request, me, "rio");
+  const host = await createAccount(request, "host");
+  const space = await liveRoom(request, host, { title: "きいてる部屋" });
+  const { hangout } = await rpc<{ hangout: { id: string } }>(
+    request,
+    `${HANGOUTS}/CreateHangout`,
+    { name: "いつメン", inviteeIds: [friend.userId] },
+    me,
+  );
+  await rpc(
+    request,
+    `${HANGOUTS}/RespondToHangoutInvite`,
+    { hangoutId: hangout.id, accept: true },
+    friend,
+  );
+  const theirs = await browserOf(browser, testInfo, friend);
+  await theirs.goto(`/spaces/hangouts/${hangout.id}`);
+  await theirs.getByTestId("join-hangout").click();
+  await expect(theirs.getByTestId("leave-hangout")).toBeVisible({ timeout: 20_000 });
+
+  await enter(page, space);
+  await page.getByRole("link", { name: "ルームを小さくして一覧へ" }).click();
+  await page.getByRole("tab", { name: /たまり場/ }).click();
+  await page.getByTestId("hangout-card").filter({ hasText: "いつメン" }).click();
+  await page.getByTestId("join-hangout").click();
+  const ask = page.getByRole("dialog");
+  await expect(ask).toContainText("「きいてる部屋」から退出する？");
+  // Not now: the room is still the one they are in, and nobody saw them in the hangout.
+  await ask.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByTestId("join-hangout")).toBeVisible();
+  await expect(page.getByTestId("mini-player")).toContainText("きいてる部屋");
+  await expect(theirs.getByTestId("hangout-inside-count")).toHaveText("今1人いるよ");
+
+  await page.getByTestId("join-hangout").click();
+  await page.getByRole("dialog").getByRole("button", { name: "ぬけてたまり場に入る" }).click();
+  await expect(page.getByTestId("leave-hangout")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("mini-player")).toHaveCount(0);
+  const mine = theirs.getByTestId("hangout-inside").locator("li").filter({ hasText: "me" });
+  await expect(mine).toHaveAttribute("data-mic", "on", { timeout: 20_000 });
+  await expect(async () => {
+    const { participants } = await rpc<{ participants?: { user?: { id: string } }[] }>(
+      request,
+      `${SPACES}/ListParticipants`,
+      { spaceId: space.id, filter: "PARTICIPANT_FILTER_AUDIENCE" },
+      host,
+    );
+    expect(participants ?? []).toHaveLength(0);
+  }).toPass({ timeout: 10_000 });
+
+  // Another speaker, while talking: the choice stays when the dialog opens again.
+  const devices = async () => {
+    await page.getByRole("button", { name: "その他" }).first().click();
+    await page.getByRole("menuitem", { name: "マイクとスピーカー" }).click();
+    return page.getByRole("combobox", { name: "スピーカー" });
+  };
+  const speaker = await devices();
+  await speaker.click();
+  const other = page.getByRole("option").last();
+  const chosen = (await other.textContent()) ?? "";
+  await other.click();
+  await expect(speaker).toContainText(chosen);
+  await page.keyboard.press("Escape");
+  await expect(await devices()).toContainText(chosen);
+  await page.keyboard.press("Escape");
+  await expect(mine).toHaveAttribute("data-mic", "on");
+
+  await page.getByTestId("mic-toggle").click();
+  await expect(page.getByTestId("mic-toggle")).toHaveAttribute("aria-pressed", "false");
+  await expect(mine).not.toHaveAttribute("data-mic");
+  await page.getByTestId("leave-hangout").click();
+  await expect(theirs.getByTestId("hangout-inside-count")).toHaveText("今1人いるよ");
   await theirs.context().close();
 });
 
