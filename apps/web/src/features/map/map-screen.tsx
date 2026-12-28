@@ -46,6 +46,7 @@ import { NotificationsBell } from "#/components/notifications-bell";
 import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { NothingStrip } from "#/features/create/nothing";
@@ -98,13 +99,15 @@ import { endReplay, isLivePanel, startReplay, useReplay, useReplaying } from "./
 import { SafetyPanel, SosBanners } from "./safety";
 import { SharesPanel } from "./shares";
 import { useCoveredInset, useIsWide } from "./sheet";
-import { StoryPanel, StoryTray } from "./stories";
+import { StoryPanel } from "./stories";
 import { OpenSubject } from "./subject";
 import { TripChips, TripLayer, TripsPanel } from "./trips";
 import { setTurf, useTurf, useTurfShown } from "./turf-store";
 import { type Panel, useFocusedUserId, useMapUi } from "./ui-store";
 
 // What friends do in every feature: their own data and pictures, not in the map's first download.
+// Its lists are read after the map is there: its place is held for as long.
+const DayRow = onDemand(() => import("./day-row").then((module) => module.DayRow));
 const HappeningsLayer = onDemand(() =>
   import("./happenings").then((module) => module.HappeningsLayer),
 );
@@ -877,7 +880,9 @@ function TopChrome(opening: Opening) {
           <SectionSwitcher parent="map" onMap />
         </div>
         <MapTitle {...opening} />
-        <StoryTray />
+        <Suspense fallback={<Held />}>
+          <DayRow />
+        </Suspense>
         <div className="flex flex-wrap items-start gap-2">
           <GhostIndicator />
           <TripChips />

@@ -11,11 +11,11 @@ const StoryViewer = onDemand(
 export function StoryViewerHost() {
   const reels = useStoryViewer((state) => state.reels);
   const reelIndex = useStoryViewer((state) => state.reelIndex);
-  const storyId = useStoryViewer((state) => state.storyId);
+  const postId = useStoryViewer((state) => state.postId);
   if (!reels) return null;
   return (
     <Suspense fallback={null}>
-      <StoryViewer reels={reels} startReel={reelIndex} startStoryId={storyId} />
+      <StoryViewer reels={reels} startReel={reelIndex} startPostId={postId} />
     </Suspense>
   );
 }

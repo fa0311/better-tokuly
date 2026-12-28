@@ -3,9 +3,8 @@ import { toMillis } from "@tokuly/api";
 import { reelAt, reelQuery } from "@tokuly/core/happenings";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { UserName, useNameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { useOpenPath } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -21,61 +20,6 @@ import { useMapUi } from "./ui-store";
 
 /** How long one story item stays up before the reel moves on. */
 const ITEM_MS = 6000;
-
-/** The row of friends with recent located activity: tap a face to play their reel along the map. */
-export function StoryTray() {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("map");
-  const { data, isLoading } = useStoryTray();
-  const open = useMapUi((state) => state.open);
-  const [shown, setShown] = useState(false);
-  const some = Boolean(data?.entries.length);
-  if (some && !shown) setShown(true);
-  if (isLoading) return <Held />;
-  // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
-  if (!data || !shown) return null;
-  return (
-    <ul
-      className={cn(
-        "scrollbar-none -mx-4 flex min-h-20 gap-2.5 overflow-x-auto px-4 py-1",
-        some && "pointer-events-auto",
-      )}
-      data-testid="story-tray"
-      aria-label={t("stories.title")}
-    >
-      {data.entries.map((entry) => {
-        const user = entry.user;
-        if (!user) return null;
-        const unseen = entry.unseenCount > 0;
-        return (
-          <li key={user.id} className="shrink-0">
-            <button
-              type="button"
-              data-unseen={unseen || undefined}
-              onClick={() => open({ kind: "story", userId: user.id })}
-              className="pressable flex w-14 shrink-0 flex-col items-center gap-0.5"
-              aria-label={t("stories.play", { name: nameOf({ user }), count: entry.itemCount })}
-            >
-              <span
-                className={cn(
-                  "rounded-[1.1rem] p-[3px]",
-                  unseen ? "bg-linear-to-br from-brand via-pink to-sun" : "bg-line",
-                )}
-              >
-                <span className="block rounded-[0.95rem] bg-surface p-[2px]">
-                  <Avatar user={user} size="md" />
-                </span>
-              </span>
-              <span className="glass w-full truncate rounded-full px-1 text-center text-[10px] font-black">
-                <UserName user={user} link={false} />
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 /** One person's reel: each item in turn, with the map flying to where it happened. */
 export function StoryPanel({ userId }: { userId: string }) {

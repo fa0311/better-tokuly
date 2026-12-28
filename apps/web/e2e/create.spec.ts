@@ -78,7 +78,7 @@ test("the sheet offers everything, in one order, and moves nothing under it", as
   me: _,
 }) => {
   await page.goto("/notes");
-  const tray = page.getByTestId("story-tray");
+  const tray = page.getByTestId("day-row");
   // At rest: the page slides in.
   await tray.scrollIntoViewIfNeeded();
   const before = await tray.boundingBox();

@@ -338,7 +338,7 @@ test("the notes open on what friends wrote, under their stories, and one's own n
     "aria-selected",
     "true",
   );
-  await expect(page.getByTestId("story-tray")).toBeVisible();
+  await expect(page.getByTestId("day-row")).toBeVisible();
   await expect(page.getByTestId("timeline").getByTestId("note").first()).toBeVisible();
 
   // An address from when there was a fifth tab opens on the first.

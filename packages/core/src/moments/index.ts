@@ -67,4 +67,5 @@ export {
   vlogHours,
   vlogQueries,
   vlogsChanged,
+  vlogViewed,
 } from "./vlog";
