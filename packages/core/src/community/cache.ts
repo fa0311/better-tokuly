@@ -454,6 +454,18 @@ export function rereadCommunity(queryClient: QueryClient, communityId: string): 
 }
 
 /**
+ * The caller may not follow a community any more: removed, banned, or it was closed. It is read
+ * again, which shows its front door (or "not found"), and so is a plan of it that is open.
+ */
+export function communityLeft(
+  queryClient: QueryClient,
+  { id, handle }: Pick<community.Community, "id" | "handle">,
+): void {
+  void queryClient.invalidateQueries({ queryKey: keys.community(handle) });
+  void reread(queryClient, plansOfCommunity(queryClient, id));
+}
+
+/**
  * Reads a thread again wherever it is open under an address (UUID or short
  * ID), replacing a read on its way. A page still on its first read may be
  * this thread under its short ID: it is read again too.

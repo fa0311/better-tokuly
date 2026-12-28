@@ -2,7 +2,6 @@ import { community } from "@tokuly/api";
 import * as v from "valibot";
 import { checkPoll, type PollDraft, THREAD_POLL } from "../polls";
 import { protoMaxItems } from "../proto-rules";
-import { webAddressRule, wholeNumberRule } from "../text-rules";
 import {
   CHANNEL_DESCRIPTION_LENGTH,
   CHANNEL_NAME_LENGTH,

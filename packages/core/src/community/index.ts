@@ -9,6 +9,7 @@
 export { imageUrl } from "../media/image";
 export {
   applyCommunityEvent,
+  communityLeft,
   dropClosedCommunity,
   dropFromList,
   dropMember,

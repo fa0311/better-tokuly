@@ -48,6 +48,7 @@ import { CommentsSheet } from "#/features/comments";
 import { HistorySheet } from "#/features/community/manage/sheets";
 import { CommunityIcon } from "#/features/community/parts";
 import { useCommunitySubject } from "#/features/community/subject";
+import { useCommunityTopic } from "#/features/community/topic";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
@@ -80,6 +81,8 @@ export function PlanScreen({ planId }: { planId: string }) {
   const query = usePlan(planId);
   const plan = query.data;
   const circle = usePlanCommunity(plan);
+  // Answers and changes to a community's plan are told on its topic, those among friends to each.
+  useCommunityTopic(circle.data);
   const c = plan?.community ? (circle.data ?? undefined) : undefined;
   useCommunitySubject(c);
   // The community's own refusal is worded as its page words it.

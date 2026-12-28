@@ -16,7 +16,7 @@ import {
 } from "./model";
 
 const R = community.MemberRole;
-const at = (ms: number) => ({ seconds: BigInt(ms / 1000), nanos: 0 }) as never;
+const _at = (ms: number) => ({ seconds: BigInt(ms / 1000), nanos: 0 }) as never;
 
 describe("CATEGORIES", () => {
   it("names every category the address may carry, in the same order", () => {

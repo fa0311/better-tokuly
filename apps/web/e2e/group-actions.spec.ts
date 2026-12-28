@@ -65,7 +65,7 @@ test("a member starts a thread, a plan of the community and one with friends fro
   await expect(page.getByText(friend.displayName)).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("of-community.png"), fullPage: true });
   await page.goto(`/g/${community.handle}`);
-  await actions.getByRole("link", { name: "予定をつくる" }).click();
+  await actions.getByRole("link", { name: "予定をつくる", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/plans/new\\?community=${community.handle}`));
   await expect(page.getByText(friend.displayName).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("from-community.png"), fullPage: true });

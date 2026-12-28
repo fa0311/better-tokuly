@@ -210,8 +210,11 @@ test("a plan of a community: its four answers, checking in, a bill split, and th
     ["行けない", "行けない · 1"],
     ["行く！", "行く · 2"],
   ] as const) {
-    await memberPage.getByRole("radio", { name: answer }).click();
-    await expect(memberPage.getByRole("radio", { name: answer })).toBeChecked();
+    const choice = memberPage
+      .getByRole("radiogroup", { name: "あなたの返事" })
+      .getByRole("radio", { name: answer });
+    await choice.click();
+    await expect(choice).toBeChecked();
     await expect(page.getByText(group)).toBeVisible();
   }
 
@@ -259,7 +262,8 @@ test("a full plan among friends has a waiting list and 気になる, as a commun
   await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_GOING" }, going);
 
   await page.goto(`/plans/${plan.id}`);
-  await page.getByRole("radio", { name: "気になる" }).click();
+  const answers = page.getByRole("radiogroup", { name: "あなたの返事" });
+  await answers.getByRole("radio", { name: "気になる" }).click();
   await expect(page.getByText("「気になる」にしたよ")).toBeVisible();
   await page.getByRole("radio", { name: "キャンセル待ちする" }).click();
   await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeVisible();

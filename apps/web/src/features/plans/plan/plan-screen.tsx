@@ -60,6 +60,7 @@ import {
 } from "#/features/comments";
 import { ContentHistoryDialog } from "#/features/community/mod-dialogs";
 import { CommunityIcon } from "#/features/community/parts";
+import { useCommunityTopic } from "#/features/community/topic";
 import { EmojiText } from "#/features/emoji";
 import { ActionTiles, ReactionBar, ReportDialog, TextLinkCard } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
@@ -94,6 +95,8 @@ export function PlanScreen({ planId }: { planId: string }) {
   const query = usePlan(planId);
   const plan = query.data;
   const circle = usePlanCommunity(plan);
+  // Answers and changes to a community's plan are told on its topic, those among friends to each.
+  useCommunityTopic(circle.data);
 
   // The community's own refusal is worded as its page words it.
   if (plan?.community && (notRead(circle) || !circle.data))
