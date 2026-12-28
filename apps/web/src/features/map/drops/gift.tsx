@@ -40,7 +40,7 @@ export function GiftFields({
   const words = (amount: number) =>
     amount === 0
       ? t("drops.gift.none")
-      : t("drops.gift.coins", { coins: amount.toLocaleString("en-US") });
+      : t("drops.gift.coins", { count: amount, coins: amount.toLocaleString("en-US") });
   return (
     <section className="flex flex-col gap-2" data-testid="drop-gift">
       <p className="flex items-center justify-between gap-2 px-1 text-sm font-bold">
@@ -109,7 +109,7 @@ export function GiftNote({ drop }: { drop: geo.Drop }) {
       <p className={yours ? "text-base font-black" : "text-sm font-bold"}>
         <span aria-hidden>{yours ? "🎉 " : "🎁 "}</span>
         {line.key === "map:drops.gift.yours"
-          ? t(line.key, { coins: line.coins.toLocaleString("en-US") })
+          ? t(line.key, { count: Number(line.coins), coins: line.coins.toLocaleString("en-US") })
           : t(line.key)}
       </p>
       {yours && (
@@ -129,7 +129,10 @@ export function OwnGift({ gift }: { gift: geo.DropGift }) {
     <div className="rounded-2xl bg-surface-2 px-4 py-3" data-testid="drop-gift-own">
       <p className="text-sm font-black">
         <span aria-hidden>🎁 </span>
-        {t("drops.gift.mine", { coins: gift.coins.toLocaleString("en-US") })}
+        {t("drops.gift.mine", {
+          count: Number(gift.coins),
+          coins: gift.coins.toLocaleString("en-US"),
+        })}
       </p>
       <p className="text-xs font-bold text-ink-soft">
         {t(key, count)}・

@@ -106,7 +106,9 @@ function AnniversaryCard({ anniversary }: { anniversary: plans.Anniversary }) {
             {anniversary.days}
           </Text>
           <Text className="text-sm font-black" style={{ color: ink }}>
-            {anniversary.countStartDay ? t("anniv.dayNth") : t("anniv.daysUnit")}
+            {t(anniversary.countStartDay ? "anniv.dayNth" : "anniv.daysUnit", {
+              count: anniversary.days,
+            })}
           </Text>
         </View>
       )}

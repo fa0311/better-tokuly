@@ -155,6 +155,7 @@ export function ReceivedGifts({
           <Coins amount={first.totalCoins} />
           <span className="text-sm font-bold text-ink-soft">
             {t("giftHistory.totalNet", {
+              count: Number(first.totalNetCoins),
               coins: first.totalNetCoins.toLocaleString(i18n.language),
             })}
           </span>

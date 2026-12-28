@@ -105,7 +105,7 @@ function Header({
           <ProfileCounts>
             <ProfileCount
               value={c.memberCount}
-              label={t("profile.members")}
+              label={t("profile.members", { count: Number(c.memberCount) })}
               onPress={() => router.push(`/g/${c.handle}/members`)}
             />
           </ProfileCounts>

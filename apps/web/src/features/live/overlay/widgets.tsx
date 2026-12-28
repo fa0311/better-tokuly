@@ -68,6 +68,7 @@ export function ChatBoxWidget({
                 </span>
                 <span className="chat-gift-amount">
                   {t("overlay.coins", {
+                    count: Number(message.gift?.coins ?? 0n),
                     coins: Number(message.gift?.coins ?? 0n).toLocaleString(i18n.language),
                   })}
                 </span>
@@ -115,7 +116,7 @@ export function ChatBoxWidget({
 export function alertTitle(
   alert: live.Alert,
   settings: live.AlertBoxSettings | undefined,
-  t: (key: string, values: Record<string, string>) => string,
+  t: (key: string, values: Record<string, string | number>) => string,
   language: string,
 ): string {
   const values = {
@@ -130,7 +131,13 @@ export function alertTitle(
       : alert.kind === AlertKind.RAID
         ? [settings?.raidTemplate, "overlay.alert.raid"]
         : [settings?.giftTemplate, "overlay.alert.gift"];
-  return template ? fillAlertTemplate(template, values) : t(key, values);
+  return template
+    ? fillAlertTemplate(template, values)
+    : t(key, {
+        ...values,
+        viewers: values.count,
+        count: Number(alert.kind === AlertKind.RAID ? alert.viewerCount : alert.coins),
+      });
 }
 
 export function AlertWidget({

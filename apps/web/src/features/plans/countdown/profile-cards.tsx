@@ -69,7 +69,9 @@ export function ProfilePlans({ cards, user, isSelf, className }: ProfilePlansPro
           {anniversary.data.days && (
             <span className="flex shrink-0 items-baseline gap-1 font-black">
               <span className="text-3xl leading-none tabular-nums">{anniversary.data.days}</span>
-              <span className="text-sm">{t("anniv.daysUnit")}</span>
+              <span className="text-sm">
+                {t("anniv.daysUnit", { count: Number(anniversary.data.days) })}
+              </span>
             </span>
           )}
         </button>

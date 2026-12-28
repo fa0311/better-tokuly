@@ -160,7 +160,11 @@ export function GiftSheet({
       say(
         LIVE_ANSWERS,
         response.gift && !sameGift(attempt, response.gift) ? "gift.otherSent" : "gift.sent",
-        { coins: exact(response.gift?.coins ?? 0n), name: channelName },
+        {
+          count: Number(response.gift?.coins ?? 0n),
+          coins: exact(response.gift?.coins ?? 0n),
+          name: channelName,
+        },
       );
       setLast(null);
       setUnanswered(false);
@@ -231,6 +235,7 @@ export function GiftSheet({
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
                       accessibilityLabel={t("gift.tierLabel", {
+                        count: Number(option.minCoins),
                         level: option.level,
                         coins: exact(option.minCoins),
                       })}
@@ -302,7 +307,7 @@ export function GiftSheet({
                   {t("gift.back")}
                 </Button>
                 <Button testID="gift-confirm" loading={sending} onPress={() => void send()}>
-                  {t("gift.confirm", { coins: exact(coins ?? 0n) })}
+                  {t("gift.confirm", { count: Number(coins ?? 0n), coins: exact(coins ?? 0n) })}
                 </Button>
               </>
             ) : short ? (

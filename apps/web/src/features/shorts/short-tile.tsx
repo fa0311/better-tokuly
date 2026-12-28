@@ -46,6 +46,7 @@ export function ShortTile({ short, context, via, className }: ShortTileProps) {
       data-testid="short-tile"
       aria-label={t("tile.label", {
         caption: short.caption || nameOf({ channel: short.channel }),
+        count: Number(short.viewCount),
         views,
       })}
       className={cn(

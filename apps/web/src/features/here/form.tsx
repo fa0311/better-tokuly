@@ -355,8 +355,11 @@ export function HereForm({ context, user }: { context: HereContext; user: common
         ? t(options.scheduleOpen ? "notes:compose.schedule.submit" : "notes:compose.post")
         : giftCoins > 0 && chosen("drop")
           ? one
-            ? t("map:drops.gift.submit", { coins: giftCoins.toLocaleString("en-US") })
-            : t("here.submitGift", { coins: giftCoins.toLocaleString("en-US") })
+            ? t("map:drops.gift.submit", {
+                count: giftCoins,
+                coins: giftCoins.toLocaleString("en-US"),
+              })
+            : t("here.submitGift", { count: giftCoins, coins: giftCoins.toLocaleString("en-US") })
           : one
             ? t("map:drops.form.submit")
             : t("here.submit");

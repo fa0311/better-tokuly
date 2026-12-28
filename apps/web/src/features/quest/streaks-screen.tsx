@@ -132,7 +132,7 @@ export function StreaksScreen() {
               <SectionTitle>{t("streaks.lost")}</SectionTitle>
               <p className="mt-1 text-sm text-ink-soft">
                 {offer?.available
-                  ? t("streaks.restoreHint", { coins: cost })
+                  ? t("streaks.restoreHint", { count: cost, coins: cost })
                   : t("streaks.restoreUsed", {
                       date: offer?.availableAgainOn
                         ? formatDay(offer.availableAgainOn, i18n.language)
@@ -283,7 +283,9 @@ function StreakRow({
             <span aria-hidden>{expiring ? "⌛" : "🔥"}</span>
             {streak.days}
           </span>
-          <span className="block pt-1 text-[11px] font-bold">{t("streaks.daysUnit")}</span>
+          <span className="block pt-1 text-[11px] font-bold">
+            {t("streaks.daysUnit", { count: streak.days })}
+          </span>
         </p>
       </div>
 

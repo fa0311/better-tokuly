@@ -378,7 +378,7 @@ export function HereScreen({ context }: { context: HereContext }) {
               : "notes:compose.schedule.submit",
           )
         : gift
-          ? t(one ? "map:drops.gift.submit" : "here.submitGift", { coins })
+          ? t(one ? "map:drops.gift.submit" : "here.submitGift", { count: giftCoins, coins })
           : t(one ? "map:drops.form.submit" : "here.submit");
   const shortest = shortestOf(left.length > 0 ? left : offered);
 

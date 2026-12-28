@@ -34,7 +34,10 @@ export async function askForReminders(idleSeconds: number): Promise<void> {
 function reminderWords(idleSeconds: number) {
   return {
     title: i18n.t("mobile:school.reminderAsk.title"),
-    reason: i18n.t("mobile:school.reminderAsk.body", { minutes: Math.round(idleSeconds / 60) }),
+    reason: i18n.t("mobile:school.reminderAsk.body", {
+      count: Math.round(idleSeconds / 60),
+      minutes: Math.round(idleSeconds / 60),
+    }),
   };
 }
 

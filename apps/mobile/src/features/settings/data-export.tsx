@@ -86,8 +86,12 @@ export function ExportSection({ me }: { me: identity.Me }) {
         ) : (
           <Text className="text-sm leading-relaxed text-ink-soft">
             {me.email
-              ? t("data.export.how", { email: ownAccount(me.email), days: LINK_DAYS })
-              : t("data.export.howNoEmail", { days: LINK_DAYS })}
+              ? t("data.export.how", {
+                  count: LINK_DAYS,
+                  email: ownAccount(me.email),
+                  days: LINK_DAYS,
+                })
+              : t("data.export.howNoEmail", { count: LINK_DAYS, days: LINK_DAYS })}
           </Text>
         )}
         {current && url && (

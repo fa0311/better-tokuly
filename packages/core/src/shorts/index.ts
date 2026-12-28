@@ -22,6 +22,7 @@ export {
   shortFormChanges,
   soundInput,
 } from "./compose";
+export { hashtagCounts } from "./hashtags";
 export { shortKeys } from "./keys";
 export {
   type FeedEntry,

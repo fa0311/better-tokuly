@@ -13,6 +13,7 @@
     "./en/*": "./src/en/*.ts",
     "./native": "./src/native.ts",
     "./i18next": "./src/i18next.ts",
+    "./counts": "./src/counts.ts",
     "./catalog-check": "./src/catalog-check.ts",
     "./read-check": "./src/read-check.ts"
   },

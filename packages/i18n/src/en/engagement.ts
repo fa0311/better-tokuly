@@ -125,7 +125,8 @@ export default {
     sendingFiles: "Sending the file…",
     filesFailed:
       "The file couldn't be included, so the report hasn't been sent yet. Try again, or send it without the file",
-    detailsHint: "{{count}} characters left",
+    detailsHint_one: "{{count}} character left",
+    detailsHint_other: "{{count}} characters left",
     forward: "Tell their server too",
     forwardHint: "Your name is not passed on. What you write in the details is",
     cancel: "Cancel",

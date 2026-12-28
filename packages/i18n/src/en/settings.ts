@@ -462,7 +462,8 @@ export default {
       label: "Keep location history for",
       hint: "Used for your day timeline and for replaying routes",
       forever: "Forever",
-      days: "{{count}} days",
+      days_one: "{{count}} day",
+      days_other: "{{count}} days",
     },
     shareViews: {
       label: "Tell people when you look",
@@ -612,8 +613,13 @@ export default {
       requestedBody:
         "We are putting it together. When it is ready, you can download it here, and we mail a link to {{email}}.",
       requestedNoEmail: "We are putting it together. When it is ready, you can download it here.",
-      how: "After you ask, we put the archive together. Download it here or from the link we mail to {{email}} (valid for {{days}} days).",
-      howNoEmail:
+      how_one:
+        "After you ask, we put the archive together. Download it here or from the link we mail to {{email}} (valid for {{days}} day).",
+      how_other:
+        "After you ask, we put the archive together. Download it here or from the link we mail to {{email}} (valid for {{days}} days).",
+      howNoEmail_one:
+        "After you ask, we put the archive together. Download it here (valid for {{days}} day).",
+      howNoEmail_other:
         "After you ask, we put the archive together. Download it here (valid for {{days}} days).",
       ready: "Your data is ready",
       readyBody: "Download it before {{date}}.",

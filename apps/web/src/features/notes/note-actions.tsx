@@ -373,10 +373,22 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("stats.title")}>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Stat label={t("stats.views")} value={number(counters?.viewCount)} />
-        <Stat label={t("stats.likes")} value={number(counters?.likeCount)} />
-        <Stat label={t("stats.renotes")} value={number(counters?.renoteCount)} />
-        <Stat label={t("stats.quotes")} value={number(counters?.quoteCount)} />
+        <Stat
+          label={t("stats.views", { count: Number(counters?.viewCount ?? 0) })}
+          value={number(counters?.viewCount)}
+        />
+        <Stat
+          label={t("stats.likes", { count: counters?.likeCount ?? 0 })}
+          value={number(counters?.likeCount)}
+        />
+        <Stat
+          label={t("stats.renotes", { count: counters?.renoteCount ?? 0 })}
+          value={number(counters?.renoteCount)}
+        />
+        <Stat
+          label={t("stats.quotes", { count: counters?.quoteCount ?? 0 })}
+          value={number(counters?.quoteCount)}
+        />
         <Stat label={t("stats.replies")} value={number(counters?.replyCount)} />
         <Stat label={t("stats.reactions")} value={known(data?.emojiTotal)} />
         <Stat label={t("stats.saves")} value={known(data?.bookmarkCount)} />
