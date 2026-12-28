@@ -18,6 +18,7 @@ export {
 export { findPeople, friendListView, idsAfterPick, peopleNamed, peopleQuery } from "./find";
 export {
   FOLLOW_CARD,
+  FOLLOW_MUTES,
   isCloseFriends,
   refreshFollows,
   summaryFromProfile,

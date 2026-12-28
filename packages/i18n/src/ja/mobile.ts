@@ -183,6 +183,7 @@ export default {
     },
     enable: "オンにする",
     disable: "この端末でオフにする",
+    thisPhone: "この端末",
     failed: "プッシュ通知を登録できなかったよ。少し待ってからもう一度ためしてね",
     channels: {
       social: "ともだち",

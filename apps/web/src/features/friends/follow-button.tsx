@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type identity, social, toDate } from "@tokuly/api";
+import { FOLLOW_MUTES } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { BellRing, Clock, UserMinus, VolumeX } from "lucide-react";
 import { useState } from "react";
@@ -25,14 +26,6 @@ import {
 } from "./follow-data";
 
 const NS = { namespace: "follows" };
-
-/** Mute lengths offered, in seconds (0 = until unmuted). */
-const MUTE_SECONDS = [
-  { key: "hour", seconds: 3600 },
-  { key: "day", seconds: 86_400 },
-  { key: "week", seconds: 604_800 },
-  { key: "forever", seconds: 0 },
-] as const;
 
 /**
  * フォロー / フォローバック / 申請中 / フォロー中 / 相互フォロー for one person,
@@ -251,7 +244,7 @@ function FollowingSheet({
             </div>
           ) : (
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {MUTE_SECONDS.map((option) => (
+              {FOLLOW_MUTES.map((option) => (
                 <Button
                   key={option.key}
                   size="sm"

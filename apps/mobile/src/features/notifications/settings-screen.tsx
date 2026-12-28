@@ -19,6 +19,7 @@ import { useRequestRules } from "#/lib/request-rules";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CallScreenSection } from "./call-screen-row";
+import { DevicesSection } from "./devices-section";
 import { quietHoursOf, usePreferenceActions, usePreferences } from "./preferences";
 import { PushCard } from "./push-card";
 
@@ -34,6 +35,7 @@ export function NotificationSettingsScreen() {
   return (
     <Page testID="notification-settings">
       <PushCard />
+      <DevicesSection />
       <CallScreenSection />
       {preferences.data ? (
         <>
