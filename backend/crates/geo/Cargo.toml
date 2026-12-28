@@ -19,6 +19,8 @@ tokuly-social.workspace = true
 tokuly-media.workspace = true
 # The stamp in a drop.
 tokuly-stamp.workspace = true
+# The gift in a drop.
+tokuly-wallet.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true

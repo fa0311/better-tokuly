@@ -36,6 +36,7 @@ import { reportFreshFix } from "../fresh-fix";
 import { useLocations } from "../locations-store";
 import { PanelSection } from "../panel-parts";
 import { useSharingState } from "../sharing";
+import { GiftNote, OwnGift } from "./gift";
 
 /** What the sheet of a drop says at its top: whose it is, where it lies, and since when. */
 export function useDropHead(id: string | undefined): {
@@ -140,6 +141,7 @@ function Sealed({ drop, onSharing }: { drop: geo.Drop; onSharing(): void }) {
           {refused || says}
         </Text>
       </View>
+      <GiftNote drop={drop} />
       <View className="mt-1 h-12 w-full justify-center">
         {!shares ? (
           <Button
@@ -188,6 +190,7 @@ function Opened({
   return (
     <View testID="drop-opened" className="gap-4 pt-1">
       <View className="gap-3">
+        {drop.mine ? drop.gift && <OwnGift gift={drop.gift} /> : <GiftNote drop={drop} />}
         {text !== "" && <Text className="text-base font-bold text-ink">{text}</Text>}
         {pictures.length > 0 && (
           <View className="flex-row flex-wrap justify-between gap-y-2">
@@ -330,7 +333,7 @@ function DeleteDrop({ drop, onGone }: { drop: geo.Drop; onGone(): void }) {
       onPress={() =>
         void confirm({
           title: t("drops.deleteTitle"),
-          description: t("drops.deleteBody"),
+          description: t(drop.gift ? "drops.gift.deleteBody" : "drops.deleteBody"),
           confirmLabel: t("drops.delete"),
           danger: true,
           onConfirm: () => remove.mutate(),

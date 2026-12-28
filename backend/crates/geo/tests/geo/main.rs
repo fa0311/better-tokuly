@@ -6,6 +6,7 @@ mod checkins;
 mod claims;
 mod common;
 mod concurrency;
+mod drop_gifts;
 mod drops;
 mod external;
 mod footprints;

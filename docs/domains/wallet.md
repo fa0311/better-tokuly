@@ -1,7 +1,7 @@
 # wallet — コイン
 
 Crate `tokuly-wallet`, migrations `1400_wallet.sql`,
-`1401_wallet_spending_limits.sql`, `1402_wallet_voided_checkouts.sql`, API
+`1401_wallet_spending_limits.sql`, `1402_wallet_voided_checkouts.sql`, `1409_wallet_gift_holds.sql`, API
 `tokuly.wallet.v1` (`WalletService`, `EarningsService`, `WalletAdminService`,
 realtime `WalletEvent`). Depends on `identity`.
 
@@ -25,7 +25,7 @@ bundled: purchases go through a pluggable provider interface with a built-in
   Domains that pay on their own (quest, ask rounds, monetization) settle it as
   nothing owed, and the refusal of an erased account too (`ledger::has_no_wallet`).
 - Entry kinds: `grant` (purchases, daily bonus, other domains), `spend`,
-  `transfer` (coins to earnings, plus the platform fee), `refund`, `payout`,
+  `transfer` (coins to earnings, plus the platform fee), `gift_hold` ([held gifts](#held-gifts)), `refund`, `payout`,
   `payout_settlement`, `adjustment` (staff) and `closure` (account deletion).
 - Also: balance, ledger history, coin packages on sale, purchase through the
   provider flow, the daily login bonus (a streak ladder), the spending limit,
@@ -54,7 +54,8 @@ account spends at most a monthly amount in Japan time. Anyone may choose a
 lower limit of their own (a minor's cannot clear the ceiling); it stays when
 they turn 18, and the lower one is in force. Spending is the price of coin
 purchases paid that month or still waiting for payment, plus the `transfer`
-entries paid that month and not refunded; one coin counts as ¥1. A purchase
+entries paid that month and not refunded, plus the [held gifts](#held-gifts) made that month,
+without what came back of them; one coin counts as ¥1. A purchase
 that failed, was cancelled or expired counts while it may be paid all the same:
 until its provider voided its checkout, or said that there is none. No unpaid
 purchase counts for longer than its lifetime and a day, whatever its provider
@@ -67,6 +68,17 @@ starts, never when it completes, so money that was taken always becomes coins.
 The ceiling under 18 is no statute's: a purchase a minor makes without a guardian's consent can be cancelled
 ([Civil Code](https://laws.e-gov.go.jp/law/129AC0000000089), article 5), and the industry's guideline asks services
 to bound what minors buy ([CESA](https://cesa.or.jp/uploads/guideline/guideline20220401.pdf), section 4).
+
+### Held gifts
+
+A gift for whoever comes for it (one in a [drop](geo.md#a-gift-in-a-drop)) is paid when it is made and given later.
+`ledger_tx::hold_gift` moves its coins from the giver's to `system:gift_hold`; `give_held` pays a part of them to somebody as a
+`transfer` from the giver, less the part of the platform's fee the caller says is in it; `return_held` gives what is left back to the giver's coins, as a `refund`, or to
+`system:forfeited` when their account was erased. The entries name the hold they are paid from (`hold_id`), and what is
+left is counted from them while the hold is locked: no caller can give more than was held (`GIFT_HOLD_EMPTY`), nor
+return anything twice. The limit counts the hold, whole, in the month it was made, never the giving of it, and no
+more what came back. In the API a hold is an `ENTRY_KIND_TRANSFER` without a counterpart; who took some of it is
+for the domain to tell, and is not in the giver's history.
 
 ### Payouts and age
 
@@ -88,7 +100,7 @@ that takes a guardian's consent. Another law or provider may ask for another age
 ### Account deletion
 
 Bookkeeping stays, unlinked; personal data goes, in one transaction: open
-payout requests are cancelled and their held coins forfeited; the user is
+payout requests are cancelled and their held coins forfeited, and so is what nobody took of the gifts they made; the user is
 removed from every ledger entry (counterparts keep their side of a transfer,
 without a name; where the user was the hidden party the transfer cannot
 be refunded); purchases, payouts and adjustments lose their user, payout
@@ -115,14 +127,14 @@ approved or paid (`ACCOUNT_SUSPENDED`).
 `transfer` (payer to recipient earnings, with the platform fee), `refund`,
 `grant`, `grant_earnings` (creator income issued directly to earnings, e.g.
 impression rewards) and `balance`. `Wallet` adds `transfer_with_fee` and
-`platform_fee_percent`: take the fee from these rather than hard-coding it. Every fee, whoever's percentage it is, is
+`platform_fee_percent` (also a function of the crate, for who holds no `Wallet`): take the fee from these rather than hard-coding it. Every fee, whoever's percentage it is, is
 `ledger_tx::fee_of`: rounded down to whole coins.
 The wallet's own operations use `ledger_tx` on the caller's transaction, so a
 purchase, payout or adjustment commits with its entry. Another domain does the
 same (`ledger_tx::spend`, `ledger_tx::transfer`, `ledger_tx::refund` and
 `refund_by_key`) when what is paid for is a row of its own that must change with
 the coins, as a streak restore, a live gift or a hint about a flame; it locks its own rows first and
-holds nothing slow while the account is locked. A transfer needs the payer's
+holds nothing slow while the account is locked. A transfer and a held gift need the payer's
 `ledger_tx::spending_ceiling`, read before the transaction opens, and a
 transaction that may queue at an account starts with `ledger_tx::bound`.
 
@@ -140,7 +152,7 @@ Rules for callers:
   the wallet's own keys, and when a price can change between attempts retry
   with the first attempt's amount.
 - **`reason`** is `<domain>.<thing>[.<detail>]`. History wording comes from the
-  first segment (`live` is a live gift, `stamp` a stamp pack, `dev` a payment in an application; see
+  first segment (`live` is a live gift, `geo` one in a drop, `stamp` a stamp pack, `dev` a payment in an application; see
   `crates/wallet/src/describe.rs`); anything else gets a generic line, so new
   reasons need no wallet change.
 - **A transfer is yours to push.** Notify the recipient in the transaction that records what was paid for; the
@@ -223,6 +235,7 @@ and `payout_updated` (approved, rejected, paid or cancelled).
 |---|---|---|
 | `wallet.received` | recipient of a transfer (actor: the sender, unless the transfer hides them) | coins arrived in earnings (gift, stamp sale); inbox only; collapsed per reason and named sender |
 | `wallet.received` | payer | a spend or transfer was refunded; inbox + push |
+| `wallet.received` | giver | what nobody took of a held gift came back; inbox + push. Not when they took it back themselves (a reason that ends in `.withdrawn`) |
 | `wallet.received` | user | an admin adjustment added coins or earnings; inbox + push |
 | `wallet.purchase` | buyer | a purchase completed; inbox only when the buyer's own request completed it, inbox + push when a webhook or the expiry check did |
 | `wallet.payout` | requester | request approved, rejected (with the reason) or paid |

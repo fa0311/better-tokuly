@@ -123,6 +123,15 @@ pub struct GeoConfig {
         default_value_t = 10
     )]
     pub drops_per_day: i64,
+    /// The most coins a gift in one drop may have; 0 turns gifts in drops off. Kept small: whether somebody
+    /// is where a drop lies is their phone's word, and a changed one says what it likes.
+    #[arg(
+        id = "geo_drop_gift_max_coins",
+        long = "geo-drop-gift-max-coins",
+        env = "TOKULY_GEO_DROP_GIFT_MAX_COINS",
+        default_value_t = 1000
+    )]
+    pub drop_gift_max_coins: i64,
     /// Days a drop that ended stays on record for reports, shown to nobody.
     #[arg(
         id = "geo_drop_evidence_days",
@@ -176,6 +185,7 @@ impl Default for GeoConfig {
             drop_days: 30,
             drops_at_once: 20,
             drops_per_day: 10,
+            drop_gift_max_coins: 1000,
             drop_evidence_days: 30,
             max_cells: 20_000,
             pipeline_lanes: 16,
@@ -209,6 +219,12 @@ impl GeoConfig {
         ] {
             anyhow::ensure!(value > 0, "{name} must be positive");
         }
+        anyhow::ensure!(
+            self.drop_gift_max_coins == 0
+                || (crate::drops::MIN_GIFT_COINS..=100_000_000).contains(&self.drop_gift_max_coins),
+            "TOKULY_GEO_DROP_GIFT_MAX_COINS must be 0 (no gifts) or between {} and 100000000",
+            crate::drops::MIN_GIFT_COINS
+        );
         anyhow::ensure!((1..=31).contains(&self.drop_days), "TOKULY_GEO_DROP_DAYS must be between 1 and 31");
         anyhow::ensure!(
             (1..=365).contains(&self.drop_evidence_days),
@@ -269,6 +285,10 @@ mod tests {
         assert!(GeoConfig { gathering_seconds: 0, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { pipeline_lanes: 0, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { drop_days: 32, ..Default::default() }.validate().is_err());
+        assert!(GeoConfig { drop_gift_max_coins: 0, ..Default::default() }.validate().is_ok());
+        for bad in [-1, 49, 100_000_001] {
+            assert!(GeoConfig { drop_gift_max_coins: bad, ..Default::default() }.validate().is_err());
+        }
         assert!(GeoConfig { import_concurrency: 0, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { routing_url: "valhalla:8002".into(), ..Default::default() }.validate().is_err());
         assert!(GeoConfig { routing_url: "http://valhalla:8002".into(), ..Default::default() }.validate().is_ok());

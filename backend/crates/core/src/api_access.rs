@@ -770,6 +770,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     // act: that takes the person, in the apps themselves, and so does taking one back.
     ("tokuly.geo.v1.DropService", &[
         ("CreateDrop", Session, SignedIn),
+        ("GetDropGiftTerms", Read, SignedIn),
         ("DeleteDrop", Session, SignedIn),
         ("GetDrop", Read, SignedIn),
         ("OpenDrop", Write, SignedIn),

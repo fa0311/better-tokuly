@@ -30,9 +30,22 @@ call("tokuly.social.v1.FriendService/SendFriendRequest", { userId: friend.id }, 
 call("tokuly.social.v1.FriendService/SendFriendRequest", { userId: me.id }, friend.token);
 const spot = { lat: 43 + Math.random() * 0.9, lng: 142.2 + Math.random() * 1.2 };
 output.words = `ベンチの裏を見てね ${friend.handle.slice(-4)}`;
+// Both have coins, and the friend's drop has some in it.
+for (const { handle, token } of [me, friend]) {
+  const { packages } = call("tokuly.wallet.v1.WalletService/ListCoinPackages", {}, token);
+  const { id } = packages.find(({ sku }) => sku === "coins_500");
+  const purchase = { packageId: id, idempotencyKey: `buy-${handle}` };
+  call("tokuly.wallet.v1.WalletService/StartPurchase", purchase, token);
+}
 output.drop = call(
   "tokuly.geo.v1.DropService/CreateDrop",
-  { position: spot, text: output.words, audience: "DROP_AUDIENCE_FRIENDS" },
+  {
+    position: spot,
+    text: output.words,
+    audience: "DROP_AUDIENCE_FRIENDS",
+    gift: { coins: "100", shares: 1 },
+    idempotencyKey: `drop-${friend.handle}`,
+  },
   friend.token,
 ).drop.id;
 output.me = me.handle;

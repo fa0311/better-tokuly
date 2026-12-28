@@ -34,6 +34,8 @@ pub(crate) mod system {
     pub const SPENT: &str = "system:spent";
     /// Platform fees withheld from transfers.
     pub const FEES: &str = "system:fees";
+    /// Coins of gifts that nobody has taken yet.
+    pub const GIFT_HOLD: &str = "system:gift_hold";
     /// Earnings locked in open payout requests.
     pub const PAYOUT_HOLD: &str = "system:payout_hold";
     /// Earnings paid out as money.
@@ -196,7 +198,7 @@ pub(crate) async fn apply(
 
 /// The `wallet_entries` row of a movement about to be posted.
 pub(crate) struct NewEntry<'a> {
-    /// 'grant' | 'spend' | 'transfer' | 'refund' | 'payout' |
+    /// 'grant' | 'spend' | 'transfer' | 'gift_hold' | 'refund' | 'payout' |
     /// 'payout_settlement' | 'adjustment' | 'closure'
     pub kind: &'a str,
     /// What the movement was for, e.g. `live.gift`.

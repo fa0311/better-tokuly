@@ -7,7 +7,9 @@
 //! manual adjustment must never exist without its audit row. Another domain's
 //! order may be charged if and only if it is delivered (a streak restore, a
 //! live gift): it pays with [`spend`] or [`transfer`] and gives back with
-//! [`refund_by_key`] or [`refund`]. The functions
+//! [`refund_by_key`] or [`refund`]. And a gift may wait for whoever comes for
+//! it (one in a drop): [`hold_gift`] takes the coins when it is made,
+//! [`give_held`] and [`return_held`] pay them out. The functions
 //! here post to the same tables under the same rules — account rows locked,
 //! postings that sum to zero, one idempotency key per movement, balances that
 //! cannot go negative — but on a transaction the caller owns and commits.
@@ -21,6 +23,9 @@
 //!
 //! | operation | postings |
 //! |---|---|
+//! | [`hold_gift`] | giver's `user:coins` → `system:gift_hold` |
+//! | [`give_held`] | `system:gift_hold` → taker's `user:earnings` + `system:fees` (a transfer from the giver) |
+//! | [`return_held`] | `system:gift_hold` → giver's `user:coins` (a refund of the hold), or `system:forfeited` |
 //! | [`hold_payout`] | `user:earnings` → `system:payout_hold` |
 //! | [`release_payout`] | `system:payout_hold` → `user:earnings` (a refund of the hold) |
 //! | [`settle_payout`] | `system:payout_hold` → `system:paid_out` |
@@ -317,6 +322,195 @@ pub async fn transfer(
     announce(tx, to, recipient_after, entry_id, reason).await?;
     step.commit().await?;
     Ok(TransferReceipt { entry_id, fee, net, applied: true })
+}
+
+/// Takes the coins of a gift that is for whoever comes for it: they leave the
+/// giver's coins now and wait in `system:gift_hold` until they are given
+/// ([`give_held`]) or returned ([`return_held`]). It is the giver's spending, all
+/// of it, from now on: refused like a [`transfer`], with `INSUFFICIENT_COINS` or
+/// `SPENDING_LIMIT_REACHED`. `ceiling` is the giver's.
+pub async fn hold_gift(
+    tx: &mut Transaction<'_, Postgres>,
+    from: Uuid,
+    amount: i64,
+    reason: &str,
+    key: &str,
+    memo: &serde_json::Value,
+    ceiling: SpendingCeiling,
+) -> AppResult<Posted> {
+    check_amount(amount)?;
+    check_key(key)?;
+    let before = lock_account(tx, from).await?;
+    if let Some(replay) = replay_of(tx, key, "gift_hold", Some(from), None, amount).await? {
+        return Ok(replay);
+    }
+    ensure!(before.coins >= amount, precondition, "INSUFFICIENT_COINS", "not enough coins");
+    spending::check(tx, from, ceiling.0, amount).await?;
+    let postings = [(Account::Coins.of(from), -amount), (system::GIFT_HOLD.to_owned(), amount)];
+    let entry =
+        NewEntry { kind: "gift_hold", reason, key, from: Some(from), to: None, amount, fee: 0, refund_of: None, memo };
+    let entry_id = post(tx, entry, &postings).await?;
+    let after = apply(tx, from, -amount, 0).await?;
+    announce(tx, from, after, entry_id, reason).await?;
+    Ok(Posted { entry_id, applied: true })
+}
+
+/// A held gift, locked for the rest of the transaction.
+struct GiftHold {
+    /// `None` once the giver's account was erased.
+    from: Option<Uuid>,
+    /// What was neither given nor returned yet.
+    rest: i64,
+    memo: serde_json::Value,
+}
+
+async fn lock_gift(tx: &mut Transaction<'_, Postgres>, hold_id: Uuid) -> AppResult<GiftHold> {
+    let row: Option<(String, Option<Uuid>, i64, serde_json::Value)> =
+        sqlx::query_as("SELECT kind, from_user_id, amount, memo FROM wallet_entries WHERE id = $1 FOR UPDATE")
+            .bind(hold_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    let (kind, from, amount, memo) = row.or_not_found("ENTRY_NOT_FOUND", "ledger entry not found")?;
+    ensure!(kind == "gift_hold", precondition, "NOT_A_GIFT_HOLD", "this ledger entry does not hold a gift");
+    // A statement of its own, after the lock: it sees what whoever held it before has paid out.
+    let paid: i64 =
+        sqlx::query_scalar("SELECT COALESCE(sum(amount), 0)::bigint FROM wallet_entries WHERE hold_id = $1")
+            .bind(hold_id)
+            .fetch_one(&mut **tx)
+            .await?;
+    // The giver is gone from the moment identity erased them, whether or not the wallet has heard of it.
+    let from = match from {
+        Some(user_id) => {
+            sqlx::query_scalar("SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL")
+                .bind(user_id)
+                .fetch_optional(&mut **tx)
+                .await?
+        }
+        None => None,
+    };
+    Ok(GiftHold { from, rest: amount - paid, memo })
+}
+
+async fn paid_from(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, hold_id: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE wallet_entries SET hold_id = $2 WHERE id = $1")
+        .bind(entry_id)
+        .bind(hold_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Gives `amount` of a held gift to `to`: their earnings, minus the platform's
+/// `fee` in it, as a transfer from the giver with the memo of the hold. Both are told
+/// who the other is. It is no spending of the giver's: the hold was.
+///
+/// Never more than is left of it (`GIFT_HOLD_EMPTY`), and nothing of a giver who
+/// is gone (`ACCOUNT_CLOSED`): that goes to [`return_held`].
+pub async fn give_held(
+    tx: &mut Transaction<'_, Postgres>,
+    hold_id: Uuid,
+    to: Uuid,
+    amount: i64,
+    fee: i64,
+    reason: &str,
+    key: &str,
+) -> AppResult<TransferReceipt> {
+    check_amount(amount)?;
+    check_key(key)?;
+    ensure!((0..=amount).contains(&fee), invalid, "FEE_INVALID", "the fee is a part of what is given");
+    let hold = lock_gift(tx, hold_id).await?;
+    let from =
+        hold.from.ok_or_else(|| AppError::precondition(ledger::ACCOUNT_CLOSED, "the giver's account was deleted"))?;
+    ensure!(from != to, invalid, "SELF_TRANSFER", "you cannot send coins to yourself");
+    lock_account(tx, to).await?;
+    if let Some(existing) = existing_entry(tx, key).await? {
+        let existing = existing.retry_of("transfer", Some(from), Some(to), amount)?;
+        return Ok(TransferReceipt {
+            entry_id: existing.entry_id,
+            fee: existing.fee,
+            net: existing.amount - existing.fee,
+            applied: false,
+        });
+    }
+    ensure!(hold.rest >= amount, precondition, "GIFT_HOLD_EMPTY", "less than that is left of this gift");
+    let net = amount - fee;
+    let postings =
+        [(system::GIFT_HOLD.to_owned(), -amount), (Account::Earnings.of(to), net), (system::FEES.to_owned(), fee)];
+    let entry = NewEntry {
+        kind: "transfer",
+        reason,
+        key,
+        from: Some(from),
+        to: Some(to),
+        amount,
+        fee,
+        refund_of: None,
+        memo: &hold.memo,
+    };
+    let entry_id = post(tx, entry, &postings).await?;
+    paid_from(tx, entry_id, hold_id).await?;
+    let after = apply(tx, to, 0, net).await?;
+    announce(tx, to, after, entry_id, reason).await?;
+    Ok(TransferReceipt { entry_id, fee, net, applied: true })
+}
+
+/// Returns what is left of a held gift to its giver's coins, with the memo of
+/// the hold; to nobody (`system:forfeited`) when their account was erased. It is
+/// no spending of theirs any more. Idempotent: `None` when nothing was left.
+///
+/// They are notified of it, unless `reason` ends in `.withdrawn`: they took the
+/// gift back themselves.
+pub async fn return_held(tx: &mut Transaction<'_, Postgres>, hold_id: Uuid, reason: &str) -> AppResult<Option<Uuid>> {
+    let GiftHold { from, rest, memo } = lock_gift(tx, hold_id).await?;
+    if rest == 0 {
+        return Ok(None);
+    }
+    let key = format!("refund:{hold_id}");
+    let entry = NewEntry {
+        kind: "refund",
+        reason,
+        key: &key,
+        from: None,
+        to: from,
+        amount: rest,
+        fee: 0,
+        refund_of: Some(hold_id),
+        memo: &memo,
+    };
+    let entry_id = match from {
+        Some(user_id) => {
+            lock_account(tx, user_id).await?;
+            let postings = [(system::GIFT_HOLD.to_owned(), -rest), (Account::Coins.of(user_id), rest)];
+            let entry_id = post(tx, entry, &postings).await?;
+            let after = apply(tx, user_id, rest, 0).await?;
+            announce(tx, user_id, after, entry_id, reason).await?;
+            entry_id
+        }
+        None => {
+            let postings = [(system::GIFT_HOLD.to_owned(), -rest), (system::FORFEITED.to_owned(), rest)];
+            post(tx, entry, &postings).await?
+        }
+    };
+    paid_from(tx, entry_id, hold_id).await?;
+    // Reversed is only what came back whole.
+    sqlx::query("UPDATE wallet_entries SET refunded_at = now() WHERE id = $1 AND amount = $2")
+        .bind(hold_id)
+        .bind(rest)
+        .execute(&mut **tx)
+        .await?;
+    Ok(Some(entry_id))
+}
+
+/// The gifts of `user_id` of which something is held still.
+pub(crate) async fn open_gifts(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT h.id FROM wallet_entries h WHERE h.from_user_id = $1 AND h.kind = 'gift_hold'
+           AND h.amount > (SELECT COALESCE(sum(paid.amount), 0) FROM wallet_entries paid WHERE paid.hold_id = h.id)
+         ORDER BY h.id",
+    )
+    .bind(user_id)
+    .fetch_all(&mut **tx)
+    .await?)
 }
 
 /// The movement made under `key`, if one was, for a caller that holds the row

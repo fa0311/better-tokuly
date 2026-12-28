@@ -787,6 +787,11 @@ export default {
   DROP_GONE: "This drop is gone",
   DROP_POSITION_STALE: "We couldn't tell where you are. Turn on location sharing and try again",
   DROP_NOT_HERE: "You don't seem to be there yet. Open it where it lies",
+  DROP_GIFTS_OFF: "Drops can't hold coins on this server",
+  DROP_GIFT_AMOUNT: "A drop can't hold that many coins. Pick another amount",
+  DROP_GIFT_SHARES: "It can't be split among that many. Pick another number",
+  GIFT_HOLD_EMPTY: "The coins were found already",
+  NOT_A_GIFT_HOLD: "We couldn't find this gift",
   DROP_IS_ITS_PLACE: "A drop can't be taken off the map. Delete it instead",
   TOO_MANY_SAVED: "Your favourites are full",
   // plans

@@ -787,6 +787,11 @@ export default {
   DROP_POSITION_STALE:
     "いまの場所がわからなかったよ。位置情報の共有をオンにして、もう一度ためしてね",
   DROP_NOT_HERE: "まだここにはいないみたい。ドロップのところでひらいてね",
+  DROP_GIFTS_OFF: "このサーバーでは、ドロップにコインを入れられないよ",
+  DROP_GIFT_AMOUNT: "その枚数のコインは入れられないよ。ほかの枚数をえらんでね",
+  DROP_GIFT_SHARES: "その人数ではわけられないよ。ほかの人数をえらんでね",
+  GIFT_HOLD_EMPTY: "コインはもう見つけられちゃったみたい",
+  NOT_A_GIFT_HOLD: "このギフトは見つからなかったよ",
   DROP_IS_ITS_PLACE: "ドロップは地図から外せないよ。いらなくなったら消してね",
   TOO_MANY_SAVED: "お気に入りがいっぱいだよ",
   // plans

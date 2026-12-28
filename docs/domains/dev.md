@@ -30,8 +30,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - **A scope's words are a promise.** They are never widened, neither to take back something they exclude nor to add what
   they do not cover: an RPC opens under a scope only when that scope's words already say what it does, and otherwise
   under a new scope, asked for like any other. Consents name scopes, not a version of their words, so a wider scope would
-  give every application that holds it something nobody was asked about. One exception was decided: the words of
-  `wallet:write` came to name a mission's reward, which the scope had opened before without saying so.
+  give every application that holds it something nobody was asked about. Two exceptions were decided, both
+  for `wallet:write`: its words came to name a mission's reward, which the scope had opened before without saying so, and the
+  coins in a drop ([gifts](geo.md#a-gift-in-a-drop)). Who had agreed to it is not asked again.
 - **Second scopes.** What carries location (map stories, the activity feed, `GetProfile`, nearby discovery) also needs
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
@@ -101,6 +102,7 @@ is session only. Every way a call ends in more coins for the token's account:
 - `ClaimDailyBonus`: `wallet:write` names it.
 - `ClaimMission`: `wallet:write` names it, and `quest:write` says that it takes both. Without either an application can
   show what is claimable (`ListMissions`, `quest:read`).
+- `OpenDrop` of a drop that still has coins for the person: `wallet:write` names it, and `geo:write` says that it takes both.
 - The reward of a round of compliment polls (`Vote`) and the coins of a new level: nothing collects them. The server owes
   them for what the person's scopes do name (voting, posting, a chat) and pays them by itself, now or from a worker.
   `ListMissions`, `GetProgress` and `GetRound` pay what was owed before and decide nothing.

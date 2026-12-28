@@ -66,8 +66,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Demo,
         words: (
-            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。SOSの発信・解除と、ドロップを置くことはできないよ",
-            "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data). Never sends or ends an SOS, never leaves a drop",
+            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。コインが入っているドロップをひらくにはコインの許可も必要だよ。SOSの発信・解除と、ドロップを置くことはできないよ",
+            "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data; opening one that still has coins in it also needs the coin permission). Never sends or ends an SOS, never leaves a drop",
         ),
     },
     // A power of its own: `geo:write` says nothing of history from elsewhere.
@@ -135,8 +135,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::No,
         words: (
-            "コインを使う・デイリーボーナスやミッションの報酬を受け取る（コインの購入や出金はできないよ）",
-            "Spend coins, claim the daily bonus and collect mission rewards (never buys coins or cashes out)",
+            "コインを使う・デイリーボーナスやミッションの報酬、ドロップに入っているコインを受け取る（コインの購入や出金はできないよ）",
+            "Spend coins, claim the daily bonus, collect mission rewards and the coins in drops left for you (never buys coins or cashes out)",
         ),
     },
     Scope {
@@ -854,6 +854,7 @@ mod tests {
         assert!(en("feed:read").contains("where friends were"));
         assert!(en("identity:read").contains("how far away"));
         assert!(en("geo:write").contains("Never sends or ends an SOS"));
+        assert!(en("geo:write").contains("still has coins in it also needs the coin permission"));
         // Bringing in history is in no other scope's words, and whose imports it reaches is in its own.
         assert!(!en("geo:write").contains("history from") && find("geo:import").unwrap().sensitive);
         for said in ["Bring location history from other services", "what this app brought in", "Never shows friends"] {
@@ -897,7 +898,7 @@ mod tests {
             assert!(en("dev:apps").contains(said), "{said}");
         }
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
-        assert!(en("wallet:write").contains("collect mission rewards"));
+        assert!(en("wallet:write").contains("collect mission rewards and the coins in drops left for you"));
         assert!(en("quest:write").contains("collecting mission rewards and restoring a streak also need the coin"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
     }
