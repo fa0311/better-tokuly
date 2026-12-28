@@ -162,7 +162,10 @@ function Friends({ room }: { room: InviteRoom }) {
 
   return (
     <section className="flex flex-col gap-3" data-testid="invite-friends">
-      <h3 className="font-black">{t("friends.title")}</h3>
+      <div>
+        <h3 className="font-black">{t("friends.title")}</h3>
+        {friends?.lead && <p className="text-sm text-ink-soft">{friends.lead}</p>}
+      </div>
       {invited && invited.people.length > 0 && (
         <div data-testid="invited-people">
           <p className="pb-1.5 text-sm font-bold text-ink-soft">{t("friends.invited")}</p>

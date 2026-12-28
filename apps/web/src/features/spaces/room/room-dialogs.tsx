@@ -132,11 +132,11 @@ export function InvitesDialog({
       onOpenChange={onOpenChange}
       room={{
         name: space.title,
-        lead: t("invites.pickBody"),
         namespace: "spaces",
         links: roomLinks(roomInviteClient, "space", space.id),
         subjectOf: roomInviteSubject,
         friends: {
+          lead: t("invites.pickBody"),
           taken: invited.map(({ id }) => id),
           invite: async (userIds) => {
             const { invitedCount } = await spaceClient().inviteToSpace({

@@ -562,11 +562,11 @@ function InviteDialog({
       onOpenChange={onOpenChange}
       room={{
         name: room.title,
-        lead: t("rooms.inviteLead"),
         namespace: "school",
         links: roomLinks(roomInviteClient, "studyRoom", room.id),
         subjectOf: roomInviteSubject,
         friends: {
+          lead: t("rooms.inviteLead"),
           taken: [...room.invitees, ...room.members.flatMap(({ user }) => user ?? [])].map(
             ({ id }) => id,
           ),

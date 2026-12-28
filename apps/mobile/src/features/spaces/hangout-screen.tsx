@@ -463,11 +463,11 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
         onView={(view) => !view && setSheet(null)}
         room={{
           name: hangout.name,
-          lead: t("hangout.inviteBody"),
           namespace: "spaces",
           links: roomLinks(roomInviteClient, "hangout", hangout.id),
           subjectOf: roomInviteSubject,
           friends: {
+            lead: t("hangout.inviteBody"),
             taken: hangout.members.flatMap((member) => (member.user ? [member.user.id] : [])),
             invite: async (userIds) => {
               const { invitedCount } = await answerHangout(

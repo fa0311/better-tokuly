@@ -189,11 +189,13 @@ impl Rooms for SpaceLinks {
         let inside = access.host || access.inside;
         match viewer {
             None if !access.may_see() => return Ok(Seen::default()),
-            Some(viewer) if !access.may_see() => {
-                if access.blocked || access.banned || !graph::are_friends(&self.0.core, link.created_by, viewer).await?
-                {
-                    return Err(space_not_found());
-                }
+            Some(viewer)
+                if !access.may_see()
+                    && (access.blocked
+                        || access.banned
+                        || !graph::are_friends(&self.0.core, link.created_by, viewer).await?) =>
+            {
+                return Err(space_not_found());
             }
             _ => {}
         }

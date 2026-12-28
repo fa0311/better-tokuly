@@ -460,11 +460,11 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         onOpenChange={(open) => !open && setSheet(null)}
         room={{
           name: hangout.name,
-          lead: t("hangout.inviteBody"),
           namespace: "spaces",
           links: roomLinks(roomInviteClient, "hangout", hangoutId),
           subjectOf: roomInviteSubject,
           friends: {
+            lead: t("hangout.inviteBody"),
             taken: hangout.members.flatMap((member) => (member.user ? [member.user.id] : [])),
             invite: async (userIds) => {
               const { invitedCount } = await answerHangout(

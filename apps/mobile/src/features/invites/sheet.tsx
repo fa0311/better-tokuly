@@ -279,6 +279,7 @@ function Friends({
       <Text accessibilityRole="header" className="font-black text-ink">
         {t("friends.title")}
       </Text>
+      {friends?.lead && <Text className="text-sm leading-5 text-ink-soft">{friends.lead}</Text>}
       {invited && invited.people.length > 0 && (
         <View className="gap-1.5" testID="invited-people">
           <Text className="text-sm font-bold text-ink-soft">{t("friends.invited")}</Text>

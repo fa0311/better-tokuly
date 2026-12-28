@@ -153,6 +153,8 @@ export function linksChanged(
 
 /** Friends asked into a room by the room itself. A room without this sends them its link. */
 export interface RoomFriends {
+  /** What being asked in brings a friend, which a link does not. */
+  lead?: string;
   /** Who is in already. */
   taken: readonly string[];
   /** How many can be asked at once. */
