@@ -29,7 +29,9 @@ let mockRoomId = "r1";
 let mockMe = "host";
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?(): ReactNode } }) => options?.headerRight?.(),
+  },
   useLocalSearchParams: () => ({ roomId: mockRoomId }),
 }));
 
@@ -141,6 +143,18 @@ it("lets someone outside join, and runs no timer for them", async () => {
   expect(screen.queryByTestId("room-start")).toBeNull();
   await fireEvent.press(screen.getByTestId("room-join"));
   await waitFor(() => expect(sent.join).toEqual([{ roomId: "r1", subjectId: "" }]));
+});
+
+it("shares a room from its menu, and reports it with the categories of every report", async () => {
+  mockMe = "guest";
+  signIn(roomOf());
+  await show(<RoomScreen />);
+  await fireEvent.press(await screen.findByTestId("room-menu"));
+  await fireEvent.press(await screen.findByTestId("sheet-share"));
+  expect(await screen.findByText("チャットで送る")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("room-menu"));
+  await fireEvent.press(await screen.findByTestId("sheet-report"));
+  expect(await screen.findByTestId("sheet-IMPERSONATION")).toBeTruthy();
 });
 
 it("says a room that is gone is gone", async () => {

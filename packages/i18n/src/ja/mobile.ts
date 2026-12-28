@@ -325,20 +325,6 @@ export default {
     },
   },
   school: {
-    report: {
-      title: "どうして通報する？",
-      sent: "通報したよ。教えてくれてありがとう！",
-      categories: {
-        SPAM: "スパム・宣伝",
-        HARASSMENT: "いやがらせ・いじめ",
-        HATE: "差別・ヘイト",
-        SEXUAL: "性的な内容",
-        VIOLENCE: "暴力的な内容",
-        SELF_HARM: "自傷・自殺",
-        ILLEGAL: "違法な内容",
-        OTHER: "その他",
-      },
-    },
     subject: "教科",
     noSubject: "なし",
     timerNote:
@@ -370,9 +356,7 @@ export default {
     deleteTerm: "この学期を削除",
     saveClass: "保存する",
     changeHint: "コマをタップすると、その日だけの変更（休講・教室変更など）を入れられるよ",
-    dueOn: "しめきりはいつ？",
     dueDays: { today: "今日", tomorrow: "明日", dayAfter: "あさって", nextWeek: "1週間後" },
-    dueHint: "その日の23:59まで",
     actions: "課題のメニュー",
     chooseFriends: "見せるともだちをえらぶ",
   },

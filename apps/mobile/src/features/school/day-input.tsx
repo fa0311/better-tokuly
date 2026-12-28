@@ -24,6 +24,7 @@ export function DayInput({
   min,
   max,
   optional,
+  emptyLabel,
   testID,
 }: {
   label: string;
@@ -33,6 +34,8 @@ export function DayInput({
   min?: string;
   max?: string;
   optional?: boolean;
+  /** What no day means, where "choose" does not say it. */
+  emptyLabel?: string;
   testID: string;
 }) {
   const { t, i18n } = useTranslation(NS);
@@ -41,10 +44,13 @@ export function DayInput({
   const [picking, setPicking] = useState(false);
   const text = value
     ? dateOf(value).toLocaleDateString(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-        dateStyle: "medium",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        weekday: "short",
         timeZone: "UTC",
       })
-    : t("mobile:plans.choose");
+    : (emptyLabel ?? t("mobile:plans.choose"));
   return (
     <View
       className={`h-12 flex-row items-center rounded-control border-2 bg-surface ${wrong ? "border-danger" : "border-line"}`}

@@ -53,7 +53,12 @@ export function NewRoomScreen() {
         {(field) => (
           <field.Control>
             {(value: string, change) => (
-              <SubjectChoice testID="room-subject" value={value} onChange={change} />
+              <SubjectChoice
+                testID="room-subject"
+                label={t("rooms.mySubject")}
+                value={value}
+                onChange={change}
+              />
             )}
           </field.Control>
         )}
