@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { identity, isNotFound, type quest, toMillis } from "@tokuly/api";
+import { identity, type quest, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
 import { profileQuery } from "@tokuly/core/profile";
@@ -11,7 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserHandle, UserName, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
 import { useNow } from "#/lib/clock";
@@ -41,29 +41,23 @@ export function PersonScreen({ handle }: { handle: string }) {
   });
   const badges = useUserBadges(user?.id ?? "", Boolean(user));
 
-  if (person.isPending || (user && shownQuery.isPending))
+  const shown = shownQuery.data;
+  if (notRead(person) || notRead(shownQuery) || !user || !shown)
     return (
       <Page>
-        <Skeleton className="h-44 w-full" />
-        <Skeleton className="h-40 w-full" />
+        <NotRead
+          query={user ? shownQuery : person}
+          testID="quest-person-failed"
+          namespace="quest"
+          loading={
+            <>
+              <Skeleton className="h-44 w-full" />
+              <Skeleton className="h-40 w-full" />
+            </>
+          }
+        />
       </Page>
     );
-  const shown = shownQuery.data;
-  if (!user || !shown) {
-    const error = person.error ?? shownQuery.error;
-    return error && !isNotFound(error) ? (
-      <LoadFailed
-        testID="quest-person-failed"
-        namespace="quest"
-        error={error}
-        retry={() => void (person.error ? person.refetch : shownQuery.refetch)()}
-      />
-    ) : (
-      <Page>
-        <EmptyState emoji="🧭" title={t("person.notFound")} />
-      </Page>
-    );
-  }
 
   const isSelf = profile.relationship === identity.Relationship.SELF;
   const isFriend = profile.relationship === identity.Relationship.FRIENDS;
@@ -154,6 +148,12 @@ export function PersonScreen({ handle }: { handle: string }) {
           ) : (
             <BadgeGrid badges={shown.showcase} />
           )}
+        </View>
+      )}
+      {!shown.hidden && (isSelf || isFriend) && badges.isLoadingError && (
+        <View className="gap-3">
+          <SectionTitle title={t("person.allBadges")} aside={t("person.onlyFriends")} />
+          <NotRead query={badges} namespace="quest" compact />
         </View>
       )}
       {!shown.hidden && others.length > 0 && (

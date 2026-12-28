@@ -2,9 +2,9 @@ import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
-import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -43,23 +43,17 @@ function LevelCard() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const read = useProgress();
-  const { data: progress, isPending, isLoadingError, refetch } = read;
+  const progress = read.data;
 
-  if (isPending)
+  if (notRead(read) || !progress?.level)
     return (
-      <Held>
-        <Skeleton className="h-56" />
-      </Held>
-    );
-  if (isLoadingError || !progress?.level)
-    return (
-      <EmptyState
-        emoji="🛰️"
-        title={t("home.error")}
-        action={
-          <Button variant="secondary" onClick={() => void refetch()}>
-            {t("common:actions.retry")}
-          </Button>
+      <NotRead
+        query={read}
+        namespace="quest"
+        loading={
+          <Held>
+            <Skeleton className="h-56" />
+          </Held>
         }
       />
     );
@@ -151,6 +145,7 @@ function Stat({ label, value, to }: { label: string; value: string; to?: "/quest
 /** What gave XP today, source by source, with how much each may still give. */
 function TodaySources() {
   const { t } = useTranslation("quest");
+  // Unread is quiet: the level over it is the same read, and says it.
   const { data: progress } = useProgress();
   if (!progress) return null;
   // What earned something first; sources that are full go last among those.

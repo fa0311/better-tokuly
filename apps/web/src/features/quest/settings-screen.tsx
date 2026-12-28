@@ -4,7 +4,8 @@ import { profileKeys } from "@tokuly/core/profile";
 import { questKeys } from "@tokuly/core/quest";
 import { toast } from "sonner";
 import { Card } from "#/components/ui/card";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -21,10 +22,11 @@ type Change = Partial<
 export function QuestSettingsScreen() {
   const { t } = useTranslation("quest");
   const queryClient = useQueryClient();
-  const { data, isPending, isLoadingError } = useQuery({
+  const query = useQuery({
     queryKey: questKeys.preferences,
     queryFn: async () => (await questClient().getPreferences({})).preferences,
   });
+  const data = query.data;
 
   /** Lays only the switches of `change` over what is known: another one may be on its way. */
   const show = (change: Change) =>
@@ -59,10 +61,8 @@ export function QuestSettingsScreen() {
 
   return (
     <Page title={t("settings.title")} back="/quest">
-      {isPending ? (
-        <Skeleton className="h-56" />
-      ) : isLoadingError || !data ? (
-        <EmptyState emoji="🛰️" title={t("settings.error")} />
+      {notRead(query) || !data ? (
+        <NotRead query={query} namespace="quest" loading={<Skeleton className="h-56" />} />
       ) : (
         <Card className="p-2">
           <SwitchRow
