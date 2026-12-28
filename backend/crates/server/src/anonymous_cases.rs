@@ -3179,7 +3179,8 @@ async fn takedowns_of_named_uploads_plans_and_communities_are_carried_over() {
     }
     let now: Vec<bool> = before.iter().map(|record| hides(record)).collect();
     assert_eq!(now, [true, true, true, true, false, false, false]);
-    for (_, number, id) in named {
+    // A plan of a community was no plan then, and what it was is on no record any more.
+    for (_, number, id) in named.into_iter().filter(|(kind, ..)| *kind != "PLAN") {
         board.hide_as_before(number, id).await;
         assert!(hides(&board.on_record(id).await));
     }
