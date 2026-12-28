@@ -1,25 +1,30 @@
 import { Camera, type CameraRef, Map as MapLibre } from "@maplibre/maplibre-react-native";
 import type { chat } from "@tokuly/api";
+import { ACTIONS } from "@tokuly/core/actions";
 import type { OutgoingPlace } from "@tokuly/core/chat";
 import { LOCATION_NAME_MAX, locationNameRule } from "@tokuly/core/chat/rules";
 import { distanceMeters } from "@tokuly/core/format";
 import { wherePath } from "@tokuly/core/map";
 import { DEFAULT_CENTER, type FoundPlace, type LatLng } from "@tokuly/core/places";
 import { type Href, router } from "expo-router";
-import { ExternalLink, LocateFixed, MapPin, MapPinned, Send, X } from "lucide-react-native";
+import { LocateFixed, MapPin, MapPinned, Send, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { useAppForm } from "#/components/form";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { askPermission } from "#/components/permission";
+import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { devicePosition } from "#/features/places/data";
 import { PickPlaceSheet } from "#/features/places/place-finder";
 import { useMapStyle } from "#/lib/map-style";
+import { openInMaps } from "#/lib/maps";
 import { useTheme } from "#/lib/theme";
+
+const DirectionsIcon = ACTION_ICONS[ACTIONS.directions.icon];
 
 const ZOOM = 15;
 /** A pin this near to the place that was looked for still stands on it. */
@@ -256,7 +261,7 @@ function PlaceShareBody({
   );
 }
 
-/** A shared place on the map, with a way out to a maps app for directions. */
+/** A shared place on the map, with 経路 as every place has it. */
 export function PlaceView({
   place,
   onClose,
@@ -264,7 +269,7 @@ export function PlaceView({
   place: chat.LocationShare | null;
   onClose(): void;
 }) {
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "map", "places"]);
   const { colors } = useTheme();
   const insets = useScreenInsets();
   const position = place?.position;
@@ -298,14 +303,10 @@ export function PlaceView({
               testID="chat-place-directions"
               block
               variant="ghost"
-              icon={<ExternalLink size={18} color={colors.ink} />}
-              onPress={() =>
-                void Linking.openURL(
-                  `https://www.google.com/maps/search/?api=1&query=${position.lat},${position.lng}`,
-                )
-              }
+              icon={<DirectionsIcon size={18} color={colors.ink} />}
+              onPress={() => openInMaps({ ...place, location: position })}
             >
-              {t("location.directions")}
+              {t(ACTIONS.directions.label)}
             </Button>
           </View>
         </View>

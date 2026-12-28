@@ -141,8 +141,8 @@ describe("the actions of each subject", () => {
       post: "react answer comments share save showOnMap place author open takeOff delete report",
       start:
         "findFriends findCommunities findPlaces findChannels findVideos readNotes watchShorts watchLive openMap openChat openFriends openQuestions praise missions stampStore bonus buyCoins announcements newChat community addPlace datePoll makeEmoji countdown circle noteList antenna noteChannel askBox prompt space spaceLater term assignment exam studyRoom studyLog makeStamp",
-      plan: "join wayThere comments share showOnMap",
-      event: "joinCommunity join wayThere comments share showOnMap",
+      plan: "join wayThere directions comments share showOnMap",
+      event: "joinCommunity join wayThere directions comments share showOnMap",
       community: "joinCommunity thread event plan invite share report",
       group: "message call plan showOnMap invite",
       gathering: "wayThere react plan showOnMap",
@@ -489,6 +489,22 @@ describe("offers", () => {
       const event = all("event", "page", client);
       expect(event.own.map((slot) => slot.id)).toEqual(["join"]);
       expect(event.front.map((slot) => slot.id)).toEqual(inFront);
+    }
+  });
+
+  it("looks a place up in a map app when a plan or an event only has words for it", () => {
+    const ids = (kind: "plan" | "event", where: { at?: typeof HERE; called?: string }) => {
+      const { subject, said } = FULL[kind];
+      const slots = all<typeof kind>(kind, "page", "web", {
+        said,
+        subject: { ...subject, at: undefined, ...where } as Subjects[typeof kind],
+      }).slots;
+      return slots.map((slot) => slot.id).filter((id) => /wayThere|directions|showOnMap/.test(id));
+    };
+    for (const kind of ["plan", "event"] as const) {
+      expect(ids(kind, { called: "駅前" }), kind).toEqual(["directions"]);
+      expect(ids(kind, { called: "駅前", at: HERE }), kind).toEqual(["wayThere", "showOnMap"]);
+      expect(ids(kind, {}), kind).toEqual([]);
     }
   });
 

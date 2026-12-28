@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { commentsAt } from "#/features/comments";
 import { ActionRow, type ActionRuns, useShareEntries, useWayThere } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
+import { openInMaps } from "#/lib/maps";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS } from "./api";
 import { useJoin } from "./join";
@@ -24,6 +25,7 @@ export const eventSubject = (
   id: event.id,
   community: c.handle,
   at: event.online ? undefined : event.place?.location,
+  called: event.online ? undefined : event.place?.name,
 });
 
 export const eventOffers = (
@@ -135,6 +137,7 @@ export function useEventRuns(
         onSelect: choose,
       })),
       wayThere: wayThere.open,
+      directions: () => event.place && openInMaps(event.place),
       comments: comments ?? (() => void router.navigate({ href: commentsAt(path) })),
       share: share.actions,
     },

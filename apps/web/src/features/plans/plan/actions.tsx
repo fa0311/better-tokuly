@@ -5,6 +5,7 @@ import { wayToPlan } from "@tokuly/core/plans";
 import type { ReactNode } from "react";
 import { commentsAt } from "#/features/comments";
 import { ActionRow, type ActionRuns, useShareEntries, useWayThere } from "#/features/engagement";
+import { openInMaps } from "#/lib/maps";
 import { useTranslation } from "#/lib/use-translation";
 import { RSVP_CHOICES, useRespond } from "./respond";
 
@@ -12,6 +13,7 @@ import { RSVP_CHOICES, useRespond } from "./respond";
 export const planSubject = (plan: plans.Plan): Subjects["plan"] => ({
   id: plan.id,
   at: plan.place?.location,
+  called: plan.place?.name,
 });
 
 export const planOffers = (plan: plans.Plan, surface: Surface): Offers =>
@@ -39,6 +41,7 @@ export function usePlanRuns(
         onSelect: () => respond.mutate({ rsvp }),
       })),
       wayThere: wayThere.open,
+      directions: () => plan.place && openInMaps(plan.place),
       comments: comments ?? (() => void router.navigate({ href: commentsAt(`/plans/${plan.id}`) })),
       share: share.actions,
     },
