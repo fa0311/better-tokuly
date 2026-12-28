@@ -164,14 +164,15 @@ pub struct DevConfig {
 
     /// Deliveries per minute that all webhooks of this server together may send
     /// to one host that has not proved that it wants them, all names under a
-    /// registered one together. Bounds what webhooks can be made to throw at
-    /// somebody else's server. What is beyond is sent later. The requests by
-    /// which a host proves itself have limits of their own. 0 = unlimited.
+    /// registered one together. What is beyond is sent later. Bounds what many
+    /// people's webhooks can throw at one server, and makes everybody wait for
+    /// each other at a service that cannot prove itself (an automation
+    /// service, the incoming hook of a chat). 0 = unlimited.
     #[arg(
         id = "dev_webhook_host_rate_per_minute",
         long = "dev-webhook-host-rate-per-minute",
         env = "TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE",
-        default_value_t = 120
+        default_value_t = 0
     )]
     pub webhook_host_rate_per_minute: u32,
 
@@ -284,7 +285,7 @@ impl Default for DevConfig {
             webhook_disable_after_failures: 20,
             webhook_disable_after_hours: 48,
             webhook_rate_per_minute: 120,
-            webhook_host_rate_per_minute: 120,
+            webhook_host_rate_per_minute: 0,
             bot_record_days: 180,
             webhook_log_days: 30,
             app_payments: true,
@@ -317,12 +318,8 @@ impl DevConfig {
         anyhow::ensure!(self.auth_code_seconds >= 10, "TOKULY_DEV_AUTH_CODE_SECONDS must be at least 10");
         anyhow::ensure!(self.webhook_max_attempts >= 1, "TOKULY_DEV_WEBHOOK_MAX_ATTEMPTS must be at least 1");
         anyhow::ensure!(self.webhook_timeout_seconds >= 1, "TOKULY_DEV_WEBHOOK_TIMEOUT_SECONDS must be at least 1");
+        anyhow::ensure!(self.max_app_payment >= 1, "TOKULY_DEV_MAX_APP_PAYMENT must be at least 1");
         anyhow::ensure!(self.app_payment_fee_percent <= 100, "TOKULY_DEV_APP_PAYMENT_FEE_PERCENT must be 0-100");
-        let least = tokuly_wallet::ledger_tx::least_with_fee(self.app_payment_fee_percent);
-        anyhow::ensure!(
-            self.max_app_payment >= least,
-            "TOKULY_DEV_MAX_APP_PAYMENT must be at least {least}, the least a payment may be at this fee"
-        );
         Ok(())
     }
 
@@ -414,6 +411,13 @@ mod tests {
     struct CommandLine {
         #[command(flatten)]
         dev: DevConfig,
+    }
+
+    #[test]
+    fn a_payment_may_be_kept_as_small_as_one_coin() {
+        let max = |coins: i64| DevConfig { max_app_payment: coins, ..Default::default() }.validate(false);
+        max(1).unwrap();
+        assert!(max(0).unwrap_err().to_string().contains("TOKULY_DEV_MAX_APP_PAYMENT"));
     }
 
     #[test]

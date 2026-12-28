@@ -1,8 +1,8 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0313_geo_drops.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0319_geo_drops_client_key.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
-`SafetyService`, `ImportService`, `DropService`; realtime `GeoEvent`). Depends on `identity`, `social`, `media` and `stamp`.
+`SafetyService`, `ImportService`, `DropService`; realtime `GeoEvent`). Depends on `identity`, `social`, `media`, `stamp` and `wallet`.
 
 Where friends are: live pins with ghost mode, places and visits, gatherings, footprints, trips, place alerts, SOS.
 
@@ -587,7 +587,7 @@ audience, either side of a block, a friend that was, and for everybody once it e
 
 | Who | Gets |
 |---|---|
-| a friend it is for | a sealed pin: where, who left it, when, and the day it ends. Not what is in it, not how long the text is, not whether there are pictures (`Drop.content` unset) |
+| a friend it is for | a sealed pin: where, who left it, when, the day it ends, and whether there is a [gift of coins](#a-gift-in-a-drop) in it, not how much. Not what else is in it, not how long the text is, not whether there are pictures (`Drop.content` unset) |
 | who opened it | what is in it, and which of *their own friends* opened it too, with when |
 | its author | what is in it, and every friend of theirs who opened it, with when |
 
@@ -612,7 +612,7 @@ Opened once, it stays open for them until it ends, wherever they are.
 
 **Who is told what.**
 
-- *Placed*: those it is for, by inbox and push (`geo.drop`), who and where, never what.
+- *Placed*: those it is for, by inbox and push (`geo.drop`), who and where, never what, but that there is a gift.
 - *Opened*: nobody is notified. The author's sheet has it and an app of theirs that is open reads it again; so has the
   sheet of the opener's friends who opened it too, the next time they look.
 - *Opened by a second one*: a happening at the place ("both found it", `drop.found`) for the author, if both are friends
@@ -630,6 +630,50 @@ until the drop ends; `ListHappenings` has those from before its usual span with 
 no entry in the activity log ([feed](feed.md)): it is in no log, profile, feed, map story or recap. The calm map hides it. It is
 not taken off the map (`DROP_IS_ITS_PLACE`), it is deleted. There are no reactions, comments or shares of one, and no search document.
 
+#### A gift in a drop
+
+Coins for the first who open it (`Gift` in `drops.rs`), beside what else is in the drop and never instead, so that who is late opens something
+too. It is a gift as a live one is: coins of one person that become the earnings of another, less the platform's fee. Its author
+chooses how many coins (50, the smallest the form offers, to `drop_gift_max_coins`) and among how many of the first they are split: 1, 3, 5 or 10. The split is
+even, and what does not divide goes one coin each to the first ones.
+
+**The fee is that of the whole gift**, as a live gift of as many coins carries it (rounded down), so splitting never changes it. It is worked out
+when the drop is made and spread over the shares (`Gift::fees`: largest remainder, of equal ones the last found), and each share keeps
+its own (`gift_fees`). A finder gets the share less that; what nobody found goes back whole.
+
+**A drop promises no coins that are not there.** They are the ledger's from the transaction that makes the drop to the one that ends it
+([wallet](wallet.md#held-gifts)), and count toward the author's monthly limit when it is made. A drop with a gift is made under an
+idempotency key: sent again, it is the same drop, paid once.
+
+| When | The coins |
+|---|---|
+| somebody opens it | their share is in their earnings in the same transaction. Two at once come one after the other: the later one gets the next share, or is told that the coins were found already, and opens the drop all the same |
+| its 30 days are over, its author deletes it, a moderator takes it down, or its only content (a picture) is deleted | what nobody found is its author's again in the transaction that ends it. They are notified, unless they deleted it |
+| a takedown is reversed | the drop is there again without a gift: the coins went back, and are not taken a second time unasked |
+| its author is suspended | nobody can open it meanwhile, the coins stay held, and it ends by its time like any other |
+| an opener is suspended | they open nothing meanwhile; what they found is theirs |
+| its author's account is erased | what nobody found is forfeited like the rest of their coins, by whichever of the two domains hears of it first |
+| an opener's account is erased | their earnings go like the rest of their wallet; their share counts as found |
+| a friendship ends, or a block | the drop is gone for them; what they found is theirs |
+
+**Who is told how much.** Its author: all of it, among how many, how many found theirs. Who opened it: what they found, as it arrived.
+Anybody else it is for: that there is a gift, or that all of it was found, so that nobody goes there for coins that are gone. A token is
+told amounts only with `wallet:read`.
+
+**What stops somebody from collecting gifts with a changed app: nothing.** That a person is where their phone says cannot be proven from
+the phone. Others found out before: the red packets that Alipay hid at places in 2016 were
+[opened from home within days](https://www.ifanr.com/766234), and the protocol of a game that hid coins on a map was
+[replayed without going anywhere](https://www.nccgroup.com/research/reverse-engineering-coin-hunt-world-s-binary-protocol/). So the damage is
+bounded instead: a gift is found only by the author's own friends it is for, one share each, its author sees who
+opened the drop, and there is a small most that an operator can set (`drop_gift_max_coins`, 1,000; 0 has no gifts). A live gift goes to
+100,000, because nobody's position decides who gets it.
+
+**Applications** cannot leave a drop, so none puts coins in one, whatever its scopes. A token opens one with `geo:write`; while it still has
+coins for the person that takes `wallet:write` too, whose words name them, and they arrive as when the person opens it. Without that
+scope it is `INSUFFICIENT_SCOPE`, and the drop stays sealed, coins and all: opened without them, the person would have lost them to an
+application. `Drop.gift` says `DROP_GIFT_STATE_THERE` beforehand ([for mini apps](../develop/miniapps.md#drops-with-coins-in-them)). A bot has no
+wallet: its own token opens the drop and leaves the coins to people.
+
 **Every place a drop or an opening is read or told**
 
 | Surface | |
@@ -639,9 +683,10 @@ not taken off the map (`DROP_IS_ITS_PLACE`), it is deleted. There are no reactio
 | inbox, push | `geo.drop`, only to those it is for in the transaction that places it. The place is asked again when it is read or sent ([notify.md](notify.md)) and left out for who may not have it |
 | `gone_where_id`, `gone_user_id` | as for [everything on a map](#what-leaves-a-map-says-so) |
 | pictures | addresses with an end ([media.md](media.md)), given out with the content only |
-| export | the author's own drops; of others', only which one was opened and when |
+| export | the author's own drops, with their gifts; of others', only which one was opened, when, and the coins found |
 | report | what was in it, from who opened it |
-| applications | map scopes may list and open (`geo:read`, `geo:write`); leaving and deleting take the person in Tokuly itself (`api_access.rs`) |
+| wallet, `wallet.received` | the author's history: put in, and what came back; the finder's: found, and from whom. Which drop is in the memo (`drop_id`) |
+| applications | map scopes may list and open (`geo:read`, `geo:write`, and `wallet:write` for one that [still has coins](#a-gift-in-a-drop)); leaving and deleting take the person in Tokuly itself (`api_access.rs`) |
 | a webhook of who is told | `notification.created`: who, never where or what ([dev.md](dev.md)) |
 | search, activity log, level and badges | never |
 
@@ -800,7 +845,7 @@ is, to whoever is a friend then. An alert that would go off for somebody who sto
 | `geo.gathering` | friends of at least two members who see both precisely | When a gathering forms, not at a member's home/work/school, throttled per pair. |
 | `geo.checkin_tagged` | friends tagged in the [check-in](#check-ins) | Without the place once they may not. |
 | `geo.checkin` | other friends | Collapsed per user. Without the place once they may not. |
-| `geo.drop` | the friends a [drop](#drops) is for | Who and where, never what. Opens the drop at its pin. |
+| `geo.drop` | the friends a [drop](#drops) is for | Who and where, never what, but that there is a [gift of coins](#a-gift-in-a-drop). Opens the drop at its pin. |
 | `geo.new_region` | the user (no actor) | First time in a country or first-level subdivision, except where the account starts. |
 | `geo.import_completed` | the user (no actor) | What an import added. |
 | `geo.trip_started` | friends a trip was explicitly shared with, or in the plan it leads to, as far as they may see it | Not for trips shared with all friends. |
@@ -852,6 +897,6 @@ Search documents: kind `place` for public places.
 
 Groups: geocoder, routing and weather endpoints (`TOKULY_GEOCODER_URL`, `TOKULY_ROUTING_URL`, `TOKULY_WEATHER_URL`;
 empty falls back to the bundled gazetteer, a great-circle estimate and no weather; only what the outside geocoder is asked counts against a limit), stay and gathering thresholds,
-upload cadence, backlog age, alert and SOS lifetimes, how long drops last and how many a person may leave, pipeline lanes, import concurrency. Keys and defaults are in
+upload cadence, backlog age, alert and SOS lifetimes, how long drops last, how many a person may leave and the most coins in one, pipeline lanes, import concurrency. Keys and defaults are in
 `tokuly.example.toml`. Data sources and attribution of the bundled boundaries and gazetteer:
 `backend/crates/geo/data/README.md`.

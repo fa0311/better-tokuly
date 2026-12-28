@@ -1,5 +1,5 @@
-//! A mini app's token spends coins as any OAuth token does: through the same
-//! RPCs, with `wallet:write`, within the person's own spending limit.
+//! A mini app's token spends and collects coins as any OAuth token does: through
+//! the same RPCs, with `wallet:write`, within the person's own spending limit.
 //! Paying the application's developer is another matter: the application asks,
 //! and the person confirms with their own session (`AppPaymentService`).
 use std::sync::{Arc, Mutex};
@@ -10,13 +10,14 @@ use sha2::{Digest as _, Sha256};
 use tokuly_dev::{Dev, DevConfig};
 use tokuly_media::{Media, MediaConfig, testing::ready_image};
 use tokuly_proto::media::AssetPurpose;
+use tokuly_quest::{Quest, QuestConfig};
 use tokuly_stamp::{Stamp, StampConfig};
 use tokuly_testkit::{TestApp, TestUser};
 use tokuly_wallet::{Wallet, WalletConfig, ledger, ledger_tx};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
-const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "1400", "2400"];
+const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "1400", "1900", "2400"];
 
 struct World {
     app: TestApp,
@@ -35,7 +36,8 @@ impl World {
                 Stamp::new(c(), i(), StampConfig { seed_official: false, ..Default::default() }).expect("stamp");
             let wallet = Wallet::new(c(), i(), WalletConfig::default()).expect("wallet");
             let dev = Dev::new(c(), i(), DevConfig { webhook_allow_private: true, ..Default::default() }).expect("dev");
-            let router = dev.register(wallet.register(stamp.register(identity.register(router))));
+            let quest = Quest::new(c(), i(), QuestConfig::default()).expect("quest");
+            let router = quest.register(dev.register(wallet.register(stamp.register(identity.register(router)))));
             domains = Some((dev, wallet));
             router
         })
@@ -137,6 +139,39 @@ async fn a_mini_app_spends_within_the_persons_limit_and_only_with_the_wallet() {
     let raise = json!({ "limitYen": "100000" });
     assert_eq!(w.refusal(&shop, "wallet.v1.WalletService/SetSpendingLimit", raise).await, "SESSION_REQUIRED");
     assert_eq!(w.refusal(&shop, "wallet.v1.WalletService/StartPurchase", json!({})).await, "SESSION_REQUIRED");
+}
+
+#[tokio::test]
+async fn a_mini_app_collects_a_missions_reward_for_the_person_with_both_scopes() {
+    const CLAIM: &str = "quest.v1.MissionService/ClaimMission";
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let moderator = w.app.user_with_roles("mod", &["moderator"]).await;
+    let app = w.mini_app(&dana, &moderator, &["quest:read", "quest:write", "wallet:write"]).await;
+    w.call(&eve, "quest.v1.MissionService/ListMissions", json!({})).await;
+    let (mission, reward): (Uuid, i32) = sqlx::query_as(
+        "UPDATE quest_missions SET progress = target, completed_at = now()
+         WHERE user_id = $1 AND period = 1 AND slot = 0 RETURNING id, reward_coins",
+    )
+    .bind(eve.id)
+    .fetch_one(&w.app.core.db)
+    .await
+    .unwrap();
+    assert!(reward > 0);
+    let claim = json!({ "missionId": mission });
+
+    for one in [["quest:write"], ["wallet:write"]] {
+        let token = w.token(&eve, &app, &one).await;
+        assert_eq!(w.refusal(&token, CLAIM, claim.clone()).await, "INSUFFICIENT_SCOPE", "{one:?}");
+    }
+    assert_eq!(w.coins(&eve).await, 0);
+    let both = w.token(&eve, &app, &["quest:write", "wallet:write"]).await;
+    // Asked again it grants nothing more.
+    for granted in [true, false] {
+        let answer = w.call(&both, CLAIM, claim.clone()).await;
+        assert_eq!(answer["granted"].as_bool().unwrap_or(false), granted);
+        assert_eq!(w.coins(&eve).await, i64::from(reward));
+    }
 }
 
 const REQUEST: &str = "dev.v1.AppPaymentService/RequestAppPayment";
@@ -481,10 +516,7 @@ async fn a_payment_and_its_refund_make_and_lose_no_coin() {
     let w = World::start().await;
     let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
     let (app, shop) = w.shop(&dana, &eve, 20_000).await;
-    // Of one coin the fee is the whole: it is not asked for. Cut into the smallest that is, a price pays more fee, not less.
-    let one = json!({ "appId": app, "amount": 1, "title": "Lives", "idempotencyKey": "amount-1" });
-    assert_eq!(w.refusal(&shop, REQUEST, one).await, "AMOUNT_INVALID");
-    for (amount, net) in [(2, 1), (3, 2), (4, 2), (15, 10), (10_000, 7_000)] {
+    for (amount, net) in [(1, 1), (2, 2), (3, 3), (4, 3), (10_000, 7_000)] {
         let it = json!({ "id": w.asked(&shop, "", amount, &format!("amount-{amount}")).await });
         w.call(&eve, CONFIRM, it.clone()).await;
         assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (20_000 - amount, net), "{amount}");

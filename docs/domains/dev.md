@@ -30,7 +30,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - **A scope's words are a promise.** They are never widened, neither to take back something they exclude nor to add what
   they do not cover: an RPC opens under a scope only when that scope's words already say what it does, and otherwise
   under a new scope, asked for like any other. Consents name scopes, not a version of their words, so a wider scope would
-  give every application that holds it something nobody was asked about.
+  give every application that holds it something nobody was asked about. Two exceptions were decided, both
+  for `wallet:write`: its words came to name a mission's reward, which the scope had opened before without saying so, and the
+  coins in a drop ([gifts](geo.md#a-gift-in-a-drop)). Who had agreed to it is not asked again.
 - **Second scopes.** What carries location (map stories, the activity feed, `GetProfile`, nearby discovery) also needs
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
@@ -38,18 +40,19 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - **Either scope.** Leaving a space or a hangout takes `spaces:write` or `spaces:join`: whoever may enter may leave. The
   reference says that one is enough.
 - **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
-  personal or bot token with the scope can: having the host of a webhook proved, and what the next point says.
-- **A developer's own scripts** take `dev:apps`, one scope for all of it, which no bot's token holds. It reads their
-  applications, their bots and the review of their mini apps, changes a bot's profile, switches a bot off and on, and
-  changes and submits a manifest ([example](../develop/miniapps.md#from-a-script)). A changed manifest reaches other
-  people only through the review. Nothing stands between a changed redirect URI and the codes of everybody who uses the
-  application, so that stays with the session, as do creating, deleting and handing over, whatever answers with a secret,
-  and who uses an application (`ListAppUsers`).
+  personal or bot token with the scope can: having the host of a webhook proved.
+- **What a developer runs** takes `dev:apps`, one scope for all of it, for their own scripts and for an application they
+  allow it, such as a deploy tool or a CI service. It reads their applications, their bots and the review of their mini
+  apps, changes a bot's profile, switches a bot off and on, and changes and submits a manifest
+  ([example](../develop/miniapps.md#from-a-script)). A bot's token may hold it and finds nothing: a bot owns no application
+  and no bot. A changed manifest reaches other people only through the review. Nothing stands between a changed redirect
+  URI and the codes of everybody who uses the application, so that stays with the session, as do creating, deleting and
+  handing over, whatever answers with a secret, and who uses an application (`ListAppUsers`).
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
   obtaining or minting a credential (signing in, passwords, devices; the audio of a call is handed to a token with
   `chat:write`, that of a space or hangout to one with `spaces:join`, a stream key to one with `live:broadcast`, the
   address of an overlay to one with `live:manage`), consent (to an application, an AI, training), the account itself (its
-  age, export, deletion, move), money in or out, a mission's reward ([below](#coins-a-token-brings-in)), SOS, secret
+  age, export, deletion, move), money in or out, SOS, secret
   talks, showing friends [imported location history](geo.md), credentials and ownership of applications and bots (webhooks a token sets up for
   itself, [below](#webhooks)), revealing
   an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
@@ -97,8 +100,9 @@ Spending takes `wallet:write`; collecting coins for the person takes a scope who
 is session only. Every way a call ends in more coins for the token's account:
 
 - `ClaimDailyBonus`: `wallet:write` names it.
-- `ClaimMission`: no scope names it, so it is session only. An application shows what is claimable (`ListMissions`) and
-  leaves the button to Tokuly.
+- `ClaimMission`: `wallet:write` names it, and `quest:write` says that it takes both. Without either an application can
+  show what is claimable (`ListMissions`, `quest:read`).
+- `OpenDrop` of a drop that still has coins for the person: `wallet:write` names it, and `geo:write` says that it takes both.
 - The reward of a round of compliment polls (`Vote`) and the coins of a new level: nothing collects them. The server owes
   them for what the person's scopes do name (voting, posting, a chat) and pays them by itself, now or from a worker.
   `ListMissions`, `GetProgress` and `GetRound` pay what was owed before and decide nothing.
@@ -175,12 +179,16 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
   multicast or reserved ranges), without proxy.
 - **How much goes to one host** is counted per minute for its registered name (`Host::registrable`: every spelling,
   port and subdomain of `example.com` is one; each customer of a service on the Public Suffix List is their own, and so is an IP address), in
-  Valkey, in two budgets: one per person (`TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE`; their bots' webhooks and those of the
-  applications they use included), and one for everybody on the server together towards a host that is not proved
-  (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`). So nobody aims Tokuly at somebody else's server, neither with many
-  webhooks nor with many people. A request takes its place in both or in neither, and there is one function that sends
-  anything to the address of a webhook (`Dev::post`): first attempts, retries, replays and pings count here, challenges
-  in budgets of their own (below).
+  Valkey, per person (`TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE`; their bots' webhooks and those of the applications they use
+  included). There is one function that sends anything to the address of a webhook (`Dev::post`): first attempts,
+  retries, replays and pings count here, challenges in budgets of their own (below).
+- **An operator can add a budget per host** for everybody on the server together
+  (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`; 0, the default, is none), towards hosts that are not proved: then nobody
+  aims Tokuly at somebody else's server with many people either. It is off because most services that take webhooks (an
+  automation service, the incoming hook of a chat) cannot answer a challenge, and everybody who sends to one would wait
+  for everybody else. A request takes its place in both budgets or in neither. `Webhook.unproved_hosts_limited` and
+  `AppWebhookHost.unproved_hosts_limited` say whether there is one: without it a proof changes nothing, so the console
+  offers the check, calls no host unconfirmed and says that webhooks arrive without it.
 - What finds a budget used up is not sent and not lost: the attempt is in the log with its reason
   (`DeliveryAttempt.over_budget`), counts towards the attempts a delivery gets and is followed by the usual pause, but
   says nothing against the endpoint (no `consecutive_failures`, never disabled for it). A ping is one try, and fails.
@@ -189,20 +197,21 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
   of Standard Webhooks: a signed `POST` with a random `webhook-challenge`, answered 2xx with a
   `webhook-challenge-response` made with the signing secret of that webhook (either one during a rotation). The body is
-  that of a ping. The specification holds back every event until then; here they flow within the shared budget.
+  that of a ping. The specification holds back every event until then; here they flow, within the budget per host where
+  there is one. A proof given while there is none counts once there is.
 - **Only the owner asks for a proof**, with a session or a token they made (`Own` in `api_access.rs`, else
   `OWN_TOKEN_REQUIRED`): of their own webhooks with `ProveWebhookHost`, of their application's with
   `ProveAppWebhookHost`. Who allowed the application cannot, with its token. An application's host is challenged through
   a webhook the owner has there under the application, if there is one: anybody who allows it can make one whose secret
   its server does not know.
 - **Challenges are no deliveries**: they take nothing from the two budgets of those, and those nothing from them. The
-  proof is the way out of the shared budget, so other people's traffic must not close it. They have two limits per
+  proof is the way out of the budget per host, so other people's traffic must not close it. They have two limits per
   registered name and hour: 3 for each person who asks, whatever they own, and 60 for everybody on the server. A refusal
   names the limit (`attempt.over_budget`) and when to try again (`retry_at`). What remains: twenty accounts that work
   together can keep one name from being proved for as long as they are the first to ask when the hour is over.
 - The proof is kept per application, or per person for what is their own (their bots and tokens included), and exact host
   (`dev_webhook_destinations`): who runs `hooks.example.com` does not speak for `www.example.com`. From then on what goes
-  there counts only for each person, so the room grows with the people who allowed the application. A new URL on another
+  there counts only for each person, so (where there is a budget per host) the room grows with the people who allowed the application. A new URL on another
   host needs its own proof, another path or port of the same host does not (the specification asks for a check at every
   change of the URL): where the paths of a host belong to different people, one of them speaks for all, for that
   application or person only. Every webhook has a destination (`NOT NULL`). It goes, and its proof with it, in the hourly
@@ -277,7 +286,7 @@ giving a scope without anything happening (a token past its time) it asks when w
 A person pays an application's owner in coins (`AppPaymentService`, `payments.rs`, `dev_app_payments`).
 
 - **What is sold is the developer's business.** A payment is a title the person reads (1 to 80 characters), an
-  amount (the least of which a coin is left after the fee, 2 at 30 %, to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
+  amount (1 to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
   record of what was bought. This is the shape of
   [Telegram's payments for digital goods](https://core.telegram.org/bots/payments-stars) (an invoice with a
   payload, delivered on `successful_payment`), not a catalogue of products with entitlements as

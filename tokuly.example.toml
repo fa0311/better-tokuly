@@ -838,6 +838,11 @@
 # (TOKULY_GEO_DROPS_PER_DAY; console; restart: api, worker)
 # drops_per_day = 10
 
+# The most coins a gift in one drop may have; 0 turns gifts in drops off. Kept small: whether
+# somebody is where a drop lies is their phone's word, and a changed one says what it likes.
+# (TOKULY_GEO_DROP_GIFT_MAX_COINS; restart: api, worker)
+# drop_gift_max_coins = 1000
+
 # Days a drop that ended stays on record for reports, shown to nobody.
 # (TOKULY_GEO_DROP_EVIDENCE_DAYS; console; restart: api, worker)
 # drop_evidence_days = 30
@@ -2175,11 +2180,12 @@
 # webhook_rate_per_minute = 120
 
 # Deliveries per minute that all webhooks of this server together may send to one host that has not
-# proved that it wants them, all names under a registered one together. Bounds what webhooks can be
-# made to throw at somebody else's server. What is beyond is sent later. The requests by which a
-# host proves itself have limits of their own. 0 = unlimited.
+# proved that it wants them, all names under a registered one together. What is beyond is sent
+# later. Bounds what many people's webhooks can throw at one server, and makes everybody wait for
+# each other at a service that cannot prove itself (an automation service, the incoming hook of a
+# chat). 0 = unlimited.
 # (TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE; console; restart: api, worker)
-# webhook_host_rate_per_minute = 120
+# webhook_host_rate_per_minute = 0
 
 # Days the record of who owned a deleted bot is kept, counted from the deletion.
 # (TOKULY_DEV_BOT_RECORD_DAYS; console; restart: api, worker)

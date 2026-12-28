@@ -113,13 +113,13 @@ async fn transfer_takes_fee_and_refund_reverses_everything() {
     assert_eq!(postings_sum(&app).await, 0, "the ledger always balances");
 }
 
-/// Of one coin the fee is all: nothing reaches the recipient, and giving it back gives back the coin.
+/// A fee of nothing or of everything leaves one of the postings out: the transfer and its refund work all the same.
 #[tokio::test]
-async fn a_fee_that_is_the_whole_amount_moves_and_comes_back() {
+async fn a_fee_of_nothing_or_of_everything_moves_and_comes_back() {
     let app = TestApp::start(MIGRATIONS, |_, _, router| router).await;
     let (fan, streamer) = (app.user("fan").await, app.user("streamer").await);
     ledger::grant(&app.core, fan.id, 10, "purchase", &key("grant"), serde_json::json!({})).await.unwrap();
-    for (amount, percent, net) in [(1, 30, 0), (5, 100, 0), (5, 0, 5), (3, 30, 2)] {
+    for (amount, percent, net) in [(1, 30, 1), (3, 30, 3), (4, 30, 3), (5, 0, 5), (1, 100, 0), (5, 100, 0)] {
         let (memo, hides) = (serde_json::json!({}), ledger::Hides::Nobody);
         let paid = ledger::transfer(&app.core, fan.id, streamer.id, amount, percent, "x", &key("t"), memo, hides)
             .await

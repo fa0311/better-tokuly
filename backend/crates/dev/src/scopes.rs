@@ -39,7 +39,7 @@ enum Bots {
     /// bots and nothing else. For writing location, school timetables and
     /// rooms, and federation, which publish a person rather than a program.
     Demo,
-    /// None: the wallet, what a developer runs, and bringing in location history. A bot is an account
+    /// None: the wallet, and bringing in location history. A bot is an account
     /// anyone can make more of, so it neither collects coins nor spends them
     /// (the wallet's ledger refuses a bot's account too, `NOT_FOR_BOTS`,
     /// whatever pays it); and it was nowhere before Tokuly.
@@ -66,8 +66,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Demo,
         words: (
-            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。SOSの発信・解除と、ドロップを置くことはできないよ",
-            "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data). Never sends or ends an SOS, never leaves a drop",
+            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。コインが入っているドロップをひらくにはコインの許可も必要だよ。SOSの発信・解除と、ドロップを置くことはできないよ",
+            "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data; opening one that still has coins in it also needs the coin permission). Never sends or ends an SOS, never leaves a drop",
         ),
     },
     // A power of its own: `geo:write` says nothing of history from elsewhere.
@@ -135,8 +135,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::No,
         words: (
-            "コインを使う・デイリーボーナスを受け取る（コインの購入や出金はできないよ）",
-            "Spend coins and claim the daily bonus (never buys coins or cashes out)",
+            "コインを使う・デイリーボーナスやミッションの報酬、ドロップに入っているコインを受け取る（コインの購入や出金はできないよ）",
+            "Spend coins, claim the daily bonus, collect mission rewards and the coins in drops left for you (never buys coins or cashes out)",
         ),
     },
     Scope {
@@ -530,8 +530,8 @@ const SCOPES: &[Scope] = &[
         sensitive: false,
         bots: Bots::Yes,
         words: (
-            "ミッションの入れ替え、バッジと称号の表示設定（ストリーク復活にはコインの許可も必要だよ。ミッションの報酬は受け取れないよ）",
-            "Reroll missions, choose the badges and title you show (restoring a streak also needs the coin permission; never collects a mission's reward)",
+            "ミッションの入れ替え、バッジと称号の表示設定（ミッションの報酬の受け取りとストリーク復活にはコインの許可も必要だよ）",
+            "Reroll missions, choose the badges and title you show (collecting mission rewards and restoring a streak also need the coin permission)",
         ),
     },
     Scope {
@@ -581,16 +581,16 @@ const SCOPES: &[Scope] = &[
             "Set up webhooks, which send what happens on your account to an outside server as it happens. Only what the other permissions let it see is sent",
         ),
     },
-    // What the owner's own scripts need, in one: a build that submits a manifest needs one permission and gets no more
-    // of the account. (`api_access` keeps it from an application's token; a bot runs nothing of its own.)
+    // What a developer's script or deploy tool needs, in one: a build that submits a manifest needs one permission and
+    // gets no more of the account.
     Scope {
         domain: "dev",
         power: "apps",
         sensitive: true,
-        bots: Bots::No,
+        bots: Bots::Yes,
         words: (
-            "あなたが開発しているアプリとボット、ミニアプリの審査状況を見る、ボットのプロフィールを変える・ボットを止める・また動かす、ミニアプリの設定（マニフェスト）を変えて審査に出す。使えるのはあなたが自分で作ったトークンだけで、アプリに許可しても使えないよ。リダイレクトURIの変更、アプリやボットの作成・削除、シークレットの取得はできないよ",
-            "See the applications and bots you develop and the review of your mini apps, change a bot's profile and switch it off and on, and change a mini app's manifest and submit it for review. Only a token you made yourself can do this, never an application you allow it. Cannot change redirect URIs, create or delete an application or a bot, or get a secret",
+            "あなたが開発しているアプリとボット、ミニアプリの審査状況を見る、ボットのプロフィールを変える・ボットを止める・また動かす、ミニアプリの設定（マニフェスト）を変えて審査に出す。対象はあなたのアプリとボットのすべてだよ。止めたボットは動かなくなるよ。公開中のミニアプリの変更は、審査に通ってから反映されるよ。リダイレクトURIの変更、アプリやボットの作成・削除、シークレットの取得はできないよ",
+            "See the applications and bots you develop and the review of your mini apps, change a bot's profile and switch it off and on, and change a mini app's manifest and submit it for review. This covers every application and bot of yours. A bot that is switched off stops working. A change to a published mini app takes effect once the review approves it. Cannot change redirect URIs, create or delete an application or a bot, or get a secret",
         ),
     },
 ];
@@ -854,6 +854,7 @@ mod tests {
         assert!(en("feed:read").contains("where friends were"));
         assert!(en("identity:read").contains("how far away"));
         assert!(en("geo:write").contains("Never sends or ends an SOS"));
+        assert!(en("geo:write").contains("still has coins in it also needs the coin permission"));
         // Bringing in history is in no other scope's words, and whose imports it reaches is in its own.
         assert!(!en("geo:write").contains("history from") && find("geo:import").unwrap().sensitive);
         for said in ["Bring location history from other services", "what this app brought in", "Never shows friends"] {
@@ -887,8 +888,18 @@ mod tests {
             assert!(en("spaces:join").contains(said), "{said}");
         }
         assert!(en("spaces:schedule").contains("Plan audio rooms in your name and invite people"));
+        assert!(find("dev:apps").unwrap().sensitive);
+        for said in [
+            "every application and bot of yours",
+            "switch it off and on",
+            "submit it for review",
+            "Cannot change redirect",
+        ] {
+            assert!(en("dev:apps").contains(said), "{said}");
+        }
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
-        assert!(en("quest:write").contains("never collects a mission's reward"));
+        assert!(en("wallet:write").contains("collect mission rewards and the coins in drops left for you"));
+        assert!(en("quest:write").contains("collecting mission rewards and restoring a streak also need the coin"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
     }
 
@@ -901,7 +912,7 @@ mod tests {
             catalogue().into_iter().filter(|scope| !scope.for_bots).map(|scope| scope.scope).collect();
         assert_eq!(
             closed,
-            ["geo:write", "geo:import", "wallet:read", "wallet:write", "school:write", "federation:write", "dev:apps"]
+            ["geo:write", "geo:import", "wallet:read", "wallet:write", "school:write", "federation:write"]
         );
         for scope in [
             "shorts:write",
@@ -915,6 +926,7 @@ mod tests {
             "live:manage",
             "spaces:schedule",
             "spaces:join",
+            "dev:apps",
         ] {
             assert!(allowed_for_bots(scope, false), "{scope}");
         }
@@ -928,7 +940,7 @@ mod tests {
         for scope in ["chat:write", "social:write", "geo:write", "school:write", "federation:write"] {
             assert!(allowed_for_bots(scope, true), "{scope}");
         }
-        for scope in ["wallet:read", "wallet:write", "geo:import", "dev:apps", "chat", "chat:admin"] {
+        for scope in ["wallet:read", "wallet:write", "geo:import", "chat", "chat:admin"] {
             assert!(!allowed_for_bots(scope, true), "{scope}");
         }
     }

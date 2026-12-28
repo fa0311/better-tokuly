@@ -4,6 +4,7 @@ import { distanceMeters } from "../format";
 import { mapKeys } from "../map/keys";
 import type { OwnPosition } from "../map/reporting";
 import { type ClientSource, reread } from "../query";
+import { walletKeys } from "../wallet/keys";
 
 /** What the server takes for being there (`drops.rs`): within this, or within the fix's own accuracy up to the second. */
 const REACH_METERS = 100;
@@ -32,14 +33,15 @@ const OF_THE_POSITION: ReadonlySet<string | undefined> = new Set([
 
 /**
  * Opens a drop. When the server refuses for where it has this phone, `report` tells it where that is
- * now, and it is asked once more; what `report` cannot tell, the server's refusal says.
+ * now, and it is asked once more; what `report` cannot tell, the server's refusal says. Answers with
+ * the drop as it is open now, with what was found in it.
  */
 export async function openDrop(
   queryClient: QueryClient,
   client: ClientSource<typeof geo.DropService>,
   dropId: string,
   report: () => Promise<unknown>,
-): Promise<void> {
+): Promise<geo.Drop | undefined> {
   const open = async () => (await client().openDrop({ dropId })).drop;
   let drop: geo.Drop | undefined;
   try {
@@ -50,5 +52,10 @@ export async function openDrop(
     drop = await open();
   }
   if (drop) queryClient.setQueryData(mapKeys.drop(dropId), drop);
-  void reread(queryClient, [mapKeys.dropOpenings(dropId), mapKeys.happenings]);
+  void reread(queryClient, [
+    mapKeys.dropOpenings(dropId),
+    mapKeys.happenings,
+    ...(drop?.gift?.foundCoins ? [walletKeys.balance] : []),
+  ]);
+  return drop;
 }

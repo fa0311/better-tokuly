@@ -20,6 +20,7 @@ import { Form, SubmitButton, useFormContext } from "./form";
 export function FormDialog({
   submitLabel,
   submitProps,
+  instead,
   cancelLabel,
   danger,
   aside,
@@ -30,6 +31,8 @@ export function FormDialog({
 }: Omit<DialogProps, "footer" | "dismissible"> & {
   submitLabel: ReactNode;
   submitProps?: Omit<ButtonProps, "type" | "loading" | "variant" | "children" | "name" | "value">;
+  /** In the submit button's place while there is something to do first (buying the coins it takes). */
+  instead?: ReactNode;
   /** Instead of キャンセル, where the way out has a better name; false where closing it is enough. */
   cancelLabel?: string | false;
   /** Styles the submit button as destructive. */
@@ -63,9 +66,11 @@ export function FormDialog({
               {cancelLabel ?? t("actions.cancel")}
             </Button>
           )}
-          <SubmitButton {...submitProps} form={id} variant={danger ? "danger" : "primary"}>
-            {submitLabel}
-          </SubmitButton>
+          {instead || (
+            <SubmitButton {...submitProps} form={id} variant={danger ? "danger" : "primary"}>
+              {submitLabel}
+            </SubmitButton>
+          )}
         </>
       }
     >

@@ -113,6 +113,19 @@ docker compose exec api tokuly access-blocks list
 docker compose exec api tokuly access-blocks lift <id>
 ```
 
+## How much webhooks send to one server
+
+Each person's webhooks send at most `TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE` (120) requests a minute to one host. What
+everybody sends there together is not limited by default. To limit it, set `TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`, or
+`webhook_host_rate_per_minute` of `[dev]` in the console, to a number of deliveries a minute and restart `api` and
+`worker`; 0 switches it off again.
+
+With a number set, all webhooks of this server share it at each host that has not confirmed that it wants them. A
+developer confirms their host once, in the developer pages, and it is out of the shared limit. What is beyond is not lost:
+the delivery log says why, and it is tried again later. Services that cannot answer the check, as automation services and
+the incoming hooks of chats, stay in the shared limit, so deliveries to a popular one can be late for everybody
+([how it works](../domains/dev.md#webhooks)).
+
 ## Selling coins and paying out
 
 Selling coins for money and paying earnings out as money are regulated in many countries; in Japan, for example, by the
@@ -137,7 +150,7 @@ issuer from those used with third parties). These settings of `[dev]` bear on it
 |---|---|
 | `app_payments` (on) | Whether such payments are taken at all |
 | `max_app_payment` (10,000) | The most coins one payment may be |
-| `app_payment_fee_percent` (30) | The part of a payment the platform keeps, rounded up. A payment is at least as many coins as leave one for the developer |
+| `app_payment_fee_percent` (30) | The part of a payment the platform keeps, rounded down |
 
 ## Drops on the map
 
@@ -148,6 +161,7 @@ What people leave at places for their friends ([geo](../domains/geo.md#drops)). 
 | `drop_days` (30, at most 31) | A drop ends by itself after so many days |
 | `drops_at_once` (20) | The most one person may have out at a time |
 | `drops_per_day` (10) | The most one person may leave within 24 hours |
+| `drop_gift_max_coins` (1,000) | The most coins a gift in one drop may have; 0 has no gifts in drops. Not in the console. Kept small because whether somebody is where a drop lies is only what their phone says: with a changed app a friend it is for can take a gift [without going there](../domains/geo.md#a-gift-in-a-drop) |
 | `drop_evidence_days` (30) | How long one that ended is still kept, shown to nobody, so that who opened it can report it |
 
 ## Other servers (federation)

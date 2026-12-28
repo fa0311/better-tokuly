@@ -49,7 +49,7 @@ pub struct Ctx {
 /// is one host for every test there is: its budget is off but where a test
 /// brings a host of its own ([`Receiver::on_its_own_host`]).
 pub fn config() -> DevConfig {
-    DevConfig { webhook_allow_private: true, webhook_host_rate_per_minute: 0, ..Default::default() }
+    DevConfig { webhook_allow_private: true, ..Default::default() }
 }
 
 pub async fn start() -> Ctx {

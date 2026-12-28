@@ -9,6 +9,7 @@ import {
   Landmark,
   LayoutGrid,
   type LucideIcon,
+  Package,
   Radio,
   ShieldCheck,
   ShoppingBag,
@@ -39,6 +40,7 @@ function entryVisual(entry: wallet.LedgerEntry): { Icon: LucideIcon; tint: Color
   if (topic === "purchase") return { Icon: ShoppingBag, tint: "lime" };
   if (topic === "daily_bonus") return { Icon: Gift, tint: "sun" };
   if (topic === "live") return { Icon: Radio, tint: "pink" };
+  if (topic === "geo") return { Icon: Package, tint: "lime" };
   if (topic === "stamp") return { Icon: Smile, tint: "sky" };
   if (topic === "payout") return { Icon: Landmark, tint: "mint" };
   if (topic === "dev") return { Icon: LayoutGrid, tint: "sky" };

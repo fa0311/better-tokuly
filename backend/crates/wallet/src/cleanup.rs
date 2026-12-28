@@ -15,7 +15,8 @@
 //!
 //! Whatever was still on the balances is forfeited through a closing ledger
 //! entry, so the ledger keeps summing to zero. Open payout requests are
-//! cancelled and their held coins forfeited too: there is nobody left to pay.
+//! cancelled and their held coins forfeited too: there is nobody left to pay. So
+//! is what nobody has taken of the gifts they made.
 //!
 //! Postings keep their account names (`user:<id>:coins`), so staff can still
 //! audit the closed account by its ID. That ID now belongs to an anonymous
@@ -37,7 +38,11 @@ impl Wallet {
                 .bind(user_id)
                 .fetch_all(&mut *tx)
                 .await?;
+        let open_gifts = ledger_tx::open_gifts(&mut tx, user_id).await?;
         ledger_tx::unlink_user(&mut tx, user_id).await?;
+        for hold_id in open_gifts {
+            ledger_tx::return_held(&mut tx, hold_id, "account.deleted").await?;
+        }
         // With the holds unlinked, releasing them forfeits their coins
         // instead of crediting an account that is about to disappear.
         for (payout_id, hold_entry_id) in open_payouts {

@@ -13,7 +13,7 @@ use tokuly_core::{auth::AuthContext, prelude::*};
 use tokuly_proto::{common::LocalizedText, dev::*};
 
 use crate::{
-    Dev,
+    Dev, DevConfig,
     bots::lock_owned_bot,
     clean_text,
     delivery::{self, DeliveryRow, SigningSecret},
@@ -319,7 +319,7 @@ impl WebhookRow {
         keys
     }
 
-    pub(crate) fn to_proto(&self) -> Webhook {
+    pub(crate) fn to_proto(&self, cfg: &DevConfig) -> Webhook {
         Webhook {
             id: self.id.to_string(),
             account_id: self.holder.account_id.to_string(),
@@ -335,6 +335,7 @@ impl WebhookRow {
             last_failure_at: opt_ts(self.last_failure_at),
             consecutive_failures: self.consecutive_failures,
             host_proved_at: opt_ts(self.host_proved_at),
+            unproved_hosts_limited: cfg.webhook_host_rate_per_minute > 0,
             previous_secret_expires_at: opt_ts(self.previous_secret_expires_at.filter(|at| *at > Utc::now())),
             ..Default::default()
         }
@@ -463,7 +464,7 @@ impl WebhookService for Dev {
             .await?;
             tx.commit().await?;
             self.subscribed.invalidate();
-            ok(CreateWebhookResponse { webhook: row.to_proto().into(), secret: secret.shown(), ..Default::default() })
+            ok(CreateWebhookResponse { webhook: row.to_proto(&self.cfg).into(), secret: secret.shown(), ..Default::default() })
         })
         .await
     }
@@ -503,7 +504,7 @@ impl WebhookService for Dev {
             let row = row.ok_or_else(webhook_not_found)?;
             tx.commit().await?;
             self.subscribed.invalidate();
-            ok(UpdateWebhookResponse { webhook: row.to_proto().into(), ..Default::default() })
+            ok(UpdateWebhookResponse { webhook: row.to_proto(&self.cfg).into(), ..Default::default() })
         })
         .await
     }
@@ -515,7 +516,7 @@ impl WebhookService for Dev {
     ) -> ServiceResult<GetWebhookResponse> {
         handle(async {
             ok(GetWebhookResponse {
-                webhook: self.owned_webhook(&ctx, request.webhook_id).await?.to_proto().into(),
+                webhook: self.owned_webhook(&ctx, request.webhook_id).await?.to_proto(&self.cfg).into(),
                 ..Default::default()
             })
         })
@@ -538,7 +539,7 @@ impl WebhookService for Dev {
             .bind(holder.token_id)
             .fetch_all(&self.core.db)
             .await?;
-            ok(ListWebhooksResponse { webhooks: rows.iter().map(WebhookRow::to_proto).collect(), ..Default::default() })
+            ok(ListWebhooksResponse { webhooks: rows.iter().map(|row| row.to_proto(&self.cfg)).collect(), ..Default::default() })
         })
         .await
     }
@@ -578,7 +579,7 @@ impl WebhookService for Dev {
             .fetch_optional(&self.core.db)
             .await?;
             let row = row.ok_or_else(webhook_not_found)?;
-            ok(RotateWebhookSecretResponse { webhook: row.to_proto().into(), secret: secret.shown(), ..Default::default() })
+            ok(RotateWebhookSecretResponse { webhook: row.to_proto(&self.cfg).into(), secret: secret.shown(), ..Default::default() })
         })
         .await
     }
@@ -664,7 +665,7 @@ impl WebhookService for Dev {
             ok(ProveWebhookHostResponse {
                 result: challenged.result.into(),
                 attempt: challenged.attempt.to_proto().into(),
-                webhook: self.owned_webhook(&ctx, request.webhook_id).await?.to_proto().into(),
+                webhook: self.owned_webhook(&ctx, request.webhook_id).await?.to_proto(&self.cfg).into(),
                 retry_at: opt_ts(challenged.retry_at()),
                 ..Default::default()
             })

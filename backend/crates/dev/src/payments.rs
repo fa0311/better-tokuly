@@ -233,14 +233,7 @@ impl Dev {
     async fn request_payment(&self, app: &AppRow, payer: Uuid, draft: bool, asked: Asked<'_>) -> AppResult<PaymentRow> {
         self.payments_on()?;
         let max = self.cfg.max_app_payment;
-        // Of less nothing would reach the owner.
-        let least = ledger_tx::least_with_fee(self.cfg.app_payment_fee_percent);
-        ensure!(
-            (least..=max).contains(&asked.amount),
-            invalid,
-            "AMOUNT_INVALID",
-            "a payment is {least} to {max} coins"
-        );
+        ensure!(asked.amount <= max, invalid, "AMOUNT_INVALID", "a payment is 1 to {max} coins");
         let (title, reference) = (asked.title.trim(), asked.reference.trim());
         ensure!(!title.is_empty(), invalid, "TITLE_INVALID", "a payment has a title");
         let trial = Self::is_trial(app, payer, draft)?;

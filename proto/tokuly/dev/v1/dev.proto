@@ -199,8 +199,7 @@ message GetCurrentTokenResponse {
 // ───────────────────────────── OAuth applications ─────────────────────────────
 
 // Registering OAuth 2.1 applications (the developer's side). Session only,
-// except `GetApp` and `ListApps`, which the owner's own token may call with
-// `dev:apps` (another application's gets OWN_TOKEN_REQUIRED), and
+// except `GetApp` and `ListApps`, which a token may call with `dev:apps`, and
 // `ProveAppWebhookHost`.
 service AppService {
   // Registers an application. A confidential client gets its client secret
@@ -247,6 +246,8 @@ message AppWebhookHost {
   // Unset while the host has not proved that it wants webhooks.
   google.protobuf.Timestamp proved_at = 2;
   int32 webhook_count = 3;
+  // As `Webhook.unproved_hosts_limited`.
+  bool unproved_hosts_limited = 4;
 }
 
 message ListAppWebhookHostsRequest {
@@ -618,8 +619,7 @@ message RevokeAuthorizedAppResponse {}
 
 // Bots: accounts of their own that act through the API, each owned by the
 // person who created it. Session only, except `GetBot`, `ListBots`,
-// `UpdateBot` and `SetBotDisabled`, which the owner's own token may call with
-// `dev:apps`. Every RPC that names a bot fails
+// `UpdateBot` and `SetBotDisabled`, which a token may call with `dev:apps`. Every RPC that names a bot fails
 // with BOT_NOT_FOUND unless the caller owns it.
 service BotService {
   // Creates a bot account. Errors: HANDLE_INVALID, HANDLE_RESERVED,
@@ -838,9 +838,10 @@ message RevokeBotTokenResponse {}
 // twice (go by `webhook-id`).
 //
 // How much is sent to one host in a minute is limited, all names under a
-// registered one (`example.com`) taken together: for each person (their bots
-// and the applications they use included), and, for a host that has not proved
-// that it wants webhooks, for everybody on this server together. Every request
+// registered one (`example.com`) taken together, for each person (their bots
+// and the applications they use included). Whoever runs the server can also
+// limit it for everybody together, for a host that has not proved that it wants
+// webhooks (`Webhook.unproved_hosts_limited`; off by default). Every request
 // counts: deliveries, retries, repeated ones and pings. What is beyond is not
 // lost: the delivery says so in its log (`DeliveryAttempt.over_budget`) and is
 // tried again like a failed one, but does not count as a failure of the
@@ -971,6 +972,9 @@ message Webhook {
   // Since when its host is proved to want webhooks, for its application or
   // person; unset while it is not.
   google.protobuf.Timestamp host_proved_at = 15;
+  // Whether this server limits what everybody together sends to a host that is
+  // not proved. Unless it does, a proof changes nothing.
+  bool unproved_hosts_limited = 16;
 }
 
 // A webhook that an application or a token made, as the person sees it: where
@@ -1093,8 +1097,8 @@ enum WebhookBudget {
   WEBHOOK_BUDGET_UNSPECIFIED = 0;
   // That of one person.
   WEBHOOK_BUDGET_PERSON = 1;
-  // That of everybody on this server; of deliveries only while the host has not
-  // proved itself.
+  // That of everybody on this server; of deliveries only where the server has
+  // one, and while the host has not proved itself.
   WEBHOOK_BUDGET_HOST = 2;
 }
 
@@ -1326,7 +1330,7 @@ message GetUsageResponse {
 //
 // Session only, except `ListMiniAppScopes`, `GetMiniApp` and `ListMiniApps`,
 // which any token may call, and `GetMiniAppReview`, `SetMiniAppManifest` and
-// `SubmitMiniApp`, which the owner's own token may call with `dev:apps`. `GetMiniApp` and
+// `SubmitMiniApp`, which a token may call with `dev:apps`. `GetMiniApp` and
 // `ListMiniApps` answer every token the same, whoever
 // it acts for: approved mini apps that are not for adults only, and nothing of
 // what the person allowed or opened.
@@ -1860,9 +1864,7 @@ message AppPayment {
 message RequestAppPaymentRequest {
   // The application. With an OAuth token: empty, or the token's own.
   string app_id = 1;
-  // At most what the server takes for one payment (`max_app_payment`), and at
-  // least so many that a coin is left for the owner after the fee, which is
-  // rounded up (2, at a fee of 30 %).
+  // At most what the server takes for one payment (`max_app_payment`).
   int64 amount = 2 [
     (buf.validate.field).int64 = {
       gte: 1
