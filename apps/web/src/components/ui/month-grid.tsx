@@ -146,7 +146,8 @@ function Day({
     style: color ? { backgroundColor: color } : undefined,
     className: cn(
       "relative grid aspect-square min-w-0 place-items-center overflow-hidden rounded-xl border-2 border-transparent text-sm font-bold transition-colors disabled:opacity-30",
-      pressable && inMonth ? "text-ink-soft" : "text-ink-faint",
+      pressable ? "text-ink-soft" : "text-ink-faint",
+      !inMonth && "opacity-40",
       pressable && !picture && !chosen && "hover:bg-surface-2",
       active && "font-black text-ink",
       className,

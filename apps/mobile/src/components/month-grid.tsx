@@ -137,7 +137,7 @@ function Day({
   corner,
 }: Partial<MonthDay> & { number: number; inMonth: boolean; isToday: boolean; testID?: string }) {
   const { colors } = useTheme();
-  const plain = onPress && inMonth ? colors["ink-soft"] : colors["ink-faint"];
+  const plain = onPress ? colors["ink-soft"] : colors["ink-faint"];
   return (
     <Pressable
       testID={testID}
@@ -147,7 +147,7 @@ function Day({
       accessibilityLabel={label}
       disabled={!onPress || disabled}
       onPress={onPress}
-      className={`flex-1 items-center justify-center overflow-hidden rounded-xl border-2 ${disabled ? "opacity-40" : "active:opacity-70"}`}
+      className={`flex-1 items-center justify-center overflow-hidden rounded-xl border-2 ${disabled || !inMonth ? "opacity-40" : "active:opacity-70"}`}
       style={{
         backgroundColor: picture ? color || colors["surface-3"] : paper,
         borderColor: chosen ? colors.ink : isToday ? colors.brand : "transparent",
