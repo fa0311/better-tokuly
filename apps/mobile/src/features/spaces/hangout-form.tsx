@@ -8,20 +8,17 @@ import {
   hangoutNameRule,
 } from "@tokuly/core/spaces/rules";
 import { router } from "expo-router";
-import { UserPlus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { noteMade } from "#/features/engagement/next-step";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { asAccount } from "#/features/session/as-account";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -61,7 +58,6 @@ function Fields({
   invited?: common.UserSummary[];
   onDone(): void;
 }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation(["spaces", "plans"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -104,7 +100,6 @@ function Fields({
   });
   const { submitting } = useSubmitting(form);
   const { emoji, invitees } = useStore(form.store, (state) => state.values);
-  const setInvitees = (users: common.UserSummary[]) => form.setFieldValue("invitees", users);
 
   return (
     <FormScrollView contentContainerClassName="gap-5 px-3 pt-1 pb-2">
@@ -157,37 +152,14 @@ function Fields({
           )}
         </form.AppField>
         {!hangout && (
-          <View className="gap-2">
-            <Text className="px-1 text-sm font-bold text-ink-soft">
-              {t("hangoutForm.invitees")}
-            </Text>
-            {invitees.map((user) => (
-              <View
-                key={user.id}
-                testID={`hangout-invitee-${user.handle}`}
-                className="flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-1.5"
-              >
-                <UserFace link={false} user={user} size="sm" />
-                <UserName link={false} user={user} size="md" className="font-black text-ink" />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("plans:picker.remove", { name: nameOf({ user }) })}
-                  onPress={() => setInvitees(invitees.filter(({ id }) => id !== user.id))}
-                  className="ml-auto size-9 items-center justify-center rounded-full active:bg-surface"
-                >
-                  <X size={18} color={colors["ink-soft"]} />
-                </Pressable>
-              </View>
-            ))}
-            <Button
-              testID="hangout-form-invite"
-              variant="secondary"
-              icon={<UserPlus size={18} color={colors.ink} />}
-              onPress={() => setPicking("invitees")}
-            >
-              {t("plans:plan.form.addInvitees")}
-            </Button>
-          </View>
+          <PeopleField
+            testID="hangout-friend"
+            label={t("hangoutForm.invitees")}
+            addLabel={t("plans:plan.form.addInvitees")}
+            title={t("hangoutForm.invitees")}
+            picked={invitees}
+            onChange={(users) => form.setFieldValue("invitees", users)}
+          />
         )}
       </SentFields>
       <form.AppForm>
@@ -202,18 +174,6 @@ function Fields({
           form.setFieldValue("emoji", picked);
           setPicking(undefined);
         }}
-      />
-      <FriendPicker
-        testID="hangout-friend"
-        visible={picking === "invitees"}
-        title={t("hangoutForm.invitees")}
-        initial={invitees}
-        confirmLabel={t("plans:picker.confirm")}
-        onConfirm={(chosen) => {
-          setInvitees(chosen);
-          setPicking(undefined);
-        }}
-        onClose={() => setPicking(undefined)}
       />
     </FormScrollView>
   );

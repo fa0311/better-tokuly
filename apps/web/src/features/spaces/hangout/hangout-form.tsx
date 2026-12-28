@@ -8,12 +8,8 @@ import {
   HANGOUT_NAME_MAX,
   hangoutNameRule,
 } from "@tokuly/core/spaces/rules";
-import { Plus, X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
-import { FriendPicker } from "#/components/friend-picker";
-import { UserName, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { PeopleField } from "#/components/people-picker";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -39,11 +35,9 @@ export function HangoutForm({
   /** Who a new one is started with: chosen already, and still to change. */
   invited?: common.UserSummary[];
 }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [picking, setPicking] = useState(false);
   const form = useAppForm({
     defaultValues: {
       name: hangout?.name ?? "",
@@ -137,49 +131,13 @@ export function HangoutForm({
           )}
         </form.AppField>
         {!hangout && (
-          <div className="flex flex-col gap-1.5">
-            <p className="px-1 text-sm font-bold text-ink-soft">{t("hangoutForm.invitees")}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              {invitees.map((user) => (
-                <span
-                  key={user.id}
-                  className="inline-flex h-10 max-w-full items-center gap-2 rounded-full border-2 border-line bg-surface pr-1 pl-1.5"
-                >
-                  <Avatar user={user} size="xs" />
-                  <span className="truncate text-sm font-bold">
-                    <UserName user={user} link={false} />
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={t("picker.remove", { name: nameOf({ user }) })}
-                    onClick={() => setInvitees(invitees.filter((other) => other.id !== user.id))}
-                    className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-ink"
-                  >
-                    <X className="size-4" />
-                  </button>
-                </span>
-              ))}
-              <button
-                type="button"
-                onClick={() => setPicking(true)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border-2 border-dashed border-ink-faint px-4 text-sm font-bold text-ink-soft hover:border-ink hover:text-ink"
-              >
-                <Plus className="size-4" />
-                {t("form.addInvitees")}
-              </button>
-            </div>
-            <FriendPicker
-              open={picking}
-              onOpenChange={setPicking}
-              title={t("hangoutForm.pickInvitees")}
-              initial={invitees.map((user) => user.id)}
-              confirmLabel={t("picker.confirm")}
-              onConfirm={(users) => {
-                setInvitees(users);
-                setPicking(false);
-              }}
-            />
-          </div>
+          <PeopleField
+            label={t("hangoutForm.invitees")}
+            picked={invitees}
+            onChange={setInvitees}
+            addLabel={t("form.addInvitees")}
+            title={t("hangoutForm.pickInvitees")}
+          />
         )}
       </FormDialog>
     </form.AppForm>

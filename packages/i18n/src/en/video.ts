@@ -383,7 +383,6 @@ export default {
       copy: "Copy link",
       copyFailed: "Could not copy. Press and hold the link to copy it",
       friends: "Invite friends",
-      noFriends: "No friends yet. Send the link to invite people!",
       pick: "Pick who to invite",
       send: "Send {{count}} invites",
       sent: "{{count}} invites sent!",

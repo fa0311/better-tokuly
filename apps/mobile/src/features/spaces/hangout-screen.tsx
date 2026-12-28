@@ -24,9 +24,9 @@ import { confirm } from "#/components/confirm";
 import { HeadsetButton } from "#/components/headset-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -376,15 +376,14 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
         )}
       </View>
       <ActionSheet visible={sheet === "menu"} actions={menu} onClose={() => setSheet(null)} />
-      <FriendPicker
+      <PeoplePickerSheet
         visible={sheet === "invite"}
         testID="hangout-invite"
         title={t("hangout.invite")}
-        lead={t("hangout.inviteBody")}
-        initial={[]}
+        description={t("hangout.inviteBody")}
         taken={hangout.members.flatMap((member) => (member.user ? [member.user.id] : []))}
         confirmLabel={t("invites.send")}
-        busy={change.isPending}
+        loading={change.isPending}
         onConfirm={(users) => {
           if (users.length === 0) return setSheet(null);
           change.mutate({

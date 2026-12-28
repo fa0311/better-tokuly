@@ -13,7 +13,6 @@ vi.mock("#/lib/use-translation", () => ({ useTranslation: () => ({ t: (key: stri
 vi.mock("./lists-api", () => ({
   antennaClient: () => ({ createAntenna }),
   useLists: () => ({ data: [] }),
-  useUserSearch: () => ({ data: [] }),
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

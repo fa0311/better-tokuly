@@ -9,10 +9,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
 import { asCountdownViewer } from "../actions";
 import { usePlanZone } from "../data";
@@ -171,13 +171,12 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
           </form.SubmitButton>
         </form.AppForm>
       </FormScrollView>
-      <FriendPicker
+      <PeoplePickerSheet
         testID="counter-friend-picker"
         visible={picking === "friend"}
         title={t("plans:anniv.pickFriend")}
         initial={friend ? [friend] : []}
         single
-        confirmLabel={t("plans:picker.confirm")}
         onConfirm={(users) => {
           form.setFieldValue("friend", users[0]);
           setPicking(null);

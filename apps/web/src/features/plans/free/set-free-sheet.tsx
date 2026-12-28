@@ -12,6 +12,7 @@ import {
 import { CalendarClock, ChevronDown, Moon, PartyPopper, Sun, Zap } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -25,7 +26,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFriends } from "../api";
 import { fromDateTimeInput, planTimeZone, toDateTimeInput } from "../dates";
-import { FriendChips } from "../friend-chips";
 import { rememberAudience, rememberedAudience } from "./model";
 
 /** A `datetime-local` value as the API's timestamp, read on the account's clock. */
@@ -188,11 +188,11 @@ export function SetFreeSheet({
             />
             {audience === plans.FreeAudience.CHOSEN && (
               <div>
-                <FriendChips
-                  users={chosenUsers}
+                <PeopleField
+                  picked={chosenUsers}
                   onChange={(users) => form.setFieldValue("chosen", users)}
                   addLabel={t("free.sheet.choose")}
-                  pickerTitle={t("free.sheet.chooseTitle")}
+                  title={t("free.sheet.chooseTitle")}
                 />
                 <div className="mt-1.5">
                   <FieldMessage error={needsPeople ? t("free.sheet.needPeople") : undefined} />

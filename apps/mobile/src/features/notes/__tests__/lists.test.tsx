@@ -4,7 +4,7 @@ import { common, create, identity, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { api } from "#/lib/api";
+import { api, profileClient } from "#/lib/api";
 // The app sets its strings up at start; these screens alone load nothing that does.
 import "#/lib/i18n";
 
@@ -16,7 +16,12 @@ import { ListsScreen } from "../lists/lists-screen";
 import { AddToListSheet } from "../lists/profile-lists";
 import notesProfile from "../profile";
 
-jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/lib/api", () => ({
+  api: jest.fn(),
+  apiWith: jest.fn(),
+  authClient: jest.fn(),
+  profileClient: jest.fn(),
+}));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));
@@ -71,6 +76,7 @@ function listsOf(options: { lists?: notes.NoteList[]; list?: notes.NoteList } = 
       getList: async () => ({ list }),
       getListTimeline: async () => ({ entries: [], page: { nextCursor: "" } }),
       listListMembers: async () => ({ members: [alice], page: { nextCursor: "" } }),
+      listFriends: async () => ({ friends: [], page: { nextCursor: "" } }),
       searchUsers: async () => ({ results: [{ user: bob }] }),
       createList: write("create", {
         list: create(notes.NoteListSchema, { id: "l9", name: "新しい" }),
@@ -85,6 +91,7 @@ function listsOf(options: { lists?: notes.NoteList[]; list?: notes.NoteList } = 
     }),
   };
   jest.mocked(api).mockReturnValue(client as never);
+  jest.mocked(profileClient).mockReturnValue(client.service() as never);
   return written;
 }
 
@@ -164,11 +171,12 @@ describe("note lists", () => {
     await openMembers();
     await fireEvent.press(await screen.findByTestId("list-add-members"));
     await fireEvent.changeText(await screen.findByTestId("add-members-search"), "bob");
-    await fireEvent.press(await screen.findByTestId("add-member-bob-add"));
+    await fireEvent.press(await screen.findByTestId("add-members-bob"));
+    await fireEvent.press(screen.getByTestId("add-members-confirm"));
     await waitFor(() =>
       expect(written).toEqual([{ name: "add", request: { listId: "l1", userIds: ["u4"] } }]),
     );
-    expect(await screen.findByText("追加したよ")).toBeTruthy();
+    await waitFor(() => expect(said).toHaveBeenCalledWith("1人を追加したよ！"));
   });
 
   it("follows someone else's public list", async () => {

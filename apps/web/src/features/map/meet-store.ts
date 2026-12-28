@@ -27,6 +27,12 @@ export function pickToMeet(userIds: readonly string[]): void {
   useMeet.setState(({ picked }) => ({ picked: picked && toggled(there(picked), userIds) }));
 }
 
+/** Exactly these friends are picked. */
+export function meetWith(userIds: readonly string[]): void {
+  useMapUi.getState().close();
+  useMeet.setState(({ picked }) => ({ picked: picked && there(userIds) }));
+}
+
 /** The map as it was. */
 export function endMeet(): void {
   if (!isMeeting()) return;

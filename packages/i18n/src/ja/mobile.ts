@@ -463,9 +463,6 @@ export default {
     friends: {
       title: "ともだちをえらぼう",
       lead: "えらんだともだちの表示名とアイコンだけを「{{name}}」にわたすよ（最大{{max}}人）。ユーザー名やTokulyのIDはわたらないよ。",
-      search: "ともだちをさがす",
-      none: "まだともだちがいないよ",
-      noMatch: "見つからなかったよ",
       give: "{{count}}人をわたす",
     },
     share: {
