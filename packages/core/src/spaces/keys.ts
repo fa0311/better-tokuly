@@ -13,7 +13,7 @@ export const spacesKeys = {
     ["spaces", "list", "upcoming", tag, language, remindersOnly] as const,
   mine: ["spaces", "list", "mine"] as const,
   tags: (language: string) => ["spaces", "tags", language] as const,
-  friendsInRooms: ["spaces", "friends-in-rooms"] as const,
+  together: ["spaces", "together"] as const,
   everyParticipants: (spaceId: string) => ["spaces", "participants", spaceId] as const,
   participants: (spaceId: string, filter: spaces.ParticipantFilter) =>
     ["spaces", "participants", spaceId, filter] as const,

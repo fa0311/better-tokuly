@@ -11,8 +11,8 @@ import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/p
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
-import { CountdownList } from "./countdowns/countdown-list";
 import { usePlanList, usePlanZone, usePolls } from "./data";
+import { DaysList } from "./days/days-list";
 import { FreeStrip } from "./free/strip";
 import { PlanCard } from "./plan-card";
 import { PollList } from "./polls/poll-list";
@@ -72,7 +72,7 @@ export function PlansScreen() {
         ) : tab === "polls" ? (
           <PollList />
         ) : (
-          <CountdownList making={counting} onMaking={setCounting} />
+          <DaysList making={counting} onMaking={setCounting} />
         )}
       </TabSwipe>
       <Section>

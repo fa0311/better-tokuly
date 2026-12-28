@@ -46,7 +46,7 @@ function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
         <View className="rounded-full bg-surface-2 px-2.5 py-0.5">
           <Text className="text-xs font-black text-ink">
             {read.streakExpiring ? "⌛ " : "🔥 "}
-            {t(read.streakExpiring ? "profile.streakExpiring" : "profile.streak", {
+            {t(read.streakExpiring ? "profile.streakExpiring" : "common:streak.days", {
               count: read.streakDays,
             })}
           </Text>

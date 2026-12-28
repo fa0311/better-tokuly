@@ -21,13 +21,14 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { ShareToChat } from "#/features/chat";
 import { useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { badgeClient, useLocalized, useUserBadges } from "./api";
-import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, RarityChip, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/badges/<key>`: one badge — how it is earned, how rare it is, how

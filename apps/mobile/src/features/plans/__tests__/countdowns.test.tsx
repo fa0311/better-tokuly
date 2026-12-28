@@ -10,8 +10,8 @@ import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { CountdownList } from "../countdowns/countdown-list";
 import { CountdownScreen } from "../countdowns/countdown-screen";
+import { DaysList } from "../days/days-list";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
@@ -55,6 +55,8 @@ function server() {
   const sent: { method: string; request: unknown }[] = [];
   const service = {
     listCountdowns: async () => ({ countdowns: [FESTIVAL, LIVE] }),
+    listExams: async () => ({ exams: [] }),
+    listAnniversaries: async () => ({ anniversaries: [] }),
     getCountdown: async ({ countdownId }: { countdownId: string }) => ({
       countdown: countdownId === LIVE.id ? LIVE : FESTIVAL,
     }),
@@ -87,7 +89,7 @@ function Countdowns() {
       <NewButton testID="countdowns-new" onPress={() => setMaking(true)}>
         {NEW}
       </NewButton>
-      <CountdownList making={making} onMaking={setMaking} />
+      <DaysList making={making} onMaking={setMaking} />
     </>
   );
 }

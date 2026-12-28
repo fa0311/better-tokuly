@@ -69,16 +69,24 @@ test("friends in a room are joined on the map, a song stands on its listener's p
       friend,
     );
   }
-  const room = { spaceId: "01a2a900-0000-7000-8000-000000000001", title: "夜ふかしラジオ", since };
+  const spaceId = "01a2a900-0000-7000-8000-000000000001";
   await answer(
     page,
-    "tokuly.spaces.v1.SpaceService/ListFriendsInRooms",
-    spaces.ListFriendsInRoomsResponseSchema,
+    "tokuly.spaces.v1.SpaceService/ListTogether",
+    spaces.ListTogetherResponseSchema,
     () =>
-      create(spaces.ListFriendsInRoomsResponseSchema, {
-        friends: [
-          { ...room, user: summary(aoi, "Aoi") },
-          { ...room, user: summary(ren, "Ren") },
+      create(spaces.ListTogetherResponseSchema, {
+        places: [
+          {
+            kind: spaces.TogetherKind.ROOM,
+            id: spaceId,
+            path: `/spaces/${spaceId}`,
+            title: "夜ふかしラジオ",
+            people: [
+              { user: summary(aoi, "Aoi"), friend: true, since },
+              { user: summary(ren, "Ren"), friend: true, since },
+            ],
+          },
         ],
       }),
   );
@@ -120,5 +128,5 @@ test("friends in a room are joined on the map, a song stands on its listener's p
   await expect(page).toHaveURL(new RegExp(`/u/${mio.handle}$`));
   await page.goBack();
   await drawn.filter({ hasText: "夜ふかしラジオ" }).first().press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/spaces/${room.spaceId}$`));
+  await expect(page).toHaveURL(new RegExp(`/spaces/${spaceId}$`));
 });

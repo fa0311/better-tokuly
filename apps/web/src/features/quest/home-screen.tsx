@@ -5,12 +5,13 @@ import { ChevronRight } from "lucide-react";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized, useProgress } from "./api";
 import { Missions } from "./missions";
-import { ProgressBar, SectionTitle, TitlePill } from "./parts";
+import { SectionTitle, TitlePill } from "./parts";
 
 /**
  * `/quest`: where a player stands (level, XP, title), what gives XP today

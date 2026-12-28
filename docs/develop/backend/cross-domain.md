@@ -72,6 +72,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Notify a user (inbox and push) | `outbound::notify(&mut *tx, &NotificationRequest::new(user, "chat.message", title, body, path).actor(me))` |
 | Activity log, friends feed | `outbound::activity(&mut *tx, &ActivityEntry::new(…))` |
 | Put something with a date into the calendar | a `DatedSource` in your domain, registered with `core.dated` ([plans](../../domains/plans.md#for-other-domains)) |
+| List a place people are together in right now | a `TogetherSource` in your domain, registered with `core.together` ([spaces](../../domains/spaces.md#who-is-together-right-now)) |
 | Say where something happened | `core.wheres.here(…)` before the transaction, `record(…)` inside, `.happened_at(…)` on the entry; never a position in your own tables ([geo](../../domains/geo.md#where-things-happened)) |
 | Make something searchable | `outbound::index(&mut *tx, SearchDoc { … })` / `outbound::unindex` |
 | Push to connected clients | `core.rt` ([below](#realtime-pushes)) |

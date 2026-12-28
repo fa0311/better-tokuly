@@ -13,7 +13,9 @@
 //!   invitations and removals;
 //! - `links`: links that invite to a room;
 //! - `control`: the shared timer, phase announcements and reactions;
-//! - `svc`: the RPC handlers.
+//! - `svc`: the RPC handlers;
+//! - `together`: the rooms with friends in them, for the list of who is
+//!   together right now.
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
@@ -39,6 +41,7 @@ mod control;
 mod lifecycle;
 mod links;
 mod svc;
+mod together;
 
 pub(crate) const MAX_MEMBER_CAP: i32 = 50;
 /// Members shown with a room in lists.

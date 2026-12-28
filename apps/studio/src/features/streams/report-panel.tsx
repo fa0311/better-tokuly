@@ -75,7 +75,7 @@ export function ReportPanel({ streamId }: { streamId: string }) {
                   >
                     <span className="w-5 text-center font-black text-ink-faint">{index + 1}</span>
                     <span className="min-w-0 flex-1 truncate">
-                      {supporter.user?.displayName ?? t("supporters.gone")}
+                      {supporter.user?.displayName ?? t("common:identity.deleted")}
                     </span>
                     <span className="tabular-nums">🪙 {count(supporter.coins)}</span>
                   </li>

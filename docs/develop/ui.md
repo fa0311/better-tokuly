@@ -207,6 +207,10 @@ channel and a community.
   and none pressed shows them all. A row opens the thing itself. The list a thing has in its own section stays. A new
   kind of thing with a date joins the calendar in the same change
   ([`plans.md`](../domains/plans.md#for-other-domains)).
+- **One あと◯日**: what a person counts the days to is one list (`/plans?tab=moments`) and one card of a profile,
+  `DayLines` in both apps over `dayLines` and `profileDayLines` of `@tokuly/core/plans`: countdowns, exams and
+  anniversaries, the nearest first, a line each, which opens the thing itself. Each is made and changed where it always
+  was. A new kind of day that is counted to joins them in the same change, and draws no card of its own.
 - **One month grid** (`MonthGrid` in both apps): the month's name between its two arrows, the weekdays from Sunday, and
   always six weeks, so that nothing under it moves from month to month. A screen says what a day holds (a picture, a
   count, a dot) and what pressing it does; the grid draws the rest: today outlined in the brand's colour, a chosen day in
@@ -234,6 +238,15 @@ channel and a community.
   line of chips that opens on 30日間. A page offers those its server gives, and none where the server counts without a
   span. A period of the calendar (a recap's month and year, `before`) stands before them on the same line. No screen
   words a span itself.
+- **People are ranked in one list** (`RankingList` in both apps, `@tokuly/core/ranking`): the place, `UserRow`, the
+  number and its unit. The first ten places are shown and one's own with them wherever it is; the rest at a press.
+  Which period and among whom is chosen above it with `RankingPicker`, the days counted are said in the card's head,
+  and while another period is read the people stay without their numbers. A domain hands over who, what they have and
+  what a press opens; it draws no row and words no period.
+- **Days in a row are one card** (`StreakCard` in both apps, `@tokuly/core/streak`), with a friend or by oneself: how
+  many, what keeps it or that today's part is done, when it ends (`useStreakEnds`), the best, and what can be done.
+  The last four hours look the same everywhere. A place with no room for the card says only the days
+  (`common:streak.days`).
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -402,6 +415,16 @@ written in a screen.
   select. `locks` says what a locked account makes of the wide choices.
 - Who may *do* something (send a message, ask a question, join a community) is another question, with words of
   its own.
+
+## Groups of people
+
+- **A person's own groups of people are managed on one page, with the kinds as chips** (`GroupsScreen` in both apps):
+  the lists that decide who sees a thing (親しいともだち among them), the lists whose notes one reads, and 親友, whom
+  the server ranks. `/circles` opens it in ともだち and `/notes/lists` in ノート, each on its own kind; the chips change
+  the kind and leave the section. None is another: each keeps what it does, and its storage.
+- **A group has one name wherever it is named or chosen**: the kinds are `GROUP_LABELS` of `@tokuly/core/friends`, the
+  audiences those of `AUDIENCES`, a list one chooses from a field is its emoji and name (`circleLabel`). A place that
+  asks "who" offers the groups its thing can take, and no copy of them.
 
 ## Leaving something at a place
 
@@ -595,7 +618,8 @@ an icon, a description or a third choice.
 
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
   (what went wrong, in the server's words), on top of the screen, gone by itself, by a swipe
-  or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`.
+  or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`. The app leaves one with a
+  button up no shorter than the person asked of Android ("Time to take action").
 - **The same action has the same answer in both apps.** What is said after an action (saved, sent, joined, copied),
   or when something happened by itself (a level reached, a new cell), is a line of the area's table,
   `packages/core/src/<area>/answers.ts`: the key of its words, how it is meant (done, told, warned, failed) and the

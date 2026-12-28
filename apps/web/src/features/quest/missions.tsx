@@ -10,16 +10,18 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { useOpenPath } from "#/features/engagement";
 import { useBalance } from "#/features/wallet";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useRemainingText } from "#/lib/remaining";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { missionClient, useLocalized, useMissions } from "./api";
 import { reveal } from "./celebrate";
-import { ProgressBar, RewardLine, SectionTitle, useRemainingText } from "./parts";
+import { RewardLine, SectionTitle } from "./parts";
 
 const DIFFICULTY_TINT = {
   easy: "bg-mint text-[#17122b]",

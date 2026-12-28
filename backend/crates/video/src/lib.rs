@@ -60,6 +60,7 @@ pub mod replace;
 pub mod search;
 pub mod subjects;
 pub mod subtitles;
+mod together;
 pub mod validate;
 pub mod videos;
 pub mod workers;
@@ -132,6 +133,7 @@ impl Video {
             party_stamps: RwLock::new(None),
             tracks: captioned::tracks(),
         }));
+        video.core.together.register(Arc::new(video.clone()));
         video.register_jobs();
         Ok(video)
     }

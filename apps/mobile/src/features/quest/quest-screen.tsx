@@ -16,12 +16,14 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { useNow } from "#/lib/clock";
+import { useRemainingText } from "#/lib/remaining";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaim, useReroll } from "./actions";
 import { useCoins, useLocalized, useMissions, useProgress } from "./data";
 import { MissionCard } from "./mission-card";
-import { ProgressBar, RewardLine, SectionTitle, TitlePill, useRemainingText } from "./parts";
+import { RewardLine, SectionTitle, TitlePill } from "./parts";
 
 /**
  * `/quest`: where the player stands (level, XP, title, coins), today's and

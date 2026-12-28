@@ -96,7 +96,6 @@ test("someone else's public list can be followed, and left when one is on it", a
   await rpc(request, `${LISTS}/AddListMembers`, { listId, userIds: [me.userId] }, owner);
 
   await page.goto("/notes/lists");
-  await page.getByRole("tab", { name: "入ってるリスト" }).click();
   await page.getByTestId("note-list").filter({ hasText: "みんなのリスト" }).click();
   await expect(page.getByRole("heading", { name: "みんなのリスト" })).toBeVisible();
 
@@ -117,7 +116,6 @@ test("someone else's public list can be followed, and left when one is on it", a
   expect(members.members ?? []).toHaveLength(0);
 
   await page.goto("/notes/lists");
-  await page.getByRole("tab", { name: "フォロー中" }).click();
   await expect(page.getByTestId("note-list").filter({ hasText: "みんなのリスト" })).toBeVisible();
 });
 

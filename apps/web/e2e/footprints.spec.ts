@@ -145,7 +145,7 @@ test("the ranking lists a friend, and leads to their footprints", async ({ page,
   // The friend walked further: first place for them, second for me.
   await expect(rows.nth(0)).toContainText("Ren");
   await expect(rows.nth(0)).toContainText("🥇");
-  await expect(rows.nth(1)).toContainText("じぶん");
+  await expect(rows.nth(1)).toContainText("あなた");
 
   // Everyone: only people who show their footprints publicly, so the friend is not there.
   await board.getByRole("radio", { name: "みんな" }).click();

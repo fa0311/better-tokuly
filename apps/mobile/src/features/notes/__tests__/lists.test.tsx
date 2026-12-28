@@ -8,11 +8,11 @@ import { api, profileClient } from "#/lib/api";
 // The app sets its strings up at start; these screens alone load nothing that does.
 import "#/lib/i18n";
 
+import { GroupsScreen } from "#/features/groups/groups-screen";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
 import { ListScreen } from "../lists/list-screen";
-import { ListsScreen } from "../lists/lists-screen";
 import { AddToListSheet } from "../lists/profile-lists";
 import notesProfile from "../profile";
 
@@ -25,6 +25,7 @@ jest.mock("#/lib/api", () => ({
 jest.mock("expo-router", () => ({
   Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
+  useLocalSearchParams: () => ({}),
 }));
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
@@ -121,16 +122,15 @@ async function openMembers() {
 describe("note lists", () => {
   it("lists the viewer's lists, the followed ones, and opens one", async () => {
     listsOf();
-    await show(<ListsScreen />);
+    await show(<GroupsScreen own="noteLists" />);
     await fireEvent.press(await screen.findByTestId("list-l1"));
     expect(router.push).toHaveBeenCalledWith("/notes/lists/l1");
-    await fireEvent.press(screen.getByTestId("lists-tab-followed"));
     expect(await screen.findByText(/そらさんのリスト/)).toBeTruthy();
   });
 
   it("makes a list and opens it", async () => {
     const written = listsOf({ lists: [] });
-    await show(<ListsScreen />);
+    await show(<GroupsScreen own="noteLists" />);
     await fireEvent.press(await screen.findByTestId("fill-noteList"));
     await fireEvent.changeText(await screen.findByTestId("list-name"), "新しい");
     await fireEvent(screen.getByTestId("list-public"), "valueChange", true);
@@ -145,7 +145,7 @@ describe("note lists", () => {
 
   it("opens nothing for an account that took over while the list was made", async () => {
     const written = listsOf({ lists: [] });
-    await show(<ListsScreen />);
+    await show(<GroupsScreen own="noteLists" />);
     await fireEvent.press(await screen.findByTestId("fill-noteList"));
     await fireEvent.changeText(await screen.findByTestId("list-name"), "新しい");
     mockActive = leavesAfterSending();

@@ -41,7 +41,7 @@ export function chatSentences(i18n: I18n) {
   function nameOf(user: Shown | undefined, myId: string): string {
     if (!user) return t("people.someone");
     if (user.id === myId) return t("people.you");
-    if (user.deleted) return t("people.deleted");
+    if (user.deleted) return t("common:identity.deleted");
     return user.displayName || `@${user.handle}`;
   }
 

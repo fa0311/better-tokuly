@@ -1,6 +1,6 @@
 # The web's checks that a change elsewhere breaks without its author seeing it: the type check of the
-# web and of the packages the clients share, the web's unit tests (strings, licences, the catalogue of
-# screens) and what the first page downloads. About two minutes, on every pull request that touches
+# web and of the packages the clients share, the unit tests of those packages and of the web (strings,
+# licences, the catalogue of screens) and what the first page downloads. About two minutes, on every pull request that touches
 # what the web is built from; everything heavier runs in ci.yml
 # (docs/develop/testing.md#ci).
 name: Quick checks (web)
@@ -35,6 +35,18 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup-js
       - run: pnpm --filter "./packages/*" --filter @tokuly/web run --if-present typecheck
+
+  packages:
+    name: "Client packages: unit tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-js
+      # The strings' tests run on every pull request (quick.yml).
+      - run: pnpm --filter "./packages/*" --filter "!@tokuly/i18n" run --if-present test
 
   web:
     name: "Web: startup size and unit tests"

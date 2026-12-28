@@ -1,30 +1,27 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorReason, quest, toMillis } from "@tokuly/api";
-import { messageTo } from "@tokuly/core/actions";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
   formatDay,
-  milestoneProgress,
+  friendStreak,
   questKeys,
   questQueries,
   restoreFailure,
   restoreState,
-  type StreakStatus,
-  streakStatus,
 } from "@tokuly/core/quest";
 import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
-import { MessageCircle } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { StreakCard } from "#/components/streak-card";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -33,11 +30,10 @@ import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
+import { useRemainingText } from "#/lib/remaining";
 import { say } from "#/lib/say";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { chatWith } from "./actions";
 import { asAccount, useCoins } from "./data";
-import { ProgressBar, useRemainingText } from "./parts";
+import { FriendStreak } from "./friend-streak";
 
 const streakClient = () => api().service(quest.StreakService);
 
@@ -99,9 +95,9 @@ export function StreaksScreen() {
   const pages = query.data?.pages ?? [];
   const offer = pages[0]?.restore;
   const streaks = pages.flatMap((page) => page.streaks);
-  const rows = streaks.map((streak) => ({ streak, status: streakStatus(streak, now, zone) }));
-  const lost = rows.filter((row) => row.status === "lost");
-  const running = rows.filter((row) => row.status !== "lost" && row.status !== "none");
+  const rows = streaks.map((streak) => ({ streak, look: friendStreak(streak, now, zone).look }));
+  const lost = rows.filter((row) => row.look === "lost");
+  const running = rows.filter((row) => row.look !== "lost" && row.look !== "none");
   const cost = offer?.costCoins ?? 0;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
@@ -151,8 +147,8 @@ export function StreaksScreen() {
                     {t("streaks.count", { count: running.length })}
                   </Text>
                 </View>
-                {running.map(({ streak, status }) => (
-                  <StreakRow key={streak.friend?.id} streak={streak} status={status} now={now} />
+                {running.map(({ streak }) => (
+                  <FriendStreak key={streak.friend?.id} streak={streak} now={now} />
                 ))}
               </View>
             )}
@@ -269,101 +265,6 @@ function RestoreConfirm({
   );
 }
 
-const STATUS_TINT: Record<StreakStatus, string> = {
-  none: "text-ink-faint",
-  lost: "text-danger",
-  expiring: "text-danger",
-  mine: "text-brand",
-  theirs: "text-ink-soft",
-  both: "text-brand",
-  done: "text-success",
-};
-
-/** A running streak: whose turn it is, the days, the way to the next milestone, and the chat. */
-function StreakRow({
-  streak,
-  status,
-  now,
-}: {
-  streak: quest.Streak;
-  status: StreakStatus;
-  now: number;
-}) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("quest");
-  const { colors } = useTheme();
-  const left = useRemainingText();
-  const friend = streak.friend;
-  if (!friend) return null;
-  const name = nameOf({ user: friend });
-  const expiring = status === "expiring";
-  const myMove = status === "mine" || status === "both" || expiring;
-  const milestone = milestoneProgress(streak);
-  const ink = expiring ? { color: INK_ON_BRIGHT } : undefined;
-  return (
-    <View
-      testID={`streak-${friend.handle}`}
-      accessibilityLabel={t("streaks.rowLabel", { name, count: streak.days })}
-      className={`gap-3 rounded-card p-4 ${expiring ? "bg-sun" : "bg-surface"}`}
-      style={sticker(colors, "sm")}
-    >
-      <View className="flex-row items-center gap-3">
-        <Pressable onPress={() => router.push(`/u/${friend.handle}`)}>
-          <UserFace link={false} user={friend} outlined />
-        </Pressable>
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-black text-ink" style={ink}>
-            {name}
-          </Text>
-          <Text className={`text-sm font-bold ${expiring ? "" : STATUS_TINT[status]}`} style={ink}>
-            {expiring && streak.expiresAt
-              ? t("streaks.status.expiring", { left: left(toMillis(streak.expiresAt), now) })
-              : t(`streaks.status.${status}`, { name })}
-          </Text>
-        </View>
-        <View className="items-end">
-          <Text className="text-3xl font-black text-ink" style={ink}>
-            {`${expiring ? "⌛" : "🔥"}${streak.days}`}
-          </Text>
-          <Text className="text-[11px] font-bold text-ink" style={ink}>
-            {t("streaks.daysUnit", { count: streak.days })}
-          </Text>
-        </View>
-      </View>
-      {milestone && (
-        <View className="flex-row items-center gap-2">
-          <View className="flex-1">
-            <ProgressBar
-              value={milestone.fraction}
-              label={t("streaks.milestoneBar", { name })}
-              thin
-            />
-          </View>
-          <Text className="text-xs font-black text-ink" style={ink}>
-            {t("streaks.toMilestone", { count: milestone.left, days: milestone.next })}
-          </Text>
-        </View>
-      )}
-      {/* The button's height, with it or without. */}
-      <View className="min-h-9 flex-row items-center justify-between gap-3">
-        <Text className={`text-xs font-bold ${expiring ? "" : "text-ink-faint"}`} style={ink}>
-          {t("streaks.best", { count: streak.bestDays })}
-        </Text>
-        {messageTo(friend, streak.reach, "app") && (
-          <Button
-            size="sm"
-            variant={myMove ? "primary" : "secondary"}
-            icon={<MessageCircle size={16} color={myMove ? colors["on-brand"] : colors.ink} />}
-            onPress={() => void chatWith(friend.id)}
-          >
-            {myMove ? t("streaks.keepGoing") : t("streaks.message")}
-          </Button>
-        )}
-      </View>
-    </View>
-  );
-}
-
 /** A streak that ended within the last day, and bringing it back for coins. */
 function LostRow({
   streak,
@@ -380,35 +281,28 @@ function LostRow({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("quest");
-  const { colors } = useTheme();
   const left = useRemainingText();
   const friend = streak.friend;
   if (!friend) return null;
   const until = streak.restorableUntil ? toMillis(streak.restorableUntil) : 0;
+  const name = nameOf({ user: friend });
   return (
-    <View
+    <StreakCard
       testID={`streak-lost-${friend.handle}`}
-      accessibilityLabel={t("streaks.lostLabel", {
-        name: nameOf({ user: friend }),
-        count: streak.lostDays,
-      })}
-      className="flex-row flex-wrap items-center gap-3 rounded-card bg-surface p-4"
-      style={sticker(colors, "sm")}
+      label={t("streaks.lostLabel", { name, count: streak.lostDays })}
+      look="lost"
+      face={
+        <View style={{ opacity: 0.5 }}>
+          <UserFace user={friend} outlined />
+        </View>
+      }
+      title={name}
+      keep={t("streaks.lostDays", { count: streak.lostDays })}
+      tone="lost"
+      ends={until > now ? t("streaks.restorableFor", { left: left(until, now) }) : undefined}
+      days={streak.lostDays}
+      best={streak.bestDays}
     >
-      <View style={{ opacity: 0.5 }}>
-        <UserFace user={friend} outlined />
-      </View>
-      <View className="flex-1">
-        <UserName user={friend} />
-        <Text className="text-sm font-bold text-danger">
-          {`💔 ${t("streaks.lostDays", { count: streak.lostDays })}`}
-        </Text>
-        {until > now && (
-          <Text className="text-xs font-bold text-ink-faint">
-            {t("streaks.restorableFor", { left: left(until, now) })}
-          </Text>
-        )}
-      </View>
       <Button
         testID={`streak-restore-${friend.handle}`}
         variant="lime"
@@ -418,6 +312,6 @@ function LostRow({
       >
         {[t("streaks.restore"), `🪙${formatCoins(BigInt(cost))}`].join(" ")}
       </Button>
-    </View>
+    </StreakCard>
   );
 }

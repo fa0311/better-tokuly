@@ -288,7 +288,7 @@ test("the study timer runs on timestamps and survives a reload; logged time show
   // The ranking counts only time the server timed: the hand-logged hour is not in it.
   await page.getByRole("button", { name: "ランキングに参加する" }).click();
   const mine = page
-    .getByRole("list", { name: "今週のランキング" })
+    .getByRole("list", { name: "勉強のランキング" })
     .getByRole("listitem")
     .filter({ hasText: "あなた" });
   await expect(mine).toBeVisible();
@@ -351,7 +351,7 @@ test("a friend who is studying shows on their profile and can be cheered on; an 
   const studying = page.locator('[data-kind="school.studying"]');
   await expect(studying).toContainText("勉強中");
   await expect(studying).toContainText("古典");
-  await expect(page.locator('[data-kind="school.exam"]')).toContainText("期末テスト");
+  await expect(page.getByTestId("profile-days")).toContainText("期末テスト");
 
   await studying.getByRole("button", { name: /がんばれ/ }).click();
   await expect(page.getByText(`${friend.displayName}さんに「がんばれ！」を送ったよ`)).toBeVisible();

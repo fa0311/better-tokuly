@@ -23,7 +23,7 @@ use crate::{
     posting::{self, reply_holder},
     push::{Away, Left},
     render::View,
-    threads::{record_revision, thread_not_found},
+    threads::{self, record_revision, thread_not_found},
     validate,
 };
 
@@ -545,14 +545,24 @@ impl Community {
         Ok(true)
     }
 
-    /// Undoes [`Self::remove_reply`]. `None` when the reply is there, or gone for good.
+    /// Undoes [`Self::remove_reply`]. `None` when the reply is there, or gone for good (see
+    /// [`Self::undelete_thread`]).
     pub(crate) async fn undelete_reply(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         reply_id: Uuid,
     ) -> AppResult<Option<ReplyRow>> {
+        let thread: Option<Uuid> = sqlx::query_scalar("SELECT thread_id FROM community_replies WHERE id = $1")
+            .bind(reply_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+        let Some(thread_id) = thread else { return Ok(None) };
+        if !threads::lasts(tx, thread_id).await? {
+            return Ok(None);
+        }
         let back: Option<i32> = sqlx::query_scalar(
-            "UPDATE community_replies SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL RETURNING state",
+            "UPDATE community_replies SET deleted_at = NULL
+             WHERE id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL RETURNING state",
         )
         .bind(reply_id)
         .fetch_optional(&mut **tx)

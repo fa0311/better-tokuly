@@ -431,16 +431,15 @@ async fn the_voice_room_shows_who_is_inside() {
     // Coming in again (a reconnect) counts nobody twice.
     assert_eq!(ctx.join_hangout(&eager, &hangout.id).await.hangout.inside_count, 2);
 
-    // Friends see each other in there, for friend lists and the map.
-    let friends: ListFriendsInRoomsResponse =
-        ctx.call("Space", "ListFriendsInRooms", &muted, &ListFriendsInRoomsRequest::default()).await.unwrap();
-    assert_eq!(friends.friends.len(), 1, "hanako and jiro are not friends");
-    assert_eq!(friends.friends[0].user.id, owner.id.to_string());
-    assert_eq!(
-        (friends.friends[0].hangout_id.as_str(), friends.friends[0].title.as_str()),
-        (hangout.id.as_str(), "いつメン")
-    );
-    assert!(friends.friends[0].space_id.is_empty());
+    // Its members see who is in there, in the list of who is together: friends first.
+    let together: ListTogetherResponse =
+        ctx.call("Space", "ListTogether", &muted, &ListTogetherRequest::default()).await.unwrap();
+    assert_eq!(together.places.len(), 1);
+    let place = &together.places[0];
+    assert_eq!((place.id.as_str(), place.title.as_str(), place.count), (hangout.id.as_str(), "いつメン", 2));
+    let inside: Vec<(&str, bool)> =
+        place.people.iter().map(|person| (person.user.display_name.as_str(), person.friend)).collect();
+    assert_eq!(inside, [("taro", true), ("jiro", false)], "hanako and jiro are not friends");
 
     // Leaving: the membership stays, the presence goes.
     let leave = LeaveHangoutRequest { hangout_id: hangout.id.clone(), ..Default::default() };

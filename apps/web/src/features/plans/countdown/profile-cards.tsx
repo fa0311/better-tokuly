@@ -1,29 +1,22 @@
 import { Link } from "@tanstack/react-router";
 import type { common, identity } from "@tokuly/api";
-import {
-  countdownParts,
-  freeClock,
-  freeExpiry,
-  freeWhen,
-  hasFreeEnded,
-  tintOf,
-} from "@tokuly/core/plans";
+import { freeClock, freeExpiry, freeWhen, hasFreeEnded, profileDayLines } from "@tokuly/core/plans";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
-import { useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { useFreeStatus } from "../api";
-import { daysBetween, formatDay, planTimeZone, todayYmd } from "../dates";
+import { planTimeZone, todayYmd } from "../dates";
+import { DayLines } from "../days/day-lines";
 import { useAnswerFree } from "../free/answer";
 import { FreeFriendSheet } from "../free/friend-sheet";
 import { useNow } from "../parts";
-import { localized } from "./model";
 
-export interface ProfilePlansProps {
+interface ProfilePlansProps {
   /** `Profile.cards` of the profile on show; cards of other domains are ignored. */
   cards: identity.ProfileCard[];
   /** Whose profile it is. */
@@ -33,97 +26,26 @@ export interface ProfilePlansProps {
 }
 
 /**
- * What this area adds to a profile: "ひま" while the person is free (with
- * "あそぼ！" for their friends), the countdowns they pinned, and a couple
- * counter both partners chose to show. Renders nothing when there is none.
+ * What this area adds to a profile: "ひま" while the person is free (with "あそぼ！" for their
+ * friends), and あと◯日, the one card of what the person counts down to and chose to show: the
+ * countdowns they pinned, their exams, a couple counter both partners show. Renders nothing when
+ * there is none.
  */
 export function ProfilePlans({ cards, user, isSelf, className }: ProfilePlansProps) {
-  const { t, i18n } = useTranslation("plans");
-  const openPath = useOpenTargetPath();
+  const { t, i18n } = useTranslation(["plans", "school"]);
+  const myId = useMe()?.user?.id;
   const free = cards.find((card) => card.kind === "plans.free");
-  const countdowns = cards.filter((card) => card.kind === "plans.countdown");
-  const anniversary = cards.find((card) => card.kind === "plans.anniversary");
-  if (!free && countdowns.length === 0 && !anniversary) return null;
+  const days = profileDayLines(cards, isSelf, { i18n, today: todayYmd(), myId });
+  if (!free && days.length === 0) return null;
 
   return (
     <div className={cn("flex flex-col gap-3", className)} data-testid="profile-plans">
       {free && <FreeCard card={free} user={user} isSelf={isSelf} />}
-      {anniversary && (
-        <button
-          type="button"
-          onClick={() => openPath(anniversary.path)}
-          className="pressable sticker flex items-center gap-3 rounded-card bg-pink p-4 text-left text-white"
-          data-testid="profile-anniversary"
-        >
-          <span className="text-3xl" aria-hidden>
-            {anniversary.emoji || "💞"}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-black">
-              {localized(anniversary.title, i18n.language) || t("anniv.couple")}
-            </span>
-            <span className="block truncate text-sm font-bold opacity-85">
-              {localized(anniversary.text, i18n.language)}
-            </span>
-          </span>
-          {anniversary.data.days && (
-            <span className="flex shrink-0 items-baseline gap-1 font-black">
-              <span className="text-3xl leading-none tabular-nums">{anniversary.data.days}</span>
-              <span className="text-sm">
-                {t("anniv.daysUnit", { count: Number(anniversary.data.days) })}
-              </span>
-            </span>
-          )}
-        </button>
-      )}
-      {countdowns.length > 0 && (
-        <ul
-          className={cn(
-            "grid gap-3",
-            countdowns.length > 1 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-1",
-          )}
-        >
-          {countdowns.map((card) => {
-            const id = card.data.countdown_id ?? "";
-            // Counted here, so the number is right for whoever is looking, today.
-            const daysLeft = card.data.date
-              ? daysBetween(todayYmd(), card.data.date)
-              : Number(card.data.days_left ?? 0);
-            const parts = countdownParts(i18n, daysLeft);
-            return (
-              <li key={id}>
-                <Link
-                  to="/plans/countdowns/$countdownId"
-                  params={{ countdownId: id }}
-                  className={cn(
-                    "pressable sticker flex h-full items-center gap-3 rounded-card p-3.5",
-                    tintOf(id),
-                  )}
-                  data-testid="profile-countdown"
-                >
-                  <span className="text-3xl" aria-hidden>
-                    {card.emoji || "⏳"}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-black">
-                      {localized(card.title, i18n.language)}
-                    </span>
-                    <span className="flex items-baseline gap-1 font-black">
-                      {parts.lead && <span className="text-xs">{parts.lead}</span>}
-                      <span className="text-2xl leading-none tabular-nums">{parts.number}</span>
-                      {parts.unit && <span className="text-xs">{parts.unit}</span>}
-                    </span>
-                    {card.data.date && (
-                      <span className="block truncate text-xs font-bold opacity-75">
-                        {formatDay(card.data.date, i18n.language)}
-                      </span>
-                    )}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      {days.length > 0 && (
+        <section className="sticker rounded-card bg-surface pt-3">
+          <h2 className="px-4 text-sm font-black">{t("plans:days.title")}</h2>
+          <DayLines lines={days} testId="profile-days" />
+        </section>
       )}
     </div>
   );

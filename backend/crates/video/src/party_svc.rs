@@ -807,6 +807,15 @@ impl WatchPartyService for Video {
                 .collapse(format!("video.party:{}", row.id))
                 .data(serde_json::json!({ "party_id": row.id, "code": row.code }));
                 outbound::notify(&mut *tx, &invitation).await?;
+                sqlx::query(
+                    "INSERT INTO watch_party_invites (party_id, user_id, invited_by) VALUES ($1, $2, $3)
+                     ON CONFLICT (party_id, user_id) DO UPDATE SET invited_by = EXCLUDED.invited_by",
+                )
+                .bind(row.id)
+                .bind(friend)
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
             }
             tx.commit().await?;
             ok(InviteToPartyResponse::default())

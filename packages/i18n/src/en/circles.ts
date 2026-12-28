@@ -29,6 +29,12 @@ export default {
     title: "No one here yet",
     body: "Add some friends or followers!",
   },
+  /** 親友: whom one talks to and meets the most, ranked by the server. */
+  best: {
+    lead: "The friends you talk to and meet the most get in here by themselves. You can show them when you're free!",
+    empty: "No best friends yet",
+    emptyBody: "Talk with your friends and meet them a lot, and they show up here!",
+  },
   deleteConfirm: {
     title: "Delete “{{name}}”?",
     body: "What you shared with this list will be visible to you only.",

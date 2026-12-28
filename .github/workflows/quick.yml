@@ -75,6 +75,9 @@ jobs:
       # No screen says "nothing here" of what it could not read.
       - run: node --test tools/ci/failed-reads-test.mjs
       - run: tools/ci/failed-reads.mjs
+      # Nobody is shown the key of a text that is in no catalogue.
+      - run: node --test tools/ci/translation-keys-test.mjs
+      - run: tools/ci/translation-keys.mjs
       # What one client can do on the server the other can, or the list says why not.
       - run: node --test tools/ci/client-calls-test.mjs
       - run: tools/ci/client-calls.mjs
@@ -112,7 +115,7 @@ jobs:
   # crates/unify has the features they resolve to, and the Rust is as rustfmt writes it. `cargo update
   # --workspace`, `cargo hakari generate` in crates/unify and `cargo fmt` fix them.
   backend-tree:
-    name: "Backend: lock file, unified features and format"
+    name: "Backend: lock file, unified features, API packages and format"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -128,3 +131,8 @@ jobs:
       - run: cargo update --workspace --locked
       - run: ../tools/ci/unified-features.sh
       - run: cargo fmt --all --check
+      # A package of the API is in each list that names them all. The test needs no crate, only files:
+      # compiled alone it takes seconds, with the generated API it would take many minutes.
+      - run: |
+          CARGO_MANIFEST_DIR="$PWD/crates/proto" rustc --edition 2024 --test crates/proto/tests/proto/features.rs -o "$RUNNER_TEMP/features"
+          "$RUNNER_TEMP/features"

@@ -68,7 +68,7 @@ export function GiftsPane({ channelId, streamId = "" }: { channelId: string; str
             >
               <span className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate font-black">
-                  {gift.sender?.displayName ?? t("giftHistory.senderGone")}
+                  {gift.sender?.displayName ?? t("common:identity.deleted")}
                 </span>
                 <span className="shrink-0 font-black tabular-nums">🪙 {count(gift.coins)}</span>
               </span>

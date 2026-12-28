@@ -538,16 +538,16 @@ impl SpaceService for Spaces {
         .await
     }
 
-    async fn list_friends_in_rooms(
+    async fn list_together(
         &self,
         ctx: RequestContext,
-        _request: ServiceRequest<'_, ListFriendsInRoomsRequest>,
-    ) -> ServiceResult<ListFriendsInRoomsResponse> {
+        _request: ServiceRequest<'_, ListTogetherRequest>,
+    ) -> ServiceResult<ListTogetherResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
+            let (auth, user_id) = (ctx.auth()?, ctx.user_id()?);
             self.limit_discovery(Some(user_id), "").await?;
-            let friends = self.list_friends_in_rooms(user_id).await?;
-            ok(ListFriendsInRoomsResponse { friends, ..Default::default() })
+            let places = Spaces::list_together(self, user_id, |scope| auth.allows(scope)).await?;
+            ok(ListTogetherResponse { places, ..Default::default() })
         })
         .await
     }

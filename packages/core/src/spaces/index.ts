@@ -41,3 +41,4 @@ export {
   withPresence,
 } from "./model";
 export { type HangoutBoard, type ParticipantPage, type SpacePage, spacesQueries } from "./queries";
+export { type FriendInRoom, friendsInRooms, placesWithout } from "./together";

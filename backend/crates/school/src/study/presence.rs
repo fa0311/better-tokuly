@@ -27,7 +27,7 @@ impl School {
     /// The live sessions of `user_ids` whose owners show their studying:
     /// believed recently enough, or paused not too long ago. A suspended account
     /// shows nothing, exactly like one that hides its studying.
-    async fn visible_sessions(&self, user_ids: &[Uuid], at: Time) -> AppResult<Vec<SessionRow>> {
+    pub(crate) async fn visible_sessions(&self, user_ids: &[Uuid], at: Time) -> AppResult<Vec<SessionRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {} FROM school_study_sessions s
              WHERE s.user_id = ANY($1) AND s.state <> {ENDED}

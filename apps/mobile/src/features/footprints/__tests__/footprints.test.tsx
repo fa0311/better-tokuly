@@ -149,7 +149,7 @@ describe("one's own footprints in numbers", () => {
     const asked = footprintsOf();
     await show(<Mine first="regions" />);
     await fireEvent.press(await screen.findByTestId("footprints-region-JP-13"));
-    await fireEvent.press(await screen.findByTestId("footprints-rank-u2"));
+    await fireEvent.press(await screen.findByTestId("ranking-mio"));
     expect(asked).toContainEqual({ board: expect.objectContaining({ regionId: "JP-13" }) });
     expect(onPerson).toHaveBeenCalledWith("u2");
   });

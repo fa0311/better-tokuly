@@ -22,21 +22,19 @@ export {
   formatDay,
   formatShare,
   fraction,
+  friendStreak,
   isHiddenSecret,
   levelFraction,
   milestoneProgress,
   nextInLine,
   type RarityKey,
-  type Remaining,
   type RestoreState,
   rarityKey,
-  remaining,
   restoreFailure,
   restoreState,
   STREAK_MILESTONES,
-  type StreakStatus,
+  type StreakTurn,
   streakRuns,
-  streakStatus,
   tierKey,
   xpToNextLevel,
 } from "./model";
@@ -51,12 +49,10 @@ export {
 export { type ProfileQuest, profileQuest } from "./profile";
 export { questQueries, STREAK_PAGE_SIZE } from "./queries";
 export {
-  boardRows,
   chosenBoard,
   PERIOD_KEY,
   type PeriodKey,
   rankingQueries,
-  rankMark,
   seasonStanding,
 } from "./ranking";
 export { localized } from "./text";
