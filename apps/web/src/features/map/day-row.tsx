@@ -23,7 +23,8 @@ export function DayRow() {
   return (
     <ul
       className={cn(
-        "scrollbar-none -mx-4 flex min-h-20 gap-2.5 overflow-x-auto px-4 py-1",
+        // As wide as its faces: beside them the map takes the tap.
+        "scrollbar-none -mx-4 flex min-h-20 w-fit max-w-[calc(100%+2rem)] gap-2.5 overflow-x-auto px-4 py-1",
         some && "pointer-events-auto",
       )}
       data-testid="day-row"
