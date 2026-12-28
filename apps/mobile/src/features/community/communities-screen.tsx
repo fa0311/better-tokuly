@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
-import { FilterChip } from "#/components/choice-chips";
+import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
@@ -22,13 +22,16 @@ import {
   itemsOf,
   NS,
   useDirectory,
+  useFollowedThreads,
   useFriendsCommunities,
   useMyCommunities,
   useMyEvents,
+  usePopularTags,
+  useSchoolCommunities,
   useTrending,
 } from "./data";
 import { EventCard } from "./event-card";
-import { CommunityIcon, CommunityRow } from "./parts";
+import { CommunityIcon, CommunityRow, ThreadCard } from "./parts";
 
 const TABS = ["my", "discover"] as const;
 
@@ -171,6 +174,7 @@ function Mine({ onFind }: { onFind(): void }) {
       ListFooterComponent={
         <View className="gap-6 pt-4 pb-12">
           <MyEvents communities={mine.communities ?? []} />
+          <UnreadThreads />
           <InviteCodeBox />
         </View>
       }
@@ -206,6 +210,29 @@ function MyEvents({ communities }: { communities: community.Community[] }) {
     </View>
   );
 }
+
+/** What is new in the threads the viewer follows; nothing while nothing is. */
+function UnreadThreads() {
+  const { t } = useTranslation(NS);
+  const unread = itemsOf(useFollowedThreads().data).filter((thread) => thread.viewer?.unread);
+  if (unread.length === 0) return null;
+  return (
+    <View testID="unread-threads" className="gap-3">
+      <Text className="px-4 text-lg font-black text-ink">{t("discover.unreadThreads")}</Text>
+      <View>
+        {unread.map((thread) => (
+          <ThreadCard key={thread.id} thread={thread} handle={handleOfPath(thread.path)} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const SORTS = [
+  { value: "members", sort: community.DirectorySort.MEMBERS },
+  { value: "active", sort: community.DirectorySort.ACTIVE },
+  { value: "new", sort: community.DirectorySort.NEW },
+] as const;
 
 /** A row of communities that scrolls sideways; nothing when it is empty. */
 function Shelf({
@@ -248,15 +275,20 @@ function Find() {
   const [category, setCategory] = useState(community.CommunityCategory.UNSPECIFIED);
   // A search is not sent on every keystroke.
   const [searched] = useDebounce(query.trim(), 300);
-  const browsing = searched === "" && category === community.CommunityCategory.UNSPECIFIED;
+  const [tag, setTag] = useState("");
+  const [sort, setSort] = useState<(typeof SORTS)[number]["value"]>("members");
+  const browsing =
+    searched === "" && tag === "" && category === community.CommunityCategory.UNSPECIFIED;
   const directory = useDirectory({
     category,
-    tag: "",
+    tag,
     query: searched,
-    sort: community.DirectorySort.MEMBERS,
+    sort: SORTS.find((each) => each.value === sort)?.sort ?? community.DirectorySort.MEMBERS,
   });
+  const tags = usePopularTags(category).data ?? [];
   const trending = useTrending(community.CommunityCategory.UNSPECIFIED);
   const friends = useFriendsCommunities();
+  const school = useSchoolCommunities();
   const results = itemsOf(directory.data);
   return (
     <FlatList
@@ -288,14 +320,30 @@ function Find() {
                     testID={`category-${each.key}`}
                     active={chosen}
                     label={`${each.emoji} ${t(`category.${each.key}`)}`}
-                    onPress={() =>
-                      setCategory(chosen ? community.CommunityCategory.UNSPECIFIED : each.value)
-                    }
+                    onPress={() => {
+                      setCategory(chosen ? community.CommunityCategory.UNSPECIFIED : each.value);
+                      setTag("");
+                    }}
                   />
                 );
               })}
             </View>
           </ScrollView>
+          {tags.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View className="flex-row gap-2 px-4">
+                {tags.map((each) => (
+                  <FilterChip
+                    key={each.tag}
+                    testID={`tag-${each.tag}`}
+                    active={each.tag === tag}
+                    label={`#${each.tag}`}
+                    onPress={() => setTag(each.tag === tag ? "" : each.tag)}
+                  />
+                ))}
+              </View>
+            </ScrollView>
+          )}
           {browsing && (
             <View className="pt-2">
               <Shelf
@@ -310,11 +358,25 @@ function Find() {
                   each.community ? [each.community] : [],
                 )}
               />
+              <Shelf
+                testID="school-communities"
+                title={t("discover.school", { school: school.data?.pages[0]?.schoolName ?? "" })}
+                communities={itemsOf(school.data)}
+              />
             </View>
           )}
           <Text className="px-4 text-lg font-black text-ink">
             {browsing ? t("discover.all") : t("discover.results")}
           </Text>
+          <View className="px-4">
+            <ChoiceChips
+              testID="communities-sort"
+              label={t("discover.sortLabel")}
+              value={sort}
+              onChange={setSort}
+              options={SORTS.map(({ value }) => ({ value, label: t(`discover.sort.${value}`) }))}
+            />
+          </View>
         </View>
       }
       ListEmptyComponent={

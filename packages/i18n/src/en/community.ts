@@ -80,6 +80,7 @@ export default {
     results: "Communities found",
     none: "No community fits that",
     noneBody: "Then start one!",
+    sortLabel: "Order",
     sort: { members: "Most members", active: "Most active", new: "Newest" },
   },
   create: {
