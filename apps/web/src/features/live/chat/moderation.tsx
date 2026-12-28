@@ -10,17 +10,16 @@ import {
 } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { RESTRICT_FIELD_OF_REASON, restrictReasonRule } from "@tokuly/core/live/rules";
-import { AtSign, Ban, Flag, Pin, Timer, Trash2 } from "lucide-react";
+import { Ban, Timer } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { copyLine, type LineAction } from "#/components/message";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { ReportDialog } from "#/features/engagement";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -123,155 +122,70 @@ export function RestrictDialog({
 }
 
 /**
- * What can be done with one chat line: mention its author, report it, and —
- * for those who may — delete it, pin it, time its author out or ban them.
+ * What the viewer can do to the lines of a stream's chat: answer their author, copy, report, and —
+ * for those who may — pin or delete them, time their author out or ban them.
  */
-export function MessageActions({
-  message,
+export function useChatActions({
   stream,
   selfId,
-  onClose,
   onMention,
 }: {
-  /** The line the sheet is open for; `null` closes it. */
-  message: live.ChatMessage | null;
   stream: live.Stream;
   selfId: string | undefined;
-  onClose(): void;
-  onMention(message: live.ChatMessage): void;
-}) {
+  /** Puts the author's handle in the field; left out where nothing can be written. */
+  onMention?(message: live.ChatMessage): void;
+}): { actionsOf(message: live.ChatMessage): LineAction[]; dialogs: ReactNode } {
   const nameOf = useNameOf();
-  const { t } = useTranslation("live");
   const [reporting, setReporting] = useState<live.ChatMessage | null>(null);
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
   const viewer = stream.viewer;
-  const channelId = stream.summary?.channel?.id ?? "";
-  const author = message?.author?.user;
-  const own = author !== undefined && author.id === selfId;
-  const owner = Boolean(viewer?.isOwner);
-  const rights = message ? chatLineRights(message, viewer, selfId) : undefined;
+  const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "live" }));
 
   const remove = useMutation({
     mutationFn: (messageId: string) => chatClient().deleteChatMessage({ messageId }),
-    onSuccess: () => {
-      say(LIVE_ANSWERS, "chat.deleted");
-      onClose();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
+    onSuccess: () => say(LIVE_ANSWERS, "chat.deleted"),
+    onError,
   });
   const pin = useMutation({
     mutationFn: (messageId: string) => chatClient().pinChatMessage({ messageId }),
-    onSuccess: () => {
-      say(LIVE_ANSWERS, "chat.pinned");
-      onClose();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
+    onSuccess: () => say(LIVE_ANSWERS, "chat.pinned"),
+    onError,
   });
 
-  return (
-    <>
-      <Dialog
-        open={message !== null}
-        onOpenChange={(open) => !open && onClose()}
-        title={t("chat.actionsTitle", { name: message ? nameOf({ author: message.author }) : "" })}
-        description={message?.text ? message.text.slice(0, 80) : undefined}
-      >
-        {message && (
-          <div className="flex flex-col gap-1">
-            {canMention(message) && !own && (
-              <ActionRow
-                icon={<AtSign />}
-                label={t("chat.mention")}
-                onClick={() => {
-                  onMention(message);
-                  onClose();
-                }}
-              />
-            )}
-            {rights?.pin && (
-              <ActionRow
-                icon={<Pin />}
-                label={t("chat.pin")}
-                disabled={pin.isPending}
-                onClick={() => pin.mutate(message.id)}
-              />
-            )}
-            {rights?.delete && (
-              <ActionRow
-                icon={<Trash2 />}
-                label={t("chat.delete")}
-                danger
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(message.id)}
-              />
-            )}
-            {rights?.restrict && author && (
-              <ActionRow
-                icon={<Timer />}
-                label={t("moderation.restrictAction")}
-                danger
-                onClick={() => {
-                  setRestricting(author);
-                  onClose();
-                }}
-              />
-            )}
-            {!own && !owner && (
-              <ActionRow
-                icon={<Flag />}
-                label={t("chat.report")}
-                onClick={() => {
-                  setReporting(message);
-                  onClose();
-                }}
-              />
-            )}
-          </div>
-        )}
-      </Dialog>
-      <RestrictDialog
-        channelId={channelId}
-        user={restricting ?? undefined}
-        open={restricting !== null}
-        onOpenChange={(open) => !open && setRestricting(null)}
-      />
-      {reporting && (
-        <ReportDialog
-          subject={{ type: common.SubjectType.LIVE_CHAT_MESSAGE, id: reporting.id }}
-          open
-          onOpenChange={(open) => !open && setReporting(null)}
-          label={`${nameOf({ author: reporting.author })}: ${reporting.text.slice(0, 40)}`}
+  return {
+    actionsOf: (message) => {
+      const author = message.author?.user;
+      const own = author !== undefined && author.id === selfId;
+      const rights = chatLineRights(message, viewer, selfId);
+      const offered: (LineAction | false | undefined)[] = [
+        onMention &&
+          canMention(message) &&
+          !own && { key: "reply", onSelect: () => onMention(message) },
+        ...copyLine(message.text),
+        rights.pin && { key: "pin", onSelect: () => pin.mutate(message.id) },
+        !own && !viewer?.isOwner && { key: "report", onSelect: () => setReporting(message) },
+        rights.restrict && author && { key: "restrict", onSelect: () => setRestricting(author) },
+        rights.delete && { key: "delete", onSelect: () => remove.mutate(message.id) },
+      ];
+      return offered.filter((action) => action !== false && action !== undefined);
+    },
+    dialogs: (
+      <>
+        <RestrictDialog
+          channelId={stream.summary?.channel?.id ?? ""}
+          user={restricting ?? undefined}
+          open={restricting !== null}
+          onOpenChange={(open) => !open && setRestricting(null)}
         />
-      )}
-    </>
-  );
-}
-
-function ActionRow({
-  icon,
-  label,
-  danger,
-  disabled,
-  onClick,
-}: {
-  icon: ReactNode;
-  label: string;
-  danger?: boolean;
-  disabled?: boolean;
-  onClick(): void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "flex h-12 w-full items-center gap-3 rounded-2xl px-3 text-left font-bold hover:bg-surface-2 disabled:opacity-50 [&>svg]:size-5",
-        danger && "text-danger",
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  );
+        {reporting && (
+          <ReportDialog
+            subject={{ type: common.SubjectType.LIVE_CHAT_MESSAGE, id: reporting.id }}
+            open
+            onOpenChange={(open) => !open && setReporting(null)}
+            label={`${nameOf({ author: reporting.author })}: ${reporting.text.slice(0, 40)}`}
+          />
+        )}
+      </>
+    ),
+  };
 }

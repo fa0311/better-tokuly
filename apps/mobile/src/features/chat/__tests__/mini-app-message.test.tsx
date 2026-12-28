@@ -66,7 +66,7 @@ async function show(text: string) {
       first
       last
       group={false}
-      onLongPress={() => {}}
+      menu={() => ({ actions: [] })}
       onReact={() => {}}
       onUnsent={() => {}}
     />,

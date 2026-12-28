@@ -304,7 +304,11 @@ describe("a watch party's room", () => {
     });
     expect(await screen.findByText("花火きれい")).toBeOnTheScreen();
     // Someone with an account can be reported from their message; one's own cannot.
-    expect(screen.getAllByTestId("party-message-report")).toHaveLength(1);
+    const [own, others] = screen.getAllByTestId("party-message-said");
+    await act(async () => fireEvent(own!, "longPress"));
+    expect(screen.queryByTestId("sheet-report")).toBeNull();
+    await act(async () => fireEvent(others!, "longPress"));
+    expect(screen.getByTestId("sheet-report")).toBeOnTheScreen();
   });
 
   it("says so when the host removes the viewer", async () => {

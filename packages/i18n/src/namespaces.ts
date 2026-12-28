@@ -28,6 +28,7 @@ export const NAMESPACES = [
   "lookback",
   "map",
   "media",
+  "message",
   "miniapps",
   "mobile",
   "moments",

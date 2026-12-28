@@ -2,32 +2,42 @@ import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import type { Subject } from "@tokuly/core/engagement";
-import { compactAge, durationClock } from "@tokuly/core/format";
-import { Clock, Heart, MessageCircle, MoreHorizontal } from "lucide-react-native";
-import { type ReactNode, useContext, useRef, useState } from "react";
+import { durationClock } from "@tokuly/core/format";
+import { sameAuthor } from "@tokuly/core/identity";
+import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
+import { useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
-import { UserByline, useNameOf } from "#/components/identity";
+import { type IdentityProps, UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
+import {
+  copyLine,
+  type LineAction,
+  type LineMenuContent,
+  LineMenus,
+  MessageLine,
+} from "#/components/message";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
-import { StampImage } from "#/features/stamps/stamp-image";
+import { SentStamp } from "#/features/stamps/sent-stamp";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
+import { CommentText } from "./comment-text";
 import { CommentComposer, type CommentVideo } from "./composer";
 import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
+import { EditCommentSheet } from "./edit-sheet";
+import { useDecision } from "./moderation";
 import { CommentPicture } from "./picture";
 
 export interface ThreadProps {
   subject: Subject;
-  /** How a comment's text is drawn: a video makes its times jump the player. */
-  renderText?(text: string): ReactNode;
+  /** Who made what is commented on: their own comments are marked. */
+  subjectAuthor?: IdentityProps["author"];
   /** The player of the video the comments are about: a comment can carry a moment of it. */
   playing?: CommentVideo;
   /** The channel new comments are from unless another is chosen. */
@@ -60,12 +70,12 @@ export interface Linked {
 /**
  * The comments of any subject, the same everywhere in the app (`CommentThread`
  * in a page, `CommentsSheet` in a sheet): top or newest first, a field to write while the
- * subject takes comments, one level of replies opened on demand, a like on
- * each comment, and its menu (delete what the viewer may, report others').
+ * subject takes comments, one level of replies opened on demand, and on each
+ * comment what the viewer may do: like it, answer, change, pin, hide or delete it.
  */
 export function Thread({
   subject,
-  renderText,
+  subjectAuthor,
   onLeave,
   onChanged,
   layout = "page",
@@ -75,15 +85,15 @@ export function Thread({
   defaultChannelId,
 }: ThreadProps) {
   const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("comments");
-  const { t: te } = useTranslation("engagement");
+  const { t, i18n } = useTranslation(["comments", "message"]);
   const signedIn = useMe() !== null;
   const [order, setOrder] = useState<CommentOrder>("top");
   const [replyTo, setReplyTo] = useState<engagement.Comment>();
-  const [menuFor, setMenuFor] = useState<engagement.Comment>();
+  const [editing, setEditing] = useState<engagement.Comment>();
   const [reporting, setReporting] = useState<Subject | null>(null);
   const thread = useThread(subject, order);
   const actions = useCommentActions(subject, onChanged);
+  const decision = useDecision();
   const first = thread.data?.pages[0];
   const open = first?.commentsEnabled ?? true;
   const read = thread.data?.pages.flatMap((page) => page.comments) ?? [];
@@ -111,33 +121,54 @@ export function Thread({
         comment.replyCount > 0
           ? t("confirm.deleteWithReplies", { count: comment.replyCount })
           : t("confirm.deleteBody"),
-      confirmLabel: t("actions.delete"),
+      confirmLabel: t("message:actions.delete"),
       danger: true,
       onConfirm: () => void actions.remove(comment),
     });
-  const menu: SheetAction[] = menuFor
-    ? [
-        ...(menuFor.viewer?.canDelete
-          ? [
-              {
-                key: "delete",
-                label: t("actions.delete"),
-                destructive: true,
-                onPress: () => confirmRemove(menuFor),
-              },
-            ]
-          : []),
-        ...(menuFor.viewer?.isAuthor
-          ? []
-          : [
-              {
-                key: "report",
-                label: te("report.action"),
-                onPress: () => setReporting({ type: common.SubjectType.COMMENT, id: menuFor.id }),
-              },
-            ]),
-      ]
-    : [];
+  const confirmBlock = (comment: engagement.Comment) =>
+    void confirm({
+      title: t("confirm.blockTitle", { name: nameOf(comment) }),
+      description: t("confirm.blockBody"),
+      confirmLabel: t("message:actions.block"),
+      danger: true,
+      onConfirm: () => decide("block", comment),
+    });
+  const decide = (choice: "hide" | "block", comment: engagement.Comment) =>
+    decision.mutate({ decision: choice, comment }, { onSuccess: actions.reread });
+  const pin = async (comment: engagement.Comment) => {
+    if (await actions.pin(comment, !comment.pinned))
+      say(COMMENTS_ANSWERS, comment.pinned ? "toast.unpinned" : "toast.pinned");
+  };
+  /** What the viewer may do to a comment. */
+  const menuOf = (comment: engagement.Comment): LineMenuContent => {
+    const { viewer } = comment;
+    const published =
+      comment.status !== engagement.CommentStatus.HELD &&
+      comment.status !== engagement.CommentStatus.HIDDEN;
+    const others = viewer?.canModerate && !viewer.isAuthor;
+    const offered: (LineAction | false | undefined)[] = [
+      open && signedIn && { key: "reply", onPress: () => setReplyTo(comment) },
+      ...copyLine(comment.text),
+      open && viewer?.canEdit && { key: "edit", onPress: () => setEditing(comment) },
+      viewer?.canModerate &&
+        !comment.parentId &&
+        published && {
+          key: comment.pinned ? "unpin" : "pin",
+          onPress: () => void pin(comment),
+        },
+      others && published && { key: "hide", onPress: () => decide("hide", comment) },
+      others && { key: "block", onPress: () => confirmBlock(comment) },
+      !viewer?.isAuthor && {
+        key: "report",
+        onPress: () => setReporting({ type: common.SubjectType.COMMENT, id: comment.id }),
+      },
+      viewer?.canDelete && { key: "delete", onPress: () => confirmRemove(comment) },
+    ];
+    return {
+      title: t("actions.moreOf", { name: nameOf(comment) }),
+      actions: offered.filter((action) => action !== false && action !== undefined),
+    };
+  };
 
   const composer =
     thread.data && !open ? (
@@ -171,12 +202,12 @@ export function Thread({
       key={comment.id}
       subject={subject}
       comment={comment}
-      renderText={renderText}
+      subjectAuthor={subjectAuthor}
       onLeave={onLeave}
       playing={playing}
-      onReply={open && signedIn ? setReplyTo : undefined}
-      onMore={setMenuFor}
-      onLike={(target, like) => void actions.like(target, like)}
+      menuOf={menuOf}
+      onReact={(target, kind) => void actions.react(target, kind)}
+      onHeart={(target) => void actions.heart(target, !target.hearted)}
       lit={comment.id === linked?.root.id && !linked.reply}
       linkedReply={comment.id === linked?.root.id ? linked.reply : undefined}
     />
@@ -222,12 +253,14 @@ export function Thread({
 
   const sheets = (
     <>
-      <ActionSheet
-        visible={menuFor !== undefined}
-        title={menuFor ? t("actions.moreOf", { name: nameOf(menuFor) }) : undefined}
-        actions={menu}
-        onClose={() => setMenuFor(undefined)}
-      />
+      {editing && (
+        <EditCommentSheet
+          key={editing.id}
+          comment={editing}
+          save={actions.edit}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
       <ReportSheet subject={reporting} onClose={() => setReporting(null)} />
     </>
   );
@@ -237,19 +270,21 @@ export function Thread({
       <View testID="comment-thread" className="h-[520px] flex-shrink gap-3">
         <View className="px-4">{header}</View>
         <Reveal value={reveal}>
-          <FlashList
-            ref={list}
-            contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
-            ItemSeparatorComponent={() => <View className="h-1" />}
-            keyboardShouldPersistTaps="handled"
-            data={comments}
-            keyExtractor={(comment) => comment.id}
-            renderItem={({ item }) => row(item)}
-            ListEmptyComponent={state ?? undefined}
-            onEndReached={() => loadMore(thread)}
-            onEndReachedThreshold={0.5}
-            ListFooterComponent={<LoadMore query={thread} />}
-          />
+          <LineMenus>
+            <FlashList
+              ref={list}
+              contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
+              ItemSeparatorComponent={() => <View className="h-1" />}
+              keyboardShouldPersistTaps="handled"
+              data={comments}
+              keyExtractor={(comment) => comment.id}
+              renderItem={({ item }) => row(item)}
+              ListEmptyComponent={state ?? undefined}
+              onEndReached={() => loadMore(thread)}
+              onEndReachedThreshold={0.5}
+              ListFooterComponent={<LoadMore query={thread} />}
+            />
+          </LineMenus>
         </Reveal>
         {composer}
         {sheets}
@@ -261,38 +296,40 @@ export function Thread({
       {header}
       {composer}
       {state ?? (
-        <View className="gap-1">
-          {comments.map(row)}
-          <LoadMore query={thread} button />
-        </View>
+        <LineMenus>
+          <View className="gap-1">
+            {comments.map(row)}
+            <LoadMore query={thread} button />
+          </View>
+        </LineMenus>
       )}
       {sheets}
     </View>
   );
 }
 
-/** One comment: who wrote it and when, its text, stamp and picture, its like, its replies and its menu. */
+/** One comment: who wrote it and when, its text, stamp and picture, its likes, its replies and its menu. */
 function CommentRow({
   subject,
   comment,
-  renderText,
+  subjectAuthor,
   onLeave,
   playing,
-  onReply,
-  onMore,
-  onLike,
+  menuOf,
+  onReact,
+  onHeart,
   reply = false,
   lit = false,
   linkedReply,
 }: {
   subject: Subject;
   comment: engagement.Comment;
-  renderText?(text: string): ReactNode;
+  subjectAuthor?: IdentityProps["author"];
   onLeave?(): void;
   playing?: CommentVideo;
-  onReply?(comment: engagement.Comment): void;
-  onMore(comment: engagement.Comment): void;
-  onLike(comment: engagement.Comment, like: boolean): void;
+  menuOf(comment: engagement.Comment): LineMenuContent;
+  onReact(comment: engagement.Comment, kind: engagement.ReactionKind | undefined): void;
+  onHeart(comment: engagement.Comment): void;
   reply?: boolean;
   /** The comment the address led to. */
   lit?: boolean;
@@ -300,24 +337,21 @@ function CommentRow({
   linkedReply?: engagement.Comment;
 }) {
   const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("comments");
+  const { t } = useTranslation("comments");
   const { colors } = useTheme();
   const [showReplies, setShowReplies] = useState(Boolean(linkedReply));
   const replies = useReplies(subject, comment.id, showReplies);
-  const liked = comment.viewer?.reaction?.kind === engagement.ReactionKind.LIKE;
-  const likes = Number(comment.likeCount);
-  const name = nameOf(comment);
   const child = (each: engagement.Comment, linked = false) => (
     <CommentRow
       key={each.id}
       subject={subject}
       comment={each}
-      renderText={renderText}
+      subjectAuthor={subjectAuthor}
       onLeave={onLeave}
       playing={playing}
-      onReply={onReply}
-      onMore={onMore}
-      onLike={onLike}
+      menuOf={menuOf}
+      onReact={onReact}
+      onHeart={onHeart}
       reply
       lit={linked}
     />
@@ -327,11 +361,18 @@ function CommentRow({
   const row = useRef<Part>(null);
   const reveal = useContext(Reveal);
   const revealed = useRef(false);
+  const held = comment.status === engagement.CommentStatus.HELD;
+  const { stamp } = comment;
   return (
-    <View
+    <MessageLine
+      look="post"
       ref={row}
       testID={`comment-${comment.id}`}
-      accessibilityState={lit ? { selected: true } : undefined}
+      menuTestID={`comment-more-${comment.id}`}
+      menuLabel={t("actions.moreOf", { name: nameOf(comment) })}
+      replyTestID={`comment-reply-${comment.id}`}
+      className={reply ? "py-1.5" : "px-2 py-2"}
+      lit={lit}
       onLayout={
         lit
           ? () => {
@@ -340,129 +381,203 @@ function CommentRow({
             }
           : undefined
       }
-      className={`${reply ? "py-1.5 pl-11" : "px-2 py-2"} ${lit ? "rounded-2xl bg-brand-soft" : ""}`}
-    >
-      <UserByline
-        author={comment.author}
-        size="sm"
-        nameSize="xs"
-        nameClassName="font-black text-ink-soft"
-        showHandle={false}
-        onOpen={onLeave}
-        meta={
-          <Text className="text-xs text-ink-faint">
-            {compactAge(i18n, toMillis(comment.createdAt))}
-          </Text>
-        }
-      >
-        {comment.timestampSeconds !== undefined && (
-          <Pressable
-            testID={`comment-moment-${comment.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={t("item.jumpTo", { time: durationClock(comment.timestampSeconds) })}
-            disabled={!playing}
-            hitSlop={8}
-            onPress={() => playing?.seekTo(comment.timestampSeconds ?? 0)}
-            className="mt-0.5 h-7 flex-row items-center gap-1 self-start rounded-full bg-brand-soft px-2.5"
-          >
-            <Clock size={12} color={colors.brand} />
-            <Text className="text-xs font-black text-brand-strong">
-              {durationClock(comment.timestampSeconds)}
-            </Text>
-          </Pressable>
-        )}
-        {comment.text !== "" &&
-          (renderText ? (
-            renderText(comment.text)
-          ) : (
-            <Text className="text-base leading-6 text-ink">{comment.text}</Text>
-          ))}
-        <TextLinkCard text={comment.text} preview={comment.linkPreview} />
-        {comment.stamp && (
-          <View className="mt-1.5">
-            <StampImage stamp={comment.stamp} size={reply ? 88 : 112} />
+      face={<UserFace author={comment.author} size="sm" onOpen={onLeave} />}
+      name={
+        <UserName
+          author={comment.author}
+          size="xs"
+          className="font-black text-ink-soft"
+          onOpen={onLeave}
+        />
+      }
+      time={toMillis(comment.createdAt)}
+      edited={comment.edited}
+      above={
+        comment.pinned && (
+          <View className="flex-row items-center gap-1">
+            <Pin size={12} color={colors["ink-soft"]} />
+            <Text className="text-xs font-black text-ink-soft">{t("item.pinned")}</Text>
           </View>
-        )}
-        {comment.image && (
-          <CommentPicture image={comment.image} mine={comment.viewer?.isAuthor ?? false} />
-        )}
-      </UserByline>
-      <View className="flex-row items-center pl-9">
-        <Pressable
-          testID={`comment-like-${comment.id}`}
-          accessibilityRole="button"
-          accessibilityLabel={t("actions.like")}
-          accessibilityState={{ selected: liked }}
-          onPress={() => onLike(comment, !liked)}
-          className="min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-1 px-2"
-        >
-          <Heart
-            size={16}
-            color={liked ? colors.pink : colors["ink-faint"]}
-            fill={liked ? colors.pink : "transparent"}
-          />
-          {likes > 0 && <Text className="text-xs font-black text-ink-soft">{likes}</Text>}
-        </Pressable>
-        {onReply && (
-          <Pressable
-            testID={`comment-reply-${comment.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={t("actions.reply")}
-            onPress={() => onReply(comment)}
-            className="min-h-[44px] min-w-[44px] items-center justify-center px-2"
-          >
-            <MessageCircle size={16} color={colors["ink-faint"]} />
-          </Pressable>
-        )}
-        <View className="flex-1" />
-        <Pressable
-          testID={`comment-more-${comment.id}`}
-          accessibilityRole="button"
-          accessibilityLabel={t("actions.moreOf", { name })}
-          onPress={() => onMore(comment)}
-          className="min-h-[44px] min-w-[44px] items-center justify-center"
-        >
-          <MoreHorizontal size={18} color={colors["ink-faint"]} />
-        </Pressable>
-      </View>
-      {!reply && comment.replyCount > 0 && (
-        <Pressable
-          testID={`comment-replies-${comment.id}`}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showReplies }}
-          onPress={() => setShowReplies((shown) => !shown)}
-          className="min-h-[44px] justify-center pl-11"
-        >
-          <Text className="text-sm font-black text-brand">
-            {t("replies.toggle", { count: comment.replyCount })}
-          </Text>
-        </Pressable>
-      )}
-      {showReplies &&
-        linkedReply &&
-        child(answers.find(({ id }) => id === linkedReply.id) ?? linkedReply, true)}
-      {showReplies &&
-        (replies.isPending ? (
-          <Spinner />
-        ) : (
+        )
+      }
+      badges={
+        <>
+          {sameAuthor(comment.author, subjectAuthor) && (
+            <Badge look="bg-ink text-bg">{t("item.creator")}</Badge>
+          )}
+          {held && <Badge look="bg-sun text-[#17122b]">{t("status.held")}</Badge>}
+          {comment.status === engagement.CommentStatus.HIDDEN && (
+            <Badge look="bg-surface-3 text-ink-soft">{t("status.hidden")}</Badge>
+          )}
+        </>
+      }
+      menu={() => menuOf(comment)}
+      foot={<Thumbs comment={comment} onReact={onReact} onHeart={onHeart} />}
+      under={
+        !reply && (
           <>
-            {answers.filter(({ id }) => id !== linkedReply?.id).map((each) => child(each))}
-            {replies.isLoadingError && (
-              <Text className="pl-11 text-sm font-bold text-ink-faint">{t("replies.error")}</Text>
-            )}
-            {replies.hasNextPage && (
+            {comment.replyCount > 0 && (
               <Pressable
-                testID={`comment-replies-more-${comment.id}`}
+                testID={`comment-replies-${comment.id}`}
                 accessibilityRole="button"
-                disabled={replies.isFetchingNextPage}
-                onPress={() => void replies.fetchNextPage()}
-                className="min-h-[44px] justify-center pl-11"
+                accessibilityState={{ expanded: showReplies }}
+                onPress={() => setShowReplies((shown) => !shown)}
+                className="min-h-[44px] justify-center"
               >
-                <Text className="text-sm font-black text-brand">{t("replies.more")}</Text>
+                <Text className="text-sm font-black text-brand">
+                  {t("replies.toggle", { count: comment.replyCount })}
+                </Text>
               </Pressable>
             )}
+            {showReplies &&
+              linkedReply &&
+              child(answers.find(({ id }) => id === linkedReply.id) ?? linkedReply, true)}
+            {showReplies &&
+              (replies.isPending ? (
+                <Spinner />
+              ) : (
+                <>
+                  {answers.filter(({ id }) => id !== linkedReply?.id).map((each) => child(each))}
+                  {replies.isLoadingError && (
+                    <Text className="text-sm font-bold text-ink-faint">{t("replies.error")}</Text>
+                  )}
+                  {replies.hasNextPage && (
+                    <Pressable
+                      testID={`comment-replies-more-${comment.id}`}
+                      accessibilityRole="button"
+                      disabled={replies.isFetchingNextPage}
+                      onPress={() => void replies.fetchNextPage()}
+                      className="min-h-[44px] justify-center"
+                    >
+                      <Text className="text-sm font-black text-brand">{t("replies.more")}</Text>
+                    </Pressable>
+                  )}
+                </>
+              ))}
           </>
-        ))}
+        )
+      }
+    >
+      {(press) => (
+        <>
+          {comment.timestampSeconds !== undefined && (
+            <Pressable
+              testID={`comment-moment-${comment.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={t("item.jumpTo", {
+                time: durationClock(comment.timestampSeconds),
+              })}
+              disabled={!playing}
+              hitSlop={8}
+              onPress={() => playing?.seekTo(comment.timestampSeconds ?? 0)}
+              className="h-7 flex-row items-center gap-1 self-start rounded-full bg-brand-soft px-2.5"
+            >
+              <Clock size={12} color={colors.brand} />
+              <Text className="text-xs font-black text-brand-strong">
+                {durationClock(comment.timestampSeconds)}
+              </Text>
+            </Pressable>
+          )}
+          {comment.text !== "" && (
+            <CommentText comment={comment} onSeek={playing?.seekTo} onLeave={onLeave} />
+          )}
+          <TextLinkCard text={comment.text} preview={comment.linkPreview} onLongPress={press} />
+          {stamp &&
+            (stamp.imageUrl || stamp.animationUrl ? (
+              <SentStamp stamp={stamp} size={reply ? 88 : 112} onLongPress={press} />
+            ) : (
+              <Text className="text-sm text-ink-faint">{t("item.stampGone")}</Text>
+            ))}
+          {comment.image && (
+            <CommentPicture image={comment.image} mine={comment.viewer?.isAuthor ?? false} />
+          )}
+          {held && comment.viewer?.isAuthor && (
+            <Text className="text-xs leading-5 text-ink-soft">{t("status.heldHint")}</Text>
+          )}
+        </>
+      )}
+    </MessageLine>
+  );
+}
+
+function Badge({ look, children }: { look: string; children: string }) {
+  return (
+    <Text className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black ${look}`}>
+      {children}
+    </Text>
+  );
+}
+
+/** Liking and disliking a comment, and the heart of whoever made what it is on. */
+function Thumbs({
+  comment,
+  onReact,
+  onHeart,
+}: {
+  comment: engagement.Comment;
+  onReact(comment: engagement.Comment, kind: engagement.ReactionKind | undefined): void;
+  onHeart(comment: engagement.Comment): void;
+}) {
+  const { t, i18n } = useTranslation("comments");
+  const { colors } = useTheme();
+  const { LIKE, DISLIKE } = engagement.ReactionKind;
+  const held = comment.viewer?.reaction?.kind;
+  const likes = Number(comment.likeCount);
+  const thumb = (kind: engagement.ReactionKind, Icon: LucideIcon, label: string, id: string) => (
+    <Pressable
+      testID={`comment-${id}-${comment.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: held === kind }}
+      onPress={() => onReact(comment, held === kind ? undefined : kind)}
+      className="min-h-11 min-w-11 flex-row items-center justify-center gap-1 px-2"
+    >
+      <Icon
+        size={16}
+        color={held === kind ? colors.brand : colors["ink-faint"]}
+        fill={held === kind ? colors.brand : "transparent"}
+      />
+      {kind === LIKE && likes > 0 && (
+        <Text className="text-xs font-black text-ink-soft">
+          {likes.toLocaleString(i18n.language)}
+        </Text>
+      )}
+    </Pressable>
+  );
+  const heart = (
+    <Heart
+      size={16}
+      color={comment.hearted ? colors.pink : colors["ink-faint"]}
+      fill={comment.hearted ? colors.pink : "transparent"}
+    />
+  );
+  return (
+    <View className="-ml-2 flex-row items-center">
+      {thumb(LIKE, ThumbsUp, t("actions.like"), "like")}
+      {thumb(DISLIKE, ThumbsDown, t("actions.dislike"), "dislike")}
+      {comment.viewer?.canModerate ? (
+        <Pressable
+          testID={`comment-heart-${comment.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={t("actions.heart")}
+          accessibilityState={{ selected: comment.hearted }}
+          onPress={() => onHeart(comment)}
+          className="min-h-11 min-w-11 items-center justify-center"
+        >
+          {heart}
+        </Pressable>
+      ) : (
+        comment.hearted && (
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={t("item.hearted")}
+            className="min-h-11 min-w-11 items-center justify-center"
+          >
+            {heart}
+          </View>
+        )
+      )}
     </View>
   );
 }

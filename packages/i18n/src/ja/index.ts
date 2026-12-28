@@ -25,6 +25,7 @@ import live from "./live";
 import lookback from "./lookback";
 import map from "./map";
 import media from "./media";
+import message from "./message";
 import miniapps from "./miniapps";
 import mobile from "./mobile";
 import moments from "./moments";
@@ -59,6 +60,7 @@ export default {
   announcements,
   map,
   media,
+  message,
   moments,
   friends,
   follows,

@@ -569,7 +569,7 @@ describe("calls", () => {
           group={false}
           canCall
           canCallAgain
-          onLongPress={() => {}}
+          menu={() => ({ actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}
         />
@@ -606,7 +606,7 @@ describe("calls", () => {
           last
           group={false}
           canCall
-          onLongPress={() => {}}
+          menu={() => ({ actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}
         />

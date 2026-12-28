@@ -4,7 +4,7 @@ import { useNamedLink } from "./named-link";
 import { contentText } from "./preview";
 
 /** What a message of the open talk says, in one line. */
-export function MessageLine({ message }: { message: chat.Message }) {
+export function MessageWords({ message }: { message: chat.Message }) {
   const { reader, conversation } = useConversationContext();
   return contentText(message, reader, useNamedLink(message.text, conversation));
 }

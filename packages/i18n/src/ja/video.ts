@@ -320,7 +320,6 @@ export default {
       placeholder: "メッセージを送る…",
       send: "送信",
       stamp: "スタンプを送る",
-      report: "{{name}}さんのメッセージを通報",
       joined: "{{name}}さんが参加したよ",
       left: "{{name}}さんが退出したよ",
       removed: "{{name}}さんが退出させられたよ",

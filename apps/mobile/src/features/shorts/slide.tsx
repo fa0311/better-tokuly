@@ -255,6 +255,7 @@ function Overlay({ entry }: { entry: FeedEntry }) {
             subject={subject}
             off={!short.commentsEnabled}
             count={Number(short.commentCount)}
+            subjectAuthor={{ channel }}
             testID="short-comments"
           />
           <ShareAction

@@ -70,6 +70,21 @@ function server({
       sent.push({ method: "deleteComment", request });
       return {};
     },
+    ...Object.fromEntries(
+      ["pinComment", "unpinComment", "setCommentHeart", "hideComment", "blockCommenter"].map(
+        (method) => [
+          method,
+          async (request: unknown) => {
+            sent.push({ method, request });
+            return {};
+          },
+        ],
+      ),
+    ),
+    updateComment: async (request: { commentId: string; text: string }) => {
+      sent.push({ method: "updateComment", request });
+      return { comment: comment(request.commentId, ME, request.text) };
+    },
     setReaction: async (request: unknown) => {
       sent.push({ method: "setReaction", request });
       return {};
@@ -186,6 +201,56 @@ describe("CommentThread", () => {
     await act(() => fireEvent.press(screen.getByTestId("comment-replies-c1")));
     const reply = within(await screen.findByTestId("comment-r1"));
     expect(reply.getByTestId("comment-picture")).toBeOnTheScreen();
+  });
+
+  it("lets whoever made the thing pin, heart, hide and block, and dislike like anyone", async () => {
+    const moderated = comment("c1", YUI, "かわいい！", { viewer: { canModerate: true } });
+    const { sent } = server({ listed: [moderated] });
+    await show(<CommentThread subject={SUBJECT} subjectAuthor={{ user: YUI as never }} />);
+    expect(await screen.findByText("投稿者")).toBeOnTheScreen();
+    await act(() => fireEvent.press(screen.getByTestId("comment-dislike-c1")));
+    await act(() => fireEvent.press(screen.getByTestId("comment-heart-c1")));
+    const choose = async (entry: string) => {
+      await act(() => fireEvent.press(screen.getByTestId("comment-more-c1")));
+      await act(() => fireEvent.press(screen.getByTestId(`sheet-${entry}`)));
+    };
+    await choose("pin");
+    await choose("hide");
+    await choose("block");
+    expect(sent.map(({ method }) => method)).not.toContain("blockCommenter");
+    await answerNextConfirm(true);
+    const commentId = "c1";
+    expect(sent).toEqual([
+      {
+        method: "setReaction",
+        request: {
+          subject: { type: common.SubjectType.COMMENT, id: "c1" },
+          reaction: { kind: engagement.ReactionKind.DISLIKE, emoji: "" },
+        },
+      },
+      { method: "setCommentHeart", request: { commentId, hearted: true } },
+      { method: "pinComment", request: { commentId } },
+      { method: "hideComment", request: { commentId } },
+      { method: "blockCommenter", request: { target: { case: "commentId", value: commentId } } },
+    ]);
+  });
+
+  it("changes the words of one's own comment, in the same field as a new one", async () => {
+    const mine = comment("c1", ME, "まちがい", { viewer: { isAuthor: true, canEdit: true } });
+    const { sent } = server({ listed: [mine] });
+    await show(<CommentThread subject={SUBJECT} />);
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-more-c1")));
+    await act(() => fireEvent.press(screen.getByTestId("sheet-edit")));
+    const sheet = within(screen.getByTestId("comment-edit"));
+    expect(sheet.getByTestId("composer-input")).toHaveDisplayValue("まちがい");
+    await act(() => fireEvent.press(sheet.getByTestId("composer-send")));
+    expect(sent).toEqual([]);
+    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), " ただしい "));
+    await act(() => fireEvent.press(sheet.getByTestId("composer-send")));
+    expect(sent).toEqual([
+      { method: "updateComment", request: { commentId: "c1", text: "ただしい" } },
+    ]);
+    expect(screen.queryByTestId("comment-edit")).toBeNull();
   });
 
   it("offers report, not delete, on someone else's comment", async () => {

@@ -1,10 +1,11 @@
 import { live } from "@tokuly/api";
-import { canMention, tierByLevel } from "@tokuly/core/live";
-import { MoreHorizontal, Swords } from "lucide-react";
+import { tierByLevel } from "@tokuly/core/live";
+import { Swords } from "lucide-react";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { type LineAction, MessageLine } from "#/components/message";
 import { CoinIcon } from "#/components/ui/coins";
 import { EmojiText } from "#/features/emoji";
-import { StampImage } from "#/features/stamps";
+import { SentStamp } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { ROLE_KEYS } from "../labels";
@@ -143,17 +144,17 @@ export function ChatLine({
   message,
   tiers,
   selfHandle,
-  onMore,
-  onMention,
+  actions,
+  onMenuOpenChange,
   onOpenStamp,
 }: {
   message: live.ChatMessage;
   tiers: live.GiftTier[];
   /** The reader's handle in lower case, to mark lines that mention them. */
   selfHandle?: string;
-  /** Opens the actions for this line; left out where there are none (a replay, an overlay). */
-  onMore?(message: live.ChatMessage): void;
-  onMention?(message: live.ChatMessage): void;
+  /** What can be done to it; left out where nothing can (a replay, an overlay). */
+  actions?: readonly LineAction[];
+  onMenuOpenChange?(open: boolean): void;
   onOpenStamp?(stampId: string): void;
 }) {
   const nameOf = useNameOf();
@@ -175,64 +176,36 @@ export function ChatLine({
     );
   }
 
-  const more = onMore && (
-    <button
-      type="button"
-      aria-label={t("chat.actions")}
-      onClick={() => onMore(message)}
-      className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint opacity-0 transition-opacity hover:bg-surface-3 hover:text-ink focus-visible:opacity-100 group-hover/line:opacity-100 [@media(hover:none)]:opacity-100"
-    >
-      <MoreHorizontal className="size-4" />
-    </button>
-  );
-
-  if (message.kind === ChatMessageKind.GIFT) {
-    return (
-      <div className="group/line flex items-start gap-1 px-3 py-1.5" data-testid="chat-line">
-        <GiftBubble message={message} tiers={tiers} className="min-w-0 flex-1" />
-        {more}
-      </div>
-    );
-  }
-
-  const name = (
-    <button
-      type="button"
-      className="max-w-full text-left align-baseline disabled:cursor-default"
-      disabled={!onMention || !canMention(message)}
-      onClick={() => onMention?.(message)}
-    >
-      <AuthorName message={message} />
-    </button>
-  );
+  const gift = message.kind === ChatMessageKind.GIFT;
   return (
-    <div
-      className="group/line flex items-start gap-2 px-3 py-1 hover:bg-surface-2"
+    <MessageLine
+      look="stream"
       data-testid="chat-line"
+      // A gift is a card of its own, with who gave it on it.
+      className={gift ? "py-1.5" : undefined}
+      face={!gift && <UserFace author={message.author} link={false} size="xs" className="mt-0.5" />}
+      name={!gift && <AuthorName message={message} />}
+      actions={actions}
+      onMenuOpenChange={onMenuOpenChange}
+      menuTitle={nameOf({ author: message.author })}
+      menuDescription={message.text.slice(0, 80)}
     >
-      <UserFace author={message.author} link={false} size="xs" className="mt-0.5" />
-      <div className="min-w-0 flex-1 text-[15px] leading-snug">
-        {name}
-        {message.kind === ChatMessageKind.STAMP ? (
-          message.stamp ? (
-            <button
-              type="button"
-              className="mt-0.5 block"
-              onClick={() => message.stamp && onOpenStamp?.(message.stamp.id)}
-              aria-label={message.stamp.name}
-            >
-              <StampImage stamp={message.stamp} size={72} />
-            </button>
-          ) : (
-            <span className="ml-1.5 text-sm text-ink-faint">{t("chat.stampGone")}</span>
-          )
-        ) : (
-          <span className="ml-1.5 break-words">
-            <MessageText text={message.text} selfHandle={selfHandle} />
-          </span>
-        )}
-      </div>
-      {more}
-    </div>
+      {gift ? (
+        <GiftBubble message={message} tiers={tiers} />
+      ) : message.kind !== ChatMessageKind.STAMP ? (
+        <span className="break-words">
+          <MessageText text={message.text} selfHandle={selfHandle} />
+        </span>
+      ) : message.stamp ? (
+        <SentStamp
+          stamp={message.stamp}
+          size={72}
+          onOpen={(stampId) => onOpenStamp?.(stampId)}
+          className="mt-0.5"
+        />
+      ) : (
+        <span className="text-sm text-ink-faint">{t("chat.stampGone")}</span>
+      )}
+    </MessageLine>
   );
 }
