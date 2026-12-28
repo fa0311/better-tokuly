@@ -66,7 +66,10 @@ export function OfflineInstead({
   const cutOff = useCutOff();
   return (
     <span className="relative block min-w-0">
-      <span className={cn("block", cutOff && "invisible")}>{children}</span>
+      {/* In a line that ends in "…", this block is the one that ends it. */}
+      <span className={cn("block overflow-x-clip text-ellipsis", cutOff && "invisible")}>
+        {children}
+      </span>
       <OfflineLine className={cn("absolute inset-0", className)} />
     </span>
   );

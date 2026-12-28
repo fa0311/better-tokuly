@@ -301,6 +301,11 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   ended up, console and page errors, failed requests and how long it took. A screen that ended elsewhere, broke
   or never settled is photographed and marked, never skipped. The summary counts the pictures that exist; the
   command fails when one it set out to take is missing (the app's half too, and it names them).
+- **No page is wider than a phone.** On the phone project each screen is then made 360 and 320 px wide, and its test fails
+  when something is cut at the side of the window or of a box in it, or the page scrolls sideways
+  (`apps/web/screens/wide.ts`). What it found is among the screen's problems, the first thing cut in each box, and a
+  picture at that width is in the run's `narrow/`. A rail that scrolls, text that ends in "…", decoration (`aria-hidden`) and what lies
+  on a map are not cut.
 - **The app's half** (`apps/mobile/screens`) has a catalogue of its own: every file under `apps/mobile/app` is a
   screen, with the web route it pairs with, or says why it is not one. `--check` is part of the app's `test`
   script, so a new screen file gets its entry in the same pull request. The command needs `adb` with one device (or `ANDROID_SERIAL`),

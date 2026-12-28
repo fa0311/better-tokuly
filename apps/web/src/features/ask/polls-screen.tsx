@@ -239,7 +239,7 @@ function PollView({
         ))}
       </div>
 
-      <div className="mt-5 flex items-center justify-center gap-3">
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
         <Button
           variant="secondary"
           icon={<Shuffle className="size-4" />}

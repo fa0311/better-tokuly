@@ -34,7 +34,7 @@ export function ReviewQueue() {
   const queue = useReviewQueue();
   if (queue.isPending) {
     return (
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Skeleton className="h-64" />
         <Skeleton className="h-64" />
       </div>
@@ -56,7 +56,7 @@ export function ReviewQueue() {
       <p className="mb-3 text-sm font-bold text-ink-soft">
         {t("admin.waiting", { count: queue.data.pages[0]?.pendingCount ?? items.length })}
       </p>
-      <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {items.map((item) => item.emoji && <ReviewCard key={item.emoji.id} detail={item} />)}
       </div>
       <LoadMore query={queue} />
