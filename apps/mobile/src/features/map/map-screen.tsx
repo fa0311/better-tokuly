@@ -616,10 +616,11 @@ export function MapScreen() {
       focus(west, south);
       return;
     }
-    // Leave room for the pins and their bubbles, the title, the round buttons and the bottom toolbar.
+    // Leave room for the pins and their bubbles under the status line, the round buttons and the
+    // bottom toolbar.
     const side = Math.min(48, mapSize.width / 6);
     const right = Math.min(insets.right + 96, mapSize.width / 4);
-    const vertical = Math.min(insets.top + 250, mapSize.height / 3);
+    const vertical = Math.min(pinRoom.top, mapSize.height * 0.4);
     camera.current?.fitBounds([west, south, east, north], {
       padding: {
         top: vertical,
