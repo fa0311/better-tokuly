@@ -169,8 +169,8 @@ channel and a community.
     no other (`ChoiceChips` for one of a few, `FilterChip` for those that may be on together).
 
   They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
-  chips. A view is what holds something else than its neighbour (or, in the app, what
-  swipes); the same list in another order, narrowed or over another time is a chip.
+  chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
+  narrowed or over another time is a chip.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
