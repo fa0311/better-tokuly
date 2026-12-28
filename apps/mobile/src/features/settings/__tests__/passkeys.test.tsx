@@ -7,7 +7,7 @@ import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api, authClient } from "#/lib/api";
 import { platform } from "#/platform/device";
-import { type MadePasskey, makePasskey, makesPasskeys } from "#/platform/passkeys";
+import { type FromSheet, makePasskey, usesPasskeys } from "#/platform/passkeys";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PasskeysSection } from "../passkeys-section";
@@ -21,7 +21,7 @@ jest.mock("#/features/session/account", () => ({
   currentAccount: jest.fn(),
   isActive: () => true,
 }));
-jest.mock("#/platform/passkeys", () => ({ makePasskey: jest.fn(), makesPasskeys: jest.fn() }));
+jest.mock("#/platform/passkeys", () => ({ makePasskey: jest.fn(), usesPasskeys: jest.fn() }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => {}) }));
 
 const ME = create(identity.MeSchema, { hasPassword: true });
@@ -30,13 +30,13 @@ async function open({
   apps = [platform],
   available = true,
   build = true,
-  made = { credentialJson: '{"id":"x"}' } as MadePasskey,
+  made = { credentialJson: '{"id":"x"}' } as FromSheet,
   begin = async () => ({ challengeId: "c1", optionsJson: "{}" }),
 }: {
   apps?: common.Platform[];
   available?: boolean;
   build?: boolean;
-  made?: MadePasskey;
+  made?: FromSheet;
   begin?: () => Promise<unknown>;
 } = {}) {
   const service = {
@@ -54,7 +54,7 @@ async function open({
     }),
   } as never);
   jest.mocked(currentAccount).mockReturnValue({ sessionId: "s", api: object } as never);
-  jest.mocked(makesPasskeys).mockResolvedValue(build);
+  jest.mocked(usesPasskeys).mockResolvedValue(build);
   jest.mocked(makePasskey).mockResolvedValue(made);
   useSessionStore.setState({ state: { status: "signedIn", sessionId: "s", me: ME } as never });
   await render(
