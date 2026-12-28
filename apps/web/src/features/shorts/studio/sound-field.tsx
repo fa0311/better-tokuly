@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
+import { NotRead } from "#/components/ui/not-read";
 import { ListRow } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { EmojiText } from "#/features/emoji";
@@ -126,6 +127,9 @@ export function SoundField({
                     />
                   </li>
                 ))}
+              {suggestions.isLoadingError && (
+                <NotRead compact query={suggestions} namespace="shorts" />
+              )}
               {suggestions.data?.length === 0 && (
                 <li className="px-3 py-2 text-sm text-ink-soft">{t("form.sound.none")}</li>
               )}

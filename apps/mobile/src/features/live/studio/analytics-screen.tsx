@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StatTile, StatTiles } from "#/components/charts";
 import { UserRow } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { analyticsClient } from "../data";
 import { clock, formatMoment } from "../parts";
@@ -24,15 +24,8 @@ export function StreamAnalyticsScreen({ streamId }: { streamId: string }) {
   const analytics = query.data;
   return (
     <Page testID="stream-analytics" refresh={() => query.refetch()}>
-      {query.isPending ? (
-        <Spinner />
-      ) : query.isLoadingError ? (
-        <LoadFailed
-          testID="stream-analytics-error"
-          error={query.error}
-          namespace="live"
-          retry={() => void query.refetch()}
-        />
+      {notRead(query) ? (
+        <NotRead query={query} namespace="live" testID="stream-analytics-error" />
       ) : analytics?.report ? (
         <Report analytics={analytics} report={analytics.report} />
       ) : (

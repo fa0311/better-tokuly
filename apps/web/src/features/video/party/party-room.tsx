@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { isNotFound, video } from "@tokuly/api";
+import { unreadBecause } from "@tokuly/core/query";
 import {
   differsFromShared,
   PARTY_END_REASON_KEYS,
@@ -31,7 +32,6 @@ import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, playbackAgain, useVideo } from "../api";
@@ -293,10 +293,17 @@ export function PartyRoomView({
             />
           ) : (
             <div className="grid aspect-video w-full place-items-center bg-black text-center text-sm font-bold text-white lg:rounded-card">
-              {readFailed(details) || (!details.isPending && !playback) ? (
-                <p className="max-w-xs p-4">{t("party.videoUnavailable")}</p>
-              ) : (
+              {unreadBecause(details) === "failed" ? (
+                <div className="flex flex-col items-center gap-3 p-4" role="alert">
+                  <p className="max-w-xs">{errorMessage(details.error, { namespace: "video" })}</p>
+                  <Button size="sm" variant="secondary" onClick={() => void details.refetch()}>
+                    {t("common:actions.retry")}
+                  </Button>
+                </div>
+              ) : details.isPending ? (
                 <Skeleton className="size-full rounded-none bg-white/10" />
+              ) : (
+                <p className="max-w-xs p-4">{t("party.videoUnavailable")}</p>
               )}
             </div>
           )}

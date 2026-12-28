@@ -479,7 +479,7 @@ test("a short opened by its link starts on that short", async ({ page, me: _me, 
 
   // A short that does not exist says so and offers the feed.
   await page.goto("/shorts/zzzzzzzzzzz");
-  await expect(page.getByText("このショートは見られないよ")).toBeVisible();
+  await expect(page.getByTestId("gone")).toBeVisible();
   await expect(page.getByRole("link", { name: "おすすめを見る" })).toBeVisible();
 });
 
@@ -680,7 +680,7 @@ test("friends-only and private shorts stay out of reach of others, by link and i
 
   for (const short of [friendsOnly, mine]) {
     await page.goto(`/shorts/${short.shortId}`);
-    await expect(page.getByText("このショートは見られないよ")).toBeVisible();
+    await expect(page.getByTestId("gone")).toBeVisible();
     await expect(slideOf(page, short)).toHaveCount(0);
   }
 

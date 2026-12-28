@@ -3,6 +3,7 @@ import type { video } from "@tokuly/api";
 import { channelStreamOrder, liveQueries } from "@tokuly/core/live";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import type { ChannelTab } from "#/features/video";
 import { useTranslation } from "#/lib/use-translation";
@@ -18,13 +19,19 @@ function ChannelLive({ channel }: { channel: video.Channel }) {
   const ordered = channelStreamOrder(query.data?.pages.flatMap((page) => page.streams) ?? []);
   return (
     <div data-testid="channel-live">
-      {query.isPending ? (
-        <Held>
-          <StreamGrid>
-            <StreamCardSkeleton />
-            <StreamCardSkeleton />
-          </StreamGrid>
-        </Held>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="live"
+          loading={
+            <Held>
+              <StreamGrid>
+                <StreamCardSkeleton />
+                <StreamCardSkeleton />
+              </StreamGrid>
+            </Held>
+          }
+        />
       ) : ordered.length === 0 ? (
         <EmptyState emoji="📡" title={t("channel.emptyTitle")} body={t("channel.emptyBody")} />
       ) : (

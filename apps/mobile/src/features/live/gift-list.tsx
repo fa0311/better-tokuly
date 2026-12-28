@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { UserByline } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { tierColors } from "./chat-line";
@@ -85,20 +85,7 @@ export function GiftList({
       keyExtractor={(gift) => gift.id}
       onEndReached={() => loadMore(query)}
       ListHeaderComponent={header}
-      ListEmptyComponent={
-        query.isPending ? (
-          <Spinner />
-        ) : query.isLoadingError ? (
-          <LoadFailed
-            testID={`${testID}-error`}
-            error={query.error}
-            namespace="live"
-            retry={() => void query.refetch()}
-          />
-        ) : (
-          empty
-        )
-      }
+      ListEmptyComponent={notRead(query) ? <NotRead query={query} namespace="live" /> : empty}
       ListFooterComponent={<LoadMore query={query} />}
       renderItem={({ item }) => (
         <GiftRow

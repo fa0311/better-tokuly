@@ -11,7 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
+import { LoadFailed, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { hrefOf } from "#/features/navigation/destinations";
@@ -40,16 +40,7 @@ export function LiveStudioScreen() {
   const me = useMe();
   const { query, channels, channel, select } = useStudioChannel();
   const channelId = channel?.summary?.id;
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
-    return (
-      <LoadFailed
-        testID="live-studio-error"
-        error={query.error}
-        namespace="live"
-        retry={() => void query.refetch()}
-      />
-    );
+  if (notRead(query)) return <NotRead query={query} namespace="live" testID="live-studio-error" />;
   if (!channelId)
     return (
       <Page>
@@ -123,21 +114,19 @@ function Heading({ children }: { children: string }) {
 function ChannelStreams({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const query = useChannelStreams(channelId);
-  if (query.isPending)
+  if (notRead(query))
     return (
-      <View className="gap-3">
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-20 w-full" />
-      </View>
-    );
-  if (query.isLoadingError)
-    return (
-      <LoadFailed
-        compact
-        testID="studio-streams-error"
-        error={query.error}
+      <NotRead
+        query={query}
         namespace="live"
-        retry={() => void query.refetch()}
+        testID="studio-streams-error"
+        compact
+        loading={
+          <View className="gap-3">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+          </View>
+        }
       />
     );
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];

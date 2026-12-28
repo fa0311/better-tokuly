@@ -21,6 +21,7 @@ const SECTION_KEYS: Partial<Record<video.ChannelSectionKind, string>> = {
 /** The channel's home tab: its featured video, then shelves of the newest and most watched videos, live archives and playlists. */
 export function ChannelHome({ handle }: { handle: string }) {
   const { t } = useTranslation("video");
+  // Unread is quiet: the channel around this tab reads the same page and says when it failed.
   const page = useChannelPage(handle);
   const channel = page.data?.channel;
   const sections = page.data?.sections ?? [];

@@ -27,7 +27,9 @@ export function CaptionField({
   const [caret, setCaret] = useState(0);
   const token = tokenAtCaret(value, caret);
   const mention = token?.kind === "mention" ? token.query : "";
+  // Unread is quiet: they are offers while typing; the caption is written without them.
   const hashtags = useHashtagSuggestions(token?.kind === "hashtag" ? token.query : "");
+  // Unread is quiet: as the tags.
   const people = useMentionSearch(mention, mention.length > 0);
   const tags = token?.kind === "hashtag" ? (hashtags.data ?? []) : [];
   const users = mention ? (people.data ?? []) : [];

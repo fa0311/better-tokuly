@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { isNotFound, type live, toMillis } from "@tokuly/api";
+import { type live, toMillis } from "@tokuly/api";
 import {
   CLIP_MAX_SECONDS,
   CLIP_TITLE_LENGTH,
@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
@@ -192,7 +192,7 @@ function VideoClipEditor({ videoId }: { videoId: string }) {
     return () => clearInterval(timer);
   }, [previewing, end]);
 
-  if (query.isPending) return <PaneSpinner />;
+  if (notRead(query)) return <NotRead query={query} namespace="live" loading={<PaneSpinner />} />;
   const video = query.data;
   if (!video?.playback)
     return (
@@ -349,14 +349,10 @@ export function ClipEditorScreen({
         <VideoClipEditor videoId={videoId} />
       ) : !streamId ? (
         <EmptyState emoji="✂️" title={t("clip.noSourceTitle")} body={t("clip.noSourceBody")} />
-      ) : stream.isPending ? (
-        <PaneSpinner />
       ) : stream.data ? (
         <StreamClipEditor stream={stream.data} at={at} />
-      ) : stream.error && !isNotFound(stream.error) ? (
-        <LoadFailed error={stream.error} retry={() => void stream.refetch()} namespace="live" />
       ) : (
-        <EmptyState emoji="📡" title={t("notFound.title")} body={t("notFound.body")} />
+        <NotRead query={stream} namespace="live" />
       )}
     </Page>
   );

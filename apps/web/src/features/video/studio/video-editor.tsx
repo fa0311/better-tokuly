@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, fromDate, isNotFound, type media, toMillis, video } from "@tokuly/api";
+import { common, fromDate, type media, toMillis, video } from "@tokuly/api";
 import { shownProblem } from "@tokuly/core/form";
 import { beingChecked } from "@tokuly/core/media";
 import {
@@ -23,8 +23,8 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { Tabs } from "#/components/ui/tabs";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
@@ -75,26 +75,19 @@ export function VideoEditorScreen({
   const query = useVideo(videoId);
   const item = query.data;
 
-  if (query.isPending) {
-    return (
-      <Page title={t("studio.editor.pageTitle")} back="/studio/videos" wide>
-        <Skeleton className="h-40 rounded-card" />
-        <Skeleton className="mt-4 h-96 rounded-card" />
-      </Page>
-    );
-  }
   if (!item?.summary || !item.viewer?.isOwner) {
     return (
       <Page title={t("studio.editor.pageTitle")} back="/studio/videos" wide>
-        {query.error && !isNotFound(query.error) ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
-        ) : (
-          <EmptyState
-            emoji="🫥"
-            title={t("studio.editor.notFound")}
-            body={t("studio.editor.notFoundBody")}
-          />
-        )}
+        <NotRead
+          loading={
+            <>
+              <Skeleton className="h-40 rounded-card" />
+              <Skeleton className="mt-4 h-96 rounded-card" />
+            </>
+          }
+          query={query}
+          namespace="video"
+        />
       </Page>
     );
   }

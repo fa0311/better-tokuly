@@ -6,9 +6,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { streamClient } from "../api";
@@ -37,22 +37,19 @@ export function IngestPanel({ streamId }: { streamId: string }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
 
-  if (query.isPending)
-    return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
-      </div>
-    );
   const ingest = query.data;
-  if (readFailed(query) || !ingest)
+  if (notRead(query) || !ingest)
     return (
-      <p
-        className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft"
-        role="alert"
-      >
-        {query.error ? errorMessage(query.error, { namespace: "live" }) : t("ingest.unavailable")}
-      </p>
+      <NotRead
+        query={query}
+        namespace="live"
+        loading={
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        }
+      />
     );
 
   return (

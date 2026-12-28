@@ -109,7 +109,7 @@ describe("a clip", () => {
   it("says so when the clip is gone", async () => {
     serve({ clip: null });
     await show();
-    expect(await screen.findByText("このクリップは見つからないよ")).toBeOnTheScreen();
+    expect(await screen.findByTestId("gone")).toBeOnTheScreen();
   });
 
   it("is renamed; a title that is refused stays to be mended", async () => {

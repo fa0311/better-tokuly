@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
+import { unreadBecause } from "@tokuly/core/query";
 import {
   differsFromShared,
   PARTY_END_REASON_KEYS,
@@ -37,6 +38,7 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { VideoStage } from "#/components/video-stage";
+import { errorMessage } from "#/lib/errors";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { say } from "#/lib/say";
@@ -202,14 +204,26 @@ export function PartyRoomView({
               canControl={canControl}
               onPickNext={() => setChanging(true)}
             />
-          ) : details.isError || !details.isPending ? (
+          ) : unreadBecause(details) === "failed" ? (
+            <View
+              accessibilityRole="alert"
+              className="flex-1 items-center justify-center gap-3 p-4"
+            >
+              <Text className="text-center font-bold text-white">
+                {errorMessage(details.error, { namespace: "video" })}
+              </Text>
+              <Button size="sm" variant="secondary" onPress={() => void details.refetch()}>
+                {t("common:actions.retry")}
+              </Button>
+            </View>
+          ) : details.isPending ? (
+            <Skeleton className="size-full rounded-none" />
+          ) : (
             <View className="flex-1 items-center justify-center p-4">
               <Text testID="party-video-unavailable" className="text-center font-bold text-white">
                 {t("party.videoUnavailable")}
               </Text>
             </View>
-          ) : (
-            <Skeleton className="size-full rounded-none" />
           )}
         </VideoStage>
         <View className="gap-0.5 px-4 py-2">

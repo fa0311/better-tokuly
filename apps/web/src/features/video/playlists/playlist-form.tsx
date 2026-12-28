@@ -38,6 +38,7 @@ export function PlaylistFormDialog({
   const handleOf = useHandleOf();
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
+  // Unread is quiet: the playlist is then made in the person's own name, as it starts out.
   const channels = useMyChannels();
   const form = useAppForm({
     defaultValues: {
