@@ -797,7 +797,7 @@ test("videos are saved to a new playlist, reordered and played through it", asyn
   // Save the first video into a playlist made on the spot.
   await page.goto(`/watch/${creator.video.shortId}`);
   await page.getByTestId("content-actions").getByRole("button", { name: "保存する" }).click();
-  await page.getByRole("menuitem", { name: "保存", exact: true }).click();
+  await page.getByRole("menuitem", { name: "再生リストに保存" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "新しい再生リスト" }).click();
   await dialog.getByLabel("タイトル").fill(listName);

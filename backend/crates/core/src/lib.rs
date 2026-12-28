@@ -63,6 +63,7 @@ pub mod realtime;
 pub mod rekey;
 pub mod request_limits;
 pub mod rpc;
+pub mod saves;
 pub mod server_locale;
 pub mod session_state;
 pub mod settings;

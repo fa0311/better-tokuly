@@ -202,6 +202,8 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
           </form.AppField>
         </View>
       </FieldRow>
+      {/* A new term takes its periods from them. */}
+      {presets.isLoadingError && <NotRead query={presets} namespace={NS} compact />}
       <Section>
         <SelectField
           testID="term-preset"

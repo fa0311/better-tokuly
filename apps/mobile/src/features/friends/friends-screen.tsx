@@ -3,13 +3,13 @@ import { friendListView, requestNote } from "@tokuly/core/friends";
 import { Link, router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { useTheme } from "#/lib/theme";
 import { FriendRowActions } from "./actions";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
 import { FollowRequests, useFollowRequestCount } from "./follow-requests";
@@ -54,7 +54,6 @@ export function FriendsScreen() {
 
 function FriendList() {
   const { t } = useTranslation("friends");
-  const { colors } = useTheme();
   const [filter, setFilter] = useState("");
   const { data, error, isLoadingError, refetch } = useFriends(filter.trim());
   const view = friendListView(filter, data?.friends);
@@ -65,18 +64,16 @@ function FriendList() {
     <View className="flex-1">
       {/* Whether there is anybody to filter is not known yet: the field's place is kept. */}
       {view === "loading" && !filter ? (
-        <Skeleton className="mx-4 mb-2 h-11 rounded-full" />
+        <Skeleton className="mx-4 mb-2 h-12 rounded-full" />
       ) : (
-        <TextInput
-          testID="friends-filter"
-          accessibilityLabel={t("list.filter")}
-          placeholder={t("list.filter")}
-          placeholderTextColor={colors["ink-faint"]}
-          value={filter}
-          onChangeText={setFilter}
-          autoCapitalize="none"
-          className="mx-4 mb-2 h-11 py-0 rounded-full bg-surface px-4 text-ink"
-        />
+        <View className="mx-4 mb-2">
+          <SearchField
+            testID="friends-filter"
+            value={filter}
+            onChange={setFilter}
+            placeholder={t("list.filter")}
+          />
+        </View>
       )}
       {isLoadingError ? (
         <LoadFailed error={error} retry={() => void refetch()} testID="friends-failed" />

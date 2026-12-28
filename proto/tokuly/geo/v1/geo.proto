@@ -465,12 +465,9 @@ service PlaceService {
   // Errors: SUGGESTION_NOT_FOUND.
   rpc DismissPlaceSuggestion(DismissPlaceSuggestionRequest) returns (DismissPlaceSuggestionResponse);
 
-  // Bookmarks a place the caller may see.
-  // Errors: PLACE_NOT_FOUND, TOO_MANY_SAVED.
-  rpc SavePlace(SavePlaceRequest) returns (SavePlaceResponse);
-  rpc UnsavePlace(UnsavePlaceRequest) returns (UnsavePlaceResponse);
-  // The places the caller bookmarked.
-  rpc ListSavedPlaces(ListSavedPlacesRequest) returns (ListSavedPlacesResponse);
+  // The places in the caller's お気に入り, the latest first. A place is saved,
+  // there or elsewhere, with tokuly.engagement.v1.BookmarkService.
+  rpc ListFavoritePlaces(ListFavoritePlacesRequest) returns (ListFavoritePlacesResponse);
 
   // The address of a point.
   // Errors: INVALID_LOCATION, RATE_LIMITED.
@@ -504,7 +501,8 @@ message Place {
   // Caller-specific stats.
   int32 my_visit_count = 13;
   google.protobuf.Timestamp my_last_visit_at = 14;
-  bool saved = 15;
+  // It is in the caller's お気に入り.
+  bool favorite = 15;
   tokuly.common.v1.Image photo = 16;
 }
 
@@ -654,23 +652,11 @@ message DismissPlaceSuggestionRequest {
 
 message DismissPlaceSuggestionResponse {}
 
-message SavePlaceRequest {
-  string place_id = 1;
-}
-
-message SavePlaceResponse {}
-
-message UnsavePlaceRequest {
-  string place_id = 1;
-}
-
-message UnsavePlaceResponse {}
-
-message ListSavedPlacesRequest {
+message ListFavoritePlacesRequest {
   tokuly.common.v1.PageRequest page = 1;
 }
 
-message ListSavedPlacesResponse {
+message ListFavoritePlacesResponse {
   repeated Place places = 1;
   tokuly.common.v1.PageInfo page = 2;
 }

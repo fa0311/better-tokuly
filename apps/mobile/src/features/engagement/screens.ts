@@ -4,6 +4,8 @@ import type { ScreenEntry } from "#/seams/screens";
 export default [
   // Titled by the screen.
   { name: "bookmarks" },
+  { name: "collections/index", options: () => ({ title: "" }) },
+  { name: "collections/[id]", options: () => ({ title: "" }) },
   {
     name: "settings/reactions",
     options: () => ({ title: i18n.t("engagement:reactionSettings.title") }),

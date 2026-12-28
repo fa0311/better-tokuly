@@ -86,8 +86,7 @@
       "reason": "The map in the app: #3077, #3083.",
       "calls": [
         "social.InteractionService.ackMapReactions",
-        "social.InteractionService.listPendingMapReactions",
-        "social.InteractionService.recordMapView"
+        "social.InteractionService.listPendingMapReactions"
       ]
     },
     {
@@ -105,8 +104,6 @@
         "emoji.EmojiService.resetDeck",
         "emoji.EmojiService.searchEmoji",
         "identity.ProfileService.recordProfileView",
-        "notes.ClipService.deleteClip",
-        "notes.ClipService.updateClip",
         "notes.NoteChannelService.addChannelModerator",
         "notes.NoteChannelService.archiveChannel",
         "notes.NoteChannelService.pinChannelNote",

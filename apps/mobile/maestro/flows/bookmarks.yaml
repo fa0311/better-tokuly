@@ -21,5 +21,10 @@ env:
 - tapOn: "maestro shelf 1"
 - assertVisible: { id: "collection-menu" }
 - assertVisible: { id: "bookmark-${output.note}" }
+# By kind: it is a note, and there is no place.
+- tapOn: { id: "saved-kind-place" }
+- assertNotVisible: { id: "bookmark-${output.note}" }
+- tapOn: { id: "saved-kind-note" }
+- assertVisible: { id: "bookmark-${output.note}" }
 - tapOn: { id: "bookmarks-tab-reactions" }
 - assertVisible: "(まだリアクションしてないよ|No reactions yet)"

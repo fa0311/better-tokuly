@@ -59,13 +59,3 @@ export const listKeys = {
   antennas: ["notes", "antennas"] as const,
   antenna: (antennaId: string) => ["notes", "antennas", antennaId] as const,
 };
-
-/** Query keys of clips, under `["notes"]` so live note updates reach a clip's notes. */
-export const clipKeys = {
-  all: ["notes", "clips"] as const,
-  lists: ["notes", "clips", "list"] as const,
-  /** `userId` empty = the caller; `noteId` set = the "add to clip" sheet. */
-  list: (userId: string, noteId = "") => ["notes", "clips", "list", userId, noteId] as const,
-  clip: (clipId: string) => ["notes", "clips", "one", clipId] as const,
-  notes: (clipId: string) => ["notes", "clips", "notes", clipId] as const,
-};

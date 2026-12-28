@@ -17,27 +17,17 @@ import {
   TIMEOUT_DEFAULT,
   TIMEOUTS,
 } from "@tokuly/core/community";
-import {
-  Ban,
-  Clock,
-  Crown,
-  MessageCircle,
-  Search,
-  Shield,
-  TimerOff,
-  User,
-  UserMinus,
-} from "lucide-react";
+import { Ban, Clock, Crown, MessageCircle, Shield, TimerOff, User, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { openDirectChat } from "#/features/chat";
 import { errorMessage } from "#/lib/errors";
@@ -68,14 +58,12 @@ export function MembersTab({ community: c }: { community: community.Community })
   return (
     <div>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <TextField
+        <SearchField
           className="min-w-0 flex-1"
-          aria-label={t("members.search")}
           placeholder={t("members.search")}
           value={text}
           maxLength={64}
-          onChange={(event) => setText(event.target.value)}
-          trailing={<Search className="mr-2.5 size-5 text-ink-faint" />}
+          onChange={setText}
         />
         <SelectField
           className="sm:w-44"

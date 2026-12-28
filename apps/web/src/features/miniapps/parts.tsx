@@ -1,5 +1,4 @@
 import type { common } from "@tokuly/api";
-import { Search } from "lucide-react";
 import { useNewest } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
@@ -45,25 +44,6 @@ export function AdultsOnly({ className }: { className?: string }) {
 export function Sensitive() {
   const { t } = useTranslation(NS);
   return <Chip className="shrink-0 bg-sun text-[#17122b]">{t("consent.sensitive")}</Chip>;
-}
-
-/** The search over the store, by name. */
-export function SearchBox({ value, onChange }: { value: string; onChange(value: string): void }) {
-  const { t } = useTranslation(NS);
-  return (
-    <label className="flex h-11 items-center gap-2 rounded-full border-2 border-line bg-surface px-4 focus-within:border-brand">
-      <Search className="size-4 text-ink-faint" />
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        maxLength={50}
-        placeholder={t("store.search")}
-        aria-label={t("store.search")}
-        className="min-w-0 flex-1 bg-transparent font-medium outline-none"
-        data-testid="mini-app-search"
-      />
-    </label>
-  );
 }
 
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */

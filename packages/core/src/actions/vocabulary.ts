@@ -49,6 +49,8 @@ export const ACTIONS = {
   place: { label: "map:safety.thisSpot", icon: "MapPin" },
   author: { label: "comments:item.creator", icon: "UserRound" },
   save: { label: "common:actions.save", icon: "Bookmark" },
+  // Into お気に入り: a place, which the bookmark saves like anything else.
+  favorite: { label: "places:tabs.saved", icon: "Star" },
   share: { label: "common:actions.share", icon: "Share2" },
   takeOff: { label: "map:happenings.takeOff", icon: "MapPinOff" },
   delete: { label: "common:actions.delete", icon: "Trash2" },

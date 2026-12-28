@@ -56,7 +56,7 @@ export function LibraryScreen({ initialTab = "packs" }: { initialTab?: LibraryTa
   const [opened, setOpened] = useState<stamp.Stamp>();
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="stamp-library-screen">
-      <View className="flex-row px-4 pt-3 pb-1">
+      <View className="px-4 pt-3 pb-1">
         <SearchField
           testID="stamp-library-search"
           value={text}

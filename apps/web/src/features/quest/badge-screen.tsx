@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { isNotFound, toMillis } from "@tokuly/api";
+import { toMillis } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import {
   badgesChanged,
@@ -18,8 +18,8 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
@@ -38,7 +38,8 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
   const badgeName = useBadgeName();
   const queryClient = useQueryClient();
   const zone = useAccountTimeZone();
-  const { data, isPending, error, refetch } = useQuery(questQueries.badge(badgeClient, badgeKey));
+  const query = useQuery(questQueries.badge(badgeClient, badgeKey));
+  const data = query.data;
   const mine = useUserBadges("");
   const [sharing, setSharing] = useState(false);
   const badge = data?.badge;
@@ -69,29 +70,19 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
     onError,
   });
 
-  if (isPending)
+  if (notRead(query) || !badge)
     return (
       <Page title={t("badge.title")} back="/quest/badges">
-        <Skeleton className="h-72" />
-      </Page>
-    );
-  if (!badge)
-    return (
-      <Page title={t("badge.title")} back="/quest/badges">
-        {error && !isNotFound(error) ? (
-          <LoadFailed error={error} retry={() => void refetch()} namespace="quest" />
-        ) : (
-          <EmptyState
-            emoji="🫥"
-            title={t("badge.notFound")}
-            body={t("badge.notFoundBody")}
-            action={
-              <Link to="/quest/badges" className="font-black text-brand">
-                {t("badge.toCollection")}
-              </Link>
-            }
-          />
-        )}
+        <NotRead
+          query={query}
+          namespace="quest"
+          loading={<Skeleton className="h-72" />}
+          gone={
+            <Link to="/quest/badges" className="font-black text-brand">
+              {t("badge.toCollection")}
+            </Link>
+          }
+        />
       </Page>
     );
 
@@ -176,23 +167,31 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
           </div>
         )}
 
+        {/* The showcase is sent whole, so it is changed only from the one known to be shown now. */}
+        {badge.owned && mine.isLoadingError && (
+          <div className="mt-6 w-full max-w-sm">
+            <NotRead query={mine} namespace="quest" compact />
+          </div>
+        )}
         {badge.owned && (
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <Button
-              variant={shown ? "secondary" : "lime"}
-              loading={setShowcase.isPending}
-              disabled={mine.isPending || full}
-              onClick={() =>
-                setShowcase.mutate(
-                  shown
-                    ? showcaseKeys.filter((key) => key !== badgeKey)
-                    : [...showcaseKeys, badgeKey],
-                )
-              }
-              labels={[t("badge.hide"), t("badge.show")]}
-            >
-              {shown ? t("badge.hide") : t("badge.show")}
-            </Button>
+            {!mine.isLoadingError && (
+              <Button
+                variant={shown ? "secondary" : "lime"}
+                loading={setShowcase.isPending}
+                disabled={mine.isPending || full}
+                onClick={() =>
+                  setShowcase.mutate(
+                    shown
+                      ? showcaseKeys.filter((key) => key !== badgeKey)
+                      : [...showcaseKeys, badgeKey],
+                  )
+                }
+                labels={[t("badge.hide"), t("badge.show")]}
+              >
+                {shown ? t("badge.hide") : t("badge.show")}
+              </Button>
+            )}
             {title && (
               <Button
                 variant={wearing ? "secondary" : "primary"}

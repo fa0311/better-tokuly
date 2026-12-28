@@ -11,6 +11,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
@@ -18,12 +19,11 @@ import { openDirectChat } from "#/features/chat";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, useTerms } from "./api";
 import { DayView } from "./day-view";
 import { TimetableGrid } from "./grid";
-import { Block, LoadFailed, RowsSkeleton, SchoolPage, SubjectPill, useNow } from "./parts";
+import { Block, RowsSkeleton, SchoolPage, SubjectPill, useNow } from "./parts";
 import { CopyDialog } from "./term-dialogs";
 
 export type FriendsTab = "timetables" | "free";
@@ -62,14 +62,19 @@ function FriendTimetables() {
   const timetables = useFriendTimetables();
   const now = useNow(30_000);
   const today = useAccountToday();
-  if (timetables.isPending)
+  if (notRead(timetables))
     return (
-      <Held>
-        <RowsSkeleton />
-      </Held>
+      <NotRead
+        query={timetables}
+        namespace="school"
+        loading={
+          <Held>
+            <RowsSkeleton />
+          </Held>
+        }
+      />
     );
-  if (readFailed(timetables)) return <LoadFailed onRetry={() => void timetables.refetch()} />;
-  const list = timetables.data ?? [];
+  const list = timetables.data;
   if (list.length === 0) return <Nothing of="friendsTimetables" />;
   return (
     <ul className="flex flex-col gap-2">
@@ -127,6 +132,8 @@ function FriendTimetables() {
 /** 空きコマ: the caller's free periods of the coming week, each with the friends who are free then too. */
 function FreePeriods() {
   const { t, i18n } = useTranslation("school");
+  // Unread is quiet: who to compare with is a choice over the periods, which are read for everybody without
+  // it.
   const sharing = useFriendTimetables();
   const [only, setOnly] = useState<string[]>([]);
   const start = useAccountToday();
@@ -167,10 +174,16 @@ function FreePeriods() {
           })}
         </div>
       )}
-      {free.isPending ? (
-        <Held>
-          <RowsSkeleton />
-        </Held>
+      {notRead(free) ? (
+        <NotRead
+          query={free}
+          namespace="school"
+          loading={
+            <Held>
+              <RowsSkeleton />
+            </Held>
+          }
+        />
       ) : periods.length === 0 ? (
         <EmptyState emoji="🗓️" title={t("free.empty")} body={t("free.emptyBody")} />
       ) : (
@@ -244,39 +257,35 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
   const now = useNow(30_000);
   const date = useAccountToday();
   const timetable = useQuery(schoolQueries.friendTimetable(timetableClient, userId, termId));
+  // Unread is quiet: the timetable is whole without the face over it.
   const friend = useQuery({
     ...schoolQueries.friendTimetables(timetableClient),
     select: (list) => list.find((item) => item.user?.id === userId)?.user,
   });
+  // Unread is quiet: it is an extra line; the day beside it says the same.
   const classNow = useQuery(schoolQueries.now(timetableClient, userId));
   const today = useQuery(schoolQueries.day(timetableClient, date, userId));
   const ownTerms = useTerms();
   const name = nameOf({ user: friend.data }) || t("friends.someone");
 
-  if (timetable.isPending) {
-    return (
-      <SchoolPage back="/school/friends" title={name} wide>
-        <Skeleton className="h-96" />
-      </SchoolPage>
-    );
-  }
-  if (readFailed(timetable) || !timetable.data?.term) {
-    const hidden = errorReason(timetable.error) === "TIMETABLE_NOT_SHARED" || !timetable.error;
+  const term = timetable.data?.term;
+  // Kept to themselves, or no timetable yet: words of its own.
+  if (errorReason(timetable.error) === "TIMETABLE_NOT_SHARED" || (timetable.data && !term))
     return (
       <SchoolPage back="/school/friends" title={t("friends.title")} wide>
-        {hidden ? (
-          <EmptyState
-            emoji="🙈"
-            title={t("errors:TIMETABLE_NOT_SHARED")}
-            body={t("friends.notSharedBody")}
-          />
-        ) : (
-          <LoadFailed onRetry={() => void timetable.refetch()} />
-        )}
+        <EmptyState
+          emoji="🙈"
+          title={t("errors:TIMETABLE_NOT_SHARED")}
+          body={t("friends.notSharedBody")}
+        />
       </SchoolPage>
     );
-  }
-  const term = timetable.data.term;
+  if (notRead(timetable) || !term)
+    return (
+      <SchoolPage back="/school/friends" title={name} wide>
+        <NotRead query={timetable} namespace="school" loading={<Skeleton className="h-96" />} />
+      </SchoolPage>
+    );
   const terms = [term, ...timetable.data.otherTerms.filter((other) => other.id !== term.id)];
   const current =
     classNow.data?.current && toMillis(classNow.data.current.endsAt) > now
@@ -327,19 +336,19 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
         </div>
         <aside className="beside-lg mt-6 lg:mt-0">
           <Block title={t("friends.todayOf", { date: dayLabel(date, i18n.language) })}>
-            {today.isPending ? (
-              <Held>
-                <Skeleton className="h-40" />
-              </Held>
-            ) : today.data ? (
-              <DayView day={today.data} nowMs={now} />
+            {notRead(today) || !today.data ? (
+              <NotRead
+                query={today}
+                namespace="school"
+                loading={
+                  <Held>
+                    <Skeleton className="h-40" />
+                  </Held>
+                }
+                compact
+              />
             ) : (
-              <div className="flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3">
-                <p className="flex-1 text-sm font-bold text-ink-soft">{t("loadFailed")}</p>
-                <Button size="sm" variant="secondary" onClick={() => void today.refetch()}>
-                  {t("common:actions.retry")}
-                </Button>
-              </div>
+              <DayView day={today.data} nowMs={now} />
             )}
           </Block>
         </aside>

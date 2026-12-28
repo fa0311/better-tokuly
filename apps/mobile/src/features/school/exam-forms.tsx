@@ -25,7 +25,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { FormField, reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { EmptyState, Page, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -64,11 +64,14 @@ function DayField({
   );
 }
 
-function Loading({ testID, missing }: { testID: string; missing: boolean }) {
-  const { t } = useTranslation(NS);
+/** An exam, or one of its subjects, that is not on screen (yet): on its way, not read, or gone. */
+function Missing({
+  testID,
+  query,
+}: { testID: string } & Pick<Parameters<typeof NotRead>[0], "query">) {
   return (
     <Page testID={testID}>
-      {missing ? <EmptyState emoji="🫥" title={t("errors:EXAM_NOT_FOUND")} /> : <Spinner />}
+      <NotRead query={query} namespace={NS} />
     </Page>
   );
 }
@@ -77,8 +80,8 @@ function Loading({ testID, missing }: { testID: string; missing: boolean }) {
 export function ExamFormScreen() {
   const { examId = "" } = useLocalSearchParams<{ examId?: string }>();
   const query = useExam(examId);
-  if (examId && !query.data)
-    return <Loading testID="exam-form" missing={!query.isPending && !query.isLoadingError} />;
+  if (examId && (notRead(query) || !query.data))
+    return <Missing testID="exam-form" query={query} />;
   return <ExamForm key={query.data?.id ?? "new"} exam={query.data ?? undefined} />;
 }
 
@@ -188,14 +191,13 @@ function useExamSubject() {
   }>();
   const query = useExam(examId);
   const item = query.data?.subjects.find((subject) => subject.id === examSubjectId);
-  const missing = !query.isPending && (!query.data || (examSubjectId !== "" && !item));
-  return { exam: query.data ?? undefined, examSubjectId, item, missing };
+  return { exam: query.data ?? undefined, examSubjectId, item, query };
 }
 
 /** `/school/exam-subject?examId=…[&examSubjectId=…]`: a subject of an exam: its day, period and scope; taking it out. */
 export function ExamSubjectScreen() {
-  const { exam, examSubjectId, item, missing } = useExamSubject();
-  if (!exam || (examSubjectId && !item)) return <Loading testID="exam-subject" missing={missing} />;
+  const { exam, examSubjectId, item, query } = useExamSubject();
+  if (!exam || (examSubjectId && !item)) return <Missing testID="exam-subject" query={query} />;
   return <ExamSubjectForm key={item?.id ?? "new"} exam={exam} item={item} />;
 }
 
@@ -316,8 +318,8 @@ const numberOrUndefined = (value: string) => (value.trim() === "" ? undefined : 
 
 /** `/school/exam-result?examId=…&examSubjectId=…`: the private note of how one test went. */
 export function ExamResultScreen() {
-  const { exam, item, missing } = useExamSubject();
-  if (!exam || !item) return <Loading testID="exam-result" missing={missing} />;
+  const { exam, item, query } = useExamSubject();
+  if (!exam || !item) return <Missing testID="exam-result" query={query} />;
   return <ExamResultForm key={item.id} item={item} />;
 }
 

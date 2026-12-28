@@ -1,12 +1,11 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { type Account, createAccount, expect, rpc, test } from "./support";
+import { type Account, createAccount, expect, rpc, signInAs, test } from "./support";
 
 // The tests post through the composer and wait on several round trips.
 test.describe.configure({ timeout: 90_000 });
 
 const NOTES = "tokuly.notes.v1.NoteService";
 const CHANNELS = "tokuly.notes.v1.NoteChannelService";
-const CLIPS = "tokuly.notes.v1.ClipService";
 
 interface NoteJson {
   id: string;
@@ -168,7 +167,7 @@ test("the directory searches channel names and a stranger reads without managing
   expect(me.handle).toBeTruthy();
 });
 
-test("a note goes into a clip from its menu and the clip lists it", async ({
+test("a note goes into a new collection from its menu, and one shown to others is read by them", async ({
   page,
   me,
   request,
@@ -177,7 +176,7 @@ test("a note goes into a clip from its menu and the clip lists it", async ({
   await agree(request, author);
   // Said to be public: a new account's notes go to its followers (#2347).
   const note = await post(request, author, {
-    text: `e2e クリップしたいノート ${tag()}`,
+    text: `e2e コレクションに入れたいノート ${tag()}`,
     visibility: "VISIBILITY_PUBLIC",
   });
   const name = `e2e あとで読む ${tag()}`;
@@ -185,41 +184,38 @@ test("a note goes into a clip from its menu and the clip lists it", async ({
   await page.goto(`/notes/${note.id}`);
   const focused = card(page, note.text).first();
   await focused.getByRole("button", { name: "メニュー" }).click();
-  await page.getByRole("menuitem", { name: "クリップに追加" }).click();
-  const sheet = page.getByRole("dialog");
-  await sheet.getByRole("button", { name: "新しいクリップ" }).click();
-  await sheet.getByRole("textbox", { name: "名前" }).fill(name);
-  await sheet.getByRole("switch").click();
-  await sheet.getByRole("button", { name: "つくる", exact: true }).click();
-  await expect(page.getByText(`「${name}」に追加したよ！`)).toBeVisible();
-  await expect(sheet.getByRole("button", { name: new RegExp(name), pressed: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  // The public clip counts towards the note's clip count.
-  const counted = await rpc<{ note: { counters?: { clipCount?: string } } }>(
-    request,
-    `${NOTES}/GetNote`,
-    { noteId: note.id },
-    author,
+  await page.getByRole("menuitem", { name: "コレクションに入れる" }).click();
+  const chooser = page.getByRole("dialog");
+  await chooser.getByRole("textbox", { name: "新しいコレクション" }).fill(name);
+  await chooser.getByRole("button", { name: "つくる" }).click();
+  await expect(chooser.getByRole("checkbox", { name: new RegExp(name) })).toHaveAttribute(
+    "aria-checked",
+    "true",
   );
-  expect(Number(counted.note.counters?.clipCount ?? 0)).toBe(1);
+  await chooser.getByRole("button", { name: "完了" }).click();
 
-  await page.goto("/notes/clips");
+  // Shown to everybody, with a few words, from the collection itself.
+  await page.goto("/bookmarks");
+  await page
+    .getByRole("navigation", { name: "コレクション" })
+    .getByRole("button", { name: new RegExp(name) })
+    .click();
+  await expect(page.getByText("非公開", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "コレクションのメニュー" }).click();
+  await page.getByRole("menuitem", { name: "編集" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("説明").fill("いつか読むもの");
+  await form.getByRole("switch", { name: "公開する" }).click();
+  await form.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByText("公開", { exact: true })).toBeVisible();
+
+  // Its author sees it through the owner's collections, and nothing of theirs to change there.
+  await signInAs(page, author);
+  await page.goto(`/collections?user=${me.handle}`);
   const row = page.getByRole("link", { name: new RegExp(name) });
-  await expect(row).toContainText("ノート 1");
-  await expect(row).toContainText("公開");
+  await expect(row).toContainText("いつか読むもの");
+  await expect(row).toContainText("1件");
   await row.click();
-  await expect(card(page.getByTestId("clip-notes"), note.text)).toBeVisible();
-  await page.getByRole("button", { name: "クリップから外す" }).click();
-  await expect(page.getByText("クリップから外したよ")).toBeVisible();
-  await expect(page.getByText("このクリップにはまだノートがないよ")).toBeVisible();
-
-  // Others see the public clip, through the owner's clips.
-  const clips = await rpc<{ clips: { name: string }[] }>(
-    request,
-    `${CLIPS}/ListClips`,
-    { userId: me.userId },
-    author,
-  );
-  expect(clips.clips.map((clip) => clip.name)).toContain(name);
+  await expect(card(page.getByTestId("bookmark"), note.text)).toBeVisible();
+  await expect(page.getByRole("button", { name: "ここから外す" })).toHaveCount(0);
 });

@@ -40,8 +40,10 @@ unicode-segmentation.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]
+# What is saved is kept there.
+tokuly-engagement.workspace = true
 # API packages only the tests name.
-tokuly-proto = { workspace = true, features = ["social"] }
+tokuly-proto = { workspace = true, features = ["engagement", "social"] }
 tokuly-testkit.workspace = true
 futures.workspace = true
 reqwest.workspace = true

@@ -56,7 +56,8 @@ impl DataExporter for EngagementExporter {
                  FROM reaction_settings WHERE user_id = $1"
             ).await?,
             "collections": section(
-                "SELECT jsonb_build_object('id', c.id, 'name', c.name, 'is_default', c.is_default, 'created_at', c.created_at,
+                "SELECT jsonb_build_object('id', c.id, 'name', c.name, 'description', c.description, 'public', c.public,
+                        'is_default', c.is_default, 'is_favorites', c.is_favorites, 'created_at', c.created_at,
                         'bookmarks', (SELECT COALESCE(jsonb_agg(jsonb_build_object('subject_type', b.subject_type,
                                              'subject_id', b.subject_id, 'saved_at', b.created_at) ORDER BY b.created_at, b.subject_id), '[]')
                                       FROM bookmarks b WHERE b.collection_id = c.id))

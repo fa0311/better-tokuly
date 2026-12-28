@@ -166,9 +166,6 @@ impl DataExporter for GeoExporter {
                      'radius_meters', radius_m, 'visibility', visibility, 'address', address, 'category', category, 'created_at', created_at)
                      ORDER BY created_at), '[]'::jsonb)
                  FROM geo_places WHERE owner_id = $1", user_id).await?,
-            "saved_places": self.list(
-                "SELECT COALESCE(jsonb_agg(jsonb_build_object('place_id', place_id, 'saved_at', created_at) ORDER BY created_at), '[]'::jsonb)
-                 FROM geo_saved_places WHERE user_id = $1", user_id).await?,
             "visits": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'place_id', place_id, 'place_name', place_name, 'lat', lat, 'lng', lng,
                      'arrived_at', arrived_at, 'departed_at', departed_at, 'with_user_ids', with_user_ids, 'check_in', check_in, 'message', message,

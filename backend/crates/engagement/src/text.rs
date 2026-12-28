@@ -16,6 +16,7 @@ pub const MAX_BLOCKED_WORDS: usize = 200;
 pub const MAX_BLOCKED_WORD_CHARS: usize = 50;
 /// Longest collection name, in characters.
 pub const MAX_COLLECTION_NAME_CHARS: usize = 50;
+pub const MAX_COLLECTION_DESCRIPTION_CHARS: usize = 500;
 /// Longest search text of the comment manager, in characters.
 pub const MAX_QUERY_CHARS: usize = 100;
 
@@ -140,18 +141,28 @@ pub fn single_emoji(input: &str) -> AppResult<String> {
     Ok(emoji.to_owned())
 }
 
-/// Checks a collection name and returns it with the key it is compared by.
-pub fn collection_name(input: &str) -> AppResult<(String, String)> {
-    let name = clean(input).replace('\n', " ");
-    let length = name.chars().count();
+/// Checks a collection name and returns it as stored.
+pub fn collection_name(input: &str) -> AppResult<String> {
+    let name = clean(input).split_whitespace().collect::<Vec<_>>().join(" ");
     ensure!(
-        (1..=MAX_COLLECTION_NAME_CHARS).contains(&length),
+        (1..=MAX_COLLECTION_NAME_CHARS).contains(&name.chars().count()),
         invalid,
         "COLLECTION_NAME_INVALID",
         "a collection name has 1 to {MAX_COLLECTION_NAME_CHARS} characters"
     );
-    let key = fold(&name);
-    Ok((name, key))
+    Ok(name)
+}
+
+/// Checks what a collection says about itself and returns it as stored.
+pub fn collection_description(input: &str) -> AppResult<String> {
+    let description = clean(input);
+    ensure!(
+        description.chars().count() <= MAX_COLLECTION_DESCRIPTION_CHARS,
+        invalid,
+        "DESCRIPTION_TOO_LONG",
+        "a collection's description has at most {MAX_COLLECTION_DESCRIPTION_CHARS} characters"
+    );
+    Ok(description)
 }
 
 /// A search text as an `ILIKE` pattern matching it anywhere, with the
@@ -273,8 +284,10 @@ mod tests {
     }
 
     #[test]
-    fn collection_names_are_bounded_and_keyed_without_case() {
-        assert_eq!(collection_name("  Ｒｅｃｉｐｅｓ ").unwrap(), ("Ｒｅｃｉｐｅｓ".to_owned(), "recipes".to_owned()));
+    fn what_a_collection_is_called_and_says_is_bounded() {
+        assert_eq!(collection_name("  あとで \n  読む ").unwrap(), "あとで 読む");
+        assert_eq!(collection_description(" メモ ").unwrap(), "メモ");
+        assert_eq!(reason(collection_description(&"あ".repeat(501))), "DESCRIPTION_TOO_LONG");
         assert_eq!(reason(collection_name("   ")), "COLLECTION_NAME_INVALID");
         assert_eq!(reason(collection_name(&"あ".repeat(51))), "COLLECTION_NAME_INVALID");
     }

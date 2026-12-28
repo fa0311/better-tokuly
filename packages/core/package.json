@@ -20,6 +20,7 @@
     "./client-errors": "./src/client-errors/index.ts",
     "./client-errors/kinds": "./src/client-errors/kinds.ts",
     "./engagement": "./src/engagement/index.ts",
+    "./engagement/saved-kinds": "./src/engagement/saved-kinds.ts",
     "./query": "./src/query/index.ts",
     "./query/keep": "./src/query/keep.ts",
     "./ask": "./src/ask/index.ts",

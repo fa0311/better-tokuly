@@ -444,8 +444,8 @@
     "atComment": null
   },
   {
-    "template": "/notes/clips/{id}",
-    "example": "/notes/clips/aB3-x_9",
+    "template": "/collections/{id}",
+    "example": "/collections/aB3-x_9",
     "webOnly": false,
     "atComment": null
   },

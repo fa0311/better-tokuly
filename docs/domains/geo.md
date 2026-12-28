@@ -420,7 +420,7 @@ plans, the community events they answered to), from 72 hours before it starts un
 waits for no pin; who comes and where they are is not on it.
 
 **A place and a point have one sheet** (`features/map/spot` of each client), opened by a tap on a place (the viewer's own
-and saved ones stand on the map from zoom 12.5, under everybody's pin), by a long press or the other mouse button
+and favorite ones stand on the map from zoom 12.5, under everybody's pin), by a long press or the other mouse button
 anywhere else, by the address, and by every line that names a place (`PlaceLink`). It shows the actions of
 `@tokuly/core/actions` (`place`, `point`), one line with the area and the walk there, and what happened here. A press or a
 tap never moves the map; only an address does. The sheet has one height whatever is in it.
@@ -772,7 +772,7 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `plans.plan.people_changed` — the trips to the plan follow who is in it.
 - `social.friend.accepted` — each gets the other's pin at once, and the other's trip to a plan both are in.
 - `social.friend.removed` — removal pushed to both; ghost overrides, place alerts and trips between them dropped; each
-  leaves the other's trip share lists and active SOS; non-public places saved from each other are un-saved.
+  leaves the other's trip share lists and active SOS.
 - `social.user.blocked` — drops the same but pushes nothing, because a block between friends also ends the friendship
   and a second removal would reveal that it was a block.
 - `social.bump.created` — records the bump (for `GetStats.bump_count`) and sets the bump's place through

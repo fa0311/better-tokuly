@@ -262,10 +262,11 @@ pub(crate) async fn recount(conn: &mut PgConnection, keys: &[SubjectKey]) -> App
     Ok(())
 }
 
-/// The likes and the comments in public view of a subject.
-pub(crate) async fn likes_and_comments(conn: &mut PgConnection, key: SubjectKey) -> AppResult<(i64, i64)> {
-    let row: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT like_count, comment_count FROM subject_stats WHERE subject_type = $1 AND subject_id = $2",
+/// The numbers of a subject its own domain has a copy of: the likes, the comments in public view, and by how many it
+/// is saved.
+pub(crate) async fn copied_counts(conn: &mut PgConnection, key: SubjectKey) -> AppResult<(i64, i64, i64)> {
+    let row: Option<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT like_count, comment_count, bookmark_count FROM subject_stats WHERE subject_type = $1 AND subject_id = $2",
     )
     .bind(key.kind)
     .bind(key.id)

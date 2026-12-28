@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { identity, isNotFound, type quest, toMillis } from "@tokuly/api";
+import { identity, type quest, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, streakRuns, streakStatus } from "@tokuly/core/quest";
@@ -8,8 +8,8 @@ import { EyeOff, MessageCircle } from "lucide-react";
 import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { type BackTarget, EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { type BackTarget, Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
 import { useAccountNow, useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { profileClient } from "#/lib/api";
@@ -43,26 +43,20 @@ export function PersonScreen({ handle }: { handle: string }) {
   const questProfile = useQuestProfile(user?.id);
   const badges = useUserBadges(user?.id ?? "", Boolean(user));
 
-  if (person.isPending || (user && questProfile.isPending))
-    return (
-      <Page title={t("person.title")} back={PERSON_BACK}>
-        <Skeleton className="h-44" />
-        <Skeleton className="mt-4 h-40" />
-      </Page>
-    );
   const shown = questProfile.data;
-  if (!user || !shown)
+  if (notRead(person) || notRead(questProfile) || !user || !shown)
     return (
       <Page title={t("person.title")} back={PERSON_BACK}>
-        {(person.error ?? questProfile.error) && !isNotFound(person.error ?? questProfile.error) ? (
-          <LoadFailed
-            error={person.error ?? questProfile.error}
-            retry={() => void (person.error ? person.refetch : questProfile.refetch)()}
-            namespace="quest"
-          />
-        ) : (
-          <EmptyState emoji="🧭" title={t("person.notFound")} />
-        )}
+        <NotRead
+          query={user ? questProfile : person}
+          namespace="quest"
+          loading={
+            <>
+              <Skeleton className="h-44" />
+              <Skeleton className="mt-4 h-40" />
+            </>
+          }
+        />
       </Page>
     );
 
@@ -164,6 +158,14 @@ export function PersonScreen({ handle }: { handle: string }) {
             )}
           </section>
 
+          {seesAll && badges.isLoadingError && (
+            <section aria-label={t("person.allBadges")} className="mt-7">
+              <SectionTitle aside={t("person.onlyFriends")}>{t("person.allBadges")}</SectionTitle>
+              <div className="mt-3">
+                <NotRead query={badges} namespace="quest" compact />
+              </div>
+            </section>
+          )}
           {seesAll && others.length > 0 && (
             <section aria-label={t("person.allBadges")} className="mt-7">
               <SectionTitle aside={t("person.onlyFriends")}>{t("person.allBadges")}</SectionTitle>

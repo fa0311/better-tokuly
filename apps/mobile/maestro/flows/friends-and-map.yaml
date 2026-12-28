@@ -54,8 +54,10 @@ env:
 - tapOn: { id: "${'map-friend-' + output.friend}" }
 - assertVisible: { id: "friend-card" }
 # How I am seen, from their card: my own sheet at ghost mode, and back to the card.
-- scrollUntilVisible:
-    element: { id: "friend-ghost-settings" }
+# (Android names what is scrolled out of the card too, so "until visible" would not scroll.)
+- swipe:
+    from: { id: "action-tiles" }
+    direction: UP
 - tapOn: { id: "friend-ghost-settings" }
 - assertVisible: { id: "ghost-panel" }
 - takeScreenshot: 01b-ghost-from-card
@@ -66,6 +68,19 @@ env:
 - tapOn: { id: "${'map-friend-' + output.friend}" }
 # × puts the card away: the map is clear again.
 - tapOn: { id: "map-sheet-close" }
+- assertNotVisible: { id: "map-sheet" }
+- tapOn: { id: "map-friend-list" }
+# Dragged down by its top it goes too: a tall one by way of its lower height.
+- swipe:
+    from: { id: "map-sheet-grabber" }
+    direction: DOWN
+- runFlow:
+    when:
+      visible: { id: "map-sheet" }
+    commands:
+      - swipe:
+          from: { id: "map-sheet-grabber" }
+          direction: DOWN
 - assertNotVisible: { id: "map-sheet" }
 - tapOn: { id: "map-friend-list" }
 - tapOn: { id: "${'map-friend-' + output.friend}" }

@@ -14,6 +14,7 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -65,10 +66,16 @@ export function RankingScreen({
 
         <section aria-label={t("ranking.boards")} className="beside-lg">
           <SectionTitle>{t("ranking.boards")}</SectionTitle>
-          {boards.isPending ? (
-            <Held>
-              <Skeleton className="mt-3 h-48" />
-            </Held>
+          {notRead(boards) ? (
+            <NotRead
+              query={boards}
+              namespace="quest"
+              loading={
+                <Held>
+                  <Skeleton className="mt-3 h-48" />
+                </Held>
+              }
+            />
           ) : !board || period === undefined ? (
             <EmptyState emoji="🏝️" title={t("ranking.noBoards")} />
           ) : (
@@ -107,7 +114,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
   const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const ranking = useQuery(rankingQueries.board(leaderboardClient, board.key, period));
-  const { data, isPending, isLoadingError } = ranking;
+  const { data } = ranking;
   const unit = text(board.unit);
   // Alone on the board is not a ranking yet.
   const { rows, gap, lonely } = boardRows(data);
@@ -122,15 +129,20 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
           })}
         </p>
       )}
-      {isPending ? (
-        <Held>
-          <div className="flex flex-col gap-2 p-2">
-            <Skeleton className="h-12" />
-            <Skeleton className="h-12" />
-          </div>
-        </Held>
-      ) : isLoadingError ? (
-        <EmptyState emoji="🛰️" title={t("ranking.error")} />
+      {notRead(ranking) ? (
+        <NotRead
+          query={ranking}
+          namespace="quest"
+          compact
+          loading={
+            <Held>
+              <div className="flex flex-col gap-2 p-2">
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+              </div>
+            </Held>
+          }
+        />
       ) : rows.length === 0 ? (
         <Nothing of="questRanking" />
       ) : (
@@ -147,7 +159,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
           ))}
         </ol>
       )}
-      {lonely && !isLoadingError && (
+      {lonely && (
         <div className="m-2 flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
           <span className="text-2xl" aria-hidden>
             👯
@@ -226,9 +238,15 @@ function SeasonCard() {
   const left = useRemainingText();
   const { ms: now } = useAccountNow(60_000);
   const read = useQuery(rankingQueries.season(leaderboardClient));
-  const { data: season, isPending } = read;
+  const season = read.data;
 
-  if (isPending) {
+  if (read.isLoadingError)
+    return (
+      <section aria-label={t("season.title")}>
+        <NotRead query={read} namespace="quest" compact />
+      </section>
+    );
+  if (read.isPending) {
     // The card of a season nobody contests yet.
     return (
       <Held>
@@ -341,7 +359,16 @@ function SeasonResults() {
   const text = useLocalized();
   const query = useInfiniteQuery(rankingQueries.seasonResults(leaderboardClient));
   const seasons = query.data?.pages.flatMap((page) => page.seasons) ?? [];
-  if (query.isLoading) return <Held />;
+  if (query.isPending) return <Held />;
+  if (query.isLoadingError)
+    return (
+      <section aria-label={t("season.past")}>
+        <SectionTitle>{t("season.past")}</SectionTitle>
+        <div className="mt-3">
+          <NotRead query={query} namespace="quest" compact />
+        </div>
+      </section>
+    );
   if (seasons.length === 0) return null;
   return (
     <section aria-label={t("season.past")}>

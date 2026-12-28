@@ -131,8 +131,8 @@ export interface Said {
     mine?: boolean;
     /** Whether anybody else may see it: a link to a private place opens for nobody. */
     shared?: boolean;
-    /** `Place.saved` */
-    saved?: boolean;
+    /** `Place.favorite` */
+    favorite?: boolean;
     own?: OwnPosition;
   };
   point: { own?: OwnPosition };
@@ -381,8 +381,8 @@ const PLACE: readonly Action<"place">[] = [
   { id: "wayThere", allowed: located },
   // The way there in a map app, which friends are not told of.
   { id: "directions" },
-  // `PlaceService/SavePlace`
-  { id: "save", allowed: ({ mine }) => when(!mine), on: ({ saved }) => saved === true },
+  // `BookmarkService/AddBookmark`, into お気に入り
+  { id: "favorite", allowed: ({ mine }) => when(!mine), on: ({ favorite }) => favorite === true },
   { id: "share", allowed: ({ shared }) => when(shared !== false) },
   { id: "showOnMap", path: ({ id }) => address("/map", { place: id }) },
 ];

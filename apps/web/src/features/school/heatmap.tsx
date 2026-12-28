@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { notThere } from "@tokuly/api";
 import { dayLabel, heatmapWeeks, schoolQueries, studyTime } from "@tokuly/core/school";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -14,14 +16,23 @@ const LEVELS = ["bg-surface-3", "bg-brand/25", "bg-brand/50", "bg-brand/75", "bg
  */
 export function Heatmap({ userId = "" }: { userId?: string }) {
   const { t, i18n } = useTranslation("school");
-  const { data, isPending, isLoadingError } = useQuery(schoolQueries.heatmap(studyClient, userId));
-  if (isPending)
+  const read = useQuery(schoolQueries.heatmap(studyClient, userId));
+  const { data } = read;
+  // What its owner keeps to themselves is told apart from what could not be read.
+  if (notRead(read) && !notThere(read.error))
     return (
-      <Held>
-        <Skeleton className="h-36" />
-      </Held>
+      <NotRead
+        query={read}
+        namespace="school"
+        loading={
+          <Held>
+            <Skeleton className="h-36" />
+          </Held>
+        }
+        compact
+      />
     );
-  if (isLoadingError || !data)
+  if (!data)
     return (
       <p className="rounded-card bg-surface-2 px-4 py-5 text-center text-sm font-bold text-ink-soft">
         {t("heatmap.notShared")}

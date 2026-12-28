@@ -6,7 +6,8 @@ import { Check, GripVertical, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserLink } from "#/components/identity";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -29,7 +30,8 @@ export function ShowcaseScreen() {
   const badgeName = useBadgeName();
   const me = useMe();
   const queryClient = useQueryClient();
-  const { data, isPending, isLoadingError } = useUserBadges("");
+  const query = useUserBadges("");
+  const data = query.data;
 
   const afterChange = () => {
     void queryClient.invalidateQueries({ queryKey: questKeys.progress });
@@ -76,17 +78,19 @@ export function ShowcaseScreen() {
     onError,
   });
 
-  if (isPending)
+  if (notRead(query) || !data)
     return (
       <Page title={t("showcase.title")} back="/quest/badges">
-        <Skeleton className="h-40" />
-        <Skeleton className="mt-4 h-56" />
-      </Page>
-    );
-  if (isLoadingError || !data)
-    return (
-      <Page title={t("showcase.title")} back="/quest/badges">
-        <EmptyState emoji="🛰️" title={t("badges.error")} />
+        <NotRead
+          query={query}
+          namespace="quest"
+          loading={
+            <>
+              <Skeleton className="h-40" />
+              <Skeleton className="mt-4 h-56" />
+            </>
+          }
+        />
       </Page>
     );
 

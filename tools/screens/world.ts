@@ -45,7 +45,7 @@ export interface World {
     list: string;
     antenna: string;
     channel: string;
-    clip: string;
+    collection: string;
     tag: string;
     /** The tag of the notes with a link each, in every state of its card. */
     linksTag: string;

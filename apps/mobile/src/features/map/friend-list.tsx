@@ -1,16 +1,14 @@
 import { type geo, type social, toMillis } from "@tokuly/api";
 import { byDistance, distanceBetween, placeText, placeWords } from "@tokuly/core/map";
-import { Search, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
-import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
+import { SearchField } from "#/components/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { FreeRow } from "#/features/plans/free/strip";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { useTheme } from "#/lib/theme";
 import { BatteryBadge } from "./battery-badge";
 import { useLocations } from "./locations-store";
 import { pinLabel } from "./pin-label";
@@ -47,8 +45,6 @@ export function FriendList({
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const formatDistance = useFormatDistance();
-  const { t: searchCopy } = useTranslation("search");
-  const { colors } = useTheme();
   const own = useLocations((locations) => locations.own);
   const [sort, setSort] = useState<"distance" | "recent">("distance");
   const needle = search.trim().normalize("NFKC").toLowerCase().replace(/^@/, "");
@@ -115,28 +111,12 @@ export function FriendList({
               <FreeRow />
             </View>
           )}
-          <View className="flex-row items-center gap-2 rounded-control border-2 border-line bg-surface px-3">
-            <TextInput
-              testID="map-friend-search"
-              accessibilityLabel={t("list.search")}
-              placeholder={t("list.search")}
-              placeholderTextColor={colors["ink-soft"]}
-              value={search}
-              onChangeText={onSearch}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              className="min-h-11 min-w-0 flex-1 py-2 text-sm text-ink"
-            />
-            {search !== "" && (
-              <IconButton
-                label={searchCopy("box.clear")}
-                icon={<X size={18} color={colors["ink-soft"]} />}
-                onPress={() => onSearch("")}
-              />
-            )}
-            {search === "" && <Search size={16} color={colors["ink-soft"]} />}
-          </View>
+          <SearchField
+            testID="map-friend-search"
+            value={search}
+            onChange={onSearch}
+            placeholder={t("list.search")}
+          />
           <ChoiceChips
             label={t("common:choose.order")}
             testID="map-friend-sort"

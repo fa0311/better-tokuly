@@ -1,10 +1,21 @@
 /**
  * The pages someone without an account may open: one public thing each (a
  * video, a short, a stream, a clip, a playlist, a channel, a note, a profile,
- * a community's front page). What they show is what the API answers a caller
+ * a community's front page, a collection). What they show is what the API answers a caller
  * without an account; every other page leads to the sign-in form.
  */
-const THINGS = new Set(["watch", "shorts", "live", "clip", "playlist", "c", "notes", "u", "g"]);
+const THINGS = new Set([
+  "watch",
+  "shorts",
+  "live",
+  "clip",
+  "playlist",
+  "c",
+  "notes",
+  "u",
+  "g",
+  "collections",
+]);
 
 /** Pages of a section that sit where a thing's ID would (`/watch/history`). */
 const NOT_A_THING = new Set([

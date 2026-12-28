@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { FirstRead } from "@tokuly/core/query";
 import { walletQueries } from "@tokuly/core/wallet";
 import { useGuest } from "#/stores/session";
 import { walletClient } from "./api";
@@ -8,8 +9,8 @@ export interface BalanceState {
   coins: bigint | undefined;
   /** Coins earned from other people (payable out, not spendable); `undefined` until loaded. */
   earnings: bigint | undefined;
-  isPending: boolean;
-  isLoadingError: boolean;
+  /** For `NotRead`, where the balance is the content. */
+  read: FirstRead;
   /** Asks the server again. Rarely needed: spending and receiving coins is pushed live. */
   refresh(): Promise<void>;
 }
@@ -26,8 +27,7 @@ export function useBalance(): BalanceState {
   return {
     coins: query.data?.coins,
     earnings: query.data?.earnings,
-    isPending: query.isPending,
-    isLoadingError: query.isLoadingError,
+    read: query,
     refresh: async () => {
       await query.refetch();
     },

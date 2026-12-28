@@ -8,13 +8,13 @@ import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { EmptyState } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { serverSettingsClient } from "../api";
 import { ConsolePage, Section } from "../ui/console-page";
-import { SearchBox } from "../ui/filters";
 import { useSearchText } from "../ui/hooks";
 import { ErrorState, RowsSkeleton } from "../ui/states";
 import { type Tone, ToneChip } from "../ui/tone";
@@ -148,7 +148,7 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
             </p>
           </div>
         </Section>
-        <SearchBox
+        <SearchField
           label={t("settings.search")}
           placeholder={t("settings.search")}
           value={typed.text}

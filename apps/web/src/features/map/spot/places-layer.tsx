@@ -10,7 +10,7 @@ import { useMapUi } from "../ui-store";
 /** The places show from the zoom at which a neighbourhood fills the screen: further out they would cover it. */
 const PLACES_ZOOM = 12.5;
 
-/** The viewer's own and saved places, small and under every person's pin. A tap opens the place's sheet. */
+/** The viewer's own places and お気に入り, small and under every person's pin. A tap opens the place's sheet. */
 export function PlacesLayer() {
   const near = useMapValue((map) => map.getZoom() >= PLACES_ZOOM, "zoom");
   const mine = useQuery({
@@ -18,8 +18,8 @@ export function PlacesLayer() {
     enabled: near,
     staleTime: 5 * 60_000,
   });
-  const saved = useInfiniteQuery({
-    ...placeQueries.saved(placeClient),
+  const favorites = useInfiniteQuery({
+    ...placeQueries.favorites(placeClient),
     enabled: near,
     staleTime: 5 * 60_000,
   });
@@ -32,7 +32,7 @@ export function PlacesLayer() {
   // The one that is open has its mark.
   for (const place of [
     ...(mine.data?.places ?? []),
-    ...(saved.data?.pages.flatMap((page) => page.places) ?? []),
+    ...(favorites.data?.pages.flatMap((page) => page.places) ?? []),
   ])
     if (place.id !== opened) places.set(place.id, place);
   return [...places.values()].map((place) => <PlacePin key={place.id} place={place} />);

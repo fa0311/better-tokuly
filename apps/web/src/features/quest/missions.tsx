@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useOpenPath } from "#/features/engagement";
 import { useBalance } from "#/features/wallet";
@@ -34,7 +35,7 @@ export function Missions() {
   const queryClient = useQueryClient();
   const balance = useBalance();
   const missions = useMissions();
-  const { data, isPending, isLoadingError, refetch } = missions;
+  const data = missions.data;
   const { ms: now } = useAccountNow(30_000);
   const left = useRemainingText();
   const [rerolling, setRerolling] = useState<quest.Mission | null>(null);
@@ -63,7 +64,7 @@ export function Missions() {
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "quest" }));
-      void refetch();
+      void missions.refetch();
     },
   });
 
@@ -78,29 +79,23 @@ export function Missions() {
     onError: (error) => {
       setRerolling(null);
       toast.error(errorMessage(error, { namespace: "quest" }));
-      void refetch();
+      void missions.refetch();
     },
   });
 
-  if (isPending)
+  if (notRead(missions) || !data)
     return (
-      <Held>
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-        </div>
-      </Held>
-    );
-  if (isLoadingError || !data)
-    return (
-      <EmptyState
-        emoji="🛰️"
-        title={t("missions.error")}
-        action={
-          <Button variant="secondary" onClick={() => void refetch()}>
-            {t("common:actions.retry")}
-          </Button>
+      <NotRead
+        query={missions}
+        namespace="quest"
+        loading={
+          <Held>
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-28" />
+              <Skeleton className="h-28" />
+              <Skeleton className="h-28" />
+            </div>
+          </Held>
         }
       />
     );

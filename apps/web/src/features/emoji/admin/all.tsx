@@ -20,12 +20,13 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "../emoji";
-import { SearchBox, StateChip } from "../parts";
+import { StateChip } from "../parts";
 import { EmojiEditDialog, ReasonDialog } from "./dialogs";
 import { History } from "./queue";
 import { emojiAdminClient, UserLine, useAdminRefresh, useCategories } from "./shared";
@@ -111,11 +112,11 @@ export function AllEmoji({ initialQuery }: { initialQuery: string }) {
   return (
     <>
       <div className="flex flex-wrap items-end gap-2">
-        <SearchBox
+        <SearchField
           value={text}
           onChange={setText}
           placeholder={t("admin.search")}
-          className="h-12 min-w-56 flex-1"
+          className="min-w-56 flex-1"
         />
         <SelectField<StateFilter>
           className="w-40"

@@ -103,7 +103,7 @@ describe("a note's menu", () => {
   it("is the owner's on one's own note: audience, numbers, redraft, no report", async () => {
     serverOf();
     await menu(note());
-    for (const key of ["copy-link", "mute", "clip", "redraft", "pin", "visibility", "stats"])
+    for (const key of ["copy-link", "mute", "collection", "redraft", "pin", "visibility", "stats"])
       expect(screen.getByTestId(`sheet-${key}`)).toBeTruthy();
     expect(screen.getByTestId("sheet-delete")).toBeTruthy();
     expect(screen.queryByTestId("sheet-report")).toBeNull();

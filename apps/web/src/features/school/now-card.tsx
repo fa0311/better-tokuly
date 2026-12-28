@@ -3,6 +3,7 @@ import { toMillis } from "@tokuly/api";
 import { classWhen, clock, currentClass, inkOn, untilText } from "@tokuly/core/school";
 import { CalendarDays } from "lucide-react";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -16,16 +17,23 @@ import { useClassNow } from "./api";
 export function ClassNowCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("school");
   const read = useClassNow();
-  const { data, isPending } = read;
+  const { data } = read;
   // The account's clock: "today" is theirs, wherever the device is.
   const { ms: now, date: today } = useAccountNow(15_000);
   const until = (ms: number) => untilText(i18n, ms);
 
-  if (isPending)
+  if (notRead(read))
     return (
-      <Held>
-        <Skeleton className={cn("h-36", className)} />
-      </Held>
+      <NotRead
+        query={read}
+        namespace="school"
+        loading={
+          <Held>
+            <Skeleton className={cn("h-36", className)} />
+          </Held>
+        }
+        compact
+      />
     );
   const current = currentClass(data, now);
   const next = data?.next;

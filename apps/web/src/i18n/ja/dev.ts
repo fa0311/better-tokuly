@@ -410,7 +410,6 @@ export default {
     quickStart: "トークンをつくって、まずは自分がだれとして呼んでいるかを聞いてみよう:",
     services: "サービス一覧",
     search: "メソッドをさがす",
-    clearSearch: "検索を消す",
     noResults: "見つからなかったよ",
     notFound: "このページは見つからないよ",
     noFields: "フィールドはないよ",
