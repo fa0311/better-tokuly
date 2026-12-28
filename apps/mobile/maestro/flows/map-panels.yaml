@@ -59,6 +59,7 @@ env:
     direction: UP
     centerElement: true
 - tapOn: { id: "alert-new" }
+- tapOn: { id: "alert-friend-open" }
 - tapOn: { id: "${'alert-friend-' + output.friend}" }
 - waitForAnimationToEnd
 - takeScreenshot: map-panels-05-new-alert

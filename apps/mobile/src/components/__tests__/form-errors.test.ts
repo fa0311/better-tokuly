@@ -17,7 +17,7 @@ const NO_FORM = [
   "features/chat/new-group-screen.tsx", // one line that says how many or what is wrong
   "features/map/state-bar.tsx", // how a state of the map stands, in its line
   "features/notifications/push-card.tsx", // a card's state
-  "features/places/check-in-screen.tsx", // no position, in the place of where one is
+  "features/places/check-in-sheet.tsx", // no position, in the place of where one is
   "features/shorts/mine-screen.tsx", // a short that failed, in its row
 ];
 
