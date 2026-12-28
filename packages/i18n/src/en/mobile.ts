@@ -88,8 +88,6 @@ export default {
   },
   appearance: {
     hapticsHint: "A little buzz when you move or swipe something",
-    themeEditor: "Theme editor",
-    themeEditorHint: "Change the colours of backgrounds, text and buttons. Opens on the web",
   },
   settings: {
     webNote: "Opens on the web, signed in as this account!",
@@ -142,6 +140,7 @@ export default {
     browser: "Add in the browser",
     noPlace:
       "This device has nowhere to keep passkeys. Choose where passwords are saved in the device's settings",
+    noneHere: "This device has no passkey for this server. Sign in with your password",
   },
   web: {
     loading: "Opening…",
@@ -302,7 +301,6 @@ export default {
     commentCount: "{{count}}",
     commentsNone: "Nothing yet. Say something!",
     itemMenu: "What you can do with this item",
-    openInMaps: "Open in Maps",
     choose: "Choose",
     noDeadline: "No deadline",
     clearDay: "Clear the day",
@@ -361,19 +359,16 @@ export default {
       "Notifications are off, so you won't get the heads-up. Keep the app open while you study! (Left closed for about {{minutes}} minutes, it stops)",
     reminderTurnOn: "Turn on notifications",
     timetableRow: "Timetable",
-    timetableEmptyBody:
-      "Set the term and its times, then just tap the slots! Or copy a classmate's.",
     termTitle: "Term",
     saveTerm: "Save",
     deleteTerm: "Delete this term",
     saveClass: "Save",
-    onWeb: "Opens on the web",
-    free: "Free periods (web)",
     changeHint: "Tap a period to add a change for that day only (cancelled, another room…)",
     dueOn: "When is it due?",
     dueDays: { today: "Today", tomorrow: "Tomorrow", dayAfter: "In 2 days", nextWeek: "In a week" },
     dueHint: "By 23:59 that day",
     actions: "Assignment menu",
+    chooseFriends: "Choose friends",
   },
   history: {
     recordingOff:

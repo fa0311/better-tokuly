@@ -22,12 +22,11 @@ import {
   MapPin,
   MessageCircle,
   MoreHorizontal,
-  Navigation,
   Receipt,
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -44,7 +43,6 @@ import { ReportSheet } from "#/features/engagement/report-sheet";
 import { PlaceMap } from "#/features/map/place-map";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
-import { openInMaps } from "#/lib/maps";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { sharePlanCalendar } from "./calendar-file";
@@ -55,9 +53,8 @@ import { planOffers, planSubject, usePlanRuns } from "./plan-actions";
 import { RsvpCard } from "./rsvp-card";
 
 /**
- * A plan: when and where (on the map, and to the map app for the way
- * there), the reminders, the viewer's answer and everyone else's, and rows
- * to the checklist, the cost split and the comments.
+ * A plan: when and where (on the map), the reminders, the viewer's answer
+ * and everyone else's, and rows to the checklist, the cost split and the comments.
  */
 export function PlanScreen({ planId }: { planId: string }) {
   const { data: plan, isPending, isError, error, refetch, isLoadingError } = usePlan(planId);
@@ -243,22 +240,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
             {plan.place.address ? (
               <Text className="text-sm text-ink-soft">{plan.place.address}</Text>
             ) : null}
-            {plan.place.location ? (
-              <PlaceMap location={plan.place.location} />
-            ) : (
-              // Without a point there is no way there to offer, but its words can be looked up.
-              <Pressable
-                testID="plan-place-search"
-                accessibilityRole="link"
-                onPress={() => plan.place && openInMaps(plan.place)}
-                className="min-h-11 flex-row items-center gap-1"
-              >
-                <Navigation size={14} color={colors.brand} />
-                <Text className="text-sm font-black text-brand">
-                  {t("mobile:plans.openInMaps")}
-                </Text>
-              </Pressable>
-            )}
+            {plan.place.location ? <PlaceMap location={plan.place.location} /> : null}
           </Fact>
         ) : null}
         {!cancelled && !plan.over && plan.time?.start.case && reminders.length > 0 && (

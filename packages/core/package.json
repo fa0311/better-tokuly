@@ -98,6 +98,7 @@
     "./theme": "./src/theme/index.ts",
     "./theme/account": "./src/theme/account.ts",
     "./stored": "./src/stored/index.ts",
+    "./theme/edit": "./src/theme/edit.ts",
     "./theme/file": "./src/theme/file.ts",
     "./tokens": "./src/tokens/index.ts",
     "./wallet": "./src/wallet/index.ts",

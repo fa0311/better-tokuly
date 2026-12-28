@@ -106,6 +106,67 @@ test("a plan's and an event's card in a chat carry their actions", async ({
   await expect(page.getByText("「行く！」で返事したよ")).toBeVisible();
 });
 
+test("a place that is only words, and one sent into a talk, have 経路 to a map app", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const friend = await createAccount(request, "Haruto");
+  await befriend(request, me, friend);
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    {
+      title: "カラオケ",
+      inviteeIds: [me.userId],
+      place: { name: "駅前カラオケ", address: "渋谷" },
+    },
+    friend,
+  );
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: me.userId },
+    friend,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId: conversation.id,
+      location: { position: CENTER, name: "ハチ公前" },
+      clientId: crypto.randomUUID(),
+    },
+    friend,
+  );
+  // What a map app is asked for, without asking it.
+  await page.addInitScript(() => {
+    window.open = (url) => {
+      document.documentElement.dataset.opened = String(url);
+      return null;
+    };
+  });
+  const opened = (query: string) =>
+    expect(page.locator("html")).toHaveAttribute(
+      "data-opened",
+      `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`,
+    );
+
+  await page.goto(`/plans/${plan.id}`);
+  const directions = page.getByRole("button", { name: "経路", exact: true });
+  await expect(directions).toBeVisible();
+  await expect(page.getByRole("button", { name: "向かう", exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("plan-words.png"), fullPage: true });
+  await directions.click();
+  await opened("駅前カラオケ 渋谷");
+
+  await page.goto(`/chat/${conversation.id}`);
+  await page.getByTestId("location-card").click();
+  await page.getByRole("dialog").getByRole("button", { name: "経路", exact: true }).click();
+  await opened(`${CENTER.lat},${CENTER.lng}`);
+  await page.screenshot({ path: testInfo.outputPath("talk-place.png") });
+});
+
 test("who is no member of the community joins from the event, and can answer then", async ({
   page,
   me,

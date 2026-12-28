@@ -47,6 +47,7 @@ export const NAMESPACES = [
   "spaces",
   "stamps",
   "stories",
+  "themeEditor",
   "video",
   "wallet",
 ] as const;

@@ -27,5 +27,6 @@ export {
   type TrackPoint,
   toTrack,
   type VisitItem,
+  wayShare,
 } from "./timeline";
 export { visitEmoji, visitName, visitTimes } from "./visits";

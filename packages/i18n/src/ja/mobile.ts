@@ -87,8 +87,6 @@ export default {
   },
   appearance: {
     hapticsHint: "ならべかえたりスワイプしたりすると、ブルッとふるえるよ",
-    themeEditor: "テーマエディタ",
-    themeEditorHint: "背景・文字・ボタンの色を自由に変えられるよ。Webでひらくよ",
   },
   settings: {
     webNote: "アプリのアカウントのまま、Webでひらくよ！",
@@ -142,6 +140,7 @@ export default {
     browser: "ブラウザで追加",
     noPlace:
       "この端末には、パスキーをしまっておく場所がないよ。端末の設定で、パスワードの保存先をえらんでね",
+    noneHere: "この端末には、このサーバーのパスキーがないよ。パスワードでログインしてね",
   },
   web: {
     loading: "ひらいてるよ…",
@@ -302,7 +301,6 @@ export default {
     commentCount: "{{count}}件",
     commentsNone: "まだないよ。ひとこと書いてみよう！",
     itemMenu: "この項目でできること",
-    openInMaps: "地図アプリでひらく",
     choose: "えらぶ",
     noDeadline: "しめきりなし",
     clearDay: "日にちを消す",
@@ -367,19 +365,16 @@ export default {
       "通知がオフだから、止まる前のお知らせが届かないよ。勉強中はアプリを開いたままにしてね！（{{minutes}}分くらい閉じたままだと止まるよ）",
     reminderTurnOn: "通知をオンにする",
     timetableRow: "時間割",
-    timetableEmptyBody:
-      "学期と時間をきめたら、あとはコマをタップするだけ！ クラスの子のをコピーしてもOK!",
     termTitle: "学期",
     saveTerm: "保存する",
     deleteTerm: "この学期を削除",
     saveClass: "保存する",
-    onWeb: "Webでひらくよ",
-    free: "空きコマ（Web）",
     changeHint: "コマをタップすると、その日だけの変更（休講・教室変更など）を入れられるよ",
     dueOn: "しめきりはいつ？",
     dueDays: { today: "今日", tomorrow: "明日", dayAfter: "あさって", nextWeek: "1週間後" },
     dueHint: "その日の23:59まで",
     actions: "課題のメニュー",
+    chooseFriends: "見せるともだちをえらぶ",
   },
   history: {
     recordingOff: "いまは履歴を記録してないよ。行った場所や通った道はここにのこらないよ",

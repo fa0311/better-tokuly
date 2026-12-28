@@ -99,8 +99,9 @@ export function useTerm(termId: string | undefined) {
   });
 }
 
-export function useSubjects() {
-  return useQuery(schoolQueries.subjects(timetableClient));
+/** The caller's subjects; the ones put away too where they are managed (`archived`). */
+export function useSubjects(archived = false) {
+  return useQuery(schoolQueries.subjects(timetableClient, archived));
 }
 
 export function usePresets() {
@@ -114,6 +115,16 @@ export function useFriendTimetables() {
 
 export function useFriendTimetable(userId: string, termId = "") {
   return useQuery(schoolQueries.friendTimetable(timetableClient, userId, termId));
+}
+
+/** The caller's free periods of the week from `start`, with the friends (`only`, or all) free then too. */
+export function useFreePeriods(start: string, only: string[]) {
+  return useQuery(schoolQueries.free(timetableClient, start, only));
+}
+
+/** What a friend is in now, as they share it. */
+export function useFriendNow(userId: string) {
+  return useQuery(schoolQueries.now(timetableClient, userId));
 }
 
 /** The open rooms of a scope, read again whenever they are shown. */

@@ -187,7 +187,9 @@ profile and their conversation alike, and never asks again who is meant.
   voice call at once; a video call is the first entry of its menu.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
-  page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see.
+  page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan or an event
+  whose place is only words has 経路 in the place of 向かう, and a place sent into a talk has it on its map: no
+  screen builds a link to a map app of its own, `openInMaps` of either app's `lib/maps` does.
 - **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.

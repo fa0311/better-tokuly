@@ -1,6 +1,6 @@
 import { create, fromDate, geo } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { buildTimeline, decodePolyline, positionAt, type TrackPoint } from "./timeline";
+import { buildTimeline, decodePolyline, positionAt, type TrackPoint, wayShare } from "./timeline";
 
 const T0 = Date.UTC(2026, 10, 22, 8, 0, 0);
 const minutes = (count: number) => T0 + count * 60_000;
@@ -97,5 +97,30 @@ describe("positionAt", () => {
     const at = positionAt(track, minutes(0) + 15_000)!;
     expect(at.index).toBe(1);
     expect(at.lng).toBeCloseTo((track[1]!.lng + track[2]!.lng) / 2, 9);
+  });
+});
+
+describe("wayShare", () => {
+  const track = walk(139.7005, minutes(0), 6);
+  const share = wayShare(track);
+
+  it("goes from the beginning of the way to its end", () => {
+    expect(share(positionAt(track, minutes(-5))!)).toBe(0);
+    expect(share(positionAt(track, minutes(5))!)).toBeCloseTo(1, 9);
+  });
+
+  it("is the length behind the point, also between two points and on a way with a corner", () => {
+    expect(share(positionAt(track, minutes(0) + 15_000)!)).toBeCloseTo(1.5 / 6, 6);
+    const corner = [
+      { lat: 0, lng: 0 },
+      { lat: 0, lng: 3 },
+      { lat: 1, lng: 3 },
+    ];
+    expect(wayShare(corner)({ lat: 0, lng: 3, index: 1 })).toBeCloseTo(3 / 4, 3);
+  });
+
+  it("is all of a way without a length", () => {
+    const spot = { lat: 35, lng: 139 };
+    expect(wayShare([spot, spot])({ ...spot, index: 0 })).toBe(1);
   });
 });

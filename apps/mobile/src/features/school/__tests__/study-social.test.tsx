@@ -92,6 +92,13 @@ describe("the school's settings", () => {
     );
   });
 
+  it("asks who sees that one is studying in the words every audience has", async () => {
+    signIn();
+    await show(<SchoolSettingsScreen />);
+    expect(await screen.findByText("勉強中を見られる人")).toBeTruthy();
+    expect(screen.getByText("ともだち")).toBeTruthy();
+  });
+
   it("saves a number typed on a screen that is left without leaving the field", async () => {
     const { saved } = signIn();
     const view = await show(<SchoolSettingsScreen />);

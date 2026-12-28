@@ -10,8 +10,12 @@ import { api } from "#/lib/api";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ChangeSheet } from "../change-sheet";
+import { DaysOffScreen } from "../days-off-screen";
+import { FreePeriods } from "../free-periods";
 import { FriendScreen } from "../friend-screen";
 import { FriendsScreen } from "../friends-screen";
+import { ShareTermSheet } from "../share-sheet";
+import { SubjectsScreen } from "../subjects-screen";
 import { TermScreen } from "../term-screen";
 import { TimetableScreen } from "../timetable-screen";
 
@@ -23,7 +27,7 @@ jest.mock("#/features/session/store", () => ({
 }));
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), back: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -81,7 +85,22 @@ function timetableOf({
   const client = {
     service: () => ({
       listTerms: async () => ({ terms }),
-      getTerm: async () => ({ term, entries }),
+      getTerm: async () => {
+        failOnce("term");
+        return {
+          term,
+          entries,
+          dayOverrides: [
+            {
+              id: "d1",
+              kind: school.DayOverrideKind.HOLIDAY,
+              startDate: "2026-12-24",
+              endDate: "2026-12-31",
+              name: "冬休み",
+            },
+          ],
+        };
+      },
       listSubjects: async () => ({ subjects: [math, english] }),
       listLayoutPresets: async () => ({
         presets: [
@@ -98,6 +117,31 @@ function timetableOf({
       }),
       deleteTimetableEntries: write("delete"),
       createTerm: write("createTerm", { term }),
+      updateTerm: write("updateTerm", { term, removedEntryCount: 0 }),
+      createSubject: write("createSubject", { subject: { id: "s9", name: "物理" } }),
+      updateSubject: write("updateSubject"),
+      deleteSubject: write("deleteSubject", { archived: true }),
+      createDayOverride: write("createDay"),
+      deleteDayOverride: write("deleteDay"),
+      getNow: async () => ({ now: aoi.now }),
+      findCommonFreePeriods: async (request: { userIds: string[] }) => {
+        failOnce("free");
+        written.push({ name: "free", request });
+        return {
+          periods: [
+            {
+              date: "2026-12-01",
+              period: 2,
+              startMinute: 580,
+              endMinute: 630,
+              betweenClasses: true,
+              freeFriends: [aoi.user],
+            },
+          ],
+          reach: { "u-aoi": { message: true } },
+          notSharedUserIds: ["u-x"],
+        };
+      },
       createTimetableChange: write("change", { change: {} }),
       deleteTimetableChange: write("undo"),
       listFriendTimetables: async () => {
@@ -115,7 +159,11 @@ function timetableOf({
         failOnce("day");
         return { day: create(school.TimetableDaySchema, { date: "2026-11-30" }) };
       },
-      copyFriendTimetable: write("copy", { copiedEntryCount: 12, skippedEntryCount: 0 }),
+      copyFriendTimetable: write("copy", {
+        copiedEntryCount: 12,
+        skippedEntryCount: 0,
+        term: { id: "t9" },
+      }),
     }),
   };
   jest.mocked(api).mockReturnValue(client as never);
@@ -238,7 +286,10 @@ describe("a new term", () => {
     expect(request.current).toBe(true);
     expect(request.layout.periods).toEqual([{ number: 1, startMinute: 520, endMinute: 570 }]);
     expect(request.layout.weekdays).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(router.back).toHaveBeenCalled();
+    expect(router.dismissTo).toHaveBeenCalledWith({
+      pathname: "/school/timetable",
+      params: { term: "t1" },
+    });
   });
 });
 
@@ -320,7 +371,7 @@ describe("friends' timetables", () => {
     timetableOf();
     await show(<FriendsScreen />);
     expect(await screen.findByText("あおい")).toBeTruthy();
-    expect(screen.getByText("英語")).toBeTruthy();
+    expect(screen.getAllByText("英語")).toBeTruthy();
     expect(screen.getByText("〜10:30")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("school-friend-aoi"));
     expect(router.push).toHaveBeenCalledWith({
@@ -329,7 +380,7 @@ describe("friends' timetables", () => {
     });
   });
 
-  it("shows a friend's week, and copies it into a new term once confirmed", async () => {
+  it("shows a friend's week, and copies it into a new term under its name", async () => {
     const saved = create(school.TimetableEntrySchema, {
       id: "e1",
       termId: "t1",
@@ -343,11 +394,45 @@ describe("friends' timetables", () => {
     expect(await screen.findByLabelText(/1限 数学/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("school-friend-copy"));
     expect(written).toEqual([]);
-    await answerNextConfirm(true);
+    await fireEvent.press(await screen.findByTestId("copy-save"));
     await waitFor(() =>
-      expect(written.at(-1)).toEqual({ name: "copy", request: { userId: "u-aoi", termId: "t1" } }),
+      expect(written.at(-1)).toEqual({
+        name: "copy",
+        request: {
+          userId: "u-aoi",
+          termId: "t1",
+          targetTermId: "",
+          name: "2026年度 後期",
+          overwrite: false,
+        },
+      }),
     );
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/school/timetable"));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/school/timetable",
+        params: { term: "t9" },
+      }),
+    );
+  });
+
+  it("copies into a term there is, over its classes when asked to", async () => {
+    const written = timetableOf();
+    mockParams = { userId: "u-aoi" };
+    await show(<FriendScreen />);
+    await fireEvent.press(await screen.findByTestId("school-friend-copy"));
+    await fireEvent.press(await screen.findByTestId("copy-into"));
+    await fireEvent.press(await screen.findByTestId("copy-into-t1"));
+    await fireEvent(await screen.findByTestId("copy-overwrite"), "valueChange", true);
+    await fireEvent.press(screen.getByTestId("copy-save"));
+    await waitFor(() =>
+      expect(written.at(-1)?.request).toEqual({
+        userId: "u-aoi",
+        termId: "t1",
+        targetTermId: "t1",
+        name: "",
+        overwrite: true,
+      }),
+    );
   });
 
   it("says when the list could not be read, and reads it again", async () => {
@@ -374,5 +459,130 @@ describe("friends' timetables", () => {
     expect(
       await screen.findByText("ともだちが時間割を共有すると見られるようになるよ"),
     ).toBeTruthy();
+  });
+});
+
+describe("what a slot and an undo do", () => {
+  const inWeek = (id: string, weekPattern: school.WeekPattern, subject: school.Subject) =>
+    create(school.TimetableEntrySchema, {
+      id,
+      termId: "t1",
+      weekday: monday,
+      period: 1,
+      weekPattern,
+      subject,
+    });
+
+  it("offers both classes of a slot that alternates", async () => {
+    const written = timetableOf({
+      entries: [
+        inWeek("eA", school.WeekPattern.A, math),
+        inWeek("eB", school.WeekPattern.B, english),
+      ],
+    });
+    await show(<TimetableScreen />);
+    await fireEvent.press(await screen.findByLabelText(/1限 A週 数学 \/ B週 英語/));
+    await fireEvent.press(await screen.findByTestId(`entry-week-${school.WeekPattern.B}`));
+    await fireEvent.press(screen.getByTestId("entry-remove"));
+    await waitFor(() =>
+      expect(written.at(-1)).toEqual({
+        name: "delete",
+        request: { termId: "t1", entryIds: ["eB"] },
+      }),
+    );
+  });
+
+  it("says when the classes could not be read, not that there are none", async () => {
+    timetableOf({ failing: ["term"] });
+    await show(<TimetableScreen />);
+    expect(await screen.findByTestId("timetable-failed")).toBeTruthy();
+    expect(screen.queryByText("「編集」をおして、授業を入れていこう！")).toBeNull();
+  });
+});
+
+describe("the subjects", () => {
+  it("adds one with its emoji, teacher and room, and says when one is only put away", async () => {
+    const written = timetableOf();
+    await show(<SubjectsScreen />);
+    await fireEvent.press(await screen.findByTestId("subjects-add"));
+    await fireEvent.changeText(await screen.findByTestId("subject-name"), "物理");
+    await fireEvent.changeText(screen.getByTestId("subject-emoji"), "🔭");
+    await fireEvent.changeText(screen.getByTestId("subject-room"), "理科室");
+    await fireEvent.press(screen.getByTestId("subject-save"));
+    await waitFor(() =>
+      expect(written.at(-1)).toMatchObject({
+        name: "createSubject",
+        request: { name: "物理", emoji: "🔭", room: "理科室" },
+      }),
+    );
+
+    await fireEvent.press(await screen.findByTestId("subject-数学"));
+    await fireEvent.press(await screen.findByTestId("subject-delete"));
+    await answerNextConfirm(true);
+    await waitFor(() =>
+      expect(written.at(-1)).toEqual({ name: "deleteSubject", request: { subjectId: "s1" } }),
+    );
+  });
+});
+
+describe("days off", () => {
+  it("lists them, takes one out, and adds one", async () => {
+    const written = timetableOf();
+    mockParams = { termId: "t1" };
+    await show(<DaysOffScreen />);
+    expect(await screen.findByText("冬休み")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("day-off-remove-2026-12-24"));
+    await waitFor(() =>
+      expect(written.at(-1)).toEqual({ name: "deleteDay", request: { dayOverrideId: "d1" } }),
+    );
+    await fireEvent.changeText(screen.getByTestId("day-off-name"), "文化祭");
+    await fireEvent.press(screen.getByTestId("day-off-add"));
+    await waitFor(() =>
+      expect(written.at(-1)).toMatchObject({
+        name: "createDay",
+        request: { termId: "t1", kind: school.DayOverrideKind.HOLIDAY, name: "文化祭" },
+      }),
+    );
+  });
+});
+
+describe("who sees the timetable", () => {
+  it("is every friend once that is chosen", async () => {
+    const written = timetableOf();
+    const onClose = jest.fn();
+    await show(<ShareTermSheet term={term} visible onClose={onClose} />);
+    await fireEvent.press(await screen.findByTestId("term-share-audience-friends"));
+    await fireEvent.press(screen.getByTestId("term-share-save"));
+    await waitFor(() =>
+      expect(written.at(-1)).toEqual({
+        name: "updateTerm",
+        request: {
+          termId: "t1",
+          audience: school.TimetableAudience.FRIENDS,
+          sharedWith: { userIds: [] },
+        },
+      }),
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+});
+
+describe("the free periods", () => {
+  it("shows who is free too, compares with the ones chosen, and says who does not share", async () => {
+    const written = timetableOf();
+    await show(<FreePeriods />);
+    expect(await screen.findByTestId("free-friend-aoi")).toBeTruthy();
+    expect(screen.getByText("授業のあいだ")).toBeTruthy();
+    expect(screen.getByText(/^1人は時間割を共有していない/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("free-only-aoi"));
+    await waitFor(() => expect(written.at(-1)?.request).toMatchObject({ userIds: ["u-aoi"] }));
+  });
+
+  it("says when they could not be read, and reads them again", async () => {
+    timetableOf({ failing: ["free"] });
+    await show(<FreePeriods />);
+    expect(await screen.findByTestId("school-free-failed")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("school-free-failed-retry"));
+    expect(await screen.findByTestId("free-friend-aoi")).toBeTruthy();
   });
 });
