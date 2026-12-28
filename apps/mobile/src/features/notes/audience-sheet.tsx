@@ -7,16 +7,14 @@ import {
   audienceOption,
   chosenAudience,
 } from "@tokuly/core/notes";
-import { Check } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
-import { UserRow } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
-import { useTheme } from "#/lib/theme";
-import { useCustomCircles, useDirectCandidates } from "./data";
+import { useCustomCircles } from "./data";
+import { NamedPeople } from "./named-people";
 
 /**
  * Who a note is for, as a list of choices each saying who that is: the
@@ -45,11 +43,8 @@ export function AudienceSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
-  const { colors } = useTheme();
   const lists = useCustomCircles(true);
   const current = value && audienceOption(value).key;
-  const friends = useDirectCandidates(current === "chosen");
-  const people = new Set(value?.directUserIds ?? []);
   // A list is offered to who has one.
   const { circle, ...others } = NOTE_FOR;
   const offer: AudienceOffer<AudienceKey> =
@@ -84,36 +79,12 @@ export function AudienceSheet({
               onChange: (circleId) => onChange({ visibility: common.Visibility.CIRCLE, circleId }),
             }}
             people={
-              <View className="gap-1">
-                {(friends.data ?? []).length === 0 && (
-                  <Text className="text-sm text-ink-soft">{t("visibility.noFriends")}</Text>
-                )}
-                {(friends.data ?? []).map((friend) => {
-                  const on = people.has(friend.id);
-                  return (
-                    <UserRow
-                      key={friend.id}
-                      testID={`audience-person-${friend.handle}`}
-                      user={friend}
-                      size="sm"
-                      choice="checkbox"
-                      selected={on}
-                      onPress={() => {
-                        const next = new Set(people);
-                        if (on) next.delete(friend.id);
-                        else next.add(friend.id);
-                        onChange({
-                          visibility: common.Visibility.PRIVATE,
-                          directUserIds: [...next],
-                          direct: true,
-                        });
-                      }}
-                    >
-                      {on && <Check color={colors.brand} size={20} strokeWidth={3} />}
-                    </UserRow>
-                  );
-                })}
-              </View>
+              <NamedPeople
+                userIds={value?.directUserIds ?? []}
+                onChange={(directUserIds) =>
+                  onChange({ visibility: common.Visibility.PRIVATE, directUserIds, direct: true })
+                }
+              />
             }
           />
         </ScrollView>

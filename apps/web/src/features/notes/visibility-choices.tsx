@@ -10,9 +10,8 @@ import {
   notesKeys,
 } from "@tokuly/core/notes";
 import { AudienceField } from "#/components/audience-field";
-import { InlineFriendPicker } from "#/components/friend-picker";
 import { api } from "#/lib/api";
-import { useTranslation } from "#/lib/use-translation";
+import { NamedPeople } from "./named-people";
 
 /** The custom circles of the viewer (close friends has its own choice). */
 function useCustomCircles(enabled = true) {
@@ -40,7 +39,6 @@ export function VisibilityChoices({
   /** A reply cannot be shown more widely than the note it answers. */
   minRank?: number;
 }) {
-  const { t } = useTranslation("notes");
   const lists = useCustomCircles();
   const current = audienceOption(value).key;
   // A list is offered to who has one.
@@ -61,12 +59,11 @@ export function VisibilityChoices({
         onChange: (circleId) => onChange({ visibility: common.Visibility.CIRCLE, circleId }),
       }}
       people={
-        <InlineFriendPicker
-          selected={value.directUserIds ?? []}
+        <NamedPeople
+          userIds={value.directUserIds ?? []}
           onChange={(directUserIds) =>
             onChange({ visibility: common.Visibility.PRIVATE, directUserIds, direct: true })
           }
-          empty={t("visibility.noFriends")}
         />
       }
     />

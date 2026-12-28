@@ -136,6 +136,7 @@ export default {
     listSaved: "Saved!",
     listDeleted: "List deleted",
     added: "Added {{name}}!",
+    addedPeople: "Added {{count}}!",
     removed: "Removed from the list",
     left: "You left the list",
     followed: "Following the list!",

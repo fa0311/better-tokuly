@@ -1,18 +1,17 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, identity, toMillis } from "@tokuly/api";
-import { Search, UserPlus, VolumeX } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type common, toMillis } from "@tokuly/api";
+import { inParts } from "@tokuly/core/friends";
+import { UserPlus, VolumeX } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
-import { Card, Chip } from "#/components/ui/card";
-import { Dialog } from "#/components/ui/dialog";
+import { Card } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys, preferencesClient } from "../api";
 import { formatWhen, useNow } from "../when";
@@ -44,6 +43,17 @@ export function MutedUsersCard() {
       return queryClient.invalidateQueries({ queryKey: notifyKeys.muted });
     },
     onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const mute = useMutation({
+    mutationFn: (picked: common.UserSummary[]) =>
+      inParts(picked, 1, ([userId]) => preferencesClient().muteUser({ userId })),
+    onSuccess: (_, picked) => {
+      toast.success(t("muted.toast.muted", { count: picked.length }));
+      setAdding(false);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: notifyKeys.muted }),
   });
 
   return (
@@ -101,111 +111,17 @@ export function MutedUsersCard() {
         <LoadMore query={muted} />
       </div>
 
-      {adding && (
-        <MuteDialog
-          mutedIds={new Set(users.map(({ user }) => user?.id ?? ""))}
-          onClose={() => setAdding(false)}
-        />
-      )}
+      <PeoplePickerDialog
+        open={adding}
+        onOpenChange={setAdding}
+        title={t("muted.dialog.title")}
+        description={t("muted.dialog.lead")}
+        from="everybody"
+        taken={users.map(({ user }) => user?.id ?? "")}
+        confirmLabel={t("muted.mute")}
+        loading={mute.isPending}
+        onConfirm={(picked) => (picked.length > 0 ? mute.mutate(picked) : setAdding(false))}
+      />
     </Card>
-  );
-}
-
-/** Search for someone and mute them. Stays open so several people can be muted in one go. */
-function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onClose(): void }) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("notifications");
-  const queryClient = useQueryClient();
-  const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  const results = useQuery({
-    queryKey: ["identity", "search", debounced],
-    queryFn: () => profileClient().searchUsers({ query: debounced }),
-    enabled: debounced.length > 0,
-  });
-  const people =
-    results.data?.results.filter(
-      (result) => result.user && result.relationship !== identity.Relationship.SELF,
-    ) ?? [];
-
-  const mute = useMutation({
-    mutationFn: (user: common.UserSummary) => preferencesClient().muteUser({ userId: user.id }),
-    onSuccess: (_, user) => {
-      toast.success(t("muted.toast.muted", { name: nameOf({ user }) }));
-      return queryClient.invalidateQueries({ queryKey: notifyKeys.muted });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("muted.dialog.title")}
-      description={t("muted.dialog.lead")}
-    >
-      <label className="flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand">
-        <Search className="size-5 shrink-0 text-ink-faint" />
-        <input
-          // The dialog exists to type a name into this field.
-          ref={focusOnOpen}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("muted.dialog.placeholder")}
-          aria-label={t("muted.dialog.placeholder")}
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-      </label>
-      <div className="mt-3 min-h-40">
-        {!debounced ? (
-          <p className="px-2 py-8 text-center text-sm text-ink-faint">{t("muted.dialog.hint")}</p>
-        ) : notRead(results) ? (
-          <NotRead
-            compact
-            query={results}
-            loading={
-              <div className="flex flex-col gap-2">
-                <Skeleton className="h-14" />
-                <Skeleton className="h-14" />
-              </div>
-            }
-          />
-        ) : people.length === 0 ? (
-          <p className="px-2 py-8 text-center text-sm text-ink-faint">{t("muted.dialog.empty")}</p>
-        ) : (
-          <ul className="-mx-3">
-            {people.map(
-              ({ user }) =>
-                user && (
-                  <li key={user.id}>
-                    <UserRow user={user} outlined link={false} className="px-3 py-2.5">
-                      {mutedIds.has(user.id) ? (
-                        <Chip>{t("muted.dialog.already")}</Chip>
-                      ) : (
-                        <Button
-                          size="sm"
-                          icon={<VolumeX className="size-4" />}
-                          disabled={mute.isPending}
-                          onClick={() => mute.mutate(user)}
-                          aria-label={t("muted.muteOf", { name: nameOf({ user }) })}
-                        >
-                          {t("muted.mute")}
-                        </Button>
-                      )}
-                    </UserRow>
-                  </li>
-                ),
-            )}
-          </ul>
-        )}
-      </div>
-    </Dialog>
   );
 }

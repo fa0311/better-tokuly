@@ -39,7 +39,6 @@ export default {
     none: "No lists yet. Make one on the friends screen!",
     missing: "The list you picked is gone. Pick another one",
   },
-  people: { pick: "Choose friends", count: "{{count}} chosen" },
   locked:
     "Your account is locked, so even with Everyone or Link only, just your followers and friends can see it",
 };

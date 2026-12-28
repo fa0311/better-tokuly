@@ -98,7 +98,6 @@ export default {
     cancel: "キャンセル",
     save: "変更する",
     done: "これでOK",
-    noFriends: "ともだちがいると、ここからえらべるよ",
   },
   stats: {
     byHour: "時間ごとの表示 (48時間)",

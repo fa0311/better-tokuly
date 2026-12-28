@@ -45,7 +45,6 @@ export const notesKeys = {
   analytics: (noteId: string) => ["notes", "analytics", noteId] as const,
   hashtagSearch: (prefix: string) => ["notes", "hashtag-search", prefix] as const,
   circles: ["notes", "circles"] as const,
-  directCandidates: ["notes", "direct-candidates"] as const,
 };
 
 /** Query keys of lists and antennas. Their timelines live with the other timelines (`notesKeys.timeline`). */
@@ -59,7 +58,6 @@ export const listKeys = {
   containingMe: ["notes", "lists", "containing-me"] as const,
   antennas: ["notes", "antennas"] as const,
   antenna: (antennaId: string) => ["notes", "antennas", antennaId] as const,
-  userSearch: (query: string) => ["notes", "lists", "user-search", query] as const,
 };
 
 /** Query keys of clips, under `["notes"]` so live note updates reach a clip's notes. */

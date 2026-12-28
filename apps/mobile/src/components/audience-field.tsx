@@ -1,4 +1,3 @@
-import type { common } from "@tokuly/api";
 import {
   type AudienceKey,
   type AudienceOffer,
@@ -27,11 +26,8 @@ import {
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
-import { UserFace } from "#/components/identity";
 import { NotRead } from "#/components/page";
-import { FieldMessage } from "#/components/text-field";
 import { useCircles } from "#/features/friends/circles";
 import { useAccountLocked } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
@@ -164,46 +160,6 @@ export function AudienceField<T>({
       {picker}
       {locks && <LockedNote />}
     </>
-  );
-}
-
-/** The people chosen so far and the button that opens their picker: the `people` of a form. */
-export function ChosenPeople({
-  users,
-  error,
-  onPick,
-  testID,
-}: {
-  users: readonly common.UserSummary[];
-  /** What is wrong, or an empty string while nothing is: its line has its room from the start. */
-  error?: string;
-  onPick(): void;
-  testID: string;
-}) {
-  const { t } = useTranslation("audience");
-  return (
-    <View className="gap-1.5">
-      <View className="flex-row items-center gap-3">
-        {users.length > 0 && (
-          <>
-            <View className="flex-row items-center">
-              {users.slice(0, 4).map((user, index) => (
-                <View key={user.id} style={{ marginLeft: index === 0 ? 0 : -8 }}>
-                  <UserFace link={false} user={user} size="xs" />
-                </View>
-              ))}
-            </View>
-            <Text className="shrink text-sm font-bold text-ink">
-              {t("people.count", { count: users.length })}
-            </Text>
-          </>
-        )}
-        <Button testID={testID} variant="secondary" size="sm" onPress={onPick}>
-          {t("people.pick")}
-        </Button>
-      </View>
-      {error !== undefined && <FieldMessage error={error} />}
-    </View>
   );
 }
 

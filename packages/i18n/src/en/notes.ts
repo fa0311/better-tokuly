@@ -98,7 +98,6 @@ export default {
     cancel: "Cancel",
     save: "Change",
     done: "Done",
-    noFriends: "Once you have friends you can pick them here",
   },
   stats: {
     byHour: "Views by hour (48 h)",

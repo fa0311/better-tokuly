@@ -1,16 +1,9 @@
+import { peopleAtHand } from "@tokuly/core/friends";
 import { isBlurred } from "@tokuly/core/map";
-import {
-  inPlace,
-  MEET_LEAST,
-  MEET_MOST,
-  meetNote,
-  middleOf,
-  pickable,
-  stillThere,
-} from "@tokuly/core/meet";
-import { Check, X } from "lucide-react";
+import { MEET_LEAST, MEET_MOST, meetNote, middleOf, pickable, stillThere } from "@tokuly/core/meet";
+import { Plus, X } from "lucide-react";
 import { useState } from "react";
-import { Avatar } from "#/components/ui/avatar";
+import { PeoplePickerDialog, PersonChip } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { cn } from "#/lib/cn";
@@ -19,18 +12,17 @@ import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToPoints } from "../camera";
-import { useFriendName, useFriendsById, useFriendsKnown } from "../data";
-import { endMeet, pickToMeet, useMeet } from "../meet-store";
+import { useFriendsById, useFriendsKnown } from "../data";
+import { endMeet, meetWith, pickToMeet, useMeet } from "../meet-store";
 import { useCoveredInset, useIsWide } from "../sheet";
 import { useMapUi } from "../ui-store";
 
 /**
- * Who meets halfway, in the place of the friends' row: everybody with a pin, to be picked here or on
- * the map, and what looks for places once two are. It has one size, whoever is picked.
+ * Who meets halfway, in the place of the friends' row: picked on the map or from everybody with a pin,
+ * and what looks for places once two are. It has one size, whoever is picked.
  */
 export function MeetBar() {
   const { t } = useTranslation("map");
-  const friendName = useFriendName();
   const wide = useIsWide();
   const flyToPoints = useFlyToPoints();
   const friends = useFriendsById();
@@ -40,13 +32,9 @@ export function MeetBar() {
   const own = useLocations((state) => state.own);
   const picked = stillThere(useMeet((state) => state.picked) ?? [], pins);
 
-  // Whoever was picked before the bar came is first in it; after that nobody changes places.
-  const [shownBefore, setShown] = useState(picked);
-  const shown = inPlace(shownBefore, pickable(pins, friends, own));
-  if (shown.join() !== shownBefore.join()) setShown(shown);
-
-  const note = meetNote(shown, picked, friendsKnown && pinsKnown);
-  const full = picked.length >= MEET_MOST;
+  const there = pickable(pins, friends, own);
+  const note = meetNote(there, picked, friendsKnown && pinsKnown);
+  const [picking, setPicking] = useState(false);
   const covered = useMapUi(({ stack }) => stack.length > 0) && !wide;
   const ref = useCoveredInset<HTMLElement>("bottom", !covered);
   // Toasts stop above it: what is picked is read off it.
@@ -97,44 +85,28 @@ export function MeetBar() {
           <X className="size-5" />
         </button>
       </div>
-      <ul className="scrollbar-none flex h-[4.75rem] gap-2 overflow-x-auto px-4 py-1.5">
-        {shown.map((id) => {
-          const friend = friends[id];
-          if (!friend?.user) return null;
-          const chosen = picked.includes(id);
-          const name = friendName(friend, friend.user);
+      <div className="scrollbar-none flex h-14 items-center gap-1.5 overflow-x-auto px-4">
+        <Button
+          size="sm"
+          variant="secondary"
+          className="shrink-0"
+          icon={<Plus className="size-4" />}
+          data-testid="meet-pick"
+          onClick={() => setPicking(true)}
+        >
+          {t("meet.pick")}
+        </Button>
+        {picked.map((id) => {
+          const user = friends[id]?.user;
           return (
-            <li key={id} className="shrink-0">
-              <button
-                type="button"
-                aria-label={name}
-                aria-pressed={chosen}
-                aria-disabled={(full && !chosen) || undefined}
-                data-testid="meet-face"
-                data-user-id={id}
-                onClick={() => pickToMeet([id])}
-                className={cn(
-                  "pressable flex w-14 flex-col items-center gap-0.5",
-                  full && !chosen && "opacity-40",
-                )}
-              >
-                <span className={cn("relative rounded-[0.85rem]", chosen && "ring-4 ring-lime")}>
-                  <Avatar user={friend.user} size="md" outlined className="block" />
-                  {chosen && (
-                    <span
-                      className="absolute -right-1.5 -bottom-1.5 grid size-5 place-items-center rounded-full border-2 border-ink bg-lime text-[#17122b]"
-                      aria-hidden
-                    >
-                      <Check className="size-3" strokeWidth={4} />
-                    </span>
-                  )}
-                </span>
-                <span className="w-full truncate text-center text-[10px] font-black">{name}</span>
-              </button>
-            </li>
+            user && (
+              <div key={id} className="shrink-0">
+                <PersonChip user={user} onRemove={() => pickToMeet([id])} />
+              </div>
+            )
           );
         })}
-      </ul>
+      </div>
       <OfflineInstead className="px-4 text-xs">
         <p
           role="status"
@@ -144,6 +116,24 @@ export function MeetBar() {
           {note && t(`meet.note.${note}`, { count: picked.length + (own ? 1 : 0) })}
         </p>
       </OfflineInstead>
+      <PeoplePickerDialog
+        open={picking}
+        onOpenChange={setPicking}
+        title={t("meet.title")}
+        from={peopleAtHand(
+          "meet",
+          there.flatMap((id) => {
+            const { user, nickname, online } = friends[id] ?? {};
+            return user ? [{ user, nickname, online }] : [];
+          }),
+        )}
+        limit={MEET_MOST}
+        initial={picked.flatMap((id) => friends[id]?.user ?? [])}
+        onConfirm={(users) => {
+          meetWith(users.map(({ id }) => id));
+          setPicking(false);
+        }}
+      />
     </section>
   );
 }

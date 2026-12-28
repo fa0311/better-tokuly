@@ -12,13 +12,9 @@ import {
   spaceTagsRule,
   spaceTitleRule,
 } from "@tokuly/core/spaces/rules";
-import { Plus, X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
-import { FriendPicker } from "#/components/friend-picker";
-import { UserName, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { PeopleField } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
@@ -73,7 +69,6 @@ function Fields({
   schedule?: boolean;
   onDone(): void;
 }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -91,7 +86,6 @@ function Fields({
     const minute = minuteOf(clock);
     return date && minute !== null ? zonedMoment(date, minute, zone) : undefined;
   };
-  const [picking, setPicking] = useState(false);
 
   const form = useAppForm({
     defaultValues: {
@@ -294,51 +288,13 @@ function Fields({
         {!space && (
           <form.AppField name="invitees">
             {(field) => (
-              <div className="flex flex-col gap-1.5">
-                <p className="px-1 text-sm font-bold text-ink-soft">{t("form.invitees")}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {invitees.map((user) => (
-                    <span
-                      key={user.id}
-                      className="inline-flex h-10 max-w-full items-center gap-2 rounded-full border-2 border-line bg-surface pr-1 pl-1.5"
-                    >
-                      <Avatar user={user} size="xs" />
-                      <span className="truncate text-sm font-bold">
-                        <UserName user={user} link={false} />
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={t("picker.remove", { name: nameOf({ user }) })}
-                        onClick={() =>
-                          field.handleChange(invitees.filter((other) => other.id !== user.id))
-                        }
-                        className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-ink"
-                      >
-                        <X className="size-4" />
-                      </button>
-                    </span>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setPicking(true)}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border-2 border-dashed border-ink-faint px-4 text-sm font-bold text-ink-soft hover:border-ink hover:text-ink"
-                  >
-                    <Plus className="size-4" />
-                    {t("form.addInvitees")}
-                  </button>
-                </div>
-                <FriendPicker
-                  open={picking}
-                  onOpenChange={setPicking}
-                  title={t("form.pickInvitees")}
-                  initial={invitees.map((user) => user.id)}
-                  confirmLabel={t("picker.confirm")}
-                  onConfirm={(users) => {
-                    field.handleChange(users);
-                    setPicking(false);
-                  }}
-                />
-              </div>
+              <PeopleField
+                label={t("form.invitees")}
+                picked={invitees}
+                onChange={field.handleChange}
+                addLabel={t("form.addInvitees")}
+                title={t("form.pickInvitees")}
+              />
             )}
           </form.AppField>
         )}

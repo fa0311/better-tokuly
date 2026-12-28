@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 
 export function RowsSkeleton() {
   return (
@@ -54,4 +55,16 @@ export function Tag({ children, className }: { children: ReactNode; className?: 
 
 export function SectionTitle({ children }: { children: ReactNode }) {
   return <h2 className="px-3 pb-1 text-sm font-black text-ink-soft">{children}</h2>;
+}
+
+/** Why someone can be in a circle: ともだち and/or フォロワー. */
+export function TieTags({ friend, follower }: { friend?: boolean; follower?: boolean }) {
+  const { t } = useTranslation("circles");
+  if (!friend && !follower) return null;
+  return (
+    <span className="flex items-center gap-1.5">
+      {friend && <Tag className="bg-sky text-[#17122b]">{t("tie.friend")}</Tag>}
+      {follower && <Tag>{t("tie.follower")}</Tag>}
+    </span>
+  );
 }

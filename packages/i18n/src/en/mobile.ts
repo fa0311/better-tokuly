@@ -454,9 +454,6 @@ export default {
     friends: {
       title: "Pick friends",
       lead: 'Only the display name and picture of the friends you pick go to "{{name}}" (up to {{max}}), never their username or Tokuly ID.',
-      search: "Search friends",
-      none: "No friends yet",
-      noMatch: "Nobody found",
       give: "Give them ({{count}})",
     },
     share: {

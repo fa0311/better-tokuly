@@ -174,6 +174,7 @@ export default {
     sos: "Someone sent an SOS. Look at the live map!",
   },
   meet: {
+    pick: "Choose",
     open: "Meet halfway",
     title: "Who's meeting up?",
     find: "Find a place",

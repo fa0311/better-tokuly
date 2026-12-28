@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { school } from "@tokuly/api";
+import { type common, school } from "@tokuly/api";
 import { STUDY_ROOM_FOR } from "@tokuly/core/audience/school";
 import {
   audienceKey,
@@ -26,8 +26,8 @@ import {
 import { Globe, Lock, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
-import { InlineFriendPicker } from "#/components/friend-picker";
 import { UserName } from "#/components/identity";
+import { PeoplePicker } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -186,7 +186,7 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
     defaultValues: {
       ...(room ? roomFormOf(room) : newRoomForm()),
       subjectId: "",
-      invitees: [] as string[],
+      invitees: [] as common.UserSummary[],
     },
     onSubmit: async ({ value, formApi }) => {
       try {
@@ -197,7 +197,11 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
           return;
         }
         const response = await roomClient().createStudyRoom(
-          createRoomRequest(value, value.subjectId, value.invitees),
+          createRoomRequest(
+            value,
+            value.subjectId,
+            value.invitees.map((user) => user.id),
+          ),
         );
         setActiveSession(response.session, response.heartbeatIntervalSeconds);
         refreshSchool(queryClient, "rooms", "study");
@@ -287,11 +291,11 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
               <form.AppField name="invitees">
                 {(field) => (
                   <field.Control>
-                    {(value: string[], change) => (
-                      <InlineFriendPicker
-                        selected={value}
+                    {(value: common.UserSummary[], change) => (
+                      <PeoplePicker
+                        picked={value}
                         onChange={change}
-                        empty={t("friends.none")}
+                        className="max-h-64 overflow-y-auto"
                       />
                     )}
                   </field.Control>

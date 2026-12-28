@@ -205,7 +205,6 @@ export default {
     title: "ともだちの時間割",
     lead: "いま何の授業？ をのぞいてみよう",
     tabs: { timetables: "時間割", free: "空きコマ" },
-    none: "まだともだちがいないよ",
     empty: "まだだれも時間割を共有していないよ",
     emptyBody: "ともだちが時間割を共有すると、ここにならぶよ！",
     noClassNow: "いまは授業なし",

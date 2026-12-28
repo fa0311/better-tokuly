@@ -163,7 +163,7 @@ describe("ひま", () => {
     await strip(<FreeScreen />);
     const edit = await screen.findByTestId("free-edit");
     await act(() => fireEvent.press(edit));
-    expect(await screen.findByTestId("free-choose")).toBeOnTheScreen();
+    expect(await screen.findByTestId("plan-friend-chip-aoi")).toBeOnTheScreen();
     await act(() => fireEvent.press(screen.getByTestId("free-window-today")));
     expect(calls).toEqual([`set:${plans.FreeWindow.TODAY}:${plans.FreeAudience.CHOSEN}:aoi`]);
   });

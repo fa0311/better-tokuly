@@ -21,15 +21,16 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { AudienceField, ChosenPeople } from "#/components/audience-field";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { showRefusal, submitForm, useAppForm, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
+import { FieldMessage } from "#/components/text-field";
 import { useFriends } from "#/features/friends/data";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
 import { DaySheet, TimeSheet } from "../when-sheets";
@@ -120,7 +121,8 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
   });
   const { audience, chosen, window: picked } = useStore(form.store, (state) => state.values);
   const sending = useStore(form.store, (state) => state.isSubmitting);
-  const [picking, setPicking] = useState(false);
+  // Who chooses "chosen friends" is asked which at once.
+  const [asked, setAsked] = useState(false);
   const [more, setMore] = useState(Boolean(current?.areaName || current?.area));
   const [custom, setCustom] = useState(false);
   // The friends chosen last time, once the friend list knows who they are.
@@ -159,15 +161,20 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
             value={audience}
             onChange={(value) => {
               form.setFieldValue("audience", value);
-              if (value === plans.FreeAudience.CHOSEN && people.length === 0) setPicking(true);
+              setAsked(people.length === 0);
             }}
             people={
-              <ChosenPeople
-                testID="free-choose"
-                users={people}
-                error={needsPeople ? t("free.sheet.needPeople") : ""}
-                onPick={() => setPicking(true)}
-              />
+              <>
+                <PeopleField
+                  testID="plan-friend"
+                  startOpen={asked}
+                  addLabel={t("free.sheet.choose")}
+                  title={t("free.sheet.chooseTitle")}
+                  picked={people}
+                  onChange={(users) => form.setFieldValue("chosen", users)}
+                />
+                <FieldMessage error={needsPeople ? t("free.sheet.needPeople") : ""} />
+              </>
             }
           />
         </View>
@@ -270,18 +277,6 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
           <Text className="text-xs text-ink-soft">⏳ {t("free.sheet.expires")}</Text>
         )}
       </FormScrollView>
-      <FriendPicker
-        testID="plan-friend"
-        visible={picking}
-        title={t("free.sheet.chooseTitle")}
-        initial={people}
-        confirmLabel={t("free.sheet.choose")}
-        onConfirm={(users) => {
-          form.setFieldValue("chosen", users);
-          setPicking(false);
-        }}
-        onClose={() => setPicking(false)}
-      />
     </Sheet>
   );
 }

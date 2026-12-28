@@ -1,5 +1,4 @@
 import { useStore } from "@tanstack/react-form";
-import type { common } from "@tokuly/api";
 import {
   addDays,
   combine,
@@ -20,7 +19,7 @@ import {
   pollSlotsRule,
   pollTitleRule,
 } from "@tokuly/core/plans/rules";
-import { Plus, UserPlus, X } from "lucide-react-native";
+import { Plus, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -28,9 +27,8 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { reasonOf, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
-import { FriendPicker } from "#/features/friends/friend-picker";
+import { PeopleField } from "#/components/people-picker";
 import { useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
 import { DaySheet, TimeSheet } from "../when-sheets";
@@ -49,7 +47,6 @@ export const PollFields = withForm({
     const { colors } = useTheme();
     const zone = usePlanZone();
     const today = todayYmd(zone);
-    const [inviting, setInviting] = useState(false);
     const [picking, setPicking] = useState<{ index: number; end: boolean } | null>(null);
     const value = useStore(form.store, (state) => state.values);
     const setTime = (index: number, patch: Partial<TimeRange>) =>
@@ -215,31 +212,14 @@ export const PollFields = withForm({
           </Text>
         </View>
 
-        <View className="gap-2">
-          <Text className="px-1 text-sm font-bold text-ink-soft">
-            {t("plans:poll.form.invitees")}
-          </Text>
-          {value.invitees.map((user) => (
-            <InviteeRow
-              key={user.id}
-              user={user}
-              onRemove={() =>
-                form.setFieldValue(
-                  "invitees",
-                  value.invitees.filter((other) => other.id !== user.id),
-                )
-              }
-            />
-          ))}
-          <Button
-            testID="poll-form-invite"
-            variant="secondary"
-            icon={<UserPlus size={18} color={colors.ink} />}
-            onPress={() => setInviting(true)}
-          >
-            {t("plans:poll.form.addInvitees")}
-          </Button>
-        </View>
+        <PeopleField
+          testID="poll-friend"
+          label={t("plans:poll.form.invitees")}
+          addLabel={t("plans:poll.form.addInvitees")}
+          title={t("plans:poll.form.inviteesTitle")}
+          picked={value.invitees}
+          onChange={(invitees) => form.setFieldValue("invitees", invitees)}
+        />
 
         <Section>
           <SwitchRow
@@ -284,18 +264,6 @@ export const PollFields = withForm({
           )}
         </form.AppField>
 
-        <FriendPicker
-          testID="poll-friend"
-          visible={inviting}
-          title={t("plans:poll.form.inviteesTitle")}
-          initial={value.invitees}
-          confirmLabel={t("plans:picker.confirm")}
-          onConfirm={(invitees) => {
-            form.setFieldValue("invitees", invitees);
-            setInviting(false);
-          }}
-          onClose={() => setInviting(false)}
-        />
         {picking && editing && (
           <TimeSheet
             visible
@@ -340,26 +308,6 @@ function TimeButton({
         {value || "--:--"}
       </Text>
     </Pressable>
-  );
-}
-
-function InviteeRow({ user, onRemove }: { user: common.UserSummary; onRemove(): void }) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("plans");
-  const { colors } = useTheme();
-  return (
-    <View className="flex-row items-center gap-3 rounded-2xl bg-surface px-3 py-2">
-      <UserFace link={false} user={user} size="sm" />
-      <UserName link={false} user={user} size="md" className="font-black text-ink" />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("picker.remove", { name: nameOf({ user: user }) })}
-        onPress={onRemove}
-        className="size-9 items-center justify-center rounded-full active:bg-surface-2"
-      >
-        <X size={18} color={colors["ink-soft"]} />
-      </Pressable>
-    </View>
   );
 }
 

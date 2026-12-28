@@ -8,7 +8,7 @@ import { useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
-import { useAddMember } from "./actions";
+import { useAddMembers } from "./actions";
 import { useLists } from "./data";
 import { ListCard } from "./list-card";
 import { ListEditor } from "./list-editor";
@@ -35,7 +35,7 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
   const lists = useLists();
-  const add = useAddMember();
+  const add = useAddMembers();
   const [creating, setCreating] = useState(false);
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const name = nameOf({ user });
@@ -95,7 +95,7 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
                     icon={<Plus size={16} color={colors["on-brand"]} />}
                     onPress={() =>
                       add.mutate(
-                        { listId: list.id, userId: user.id },
+                        { listId: list.id, users: [user] },
                         {
                           onSuccess: (done) => {
                             if (done) setAdded((current) => new Set(current).add(list.id));

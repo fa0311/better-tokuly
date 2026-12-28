@@ -24,13 +24,13 @@ import { ImagePlus, Smile, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { AudienceField, ChosenPeople } from "#/components/audience-field";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { asAccount } from "#/features/session/as-account";
@@ -77,7 +77,7 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [where] = useState(spot);
-  const [picking, setPicking] = useState<"stamp" | "people">();
+  const [picking, setPicking] = useState<"stamp">();
   const photos = usePhotoUploads(DROP_PICTURES_MAX, { purpose: media.AssetPurpose.DROP });
 
   const draftOf = ({ stamp, people, ...value }: typeof EMPTY): DropDraft => ({
@@ -192,10 +192,13 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
               onChange: (id) => form.setFieldValue("circleId", id),
             }}
             people={
-              <ChosenPeople
-                testID="leave-drop-people"
-                users={people}
-                onPick={() => setPicking("people")}
+              <PeopleField
+                testID="leave-drop-friend"
+                addLabel={t("drops.form.choose")}
+                title={t("drops.form.chooseTitle")}
+                limit={DROP_PEOPLE_MAX}
+                picked={people}
+                onChange={(users) => form.setFieldValue("people", users)}
               />
             }
           />
@@ -240,19 +243,6 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
       <StampPicker
         visible={picking === "stamp"}
         onPick={(picked) => form.setFieldValue("stamp", picked)}
-        onClose={() => setPicking(undefined)}
-      />
-      <FriendPicker
-        testID="leave-drop-friend"
-        visible={picking === "people"}
-        title={t("drops.form.chooseTitle")}
-        initial={people}
-        limit={DROP_PEOPLE_MAX}
-        confirmLabel={t("common:actions.done")}
-        onConfirm={(chosen) => {
-          form.setFieldValue("people", chosen);
-          setPicking(undefined);
-        }}
         onClose={() => setPicking(undefined)}
       />
     </FormScrollView>

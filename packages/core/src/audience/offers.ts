@@ -65,9 +65,9 @@ export const VLOG_FOR = {
 } as const satisfies AudienceOffer<string>;
 
 export const STORY_FOR = {
-  friends: "friends",
-  chosen: "chosen",
-} as const satisfies AudienceOffer<string>;
+  friends: Visibility.FRIENDS,
+  chosen: Visibility.CHOSEN,
+} as const satisfies AudienceOffer<common.Visibility>;
 
 /** A note; `chosen` is one that names people (`Audience.directUserIds`). */
 export const NOTE_FOR = {

@@ -10,11 +10,11 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, NS, roomClient } from "./data";
@@ -148,15 +148,14 @@ export function InviteSheet({
           </Button>
         </View>
       </Sheet>
-      <FriendPicker
+      <PeoplePickerSheet
         testID="room-friend"
         visible={visible && picking}
         title={t("rooms.invite")}
-        lead={t("rooms.inviteLead")}
-        initial={[]}
+        description={t("rooms.inviteLead")}
         taken={taken}
         confirmLabel={t("rooms.inviteAction")}
-        busy={invite.isPending}
+        loading={invite.isPending}
         onConfirm={(chosen) => {
           if (chosen.length > 0) invite.mutate(chosen.map((user) => user.id));
           else setPicking(false);

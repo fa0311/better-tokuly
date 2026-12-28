@@ -261,7 +261,12 @@ function Members({
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
       />
-      {adding && <AddMembers list={list} onClose={() => setAdding(false)} />}
+      <AddMembers
+        list={list}
+        taken={rows.map(({ id }) => id)}
+        visible={adding}
+        onClose={() => setAdding(false)}
+      />
     </>
   );
 }

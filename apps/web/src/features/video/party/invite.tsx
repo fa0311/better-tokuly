@@ -1,17 +1,16 @@
 import { useMutation } from "@tanstack/react-query";
-import { maxItems, video } from "@tokuly/api";
+import { type common, maxItems, video } from "@tokuly/api";
 import { ownAddress } from "@tokuly/core/hosts";
 import { Check, Copy, Send } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { InlineFriendPicker } from "#/components/friend-picker";
+import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
-import { useAllFriends } from "#/lib/friends";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient } from "../api";
 
@@ -51,7 +50,7 @@ export function InviteDialog({
   const link = partyLink(code);
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<common.UserSummary[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,9 +67,9 @@ export function InviteDialog({
     };
   }, [open, link]);
 
-  const friends = useAllFriends(open && canInviteFriends);
   const invite = useMutation({
-    mutationFn: () => partyClient().inviteToParty({ partyId, userIds: picked }),
+    mutationFn: () =>
+      partyClient().inviteToParty({ partyId, userIds: picked.map((user) => user.id) }),
     onSuccess: () => {
       toast.success(t("party.invite.sent", { count: picked.length }));
       setPicked([]);
@@ -121,33 +120,26 @@ export function InviteDialog({
         {canInviteFriends && (
           <section>
             <h3 className="font-black">{t("party.invite.friends")}</h3>
-            {friends.isPending || (friends.data?.length ?? 0) > 0 ? (
-              <>
-                <div className="mt-2">
-                  <InlineFriendPicker
-                    selected={picked}
-                    onChange={setPicked}
-                    empty={t("party.invite.noFriends")}
-                    limit={MAX_INVITES}
-                    className="max-h-56 overflow-y-auto"
-                  />
-                </div>
-                <Button
-                  className="mt-3"
-                  block
-                  icon={<Send className="size-4" />}
-                  disabled={picked.length === 0}
-                  loading={invite.isPending}
-                  onClick={() => invite.mutate()}
-                >
-                  {picked.length > 0
-                    ? t("party.invite.send", { count: picked.length })
-                    : t("party.invite.pick")}
-                </Button>
-              </>
-            ) : (
-              <p className="mt-1 text-sm text-ink-faint">{t("party.invite.noFriends")}</p>
-            )}
+            <div className="mt-2">
+              <PeoplePicker
+                picked={picked}
+                onChange={setPicked}
+                limit={MAX_INVITES}
+                className="max-h-56 overflow-y-auto"
+              />
+            </div>
+            <Button
+              className="mt-3"
+              block
+              icon={<Send className="size-4" />}
+              disabled={picked.length === 0}
+              loading={invite.isPending}
+              onClick={() => invite.mutate()}
+            >
+              {picked.length > 0
+                ? t("party.invite.send", { count: picked.length })
+                : t("party.invite.pick")}
+            </Button>
           </section>
         )}
       </div>

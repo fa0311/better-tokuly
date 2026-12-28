@@ -12,6 +12,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { SmilePlus } from "lucide-react";
 import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
+import { PeopleField } from "#/components/people-picker";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -20,7 +21,6 @@ import { EmojiPicker } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { anniversaryClient, keys } from "../api";
 import { todayYmd } from "../dates";
-import { FriendChips } from "../friend-chips";
 
 /** Creates a countdown, or changes one: what, which day, every year or once, and who sees it. */
 export function CountdownDialog({
@@ -184,11 +184,11 @@ export function CountdownDialog({
             >
               {(field) => (
                 <div>
-                  <FriendChips
-                    users={field.state.value}
+                  <PeopleField
+                    picked={field.state.value}
                     onChange={field.handleChange}
                     addLabel={t("countdown.form.choose")}
-                    pickerTitle={t("countdown.form.chooseTitle")}
+                    title={t("countdown.form.chooseTitle")}
                   />
                   <field.Errors namespace="plans" />
                 </div>

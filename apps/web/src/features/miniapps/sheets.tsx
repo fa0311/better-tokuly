@@ -5,9 +5,9 @@ import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNewest } from "#/components/identity";
+import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { FriendPicker } from "#/features/chat";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
 import { cn } from "#/lib/cn";
@@ -173,10 +173,10 @@ export function FriendsSheet({
       onOpenChange={(next) => !next && onCancel()}
       title={t("friends.title")}
       description={t("friends.lead", { name: miniAppName, max })}
-      className="sm:h-[min(40rem,calc(100dvh-4rem))]"
+      className="h-[85dvh] sm:h-[min(40rem,calc(100dvh-4rem))]"
       footer={open && <GiveButton count={selected.length} onGive={() => onPick(selected)} />}
     >
-      <FriendPicker selected={selected} onChange={setSelected} limit={max} />
+      <PeoplePicker picked={selected} onChange={setSelected} limit={max} empty="groupPeople" />
     </Dialog>
   );
 }

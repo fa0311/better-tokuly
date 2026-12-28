@@ -7,8 +7,8 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { FriendPicker } from "#/components/friend-picker";
 import { UserLink, UserName, useNameOf } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -278,10 +278,11 @@ function StartCounterDialog({
           )}
         </form.AppField>
       </FormDialog>
-      <FriendPicker
+      <PeoplePickerDialog
         open={picking}
         onOpenChange={setPicking}
         title={t("anniv.pickFriend")}
+        initial={friend ? [friend] : []}
         single
         onConfirm={(users) => {
           form.setFieldValue("friend", users[0]);
