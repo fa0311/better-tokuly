@@ -16,8 +16,8 @@ env:
 - extendedWaitUntil:
     visible: { id: "bookmark-${output.note}" }
     timeout: 15000
-- assertVisible: "maestro shelf 1"
 - takeScreenshot: bookmarks
+- tapOn: { id: "bookmarks-collection" }
 - tapOn: "maestro shelf 1"
 - assertVisible: { id: "collection-menu" }
 - assertVisible: { id: "bookmark-${output.note}" }
