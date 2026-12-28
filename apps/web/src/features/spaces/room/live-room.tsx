@@ -30,6 +30,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { OfflineLine } from "#/components/ui/offline-line";
 import { HeaderButton, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
@@ -389,37 +390,44 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                 {t("room.audience")}
               </h2>
               {inside || moderator ? (
-                <>
-                  {listeners.length > 0 && (
-                    <ul
-                      className="grid grid-cols-4 gap-1 sm:grid-cols-6 lg:grid-cols-4"
-                      data-testid="audience"
-                    >
-                      {(moderator ? quiet : listeners).map((entry) => (
-                        <AudienceTile
-                          key={entry.user?.id}
-                          participant={entry}
-                          voices={voices}
-                          onOpen={() => setSelected(entry)}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                  <LoadMore query={everyone.paging} />
-                  {/* People who keep their online status to themselves are counted, never named. */}
-                  {hiddenListeners > 0 && (
-                    <p className="mt-2 text-xs font-bold text-ink-faint" data-testid="hidden-count">
-                      {t(listeners.length > 0 ? "room.hiddenMore" : "room.hiddenOnly", {
-                        count: hiddenListeners,
-                      })}
-                    </p>
-                  )}
-                  {everyone.data && listeners.length === 0 && hiddenListeners === 0 && (
-                    <p className="rounded-2xl border-2 border-dashed border-line px-4 py-5 text-center text-sm font-bold text-ink-faint">
-                      {t("room.audienceEmpty")}
-                    </p>
-                  )}
-                </>
+                notRead(everyone.paging) ? (
+                  <NotRead compact query={everyone.paging} namespace="spaces" loading={null} />
+                ) : (
+                  <>
+                    {listeners.length > 0 && (
+                      <ul
+                        className="grid grid-cols-4 gap-1 sm:grid-cols-6 lg:grid-cols-4"
+                        data-testid="audience"
+                      >
+                        {(moderator ? quiet : listeners).map((entry) => (
+                          <AudienceTile
+                            key={entry.user?.id}
+                            participant={entry}
+                            voices={voices}
+                            onOpen={() => setSelected(entry)}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                    <LoadMore query={everyone.paging} />
+                    {/* People who keep their online status to themselves are counted, never named. */}
+                    {hiddenListeners > 0 && (
+                      <p
+                        className="mt-2 text-xs font-bold text-ink-faint"
+                        data-testid="hidden-count"
+                      >
+                        {t(listeners.length > 0 ? "room.hiddenMore" : "room.hiddenOnly", {
+                          count: hiddenListeners,
+                        })}
+                      </p>
+                    )}
+                    {everyone.data && listeners.length === 0 && hiddenListeners === 0 && (
+                      <p className="rounded-2xl border-2 border-dashed border-line px-4 py-5 text-center text-sm font-bold text-ink-faint">
+                        {t("room.audienceEmpty")}
+                      </p>
+                    )}
+                  </>
+                )
               ) : (
                 <p className="rounded-2xl bg-surface px-4 py-4 text-sm font-bold text-ink-soft">
                   {t("room.audienceOutside", { count: space.listenerCount })}

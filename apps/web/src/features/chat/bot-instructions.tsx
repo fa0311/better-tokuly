@@ -13,13 +13,13 @@ import * as v from "valibot";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import { useAssistSettings } from "./ai-settings";
 import { assistClient, chatKeys } from "./api";
-import { errorMessage } from "./errors";
 
 /**
  * 「Tokuly Bot への指示」 in a conversation's info, where the bot is a member: what the members ask
@@ -109,7 +109,6 @@ function InstructionsDialog({
     if (needsConsent && question.current) setRoom(question.current.offsetHeight);
   });
   const ready = read !== undefined && settings.data !== undefined;
-  const failed = query.error ?? settings.error;
 
   return (
     <form.AppForm>
@@ -143,12 +142,13 @@ function InstructionsDialog({
               </div>
             )}
           </>
-        ) : failed ? (
-          <p role="alert" className="text-sm font-bold text-danger">
-            {errorMessage(failed)}
-          </p>
         ) : (
-          <Skeleton className="h-60 w-full" />
+          <NotRead
+            compact
+            query={[query, settings]}
+            namespace="chat"
+            loading={<Skeleton className="h-60 w-full" />}
+          />
         )}
       </FormDialog>
       <ConfirmDialog

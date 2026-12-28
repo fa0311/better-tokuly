@@ -16,6 +16,7 @@ import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
@@ -93,11 +94,8 @@ export function VlogsScreen({
 function FriendVlogs() {
   const today = useAccountToday();
   const friends = useFriendVlogs();
-  if (friends.isPending) return <HoursSkeleton />;
-  if (friends.isLoadingError)
-    return (
-      <LoadFailed error={friends.error} retry={() => void friends.refetch()} namespace="moments" />
-    );
+  if (notRead(friends))
+    return <NotRead query={friends} namespace="moments" loading={<HoursSkeleton />} />;
   const hours = vlogHours(friends.data?.pages.flatMap((page) => page.vlogs) ?? []);
   if (hours.length === 0) return <Nothing of="friendsVlogs" />;
   return (
@@ -165,10 +163,8 @@ function GroupHours({ conversationId }: { conversationId: string }) {
       >
         {t("vlog.playGroup")}
       </Button>
-      {group.isPending ? (
-        <HoursSkeleton />
-      ) : group.isLoadingError ? (
-        <LoadFailed error={group.error} retry={() => void group.refetch()} namespace="moments" />
+      {notRead(group) ? (
+        <NotRead query={group} namespace="moments" loading={<HoursSkeleton />} />
       ) : vlogs.length === 0 ? (
         <EmptyState emoji="🎞️" title={t("vlog.groupEmpty")} body={t("vlog.groupEmptyBody")} />
       ) : (
@@ -248,10 +244,8 @@ function MyVlogs({
         {t("vlog.playDay")}
       </Button>
       <DayVideoButton key={date} date={date} empty={vlogs.length === 0} />
-      {mine.isPending ? (
-        <HoursSkeleton />
-      ) : mine.isLoadingError ? (
-        <LoadFailed error={mine.error} retry={() => void mine.refetch()} namespace="moments" />
+      {notRead(mine) ? (
+        <NotRead query={mine} namespace="moments" loading={<HoursSkeleton />} />
       ) : vlogs.length === 0 ? (
         <EmptyState emoji="🎞️" title={t("vlog.mineEmpty")} body={t("vlog.mineEmptyBody")} />
       ) : (

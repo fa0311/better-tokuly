@@ -17,10 +17,6 @@ export default {
   joined: "Joined",
   memberCount_one: "{{formatted}} member",
   memberCount_other: "{{formatted}} members",
-  notFound: {
-    title: "We can't find that community",
-    body: "It may be gone, or it may be invite-only.",
-  },
   category: {
     school: "School & class",
     club: "Clubs",

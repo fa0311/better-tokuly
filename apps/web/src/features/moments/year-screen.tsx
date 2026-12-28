@@ -5,13 +5,12 @@ import { momentQueries } from "@tokuly/core/moments";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { momentClient } from "./api";
@@ -35,7 +34,7 @@ export function MomentYearScreen() {
       staleTime: 60_000,
     })),
   });
-  const failed = months.find((month) => month.isLoadingError);
+  const failed = months.some((month) => month.isLoadingError);
   const ready = months.every((month) => month.data !== undefined);
   const loaded = months.flatMap((month) => (month.data ? [month.data] : []));
   const posted = ready ? loaded.reduce((sum, month) => sum + month.postedCount, 0) : undefined;
@@ -76,13 +75,7 @@ export function MomentYearScreen() {
       </section>
 
       {failed ? (
-        <LoadFailed
-          error={failed.error}
-          retry={() => {
-            for (const month of months) if (readFailed(month)) void month.refetch();
-          }}
-          namespace="moments"
-        />
+        <NotRead query={months} namespace="moments" />
       ) : (
         <>
           {posted === 0 && <Nothing of="momentsYear" />}

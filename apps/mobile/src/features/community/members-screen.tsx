@@ -8,7 +8,7 @@ import { useDebounce } from "use-debounce";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { useMe } from "#/features/session/store";
 import { itemsOf, NS, useCommunity, useMembers } from "./data";
@@ -86,11 +86,9 @@ export function MembersScreen({ handle }: { handle: string }) {
           </View>
         }
         ListEmptyComponent={
-          list.isPending ? (
-            <Spinner />
-          ) : list.isLoadingError ? (
+          notRead(list) ? (
             <View className="px-4">
-              <LoadFailed error={list.error} namespace={NS} retry={() => void list.refetch()} />
+              <NotRead query={list} namespace={NS} />
             </View>
           ) : (
             <EmptyState emoji="🔍" title={t("members.none")} />

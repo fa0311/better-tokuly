@@ -24,15 +24,14 @@ import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { openDirectChat } from "#/features/chat";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -81,10 +80,8 @@ export function MembersTab({ community: c }: { community: community.Community })
         />
       </div>
       <div className="mt-3 rounded-card bg-surface p-1.5">
-        {members.isPending ? (
-          <Skeleton className="h-14" />
-        ) : readFailed(members) ? (
-          <LoadFailed error={members.error} retry={() => void members.refetch()} namespace={NS} />
+        {notRead(members) ? (
+          <NotRead query={members} namespace={NS} loading={<Skeleton className="h-14" />} />
         ) : members.items?.length === 0 ? (
           <EmptyState emoji="🔍" title={t("members.none")} />
         ) : (

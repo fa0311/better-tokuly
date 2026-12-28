@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ask, errorReason, toMillis } from "@tokuly/api";
 import { askKeys, hintOnOffer, knownFlame } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
+import { unreadBecause } from "@tokuly/core/query";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
 import { UserName } from "#/components/identity";
@@ -303,6 +304,7 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
   // What this confirmation is for, whatever the list says since: a retried tap asks for the same hint at the same price.
   const offerOf = (shown: ask.Flame) => ({ ...hintOnOffer(shown), key: crypto.randomUUID() });
   const [{ position, price, key }, setOffer] = useState(() => offerOf(flame));
+  const balanceFailed = unreadBecause(balance.read) === "failed";
   const short = balance.coins !== undefined && balance.coins < price;
 
   const buy = useMutation({
@@ -369,32 +371,37 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
             <Coins amount={price} />
           </dd>
         </div>
-        <div className="flex items-center justify-between" data-testid="hint-balance">
-          <dt>{t("flames.purchase.balance")}</dt>
-          <dd className="flex h-6 items-center">
-            {balance.coins === undefined ? (
-              <Skeleton className="h-5 w-14 rounded-full" />
-            ) : (
-              <Coins amount={balance.coins} />
-            )}
-          </dd>
-        </div>
-        <div
-          className="flex items-center justify-between border-t-2 border-line pt-2"
-          data-testid="hint-after"
-        >
-          <dt>{t("flames.purchase.after")}</dt>
-          <dd className="flex h-6 items-center">
-            {balance.coins === undefined ? (
-              <Skeleton className="h-5 w-14 rounded-full" />
-            ) : short ? (
-              "－"
-            ) : (
-              <Coins amount={balance.coins - price} />
-            )}
-          </dd>
-        </div>
+        {!balanceFailed && (
+          <>
+            <div className="flex items-center justify-between" data-testid="hint-balance">
+              <dt>{t("flames.purchase.balance")}</dt>
+              <dd className="flex h-6 items-center">
+                {balance.coins === undefined ? (
+                  <Skeleton className="h-5 w-14 rounded-full" />
+                ) : (
+                  <Coins amount={balance.coins} />
+                )}
+              </dd>
+            </div>
+            <div
+              className="flex items-center justify-between border-t-2 border-line pt-2"
+              data-testid="hint-after"
+            >
+              <dt>{t("flames.purchase.after")}</dt>
+              <dd className="flex h-6 items-center">
+                {balance.coins === undefined ? (
+                  <Skeleton className="h-5 w-14 rounded-full" />
+                ) : short ? (
+                  "－"
+                ) : (
+                  <Coins amount={balance.coins - price} />
+                )}
+              </dd>
+            </div>
+          </>
+        )}
       </dl>
+      {balanceFailed && <NotRead compact query={balance.read} />}
       <div className="mt-3">
         <FormError data-testid="hint-short" error={wrong} />
       </div>

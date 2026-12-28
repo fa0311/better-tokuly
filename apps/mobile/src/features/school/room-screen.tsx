@@ -31,13 +31,13 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -72,18 +72,12 @@ export function RoomScreen() {
   const { roomId = "" } = useLocalSearchParams<{ roomId: string }>();
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const {
-    data: room,
-    isPending,
-    isError,
-    error,
-    refetch,
-    isLoadingError,
-  } = useQuery({
+  const query = useQuery({
     // Timer changes pushed while the room is read are newer: the journal applies them to the answer.
     ...schoolQueries.room(roomClient, roomId, syncClock),
     persister: journal,
   });
+  const room = query.data;
   const [closed, setClosed] = useState(false);
   const [bursts, setBursts] = useState<Burst[]>([]);
 
@@ -142,24 +136,26 @@ export function RoomScreen() {
     };
   }, [roomId, queryClient]);
 
-  if (isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !room || closed || room.closedAt) {
+  const toList = (
+    <Button onPress={() => router.replace("/school/rooms")}>{t("rooms.backToList")}</Button>
+  );
+  if (closed || room?.closedAt)
     return (
-      <Page testID="room-gone">
+      <Page>
         <EmptyState
           emoji="🚪"
-          title={closed || room?.closedAt ? t("rooms.closedTitle") : t("errors:ROOM_NOT_FOUND")}
+          title={t("rooms.closedTitle")}
           body={t("rooms.closedBody")}
-          action={
-            <Button onPress={() => router.replace("/school/rooms")}>{t("rooms.backToList")}</Button>
-          }
+          action={toList}
         />
       </Page>
     );
-  }
+  if (!room || notRead(query))
+    return (
+      <Page>
+        <NotRead query={query} namespace={NS} gone={toList} />
+      </Page>
+    );
   return <Room room={room} bursts={bursts} />;
 }
 
