@@ -1672,6 +1672,10 @@
 # (TOKULY_PLANS_MORNING_HOUR; console; restart: api, worker)
 # morning_hour = 8
 
+# Seconds a check-in code is shown before it changes. A code is accepted for one more period.
+# (TOKULY_PLANS_CHECK_IN_CODE_SECONDS; console; restart: api, worker)
+# check_in_code_seconds = 60
+
 [school]
 
 # Seconds without a heartbeat after which a study session (and a stay in a study room) is ended by
@@ -2086,7 +2090,7 @@
 # (TOKULY_COMMUNITY_ANONYMOUS_MIN_MEMBERS; restart: api, worker)
 # anonymous_min_members = 5
 
-# Days a removed thread, reply or event keeps its content and uploads, counted from its removal, so
+# Days a removed thread, reply or plan keeps its content and uploads, counted from its removal, so
 # that it can still be reported and acted on. After that it is purged.
 # (TOKULY_COMMUNITY_REMOVED_RETENTION_DAYS; console; restart: api, worker)
 # removed_retention_days = 30
@@ -2098,10 +2102,6 @@
 # Seconds between two passes of the worker that recomputes which communities are trending.
 # (TOKULY_COMMUNITY_TREND_INTERVAL_SECONDS; console; restart: api, worker)
 # trend_interval_seconds = 900
-
-# Seconds an event check-in code is shown before it changes.
-# (TOKULY_COMMUNITY_CHECK_IN_CODE_SECONDS; console; restart: api, worker)
-# check_in_code_seconds = 60
 
 [dev]
 
@@ -2334,4 +2334,4 @@
 # Subject types on which one person may hold several distinct emoji (`SubjectType` names without the
 # `SUBJECT_TYPE_` prefix, comma separated). Every other type takes one reaction per person.
 # (TOKULY_ENGAGEMENT_MULTI_REACTION_TYPES; console; empty is a value; restart: api, worker)
-# multi_reaction_types = ["COMMUNITY_THREAD", "COMMUNITY_REPLY", "COMMUNITY_EVENT", "PLAN"]
+# multi_reaction_types = ["COMMUNITY_THREAD", "COMMUNITY_REPLY", "PLAN"]
