@@ -28,9 +28,9 @@ export interface Point {
   lng: number;
 }
 
-/** What a flag on the map stands for. */
+/** What a flag on the map stands for: a plan. */
 export interface FlagSubject {
-  kind: "plan" | "event";
+  kind: "plan";
   id: string;
 }
 

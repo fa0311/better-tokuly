@@ -361,7 +361,8 @@ mod tests {
             ("/g/neko", SUBJECT_TYPE_COMMUNITY, "neko"),
             ("/g/neko/manage/roles", SUBJECT_TYPE_COMMUNITY, "neko"),
             ("/g/neko/t/bXou6FpLkfK", SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK"),
-            ("/g/neko/events/abc", SUBJECT_TYPE_COMMUNITY_EVENT, "abc"),
+            // The address a plan of a community had as an event.
+            ("/g/neko/events/abc", SUBJECT_TYPE_PLAN, "abc"),
         ] {
             assert_eq!(named(path), Some((kind, id.to_owned())), "{path}");
         }
@@ -385,7 +386,7 @@ mod tests {
         );
         assert_eq!(
             named(community::event("neko", "abc").as_str()),
-            Some((SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned()))
+            Some((SubjectType::SUBJECT_TYPE_PLAN, "abc".to_owned()))
         );
     }
 

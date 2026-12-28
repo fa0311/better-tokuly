@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, common, engagement } from "@tokuly/api";
+import { chat, common, community, engagement } from "@tokuly/api";
 import { storeCreated } from "@tokuly/core/chat";
+import { can } from "@tokuly/core/community";
 import { mayNamePlace } from "@tokuly/core/places";
 import {
   draftFromStart,
@@ -22,7 +23,8 @@ import { Text } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
-import { Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Spinner } from "#/components/page";
+import { useCommunity } from "#/features/community/data";
 import { noteMade } from "#/features/engagement/next-step";
 import { useAllFriends } from "#/features/map/data";
 import { endMeet } from "#/features/map/meet-store";
@@ -51,6 +53,13 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   const friends = useAllFriends();
   const place = usePlace(start.placeId ?? "");
   const people = useQuery(startPeople(api, start, myId));
+  const from = useCommunity(start.community ?? "");
+  // Whose plan it is can be chosen where the viewer may plan for the community it was started from.
+  const offered =
+    from.data && can(from.data, community.Permission.CREATE_EVENT)
+      ? { id: from.data.id, handle: from.data.handle, name: from.data.name }
+      : undefined;
+  const [busy, setBusy] = useState(false);
   const [toGroup, setToGroup] = useState(false);
   const [draft] = useState(takePlanDraft);
 
@@ -67,6 +76,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
       draft,
       people: people.data,
       place: found,
+      circle: offered,
       viewerId: myId,
       unnamed: t("plan.start.spot"),
       zone,
@@ -121,6 +131,8 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   // The form opens with what it was started from in it: nothing comes in under the finger.
   if ((start.inviteeIds.length > 0 && friends.isLoading) || place.isLoading || people.isLoading)
     return <Spinner />;
+  // Without its community it would be sent to friends instead: the form waits for it.
+  if (start.community && notRead(from)) return <NotRead query={from} namespace="community" />;
   return (
     <Page testID="plan-new">
       {placeLeftOut && (
@@ -148,7 +160,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
         </Text>
       )}
       <form.AppForm>
-        <PlanFields form={form} withInvitees />
+        <PlanFields form={form} withInvitees offered={offered} cover={undefined} onBusy={setBusy} />
       </form.AppForm>
       {people.data?.tellsGroup && (
         <SwitchRow
@@ -160,9 +172,13 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
         />
       )}
       <form.AppForm>
-        <form.SubmitButton testID="plan-create" size="lg" block>
-          {t("plan.create")}
-        </form.SubmitButton>
+        <form.Subscribe selector={(state) => Boolean(state.values.circle)}>
+          {(forCommunity) => (
+            <form.SubmitButton testID="plan-create" size="lg" block disabled={busy}>
+              {t(forCommunity ? "plan.createIn" : "plan.create")}
+            </form.SubmitButton>
+          )}
+        </form.Subscribe>
       </form.AppForm>
     </Page>
   );

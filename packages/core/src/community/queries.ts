@@ -5,7 +5,6 @@ import { type DirectoryOptions, communityKeys as keys, type ThreadListOptions } 
 type Communities = ClientSource<typeof community.CommunityService>;
 type Boards = ClientSource<typeof community.CommunityBoardService>;
 type Moderation = ClientSource<typeof community.CommunityModerationService>;
-type Events = ClientSource<typeof community.CommunityEventService>;
 type Discovery = ClientSource<typeof community.CommunityDiscoveryService>;
 
 const PAGE_SIZE = 20;
@@ -220,42 +219,6 @@ export const communityQueries = {
       return { items: response.replies, nextCursor: cursorOf(response) };
     }),
 
-  // ───────────── Events ─────────────
-
-  events: (client: Events, communityId: string, past: boolean) =>
-    paged(keys.events(communityId, past), async (cursor) => {
-      const response = await client().listEvents({ communityId, past, page: pageOf(cursor) });
-      return { items: response.events, nextCursor: cursorOf(response) };
-    }),
-
-  myEvents: (client: Events) =>
-    paged(keys.myEvents, async (cursor) => {
-      const response = await client().listMyEvents({ page: pageOf(cursor) });
-      return { items: response.events, nextCursor: cursorOf(response) };
-    }),
-
-  /** One event; `null` when it was removed or is not the caller's to read. */
-  event: (client: Events, eventId: string) => ({
-    queryKey: keys.event(eventId),
-    queryFn: async () => (await client().getEvent({ eventId })).event ?? null,
-  }),
-
-  attendees: (
-    client: Events,
-    eventId: string,
-    status: community.AttendanceStatus,
-    checkedInOnly: boolean,
-  ) =>
-    paged(keys.attendees(eventId, status, checkedInOnly), async (cursor) => {
-      const response = await client().listAttendees({
-        eventId,
-        status,
-        checkedInOnly,
-        page: pageOf(cursor, 30),
-      });
-      return { items: response.attendees, nextCursor: cursorOf(response) };
-    }),
-
   // ───────────── Staff ─────────────
 
   bans: (client: Moderation, communityId: string) =>
@@ -285,7 +248,7 @@ export const communityQueries = {
       return { items: response.entries, nextCursor: cursorOf(response) };
     }),
 
-  /** What a post or an event says and said before each edit; read when it is opened, kept nowhere. */
+  /** What a post or a plan says and said before each edit; read when it is opened, kept nowhere. */
   contentHistory: (client: Moderation, content: community.ContentRef["content"]) => ({
     queryKey: keys.history(content),
     queryFn: () => client().getContentHistory({ content: { content } }),

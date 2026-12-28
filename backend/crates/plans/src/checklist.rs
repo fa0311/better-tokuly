@@ -8,8 +8,10 @@ use tokuly_core::prelude::*;
 use tokuly_proto::plans::{plans_event::Event as Push, *};
 
 use crate::{
-    Plans, input,
-    plan::{Access, load_access, participant_ids},
+    Plans,
+    circle::{Asker, Circle},
+    input,
+    plan::{Access, PlanRow, load_access, participant_ids},
 };
 
 const MAX_TEXT: usize = 100;
@@ -78,6 +80,15 @@ fn item_kind(kind: ChecklistKind) -> i16 {
     }
 }
 
+fn item_not_found() -> AppError {
+    AppError::not_found("ITEM_NOT_FOUND", "checklist item not found")
+}
+
+/// Of an item, that its plan is not there says that the item is not.
+fn no_item(error: AppError) -> AppError {
+    if error.is_not_found() { item_not_found() } else { error }
+}
+
 /// What a caller wants changed about an item.
 pub(crate) struct ItemChange<'a> {
     pub text: Option<&'a str>,
@@ -87,29 +98,34 @@ pub(crate) struct ItemChange<'a> {
 }
 
 impl Plans {
+    /// The plan of an item and whose it is, asked before a transaction.
+    async fn plan_of_item(&self, asker: &Asker, item_id: Uuid) -> AppResult<(Uuid, Circle)> {
+        let plan_id: Uuid = sqlx::query_scalar("SELECT plan_id FROM plan_checklist_items WHERE id = $1")
+            .bind(item_id)
+            .fetch_optional(&self.core.db)
+            .await?
+            .ok_or_else(item_not_found)?;
+        let circle = self.circle_of(asker, plan_id).await.map_err(no_item)?;
+        circle.ensure_takes_part()?;
+        Ok((plan_id, circle))
+    }
+
     /// An item together with the caller's access to its plan. Someone who is
     /// not in the plan gets `ITEM_NOT_FOUND`, like for an item that does not exist.
     async fn checklist_item(
         &self,
         conn: &mut PgConnection,
         item_id: Uuid,
-        user_id: Uuid,
+        asker: &Asker,
+        (plan_id, circle): &(Uuid, Circle),
     ) -> AppResult<(ChecklistRow, Access)> {
-        let not_found = || AppError::not_found("ITEM_NOT_FOUND", "checklist item not found");
-        let plan_id: Uuid = sqlx::query_scalar("SELECT plan_id FROM plan_checklist_items WHERE id = $1")
-            .bind(item_id)
-            .fetch_optional(&mut *conn)
-            .await?
-            .ok_or_else(not_found)?;
         // The plan's lock also serializes changes to its checklist.
-        let access = load_access(conn, plan_id, user_id, true)
-            .await
-            .map_err(|e| if e.is_not_found() { not_found() } else { e })?;
+        let access = load_access(conn, *plan_id, asker, circle, true).await.map_err(no_item)?;
         let item = sqlx::query_as(concat!("SELECT ", checklist_columns!(), " FROM plan_checklist_items WHERE id = $1"))
             .bind(item_id)
             .fetch_optional(&mut *conn)
             .await?
-            .ok_or_else(not_found)?;
+            .ok_or_else(item_not_found)?;
         Ok((item, access))
     }
 
@@ -121,32 +137,34 @@ impl Plans {
 
     async fn push_checklist(
         &self,
-        plan_id: Uuid,
+        plan: &PlanRow,
         recipients: Vec<Uuid>,
         item: Option<&ChecklistRow>,
         removed: Option<Uuid>,
     ) {
         let event = ChecklistChanged {
-            plan_id: plan_id.to_string(),
+            plan_id: plan.id.to_string(),
             item: item.map(ChecklistRow::to_proto).into(),
             removed_item_id: removed.map(|id| id.to_string()).unwrap_or_default(),
             ..Default::default()
         };
-        self.push(recipients, Push::ChecklistChanged(Box::new(event))).await;
+        self.tell(plan, recipients, Push::ChecklistChanged(Box::new(event))).await;
     }
 
     /// Adds something to bring or to do.
     pub(crate) async fn add_checklist_item(
         &self,
-        user_id: Uuid,
+        asker: &Asker,
         plan_id: Uuid,
         kind: ChecklistKind,
         text: &str,
     ) -> AppResult<ChecklistItem> {
+        let user_id = asker.account()?;
         let text = item_text(text)?;
         self.limit_checklist_changes(user_id).await?;
+        let circle = self.circle_of(asker, plan_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let access = load_access(&mut tx, plan_id, user_id, true).await?;
+        let access = load_access(&mut tx, plan_id, asker, &circle, true).await?;
         access.ensure_going()?;
         access.ensure_active()?;
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM plan_checklist_items WHERE plan_id = $1")
@@ -166,20 +184,22 @@ impl Plans {
         .await?;
         let everyone = participant_ids(&mut tx, plan_id).await?;
         tx.commit().await?;
-        self.push_checklist(plan_id, everyone, Some(&item), None).await;
+        self.push_checklist(&access.plan, everyone, Some(&item), None).await;
         Ok(item.to_proto())
     }
 
     /// Rewrites, claims or ticks off an item.
     pub(crate) async fn update_checklist_item(
         &self,
-        user_id: Uuid,
+        asker: &Asker,
         item_id: Uuid,
         change: ItemChange<'_>,
     ) -> AppResult<ChecklistItem> {
+        let user_id = asker.account()?;
         self.limit_checklist_changes(user_id).await?;
+        let of = self.plan_of_item(asker, item_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let (mut item, access) = self.checklist_item(&mut tx, item_id, user_id).await?;
+        let (mut item, access) = self.checklist_item(&mut tx, item_id, asker, &of).await?;
         access.ensure_going()?;
         let may_manage = item.created_by == user_id || access.is_organizer();
 
@@ -239,15 +259,17 @@ impl Plans {
             .await?;
         let everyone = participant_ids(&mut tx, item.plan_id).await?;
         tx.commit().await?;
-        self.push_checklist(item.plan_id, everyone, Some(&item), None).await;
+        self.push_checklist(&access.plan, everyone, Some(&item), None).await;
         Ok(item.to_proto())
     }
 
     /// Deletes an item (its author or a host).
-    pub(crate) async fn remove_checklist_item(&self, user_id: Uuid, item_id: Uuid) -> AppResult<()> {
+    pub(crate) async fn remove_checklist_item(&self, asker: &Asker, item_id: Uuid) -> AppResult<()> {
+        let user_id = asker.account()?;
         self.limit_checklist_changes(user_id).await?;
+        let of = self.plan_of_item(asker, item_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let (item, access) = self.checklist_item(&mut tx, item_id, user_id).await?;
+        let (item, access) = self.checklist_item(&mut tx, item_id, asker, &of).await?;
         ensure!(
             item.created_by == user_id || access.is_organizer(),
             denied,
@@ -257,7 +279,7 @@ impl Plans {
         sqlx::query("DELETE FROM plan_checklist_items WHERE id = $1").bind(item_id).execute(&mut *tx).await?;
         let everyone = participant_ids(&mut tx, item.plan_id).await?;
         tx.commit().await?;
-        self.push_checklist(item.plan_id, everyone, None, Some(item_id)).await;
+        self.push_checklist(&access.plan, everyone, None, Some(item_id)).await;
         Ok(())
     }
 }

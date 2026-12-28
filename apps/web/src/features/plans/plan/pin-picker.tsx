@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { DEFAULT_CENTER, MapClick, MapFrame, Pin } from "#/features/map";
 import { useTranslation } from "#/lib/use-translation";
-import { NS } from "./api";
 
 export interface LatLng {
   lat: number;
@@ -10,17 +9,17 @@ export interface LatLng {
 }
 
 /**
- * A map to put an event's pin on: tap the map or drag the pin. It is loaded
+ * A map to put a plan's pin on: tap the map or drag the pin. It is loaded
  * only when someone opens it (the map library is large).
  */
-export default function PlacePicker({
+export default function PinPicker({
   value,
   onChange,
 }: {
   value: LatLng | undefined;
   onChange(value: LatLng | undefined): void;
 }) {
-  const { t } = useTranslation(NS);
+  const { t } = useTranslation("plans");
   const [center] = useState<LatLng>(value ?? { lat: DEFAULT_CENTER[1], lng: DEFAULT_CENTER[0] });
   return (
     <div className="flex flex-col gap-2">
@@ -39,10 +38,10 @@ export default function PlacePicker({
         )}
       </MapFrame>
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 text-xs text-ink-faint">{t("event.form.pinHint")}</p>
+        <p className="min-w-0 flex-1 text-xs text-ink-faint">{t("plan.form.pinHint")}</p>
         {value && (
           <Button variant="ghost" size="sm" onClick={() => onChange(undefined)}>
-            {t("event.form.pinRemove")}
+            {t("plan.form.pinRemove")}
           </Button>
         )}
       </div>

@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { community, toMillis } from "@tokuly/api";
-import { checkInOpen, communityKeys } from "@tokuly/core/community";
-import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
-import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/community/rules";
+import { plans } from "@tokuly/api";
+import { answerPlan, checkInOpen, planKeys, planQueries, runsPlan } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
+import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/plans/rules";
 import { QrCode } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,33 +10,33 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { Sheet } from "#/components/sheet";
+import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { eventClient, NS } from "./data";
-import { useStaffWrite } from "./manage/write";
+import { planClient, usePlanZone } from "./data";
 
 const digitsOnly = (text: string) => text.replace(/\D/g, "");
 
-/** Check-in: the organiser shows a code that changes every minute; whoever is going types it in. */
-export function CheckIn({ event }: { event: community.CalendarEvent }) {
-  const { t } = useTranslation(NS);
+/** Check-in: whoever runs the plan shows a code that changes every minute; whoever is going types it in. */
+export function CheckIn({ plan }: { plan: plans.Plan }) {
+  const { t } = useTranslation("plans");
   const { colors } = useTheme();
+  const zone = usePlanZone();
   const [showing, setShowing] = useState(false);
-  const viewer = event.viewer;
-  const waits = viewer?.status === community.AttendanceStatus.GOING && !viewer.checkedInAt;
-  if (!checkInOpen(event, Date.now()) || !(viewer?.canManage || waits)) return null;
+  const waits = plan.myRsvp === plans.Rsvp.GOING && !plan.myCheckedInAt;
+  if (!checkInOpen(plan, zone) || !(runsPlan(plan) || waits)) return null;
   return (
     <View
-      testID="event-check-in"
+      testID="plan-check-in"
       className="gap-3 rounded-card bg-surface p-4"
       style={sticker(colors, "sm")}
     >
       <Text accessibilityRole="header" className="text-lg font-black text-ink">
         {t("checkIn.title")}
       </Text>
-      {waits && <CodeForm eventId={event.id} />}
-      {viewer?.canManage && (
+      {waits && <CodeForm planId={plan.id} />}
+      {runsPlan(plan) && (
         <Button
           testID="check-in-show"
           variant="secondary"
@@ -47,32 +47,36 @@ export function CheckIn({ event }: { event: community.CalendarEvent }) {
         </Button>
       )}
       <Sheet visible={showing} onClose={() => setShowing(false)}>
-        {showing && <Code eventId={event.id} />}
+        {showing && <Code planId={plan.id} />}
       </Sheet>
     </View>
   );
 }
 
-function CodeForm({ eventId }: { eventId: string }) {
-  const { t } = useTranslation(NS);
+function CodeForm({ planId }: { planId: string }) {
+  const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
-  const send = useStaffWrite(
-    `check-in-${eventId}`,
-    (account, code: string) =>
-      account.api.service(community.CommunityEventService).checkIn({ eventId, code }),
-    ({ event: next }) => {
-      if (next) queryClient.setQueryData(communityKeys.event(eventId), next);
-      void queryClient.invalidateQueries({ queryKey: communityKeys.attendeeLists(eventId) });
-      say(COMMUNITY_ANSWERS, "checkIn.welcome");
+  const send = useWrite({
+    scope: `plan-check-in-${planId}`,
+    namespace: "plans",
+    send: (account, code: string) =>
+      answerPlan(
+        queryClient,
+        planId,
+        account.api.service(plans.PlanService).checkIn({ planId, code }),
+      ),
+    done: () => {
+      void queryClient.invalidateQueries({ queryKey: planKeys.peopleLists(planId) });
+      say(PLANS_ANSWERS, "checkIn.welcome");
     },
-  );
+  });
   const form = useAppForm({
     defaultValues: { code: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
         await send.send(value.code);
       } catch (error) {
-        showRefusal(formApi, error, { CODE_INVALID: "code" }, NS);
+        showRefusal(formApi, error, { CODE_INVALID: "code" }, "plans");
       }
     },
   });
@@ -81,7 +85,7 @@ function CodeForm({ eventId }: { eventId: string }) {
       <form.AppField name="code" validators={{ onChange: checkInCodeRule }}>
         {(field) => (
           <field.TextField
-            namespace={NS}
+            namespace="plans"
             sends
             testID="check-in-code"
             label={t("checkIn.code")}
@@ -107,19 +111,10 @@ function CodeForm({ eventId }: { eventId: string }) {
 }
 
 /** The code on show, and the next one as this one ends. Mounted while the sheet is open. */
-function Code({ eventId }: { eventId: string }) {
-  const { t } = useTranslation(NS);
+function Code({ planId }: { planId: string }) {
+  const { t } = useTranslation("plans");
   const { colors } = useTheme();
-  const query = useQuery({
-    queryKey: ["community", "check-in-code", eventId],
-    queryFn: () => eventClient().getCheckInCode({ eventId }),
-    staleTime: 0,
-    gcTime: 0,
-    refetchInterval: ({ state }) => {
-      const expires = state.data?.expiresAt;
-      return expires ? Math.max(1000, toMillis(expires) - Date.now() + 500) : 15_000;
-    },
-  });
+  const query = useQuery(planQueries.checkInCode(planClient, planId));
   return (
     <View className="items-center gap-4 px-2 pb-4">
       <Text accessibilityRole="header" className="text-center text-xl font-black text-ink">
@@ -128,7 +123,7 @@ function Code({ eventId }: { eventId: string }) {
       <Text className="text-center text-sm leading-5 text-ink-soft">{t("checkIn.showBody")}</Text>
       {query.error ? (
         <Text className="text-center text-sm font-bold text-danger">
-          {errorMessage(query.error, { namespace: NS })}
+          {errorMessage(query.error, { namespace: "plans" })}
         </Text>
       ) : (
         <Text

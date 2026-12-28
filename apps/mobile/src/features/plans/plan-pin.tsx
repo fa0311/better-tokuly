@@ -9,20 +9,19 @@ import { Button } from "#/components/button";
 import { useDevicePosition } from "#/features/places/data";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { NS } from "./data";
 
 /**
- * The map an event's pin is put on, as the web's `PlacePicker`: a tap puts the pin there. It opens
+ * The map a plan's pin is put on, as the web's `PinPicker`: a tap puts the pin there. It opens
  * at the pin; without one where the phone is, when the app may know that already.
  */
-export function EventPin({
+export function PlanPin({
   value,
   onChange,
 }: {
   value: MapPoint | undefined;
   onChange(value: MapPoint | undefined): void;
 }) {
-  const { t } = useTranslation([NS, "mobile"]);
+  const { t } = useTranslation(["plans", "mobile"]);
   const theme = useTheme();
   const mapStyle = useMapStyle();
   const [opened] = useState(value);
@@ -38,7 +37,7 @@ export function EventPin({
         {/* Where it opens is only known once the phone has said where it is. */}
         {(opened || !here.isPending) && (
           <MapLibre
-            testID="event-pin-map"
+            testID="plan-pin-map"
             style={{ flex: 1 }}
             mapStyle={mapStyle}
             logo={false}
@@ -58,9 +57,9 @@ export function EventPin({
               }}
             />
             {value && (
-              <Marker id="event-pin" lngLat={[value.lng, value.lat]} anchor="bottom">
+              <Marker id="plan-pin" lngLat={[value.lng, value.lat]} anchor="bottom">
                 <View
-                  testID="event-pin"
+                  testID="plan-pin"
                   className="size-9 items-center justify-center rounded-full bg-sky"
                   style={sticker(theme.colors, "sm")}
                 >
@@ -78,12 +77,12 @@ export function EventPin({
         </Text>
         {value && (
           <Button
-            testID="event-pin-remove"
+            testID="plan-pin-remove"
             variant="ghost"
             size="sm"
             onPress={() => onChange(undefined)}
           >
-            {t("event.form.pinRemove")}
+            {t("plan.form.pinRemove")}
           </Button>
         )}
       </View>

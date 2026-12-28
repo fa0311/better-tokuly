@@ -1,7 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type community, plans } from "@tokuly/api";
-import type { Offers } from "@tokuly/core/actions";
-import { eventInLists } from "@tokuly/core/community";
+import { plans } from "@tokuly/api";
 import type { FlagSubject } from "@tokuly/core/happenings";
 import { planInLists, planQueries, planTimeText, untilText } from "@tokuly/core/plans";
 import { orHeld } from "@tokuly/core/query";
@@ -10,26 +8,18 @@ import { ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useCommunity, useEvent } from "#/features/community/data";
-import { eventOffers, useEventRuns } from "#/features/community/event-actions";
-import { MyAnswerChip, useEventTime } from "#/features/community/event-parts";
-import { useJoin } from "#/features/community/membership";
-import { type ActionRuns, ActionTiles } from "#/features/engagement/action-tiles";
+import { ActionTiles } from "#/features/engagement/action-tiles";
 import { planClient, usePlanZone } from "#/features/plans/data";
 import { OnTheWay, usePlanTrips } from "#/features/plans/on-the-way";
-import { AvatarStack, Chip, RsvpChip } from "#/features/plans/parts";
-import { planOffers, usePlanRuns } from "#/features/plans/plan-actions";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { AvatarStack, Chip, MyAnswerChip } from "#/features/plans/parts";
+import { PlanActions } from "#/features/plans/plan-actions";
+import { useTheme } from "#/lib/theme";
 
 /**
- * A plan or an event at its flag on the map, as the web's: when and where, one's answer, and what
- * can be done with it.
+ * A plan at its flag on the map, as the web's: when and where, one's answer, and what can be done
+ * with it.
  */
-export function FlagCard({ flag }: { flag: FlagSubject }) {
-  return flag.kind === "plan" ? <PlanFlag id={flag.id} /> : <EventFlag id={flag.id} />;
-}
-
-function PlanFlag({ id }: { id: string }) {
+export function FlagCard({ flag: { id } }: { flag: FlagSubject }) {
   const { t, i18n } = useTranslation("plans");
   const zone = usePlanZone();
   const queryClient = useQueryClient();
@@ -44,7 +34,11 @@ function PlanFlag({ id }: { id: string }) {
     <Card
       title={plan.title}
       when={[planTimeText(i18n, plan.time, zone), until].filter(Boolean).join(" · ")}
-      actions={<PlanActions plan={plan} />}
+      actions={
+        <PlanActions plan={plan} surface="mapCard">
+          {(shown, runs) => <ActionTiles offers={shown} about={plan.title} runs={runs} />}
+        </PlanActions>
+      }
       page={`/plans/${plan.id}`}
       pageName={t("map:flag.plan")}
       place={plan.place?.name}
@@ -52,7 +46,7 @@ function PlanFlag({ id }: { id: string }) {
         cancelled ? (
           <Chip label={t("plan.cancelled")} box="bg-danger" ink="#ffffff" />
         ) : (
-          <RsvpChip rsvp={plan.myRsvp} />
+          <MyAnswerChip plan={plan} />
         )
       }
       faces={<AvatarStack users={people} total={plan.counts?.going ?? people.length} />}
@@ -79,83 +73,7 @@ function PlanTrips({ plan }: { plan: plans.Plan }) {
   );
 }
 
-function PlanActions({ plan }: { plan: plans.Plan }) {
-  const { runs, sheets } = usePlanRuns(plan);
-  return (
-    <Tiles offers={planOffers(plan, "mapCard")} about={plan.title} runs={runs} sheets={sheets} />
-  );
-}
-
-function EventFlag({ id }: { id: string }) {
-  const { t } = useTranslation("community");
-  const queryClient = useQueryClient();
-  const when = useEventTime();
-  const read = useEvent(id);
-  const event = orHeld(read, () => eventInLists(queryClient, id));
-  const { data: c } = useCommunity(event?.communityId ?? "");
-  if (!event) return <NoFlag words={read.isPending ? "" : t("event.gone")} />;
-  return (
-    <Card
-      title={event.title}
-      when={when(event)}
-      actions={c && <EventActions event={event} community={c} />}
-      page={c && `/g/${c.handle}/e/${event.id}`}
-      pageName={t("map:flag.event")}
-      place={event.place?.name}
-      answer={
-        event.cancelled ? (
-          <Chip label={t("event.cancelled")} box="bg-coral" ink={INK_ON_BRIGHT} />
-        ) : (
-          <MyAnswerChip event={event} />
-        )
-      }
-      going={t("event.going", { count: event.goingCount })}
-    />
-  );
-}
-
-function EventActions({
-  event,
-  community: c,
-}: {
-  event: community.CalendarEvent;
-  community: community.Community;
-}) {
-  const joining = useJoin(c);
-  const { runs, sheets } = useEventRuns(event, c, { join: joining.press });
-  return (
-    <Tiles
-      offers={eventOffers(event, c, "mapCard")}
-      about={event.title}
-      runs={runs}
-      sheets={
-        <>
-          {sheets}
-          {joining.sheet}
-        </>
-      }
-    />
-  );
-}
-
-function Tiles({
-  sheets,
-  ...tiles
-}: {
-  offers: Offers;
-  about: string;
-  runs: ActionRuns;
-  sheets: ReactNode;
-}) {
-  return (
-    <>
-      <ActionTiles {...tiles} />
-      {sheets}
-    </>
-  );
-}
-
-/** The one shape of both: what can be done first, then the line that leads to its page. */
+/** What can be done first, then the line that leads to its page. */
 function Card({
   title,
   when,

@@ -350,13 +350,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
         threadId: variant ? w.community.linkThread : w.community.thread,
       }),
     }),
-    "_app/g.$handle.events.$eventId.tsx": member({
-      variants: ["", "links"],
-      params: (w, variant) => ({
-        handle: w.community.handle,
-        eventId: variant ? w.community.linkEvent : w.community.event,
-      }),
-    }),
+    "_app/g.$handle.events.$eventId.tsx": redirect("/plans/<id>"),
     "_app/g.$handle.manage.index.tsx": owner({ params: (w) => ({ handle: w.community.handle }) }),
     "_app/g.$handle.manage.$section.tsx": owner({
       variants: ["requests", "queue", "invites", "channels", "settings", "safety", "bans", "log"],
@@ -370,8 +364,15 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/plans.free.tsx": member(),
     "_app/plans.new.tsx": member(),
     "_app/plans.$planId.tsx": owner({
-      variants: ["", "links"],
-      params: (w, variant) => ({ planId: variant ? w.plans.linkPlan : w.plans.plan }),
+      variants: ["", "links", "community", "community-links"],
+      params: (w, variant) => ({
+        planId: {
+          "": w.plans.plan,
+          links: w.plans.linkPlan,
+          community: w.community.plan,
+          "community-links": w.community.linkPlan,
+        }[variant as "" | "links" | "community" | "community-links"],
+      }),
     }),
     "_app/plans.polls.new.tsx": member(),
     "_app/plans.polls.$pollId.tsx": owner({ params: (w) => ({ pollId: w.plans.poll }) }),

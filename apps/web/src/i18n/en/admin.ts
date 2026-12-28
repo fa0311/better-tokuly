@@ -1322,7 +1322,6 @@ export default {
       COMMUNITY: "Community",
       COMMUNITY_THREAD: "Community thread",
       COMMUNITY_REPLY: "Reply in a thread",
-      COMMUNITY_EVENT: "Community event",
       STUDY_ROOM: "Study room",
       APP: "App",
       MOMENT: "Moment",

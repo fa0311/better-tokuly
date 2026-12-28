@@ -23,7 +23,6 @@ export interface DirectoryOptions {
 export const communityKeys = {
   all: ["community"] as const,
   my: ["community", "my"] as const,
-  myEvents: ["community", "my-events"] as const,
   followed: ["community", "followed"] as const,
   /** One community by whatever the address names (handle or UUID). */
   communities: ["community", "c"] as const,
@@ -43,9 +42,6 @@ export const communityKeys = {
     ["community", "in", communityId, "threads", options] as const,
   announcements: (communityId: string) =>
     ["community", "in", communityId, "announcements"] as const,
-  eventLists: (communityId: string) => ["community", "in", communityId, "events"] as const,
-  events: (communityId: string, past: boolean) =>
-    ["community", "in", communityId, "events", past] as const,
   memberLists: (communityId: string) => ["community", "in", communityId, "members"] as const,
   members: (communityId: string, query: string, role: community.MemberRole) =>
     ["community", "in", communityId, "members", query, role] as const,
@@ -58,7 +54,7 @@ export const communityKeys = {
   log: (communityId: string, action: community.ModerationAction) =>
     ["community", "in", communityId, "log", action] as const,
 
-  /** What a post or event says and said, for the staff. */
+  /** What a post or plan says and said, for the staff. */
   history: (content: community.ContentRef["content"]) =>
     ["community", "history", content.case ?? "", content.value ?? ""] as const,
 
@@ -70,9 +66,4 @@ export const communityKeys = {
   replies: (threadUuid: string, newestFirst: boolean) =>
     ["community", "replies", threadUuid, newestFirst] as const,
   repliesOf: (threadUuid: string) => ["community", "replies", threadUuid] as const,
-  event: (eventId: string) => ["community", "event", eventId] as const,
-  eventsById: ["community", "event"] as const,
-  attendeeLists: (eventId: string) => ["community", "attendees", eventId] as const,
-  attendees: (eventId: string, status: community.AttendanceStatus, checkedInOnly: boolean) =>
-    ["community", "attendees", eventId, status, checkedInOnly] as const,
 };

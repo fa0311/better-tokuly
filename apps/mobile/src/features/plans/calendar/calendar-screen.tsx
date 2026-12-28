@@ -43,7 +43,7 @@ import { RsvpChip } from "../parts";
 const openPath = (path: string) => router.push((screenFor(path) ?? webScreenHref(path)) as never);
 
 /**
- * `/plans/calendar`: the month with everything dated — plans, events, exams, assignments, rooms,
+ * `/plans/calendar`: the month with everything dated — plans, exams, assignments, rooms,
  * streams, poll deadlines, countdowns, milestones, friends' birthdays — as coloured dots, with a chip
  * per kind that filters it, the tapped day spelled out under it, a plan or a countdown on that day,
  * and the month as a calendar file.

@@ -4,11 +4,15 @@ use std::collections::HashSet;
 
 use chrono::NaiveDate;
 use chrono_tz::Tz;
-use tokuly_core::prelude::*;
+use tokuly_core::{host, prelude::*};
 use tokuly_proto::common::LatLng;
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use url::Url;
+
 use crate::dates;
+
+const MAX_URL_BYTES: usize = 500;
 
 /// Characters as people count them.
 pub(crate) fn length(text: &str) -> usize {
@@ -90,6 +94,19 @@ pub(crate) fn currency(input: &str, default: &str) -> AppResult<String> {
         "currency must be a three-letter ISO 4217 code such as JPY"
     );
     Ok(code.to_owned())
+}
+
+/// Where an online plan happens: empty, or an http(s) URL, its host in the one spelling ([`host`]).
+pub(crate) fn online_url(input: &str) -> AppResult<String> {
+    let url = input.trim();
+    if url.is_empty() {
+        return Ok(String::new());
+    }
+    let web = Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
+    let plain = !url.chars().any(|c| c.is_whitespace() || c.is_control());
+    host::address(url)
+        .filter(|url| web && plain && url.len() <= MAX_URL_BYTES)
+        .ok_or_else(|| AppError::invalid("URL_INVALID", "the link must be an http(s) URL"))
 }
 
 /// A coordinate that exists on Earth, or none when the field is unset.

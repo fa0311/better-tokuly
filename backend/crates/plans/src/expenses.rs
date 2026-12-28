@@ -24,8 +24,10 @@ use tokuly_proto::{
 use tokuly_social::graph;
 
 use crate::{
-    Plans, copy, input, people,
-    plan::{Access, load_access, participant_ids, plan_path},
+    Plans,
+    circle::{Asker, Circle},
+    copy, input, people,
+    plan::{Access, PlanRow, load_access, participant_ids, plan_path},
     split::{self, Paid},
 };
 
@@ -344,44 +346,60 @@ impl Ledger {
 }
 
 impl Plans {
+    /// The plan of an expense and whose it is, asked before a transaction.
+    async fn plan_of_expense(&self, asker: &Asker, expense_id: Uuid) -> AppResult<(Uuid, Circle)> {
+        let plan_id: Uuid = sqlx::query_scalar("SELECT plan_id FROM plan_expenses WHERE id = $1")
+            .bind(expense_id)
+            .fetch_optional(&self.core.db)
+            .await?
+            .ok_or_else(expense_not_found)?;
+        let circle = self.circle_of(asker, plan_id).await.map_err(no_expense)?;
+        circle.ensure_takes_part()?;
+        Ok((plan_id, circle))
+    }
+
+    /// Who owes whom is for the people in a plan: in a community, its members.
+    async fn ensure_reads_split(&self, asker: &Asker, plan_id: Uuid) -> AppResult<()> {
+        match &self.plan_access(plan_id, asker).await?.circle {
+            Circle::Friends => Ok(()),
+            Circle::Community(standing) => standing.require_member(),
+        }
+    }
+
     /// An expense together with the caller's access to its plan
     /// (`EXPENSE_NOT_FOUND` also for someone who is not in the plan).
     async fn expense(
         &self,
         conn: &mut PgConnection,
         expense_id: Uuid,
-        user_id: Uuid,
+        asker: &Asker,
+        (plan_id, circle): &(Uuid, Circle),
     ) -> AppResult<(ExpenseRow, Access)> {
-        let not_found = || AppError::not_found("EXPENSE_NOT_FOUND", "expense not found");
-        let plan_id: Uuid = sqlx::query_scalar("SELECT plan_id FROM plan_expenses WHERE id = $1")
-            .bind(expense_id)
-            .fetch_optional(&mut *conn)
-            .await?
-            .ok_or_else(not_found)?;
-        let access = load_access(conn, plan_id, user_id, true)
-            .await
-            .map_err(|e| if e.is_not_found() { not_found() } else { e })?;
+        let access = load_access(conn, *plan_id, asker, circle, true).await.map_err(no_expense)?;
         let expense = sqlx::query_as(concat!("SELECT ", expense_columns!(), " FROM plan_expenses WHERE id = $1"))
             .bind(expense_id)
             .fetch_optional(&mut *conn)
             .await?
-            .ok_or_else(not_found)?;
+            .ok_or_else(expense_not_found)?;
         Ok((expense, access))
     }
 
-    async fn push_expenses(&self, plan_id: Uuid, recipients: Vec<Uuid>, change: ExpensesChanged) {
-        self.push(
+    async fn push_expenses(&self, plan: &PlanRow, recipients: Vec<Uuid>, change: ExpensesChanged) {
+        self.tell(
+            plan,
             recipients,
-            Push::ExpensesChanged(Box::new(ExpensesChanged { plan_id: plan_id.to_string(), ..change })),
+            Push::ExpensesChanged(Box::new(ExpensesChanged { plan_id: plan.id.to_string(), ..change })),
         )
         .await;
     }
 
     /// Records who paid what and how it is split.
-    pub(crate) async fn add_expense(&self, user_id: Uuid, plan_id: Uuid, input: &ExpenseInput) -> AppResult<Expense> {
+    pub(crate) async fn add_expense(&self, asker: &Asker, plan_id: Uuid, input: &ExpenseInput) -> AppResult<Expense> {
+        let user_id = asker.account()?;
         self.core.cache.rate_limit(limits::PLANS_EXPENSE, user_id, 300, Duration::from_secs(3600)).await?;
+        let circle = self.circle_of(asker, plan_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let access = load_access(&mut tx, plan_id, user_id, true).await?;
+        let access = load_access(&mut tx, plan_id, asker, &circle, true).await?;
         access.ensure_going()?;
         let everyone = participant_ids(&mut tx, plan_id).await?;
         let going = going_ids(&mut tx, plan_id).await?;
@@ -416,7 +434,7 @@ impl Plans {
 
         let expense = row.to_proto(&shares);
         self.push_expenses(
-            plan_id,
+            &access.plan,
             everyone,
             ExpensesChanged { expense: expense.clone().into(), ..Default::default() },
         )
@@ -427,13 +445,15 @@ impl Plans {
     /// Replaces an expense (whoever recorded it, the payer, or a host).
     pub(crate) async fn update_expense(
         &self,
-        user_id: Uuid,
+        asker: &Asker,
         expense_id: Uuid,
         input: &ExpenseInput,
     ) -> AppResult<Expense> {
+        let user_id = asker.account()?;
         self.core.cache.rate_limit(limits::PLANS_EXPENSE, user_id, 300, Duration::from_secs(3600)).await?;
+        let of = self.plan_of_expense(asker, expense_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let (old, access) = self.expense(&mut tx, expense_id, user_id).await?;
+        let (old, access) = self.expense(&mut tx, expense_id, asker, &of).await?;
         ensure!(
             may_change(&old, &access, user_id),
             denied,
@@ -474,7 +494,7 @@ impl Plans {
 
         let expense = row.to_proto(&shares);
         self.push_expenses(
-            old.plan_id,
+            &access.plan,
             everyone,
             ExpensesChanged { expense: expense.clone().into(), ..Default::default() },
         )
@@ -483,10 +503,12 @@ impl Plans {
     }
 
     /// Deletes an expense (same people as [`Self::update_expense`]).
-    pub(crate) async fn remove_expense(&self, user_id: Uuid, expense_id: Uuid) -> AppResult<()> {
+    pub(crate) async fn remove_expense(&self, asker: &Asker, expense_id: Uuid) -> AppResult<()> {
+        let user_id = asker.account()?;
         self.core.cache.rate_limit(limits::PLANS_EXPENSE, user_id, 300, Duration::from_secs(3600)).await?;
+        let of = self.plan_of_expense(asker, expense_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let (old, access) = self.expense(&mut tx, expense_id, user_id).await?;
+        let (old, access) = self.expense(&mut tx, expense_id, asker, &of).await?;
         ensure!(
             may_change(&old, &access, user_id),
             denied,
@@ -497,7 +519,7 @@ impl Plans {
         let everyone = participant_ids(&mut tx, old.plan_id).await?;
         tx.commit().await?;
         self.push_expenses(
-            old.plan_id,
+            &access.plan,
             everyone,
             ExpensesChanged { removed_expense_id: expense_id.to_string(), ..Default::default() },
         )
@@ -508,12 +530,12 @@ impl Plans {
     /// The expenses of a plan, newest first.
     pub(crate) async fn list_expenses(
         &self,
-        user_id: Uuid,
+        asker: &Asker,
         plan_id: Uuid,
         page: &Page,
     ) -> AppResult<(Vec<Expense>, PageInfo)> {
         let core = &self.core;
-        self.plan_access(plan_id, user_id).await?;
+        self.ensure_reads_split(asker, plan_id).await?;
         let before: Option<Uuid> = page.decode()?;
         let mut rows: Vec<ExpenseRow> = sqlx::query_as(concat!(
             "SELECT ",
@@ -533,8 +555,8 @@ impl Plans {
 
     /// Where the split stands: balances and the transfers that settle them,
     /// per currency, plus the transfers already marked as done.
-    pub(crate) async fn get_split(&self, user_id: Uuid, plan_id: Uuid) -> AppResult<GetSplitResponse> {
-        self.plan_access(plan_id, user_id).await?;
+    pub(crate) async fn get_split(&self, asker: &Asker, plan_id: Uuid) -> AppResult<GetSplitResponse> {
+        self.ensure_reads_split(asker, plan_id).await?;
         let ledger = {
             let mut conn = self.core.db.acquire().await?;
             Ledger::load(&mut conn, plan_id).await?
@@ -587,8 +609,9 @@ impl Plans {
     /// nothing; the person who got the money giving up their claim does. So
     /// nobody can declare their own debt paid, and nobody can invent a
     /// payment that leaves someone else owing.
-    pub(crate) async fn settle_transfer(&self, user_id: Uuid, req: &SettleTransferRequest) -> AppResult<Settlement> {
+    pub(crate) async fn settle_transfer(&self, asker: &Asker, req: &SettleTransferRequest) -> AppResult<Settlement> {
         let core = &self.core;
+        let user_id = asker.account()?;
         let plan_id = parse_id(&req.plan_id)?;
         let from = parse_id(&req.from_user_id)?;
         let to = parse_id(&req.to_user_id)?;
@@ -600,8 +623,11 @@ impl Plans {
         // two are in a block with each other.
         let silent = graph::is_blocked_either(core, user_id, from).await?;
 
+        let circle = self.circle_of(asker, plan_id).await?;
+        circle.ensure_takes_part()?;
+
         let mut tx = core.db.begin().await?;
-        let access = load_access(&mut tx, plan_id, user_id, true).await?;
+        let access = load_access(&mut tx, plan_id, asker, &circle, true).await?;
         let currency = input::currency(&req.currency, &access.plan.currency)?;
         ensure!(user_id == to, denied, "NOT_ALLOWED", "only the person who received the money records a transfer");
         let everyone = participant_ids(&mut tx, plan_id).await?;
@@ -648,7 +674,7 @@ impl Plans {
         }
         tx.commit().await?;
 
-        self.push_expenses(plan_id, everyone, ExpensesChanged { settlements_changed: true, ..Default::default() })
+        self.push_expenses(&access.plan, everyone, ExpensesChanged { settlements_changed: true, ..Default::default() })
             .await;
         Ok(row.to_proto())
     }
@@ -656,27 +682,25 @@ impl Plans {
     /// Takes back a transfer the caller marked as received. The row stays,
     /// with who took it back and when, and the payer — whose debt is open
     /// again — is told.
-    pub(crate) async fn remove_settlement(&self, user_id: Uuid, settlement_id: Uuid) -> AppResult<()> {
+    pub(crate) async fn remove_settlement(&self, asker: &Asker, settlement_id: Uuid) -> AppResult<()> {
         let core = &self.core;
+        let user_id = asker.account()?;
         let not_found = || AppError::not_found("SETTLEMENT_NOT_FOUND", "settlement not found");
         core.cache.rate_limit(limits::PLANS_SETTLE, user_id, SETTLEMENTS_PER_HOUR, Duration::from_secs(3600)).await?;
-        // A first look without a lock, for what is asked of the social domain.
-        let payer: Option<Uuid> = sqlx::query_scalar("SELECT from_user_id FROM plan_settlements WHERE id = $1")
-            .bind(settlement_id)
-            .fetch_optional(&core.db)
-            .await?;
-        let payer = payer.ok_or_else(not_found)?;
+        // A first look without a lock, for what is asked of other domains.
+        let seen: Option<(Uuid, Uuid)> =
+            sqlx::query_as("SELECT plan_id, from_user_id FROM plan_settlements WHERE id = $1")
+                .bind(settlement_id)
+                .fetch_optional(&core.db)
+                .await?;
+        let (plan_id, payer) = seen.ok_or_else(not_found)?;
+        let no_settlement = |e: AppError| if e.is_not_found() { not_found() } else { e };
+        let circle = self.circle_of(asker, plan_id).await.map_err(no_settlement)?;
+        circle.ensure_takes_part()?;
         let silent = graph::is_blocked_either(core, user_id, payer).await?;
 
         let mut tx = core.db.begin().await?;
-        let plan_id: Uuid = sqlx::query_scalar("SELECT plan_id FROM plan_settlements WHERE id = $1")
-            .bind(settlement_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or_else(not_found)?;
-        let access = load_access(&mut tx, plan_id, user_id, true)
-            .await
-            .map_err(|e| if e.is_not_found() { not_found() } else { e })?;
+        let access = load_access(&mut tx, plan_id, asker, &circle, true).await.map_err(no_settlement)?;
         let row: SettlementRow = sqlx::query_as(concat!(
             "SELECT ",
             settlement_columns!(),
@@ -715,10 +739,19 @@ impl Plans {
         }
         let everyone = participant_ids(&mut tx, plan_id).await?;
         tx.commit().await?;
-        self.push_expenses(plan_id, everyone, ExpensesChanged { settlements_changed: true, ..Default::default() })
+        self.push_expenses(&access.plan, everyone, ExpensesChanged { settlements_changed: true, ..Default::default() })
             .await;
         Ok(())
     }
+}
+
+fn expense_not_found() -> AppError {
+    AppError::not_found("EXPENSE_NOT_FOUND", "expense not found")
+}
+
+/// Of an expense, that its plan is not there says that the expense is not.
+fn no_expense(error: AppError) -> AppError {
+    if error.is_not_found() { expense_not_found() } else { error }
 }
 
 /// The people going to a plan: the ones an expense can be split between.
