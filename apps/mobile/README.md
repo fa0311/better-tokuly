@@ -57,7 +57,7 @@ Two things switch between sibling pages, and they are not interchangeable. `Tabs
 marker, with `TabPages` or `TabSwipe`) switches the views of one screen: the address stays, the pages sit side
 by side and swipe. `SectionSwitcher` (a row of names, `features/navigation/section-switcher.tsx`) moves between
 the sub-pages of a section, which are screens of their own listed in `@tokuly/core/navigation` (`SUB_PAGES`):
-it navigates, and back leaves the section. Its bare row, `SectionPills`, is only for a tab screen that shows
+it navigates, and back leaves the section. Its bare row, `SectionRail`, is only for a tab screen that shows
 those same sub-pages in place (みる); a feature that wants to switch its own views uses `Tabs`.
 
 A label that ages ("3分前", a countdown) reads the time from `useNow(everyMs)` (`lib/clock.ts`), and a screen
