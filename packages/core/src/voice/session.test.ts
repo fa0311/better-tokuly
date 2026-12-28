@@ -48,7 +48,7 @@ function setup() {
   let state: VoiceState = { active: null, exit: null };
   const rooms: FakeRoom[] = [];
   const log: string[] = [];
-  const answers = { leave: true, microphone: true, canPublish: true };
+  const answers = { leave: true, microphone: true, canPublish: true, closing: Promise.resolve() };
   let back: (() => void) | undefined;
   const voice = voiceSession<FakeRoom>(
     {
@@ -64,6 +64,7 @@ function setup() {
         return room;
       },
       async close(room) {
+        await answers.closing;
         room.closed = true;
       },
       askMicrophone: async () => answers.microphone,
@@ -138,6 +139,15 @@ describe("the voice session", () => {
     expect(rooms.map((room) => room.closed)).toEqual([true, false]);
   });
 
+  it("tells the server while the connection still closes: the page may be gone right after", async () => {
+    const { voice, door, log, answers, state } = setup();
+    await voice.enter(door("hangout", "h1"));
+    answers.closing = new Promise(() => {});
+    void voice.leave();
+    expect(state().active).toBeNull();
+    expect(log.at(-1)).toBe("left h1");
+  });
+
   it("leaves the first of two that are entered at once", async () => {
     const { voice, door, rooms, state } = setup();
     await Promise.all([voice.enter(door("hangout", "h1")), voice.enter(door("space", "s1"))]);
@@ -162,7 +172,7 @@ describe("the voice session", () => {
     await voice.enter(door("call", "c1"));
     expect(state().active).toMatchObject({ kind: "call", micOn: true });
     await voice.leave();
-    expect(log).toEqual(["enter h1", "left h1", "enter c1", "back to h1?", "left c1"]);
+    expect(log).toEqual(["enter h1", "left h1", "enter c1", "left c1", "back to h1?"]);
     goBack();
     await settle();
     expect(state().active).toMatchObject({ id: "h1", phase: "connected" });

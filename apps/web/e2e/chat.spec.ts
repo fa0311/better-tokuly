@@ -6,6 +6,7 @@ import { keepAsIs } from "./media";
 import { realtimeLine } from "./races";
 import {
   type Account,
+  atRest,
   backOnline,
   expect as baseExpect,
   befriend,
@@ -1703,7 +1704,7 @@ test("calling again keeps its place, and says why, while nobody knows whether th
   const secret = page.getByRole("menuitem", { name: "シークレットトークをはじめる" });
   await secret.scrollIntoViewIfNeeded();
   // On a phone the menu slides up, and a forced press does not wait for it to be there.
-  await expect(secret).toBeInViewport({ ratio: 1 });
+  await atRest(page.getByRole("menu"));
   await secret.click({ force: true });
   await expect(page.getByText("使えるかまだ確認できてないよ").first()).toBeVisible();
 

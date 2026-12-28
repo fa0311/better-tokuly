@@ -419,8 +419,10 @@ export function voiceSession<Room extends LiveRoom>(store: Store, media: VoiceMe
   async function leave({ wayBack = true } = {}): Promise<void> {
     const at = door;
     if (!at) return;
+    // Told while the connection closes, not after it: whoever hangs up may close the page at once.
+    const told = at.leave();
     await close(null, wayBack);
-    await at.leave();
+    await told;
   }
 
   /**
