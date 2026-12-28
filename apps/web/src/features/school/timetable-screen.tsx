@@ -307,7 +307,7 @@ export function TimetableScreen({
 
   if (terms.isPending) {
     return (
-      <SchoolPage section="timetable" wide>
+      <SchoolPage section="timetable">
         <Skeleton className="h-96" />
       </SchoolPage>
     );
@@ -343,7 +343,6 @@ export function TimetableScreen({
   return (
     <SchoolPage
       section="timetable"
-      wide
       actions={
         <>
           <Button

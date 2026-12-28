@@ -70,7 +70,7 @@ export function RoomsScreen() {
       {mine.isLoading && <Held />}
       {(mine.data ?? []).length > 0 && (
         <Block title={t("rooms.mine")}>
-          <ul className="flex flex-col gap-3">
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {(mine.data ?? []).map((room) => (
               <RoomCard key={room.id} room={room} />
             ))}
@@ -99,7 +99,7 @@ export function RoomsScreen() {
             runs={{ studyRoom: () => setCreating(true) }}
           />
         ) : (
-          <ul className="flex flex-col gap-3">
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {others.map((room) => (
               <RoomCard key={room.id} room={room} />
             ))}

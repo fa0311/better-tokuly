@@ -44,7 +44,6 @@ export function PlansScreen({
     <Page
       title={t("common:nav.plans")}
       section="plans"
-      wide
       actions={
         <Link
           to="/plans/calendar"

@@ -47,6 +47,27 @@ const WIDTH: Record<PageWidth, string> = {
 };
 
 /**
+ * The column of a section's pages: one for all of them, so that the title, its controls and the
+ * switcher stand still from page to page. `wide` unless it is said here.
+ */
+const SECTION_WIDTH: Partial<Record<SectionParent, PageWidth>> = {
+  notes: "medium",
+  friends: "narrow",
+};
+
+/** How wide a page's column is: its section's, or its own when it is a page of none. */
+export const pageWidth = (section: SectionParent | undefined, own: PageWidth): PageWidth =>
+  section ? (SECTION_WIDTH[section] ?? "wide") : own;
+
+/**
+ * What is read in one column on a page whose section is wider: it starts where the title does,
+ * as wide as the timeline beside its second column.
+ */
+export function OneColumn({ children }: { children: ReactNode }) {
+  return <div className="fills-down max-w-[41.5rem]">{children}</div>;
+}
+
+/**
  * Standard scrolling page inside the app shell: a sticky `PageHeader` and a
  * centered column, in the page's `Scroller`. Use for every non-map screen so
  * they line up. The header has a way back unless the page is a top-level
@@ -58,8 +79,9 @@ export function Page({
   actions,
   children,
   wide,
-  width = wide ? "wide" : "narrow",
+  width: own = wide ? "wide" : "narrow",
   section,
+  oneColumn = false,
 }: {
   title: ReactNode;
   back?: BackTarget;
@@ -68,13 +90,19 @@ export function Page({
   wide?: boolean;
   /** The column's width, when it is neither the narrow one nor `wide` (a staff page takes it all). */
   width?: PageWidth;
-  /** The primary item or hub entry whose sub-pages this page switches between, under the title. */
+  /**
+   * The primary item or hub entry whose sub-pages this page switches between, under the title. The
+   * page is as wide as the others of the section, whatever it says itself.
+   */
   section?: SectionParent;
+  /** A page of a wider section that is read in one column (`OneColumn`). */
+  oneColumn?: boolean;
 }) {
+  const width = pageWidth(section, own);
   return (
     <Scroller>
       <PageHeader title={title} back={back} actions={actions} section={section} width={width} />
-      <PageBody width={width}>{children}</PageBody>
+      <PageBody width={width}>{oneColumn ? <OneColumn>{children}</OneColumn> : children}</PageBody>
     </Scroller>
   );
 }
@@ -121,7 +149,7 @@ export function PageHeader({
   actions,
   section,
   children,
-  width = "narrow",
+  width: own = "narrow",
   sticky = true,
   className,
   ref,
@@ -149,6 +177,7 @@ export function PageHeader({
   className?: string;
   ref?: Ref<HTMLElement>;
 }) {
+  const width = pageWidth(section, own);
   const defaultBack = useDefaultBack();
   const backTarget =
     back === false ? undefined : (back ?? (section ? sectionBack(section) : defaultBack));

@@ -52,6 +52,7 @@ export function ActivityScreen({
     <Page
       title={t("common:nav.notes")}
       section="notes"
+      oneColumn
       actions={
         tab === "mine" && (
           <Menu

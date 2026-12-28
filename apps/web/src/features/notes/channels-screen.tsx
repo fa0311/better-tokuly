@@ -55,6 +55,7 @@ export function ChannelsScreen({
     <Page
       title={t("common:nav.notes")}
       section="notes"
+      oneColumn
       actions={
         signedIn && (
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
