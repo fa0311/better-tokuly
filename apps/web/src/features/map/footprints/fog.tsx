@@ -8,6 +8,7 @@ import { footprintClient } from "#/features/footprints/api";
 import { useNewLevels } from "#/features/footprints/level-ups";
 import { useRecap } from "#/features/footprints/recap";
 import { profileClient } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
 import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyTo } from "../camera";
@@ -115,6 +116,7 @@ export function FogLayer({ userId }: { userId: string }) {
           count,
           name: nameOf({ user: person.data?.profile?.user }),
           here,
+          failed: errorMessage(cells.error, { namespace: "footprints" }),
         })}
         cells={count}
         retry={() => void cells.refetch()}

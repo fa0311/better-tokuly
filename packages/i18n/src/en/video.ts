@@ -238,8 +238,6 @@ export default {
     videosLabel_other: "videos",
     edit: "Edit channel",
     seeAll: "See all",
-    notFound: "Channel not found",
-    notFoundBody: "The handle may be wrong, or the channel is gone.",
     tabNotFound: "This page could not be found",
     tabs: {
       home: "Home",

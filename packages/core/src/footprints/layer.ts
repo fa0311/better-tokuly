@@ -46,23 +46,29 @@ export function fogNote(
 
 /**
  * The bar's one line: how much of the region under the middle of the map (`here`) is uncovered, and
- * how many cells the map shows. Without a connection the bar says so in its place.
+ * how many cells the map shows. Without a connection the bar says so in its place; what failed is in
+ * the words of the error (`failed`).
  */
 export function fogLine(
   { language, t }: Pick<I18n, "language" | "t">,
   note: FogNote,
-  { count, name = "", here }: { count: number; name?: string; here?: geo.RegionStat },
+  {
+    count,
+    name = "",
+    here,
+    failed,
+  }: { count: number; name?: string; here?: geo.RegionStat; failed: string },
 ): string | undefined {
   const say = (key: string, values?: object): string => t(`footprints:${key}`, { ...values });
   switch (note) {
     case "offline":
       return undefined;
     case "gone":
-      return say("friend.notFound");
+      return t("common:state.gone");
     case "withheld":
       return say("friend.privateTitle", { name });
     case "failed":
-      return say("friend.failedTitle");
+      return failed;
     case "loading":
       return say("map.loading");
   }

@@ -63,8 +63,11 @@ jest.mock("expo-router", () => ({
   useNavigation: () => ({ setParams: jest.fn() }),
 }));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
+const mockFriendsRead = jest.fn();
 jest.mock("../data", () => ({
   ...jest.requireActual("../data"),
+  useAllFriends: () => mockFriendsRead(),
+  useMapReads: () => [mockFriendsRead()],
   useFriendsById: jest.fn(),
   useGhostSettings: () => ({ data: undefined }),
   useActiveSos: () => ({ data: undefined }),
@@ -133,6 +136,12 @@ beforeEach(() => {
   clearHappenings();
   useLocations.getState().clear();
   jest.mocked(useFriendsById).mockReturnValue({});
+  mockFriendsRead.mockReturnValue({
+    data: [],
+    isPending: false,
+    isLoadingError: false,
+    error: null,
+  });
   useSharing.setState({
     userId: "me",
     loaded: true,
@@ -304,6 +313,25 @@ describe("MapScreen", () => {
     await renderMap();
     await fireEvent.press(screen.getByTestId("map-friend-list"));
     expect(screen.getByTestId("nothing-mapFriends")).toBeOnTheScreen();
+  });
+
+  it("says that friends were not read instead of inviting to add some, and reads them again", async () => {
+    const refetch = jest.fn();
+    mockFriendsRead.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isLoadingError: true,
+      error: new Error("offline"),
+      refetch,
+    });
+    await renderMap();
+    expect(screen.queryByTestId("nothing-mapFriends")).toBeNull();
+    await fireEvent.press(screen.getByTestId("map-unread"));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByTestId("map-friend-list"));
+    expect(screen.queryByTestId("nothing-mapFriends")).toBeNull();
+    await fireEvent.press(screen.getByText("もう一度"));
+    expect(refetch).toHaveBeenCalledTimes(2);
   });
 
   it("finds friends by handle and keeps the query on returning from their card", async () => {

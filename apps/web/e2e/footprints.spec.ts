@@ -253,12 +253,16 @@ test("a failed request for someone's footprints offers another try, not a verdic
   await befriend(request, me, friend);
   await report(request, friend, walk(somewhereInTokyo(), 600, 1));
 
-  // The numbers cannot be fetched (once the page is retried, they can).
+  // Neither the cells nor the numbers can be fetched (once the page is retried, they can).
   let failing = true;
-  await page.route("**/tokuly.geo.v1.FootprintService/GetStats", (route) =>
+  await page.route(/FootprintService\/(GetStats|GetCells)/, (route) =>
     failing ? route.abort() : route.continue(),
   );
   await page.goto(`/map?footprints=${friend.userId}`);
+  await expect(page.getByTestId("footprints-note")).toHaveText(
+    "通信できなかったよ。接続を確認してね！",
+    { timeout: 30_000 },
+  );
   const sheet = await openNumbers(page);
   await expect(sheet.getByRole("button", { name: "もう一度" })).toBeVisible();
   await expect(page.getByText("Soraのあしあとはひみつ")).toHaveCount(0);
