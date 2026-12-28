@@ -1,7 +1,7 @@
 import type { common } from "@tokuly/api";
 import { Hash } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { UserFace } from "#/components/identity";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import type { ComposerField } from "./field";
@@ -19,7 +19,8 @@ export interface Suggestion {
 
 /**
  * What completes the text being typed: `:` an emoji, `@` and `#` what the room found. The one list of
- * suggestions of every place where text is written; nothing while there is nothing to offer.
+ * suggestions of every place where text is written; nothing while there is nothing to offer. Three rows
+ * and the edge of the next show at once: over a keyboard, more would push the field itself out of view.
  */
 export function Suggestions({
   field,
@@ -33,10 +34,13 @@ export function Suggestions({
     <>
       <EmojiSuggestBar text={field.text} caret={field.caret} onComplete={field.replace} />
       {suggestions.length > 0 && (
-        <View
+        <ScrollView
           testID="composer-suggestions"
           accessibilityLabel={t("composer.suggestions")}
-          className="rounded-2xl border-2 border-line bg-surface p-1.5"
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+          className="max-h-[172px] flex-grow-0 rounded-2xl border-2 border-line bg-surface"
+          contentContainerClassName="p-1.5"
         >
           {suggestions.map((suggestion) => (
             <Pressable
@@ -70,7 +74,7 @@ export function Suggestions({
               </View>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
       )}
     </>
   );

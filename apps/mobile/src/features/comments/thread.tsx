@@ -1,8 +1,8 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import { compactAge } from "@tokuly/core/format";
-import { Heart, MessageCircle, MoreHorizontal } from "lucide-react-native";
+import { compactAge, durationClock } from "@tokuly/core/format";
+import { Clock, Heart, MessageCircle, MoreHorizontal } from "lucide-react-native";
 import { type ReactNode, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
@@ -171,6 +171,7 @@ export function Thread({
       comment={comment}
       renderText={renderText}
       onLeave={onLeave}
+      playing={playing}
       onReply={open && signedIn ? setReplyTo : undefined}
       onMore={setMenuFor}
       onLike={(target, like) => void actions.like(target, like)}
@@ -274,6 +275,7 @@ function CommentRow({
   comment,
   renderText,
   onLeave,
+  playing,
   onReply,
   onMore,
   onLike,
@@ -285,6 +287,7 @@ function CommentRow({
   comment: engagement.Comment;
   renderText?(text: string): ReactNode;
   onLeave?(): void;
+  playing?: CommentVideo;
   onReply?(comment: engagement.Comment): void;
   onMore(comment: engagement.Comment): void;
   onLike(comment: engagement.Comment, like: boolean): void;
@@ -309,6 +312,8 @@ function CommentRow({
       comment={each}
       renderText={renderText}
       onLeave={onLeave}
+      playing={playing}
+      onReply={onReply}
       onMore={onMore}
       onLike={onLike}
       reply
@@ -348,6 +353,22 @@ function CommentRow({
           </Text>
         }
       >
+        {comment.timestampSeconds !== undefined && (
+          <Pressable
+            testID={`comment-moment-${comment.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={t("item.jumpTo", { time: durationClock(comment.timestampSeconds) })}
+            disabled={!playing}
+            hitSlop={8}
+            onPress={() => playing?.seekTo(comment.timestampSeconds ?? 0)}
+            className="mt-0.5 h-7 flex-row items-center gap-1 self-start rounded-full bg-brand-soft px-2.5"
+          >
+            <Clock size={12} color={colors.brand} />
+            <Text className="text-xs font-black text-brand-strong">
+              {durationClock(comment.timestampSeconds)}
+            </Text>
+          </Pressable>
+        )}
         {comment.text !== "" &&
           (renderText ? (
             renderText(comment.text)
@@ -380,7 +401,7 @@ function CommentRow({
           />
           {likes > 0 && <Text className="text-xs font-black text-ink-soft">{likes}</Text>}
         </Pressable>
-        {onReply && !reply && (
+        {onReply && (
           <Pressable
             testID={`comment-reply-${comment.id}`}
             accessibilityRole="button"

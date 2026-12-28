@@ -130,6 +130,39 @@ describe("CommentThread", () => {
     });
   });
 
+  it("answers a reply by its author's handle, and keeps what was being written", async () => {
+    const { sent } = server({
+      replies: [comment("r2", YUI, "またね", { parentId: "c1", timestampSeconds: 75 })],
+    });
+    const seekTo = jest.fn();
+    await show(<CommentThread subject={SUBJECT} playing={{ currentTime: () => 12.6, seekTo }} />);
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-replies-c1")));
+    // The moment a comment points at is a button that takes the player there.
+    await act(async () => fireEvent.press(await screen.findByLabelText("1:15 にジャンプ")));
+    expect(seekTo).toHaveBeenCalledWith(75);
+    await act(() => fireEvent.press(screen.getByTestId("comment-reply-r2")));
+    expect(screen.getByTestId("composer-input")).toHaveDisplayValue("@yui ");
+    // Not answered after all: the handle goes with the answer, words of one's own do not.
+    await act(() => fireEvent.press(screen.getByTestId("composer-cancel")));
+    expect(screen.getByTestId("composer-input")).toHaveDisplayValue("");
+    await act(() => fireEvent.changeText(screen.getByTestId("composer-input"), "ここ好き"));
+    await act(() => fireEvent.press(screen.getByTestId("comment-reply-r2")));
+    expect(screen.getByTestId("composer-input")).toHaveDisplayValue("ここ好き");
+
+    // A moment of the video goes with it.
+    await act(() => fireEvent.press(screen.getByTestId("composer-add")));
+    await act(() => fireEvent.press(screen.getByText("いまの再生位置をつける")));
+    expect(await screen.findByTestId("comment-time")).toHaveTextContent("0:12");
+    await act(() => fireEvent.press(screen.getByTestId("composer-send")));
+    expect(sent).toEqual([
+      {
+        method: "createComment",
+        request: { subject: SUBJECT, text: "ここ好き", parentId: "r2", timestampSeconds: 12 },
+      },
+    ]);
+    expect(screen.queryByTestId("comment-time")).toBeNull();
+  });
+
   it("shows the picture and the stamp of a comment and of a reply, without words too", async () => {
     server({
       listed: [

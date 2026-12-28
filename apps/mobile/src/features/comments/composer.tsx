@@ -68,14 +68,18 @@ export function CommentComposer({
   const me = useMe();
   const field = useComposerField({ completes: { mentions: "handles" } });
   const asked = useRef<engagement.Comment>(undefined);
+  const greeting = useRef("");
   // Someone pressed "reply": the field is ready to write in. Answering a reply starts with its author's
   // handle, the way people expect a thread to read; what was being written stays.
   useEffect(() => {
     if (asked.current === replyTo) return;
     asked.current = replyTo;
+    // The handle of who is not answered any more goes, unless something was written after it.
+    const written = field.text === greeting.current ? "" : field.text;
+    const { user } = replyTo?.author ?? {};
+    greeting.current = replyTo?.parentId && user && !written.trim() ? `@${user.handle} ` : "";
+    if ((greeting.current || written) !== field.text) field.put(greeting.current || written);
     if (!replyTo) return;
-    const { user } = replyTo.author ?? {};
-    if (replyTo.parentId && user && !field.text.trim()) field.put(`@${user.handle} `);
     field.focus();
   }, [replyTo]);
   const suggestions = usePeopleSuggestions(field);
@@ -124,7 +128,8 @@ export function CommentComposer({
       onPress: photos.pick,
     },
   ];
-  if (playing && moment === undefined)
+  // Chosen again it is the moment it is now: the choice stays where it was.
+  if (playing)
     adds.push({
       key: "time",
       label: t("composer.addTime"),
