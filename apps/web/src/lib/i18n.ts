@@ -225,7 +225,6 @@ const PROFILE = [
   "shorts",
   "community",
   "footprints",
-  "clips",
 ];
 
 /** The words of an area whose address is not the name of its namespace. */

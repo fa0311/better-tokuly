@@ -1,49 +1,28 @@
-import { useStore } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
-import { readReaction, type Subject } from "@tokuly/core/engagement";
-import {
-  COLLECTION_FIELD_OF_REASON,
-  COLLECTION_NAME_MAX,
-  collectionNameRule,
-} from "@tokuly/core/engagement/rules";
-import { BookmarkX, Ellipsis, FolderOpen, FolderPlus, Pencil, Trash2, Undo2 } from "lucide-react";
+import { holdsEverything, readReaction, type Subject } from "@tokuly/core/engagement";
+import { FolderPlus, Undo2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { ConfirmDialog } from "#/components/ui/confirm";
-import { showRefusal, useAppForm } from "#/components/ui/form";
-import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
-import {
-  bookmarkClient,
-  engagementKeys,
-  refreshBookmarks,
-  useBookmark,
-  useBookmarks,
-  useCollections,
-  useMyReactions,
-  useUnreact,
-} from "./api";
+import { engagementKeys, useCollections, useMyReactions, useUnreact } from "./api";
 import type { BookmarksSearch, BookmarksTab } from "./bookmarks-search";
 import { useCollectionName } from "./collection-chooser";
-import { openCollectionChooser } from "./collection-chooser-host";
+import { CollectionDialog } from "./collection-form";
+import { CollectionHeader } from "./collection-header";
 import { ReactionEmoji } from "./reaction-emoji";
+import { SavedList, SavedSkeleton } from "./saved-list";
 import { SubjectCard } from "./subject-card";
 
 /**
  * Everything the viewer kept: what they saved, filed into collections they
- * can create, rename and delete, and what they reacted to.
+ * can create, change, show to others and delete, and what they reacted to.
  */
 export function BookmarksScreen({
   search,
@@ -65,31 +44,26 @@ export function BookmarksScreen({
           { value: "reactions", label: t("bookmarks.tabs.reactions") },
         ]}
       />
-      {tab === "saved" ? (
-        <Saved
-          collectionId={search.collection ?? ""}
-          onSelect={(id) => onSearchChange(id ? { collection: id } : {})}
-        />
-      ) : (
-        <Reacted />
-      )}
+      {tab === "saved" ? <Saved search={search} onSearchChange={onSearchChange} /> : <Reacted />}
     </Page>
   );
 }
 
 function Saved({
-  collectionId,
-  onSelect,
+  search,
+  onSearchChange,
 }: {
-  collectionId: string;
-  onSelect(collectionId: string): void;
+  search: BookmarksSearch;
+  onSearchChange(next: BookmarksSearch): void;
 }) {
   const { t } = useTranslation("engagement");
   const collections = useCollections();
   const collectionName = useCollectionName();
   const [creating, setCreating] = useState(false);
+  const { collection: collectionId = "", kind } = search;
+  const onSelect = (id: string) => onSearchChange({ collection: id || undefined, kind });
   const selected = collections.data?.find((collection) =>
-    collectionId ? collection.id === collectionId : collection.isDefault,
+    collectionId ? collection.id === collectionId : holdsEverything(collection),
   );
 
   return (
@@ -115,7 +89,7 @@ function Saved({
               key={collection.id}
               type="button"
               aria-current={active ? "page" : undefined}
-              onClick={() => onSelect(collection.isDefault ? "" : collection.id)}
+              onClick={() => onSelect(holdsEverything(collection) ? "" : collection.id)}
               className={cn(
                 "flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-black transition-colors md:h-11 md:rounded-2xl",
                 active
@@ -144,8 +118,8 @@ function Saved({
 
       <section className="min-w-0 max-w-2xl">
         {collectionId && collections.isLoading && <Held />}
-        {selected && !selected.isDefault && (
-          <CollectionHeader collection={selected} onDeleted={() => onSelect("")} />
+        {selected && !holdsEverything(selected) && (
+          <CollectionHeader collection={selected} mine onDeleted={() => onSelect("")} />
         )}
         {/* A collection ID from an old link that no longer exists falls back to an explanation, not an error. */}
         {collections.data && !selected ? (
@@ -155,242 +129,22 @@ function Saved({
             action={<Button onClick={() => onSelect("")}>{t("bookmarks.showAll")}</Button>}
           />
         ) : (
-          <BookmarkList key={collectionId} collectionId={collectionId} />
+          <SavedList
+            collectionId={collectionId}
+            kind={kind}
+            onKindChange={(next) => onSearchChange({ ...search, kind: next })}
+            mine
+          />
         )}
       </section>
 
       {creating && (
-        <CollectionNameDialog
+        <CollectionDialog
           onClose={() => setCreating(false)}
           onSaved={(collection) => onSelect(collection.id)}
         />
       )}
     </div>
-  );
-}
-
-function CollectionHeader({
-  collection,
-  onDeleted,
-}: {
-  collection: engagement.Collection;
-  onDeleted(): void;
-}) {
-  const { t } = useTranslation("engagement");
-  const queryClient = useQueryClient();
-  const [renaming, setRenaming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const remove = useMutation({
-    mutationFn: () => bookmarkClient().deleteCollection({ collectionId: collection.id }),
-    onSuccess: async () => {
-      setDeleting(false);
-      onDeleted();
-      await refreshBookmarks(queryClient);
-      toast(t("bookmarks.collectionDeleted"));
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "engagement" })),
-  });
-
-  return (
-    <div className="mb-3 flex items-center gap-2">
-      <FolderOpen className="size-5 shrink-0 text-brand" />
-      <h2 className="min-w-0 flex-1 truncate text-lg font-black">{collection.name}</h2>
-      <Menu
-        title={collection.name}
-        trigger={
-          <Button variant="ghost" size="icon-sm" aria-label={t("bookmarks.collectionMenu")}>
-            <Ellipsis className="size-5" />
-          </Button>
-        }
-        actions={[
-          { label: t("bookmarks.rename"), icon: <Pencil />, onSelect: () => setRenaming(true) },
-          {
-            label: t("bookmarks.deleteCollection"),
-            icon: <Trash2 />,
-            danger: true,
-            onSelect: () => setDeleting(true),
-          },
-        ]}
-      />
-      {renaming && (
-        <CollectionNameDialog collection={collection} onClose={() => setRenaming(false)} />
-      )}
-      <ConfirmDialog
-        open={deleting}
-        onOpenChange={setDeleting}
-        title={t("bookmarks.deleteCollectionTitle", { name: collection.name })}
-        description={t("bookmarks.deleteCollectionBody")}
-        confirmLabel={t("bookmarks.deleteCollection")}
-        danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
-      />
-    </div>
-  );
-}
-
-/** Names a new collection, or renames `collection`. */
-function CollectionNameDialog({
-  collection,
-  onClose,
-  onSaved,
-}: {
-  collection?: engagement.Collection;
-  onClose(): void;
-  onSaved?(collection: engagement.Collection): void;
-}) {
-  const { t } = useTranslation("engagement");
-  const queryClient = useQueryClient();
-  const form = useAppForm({
-    defaultValues: { name: collection?.name ?? "" },
-    onSubmit: async ({ value, formApi }) => {
-      const name = value.name.trim();
-      try {
-        const { collection: saved } = collection
-          ? await bookmarkClient().updateCollection({ collectionId: collection.id, name })
-          : await bookmarkClient().createCollection({ name });
-        await queryClient.invalidateQueries({ queryKey: engagementKeys.collections });
-        toast.success(collection ? t("bookmarks.renamed") : t("bookmarks.created"));
-        if (saved) onSaved?.(saved);
-        onClose();
-      } catch (error) {
-        showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");
-      }
-    },
-  });
-  const unchanged = useStore(
-    form.store,
-    (state) => collection !== undefined && state.values.name.trim() === collection.name,
-  );
-
-  return (
-    <form.AppForm>
-      <FormDialog
-        open
-        onOpenChange={(open) => !open && onClose()}
-        title={collection ? t("bookmarks.renameTitle") : t("bookmarks.createTitle")}
-        cancelLabel={t("bookmarks.cancel")}
-        submitLabel={collection ? t("bookmarks.saveName") : t("bookmarks.create")}
-        submitProps={{ disabled: unchanged }}
-      >
-        <form.AppField name="name" validators={{ onChange: collectionNameRule }}>
-          {(field) => (
-            <field.TextField
-              namespace="engagement"
-              label={t("bookmarks.collectionName")}
-              maxLength={COLLECTION_NAME_MAX}
-              placeholder={t("bookmarks.collectionNamePlaceholder")}
-              autoFocus
-            />
-          )}
-        </form.AppField>
-      </FormDialog>
-    </form.AppForm>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div className="flex flex-col gap-3">
-      {[0, 1, 2].map((index) => (
-        <Skeleton key={index} className="h-28" />
-      ))}
-    </div>
-  );
-}
-
-function BookmarkList({ collectionId }: { collectionId: string }) {
-  const { t } = useTranslation("engagement");
-  const query = useBookmarks(collectionId);
-  const bookmarks = query.data?.pages.flatMap((page) => page.bookmarks) ?? [];
-
-  if (query.isPending)
-    return (
-      <Held>
-        <ListSkeleton />
-      </Held>
-    );
-  if (readFailed(query))
-    return (
-      <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="engagement" />
-    );
-  if (bookmarks.length === 0) {
-    return collectionId ? (
-      <EmptyState
-        emoji="🗂️"
-        title={t("bookmarks.emptyCollection")}
-        body={t("bookmarks.emptyCollectionBody")}
-      />
-    ) : (
-      <Nothing of="bookmarks" />
-    );
-  }
-  return (
-    <ul className="flex flex-col gap-4">
-      {bookmarks.map(
-        (bookmark) =>
-          bookmark.subject?.subject && (
-            <BookmarkRow
-              key={`${bookmark.subject.subject.type}:${bookmark.subject.subject.id}`}
-              bookmark={bookmark}
-              collectionId={collectionId}
-            />
-          ),
-      )}
-      <LoadMore query={query} showEnd />
-    </ul>
-  );
-}
-
-function BookmarkRow({
-  bookmark,
-  collectionId,
-}: {
-  bookmark: engagement.Bookmark;
-  collectionId: string;
-}) {
-  const { t, i18n } = useTranslation("engagement");
-  const preview = bookmark.subject!;
-  const subject: Subject = { type: preview.subject!.type, id: preview.subject!.id };
-  const actions = useBookmark(subject);
-  const savedAt = toDate(bookmark.savedAt);
-  const remove = async () => {
-    if ((await actions.remove(collectionId)) !== undefined)
-      toast(collectionId ? t("bookmarks.removedFromCollection") : t("bookmarks.removed"));
-  };
-
-  return (
-    <li data-testid="bookmark">
-      <SubjectCard preview={preview} />
-      <div className="mt-1.5 flex items-center gap-1 px-1 text-xs font-bold whitespace-nowrap text-ink-faint">
-        {savedAt && (
-          <span className="truncate">
-            {t("bookmarks.savedOn", {
-              date: savedAt.toLocaleDateString(i18n.language, { month: "short", day: "numeric" }),
-            })}
-          </span>
-        )}
-        <span className="flex-1" />
-        {preview.available && (
-          <button
-            type="button"
-            onClick={() => openCollectionChooser(subject)}
-            className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 hover:bg-surface-2 hover:text-ink"
-          >
-            <FolderPlus className="size-4" />
-            {t("bookmarks.file")}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void remove()}
-          className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 hover:bg-surface-2 hover:text-danger"
-        >
-          <BookmarkX className="size-4" />
-          {collectionId ? t("bookmarks.takeOut") : t("bookmarks.unsave")}
-        </button>
-      </div>
-    </li>
   );
 }
 
@@ -401,7 +155,7 @@ function Reacted() {
   if (query.isPending)
     return (
       <Held>
-        <ListSkeleton />
+        <SavedSkeleton />
       </Held>
     );
   if (subjects.length === 0) return <Nothing of="reactions" />;

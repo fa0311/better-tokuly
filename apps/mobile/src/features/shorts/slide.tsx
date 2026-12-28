@@ -20,7 +20,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
-import { toast } from "#/components/toast";
 import {
   ActionButton,
   CommentAction,
@@ -34,11 +33,10 @@ import { useEngagement, useLike } from "#/features/engagement/data";
 import { useSubjectLive } from "#/features/engagement/live";
 import { useAutoplay } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
-import { feedClient, reportStay, useSaveShort, useShortShareLink } from "./data";
+import { feedClient, reportStay, useShortShareLink } from "./data";
 
 /** Two taps closer than this are a double tap. */
 const DOUBLE_TAP_MS = 280;
@@ -229,7 +227,6 @@ function Overlay({ entry }: { entry: FeedEntry }) {
   const { muted, toggle } = useShortsSound();
   const channel = short.channel;
   const subject = shortSubject(short);
-  const save = useSaveShort(short);
   const shareLink = useShortShareLink(short);
   const parts = captionParts(short.caption, short.hashtags, short.mentions);
   const _count = (value: number) => compactCount(value, i18n.language);
@@ -254,19 +251,7 @@ function Overlay({ entry }: { entry: FeedEntry }) {
             showCount
             testID="short-share"
           />
-          <SaveAction
-            subject={subject}
-            own={{
-              saved: short.viewer?.saved ?? false,
-              count: Number(short.saveCount),
-              onChange: () =>
-                void save().catch((error) =>
-                  toast.error(errorMessage(error, { namespace: "shorts" })),
-                ),
-            }}
-            showCount
-            testID="short-save"
-          />
+          <SaveAction subject={subject} showCount testID="short-save" />
           <MoreAction
             subject={subject}
             label={short.caption}

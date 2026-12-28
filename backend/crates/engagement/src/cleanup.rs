@@ -33,8 +33,8 @@ const ERASE_BATCH: i64 = 200;
 /// bookmarks, reactions, share counts and counters. Comments written on the
 /// subjects are the caller's business.
 ///
-/// The order is the one every change follows — bookmark collections (by
-/// ID), then the rows counted, then the statistics row — so a purge and a
+/// The order is the one every change follows — bookmark collections (those
+/// with everything a person saved first, then by ID), then the rows counted, then the statistics row — so a purge and a
 /// user's tap on the same subject wait for each other instead of
 /// deadlocking.
 pub(crate) async fn forget_subjects(conn: &mut PgConnection, kind: i32, subject_ids: &[Uuid]) -> AppResult<()> {
@@ -44,7 +44,7 @@ pub(crate) async fn forget_subjects(conn: &mut PgConnection, kind: i32, subject_
     sqlx::query(
         "SELECT id FROM bookmark_collections
          WHERE id IN (SELECT collection_id FROM bookmarks WHERE subject_type = $1 AND subject_id = ANY($2))
-         ORDER BY id FOR UPDATE",
+         ORDER BY is_default DESC, id FOR UPDATE",
     )
     .bind(kind)
     .bind(subject_ids)
@@ -108,7 +108,7 @@ async fn empty_subject(conn: &mut PgConnection, effects: &mut Effects, key: Subj
         "SELECT id FROM bookmark_collections
          WHERE id IN (SELECT collection_id FROM bookmarks
                       WHERE subject_type = $1 AND subject_id = $2 AND created_at <= $3)
-         ORDER BY id FOR UPDATE",
+         ORDER BY is_default DESC, id FOR UPDATE",
     )
     .bind(key.kind)
     .bind(key.id)
@@ -243,11 +243,12 @@ impl Engagement {
         let comments = takedown::values(&mut tx, restored.action_id, "comments", "id").await?;
         // What the content's own domain has on its row or puts back with it: the numbers at
         // the takedown, and what was added since the content is back there.
-        let mut told = stats::likes_and_comments(&mut tx, key).await?;
+        let mut told = stats::copied_counts(&mut tx, key).await?;
         for row in takedown::kept_rows(&mut tx, restored.action_id, "subject_stats").await? {
             if row["subject_type"] == key.kind && row["subject_id"] == key.id.to_string() {
                 told.0 += row["like_count"].as_i64().unwrap_or_default();
                 told.1 += row["comment_count"].as_i64().unwrap_or_default();
+                told.2 += row["bookmark_count"].as_i64().unwrap_or_default();
             }
         }
         if takedown::put_back(&mut tx, restored.action_id, "engagement", &[]).await? == 0 {
@@ -255,7 +256,7 @@ impl Engagement {
             tx.commit().await?;
             return Ok(());
         }
-        sqlx::query("SELECT id FROM bookmark_collections WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+        sqlx::query("SELECT id FROM bookmark_collections WHERE id = ANY($1) ORDER BY is_default DESC, id FOR UPDATE")
             .bind(&collections)
             .execute(&mut *tx)
             .await?;
@@ -277,8 +278,12 @@ impl Engagement {
         }
         stats::recount(&mut tx, &keys).await?;
         if !key.is_comment() {
-            let (likes, comments) = stats::likes_and_comments(&mut tx, key).await?;
-            for (counter, delta) in [(Counter::Like, likes - told.0), (Counter::Comment, comments - told.1)] {
+            let (likes, comments, bookmarks) = stats::copied_counts(&mut tx, key).await?;
+            for (counter, delta) in [
+                (Counter::Like, likes - told.0),
+                (Counter::Comment, comments - told.1),
+                (Counter::Bookmark, bookmarks - told.2),
+            ] {
                 if delta != 0 {
                     effects.count(key, counter, delta);
                     effects.moved_by_anyone(key);
@@ -605,11 +610,11 @@ impl Engagement {
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
         // Collections first, then the counters of what they held.
-        sqlx::query("SELECT id FROM bookmark_collections WHERE user_id = $1 ORDER BY id FOR UPDATE")
+        sqlx::query("SELECT id FROM bookmark_collections WHERE user_id = $1 ORDER BY is_default DESC, id FOR UPDATE")
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
-        // A subject is saved when it is in the default collection.
+        // A subject is saved when it is in the collection with everything.
         let saved: Vec<(i32, Uuid)> = sqlx::query_as(
             "SELECT b.subject_type, b.subject_id FROM bookmarks b JOIN bookmark_collections c ON c.id = b.collection_id
              WHERE c.user_id = $1 AND c.is_default ORDER BY b.subject_type, b.subject_id",

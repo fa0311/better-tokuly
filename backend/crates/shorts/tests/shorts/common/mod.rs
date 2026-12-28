@@ -15,9 +15,11 @@ use std::time::Duration;
 
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::events::Event;
+use tokuly_engagement::{Engagement, EngagementConfig};
 use tokuly_media::{Media, MediaConfig};
 use tokuly_proto::{
-    common::{PageRequest, Visibility},
+    common::{PageRequest, SubjectRef, SubjectType, Visibility},
+    engagement::{AddBookmarkRequest, AddBookmarkResponse, RemoveBookmarkRequest, RemoveBookmarkResponse},
     media::{AssetKind, AssetPurpose},
     shorts::*,
     social::{
@@ -40,12 +42,13 @@ use tokuly_testkit::{RpcError, TestApp, TestUser};
 use tokuly_video::{Video as VideoDomain, VideoConfig};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0800", "1000"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0800", "1000", "1100"];
 
 pub const SHORTS: &str = "tokuly.shorts.v1.ShortService";
 pub const FEEDS: &str = "tokuly.shorts.v1.ShortFeedService";
 pub const DISCOVERY: &str = "tokuly.shorts.v1.ShortDiscoveryService";
 pub const ANALYTICS: &str = "tokuly.shorts.v1.ShortAnalyticsService";
+pub const BOOKMARKS: &str = "tokuly.engagement.v1.BookmarkService";
 pub const CHANNELS: &str = "tokuly.video.v1.ChannelService";
 
 /// A running app plus the domains behind it, for calling the public Rust
@@ -55,6 +58,8 @@ pub struct Ctx {
     pub shorts: Shorts,
     pub media: Media,
     pub video: VideoDomain,
+    /// Keeps what is saved.
+    pub engagement: Engagement,
 }
 
 /// The defaults, except that the accounts a test has just made carry
@@ -87,13 +92,15 @@ pub async fn start_with(cfg: ShortsConfig) -> Ctx {
             tokuly_testkit::test_run_prefix(),
         )
         .expect("shorts domain");
+        let engagement = Engagement::new(core.clone(), identity.clone(), EngagementConfig::default()).expect("engagement");
+        let router = engagement.register(router);
         let router = shorts.register(video.register(social.register(media.register(identity.register(router)))));
-        domains = Some((shorts, media, video));
+        domains = Some((shorts, media, video, engagement));
         router
     })
     .await;
-    let (shorts, media, video) = domains.expect("register ran");
-    Ctx { app, shorts, media, video }
+    let (shorts, media, video, engagement) = domains.expect("register ran");
+    Ctx { app, shorts, media, video, engagement }
 }
 
 /// Serializes "report playback, flush, look at the counters" across the
@@ -121,6 +128,11 @@ pub fn page<P: buffa::ProtoBox<PageRequest>>(limit: i32, cursor: &str) -> buffa:
 
 pub fn id(value: &str) -> Uuid {
     value.parse().expect("an ID")
+}
+
+fn subject<P: buffa::ProtoBox<SubjectRef>>(short_id: &str) -> buffa::MessageField<SubjectRef, P> {
+    let r#type = SubjectType::SUBJECT_TYPE_SHORT.into();
+    buffa::MessageField::some(SubjectRef { r#type, id: short_id.to_owned(), ..Default::default() })
 }
 
 /// The captions of a list of shorts, in order.
@@ -297,7 +309,7 @@ impl Ctx {
         count
     }
 
-    /// Delivers a hand-made event to the shorts domain's consumer.
+    /// Delivers a hand-made event to the shorts domain's consumer and to the one of the domain that keeps what is saved.
     pub async fn deliver_event(&self, topic: &str, actor: Option<Uuid>, data: serde_json::Value) {
         let event = Event {
             id: Uuid::now_v7(),
@@ -306,7 +318,8 @@ impl Ctx {
             occurred_at: chrono::Utc::now(),
             data,
         };
-        self.shorts.handle_event(event).await.expect("event handler");
+        self.shorts.handle_event(event.clone()).await.expect("event handler");
+        self.engagement.handle_event(event).await.expect("the engagement domain's event handler");
     }
 
     /// Notifications this domain requested for `user_id`, as `(kind,
@@ -528,6 +541,30 @@ impl Ctx {
             self.call(FEEDS, "MarkNotInterested", Some(viewer), &request).await.expect("not interested");
     }
 
+    // ── what is saved ──
+
+    /// `user` saves a short where everything is saved, and this domain hears of it. Returns by how many it is saved.
+    pub async fn save(&self, user: &TestUser, short_id: &str) -> Result<i64, RpcError> {
+        let request = AddBookmarkRequest { subject: subject(short_id), ..Default::default() };
+        let added: AddBookmarkResponse = self.call(BOOKMARKS, "AddBookmark", Some(user), &request).await?;
+        self.deliver("engagement.bookmark.changed", user.id).await;
+        Ok(added.bookmark_count)
+    }
+
+    pub async fn unsave(&self, user: &TestUser, short_id: &str) -> Result<i64, RpcError> {
+        let request = RemoveBookmarkRequest { subject: subject(short_id), ..Default::default() };
+        let removed: RemoveBookmarkResponse = self.call(BOOKMARKS, "RemoveBookmark", Some(user), &request).await?;
+        self.deliver("engagement.bookmark.changed", user.id).await;
+        Ok(removed.bookmark_count)
+    }
+
+    /// The captions of the shorts `user` saved, as they are played one after the other.
+    pub async fn saved(&self, user: &TestUser) -> Vec<String> {
+        let listed: ListSavedShortsResponse =
+            self.call(SHORTS, "ListSavedShorts", Some(user), &ListSavedShortsRequest::default()).await.expect("saved");
+        listed.shorts.into_iter().map(|short| short.caption).collect()
+    }
+
     /// What the engagement domain does when someone likes a short: the
     /// counter callback, then the event.
     pub async fn like(&self, user: &TestUser, short_id: &str) {
@@ -535,7 +572,6 @@ impl Ctx {
     }
 
     pub async fn set_like(&self, user: &TestUser, short_id: &str, liked: bool) {
-        use tokuly_proto::common::SubjectType;
         let short = id(short_id);
         let delta = if liked { 1 } else { -1 };
         self.app

@@ -241,7 +241,7 @@ function Suggestions() {
 }
 
 function SavedPlaces() {
-  const query = useInfiniteQuery(placeQueries.saved(placeClient));
+  const query = useInfiniteQuery(placeQueries.favorites(placeClient));
   if (query.isPending) return <Skeleton className="h-20" />;
   const places = query.data?.pages.flatMap((page) => page.places) ?? [];
   if (places.length === 0) return <Nothing of="savedPlaces" />;

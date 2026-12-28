@@ -230,7 +230,6 @@ async fn the_data_export_has_a_geo_section() {
     assert!(export["raw_point_count"].as_u64().unwrap() >= 19, "{}", export["raw_point_count"]);
     assert_eq!(export["raw_points"].as_array().unwrap().len() as u64, export["raw_point_count"].as_u64().unwrap());
     for section in [
-        "saved_places",
         "nights",
         "day_memos",
         "movement_by_hour",
@@ -267,10 +266,7 @@ async fn deleting_an_account_removes_everything_the_geo_domain_holds() {
     };
     let place: CreatePlaceResponse = ctx.places("CreatePlace", &aoi, &request).await.unwrap();
     let place = place.place.into_option().unwrap();
-    let _: SavePlaceResponse = ctx
-        .places("SavePlace", &ren, &SavePlaceRequest { place_id: place.id.clone(), ..Default::default() })
-        .await
-        .unwrap();
+    ctx.favor(&ren, &place.id).await.unwrap();
     ctx.stay(&aoi, home, minutes_ago(9), seconds_ago(10)).await;
     ctx.at(&ren, offset(home, 0.0, 3000.0)).await;
     let memo_photo = ready_image(core, aoi.id, AssetPurpose::ASSET_PURPOSE_DAY_MEMO).await.unwrap();
@@ -337,7 +333,6 @@ async fn deleting_an_account_removes_everything_the_geo_domain_holds() {
         ("geo_users", "user_id = $1"),
         ("geo_ghost_rules", "owner_id = $1 OR viewer_id = $1"),
         ("geo_places", "owner_id = $1"),
-        ("geo_saved_places", "user_id = $1"),
         ("geo_visits", "user_id = $1"),
         ("geo_nights", "user_id = $1"),
         ("geo_activity_hours", "user_id = $1"),
@@ -376,8 +371,8 @@ async fn deleting_an_account_removes_everything_the_geo_domain_holds() {
         !assets::is_attached(core, photo.id).await.unwrap() && !assets::is_attached(core, memo_photo.id).await.unwrap()
     );
     // What others had that involved the account.
-    let saved: ListSavedPlacesResponse =
-        ctx.places("ListSavedPlaces", &ren, &ListSavedPlacesRequest::default()).await.unwrap();
+    let saved: ListFavoritePlacesResponse =
+        ctx.places("ListFavoritePlaces", &ren, &ListFavoritePlacesRequest::default()).await.unwrap();
     assert!(saved.places.is_empty());
     let alerts: ListPlaceAlertsResponse =
         ctx.safety("ListPlaceAlerts", &ren, &ListPlaceAlertsRequest::default()).await.unwrap();

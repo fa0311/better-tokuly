@@ -29,8 +29,12 @@
 //! - *Count once.* What adds to a number is claimed first: a marker per
 //!   account for ranking signals ([`Shorts::count_signal`]), a durable
 //!   cursor for the subscriber notifications ([`Shorts::announce`]).
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
+use chrono::TimeDelta;
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
     jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
@@ -47,7 +51,7 @@ use tokuly_video::channels::{self, ChannelRow, NotifyLevel};
 use crate::{
     Shorts,
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, CHANNEL_DELETED,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, BOOKMARK_CHANGED, BookmarkChanged, CHANNEL_DELETED,
         CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted,
         ChannelSubscribed, ClipDeleted, CommentPublished, ContentRemoved, Cover, CoverJob, FOLLOW_SETTINGS_CHANGED,
         REACTION_CHANGED, REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, Reindex, ReindexJob, ReindexRequested,
@@ -70,6 +74,8 @@ const UNLIKE_MEMORY_DAYS: i32 = 7;
 /// A subscriber "keeps watching" a channel's shorts if they liked or saved
 /// one this recently.
 const ENGAGED_DAYS: i32 = 30;
+/// ... among this many of its latest.
+const ENGAGED_SHORTS: i64 = 1000;
 /// Batches of subscribers one `shorts.announce` job handles before it
 /// queues its successor.
 const ANNOUNCE_BATCHES_PER_JOB: usize = 20;
@@ -233,6 +239,7 @@ impl Shorts {
                     CHANNEL_SUBSCRIBED,
                     CHANNEL_UNSUBSCRIBED,
                     REACTION_CHANGED,
+                    BOOKMARK_CHANGED,
                     COMMENT_PUBLISHED,
                     REPORT_CREATED,
                     REINDEX_REQUESTED,
@@ -320,6 +327,7 @@ impl Shorts {
                 self.on_subscription_changed(change.user_id, change.channel_id, event.topic == CHANNEL_SUBSCRIBED).await
             }
             REACTION_CHANGED => self.on_reaction_changed(event.data()?, event.committed_at()).await,
+            BOOKMARK_CHANGED => self.on_bookmark_changed(event.data()?).await,
             COMMENT_PUBLISHED => self.on_comment_published(event.data()?).await,
             REPORT_CREATED => self.on_report_created(event.data()?, event.occurred_at).await,
             REINDEX_REQUESTED => {
@@ -407,15 +415,8 @@ impl Shorts {
         let core = &self.core;
         shorts::delete_of_owner(core, user_id, Removal::AccountDeleted).await?;
         let mut tx = core.db.begin().await?;
-        // Other people's shorts lose this user's saves. (Their likes are the
-        // engagement domain's to take back, which moves the counts.)
-        sqlx::query(
-            "WITH gone AS (DELETE FROM short_saves WHERE user_id = $1 RETURNING short_id)
-             UPDATE shorts s SET save_count = GREATEST(s.save_count - 1, 0) FROM gone WHERE s.id = gone.short_id",
-        )
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+        // (Their likes and saves are the engagement domain's to take back,
+        // which moves the counts.)
         for table in ["short_likes", "short_hidden", "short_follows"] {
             sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE user_id = $1")))
                 .bind(user_id)
@@ -442,7 +443,7 @@ impl Shorts {
     }
 
     /// Two users blocked each other: neither keeps the other's shorts in
-    /// their saved or liked list. (Feeds, pages and lookups hide the other's
+    /// their liked list. (Feeds, pages and lookups hide the other's
     /// shorts immediately, without waiting for the event; the video domain
     /// ends the subscriptions between the two.) A block that was lifted
     /// again before its event arrived takes nothing away.
@@ -451,19 +452,6 @@ impl Shorts {
             return Ok(());
         }
         let mut tx = self.core.db.begin().await?;
-        sqlx::query(
-            "WITH gone AS (
-                 DELETE FROM short_saves v USING shorts s
-                 WHERE s.id = v.short_id
-                   AND ((v.user_id = $1 AND s.owner_id = $2) OR (v.user_id = $2 AND s.owner_id = $1))
-                 RETURNING v.short_id
-             )
-             UPDATE shorts s SET save_count = GREATEST(s.save_count - 1, 0) FROM gone WHERE s.id = gone.short_id",
-        )
-        .bind(user_id)
-        .bind(blocked_id)
-        .execute(&mut *tx)
-        .await?;
         sqlx::query(
             "DELETE FROM short_likes l USING shorts s
              WHERE s.id = l.short_id
@@ -474,20 +462,18 @@ impl Shorts {
         .execute(&mut *tx)
         .await?;
         // Nor do they come back with a short that a moderator took down.
-        for table in ["short_saves", "short_likes"] {
-            takedown::forget_copies(
-                table,
-                "EXISTS (SELECT 1 FROM content_takedown_rows s
-                         WHERE s.action_id = k.action_id AND s.table_name = 'shorts' AND NOT s.is_link
-                           AND s.data ->> 'id' = r.short_id::text
-                           AND ((s.data ->> 'owner_id' = $1::text AND r.user_id = $2)
-                                OR (s.data ->> 'owner_id' = $2::text AND r.user_id = $1)))",
-            )
-            .bind(user_id)
-            .bind(blocked_id)
-            .execute(&mut *tx)
-            .await?;
-        }
+        takedown::forget_copies(
+            "short_likes",
+            "EXISTS (SELECT 1 FROM content_takedown_rows s
+                     WHERE s.action_id = k.action_id AND s.table_name = 'shorts' AND NOT s.is_link
+                       AND s.data ->> 'id' = r.short_id::text
+                       AND ((s.data ->> 'owner_id' = $1::text AND r.user_id = $2)
+                            OR (s.data ->> 'owner_id' = $2::text AND r.user_id = $1)))",
+        )
+        .bind(user_id)
+        .bind(blocked_id)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -518,11 +504,10 @@ impl Shorts {
         if let Some(owner) = owner
             && takedown::put_back(&mut tx, restored.action_id, "shorts", &uncounted).await? > 0
         {
-            // Without the saves and remixes that ended meanwhile (a block, an erased account). The likes and
-            // comments are the engagement domain's to count again (`counter_changed`).
+            // Without the remixes that ended meanwhile (an erased account). The likes, comments and
+            // saves are the engagement domain's to count again (`counter_changed`).
             sqlx::query(
-                "UPDATE shorts SET save_count = (SELECT count(*) FROM short_saves WHERE short_id = $1),
-                        (remix_count, adults_only_remix_count) =
+                "UPDATE shorts SET (remix_count, adults_only_remix_count) =
                             (SELECT count(*), count(*) FILTER (WHERE r.adults_only) FROM shorts r
                              WHERE r.remix_of_id = $1 AND r.listed),
                         owner_locked = $2, suspended = $3
@@ -619,6 +604,15 @@ impl Shorts {
         Ok(())
     }
 
+    /// Somebody saved a short, or took it out of what they saved: a save
+    /// counts towards the short's ranking once per account.
+    async fn on_bookmark_changed(&self, changed: BookmarkChanged) -> AppResult<()> {
+        if changed.subject_type != SubjectType::SUBJECT_TYPE_SHORT as i32 || !changed.saved {
+            return Ok(());
+        }
+        self.count_engagement(changed.subject_id, Engagement::Save, changed.user_id).await
+    }
+
     /// A comment entered public view: it counts towards the short's ranking
     /// once per commenter, however many comments they write.
     async fn on_comment_published(&self, comment: CommentPublished) -> AppResult<()> {
@@ -628,7 +622,7 @@ impl Shorts {
         self.count_engagement(comment.subject_id, Engagement::Comment, comment.author_id).await
     }
 
-    /// Adds a like or comment of `user_id` to the hourly statistics of a
+    /// Adds a like, comment or save of `user_id` to the hourly statistics of a
     /// short, if it is the first of that account this week.
     async fn count_engagement(&self, short_id: Uuid, engagement: Engagement, user_id: Uuid) -> AppResult<()> {
         let Some(short) = shorts::find_by_id(&self.core, short_id).await? else { return Ok(()) };
@@ -732,6 +726,12 @@ impl Shorts {
         // Both lists are sorted by user ID; everyone at ALL is also in the wider one.
         let listeners = channels::subscriber_ids(core, channel.id, NotifyLevel::Personalized).await?;
         let pushed = channels::subscriber_ids(core, channel.id, NotifyLevel::All).await?;
+        let of_channel: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM shorts WHERE channel_id = $1 ORDER BY id DESC LIMIT $2")
+                .bind(channel.id)
+                .bind(ENGAGED_SHORTS)
+                .fetch_all(&core.db)
+                .await?;
         let batch_size = self.cfg.announce_batch_size.max(1) as usize;
         let mut notified = 0;
         for nth in 1..=ANNOUNCE_BATCHES_PER_JOB {
@@ -748,19 +748,20 @@ impl Shorts {
                 break;
             };
             let more = start + batch.len() < listeners.len();
-            let engaged: Vec<Uuid> = sqlx::query_scalar(
+            let mut engaged: HashSet<Uuid> = sqlx::query_scalar(
                 "SELECT l.user_id FROM short_likes l JOIN shorts s ON s.id = l.short_id
                  WHERE s.channel_id = $1 AND l.user_id = ANY($2) AND l.liked
-                   AND l.created_at > now() - make_interval(days => $3)
-                 UNION
-                 SELECT v.user_id FROM short_saves v JOIN shorts s ON s.id = v.short_id
-                 WHERE s.channel_id = $1 AND v.user_id = ANY($2) AND v.created_at > now() - make_interval(days => $3)",
+                   AND l.created_at > now() - make_interval(days => $3)",
             )
             .bind(channel.id)
             .bind(batch)
             .bind(ENGAGED_DAYS)
             .fetch_all(&core.db)
-            .await?;
+            .await?
+            .into_iter()
+            .collect();
+            let since = now() - TimeDelta::days(ENGAGED_DAYS.into());
+            engaged.extend(core.saves.savers_among(batch, SubjectType::SUBJECT_TYPE_SHORT, &of_channel, since).await?);
             let mut tx = core.db.begin().await?;
             // From here on everything goes by how it is now (`lock_copies`): the
             // accounts, held, and the short, which its owner may have shown to

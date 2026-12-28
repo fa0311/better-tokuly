@@ -1,55 +1,147 @@
-//! Bookmarks: saved subjects, in named collections.
+//! Bookmarks: everything people saved, in named collections.
 //!
-//! Every user has a default collection ("saved"), created the first time it
-//! is needed. It holds everything the user saved; the collections they
-//! create hold subsets of it. So a subject is saved exactly when it is in
-//! the default collection — which is what `subject_stats.bookmark_count`
-//! counts — and deleting a collection never unsaves anything.
-use std::time::Duration;
+//! Every user has two collections that exist from the first time they are
+//! needed. Everything they saved ("saved") is in the one: it holds what every
+//! other collection of theirs holds, so a subject is saved exactly when it is
+//! in it, which is what `subject_stats.bookmark_count` counts, and deleting
+//! a collection never unsaves anything. The other is お気に入り ("favorites").
+//! The rest they make themselves.
+//!
+//! A collection is private, or shown to everybody. Somebody else gets of a
+//! public one only what they may see themselves, and is not told that there is
+//! more. For them it exists while its owner is an account in good standing that
+//! no block hides from them.
+//!
+//! No other domain keeps a saved list: they ask through `core.saves`
+//! ([`tokuly_core::saves`]).
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
-use tokuly_proto::{common::PageInfo, engagement::Collection};
+use tokuly_core::{
+    events,
+    prelude::*,
+    saves::{SavedAt, Shelf},
+};
+use tokuly_identity::users;
+use tokuly_proto::{
+    common::{PageInfo, SubjectType, UserSummary},
+    engagement::{Collection, CollectionKind},
+};
 
 use crate::{
     Engagement,
     effects::Effects,
+    events::{BOOKMARK_CHANGED, BookmarkChanged},
     stats::{self, Counter},
     subjects::{LooseSubject, Subject, SubjectKey},
     text,
 };
 
-/// The stored name of the default collection; clients show their own.
-pub const DEFAULT_COLLECTION_NAME: &str = "saved";
-
 /// Bookmark changes one user may make per minute.
 const CHANGES_PER_MINUTE: u32 = 120;
+
+/// What of somebody else's collection is looked at for its number.
+const COUNTED: i64 = 1000;
+
+/// The collection a request names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Named {
+    /// One that everybody has.
+    Shelf(Shelf),
+    Id(Uuid),
+}
+
+impl Named {
+    /// An ID names it; without one the kind does, and without either it is everything saved.
+    pub(crate) fn of(id: Option<Uuid>, kind: Option<CollectionKind>) -> Self {
+        match (id, kind) {
+            (Some(id), _) => Self::Id(id),
+            (None, Some(CollectionKind::COLLECTION_KIND_FAVORITES)) => Self::Shelf(Shelf::Favorites),
+            (None, _) => Self::Shelf(Shelf::Saved),
+        }
+    }
+}
+
+/// The column that marks the collection, and its stored name; clients show their own.
+fn shelf_sql(shelf: Shelf) -> (&'static str, &'static str) {
+    match shelf {
+        Shelf::Saved => ("is_default", "saved"),
+        Shelf::Favorites => ("is_favorites", "favorites"),
+    }
+}
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct CollectionRow {
     pub id: Uuid,
+    pub user_id: Uuid,
     pub name: String,
+    pub description: String,
+    pub public: bool,
+    /// Holds everything its owner saved.
     pub is_default: bool,
+    /// お気に入り.
+    pub is_favorites: bool,
     pub item_count: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
-const COLLECTION_COLUMNS: &str = "id, name, is_default, item_count, created_at, updated_at";
+const COLLECTION_COLUMNS: &str =
+    "id, user_id, name, description, public, is_default, is_favorites, item_count, created_at, updated_at";
+
+/// SQL condition: the owner of the collection `c` is an account in good standing.
+const OWNER_STANDS: &str = "EXISTS (SELECT 1 FROM users u WHERE u.id = c.user_id AND u.banned_at IS NULL AND u.deleted_at IS NULL)";
 
 impl CollectionRow {
-    pub(crate) fn to_proto(&self, contains_subject: bool) -> Collection {
+    fn kind(&self) -> CollectionKind {
+        match (self.is_default, self.is_favorites) {
+            (true, _) => CollectionKind::COLLECTION_KIND_SAVED,
+            (_, true) => CollectionKind::COLLECTION_KIND_FAVORITES,
+            _ => CollectionKind::COLLECTION_KIND_OWN,
+        }
+    }
+
+    pub(crate) fn to_proto(&self, owner: UserSummary, contains_subject: bool) -> Collection {
         Collection {
             id: self.id.to_string(),
             name: self.name.clone(),
-            is_default: self.is_default,
+            description: self.description.clone(),
+            public: self.public,
+            kind: self.kind().into(),
+            owner: owner.into(),
             item_count: self.item_count,
             created_at: ts(self.created_at),
             updated_at: ts(self.updated_at),
             contains_subject,
             ..Default::default()
         }
+    }
+}
+
+/// What a person changes about a collection; `None` stays as it is.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct CollectionChange {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub public: Option<bool>,
+}
+
+impl CollectionChange {
+    pub(crate) fn validate(
+        name: Option<&str>,
+        description: Option<&str>,
+        public: Option<bool>,
+    ) -> AppResult<Self> {
+        Ok(Self {
+            name: name.map(text::collection_name).transpose()?,
+            description: description.map(text::collection_description).transpose()?,
+            public,
+        })
     }
 }
 
@@ -71,18 +163,18 @@ fn collection_not_found() -> AppError {
     AppError::not_found("COLLECTION_NOT_FOUND", "collection not found")
 }
 
-/// The user's default collection, created if they have none yet.
-async fn default_collection(conn: &mut PgConnection, user_id: Uuid) -> AppResult<CollectionRow> {
-    sqlx::query(
-        "INSERT INTO bookmark_collections (user_id, name, name_key, is_default) VALUES ($1, $2, $2, true)
-         ON CONFLICT DO NOTHING",
-    )
+/// One of the collections everybody has, locked, and made if they have none yet.
+async fn lock_shelf(conn: &mut PgConnection, user_id: Uuid, shelf: Shelf) -> AppResult<CollectionRow> {
+    let (mark, name) = shelf_sql(shelf);
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO bookmark_collections (user_id, name, {mark}) VALUES ($1, $2, true) ON CONFLICT DO NOTHING"
+    )))
     .bind(user_id)
-    .bind(DEFAULT_COLLECTION_NAME)
+    .bind(name)
     .execute(&mut *conn)
     .await?;
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLLECTION_COLUMNS} FROM bookmark_collections WHERE user_id = $1 AND is_default FOR UPDATE"
+        "SELECT {COLLECTION_COLUMNS} FROM bookmark_collections WHERE user_id = $1 AND {mark} FOR UPDATE"
     )))
     .bind(user_id)
     .fetch_one(conn)
@@ -99,6 +191,22 @@ async fn lock_collection(conn: &mut PgConnection, user_id: Uuid, collection_id: 
     .fetch_optional(conn)
     .await?;
     row.ok_or_else(collection_not_found)
+}
+
+/// The collection a change is about, besides the one with everything (`saved`), which is locked already.
+/// `None`: it is that one.
+async fn lock_named(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    saved: &CollectionRow,
+    named: Named,
+) -> AppResult<Option<CollectionRow>> {
+    Ok(match named {
+        Named::Shelf(Shelf::Saved) => None,
+        Named::Shelf(shelf) => Some(lock_shelf(conn, user_id, shelf).await?),
+        Named::Id(id) if id == saved.id => None,
+        Named::Id(id) => Some(lock_collection(conn, user_id, id).await?),
+    })
 }
 
 /// Puts a subject into a collection. Returns whether it was not in it yet.
@@ -138,13 +246,11 @@ async fn put(
 /// Takes a subject out of the user's collections — out of one, or out of
 /// all of them. Returns how many collections it was in.
 async fn take(conn: &mut PgConnection, user_id: Uuid, key: SubjectKey, only: Option<Uuid>) -> AppResult<u64> {
-    // The collections are locked first, in ID order, like every other
-    // change to them.
     let collection_ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT c.id FROM bookmark_collections c
          WHERE c.user_id = $1 AND ($4::uuid IS NULL OR c.id = $4)
            AND EXISTS (SELECT 1 FROM bookmarks b WHERE b.collection_id = c.id AND b.subject_type = $2 AND b.subject_id = $3)
-         ORDER BY c.id FOR UPDATE OF c",
+         ORDER BY c.is_default DESC, c.id FOR UPDATE OF c",
     )
     .bind(user_id)
     .bind(key.kind)
@@ -176,27 +282,20 @@ impl Engagement {
             .await
     }
 
-    /// Saves a subject (`BookmarkService.AddBookmark`): into the default
-    /// collection, and into `collection_id` when one is named.
-    pub(crate) async fn add_bookmark(
-        &self,
-        user_id: Uuid,
-        subject: &Subject,
-        collection_id: Option<Uuid>,
-    ) -> AppResult<()> {
+    /// Saves a subject (`BookmarkService.AddBookmark`): into everything saved,
+    /// and into the collection that is named.
+    pub(crate) async fn add_bookmark(&self, user_id: Uuid, subject: &Subject, named: Named) -> AppResult<()> {
         self.bookmark_rate_limit(user_id).await?;
         let limit = self.cfg.max_bookmarks;
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
-        // The default collection is locked first in every change.
-        let default = default_collection(&mut tx, user_id).await?;
-        let named = match collection_id.filter(|id| *id != default.id) {
-            Some(collection_id) => Some(lock_collection(&mut tx, user_id, collection_id).await?),
-            None => None,
-        };
-        if put(&mut tx, user_id, &default, subject.key, limit).await? {
-            stats::add(&mut tx, subject.key, Some(subject.info.owner_id), Counter::Bookmark, 1).await?;
+        let saved = lock_shelf(&mut tx, user_id, Shelf::Saved).await?;
+        let named = lock_named(&mut tx, user_id, &saved, named).await?;
+        if put(&mut tx, user_id, &saved, subject.key, limit).await? {
+            let owner_id = Some(subject.info.owner_id);
+            stats::add(&mut tx, subject.key, owner_id, Counter::Bookmark, 1).await?;
             effects.count(subject.key, Counter::Bookmark, 1);
+            tell_changed(&mut tx, user_id, subject.key, owner_id, true).await?;
         }
         if let Some(named) = &named {
             put(&mut tx, user_id, named, subject.key, limit).await?;
@@ -206,26 +305,25 @@ impl Engagement {
         Ok(())
     }
 
-    /// Removes a saved subject (`BookmarkService.RemoveBookmark`): from one
-    /// collection, or — without one, or with the default one — from
-    /// everything. Returns whether the subject is still saved.
+    /// Removes a saved subject (`BookmarkService.RemoveBookmark`): from the
+    /// named collection or, where that is everything saved, from all of them.
+    /// Returns whether the subject is still saved.
     pub(crate) async fn remove_bookmark(
         &self,
         user_id: Uuid,
         subject: &LooseSubject,
-        collection_id: Option<Uuid>,
+        named: Named,
     ) -> AppResult<bool> {
         self.bookmark_rate_limit(user_id).await?;
         let key = subject.key;
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
-        let default = default_collection(&mut tx, user_id).await?;
-        let still_saved = match collection_id.filter(|id| *id != default.id) {
-            Some(collection_id) => {
-                lock_collection(&mut tx, user_id, collection_id).await?;
-                take(&mut tx, user_id, key, Some(collection_id)).await?;
+        let saved = lock_shelf(&mut tx, user_id, Shelf::Saved).await?;
+        let still_saved = match lock_named(&mut tx, user_id, &saved, named).await? {
+            Some(named) => {
+                take(&mut tx, user_id, key, Some(named.id)).await?;
                 sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM bookmarks WHERE collection_id = $1 AND subject_type = $2 AND subject_id = $3)")
-                    .bind(default.id)
+                    .bind(saved.id)
                     .bind(key.kind)
                     .bind(key.id)
                     .fetch_one(&mut *tx)
@@ -236,6 +334,7 @@ impl Engagement {
                     let owner_id = subject.subject.as_ref().map(|subject| subject.info.owner_id);
                     stats::add(&mut tx, key, owner_id, Counter::Bookmark, -1).await?;
                     effects.count(key, Counter::Bookmark, -1);
+                    tell_changed(&mut tx, user_id, key, owner_id, false).await?;
                 }
                 false
             }
@@ -263,170 +362,434 @@ impl Engagement {
         Ok(rows.into_iter().map(|(kind, id)| SubjectKey { kind, id }).collect())
     }
 
-    /// The saved subjects of a collection (`None`: the default one), most
-    /// recently saved first, optionally of one subject type (0 = any).
+    /// The collection as `viewer` (`None`: a visitor) may see it, or `COLLECTION_NOT_FOUND`.
+    async fn collection_row(&self, viewer: Option<Uuid>, collection_id: Uuid) -> AppResult<CollectionRow> {
+        let row: Option<CollectionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLLECTION_COLUMNS} FROM bookmark_collections c
+             WHERE c.id = $1 AND (c.user_id = $2 OR (c.public AND {OWNER_STANDS}))"
+        )))
+        .bind(collection_id)
+        .bind(viewer)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let row = row.ok_or_else(collection_not_found)?;
+        ensure!(
+            viewer == Some(row.user_id) || !self.hidden_from(viewer).await?.contains(&row.user_id),
+            not_found,
+            "COLLECTION_NOT_FOUND",
+            "collection not found"
+        );
+        Ok(row)
+    }
+
+    /// The saved subjects of a collection, most recently added first,
+    /// optionally of one subject type (0 = any), each with what `viewer` gets
+    /// of it. Its owner is shown what went away as gone; for anybody else what
+    /// they may not see is not there.
     pub(crate) async fn bookmarks(
         &self,
-        user_id: Uuid,
-        collection_id: Option<Uuid>,
+        viewer: Option<Uuid>,
+        named: Named,
         subject_type: i32,
         page: &Page,
-    ) -> AppResult<(Vec<BookmarkRow>, PageInfo)> {
-        let collection: Option<Uuid> = match collection_id {
-            Some(collection_id) => {
-                sqlx::query_scalar("SELECT id FROM bookmark_collections WHERE id = $1 AND user_id = $2")
-                    .bind(collection_id)
-                    .bind(user_id)
-                    .fetch_optional(&self.core.db)
-                    .await?
+    ) -> AppResult<(Vec<(BookmarkRow, Option<Subject>)>, PageInfo)> {
+        let (collection_id, own) = match (named, viewer) {
+            (Named::Id(id), _) => {
+                let row = self.collection_row(viewer, id).await?;
+                (Some(row.id), viewer == Some(row.user_id))
             }
-            None => {
-                let default: Option<Uuid> =
-                    sqlx::query_scalar("SELECT id FROM bookmark_collections WHERE user_id = $1 AND is_default")
-                        .bind(user_id)
-                        .fetch_optional(&self.core.db)
-                        .await?;
-                // Nothing saved yet: an empty list, not an error.
-                match default {
-                    Some(default) => Some(default),
-                    None => return Ok((Vec::new(), PageInfo::default())),
-                }
-            }
+            (Named::Shelf(shelf), Some(viewer)) => (self.shelf_id(viewer, shelf).await?, true),
+            (Named::Shelf(_), None) => (None, true),
         };
-        let collection = collection.ok_or_else(collection_not_found)?;
-        let after: Option<(DateTime<Utc>, Uuid)> = page.decode()?;
+        let mut after: Option<SavedAt> = page.decode()?;
+        // Nothing saved yet: an empty list, not an error.
+        let Some(collection_id) = collection_id else { return Ok((Vec::new(), PageInfo::default())) };
+        let mut found = Vec::new();
+        while (found.len() as i64) < page.fetch() {
+            let rows = self.rows_after(collection_id, subject_type, after, page.fetch()).await?;
+            let last = (rows.len() as i64) < page.fetch();
+            after = rows.last().map(|row| (row.created_at, row.subject_id));
+            let keys: Vec<SubjectKey> = rows.iter().map(BookmarkRow::key).collect();
+            let mut subjects = self.subjects(&keys, viewer).await?;
+            found.extend(rows.into_iter().filter_map(|row| {
+                let subject = subjects.remove(&row.key());
+                (own || subject.is_some()).then_some((row, subject))
+            }));
+            if last {
+                break;
+            }
+        }
+        let info = page.finish(&mut found, |(row, _)| (row.created_at, row.subject_id));
+        Ok((found, info))
+    }
+
+    async fn rows_after(
+        &self,
+        collection_id: Uuid,
+        subject_type: i32,
+        after: Option<SavedAt>,
+        limit: i64,
+    ) -> AppResult<Vec<BookmarkRow>> {
         let (after_time, after_subject) = after.unzip();
-        let mut rows: Vec<BookmarkRow> = sqlx::query_as(
+        Ok(sqlx::query_as(
             "SELECT subject_type, subject_id, created_at FROM bookmarks
              WHERE collection_id = $1 AND ($2 = 0 OR subject_type = $2)
                AND ($3::timestamptz IS NULL OR (created_at, subject_id) < ($3, $4))
              ORDER BY created_at DESC, subject_id DESC LIMIT $5",
         )
-        .bind(collection)
+        .bind(collection_id)
         .bind(subject_type)
         .bind(after_time)
         .bind(after_subject)
-        .bind(page.fetch())
+        .bind(limit)
         .fetch_all(&self.core.db)
-        .await?;
-        let info = page.finish(&mut rows, |row| (row.created_at, row.subject_id));
-        Ok((rows, info))
+        .await?)
     }
 
-    /// The user's collections — the default one first, then the others by
-    /// name — each with whether it holds `subject`.
-    pub(crate) async fn collections(
-        &self,
-        user_id: Uuid,
-        subject: Option<SubjectKey>,
-    ) -> AppResult<Vec<(CollectionRow, bool)>> {
-        // Listing is how clients learn the default collection's ID, so it
-        // exists from the first look.
+    async fn shelf_id(&self, user_id: Uuid, shelf: Shelf) -> AppResult<Option<Uuid>> {
+        let (mark, _) = shelf_sql(shelf);
+        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT id FROM bookmark_collections WHERE user_id = $1 AND {mark}"
+        )))
+        .bind(user_id)
+        .fetch_optional(&self.core.db)
+        .await?)
+    }
+
+    /// The user's collections (everything saved, then お気に入り, then the
+    /// others by name), each with whether it holds `subject`.
+    pub(crate) async fn collections(&self, user_id: Uuid, subject: Option<SubjectKey>) -> AppResult<Vec<Collection>> {
+        // Listing is how clients learn the IDs of the two that everybody has,
+        // so they exist from the first look.
         let mut tx = self.core.db.begin().await?;
-        default_collection(&mut tx, user_id).await?;
+        for shelf in [Shelf::Saved, Shelf::Favorites] {
+            lock_shelf(&mut tx, user_id, shelf).await?;
+        }
         tx.commit().await?;
         let rows: Vec<CollectionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLLECTION_COLUMNS} FROM bookmark_collections WHERE user_id = $1 ORDER BY is_default DESC, name_key, id"
+            "SELECT {COLLECTION_COLUMNS} FROM bookmark_collections WHERE user_id = $1
+             ORDER BY is_default DESC, is_favorites DESC, lower(normalize(name, NFKC)), id"
         )))
         .bind(user_id)
         .fetch_all(&self.core.db)
         .await?;
-        let holding: Vec<Uuid> =
-            match subject {
-                Some(key) => sqlx::query_scalar(
-                    "SELECT collection_id FROM bookmarks WHERE user_id = $1 AND subject_type = $2 AND subject_id = $3",
-                )
-                .bind(user_id)
-                .bind(key.kind)
-                .bind(key.id)
-                .fetch_all(&self.core.db)
-                .await?,
-                None => Vec::new(),
-            };
-        Ok(rows
+        let holding: HashSet<Uuid> = match subject {
+            Some(key) => sqlx::query_scalar(
+                "SELECT collection_id FROM bookmarks WHERE user_id = $1 AND subject_type = $2 AND subject_id = $3",
+            )
+            .bind(user_id)
+            .bind(key.kind)
+            .bind(key.id)
+            .fetch_all(&self.core.db)
+            .await?
             .into_iter()
-            .map(|row| {
-                let holds = holding.contains(&row.id);
-                (row, holds)
-            })
+            .collect(),
+            None => HashSet::new(),
+        };
+        self.collection_views(Some(user_id), rows, &holding).await
+    }
+
+    /// The collections `owner_id` shows to everybody, the latest changed first.
+    pub(crate) async fn public_collections_of(
+        &self,
+        viewer: Option<Uuid>,
+        owner_id: Uuid,
+        page: &Page,
+    ) -> AppResult<(Vec<Collection>, PageInfo)> {
+        let there = users::find_by_id(&self.core, owner_id)
+            .await?
+            .is_some_and(|owner| owner.banned_at.is_none() && owner.deleted_at.is_none());
+        ensure!(
+            viewer == Some(owner_id) || (there && !self.hidden_from(viewer).await?.contains(&owner_id)),
+            not_found,
+            "USER_NOT_FOUND",
+            "user not found"
+        );
+        let after: Option<(DateTime<Utc>, Uuid)> = page.decode()?;
+        let (after_time, after_id) = after.unzip();
+        let mut rows: Vec<CollectionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLLECTION_COLUMNS} FROM bookmark_collections
+             WHERE user_id = $1 AND public AND ($2::timestamptz IS NULL OR (updated_at, id) < ($2, $3))
+             ORDER BY updated_at DESC, id DESC LIMIT $4"
+        )))
+        .bind(owner_id)
+        .bind(after_time)
+        .bind(after_id)
+        .bind(page.fetch())
+        .fetch_all(&self.core.db)
+        .await?;
+        let info = page.finish(&mut rows, |row| (row.updated_at, row.id));
+        Ok((self.collection_views(viewer, rows, &HashSet::new()).await?, info))
+    }
+
+    /// `BookmarkService.GetCollection`.
+    pub(crate) async fn collection(&self, viewer: Option<Uuid>, collection_id: Uuid) -> AppResult<Collection> {
+        let row = self.collection_row(viewer, collection_id).await?;
+        self.collection_view(viewer, row).await
+    }
+
+    async fn collection_view(&self, viewer: Option<Uuid>, row: CollectionRow) -> AppResult<Collection> {
+        let mut views = self.collection_views(viewer, vec![row], &HashSet::new()).await?;
+        Ok(views.pop().expect("one collection in, one out"))
+    }
+
+    /// Collections as `viewer` gets them; `holding` names those with the subject asked about.
+    async fn collection_views(
+        &self,
+        viewer: Option<Uuid>,
+        mut rows: Vec<CollectionRow>,
+        holding: &HashSet<Uuid>,
+    ) -> AppResult<Vec<Collection>> {
+        let theirs: Vec<Uuid> = rows.iter().filter(|row| viewer != Some(row.user_id)).map(|row| row.id).collect();
+        let seen = self.count_for(viewer, &theirs).await?;
+        for row in rows.iter_mut().filter(|row| viewer != Some(row.user_id)) {
+            row.item_count = seen.get(&row.id).copied().unwrap_or_default();
+        }
+        let mut owners: Vec<Uuid> = rows.iter().map(|row| row.user_id).collect();
+        owners.sort_unstable();
+        owners.dedup();
+        let owners = users::summaries(&self.core, &owners).await?;
+        Ok(rows
+            .iter()
+            .map(|row| row.to_proto(users::pick(&owners, row.user_id), holding.contains(&row.id)))
             .collect())
     }
 
+    /// How many of the newest [`COUNTED`] things in each of these collections of others `viewer` may see.
+    async fn count_for(&self, viewer: Option<Uuid>, collections: &[Uuid]) -> AppResult<HashMap<Uuid, i32>> {
+        if collections.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let held: Vec<(Uuid, i32, Uuid)> = sqlx::query_as(
+            "SELECT c.id, b.subject_type, b.subject_id FROM unnest($1::uuid[]) AS c(id) CROSS JOIN LATERAL (
+                 SELECT subject_type, subject_id FROM bookmarks WHERE collection_id = c.id
+                 ORDER BY created_at DESC, subject_id DESC LIMIT $2
+             ) b",
+        )
+        .bind(collections)
+        .bind(COUNTED)
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut by_type: HashMap<i32, Vec<Uuid>> = HashMap::new();
+        for (_, kind, id) in &held {
+            by_type.entry(*kind).or_default().push(*id);
+        }
+        let hidden = self.hidden_from(viewer).await?;
+        let mut open: HashSet<SubjectKey> = HashSet::new();
+        for (kind, mut ids) in by_type {
+            ids.sort_unstable();
+            ids.dedup();
+            let subject_type = SubjectKey { kind, id: Uuid::nil() }.subject_type();
+            // A type nobody serves any more has nothing to see.
+            if !self.core.subjects.is_registered(subject_type) {
+                continue;
+            }
+            let seen = self.core.subjects.seen_among(subject_type, &ids, viewer).await?;
+            open.extend(
+                seen.into_iter().filter(|(_, owner)| !hidden.contains(owner)).map(|(id, _)| SubjectKey { kind, id }),
+            );
+        }
+        let mut counts = HashMap::new();
+        for (collection, kind, id) in held {
+            if open.contains(&SubjectKey { kind, id }) {
+                *counts.entry(collection).or_default() += 1;
+            }
+        }
+        Ok(counts)
+    }
+
     /// Creates an empty collection (`BookmarkService.CreateCollection`).
-    pub(crate) async fn create_collection(&self, user_id: Uuid, name: &str) -> AppResult<CollectionRow> {
-        let (name, name_key) = text::collection_name(name)?;
+    pub(crate) async fn create_collection(
+        &self,
+        user_id: Uuid,
+        name: &str,
+        description: &str,
+        public: bool,
+    ) -> AppResult<Collection> {
+        let name = text::collection_name(name)?;
+        let description = text::collection_description(description)?;
         self.bookmark_rate_limit(user_id).await?;
         let mut tx = self.core.db.begin().await?;
-        // Locking the default collection serializes the count below.
-        default_collection(&mut tx, user_id).await?;
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM bookmark_collections WHERE user_id = $1")
-            .bind(user_id)
-            .fetch_one(&mut *tx)
-            .await?;
+        // Locking the one with everything serializes the count below.
+        lock_shelf(&mut tx, user_id, Shelf::Saved).await?;
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM bookmark_collections WHERE user_id = $1 AND NOT is_default AND NOT is_favorites",
+        )
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
         ensure!(
             count < self.cfg.max_collections,
             precondition,
             "COLLECTION_LIMIT",
-            "you can have at most {} collections",
+            "you can make at most {} collections",
             self.cfg.max_collections
         );
-        let created: Option<CollectionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO bookmark_collections (user_id, name, name_key) VALUES ($1, $2, $3)
-             ON CONFLICT (user_id, name_key) DO NOTHING
+        let created: CollectionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO bookmark_collections (user_id, name, description, public) VALUES ($1, $2, $3, $4)
              RETURNING {COLLECTION_COLUMNS}"
         )))
         .bind(user_id)
         .bind(&name)
-        .bind(&name_key)
-        .fetch_optional(&mut *tx)
+        .bind(&description)
+        .bind(public)
+        .fetch_one(&mut *tx)
         .await?;
-        let created = created.ok_or_else(|| {
-            AppError::already_exists("COLLECTION_NAME_TAKEN", "you already have a collection with this name")
-        })?;
         tx.commit().await?;
-        Ok(created)
+        self.collection_view(Some(user_id), created).await
     }
 
-    /// Renames a collection (`BookmarkService.UpdateCollection`).
-    pub(crate) async fn rename_collection(
+    /// Changes a collection (`BookmarkService.UpdateCollection`).
+    pub(crate) async fn update_collection(
         &self,
         user_id: Uuid,
         collection_id: Uuid,
-        name: &str,
-    ) -> AppResult<CollectionRow> {
+        change: CollectionChange,
+    ) -> AppResult<Collection> {
+        self.bookmark_rate_limit(user_id).await?;
         let mut tx = self.core.db.begin().await?;
         let collection = lock_collection(&mut tx, user_id, collection_id).await?;
-        ensure!(!collection.is_default, precondition, "DEFAULT_COLLECTION", "the default collection cannot be renamed");
-        let (name, name_key) = text::collection_name(name)?;
-        let taken: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM bookmark_collections WHERE user_id = $1 AND name_key = $2 AND id <> $3)",
-        )
-        .bind(user_id)
-        .bind(&name_key)
-        .bind(collection_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        ensure!(!taken, already_exists, "COLLECTION_NAME_TAKEN", "you already have a collection with this name");
-        let renamed: CollectionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE bookmark_collections SET name = $2, name_key = $3 WHERE id = $1 RETURNING {COLLECTION_COLUMNS}"
+        ensure!(
+            !collection.is_default,
+            precondition,
+            "DEFAULT_COLLECTION",
+            "the collection with everything saved stays as it is"
+        );
+        ensure!(
+            change.name.is_none() || !collection.is_favorites,
+            precondition,
+            "DEFAULT_COLLECTION",
+            "the favorites keep their name"
+        );
+        let changed: CollectionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE bookmark_collections SET name = COALESCE($2, name), description = COALESCE($3, description),
+                    public = COALESCE($4, public)
+             WHERE id = $1 RETURNING {COLLECTION_COLUMNS}"
         )))
         .bind(collection_id)
-        .bind(&name)
-        .bind(&name_key)
+        .bind(&change.name)
+        .bind(&change.description)
+        .bind(change.public)
         .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(renamed)
+        self.collection_view(Some(user_id), changed).await
     }
 
-    /// Deletes a collection (`BookmarkService.DeleteCollection`). What it
-    /// held stays saved in the default collection.
+    /// Deletes a collection the user made (`BookmarkService.DeleteCollection`).
+    /// What it held stays saved.
     pub(crate) async fn delete_collection(&self, user_id: Uuid, collection_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let collection = lock_collection(&mut tx, user_id, collection_id).await?;
-        ensure!(!collection.is_default, precondition, "DEFAULT_COLLECTION", "the default collection cannot be deleted");
+        ensure!(
+            !collection.is_default && !collection.is_favorites,
+            precondition,
+            "DEFAULT_COLLECTION",
+            "a collection everybody has cannot be deleted"
+        );
         sqlx::query("DELETE FROM bookmark_collections WHERE id = $1").bind(collection_id).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(())
+    }
+}
+
+/// `engagement.bookmark.changed`, in the transaction of the change.
+async fn tell_changed(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    key: SubjectKey,
+    subject_owner_id: Option<Uuid>,
+    saved: bool,
+) -> AppResult<()> {
+    let event =
+        BookmarkChanged { user_id, subject_type: key.kind, subject_id: key.id, subject_owner_id, saved };
+    events::emit(conn, BOOKMARK_CHANGED, Key::of("subject", key.id), Some(user_id), &event).await?;
+    Ok(())
+}
+
+/// What other domains ask about what is saved.
+#[async_trait]
+impl tokuly_core::saves::Bookmarks for Engagement {
+    async fn saved_among(
+        &self,
+        user_id: Uuid,
+        shelf: Shelf,
+        kind: SubjectType,
+        ids: &[Uuid],
+    ) -> AppResult<HashSet<Uuid>> {
+        let (mark, _) = shelf_sql(shelf);
+        let saved: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT b.subject_id FROM bookmarks b JOIN bookmark_collections c ON c.id = b.collection_id
+             WHERE c.user_id = $1 AND c.{mark} AND b.subject_type = $2 AND b.subject_id = ANY($3)"
+        )))
+        .bind(user_id)
+        .bind(kind as i32)
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(saved.into_iter().collect())
+    }
+
+    async fn saved_by(
+        &self,
+        user_id: Uuid,
+        shelf: Shelf,
+        kind: SubjectType,
+        before: Option<SavedAt>,
+        limit: i64,
+    ) -> AppResult<Vec<SavedAt>> {
+        let Some(collection_id) = self.shelf_id(user_id, shelf).await? else { return Ok(Vec::new()) };
+        let rows = self.rows_after(collection_id, kind as i32, before, limit).await?;
+        Ok(rows.into_iter().map(|row| (row.created_at, row.subject_id)).collect())
+    }
+
+    async fn savers_among(
+        &self,
+        users: &[Uuid],
+        kind: SubjectType,
+        ids: &[Uuid],
+        since: Time,
+    ) -> AppResult<HashSet<Uuid>> {
+        let savers: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT DISTINCT user_id FROM bookmarks
+             WHERE user_id = ANY($1) AND subject_type = $2 AND subject_id = ANY($3) AND created_at > $4",
+        )
+        .bind(users)
+        .bind(kind as i32)
+        .bind(ids)
+        .bind(since)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(savers.into_iter().collect())
+    }
+
+    async fn collections_with(&self, viewer: Uuid, kind: SubjectType, id: Uuid) -> AppResult<i64> {
+        let hidden = self.hidden_from(Some(viewer)).await?;
+        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT count(*) FROM bookmarks b JOIN bookmark_collections c ON c.id = b.collection_id
+             WHERE b.subject_type = $1 AND b.subject_id = $2 AND NOT c.is_default
+               AND (c.user_id = $3 OR (c.public AND c.user_id <> ALL($4) AND {OWNER_STANDS}))"
+        )))
+        .bind(kind as i32)
+        .bind(id)
+        .bind(viewer)
+        .bind(&hidden)
+        .fetch_one(&self.core.db)
+        .await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_id_names_a_collection_before_its_kind_does() {
+        let (id, favorites) = (Uuid::now_v7(), CollectionKind::COLLECTION_KIND_FAVORITES);
+        assert_eq!(Named::of(Some(id), Some(favorites)), Named::Id(id));
+        assert_eq!(Named::of(None, Some(favorites)), Named::Shelf(Shelf::Favorites));
+        for kind in [None, Some(CollectionKind::COLLECTION_KIND_OWN), Some(CollectionKind::COLLECTION_KIND_SAVED)] {
+            assert_eq!(Named::of(None, kind), Named::Shelf(Shelf::Saved));
+        }
     }
 }

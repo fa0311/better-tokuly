@@ -4,7 +4,7 @@ import { lookAtAll, readEachBeside, reread } from "../query";
 import type { NoteLoader } from "./batch";
 import { mapNotes, patchNotes, withNumbersOf } from "./cache";
 import { channelKeys } from "./channels";
-import { clipKeys, listKeys, notesKeys } from "./keys";
+import { listKeys, notesKeys } from "./keys";
 
 /** The notes whose numbers wait to be read again, and whether a read of some is on its way. One per query client. */
 const waiting = new WeakMap<QueryClient, { ids: Set<string>; reading: boolean }>();
@@ -23,7 +23,6 @@ export function recountNotes(queryClient: QueryClient, load: NoteLoader): void {
     notesKeys.threads,
     ["notes", "note"],
     ["notes", "quotes"],
-    clipKeys.all,
     ["notes", "lists", "of"],
     ["notes", "lists", "one"],
     ["notes", "channels", "one"],

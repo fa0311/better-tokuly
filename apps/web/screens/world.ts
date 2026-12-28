@@ -428,7 +428,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   const linksTag = `リンク${Date.now().toString(36).slice(-4)}`;
   const notes = await step(
     "notes",
-    { withPictures: "", list: "", antenna: "", channel: "", clip: "", tag, linksTag },
+    { withPictures: "", list: "", antenna: "", channel: "", collection: "", tag, linksTag },
     async () => {
       for (const who of [me, ...friends]) {
         const rules = await rpc<{ version: number }>(
@@ -530,19 +530,21 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         [ren, "渋谷の地下のカフェ、静かで勉強向き"],
       ] as [Account, string][])
         await post(as, { text, channelId: channel.id });
-      const { clip } = await rpc<{ clip: { id: string } }>(
+      const BOOKMARKS = "tokuly.engagement.v1.BookmarkService";
+      const { collection } = await rpc<{ collection: { id: string } }>(
         request,
-        `${NOTES}.ClipService/CreateClip`,
-        { name: "あとで行く", description: "気になるお店", public: false },
+        `${BOOKMARKS}/CreateCollection`,
+        { name: "あとで行く", description: "気になるお店", public: true },
         me,
       );
-      for (const noteId of [withPictures, ...ids.slice(0, 3)])
-        await rpc(request, `${NOTES}.ClipService/AddNoteToClip`, { clipId: clip.id, noteId }, me);
-      for (const noteId of [ids[1], ids[6]])
+      for (const [noteId, collectionId] of [
+        ...[withPictures, ...ids.slice(0, 3)].map((id) => [id, collection.id]),
+        [ids[6], ""],
+      ])
         await rpc(
           request,
-          "tokuly.engagement.v1.BookmarkService/AddBookmark",
-          { subject: { type: "SUBJECT_TYPE_NOTE", id: noteId } },
+          `${BOOKMARKS}/AddBookmark`,
+          { subject: { type: "SUBJECT_TYPE_NOTE", id: noteId }, collectionId },
           me,
         );
       await linked("notes", (text) => post(aoi, { text: `${text} #${linksTag}` }));
@@ -551,7 +553,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         list: list.id,
         antenna: antenna.id,
         channel: channel.id,
-        clip: clip.id,
+        collection: collection.id,
         tag,
         linksTag,
       };

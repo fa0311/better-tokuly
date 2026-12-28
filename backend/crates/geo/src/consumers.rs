@@ -181,15 +181,6 @@ impl Geo {
         self.drop_trips_between(a, b).await?;
         self.drop_sos_recipient(a, b).await?;
         self.drop_sos_recipient(b, a).await?;
-        // Each other's friends-only places can no longer be kept as saved.
-        sqlx::query(
-            "DELETE FROM geo_saved_places s USING geo_places p
-             WHERE p.id = s.place_id AND p.visibility <> 1 AND ((s.user_id = $1 AND p.owner_id = $2) OR (s.user_id = $2 AND p.owner_id = $1))",
-        )
-        .bind(a)
-        .bind(b)
-        .execute(&self.core.db)
-        .await?;
         self.invalidate_ctx(&[a, b]).await;
         Ok(())
     }
@@ -421,7 +412,6 @@ impl Geo {
         // Each statement removes the rows in which the user is either party.
         const DELETES: &[&str] = &[
             "DELETE FROM geo_ghost_rules WHERE owner_id = $1 OR viewer_id = $1",
-            "DELETE FROM geo_saved_places WHERE user_id = $1",
             "DELETE FROM geo_nights WHERE user_id = $1",
             "DELETE FROM geo_visits WHERE user_id = $1",
             "DELETE FROM geo_activity_hours WHERE user_id = $1",

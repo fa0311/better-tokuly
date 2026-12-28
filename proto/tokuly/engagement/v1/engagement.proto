@@ -855,20 +855,37 @@ message UpdateReactionSettingsResponse {
 
 // ───────────────────────────── Bookmarks ─────────────────────────────
 
-// A named list of saved subjects. Collections are private to their owner.
-// Every user has a default collection that holds everything they saved;
-// collections they create are subsets of it.
+// Whose idea a collection is.
+enum CollectionKind {
+  COLLECTION_KIND_UNSPECIFIED = 0;
+  // One the person made.
+  COLLECTION_KIND_OWN = 1;
+  // Everything they saved (保存したもの). Everybody has it; it holds what every
+  // other collection of theirs holds, and only they see it.
+  COLLECTION_KIND_SAVED = 2;
+  // お気に入り, the places a person comes back to. Everybody has it.
+  COLLECTION_KIND_FAVORITES = 3;
+}
+
+// A named list of saved subjects of any kind (コレクション). It is private, or
+// shown to everybody under its owner's name; whoever else reads it only ever
+// gets what they may see themselves, in its number too.
 message Collection {
   string id = 1;
-  // The default collection is called "saved"; clients show a localized name
-  // for it ("保存済み").
+  // Of the two kinds everybody has, "saved" and "favorites"; clients show a
+  // localized name for them.
   string name = 2;
-  bool is_default = 3;
+  CollectionKind kind = 3;
+  // For anybody but the owner: of the newest 1000, those they may see.
   int32 item_count = 4;
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp updated_at = 6;
   // Whether the subject named in ListCollectionsRequest is in this collection.
   bool contains_subject = 7;
+  string description = 8;
+  // Everybody can open it, and finds it on the owner's profile.
+  bool public = 9;
+  tokuly.common.v1.UserSummary owner = 10;
 }
 
 // A saved subject.
@@ -878,49 +895,64 @@ message Bookmark {
   google.protobuf.Timestamp saved_at = 2;
 }
 
-// The caller's private saved subjects and the collections they sort them
-// into.
+// What people saved, wherever they saved it: a note, a short, a video, a
+// stream, a place and anything else that is a subject is in one list
+// (保存したもの), and in the collections they sort it into. (What is for playing
+// in order is a playlist: tokuly.video.v1.PlaylistService.)
 service BookmarkService {
-  // Saves a subject. With a collection it is added there and to the default
-  // collection; without one, to the default collection only. Saving what is
-  // already saved changes nothing.
+  // Saves a subject. With a collection it is added there and to everything
+  // saved; without one, to everything saved only. Saving what is already
+  // saved changes nothing.
   //
   // Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, COLLECTION_NOT_FOUND,
   // BOOKMARK_LIMIT (failed precondition: the collection is full), RATE_LIMITED.
   rpc AddBookmark(AddBookmarkRequest) returns (AddBookmarkResponse);
 
   // Removes a saved subject: from one collection, or — without a collection
-  // or with the default one — from everywhere. Works by UUID even after the
+  // or with everything saved — from everywhere. Works by UUID even after the
   // subject stopped being visible to the caller; `bookmark_count` is then 0.
   //
   // Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, COLLECTION_NOT_FOUND, RATE_LIMITED.
   rpc RemoveBookmark(RemoveBookmarkRequest) returns (RemoveBookmarkResponse);
 
-  // Saved subjects of a collection (the default one when none is named),
-  // most recently saved first, optionally of one subject type.
+  // What a collection holds (everything the caller saved when none is named),
+  // most recently added first, optionally of one subject type. In a public
+  // collection of somebody else, what the caller may not see is left out.
   //
   // Errors: COLLECTION_NOT_FOUND, INVALID_CURSOR.
   rpc ListBookmarks(ListBookmarksRequest) returns (ListBookmarksResponse);
 
-  // The caller's collections: the default one first, then the others by
-  // name. With a subject, `contains_subject` tells which ones hold it.
+  // The caller's collections: everything saved first, then お気に入り, then the
+  // others by name. With a subject, `contains_subject` tells which ones hold it.
   //
   // Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT.
   rpc ListCollections(ListCollectionsRequest) returns (ListCollectionsResponse);
 
+  // The public collections of a person, the latest changed first. Works
+  // anonymously.
+  //
+  // Errors: USER_NOT_FOUND, INVALID_CURSOR.
+  rpc ListPublicCollections(ListPublicCollectionsRequest) returns (ListPublicCollectionsResponse);
+
+  // One of the caller's collections, or a public one. Works anonymously.
+  //
+  // Errors: COLLECTION_NOT_FOUND.
+  rpc GetCollection(GetCollectionRequest) returns (GetCollectionResponse);
+
   // Creates an empty collection.
   //
   // Errors: COLLECTION_NAME_INVALID (empty or longer than 50 characters),
-  // COLLECTION_NAME_TAKEN (already exists), COLLECTION_LIMIT (failed precondition).
+  // DESCRIPTION_TOO_LONG (500), COLLECTION_LIMIT (failed precondition).
   rpc CreateCollection(CreateCollectionRequest) returns (CreateCollectionResponse);
 
-  // Renames a collection.
+  // Changes a collection; what is not set stays. お気に入り keeps its name, and
+  // everything saved stays as it is.
   //
   // Errors: COLLECTION_NOT_FOUND, DEFAULT_COLLECTION (failed precondition),
-  // COLLECTION_NAME_INVALID, COLLECTION_NAME_TAKEN (already exists).
+  // COLLECTION_NAME_INVALID, DESCRIPTION_TOO_LONG.
   rpc UpdateCollection(UpdateCollectionRequest) returns (UpdateCollectionResponse);
 
-  // Deletes a collection. What it held stays saved in the default collection.
+  // Deletes a collection the caller made. What it held stays saved.
   //
   // Errors: COLLECTION_NOT_FOUND, DEFAULT_COLLECTION (failed precondition).
   rpc DeleteCollection(DeleteCollectionRequest) returns (DeleteCollectionResponse);
@@ -928,8 +960,10 @@ service BookmarkService {
 
 message AddBookmarkRequest {
   tokuly.common.v1.SubjectRef subject = 1;
-  // Empty = the default collection.
+  // Empty = everything saved, or what `collection_kind` names.
   string collection_id = 2;
+  // Names one of the collections everybody has without its ID.
+  CollectionKind collection_kind = 3;
 }
 
 message AddBookmarkResponse {
@@ -939,24 +973,28 @@ message AddBookmarkResponse {
 
 message RemoveBookmarkRequest {
   tokuly.common.v1.SubjectRef subject = 1;
-  // Empty or the default collection = remove from every collection.
+  // Empty, or everything saved = remove from every collection.
   string collection_id = 2;
+  // Names one of the collections everybody has without its ID.
+  CollectionKind collection_kind = 3;
 }
 
 message RemoveBookmarkResponse {
-  // Whether the subject is still saved (in the default collection).
+  // Whether the subject is still saved.
   bool bookmarked = 1;
   // Users who saved the subject.
   int64 bookmark_count = 2;
 }
 
 message ListBookmarksRequest {
-  // Empty = the default collection (everything saved).
+  // Empty = everything saved, or what `collection_kind` names.
   string collection_id = 1;
   // Only subjects of this type; unspecified = every type.
   tokuly.common.v1.SubjectType subject_type = 2;
   // Default 30, at most 100.
   tokuly.common.v1.PageRequest page = 3;
+  // Names one of the collections everybody has without its ID.
+  CollectionKind collection_kind = 4;
 }
 
 message ListBookmarksResponse {
@@ -973,9 +1011,31 @@ message ListCollectionsResponse {
   repeated Collection collections = 1;
 }
 
+message ListPublicCollectionsRequest {
+  string user_id = 1;
+  // Default 30, at most 50.
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message ListPublicCollectionsResponse {
+  repeated Collection collections = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message GetCollectionRequest {
+  string collection_id = 1;
+}
+
+message GetCollectionResponse {
+  Collection collection = 1;
+}
+
 message CreateCollectionRequest {
-  // 1 to 50 characters; unique among the caller's collections (ignoring case).
+  // 1 to 50 characters.
   string name = 1;
+  // At most 500 characters.
+  string description = 2;
+  bool public = 3;
 }
 
 message CreateCollectionResponse {
@@ -984,7 +1044,9 @@ message CreateCollectionResponse {
 
 message UpdateCollectionRequest {
   string collection_id = 1;
-  string name = 2;
+  optional string name = 2;
+  optional string description = 3;
+  optional bool public = 4;
 }
 
 message UpdateCollectionResponse {
