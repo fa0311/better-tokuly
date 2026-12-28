@@ -2,9 +2,8 @@ import { REVEAL_GLYPHS, REVEAL_MS } from "@tokuly/core/quest";
 import { X } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOut, ZoomIn } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useKeyboardVisible } from "#/components/keyboard";
@@ -16,8 +15,8 @@ import { clearReveals, dismiss, type Shown, useReveals } from "./celebrate";
 import { useLocalized } from "./data";
 import { BadgeMedal, useBadgeName } from "./parts";
 
-/** Under the header, whose buttons stay free. */
-const UNDER_HEADER = 64;
+/** How far down the page the card stands: under the header and the toasts that come at the same time. */
+const DOWN = 0.24;
 /** Between the card and what is urgent above it. */
 const URGENT_GAP = 8;
 
@@ -27,7 +26,7 @@ const URGENT_GAP = 8;
  * the person writes or has a sheet open, and it stands under what is urgent, as a toast does.
  */
 export function RevealLayer() {
-  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const next = useReveals((state) => state.queue[0]);
   const waiting = useReveals((state) => Math.max(0, state.queue.length - 1));
   const typing = useKeyboardVisible();
@@ -57,7 +56,7 @@ export function RevealLayer() {
       pointerEvents="box-none"
       className="absolute inset-x-0 items-center px-4"
       style={{
-        top: Math.max(insets.top + UNDER_HEADER, urgent > 0 ? urgent + URGENT_GAP : 0),
+        top: Math.max(height * DOWN, urgent > 0 ? urgent + URGENT_GAP : 0),
         zIndex: 55,
         elevation: 11,
       }}
@@ -95,17 +94,19 @@ function RevealCard({ shown, waiting }: { shown: Shown; waiting: number }) {
       {body ? <Text className="text-center text-sm font-bold text-ink-soft">{body}</Text> : null}
       {extra}
       {href && (
-        <Button
-          testID="quest-reveal-open"
-          size="sm"
-          variant="lime"
-          onPress={() => {
-            dismiss(shown.id);
-            openHref(href);
-          }}
-        >
-          {t("celebrate.open")}
-        </Button>
+        <View>
+          <Button
+            testID="quest-reveal-open"
+            size="sm"
+            variant="lime"
+            onPress={() => {
+              dismiss(shown.id);
+              openHref(href);
+            }}
+          >
+            {t("celebrate.open")}
+          </Button>
+        </View>
       )}
       {waiting > 0 && (
         <Text className="text-xs font-bold text-ink-soft">
