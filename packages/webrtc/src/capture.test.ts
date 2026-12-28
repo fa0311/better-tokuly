@@ -16,9 +16,8 @@ describe("captureProblem", () => {
   });
 
   it("never speaks of the camera and the microphone when a screen was asked for", () => {
-    expect(captureProblem(named("NotAllowedError"), "screen")).toBe("notShared");
-    expect(captureProblem(named("NotFoundError"), "screen")).toBe("captureFailed");
-    expect(captureProblem(named("NotReadableError"), "screen")).toBe("captureFailed");
+    for (const name of ["NotAllowedError", "NotFoundError", "NotReadableError"])
+      expect(captureProblem(named(name), "screen")).toBe("notShared");
   });
 });
 

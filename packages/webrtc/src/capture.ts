@@ -58,13 +58,13 @@ export async function openCapture(
 }
 
 /**
- * What a failed `openCapture` of `source` means for the person. A picker closed without a choice and
- * a screen the system refuses are the same error (Screen Capture, `getDisplayMedia`): `notShared` is
- * worded to be true of both. A missing microphone never fails a screen.
+ * What a failed `openCapture` of `source` means for the person. No error tells a picker closed
+ * without a choice from a screen the system refuses, so `notShared` is worded to be true of every
+ * screen that did not come. A missing microphone never fails a screen.
  */
 export function captureProblem(error: unknown, source: CaptureSource): CaptureProblem {
+  if (source === "screen") return "notShared";
   const name = error instanceof DOMException || error instanceof Error ? error.name : "";
-  if (source === "screen") return name === "NotAllowedError" ? "notShared" : "captureFailed";
   if (name === "NotAllowedError") return "denied";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "noDevice";
   return "captureFailed";
