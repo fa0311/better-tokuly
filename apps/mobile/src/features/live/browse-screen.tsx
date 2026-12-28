@@ -1,16 +1,19 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { live, video } from "@tokuly/api";
-import { liveKeys } from "@tokuly/core/live";
+import { liveKeys, STREAM_CATEGORIES } from "@tokuly/core/live";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { router, Stack } from "expo-router";
 import { Gift } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { useDebounce } from "use-debounce";
 import { CARD, EDGE, useCards } from "#/components/cards";
+import { ChoiceChips } from "#/components/choice-chips";
 import { loadMore } from "#/components/load-more";
-import { NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -42,6 +45,35 @@ function Shelf({
           ))}
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+/** One genre, or every one; the chips scroll sideways. */
+function CategoryChips({
+  value,
+  onChange,
+}: {
+  value: video.VideoCategory;
+  onChange(category: video.VideoCategory): void;
+}) {
+  const { t } = useTranslation("live");
+  return (
+    <View className="px-4 pb-3">
+      <ChoiceChips
+        rail
+        testID="live-category"
+        label={t("browse.categories")}
+        value={value}
+        onChange={onChange}
+        options={[
+          { value: video.VideoCategory.UNSPECIFIED, label: t("browse.allCategories") },
+          ...STREAM_CATEGORIES.map((entry) => ({
+            value: entry.value,
+            label: `${entry.emoji} ${t(`category.${entry.key}`)}`,
+          })),
+        ]}
+      />
     </View>
   );
 }
@@ -105,7 +137,10 @@ function LiveNow() {
   const cards = useCards(300);
   const friends = useFriendStreams();
   const subscribed = useSubscribedStreams();
-  const query = useLiveNow(video.VideoCategory.UNSPECIFIED);
+  const [category, setCategory] = useState(video.VideoCategory.UNSPECIFIED);
+  const [gameText, setGameText] = useState("");
+  const [game] = useDebounce(gameText.trim(), 300);
+  const query = useLiveNow(category, game);
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
   // A friend's stream is not repeated under the channels the viewer subscribes to.
   const friendIds = new Set(friends.data?.map((stream) => stream.id));
@@ -135,6 +170,15 @@ function LiveNow() {
             testID="subscribed-streams"
           />
           <Text className="px-4 pb-2 text-lg font-black text-ink">{t("browse.liveNow")}</Text>
+          <CategoryChips value={category} onChange={setCategory} />
+          <View className="px-4 pb-4">
+            <SearchField
+              testID="live-game"
+              value={gameText}
+              onChange={setGameText}
+              placeholder={t("browse.gamePlaceholder")}
+            />
+          </View>
         </View>
       }
       renderItem={({ item }) => (
@@ -142,7 +186,16 @@ function LiveNow() {
           <StreamCard summary={item} />
         </View>
       )}
-      ListEmptyComponent={notRead(query) ? <NotRead query={query} /> : <Nothing of="liveNow" />}
+      ListEmptyComponent={
+        notRead(query) ? (
+          <NotRead query={query} />
+        ) : game ? (
+          <EmptyState emoji="📡" title={t("browse.emptyGameTitle", { game })} />
+        ) : (
+          <Nothing of="liveNow" />
+        )
+      }
+      keyboardShouldPersistTaps="handled"
       onEndReached={() => loadMore(query)}
     />
   );
@@ -152,7 +205,8 @@ function Upcoming() {
   const { t } = useTranslation("live");
   const cards = useCards(300);
   const friends = useFriendStreams();
-  const query = useUpcoming(video.VideoCategory.UNSPECIFIED);
+  const [category, setCategory] = useState(video.VideoCategory.UNSPECIFIED);
+  const query = useUpcoming(category);
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
   return (
     <FlashList
@@ -171,6 +225,7 @@ function Upcoming() {
             )}
             testID="friend-upcoming"
           />
+          <CategoryChips value={category} onChange={setCategory} />
         </View>
       }
       renderItem={({ item }) => (

@@ -18,7 +18,7 @@ import { ChatLine, GiftBubble } from "./chat-line";
 import { ChatComposer, type ComposerHandle } from "./composer";
 import { chatClient, useBlockedIds, useGiftTiers } from "./data";
 import { GiftSheet } from "./gift-sheet";
-import { PollCard } from "./poll-card";
+import { StreamPoll } from "./poll";
 import { RestrictSheet } from "./restrict-sheet";
 import { useChatMessages } from "./room";
 
@@ -135,7 +135,7 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
       <PinnedMessage stream={stream} />
       <Highlights stream={stream} tiers={tiers} />
       {poll && (
-        <PollCard
+        <StreamPoll
           poll={poll}
           canVote={Boolean(viewer) && writable}
           canManage={Boolean(viewer?.isModerator)}

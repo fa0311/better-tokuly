@@ -161,8 +161,20 @@ function server({ switchOnInstall = false, price = 0, newPrice = 0, coins = 0n }
         calls.push(`search ${request.query}`);
         return { packs: [freePack(false).summary!] };
       },
-      listStorePacks: async (request: { tag: string }) => {
+      getStoreHome: async () => ({
+        featured: [],
+        popular: [freePack(false).summary!],
+        newest: [create(stamp.PackSummarySchema, { id: "p2", name: "いぬスタンプ" })],
+        tags: [{ tag: "cat", packCount: 1 }],
+      }),
+      listPopularTags: async () => ({ tags: [{ tag: "cat", packCount: 1 }] }),
+      listStorePacks: async (request: {
+        tag: string;
+        section: stamp.StoreSection;
+        price: stamp.PriceFilter;
+      }) => {
         calls.push(`tag ${request.tag}`);
+        calls.push(`${stamp.StoreSection[request.section]} ${stamp.PriceFilter[request.price]}`);
         return { packs: [freePack(false).summary!] };
       },
       listInstalledPacks: async () => ({
@@ -272,11 +284,37 @@ describe("PackScreen, a paid pack", () => {
 describe("StoreScreen", () => {
   it("opens on the search or the tag a link carries", async () => {
     const calls = server();
-    await show(<StoreScreen query="neko" />);
+    await show(<StoreScreen search={{ q: "neko" }} />);
     expect(await screen.findByDisplayValue("neko")).toBeOnTheScreen();
     await waitFor(() => expect(calls).toContain("search neko"));
-    await show(<StoreScreen tag="cat" />);
+    await show(<StoreScreen search={{ tag: "cat" }} />);
     await waitFor(() => expect(calls).toContain("tag cat"));
+  });
+
+  it("ranks what is popular and opens a shelf, a tag and the studio on pages of their own", async () => {
+    server();
+    await show(<StoreScreen />);
+    expect(await screen.findByLabelText("1. ねこスタンプ")).toBeOnTheScreen();
+    expect(screen.getByLabelText("いぬスタンプ")).toBeOnTheScreen();
+    await fireEvent.press(screen.getAllByTestId("shelf-more")[1]!);
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/stamps",
+      params: { section: "new" },
+    });
+    await fireEvent.press(screen.getByTestId("stamp-tag-cat"));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: "/stamps", params: { tag: "cat" } });
+    await fireEvent.press(screen.getByTestId("stamp-studio"));
+    expect(router.push).toHaveBeenLastCalledWith("/stamps/studio");
+  });
+
+  it("asks a shelf for the section and the price chosen", async () => {
+    const calls = server();
+    await show(<StoreScreen search={{ section: "official" }} />);
+    await waitFor(() => expect(calls).toContain("OFFICIAL UNSPECIFIED"));
+    await fireEvent.press(screen.getByTestId("stamps-price-free"));
+    await waitFor(() => expect(calls).toContain("OFFICIAL FREE"));
+    await fireEvent.press(screen.getByTestId("stamps-section-new"));
+    await waitFor(() => expect(calls).toContain("NEW FREE"));
   });
 });
 

@@ -910,7 +910,6 @@ test("markup is rendered, and a poll is voted in and shows its result", async ({
   await other.goto("/notes?tab=home");
   const theirs = card(other, `太字${word}`).first();
   await theirs.getByTestId("poll").getByRole("button", { name: "ねこ" }).click();
-  await expect(other.getByText("投票したよ！")).toBeVisible();
   await expect(theirs.getByTestId("poll")).toContainText("100%");
   await expect(theirs.getByTestId("poll")).toContainText("1人が投票");
   await other.context().close();

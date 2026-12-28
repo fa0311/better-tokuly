@@ -15,9 +15,11 @@ import {
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
+import { CHAT_POLL } from "@tokuly/core/polls";
 import { Image } from "expo-image";
 import {
   Aperture,
+  BarChart3,
   Camera,
   FileText,
   ImagePlus,
@@ -43,6 +45,7 @@ import { pickFile } from "#/features/media/files";
 import type { LocalMedia } from "#/features/media/posts";
 import { VideoStill } from "#/features/media/video-still";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
+import { PollSheet } from "#/features/polls";
 import { useHanded } from "#/features/share/shared";
 import { StampPicker } from "#/features/stamps/picker";
 import { useNowUntil } from "#/lib/clock";
@@ -152,7 +155,10 @@ export function Composer({
   const { has: assists, reading: readingAssists } = useFeature("assistEnabled");
   const assistNotYet = assists === "unknown" ? t("toast.featureUnknown") : undefined;
   const anonymous = among !== undefined;
-  const textOnly = requestLeft >= 0 || (secret && maxSecretFileBytes === 0);
+  const requesting = requestLeft >= 0;
+  const textOnly = requesting || (secret && maxSecretFileBytes === 0);
+  // A request takes no files, but a poll is words alone.
+  const hasAdds = !textOnly || (requesting && !secret);
   const draftKey = secret ? secretDraft(conversationId) : conversationId;
   const [text, setText] = useState(() => loadDraft(draftKey));
   const [files, setFiles] = useState<OutgoingFile[]>([]);
@@ -160,6 +166,7 @@ export function Composer({
   const [place, setPlace] = useState(false);
   const [picking, setPicking] = useState(false);
   const [stamps, setStamps] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [miniApps, setMiniApps] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -592,7 +599,7 @@ export function Composer({
       )}
       {!editing && slowed && <SlowModeLine conversation={among.conversation} />}
       <View className="flex-row items-end gap-2">
-        {!editing && !textOnly && !voice.recording && (
+        {!editing && hasAdds && !voice.recording && (
           <Pressable
             testID="composer-photo"
             accessibilityRole="button"
@@ -608,7 +615,7 @@ export function Composer({
           </Pressable>
         )}
         {/* The add sheet offers it; where there is none, it has a button of its own. */}
-        {assist && (editing || textOnly) && !voice.recording && (
+        {assist && (editing || !hasAdds) && !voice.recording && (
           <Pressable
             testID="composer-assist"
             accessibilityRole="button"
@@ -700,21 +707,21 @@ export function Composer({
             key: "camera",
             label: tmedia("add.take"),
             icon: icon(Camera),
-            disabled: room <= 0,
+            disabled: requesting || room <= 0,
             onPress: adder.openCamera,
           },
           {
             key: "library",
             label: tmedia("add.library"),
             icon: icon(Images),
-            disabled: room <= 0,
+            disabled: requesting || room <= 0,
             onPress: adder.openLibrary,
           },
           {
             key: "file",
             label: t("composer.file"),
             icon: icon(FileText),
-            disabled: room <= 0,
+            disabled: requesting || room <= 0,
             onPress: () => void addFile(),
           },
           ...(secret
@@ -724,14 +731,21 @@ export function Composer({
                   key: "place",
                   label: t("composer.place"),
                   icon: icon(MapPin),
-                  disabled: mustWait,
+                  disabled: requesting || mustWait,
                   onPress: () => setPlace(true),
+                },
+                {
+                  key: "poll",
+                  label: t("polls:title"),
+                  icon: icon(BarChart3),
+                  disabled: mustWait,
+                  onPress: () => setPolling(true),
                 },
                 {
                   key: "miniApp",
                   label: t("composer.miniApp"),
                   icon: icon(LayoutGrid),
-                  disabled: mustWait,
+                  disabled: requesting || mustWait,
                   onPress: () => setMiniApps(true),
                 },
               ]),
@@ -741,6 +755,7 @@ export function Composer({
                   key: "pov",
                   label: t("composer.pov"),
                   icon: icon(Aperture),
+                  disabled: requesting,
                   onPress: onRequestPov,
                 },
               ]
@@ -768,6 +783,24 @@ export function Composer({
             }}
           />
         </Suspense>
+      )}
+      {polling && (
+        <PollSheet
+          place={CHAT_POLL}
+          title={t("poll.title")}
+          submitLabel={t("composer.send")}
+          namespace="chat"
+          send={({ question, ...poll }) => {
+            send(queryClient, conversationId, {
+              text: question,
+              poll,
+              asGroup,
+              replyTo: replyTo ?? undefined,
+            });
+            onDone();
+          }}
+          onClose={() => setPolling(false)}
+        />
       )}
       <MiniAppPicker
         visible={miniApps}

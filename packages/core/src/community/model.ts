@@ -180,12 +180,6 @@ export function uniqueById<T extends { id: string }>(items: T[]): T[] {
   });
 }
 
-/** Share of the votes an option holds, 0-100. */
-export function votePercent(option: community.PollOption, poll: community.Poll): number {
-  const total = poll.options.reduce((sum, each) => sum + each.voteCount, 0);
-  return total > 0 ? Math.round((option.voteCount / total) * 100) : 0;
-}
-
 /** Tags as typed ("#a, b　c") → normalized, unique, at most `max`. */
 export function parseTags(input: string, max: number): string[] {
   const tags = input

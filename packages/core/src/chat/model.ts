@@ -180,6 +180,7 @@ export function isUserContent(message: chat.Message): boolean {
     case chat.MessageKind.LOCATION:
     case chat.MessageKind.HELLO:
     case chat.MessageKind.VIEW_ONCE:
+    case chat.MessageKind.POLL:
       return true;
     default:
       return false;
@@ -241,6 +242,7 @@ export function abilitiesOf(
       !isBeingWritten(message) &&
       !secret &&
       !once &&
+      message.kind !== chat.MessageKind.POLL &&
       message.kind !== chat.MessageKind.HELLO &&
       !isPovReply,
     pin: content && active && !secret && !once,

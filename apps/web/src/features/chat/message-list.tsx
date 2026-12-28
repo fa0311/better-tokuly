@@ -45,6 +45,8 @@ function estimate(row: Row | undefined): number {
       return 230;
     case chat.MessageKind.LOCATION:
       return 170;
+    case chat.MessageKind.POLL:
+      return 90 + (message.poll?.choices.length ?? 0) * 50 + (message.text ? 28 : 0);
     case chat.MessageKind.VIEW_ONCE:
       return 78 + (message.replyTo ? 48 : 0);
     case chat.MessageKind.POV_REQUEST:

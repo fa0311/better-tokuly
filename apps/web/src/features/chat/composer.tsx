@@ -15,7 +15,9 @@ import {
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
+import { CHAT_POLL } from "@tokuly/core/polls";
 import {
+  BarChart3,
   Camera,
   CornerUpLeft,
   FileText,
@@ -46,6 +48,7 @@ import { EmojiPicker } from "#/features/emoji";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { MiniAppPicker } from "#/features/miniapps";
+import { PollDialog } from "#/features/polls";
 import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
@@ -133,6 +136,7 @@ export function Composer({
   const [onceChosen, setOnceChosen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [sharingPlace, setSharingPlace] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [pickingMiniApp, setPickingMiniApp] = useState(false);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionsOff, setMentionsOff] = useState(false);
@@ -438,6 +442,12 @@ export function Composer({
       onSelect: () => setSharingPlace(true),
     },
     {
+      label: t("polls:title"),
+      icon: <BarChart3 />,
+      disabled: mustWait,
+      onSelect: () => setPolling(true),
+    },
+    {
       label: t("composer.miniApp"),
       icon: <Sparkles />,
       disabled: limited || mustWait,
@@ -714,6 +724,16 @@ export function Composer({
         onOpenChange={setSharingPlace}
         onShare={(location) => deliver({ text: "", location })}
       />
+      {polling && (
+        <PollDialog
+          place={CHAT_POLL}
+          onClose={() => setPolling(false)}
+          title={t("poll.title")}
+          submitLabel={t("composer.send")}
+          namespace="chat"
+          send={({ question, ...poll }) => deliver({ text: question, poll })}
+        />
+      )}
       <MiniAppPicker
         open={pickingMiniApp}
         onOpenChange={setPickingMiniApp}

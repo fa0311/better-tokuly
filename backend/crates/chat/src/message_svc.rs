@@ -145,6 +145,31 @@ impl MessageService for Chat {
         .await
     }
 
+    async fn vote_poll(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, VotePollRequest>,
+    ) -> ServiceResult<VotePollResponse> {
+        handle(async {
+            let req = request.to_owned_message();
+            let poll = Chat::vote_in_poll(self, ctx.user_id()?, parse_id(&req.message_id)?, &req.choices).await?;
+            ok(VotePollResponse { poll: poll.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn close_poll(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ClosePollRequest>,
+    ) -> ServiceResult<ClosePollResponse> {
+        handle(async {
+            let poll = Chat::end_poll(self, ctx.user_id()?, parse_id(request.message_id)?).await?;
+            ok(ClosePollResponse { poll: poll.into(), ..Default::default() })
+        })
+        .await
+    }
+
     async fn open_view_once(
         &self,
         ctx: RequestContext,

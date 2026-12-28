@@ -1,4 +1,4 @@
-import { answers, onlyOn } from "../answers";
+import { answers } from "../answers";
 
 /** What emoji says (`../answers`). */
 export const EMOJI_ANSWERS = answers("emoji", {
@@ -10,9 +10,7 @@ export const EMOJI_ANSWERS = answers("emoji", {
   "submit.sent": "done",
   "submissions.resubmitted": "done",
   "submissions.saved": "done",
-  ...onlyOn("web", "the emoji deck is arranged on the web", {
-    "deck.resetDone": "done",
-    "deck.recentCleared": "done",
-    "deck.already": "told",
-  }),
+  "deck.resetDone": "done",
+  "deck.recentCleared": "done",
+  "deck.already": "told",
 });

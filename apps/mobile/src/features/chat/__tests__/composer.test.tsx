@@ -220,9 +220,12 @@ describe("Composer", () => {
   it("counts what a message request may still send, and says when it waits", async () => {
     const view = await openComposer({ requestLeft: 2 });
     expect(screen.getByTestId("request-left")).toHaveTextContent(/2/);
-    // Texts and stamps only: no photo, and no voice message in the send button's place.
-    expect(screen.queryByTestId("composer-photo")).toBeNull();
+    // Texts, stamps and polls only: no photo, and no voice message in the send button's place.
     expect(screen.queryByTestId("composer-voice")).toBeNull();
+    await fireEvent.press(screen.getByTestId("composer-photo"));
+    expect(screen.getByTestId("sheet-library")).toBeDisabled();
+    expect(screen.getByTestId("sheet-place")).toBeDisabled();
+    expect(screen.getByTestId("sheet-poll")).toBeEnabled();
     await view.show({ requestLeft: 0 });
     expect(screen.getByTestId("request-waiting")).toBeOnTheScreen();
     expect(screen.queryByTestId("composer-input")).toBeNull();
@@ -365,6 +368,7 @@ describe("Composer", () => {
     await openComposer({ secret: true });
     await fireEvent.press(screen.getByTestId("composer-photo"));
     expect(screen.queryByTestId("sheet-place")).toBeNull();
+    expect(screen.queryByTestId("sheet-poll")).toBeNull();
     expect(screen.queryByTestId("sheet-miniApp")).toBeNull();
     await fireEvent.press(screen.getByTestId("sheet-file"));
     await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining("2.05 kB")));

@@ -71,7 +71,8 @@ export function choiceOf(
   return found ? unicodeChoice(found) : { kind: "unicode", emoji, name: emoji };
 }
 
-const choicesOf = (
+/** Emoji as a deck or a history names them; a custom one that left the catalogue is not among them. */
+export const choicesOf = (
   catalog: Catalog,
   unicode: UnicodeTable | undefined,
   items: readonly { emoji: string }[] | undefined,
@@ -115,7 +116,7 @@ const linesOf = (sections: Section[], columns: number): Line[] =>
  * reactions the viewer already gave) are lit. Holding an emoji shows its
  * name underneath. `onPick` gets the tapped one.
  */
-export function EmojiPanel({
+function EmojiPanel({
   onPick,
   selected,
   ...offer

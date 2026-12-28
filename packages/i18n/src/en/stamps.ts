@@ -42,6 +42,8 @@ export default {
   browse: {
     searchTitle: "Search results",
     sections: { popular: "Popular", new: "New", featured: "Featured", official: "Official" },
+    sectionLabel: "Shelf",
+    priceLabel: "Price",
     prices: { all: "All", free: "Free", paid: "Paid" },
     tags: "Popular tags",
     clearTag: "Remove #{{tag}}",

@@ -92,12 +92,6 @@
     {
       "reason": "To be built: #3088.",
       "calls": [
-        "emoji.EmojiService.clearRecentEmoji",
-        "emoji.EmojiService.listNewestEmoji",
-        "emoji.EmojiService.listPopularEmoji",
-        "emoji.EmojiService.resetDeck",
-        "emoji.EmojiService.searchEmoji",
-        "quest.StreakService.getStreak"
       ]
     }
   ],

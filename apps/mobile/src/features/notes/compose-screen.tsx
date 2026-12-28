@@ -11,19 +11,18 @@ import {
   isOpenAudience,
   NOTE_MAX_CHARS,
   type NotePlace,
-  newPoll,
   noteAudience,
   notesKeys,
   type PlaceStart,
-  type PollDraft,
   placeTag,
+  pollDraftOf,
   pollInput,
-  pollReady,
   postsIntoChannel,
   refreshChannel,
   replyAudience,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
+import { checkPoll, NOTE_POLL, newPoll, type PollDraft } from "@tokuly/core/polls";
 import { randomUUID } from "expo-crypto";
 import { router, useNavigation } from "expo-router";
 import {
@@ -60,6 +59,7 @@ import { useNextStep } from "#/features/engagement/next-step";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { sentState } from "#/features/media/upload-stage";
+import { PollEditor } from "#/features/polls";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
@@ -85,7 +85,7 @@ import {
   useNoteRules,
 } from "./data";
 import { PlaceChip, PlaceForm, useNotePlace } from "./place-field";
-import { PollEditor } from "./poll-editor";
+import { ResultsElsewhere } from "./results-elsewhere";
 import { canSchedule, proposedTime, ScheduleField } from "./schedule-field";
 
 /** The most photos a note takes (the server's limit). */
@@ -303,15 +303,8 @@ function Composer({
   const [adultsOnly, setAdultsOnly] = useState(
     content?.adultsOnly ?? setBefore.adultsOnly ?? false,
   );
-  const [poll, setPoll] = useState<PollDraft | undefined>(() =>
-    content?.poll
-      ? {
-          choices: content.poll.choices,
-          multiple: content.poll.multiple,
-          durationSeconds: Number(content.poll.durationSeconds),
-          results: content.poll.resultsVisibility,
-        }
-      : undefined,
+  const [poll, setPoll] = useState<PollDraft | undefined>(
+    () => content?.poll && pollDraftOf(content.poll),
   );
   const [scheduleAt, setScheduleAt] = useState<number | undefined>(() =>
     draft?.scheduledAt ? toMillis(draft.scheduledAt) : undefined,
@@ -414,7 +407,7 @@ function Composer({
     !photos.busy &&
     !photos.failed &&
     !busy &&
-    (!poll || pollReady(poll)) &&
+    (!poll || checkPoll(poll, NOTE_POLL).ready) &&
     (scheduleAt === undefined || canSchedule(scheduleAt));
   // Set once the words are posted or kept: the screen goes without asking. Kept out of
   // `unsaved` too, or the guard comes back when `busy` clears while the screen is leaving.
@@ -690,13 +683,19 @@ function Composer({
           )}
           {poll && (
             <PollEditor
+              place={NOTE_POLL}
               poll={poll}
-              forEveryone={(inChannel || shownAudience?.key === "public") && !adultsOnly}
               onChange={(next) => {
                 setPoll(next);
                 setTouched(true);
               }}
               onRemove={() => setPoll(undefined)}
+              note={
+                // Everyone may see the note, so it goes to other servers if the account federates.
+                (inChannel || shownAudience?.key === "public") &&
+                !adultsOnly &&
+                poll.results === "afterVoting" && <ResultsElsewhere />
+              }
             />
           )}
           {place && !placing && (
@@ -780,9 +779,9 @@ function Composer({
           <Pressable
             testID="note-add-poll"
             accessibilityRole="button"
-            accessibilityLabel={t("compose.poll.title")}
+            accessibilityLabel={t("polls:title")}
             accessibilityState={{ selected: Boolean(poll) }}
-            onPress={() => setPoll(poll ? undefined : newPoll())}
+            onPress={() => setPoll(poll ? undefined : newPoll(NOTE_POLL))}
             className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
           >
             <BarChart3 color={colors.brand} size={22} />

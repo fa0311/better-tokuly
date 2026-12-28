@@ -26,7 +26,9 @@ export function previewMessage(
         : chat.MessageKind.MEDIA
       : item.location
         ? chat.MessageKind.LOCATION
-        : chat.MessageKind.TEXT;
+        : item.poll
+          ? chat.MessageKind.POLL
+          : chat.MessageKind.TEXT;
   const answered = item.replyTo;
   const message = create(chat.MessageSchema, {
     id: `pending:${item.clientId}`,
@@ -50,6 +52,11 @@ export function previewMessage(
         }
       : undefined,
     location: item.location ? placeOf(item.location) : undefined,
+    poll: item.poll && {
+      choices: item.poll.choices.map((text) => ({ text })),
+      multiple: item.poll.multiple,
+      endsAt: fromDate(new Date(item.createdAt + item.poll.seconds * 1000)),
+    },
     // The card of its link has its room at once, not when the server has the message.
     linkPreview: kind === chat.MessageKind.TEXT && !secret ? firstPreview(item.text) : undefined,
     replyTo: answered

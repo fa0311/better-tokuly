@@ -1,7 +1,15 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { stamp } from "@tokuly/api";
-import { stampQueries } from "@tokuly/core/stamps";
+import {
+  type BrowseSearch,
+  PRICE_VALUE,
+  PRICES,
+  type Price,
+  SECTION_VALUE,
+  SECTIONS,
+  type Section,
+  stampQueries,
+} from "@tokuly/core/stamps";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -12,20 +20,7 @@ import { EmptyState, Page } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
-import { type BrowseSearch, PRICES, type Price, SECTIONS, type Section } from "./browse-search";
 import { PackCard, PackGridSkeleton, TagPill } from "./parts";
-
-const SECTION_VALUE: Record<Section, stamp.StoreSection> = {
-  popular: stamp.StoreSection.POPULAR,
-  new: stamp.StoreSection.NEW,
-  featured: stamp.StoreSection.FEATURED,
-  official: stamp.StoreSection.OFFICIAL,
-};
-const PRICE_VALUE: Record<Price, stamp.PriceFilter> = {
-  all: stamp.PriceFilter.UNSPECIFIED,
-  free: stamp.PriceFilter.FREE,
-  paid: stamp.PriceFilter.PAID,
-};
 
 const PAGE_SIZE = 24;
 

@@ -27,6 +27,7 @@ use tokuly_media::{
     assets::{self, AssetRow},
     text_links,
 };
+use tokuly_polls::NewPoll;
 use tokuly_proto::chat as pb;
 use tokuly_social::{InteractionKind, graph};
 use tokuly_stamp::SendContext;
@@ -93,6 +94,8 @@ pub(crate) struct Draft {
     pub stamp_id: Option<Uuid>,
     pub attachments: Vec<AssetRow>,
     pub location: Option<pb::LocationShare>,
+    /// POLL messages: what is asked in `text`, of these choices.
+    pub poll: Option<NewPoll>,
     pub link_url: Option<String>,
     /// An already known preview of `link_url` (forwards); otherwise a job fetches it.
     pub link_preview: Option<serde_json::Value>,
@@ -138,6 +141,7 @@ impl Draft {
             stamp_id: None,
             attachments: Vec::new(),
             location: None,
+            poll: None,
             link_url: None,
             link_preview: None,
             reply_to: None,
@@ -355,6 +359,9 @@ impl Chat {
                 moderated::keep_stamp(tx, conv.id, sender_id, stamp_id).await?;
             }
         }
+        if let Some(poll) = &draft.poll {
+            tokuly_polls::insert(tx, message_id, poll).await?;
+        }
         if view_once {
             view_once::store(tx, &row, &draft.attachments, self.bot_id().await?).await?;
         }
@@ -499,7 +506,9 @@ impl Chat {
         let row = &posted.row;
         let conv = &posted.conv;
         let interaction = match row.kind {
-            msg::TEXT | msg::MEDIA | msg::VIEW_ONCE | msg::LOCATION | msg::HELLO => Some(InteractionKind::Message),
+            msg::TEXT | msg::MEDIA | msg::VIEW_ONCE | msg::LOCATION | msg::HELLO | msg::POLL => {
+                Some(InteractionKind::Message)
+            }
             msg::STAMP => Some(InteractionKind::Stamp),
             _ => None,
         };

@@ -1,5 +1,6 @@
 import { community } from "@tokuly/api";
 import * as v from "valibot";
+import { checkPoll, type PollDraft, THREAD_POLL } from "../polls";
 import { protoMaxItems } from "../proto-rules";
 import { webAddressRule, wholeNumberRule } from "../text-rules";
 import { type EventDraft, eventMoment } from "./event-draft";
@@ -14,7 +15,6 @@ import {
   THREAD_TAGS_MAX,
   THREAD_TITLE_LENGTH,
 } from "./limits";
-import { pollReady, type ThreadPollDraft } from "./poll-draft";
 
 /**
  * The rules of a community's profile as the creation and settings forms
@@ -141,8 +141,8 @@ export const threadTagsRule = v.pipe(
 
 /** A poll under a new thread; none is fine. */
 export const threadPollRule = v.pipe(
-  v.optional(v.custom<ThreadPollDraft>((poll) => typeof poll === "object" && poll !== null)),
-  v.check((poll) => !poll || pollReady(poll), "POLL_INVALID"),
+  v.optional(v.custom<PollDraft>((poll) => typeof poll === "object" && poll !== null)),
+  v.check((poll) => !poll || checkPoll(poll, THREAD_POLL).ready, "POLL_INVALID"),
 );
 
 export const JOIN_ANSWER_MAX = 500;
