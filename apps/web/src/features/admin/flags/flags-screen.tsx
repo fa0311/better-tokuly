@@ -14,19 +14,19 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { flagClient } from "../api";
 import { formatDateTime } from "../format";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
 import { useIsWide, useSearchText } from "../ui/hooks";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { Toggle } from "../ui/toggle";
 import { EvaluatePanel } from "./evaluate-panel";
 import { FlagDialog } from "./flag-dialog";
@@ -229,10 +229,8 @@ export function FlagsScreen({ search }: { search: FlagsSearch }) {
         onChange={typed.setText}
         onCommit={typed.commit}
       />
-      {flags.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(flags) ? (
-        <ErrorState error={flags.error} onRetry={() => flags.refetch()} />
+      {notRead(flags) ? (
+        <NotRead query={flags} namespace="admin" loading={<RowsSkeleton />} />
       ) : rows.length === 0 ? (
         <EmptyState
           emoji="🚩"

@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -17,7 +18,7 @@ import { formatCount, formatDateTime } from "../format";
 import { ActionDialog } from "../ui/action-dialog";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
 import type { AccessBlocksSearch } from "./access-blocks-search";
@@ -172,10 +173,8 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
             ]}
           />
         </div>
-        {blocks.isPending ? (
-          <RowsSkeleton />
-        ) : blocks.isLoadingError ? (
-          <ErrorState error={blocks.error} onRetry={() => blocks.refetch()} />
+        {notRead(blocks) ? (
+          <NotRead query={blocks} namespace="admin" loading={<RowsSkeleton />} />
         ) : rows.length === 0 ? (
           <EmptyState
             emoji="🚪"

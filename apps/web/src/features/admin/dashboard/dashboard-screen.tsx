@@ -5,6 +5,7 @@ import { byteSize } from "@tokuly/core/format/bytes";
 import { CircleAlert, CircleArrowUp, CircleCheck, RefreshCw } from "lucide-react";
 import { Fragment } from "react";
 import { Button } from "#/components/ui/button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { compactDuration } from "#/lib/format";
@@ -14,7 +15,6 @@ import { systemClient } from "../api";
 import { formatCompact, formatCount, formatDateTime } from "../format";
 import { useStaffAccess } from "../roles";
 import { ConsolePage, Section } from "../ui/console-page";
-import { ErrorState } from "../ui/states";
 import { ToneChip } from "../ui/tone";
 import { type BarDatum, BarList, StatTile } from "./charts";
 
@@ -54,10 +54,8 @@ function Dashboard() {
         </>
       }
     >
-      {stats.isPending ? (
-        <DashboardSkeleton />
-      ) : !data ? (
-        <ErrorState error={stats.error} onRetry={() => stats.refetch()} />
+      {notRead(stats) || !data ? (
+        <NotRead query={stats} namespace="admin" loading={<DashboardSkeleton />} />
       ) : (
         // A refresh keeps the previous numbers on screen, dimmed, until the new ones arrive.
         <div

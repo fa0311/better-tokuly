@@ -8,16 +8,16 @@ import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev, keys, nextCursorOf, PAGE_SIZE } from "./api";
 import { HeldWebhooks } from "./held-webhooks";
 import { SquareImage } from "./image-field";
-import { Ago, Notice, When } from "./parts";
+import { Ago, When } from "./parts";
 import { ScopeMeanings } from "./scope-picker";
 
 /** `/developers/authorized`: the applications that have access to the caller's account. */
@@ -49,12 +49,16 @@ export function AuthorizedAppsScreen() {
   return (
     <Page title={t("title")} back="/developers">
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
-      {apps.isPending ? (
-        <Held>
-          <Skeleton className="h-48" />
-        </Held>
-      ) : readFailed(apps) ? (
-        <Notice tone="danger">{errorMessage(apps.error, { namespace: "dev" })}</Notice>
+      {notRead(apps) ? (
+        <NotRead
+          query={apps}
+          namespace="dev"
+          loading={
+            <Held>
+              <Skeleton className="h-48" />
+            </Held>
+          }
+        />
       ) : rows.length === 0 ? (
         <EmptyState emoji="🔐" title={t("empty")} body={t("emptyBody")} />
       ) : (

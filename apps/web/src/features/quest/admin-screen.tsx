@@ -46,12 +46,16 @@ function AdminTools() {
   const find = useAppForm({
     defaultValues: { handle: "" },
     onSubmit: async ({ value, formApi }) => {
-      const user = await profileClient()
-        .getProfile({ by: { case: "handle", value: value.handle.trim().replace(/^@/, "") } })
-        .then((response) => response.profile?.user)
-        .catch(() => undefined);
-      setPlayer(user ?? null);
-      if (!user) refuseField(formApi, "handle", "USER_NOT_FOUND");
+      try {
+        const { profile } = await profileClient().getProfile({
+          by: { case: "handle", value: value.handle.trim().replace(/^@/, "") },
+        });
+        setPlayer(profile?.user ?? null);
+        if (!profile?.user) refuseField(formApi, "handle", "USER_NOT_FOUND");
+      } catch (error) {
+        setPlayer(null);
+        showRefusal(formApi, error, { USER_NOT_FOUND: "handle" }, "quest");
+      }
     },
   });
 

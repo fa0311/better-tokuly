@@ -46,13 +46,10 @@ const NO_FORM: Record<string, number> = {
 
 /** The developer console's notices: a list that did not load, or what became of an app or a bot. */
 const NO_FORM_NOTICES: Record<string, number> = {
-  "features/dev/apps.tsx": 2,
-  "features/dev/authorized.tsx": 1,
-  "features/dev/bots.tsx": 3,
-  "features/dev/mini-app.tsx": 3,
-  "features/dev/reference/reference-screen.tsx": 3,
-  "features/dev/tokens.tsx": 1,
-  "features/dev/webhooks.tsx": 4,
+  "features/dev/apps.tsx": 1,
+  "features/dev/bots.tsx": 1,
+  "features/dev/mini-app.tsx": 2,
+  "features/dev/webhooks.tsx": 1,
 };
 
 // docs/develop/ui.md: an error has its room from the start, so no condition decides that it is there.

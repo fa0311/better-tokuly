@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { notThere } from "@tokuly/api";
 import { requiredRule } from "@tokuly/core/text-rules";
 import { ArrowRightLeft } from "lucide-react";
 import type { ReactNode } from "react";
@@ -9,6 +10,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead } from "#/components/ui/not-read";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -74,6 +76,7 @@ export function BotTransferInbox() {
   const withdraw = useCancel("bots.transfer.withdrawn");
   const incoming = transfers.data?.incoming ?? [];
   const outgoing = transfers.data?.outgoing ?? [];
+  if (transfers.isLoadingError) return <NotRead compact query={transfers} namespace="dev" />;
   if (incoming.length === 0 && outgoing.length === 0) return null;
 
   const row = (transfer: dev.BotTransfer, text: string, actions: ReactNode) => (
@@ -164,6 +167,7 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
   const { t } = useTranslation("dev");
   const refresh = useRefresh();
   const botId = bot.user?.id ?? "";
+  // Unread is quiet: a second offer of a bot already offered is refused with its reason.
   const transfers = useBotTransfers();
   const open = transfers.data?.outgoing.find((transfer) => transfer.bot?.id === botId);
   const withdraw = useCancel("bots.transfer.withdrawn");
@@ -171,11 +175,13 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
     defaultValues: { handle: "" },
     onSubmit: async ({ value, formApi }) => {
       const handle = value.handle.trim().replace(/^@/, "");
-      // A handle nobody has reads as someone this bot cannot go to, like the server's answer.
-      const person = await profileClient()
-        .getProfile({ by: { case: "handle", value: handle } })
-        .catch(() => undefined);
       try {
+        // A handle nobody has reads as someone this bot cannot go to, like the server's answer.
+        const person = await profileClient()
+          .getProfile({ by: { case: "handle", value: handle } })
+          .catch((error) => {
+            if (!notThere(error)) throw error;
+          });
         await botClient().offerBotTransfer({ botId, userId: person?.profile?.user?.id ?? "" });
       } catch (error) {
         return showRefusal(formApi, error, { RECIPIENT_NOT_FOUND: "handle" }, "dev");

@@ -10,16 +10,15 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { reasonOf, refuseFields, useAppForm, withForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiText } from "#/features/emoji";
 import { API_PATH } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { appClient, dev, keys, nextCursorOf, PAGE_SIZE } from "./api";
 import { ImageField, SquareImage } from "./image-field";
@@ -331,10 +330,8 @@ export function AppsScreen() {
       actions={<NewButton onClick={start}>{t("apps.new")}</NewButton>}
     >
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("apps.lead")}</p>
-      {apps.isPending ? (
-        <Skeleton className="h-48" />
-      ) : readFailed(apps) ? (
-        <Notice tone="danger">{errorMessage(apps.error, { namespace: "dev" })}</Notice>
+      {notRead(apps) ? (
+        <NotRead query={apps} namespace="dev" loading={<Skeleton className="h-48" />} />
       ) : rows.length === 0 ? (
         <EmptyState
           emoji="🧩"
@@ -400,10 +397,8 @@ export function AppScreen({ appId }: { appId: string }) {
   });
   return (
     <Page title={app.data?.name ?? t("apps.title")} back="/developers/apps">
-      {app.isPending ? (
-        <Skeleton className="h-96" />
-      ) : readFailed(app) || !app.data ? (
-        <LoadFailed error={app.error} retry={() => void app.refetch()} namespace="dev" />
+      {notRead(app) || !app.data ? (
+        <NotRead query={app} namespace="dev" loading={<Skeleton className="h-96" />} />
       ) : (
         <AppDetail app={app.data} />
       )}
@@ -650,9 +645,10 @@ function AppUsers({ appId }: { appId: string }) {
     initialPageParam: "",
     getNextPageParam: nextCursorOf,
   });
-  if (users.isPending) return <Skeleton className="h-24" />;
-  if (readFailed(users))
-    return <Notice tone="danger">{errorMessage(users.error, { namespace: "dev" })}</Notice>;
+  if (notRead(users))
+    return (
+      <NotRead compact query={users} namespace="dev" loading={<Skeleton className="h-24" />} />
+    );
   const rows = users.data.pages.flatMap((page) => page.users);
   if (rows.length === 0) return <Notice>{t("apps.noUsers")}</Notice>;
   return (

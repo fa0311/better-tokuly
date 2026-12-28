@@ -9,11 +9,11 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { SuspendedAddressesDialog } from "../access-blocks/suspended-addresses-dialog";
@@ -24,7 +24,6 @@ import { ActionDialog } from "../ui/action-dialog";
 import { ConsolePage, Fact, Section } from "../ui/console-page";
 import { CopyableId } from "../ui/copy";
 import { useIsExtraWide } from "../ui/hooks";
-import { ErrorState } from "../ui/states";
 import { ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
 import { UserPicker } from "../ui/user-picker";
@@ -71,12 +70,19 @@ function QueueRail({ search, currentId }: { search: QueueSearch; currentId: stri
         {t(search.status === "resolved" ? "moderation.rail.resolved" : "moderation.rail.open")}
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {queue.isPending ? (
-          <div className="flex flex-col gap-2">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-14" />
-            ))}
-          </div>
+        {notRead(queue) ? (
+          <NotRead
+            compact
+            query={queue}
+            namespace="admin"
+            loading={
+              <div className="flex flex-col gap-2">
+                {[0, 1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-14" />
+                ))}
+              </div>
+            }
+          />
         ) : cases.length === 0 ? (
           <p className="px-2 py-4 text-sm text-ink-faint">{t("moderation.rail.empty")}</p>
         ) : (
@@ -152,25 +158,20 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
   });
 
   const back = t("moderation.title");
-  if (detail.isPending) {
-    return (
-      <ConsolePage title={back} back="/admin/moderation" backSearch={search}>
-        <div className="flex flex-col gap-4" aria-busy>
-          <Skeleton className="h-40" />
-          <Skeleton className="h-56" />
-        </div>
-      </ConsolePage>
-    );
-  }
   const moderationCase = detail.data?.moderationCase;
   if (!detail.data || !moderationCase) {
     return (
       <ConsolePage title={back} back="/admin/moderation" backSearch={search}>
-        {readFailed(detail) ? (
-          <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
-        ) : (
-          <EmptyState emoji="🧭" title={t("errors:CASE_NOT_FOUND")} />
-        )}
+        <NotRead
+          query={detail}
+          namespace="admin"
+          loading={
+            <div className="flex flex-col gap-4" aria-busy>
+              <Skeleton className="h-40" />
+              <Skeleton className="h-56" />
+            </div>
+          }
+        />
       </ConsolePage>
     );
   }
@@ -641,7 +642,9 @@ function Reports({
           ))}
         </ul>
       )}
-      {showAll ? (
+      {showAll && all.isLoadingError ? (
+        <NotRead compact query={all} namespace="admin" />
+      ) : showAll ? (
         <LoadMore query={all} />
       ) : (
         total > REPORTS_SHOWN && (

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { NotRead } from "#/components/ui/not-read";
 import { SearchFrame, searchInputClass } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
@@ -130,7 +131,12 @@ export function UserPicker({
         </SearchFrame>
         {open && (
           <div className="sticker-sm absolute inset-x-0 top-full z-30 mt-1.5 max-h-72 overflow-y-auto rounded-2xl bg-surface p-1.5">
-            {accounts.length === 0 ? (
+            {results.isLoadingError ? (
+              // The field keeps the focus, or the list would close under the press.
+              <div onMouseDown={(event) => event.preventDefault()}>
+                <NotRead compact query={results} namespace="admin" />
+              </div>
+            ) : accounts.length === 0 ? (
               <p className="px-3 py-2.5 text-sm text-ink-faint">
                 {results.isPending ? t("common.searching") : t("common.noUsers")}
               </p>

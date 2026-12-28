@@ -2,9 +2,9 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { admin } from "@tokuly/api";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
 import { ACCOUNT_STATES } from "../filter-values";
@@ -15,7 +15,7 @@ import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
 import { FilterSelect } from "../ui/filters";
 import { useSearchText } from "../ui/hooks";
-import { ErrorState, RowsSkeleton } from "../ui/states";
+import { RowsSkeleton } from "../ui/states";
 import { UserCell } from "../ui/user";
 import { AccountStateChip, RoleChips } from "./parts";
 import type { UsersSearch } from "./users-search";
@@ -119,10 +119,8 @@ export function UsersScreen({ search }: { search: UsersSearch }) {
         />
       </div>
 
-      {users.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(users) ? (
-        <ErrorState error={users.error} onRetry={() => users.refetch()} />
+      {notRead(users) ? (
+        <NotRead query={users} namespace="admin" loading={<RowsSkeleton />} />
       ) : accounts.length === 0 ? (
         <EmptyState
           emoji="🔍"
