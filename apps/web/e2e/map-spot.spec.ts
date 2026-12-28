@@ -181,7 +181,7 @@ test("a place on the map opens its sheet: what friends did there, and what can b
   // Mine joins it, without anything above it moving.
   const top = (await tiles.first().boundingBox())?.y;
   await tiles.first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "チェックイン！" }).click();
+  await page.getByTestId("here-submit").click();
   await expect(happened.getByTestId("happening-row")).toHaveCount(2);
   expect((await tiles.first().boundingBox())?.y).toBe(top);
 
@@ -318,7 +318,7 @@ test("pressing the map opens the point there, with a note, a plan and a place fi
 
   // A note with the point on it already; what others read of it names where it was.
   await tiles.getByRole("button", { name: /ノート/ }).click();
-  const composer = page.getByTestId("composer");
+  const composer = page.getByTestId("here-form");
   await composer.getByRole("textbox").first().fill("ここ好き");
   const posted = page.waitForRequest(/CreateNote$/);
   await page.getByRole("button", { name: "ノートする" }).click();

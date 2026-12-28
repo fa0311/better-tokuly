@@ -53,6 +53,7 @@
     "./friends": "./src/friends/index.ts",
     "./happenings": "./src/happenings/index.ts",
     "./happenings/echo": "./src/happenings/echo/index.ts",
+    "./here": "./src/here/index.ts",
     "./history": "./src/history/index.ts",
     "./identity": "./src/identity/index.ts",
     "./identity/held": "./src/identity/held.ts",

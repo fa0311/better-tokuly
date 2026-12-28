@@ -40,7 +40,10 @@ export function FilterChip({
       }`}
     >
       {leading}
-      <Text className={`text-sm font-bold ${active ? "text-on-brand" : "text-ink-soft"}`}>
+      <Text
+        numberOfLines={1}
+        className={`shrink text-sm font-bold ${active ? "text-on-brand" : "text-ink-soft"}`}
+      >
         {label}
       </Text>
       {badge > 0 && (

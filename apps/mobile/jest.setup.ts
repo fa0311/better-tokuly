@@ -55,6 +55,7 @@ jest.mock("expo-localization", () => ({
 // LiveKit's native side (WebRTC, the system's audio session) of rooms and hangouts.
 jest.mock("@livekit/react-native", () => ({
   registerGlobals: jest.fn(),
+  VideoView: () => null,
   AndroidAudioTypePresets: { communication: {}, media: {} },
   AudioSession: {
     configureAudio: jest.fn(async () => {}),

@@ -23,23 +23,34 @@ function signUp(prefix, name) {
   return { handle, token: response.accessToken, id: response.me.user.id };
 }
 
+function befriend(one, other) {
+  const { request } = call(
+    "tokuly.social.v1.FriendService/SendFriendRequest",
+    { userId: other.id, source: "FRIEND_SOURCE_HANDLE" },
+    one.token,
+  );
+  call(
+    "tokuly.social.v1.FriendService/RespondFriendRequest",
+    { requestId: request.id, accept: true },
+    other.token,
+  );
+}
+
 // `me` keeps one room of each kind; `friend` keeps a group and a community `me` holds a link to.
+// `member` is only there because a group starts with two people.
 const me = signUp("me", "Aoi");
 const friend = signUp("fr", "Haruto");
-const { request } = call(
-  "tokuly.social.v1.FriendService/SendFriendRequest",
-  { userId: friend.id, source: "FRIEND_SOURCE_HANDLE" },
-  me.token,
-);
-call(
-  "tokuly.social.v1.FriendService/RespondFriendRequest",
-  { requestId: request.id, accept: true },
-  friend.token,
-);
+const member = signUp("mb", "Sora");
+befriend(me, friend);
+befriend(me, member);
+befriend(friend, member);
 const suffix = Date.now().toString(36);
 const groupOf = (one, name) =>
-  call("tokuly.chat.v1.ConversationService/CreateGroup", { name, memberIds: [] }, one.token)
-    .conversation.id;
+  call(
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name, memberIds: [member.id] },
+    one.token,
+  ).conversation.id;
 const communityOf = (one, name, handle) =>
   call(
     "tokuly.community.v1.CommunityService/CreateCommunity",
@@ -56,6 +67,7 @@ communityOf(me, "写真部", `e2e_m${suffix}`);
 const theirs = communityOf(friend, "天文部", `e2e_f${suffix}`);
 
 output.me = me.handle;
+output.meToken = me.token;
 output.friend = friend.handle;
 output.group = groupOf(me, "放課後メンバー");
 output.community = `e2e_m${suffix}`;
@@ -64,11 +76,6 @@ output.hangout = call(
   { name: "いつメン", emoji: "🛋️", membersCanInvite: true },
   me.token,
 ).hangout.id;
-output.space = call(
-  "tokuly.spaces.v1.SpaceService/CreateSpace",
-  { title: "放課後ラジオ", audience: "SPACE_AUDIENCE_PUBLIC" },
-  me.token,
-).space.id;
 output.room = call(
   "tokuly.school.v1.StudyRoomService/CreateStudyRoom",
   { title: "テスト前", audience: "ROOM_AUDIENCE_INVITED" },

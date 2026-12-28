@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { onDemand } from "#/components/on-demand";
+import { HereHost } from "#/features/here/host";
 import { useCreate } from "./store";
 
 const CreateSheet = onDemand(
@@ -13,5 +14,10 @@ export function CreateHost() {
   const open = useCreate((state) => state.open || state.form !== undefined);
   const [pressed, setPressed] = useState(open);
   if (open && !pressed) setPressed(true);
-  return pressed && <CreateSheet />;
+  return (
+    <>
+      <HereHost />
+      {pressed && <CreateSheet />}
+    </>
+  );
 }

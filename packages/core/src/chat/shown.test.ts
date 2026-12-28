@@ -10,7 +10,7 @@ import { abilitiesOf, canWrite, isGroup, isOpen } from "./model";
 import { MessagePager } from "./pager";
 import { personaPerson, whoIs } from "./person";
 import { isAnonymous, mentionNameOf, seesMembers, viewerIdIn, viewerIn } from "./shown";
-import { mentionAt, tokenize, tokenizeMessage } from "./text";
+import { tokenize, tokenizeMessage } from "./text";
 import type { Timeline } from "./timeline";
 import { mayShowOnce } from "./view-once";
 
@@ -212,11 +212,7 @@ describe("mentions of personas", () => {
     expect(read(personaPerson("gone"))).toBe("text");
   });
 
-  it("are typed by name", () => {
-    expect(mentionAt("ねえ@きら", 5, true)).toEqual({ query: "きら", start: 2 });
-    expect(mentionAt("@きら ね", 5, true)).toBeNull();
-    expect(mentionAt("a@b", 3, true)).toBeNull();
-    expect(mentionAt("ねえ", 2, true)).toBeNull();
+  it("are mentioned by name", () => {
     expect(mentionNameOf(who(OTHER)!)).toBe("きらきらペンギン");
   });
 });

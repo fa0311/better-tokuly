@@ -69,7 +69,7 @@ export function LinkCard({
         accessible
         accessibilityRole="image"
         accessibilityLabel={t("link.qrAlt")}
-        className="size-48 items-center justify-center rounded-3xl bg-white p-3"
+        className="rounded-3xl bg-white p-3"
         style={sticker(colors, "sm")}
       >
         <QRCode value={url} size={168} color="#17122b" backgroundColor="#ffffff" quietZone={4} />

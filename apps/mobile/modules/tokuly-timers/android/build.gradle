@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.tokuly'
+version = '0.1.0'
+
+android {
+  namespace "app.tokuly.timers"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // The headless task and the context it runs in.
+  implementation 'com.facebook.react:react-android'
+}

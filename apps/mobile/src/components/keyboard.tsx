@@ -1,6 +1,13 @@
 import { cssInterop } from "nativewind";
-import { type ComponentProps, type ComponentRef, useEffect, useRef, useState } from "react";
-import { codegenNativeCommands, TextInput } from "react-native";
+import {
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { codegenNativeCommands, TextInput, View } from "react-native";
 import {
   KeyboardAvoidingView as AvoidingView,
   KeyboardAwareScrollView as AwareScrollView,
@@ -100,6 +107,28 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
         {...props}
       />
     </Reveal>
+  );
+}
+
+/**
+ * A scrolling form with a bar under it that rides on the keyboard (a composer's tools, a save
+ * button). The library knows only the keyboard, so the bar would lie over the field being typed in:
+ * the form keeps that field clear of both. `floating`: what lies over the form's foot.
+ */
+export function KeyboardFormWithBar({
+  bar,
+  floating,
+  ...form
+}: Omit<AwareProps, "ref" | "bottomOffset"> & { bar: ReactNode; floating?: ReactNode }) {
+  const [barHeight, setBarHeight] = useState(0);
+  return (
+    <KeyboardAvoidingView className="flex-1">
+      <View className="flex-1">
+        <KeyboardAwareScrollView {...form} bottomOffset={ROOM_UNDER + barHeight} />
+        {floating}
+      </View>
+      <View onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>{bar}</View>
+    </KeyboardAvoidingView>
   );
 }
 

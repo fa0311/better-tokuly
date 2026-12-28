@@ -71,7 +71,7 @@ export {
   isNoteNotification,
   type NotesEventEffect,
 } from "./live";
-export { type NotePlace, type PlaceStart, placeTag, startedAt } from "./place";
+export { type NotePlace, placeTag } from "./place";
 export { castVote, pollDraftOf, pollInput, pollOfNote } from "./poll";
 export { recountNotes } from "./recount";
 export {

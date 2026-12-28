@@ -14,6 +14,7 @@ import {
   tickOf,
   togglePick,
 } from "@tokuly/core/polls";
+import { POLLS_ANSWERS } from "@tokuly/core/polls/answers";
 import { BarChart3, Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -22,6 +23,7 @@ import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -92,9 +94,14 @@ export function PollCard({
       setBusy(undefined);
     }
   };
+  const send = (what: "vote" | "retract", choices: number[]) =>
+    run(what, async () => {
+      await vote?.(choices);
+      say(POLLS_ANSWERS, what === "vote" ? "card.voted" : "card.retracted");
+    });
   const press = (index: number) => {
     if (poll.multiple) setPicks(togglePick(poll, picks, index));
-    else if (!poll.mine.includes(index)) void run("vote", async () => vote?.([index]));
+    else if (!poll.mine.includes(index)) void send("vote", [index]);
   };
 
   const line = pollFacts(poll, now).map((fact) => {
@@ -226,7 +233,7 @@ export function PollCard({
               className={cn(!open && "invisible")}
               disabled={waits || !isNewVote(poll, picked)}
               loading={busy === "vote"}
-              onClick={() => void run("vote", async () => vote?.(picked))}
+              onClick={() => void send("vote", picked)}
             >
               {t("card.vote")}
             </Button>
@@ -250,7 +257,7 @@ export function PollCard({
               className={cn("px-2", (!open || poll.mine.length === 0) && "invisible")}
               disabled={waits}
               loading={busy === "retract"}
-              onClick={() => void run("retract", async () => vote?.([]))}
+              onClick={() => void send("retract", [])}
             >
               {t("card.retract")}
             </Button>

@@ -60,7 +60,7 @@ export function CreateStoryDialog({
   const queryClient = useQueryClient();
   const [shared, setShared] = useState(thing);
   const maxUploads = MAX_ITEMS - (shared ? 1 : 0);
-  const uploads = useUploads({ purpose: () => media.AssetPurpose.STORY, maxItems: maxUploads });
+  const uploads = useUploads({ purposes: () => [media.AssetPurpose.STORY], maxItems: maxUploads });
   const picker = useAddMedia({
     rules: {
       kinds: ["image", "video"],
