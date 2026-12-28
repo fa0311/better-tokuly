@@ -73,6 +73,7 @@ export type IconName =
   | "Wallet"
   | "Wand"
   | "Zap"
+  | "BookHeart"
   | "BookOpen"
   | "Clock"
   | "DoorOpen"

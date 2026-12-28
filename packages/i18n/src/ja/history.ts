@@ -9,15 +9,9 @@ export default {
     action: "マップを開く",
   },
   calendar: {
-    days: "この月のきろく",
-    activeDay: "{{date}}: {{distance}}、{{count}}か所",
-    legendNew: "新しい場所を開拓した日",
-    legendActive: "おでかけした日",
     legendMemo: "メモあり",
-    emptyMonth: "この月のきろくはないよ",
     totals: "{{days}}日おでかけ・{{distance}}・{{visits}}か所",
     totalsCells: "✨ 新しく {{count}} マス！",
-    somewhere: "おでかけ",
   },
   day: {
     onMap: "マップで見る",

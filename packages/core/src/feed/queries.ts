@@ -23,3 +23,14 @@ export function dayLogQuery(
     enabled: range !== null,
   };
 }
+
+/** The recap of the month or year containing `anchorDate` (`YYYY-MM-DD`, empty = today). */
+export const recapQuery = (
+  client: ClientSource<typeof feed.RecapService>,
+  period: feed.RecapPeriod,
+  anchorDate: string,
+) => ({
+  queryKey: feedKeys.recap(period, anchorDate),
+  queryFn: async () => (await client().getRecap({ period, anchorDate })).recap,
+  staleTime: 5 * 60_000,
+});

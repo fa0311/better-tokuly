@@ -48,7 +48,6 @@ export {
   countdownText,
   latenessText,
   momentDayLabel,
-  vlogDayLabel,
   vlogHourLabel,
   vlogTime,
   vlogWhen,

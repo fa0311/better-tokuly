@@ -28,6 +28,7 @@ import { SelectField } from "#/components/ui/select";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia } from "#/features/media";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
+import { useAccountToday } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
@@ -107,6 +108,7 @@ function Review({
   const { t } = useTranslation("moments");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const today = useAccountToday();
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     const made = URL.createObjectURL(clip);
@@ -148,11 +150,15 @@ function Review({
         vlogsChanged(queryClient);
         say(MOMENTS_ANSWERS, "vlog.review.posted", {}, { ...(vlog && next(vlogThings(vlog))) });
         if (map.onMap && !vlog?.where) say(MOMENTS_ANSWERS, "vlog.review.locationFailed");
-        const search =
+        void navigate(
           value.audience === "group"
-            ? { tab: "groups" as const, group: value.conversationId }
-            : { tab: "mine" as const };
-        void navigate({ to: "/vlog", search, replace: true });
+            ? {
+                to: "/vlog",
+                search: { tab: "groups", group: value.conversationId },
+                replace: true,
+              }
+            : { to: "/lookback/$date", params: { date: today }, replace: true },
+        );
       } catch (error) {
         say(
           MOMENTS_ANSWERS,

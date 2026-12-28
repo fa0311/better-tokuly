@@ -20,7 +20,7 @@ import { OutingMap, OutingStory, useOuting } from "#/features/history/outing";
 import { dayTitle } from "#/features/history/parts";
 import { RecordingOff, useRecordingOff } from "#/features/history/recording-off";
 import { useMomentCalendar } from "#/features/moments/data";
-import { DayMoment, DayVlogs } from "#/features/moments/day";
+import { DayVlogs, OwnMoments } from "#/features/moments/day";
 import { useMyVlogs } from "#/features/moments/vlog/data";
 import { openHref } from "#/features/navigation/tabs-under";
 import { activityClient } from "#/features/notes/activity/data";
@@ -143,7 +143,7 @@ function Day({ date }: { date: string }) {
             <LoadMore button query={stories} />
           </Part>
           <Part of="moment" read={moments} show={Boolean(moment)}>
-            {moment && <DayMoment day={moment} />}
+            {moment && <OwnMoments days={[moment]} />}
           </Part>
           <Part of="vlog" read={vlogs} show={Boolean(vlogs.data?.length)}>
             <DayVlogs date={date} vlogs={vlogs.data ?? []} />

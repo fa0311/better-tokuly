@@ -99,7 +99,7 @@ export function RecapScreen({
   const now = new Date();
 
   return (
-    <Page title={t("recap.title")} back="/me">
+    <Page title={t("recap.title")} section="lookback">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <ChoiceChips<"month" | "year">
           label={t("common:choose.period")}

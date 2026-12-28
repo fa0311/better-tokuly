@@ -196,8 +196,9 @@ test("the calendar keeps my own moments, and a deleted one keeps the day used", 
   const moment = await postMoment(request, me, { caption: "カレンダー用" });
 
   await page.goto("/moments/calendar");
-  await expect(page.getByTestId("moment-calendar-summary")).toHaveText("1日シェア・時間内 1回");
-  await page.getByTestId("moment-calendar").locator("[data-active]").click();
+  await expect(page).toHaveURL(/\/lookback\?kind=moment$/);
+  await expect(page.getByText("1日シェア・時間内 1回")).toBeVisible();
+  await page.getByTestId("own-moments").getByTestId("day-moment").click();
   await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`));
   await expect(page.getByText("カレンダー用")).toBeVisible();
 
@@ -291,7 +292,7 @@ test("an admin sends a region's moment now from the console, once a day", async 
   ).rejects.toMatchObject({ reason: "PROMPT_ALREADY_SENT" });
 });
 
-test("the year's page counts my moments and opens a month in the calendar", async ({
+test("the year's page counts my moments and opens a month of ふりかえり", async ({
   page,
   me,
   request,
@@ -300,13 +301,13 @@ test("the year's page counts my moments and opens a month in the calendar", asyn
   await postMoment(request, me, { caption: "一年用" });
 
   await page.goto("/moments/calendar");
-  await page.getByTestId("moment-year-link").click();
+  await page.getByRole("link", { name: "瞬間の一年" }).click();
   await expect(page).toHaveURL(/\/moments\/year$/);
   await expect(page.getByTestId("moment-year-posted")).toHaveText("1");
   await expect(page.getByTestId("moment-year-on-time")).toHaveText("1");
   await expect(page.getByTestId("moment-year-months")).toHaveText("1");
 
   await page.getByTestId("moment-year-month").last().click();
-  await expect(page).toHaveURL(/\/moments\/calendar\?month=\d{4}-\d{2}$/);
-  await expect(page.getByTestId("moment-calendar-summary")).toHaveText("1日シェア・時間内 1回");
+  await expect(page).toHaveURL(/\/lookback\?kind=moment/);
+  await expect(page.getByText("1日シェア・時間内 1回")).toBeVisible();
 });

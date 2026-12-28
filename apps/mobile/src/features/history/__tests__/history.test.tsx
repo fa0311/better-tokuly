@@ -97,17 +97,6 @@ function historyOf({
   const routes: { from?: Timestamp; to?: Timestamp }[] = [];
   const client = {
     service: () => ({
-      listActiveDays: async () => ({
-        days: emptyDays
-          ? []
-          : [
-              create(geo.DaySummarySchema, {
-                date: "2026-11-21",
-                distanceMeters: 3200,
-                visitCount: 2,
-              }),
-            ],
-      }),
       getDay: async ({ date }: { date: string }) =>
         create(
           geo.GetDayResponseSchema,
@@ -181,16 +170,7 @@ afterEach(() => {
   mockTimeZone = "Asia/Tokyo";
 });
 
-describe("the history screen", () => {
-  it("marks the days with something on the account's calendar and opens them", async () => {
-    historyOf();
-    await show(<HistoryScreen />);
-    expect(await screen.findByTestId("history-month-totals")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("history-calendar-2026-11-21"));
-    expect(router.push).toHaveBeenCalledWith("/lookback/2026-11-21");
-    expect(screen.queryByTestId("history-recording-off")).toBeNull();
-  });
-
+describe("the numbers and the visits", () => {
   it("says when the account keeps no history", async () => {
     mockRecordHistory = false;
     historyOf();
@@ -198,20 +178,9 @@ describe("the history screen", () => {
     expect(screen.getByTestId("history-recording-off")).toBeTruthy();
   });
 
-  it("leads on while this month is empty, and only says so of an earlier one", async () => {
-    historyOf({ emptyDays: true });
-    await show(<HistoryScreen />);
-    expect(await screen.findByTestId("nothing-history")).toBeTruthy();
-    expect(screen.getByTestId(/^fill-/)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("history-calendar-previous"));
-    expect(await screen.findByText("この月のきろくはないよ")).toBeTruthy();
-    expect(screen.queryByTestId("nothing-history")).toBeNull();
-  });
-
   it("lists the visits, each leading to its day", async () => {
     historyOf();
-    await show(<HistoryScreen />);
-    await fireEvent.press(screen.getByTestId("history-tab-visits"));
+    await show(<VisitsList />);
     await fireEvent.press(await screen.findByTestId("visit-open-day-v1"));
     expect(router.push).toHaveBeenCalledWith("/lookback/2026-11-22");
   });

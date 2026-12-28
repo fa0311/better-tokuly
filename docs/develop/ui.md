@@ -215,6 +215,11 @@ channel and a community.
   a kind, each entry opening the thing itself, with what can be done to it there. A new kind of record adds a part to
   this page, drawn by its own domain; it makes no calendar and no day page of its own, and whatever leads to a past day
   leads here.
+- **One's own past is one month grid** (`/lookback` in both apps, `@tokuly/core/lookback`): each day marks the kinds it
+  holds and opens to all of them; the chips leave one kind (`?kind=`), with the list and the actions that kind has. A new
+  kind is an entry of `LOOKBACK_KINDS` and a read of `pastQueries`. The addresses the kinds had before lead there with
+  their kind chosen, and what is done to all of one's past (deleting the history, clearing the log, who sees it) is in
+  the page's menu.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -276,7 +281,7 @@ profile and their conversation alike, and never asks again who is meant.
   sharing that friends have not heard of, ghost mode, trips, and why one's own pin is missing. It scrolls sideways, comes back to its
   start when an SOS begins, and has its room whatever is in it, so that nothing moves for an SOS or a gap in the
   connection. A tap opens what it is about. A new status is in this line.
-- **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
+- **A day is looked back at in one way.** The replay on the map and the day in ふりかえり use one player, `DayPlayer` of
   `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
   same day. A new screen that plays a day uses it too.
 - **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an

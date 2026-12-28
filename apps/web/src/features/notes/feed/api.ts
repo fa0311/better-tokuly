@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
-import { feedKeys } from "@tokuly/core/feed";
+import { feedKeys, recapQuery } from "@tokuly/core/feed";
 import { api } from "#/lib/api";
 
 export const activityClient = () => api().service(feed.ActivityService);
@@ -62,9 +62,5 @@ export function useActivityPreferences(enabled = true) {
 
 /** The recap of the month or year containing `anchorDate` (`YYYY-MM-DD`, empty = today). */
 export function useRecap(period: feed.RecapPeriod, anchorDate: string) {
-  return useQuery({
-    queryKey: feedKeys.recap(period, anchorDate),
-    queryFn: async () => (await recapClient().getRecap({ period, anchorDate })).recap,
-    staleTime: 5 * 60_000,
-  });
+  return useQuery(recapQuery(recapClient, period, anchorDate));
 }

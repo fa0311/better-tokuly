@@ -57,6 +57,7 @@
     "./identity": "./src/identity/index.ts",
     "./identity/held": "./src/identity/held.ts",
     "./lookback": "./src/lookback/index.ts",
+    "./lookback/address": "./src/lookback/address.ts",
     "./message": "./src/message/index.ts",
     "./map": "./src/map/index.ts",
     "./media": "./src/media/index.ts",
