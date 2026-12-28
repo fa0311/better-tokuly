@@ -152,10 +152,7 @@ export const ANTENNA_FIELD_OF_REASON = {
   LIST_NOT_FOUND: "listId",
 } as const;
 
-// ── Channels, clips and lists (`channels.rs`, `clips.rs`, `lists.rs`): a name on one line, a description ──
-
-export const CLIP_NAME_MAX = 50;
-export const CLIP_DESCRIPTION_MAX = 500;
+// ── Channels and lists (`channels.rs`, `lists.rs`): a name on one line, a description ──
 
 const nameRule = (max: number) =>
   textRule({ max, reason: "INVALID_NAME", required: true, stored: cleanLine, count: "fits" });
@@ -164,12 +161,10 @@ const descriptionRule = (max: number) =>
 
 export const channelNameRule = nameRule(CHANNEL_NAME_MAX);
 export const channelDescriptionRule = descriptionRule(CHANNEL_DESCRIPTION_MAX);
-export const clipNameRule = nameRule(CLIP_NAME_MAX);
-export const clipDescriptionRule = descriptionRule(CLIP_DESCRIPTION_MAX);
 export const listNameRule = nameRule(LIST_LIMITS.name);
 export const listDescriptionRule = descriptionRule(LIST_LIMITS.description);
 
-/** Which field a refusal of the server belongs under, in the forms of these three. */
+/** Which field a refusal of the server belongs under, in the forms of these two. */
 export const NAMED_FIELD_OF_REASON = {
   INVALID_NAME: "name",
   DESCRIPTION_TOO_LONG: "description",

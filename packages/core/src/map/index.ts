@@ -104,6 +104,7 @@ export {
   type MapWords,
   tripDestinationName,
 } from "./news";
+export { isTurned } from "./north";
 export { type PlaceWords, placeText, placeWords } from "./place-text";
 export {
   ON_THE_MAP_HINTS,

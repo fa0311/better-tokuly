@@ -2,14 +2,13 @@
 //! resolver (so shorts can be commented on, liked, bookmarked and reported
 //! through the engagement domain) and the personal data export.
 //!
-//! Counters: `like_count` and `comment_count` on a short are copies of the
+//! Counters: `like_count`, `comment_count` and `save_count` on a short are copies of the
 //! engagement domain's counts, moved by its `counter_changed` callback,
 //! which also feeds the creator analytics. The callback says how much a
 //! count moved but not who moved it, so it is *not* what the ranking
-//! reads: likes and comments reach the ranking through the engagement
-//! domain's events, once per account (`workers`). Saves and shares are
-//! this domain's own ([`crate::library`]); engagement's bookmark and share
-//! counters for shorts are ignored.
+//! reads: likes, comments and saves reach the ranking through the engagement
+//! domain's events, once per account (`workers`). Shares are this domain's
+//! own ([`crate::library`]); engagement's share counter for shorts is ignored.
 use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
@@ -145,6 +144,14 @@ impl SubjectResolver for ShortSubjects {
                 ),
                 "short.comment",
             ),
+            // Here it is the `save_count`: everybody saved it into their one saved list.
+            "bookmark_count" => (
+                concat!(
+                    "UPDATE shorts s SET save_count = GREATEST(s.save_count + $2, 0) WHERE s.id = $1 RETURNING ",
+                    short_columns!()
+                ),
+                "short.save",
+            ),
             _ => return Ok(()),
         };
         if delta == 0 {
@@ -155,7 +162,8 @@ impl SubjectResolver for ShortSubjects {
         // On its way back from a takedown.
         if short.is_none() {
             let subject = (SubjectType::SUBJECT_TYPE_SHORT, id);
-            if !takedown::move_kept_count(&self.core.db, "shorts", subject, counter, delta).await? {
+            let column = if counter == "bookmark_count" { "save_count" } else { counter };
+            if !takedown::move_kept_count(&self.core.db, "shorts", subject, column, delta).await? {
                 short = count().await?;
             }
         }
@@ -223,11 +231,6 @@ impl DataExporter for ShortsExporter {
                         'withdrawn_at', s.withdrawn_at)
                  FROM shorts s WHERE s.owner_id = $1 ORDER BY s.id"
             ).await?,
-            "saved": kept(concat!(
-                "SELECT jsonb_build_object('short_id', v.short_id, 'saved_at', v.created_at), s.id, s.owner_id, s.visibility, s.owner_locked
-                 FROM short_saves v JOIN shorts s ON s.id = v.short_id
-                 WHERE v.user_id = $1 AND ", access::watchable!(), " ORDER BY v.created_at"
-            )).await?,
             "liked": kept(concat!(
                 "SELECT jsonb_build_object('short_id', l.short_id, 'liked_at', l.created_at), s.id, s.owner_id, s.visibility, s.owner_locked
                  FROM short_likes l JOIN shorts s ON s.id = l.short_id

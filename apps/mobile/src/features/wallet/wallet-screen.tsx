@@ -77,7 +77,8 @@ export function WalletScreen() {
 function BalanceCard() {
   const { t } = useTranslation(["wallet", "common"]);
   const { colors } = useTheme();
-  const { data: balance, isError, refetch } = useBalance();
+  const read = useBalance();
+  const balance = read.data;
   return (
     <View
       testID="wallet-balance-card"
@@ -93,14 +94,8 @@ function BalanceCard() {
             {coinText(balance.coins)}
           </Text>
         </View>
-      ) : isError ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void refetch()}
-          className="min-h-14 justify-center"
-        >
-          <Text className="font-bold text-on-brand underline">{t("home.balanceError")}</Text>
-        </Pressable>
+      ) : read.isLoadingError ? (
+        <NotRead query={read} namespace="wallet" compact />
       ) : (
         <View className="h-14 justify-center">
           <Text className="text-3xl font-black text-on-brand opacity-50">🪙 …</Text>

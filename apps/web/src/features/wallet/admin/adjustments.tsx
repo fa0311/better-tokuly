@@ -3,10 +3,9 @@ import { toDate, wallet } from "@tokuly/api";
 import { uniqueById, walletKeys } from "@tokuly/core/wallet";
 import { useHandleOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { Cell, ColumnHeads, Pane, RECORD_ROW } from "./parts";
@@ -25,14 +24,18 @@ export function AdjustmentsLog({ onOpenUser }: { onOpenUser(userId: string): voi
 
   return (
     <Pane title={t("staff.adjustments.title")}>
-      {query.isPending ? (
-        <div className="flex flex-col gap-2 p-3">
-          {[0, 1, 2].map((row) => (
-            <Skeleton key={row} className="h-12" />
-          ))}
-        </div>
-      ) : readFailed(query) ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="wallet"
+          loading={
+            <div className="flex flex-col gap-2 p-3">
+              {[0, 1, 2].map((row) => (
+                <Skeleton key={row} className="h-12" />
+              ))}
+            </div>
+          }
+        />
       ) : adjustments.length > 0 ? (
         <>
           <AdjustmentRows adjustments={adjustments} showUser onOpenUser={onOpenUser} />

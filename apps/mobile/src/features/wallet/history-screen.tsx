@@ -9,7 +9,7 @@ import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useLedger } from "./data";
 import { EntryRow, EntrySheet } from "./parts";
@@ -77,14 +77,8 @@ export function HistoryScreen() {
           </View>
         )}
         ListEmptyComponent={
-          ledger.isPending ? (
-            <Spinner />
-          ) : ledger.isLoadingError ? (
-            <LoadFailed
-              error={ledger.error}
-              namespace="wallet"
-              retry={() => void ledger.refetch()}
-            />
+          notRead(ledger) ? (
+            <NotRead query={ledger} namespace="wallet" />
           ) : filter === "earnings" ? (
             <Nothing of="earnings" />
           ) : (

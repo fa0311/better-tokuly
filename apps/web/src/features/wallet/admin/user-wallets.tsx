@@ -14,13 +14,12 @@ import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { LedgerList } from "../ledger";
@@ -69,14 +68,18 @@ export function UserWallets({
         maxLength={100}
       />
       <Pane className="mt-3" title={query ? t("staff.users.results") : t("staff.users.newest")}>
-        {search.isPending ? (
-          <div className="flex flex-col gap-2 p-3">
-            {[0, 1, 2].map((row) => (
-              <Skeleton key={row} className="h-12" />
-            ))}
-          </div>
-        ) : readFailed(search) ? (
-          <LoadFailed error={search.error} retry={() => void search.refetch()} namespace="wallet" />
+        {notRead(search) ? (
+          <NotRead
+            query={search}
+            namespace="wallet"
+            loading={
+              <div className="flex flex-col gap-2 p-3">
+                {[0, 1, 2].map((row) => (
+                  <Skeleton key={row} className="h-12" />
+                ))}
+              </div>
+            }
+          />
         ) : users.length > 0 ? (
           <ul className="divide-y-2 divide-line">
             {users.map((found) => (
@@ -197,14 +200,16 @@ function UserWallet({ userId }: { userId: string }) {
   const entries = uniqueById(ledger.data?.pages.flatMap((page) => page.entries) ?? []);
   const corrections = uniqueById(adjustments.data?.pages.flatMap((page) => page.adjustments) ?? []);
 
-  if (summary.isPending) return <Skeleton className="h-96 rounded-2xl" />;
-  if (readFailed(summary)) {
+  if (notRead(summary))
     return (
       <Pane>
-        <LoadFailed error={summary.error} retry={() => void summary.refetch()} namespace="wallet" />
+        <NotRead
+          query={summary}
+          namespace="wallet"
+          loading={<Skeleton className="h-96 rounded-2xl" />}
+        />
       </Pane>
     );
-  }
   const data = summary.data;
   const balance = data.balance;
 
@@ -262,12 +267,18 @@ function UserWallet({ userId }: { userId: string }) {
           />
         </div>
         <div className="p-1.5">
-          {ledger.isPending ? (
-            <div className="flex flex-col gap-2 p-1.5">
-              {[0, 1, 2].map((row) => (
-                <Skeleton key={row} className="h-14" />
-              ))}
-            </div>
+          {notRead(ledger) ? (
+            <NotRead
+              query={ledger}
+              namespace="wallet"
+              loading={
+                <div className="flex flex-col gap-2 p-1.5">
+                  {[0, 1, 2].map((row) => (
+                    <Skeleton key={row} className="h-14" />
+                  ))}
+                </div>
+              }
+            />
           ) : entries.length > 0 ? (
             <>
               <LedgerList entries={entries} grouped links={false} />
@@ -279,6 +290,11 @@ function UserWallet({ userId }: { userId: string }) {
         </div>
       </Pane>
 
+      {adjustments.isLoadingError && (
+        <Pane title={t("staff.users.adjustments")}>
+          <NotRead query={adjustments} namespace="wallet" compact />
+        </Pane>
+      )}
       {access.admin && corrections.length > 0 && (
         <Pane title={t("staff.users.adjustments")}>
           <AdjustmentRows adjustments={corrections} showUser={false} />

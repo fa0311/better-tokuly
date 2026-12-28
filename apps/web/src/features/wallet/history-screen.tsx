@@ -3,11 +3,10 @@ import { wallet } from "@tokuly/api";
 import { uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { BalancePill } from "./balance-pill";
@@ -41,14 +40,18 @@ export function HistoryScreen() {
           { value: "earnings", label: t("history.filters.earnings") },
         ]}
       />
-      {query.isPending ? (
-        <div className="mt-4 flex flex-col gap-2">
-          {[0, 1, 2, 3, 4].map((row) => (
-            <Skeleton key={row} className="h-16" />
-          ))}
-        </div>
-      ) : readFailed(query) ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="wallet"
+          loading={
+            <div className="mt-4 flex flex-col gap-2">
+              {[0, 1, 2, 3, 4].map((row) => (
+                <Skeleton key={row} className="h-16" />
+              ))}
+            </div>
+          }
+        />
       ) : entries.length > 0 ? (
         <>
           <LedgerList entries={entries} grouped />

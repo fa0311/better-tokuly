@@ -286,7 +286,7 @@ test.describe("buying coins", () => {
 
   test("an unknown purchase says so instead of failing", async ({ page, me: _me }) => {
     await page.goto("/wallet/purchases/00000000-0000-7000-8000-000000000000");
-    await expect(page.getByText("この購入は見つからなかったよ")).toBeVisible();
+    await expect(page.getByText("もう見られないみたい")).toBeVisible();
   });
 
   // The development provider settles instantly, so a purchase that waits for a

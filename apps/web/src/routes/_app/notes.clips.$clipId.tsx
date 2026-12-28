@@ -1,10 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ClipPage } from "#/features/notes/clips-page";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// `/notes/clips/<id>`: the address the server uses for a clip.
-export const Route = createFileRoute("/_app/notes/clips/$clipId")({ component: Clip });
-
-function Clip() {
-  const { clipId } = Route.useParams();
-  return <ClipPage key={clipId} clipId={clipId} />;
-}
+// An earlier address: a clip became the collection with its ID.
+export const Route = createFileRoute("/_app/notes/clips/$clipId")({
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/collections/$collectionId",
+      params: { collectionId: params.clipId },
+      replace: true,
+    });
+  },
+});

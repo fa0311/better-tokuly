@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { formatCoins } from "@tokuly/core/wallet";
-import { Coins } from "#/components/ui/coins";
+import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -13,7 +13,8 @@ import { useBalance } from "./use-balance";
  */
 export function BalancePill({ className }: { className?: string }) {
   const { t } = useTranslation("wallet");
-  const { coins } = useBalance();
+  // Unread is quiet: the pill is a way to the wallet, which says it and has the other try.
+  const { coins, read } = useBalance();
   return (
     <Link
       to="/wallet"
@@ -25,7 +26,11 @@ export function BalancePill({ className }: { className?: string }) {
         className,
       )}
     >
-      {coins === undefined ? (
+      {read.isLoadingError ? (
+        <span className="flex items-center gap-1 text-sm font-black text-ink-soft">
+          <CoinIcon className="size-4 text-[9px]" />–
+        </span>
+      ) : coins === undefined ? (
         <Skeleton className="h-4 w-12 rounded-full" />
       ) : (
         <Coins amount={coins} size="sm" />

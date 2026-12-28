@@ -283,28 +283,19 @@ export function ShareAction({
   );
 }
 
-/** A save kept by another domain (a short's saved list). */
-export interface OwnSave {
-  saved: boolean;
-  count?: number;
-  onChange(saved: boolean): void;
-}
-
 /**
  * Saving for later, as the web's: engagement's bookmark (a tap saves and
  * offers a collection; on something saved it opens the collections, where it
- * can be taken out), or `own`. With `entries` (a video's watch later and
+ * can be taken out). With `entries` (a video's watch later and
  * playlists) a tap opens a menu with the bookmark first.
  */
 export function SaveAction({
   subject,
-  own,
   entries,
   showCount,
   testID,
 }: {
   subject: Subject;
-  own?: OwnSave;
   entries?: SheetAction[];
   showCount?: boolean;
   testID?: string;
@@ -312,29 +303,25 @@ export function SaveAction({
   const { t } = useTranslation("engagement");
   const [menu, setMenu] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  const { data } = useEngagement(subject, !own);
+  const { data } = useEngagement(subject);
   const bookmark = useBookmark(subject);
-  const saved = own ? own.saved : (data?.bookmarked ?? false);
+  const saved = data?.bookmarked ?? false;
   const toggle = async () => {
-    if (own) return own.onChange(!saved);
     if (saved) return setChoosing(true);
     if (await bookmark.save())
       toast.success(t("bookmarks.saved"), {
         action: { label: t("bookmarks.choose"), onClick: () => setChoosing(true) },
       });
   };
-  const label = own
-    ? t(saved ? "bookmarks.remove" : "bookmarks.save")
-    : t(saved ? "bookmarks.savedLabel" : "bookmarks.save");
   return (
     <>
       <ActionButton
         icon={Bookmark}
-        label={label}
+        label={t(saved ? "bookmarks.savedLabel" : "bookmarks.save")}
         tone="save"
         pressed={saved}
-        count={showCount ? ((own ? own.count : data?.bookmarkCount) ?? 0) : undefined}
-        disabled={!own && !data}
+        count={showCount ? (data?.bookmarkCount ?? 0) : undefined}
+        disabled={!data}
         onPress={() => (entries ? setMenu(true) : void toggle())}
         testID={testID}
       />
@@ -345,7 +332,7 @@ export function SaveAction({
           actions={[
             {
               key: "bookmark",
-              label: own ? label : t(saved ? "bookmarks.choose" : "bookmarks.save"),
+              label: t(saved ? "bookmarks.choose" : "bookmarks.save"),
               onPress: () => void toggle(),
             },
             ...entries,
@@ -353,13 +340,7 @@ export function SaveAction({
           onClose={() => setMenu(false)}
         />
       )}
-      {!own && (
-        <CollectionChooser
-          subject={subject}
-          visible={choosing}
-          onClose={() => setChoosing(false)}
-        />
-      )}
+      <CollectionChooser subject={subject} visible={choosing} onClose={() => setChoosing(false)} />
     </>
   );
 }

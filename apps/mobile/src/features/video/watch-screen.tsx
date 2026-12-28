@@ -470,7 +470,7 @@ function Actions({
             label: inWatchLater ? t("save.inWatchLater") : t("save.watchLater"),
             onPress: () => void toggleWatchLater(),
           },
-          { key: "playlist", label: t("save.action"), onPress: () => openSaveSheet(summary) },
+          { key: "playlist", label: t("save.toPlaylist"), onPress: () => openSaveSheet(summary) },
         ]}
         testID="video-save"
       />

@@ -20,7 +20,7 @@ import { Card } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -47,21 +47,27 @@ function line(limit: wallet.SpendingLimit, t: TFunction<"wallet">, language: str
  */
 export function SpendingLimitBanner({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("wallet");
-  const { data: limit, isPending } = useSpendingLimit();
+  const query = useSpendingLimit();
+  const limit = query.data;
   // The banner of someone who set no limit, so the cards under it do not move when it comes.
-  if (isPending) {
+  if (notRead(query) || !limit)
     return (
-      <Held>
-        <Skeleton
-          className={cn("rounded-card border-[2.5px] border-transparent p-3 pr-24", className)}
-        >
-          <span className="block min-h-5 text-sm font-black">{t("limit.none")}</span>
-          <span className="block text-xs font-bold">{t("limit.change")}</span>
-        </Skeleton>
-      </Held>
+      <div className={className}>
+        <NotRead
+          query={query}
+          namespace="wallet"
+          compact
+          loading={
+            <Held>
+              <Skeleton className="rounded-card border-[2.5px] border-transparent p-3 pr-24">
+                <span className="block min-h-5 text-sm font-black">{t("limit.none")}</span>
+                <span className="block text-xs font-bold">{t("limit.change")}</span>
+              </Skeleton>
+            </Held>
+          }
+        />
+      </div>
     );
-  }
-  if (!limit) return null;
   const reached = limit.remainingYen !== undefined && limit.remainingYen <= 0n;
   return (
     <Link
@@ -88,15 +94,20 @@ export function SpendingLimitBanner({ className }: { className?: string }) {
 /** `/wallet/limit`: this month's spending against the limit, and choosing one's own. */
 export function SpendingLimitScreen() {
   const { t } = useTranslation(["wallet", "common"]);
-  const { data: limit, isPending, isLoadingError, error, refetch } = useSpendingLimit();
+  const query = useSpendingLimit();
+  const limit = query.data;
   return (
     <Page title={t("limit.title")} back="/wallet">
-      {isPending ? (
-        <Held>
-          <Skeleton className="h-48 rounded-card" />
-        </Held>
-      ) : isLoadingError || !limit ? (
-        <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
+      {notRead(query) || !limit ? (
+        <NotRead
+          query={query}
+          namespace="wallet"
+          loading={
+            <Held>
+              <Skeleton className="h-48 rounded-card" />
+            </Held>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-5">
           <ThisMonth limit={limit} />

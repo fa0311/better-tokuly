@@ -8,6 +8,7 @@ import {
   ghostSummary,
   hereOnMap,
   isBlurred,
+  isTurned,
   type MapSubject,
   openStack,
   pinStacks,
@@ -986,7 +987,7 @@ function MapButtons() {
   const turf = useTurf((state) => state.on);
   const now = useNow(60_000);
   const rotated = useMapValue(
-    (instance) => Math.abs(instance.getBearing()) > 1 || instance.getPitch() > 1,
+    (instance) => isTurned({ bearing: instance.getBearing(), pitch: instance.getPitch() }),
     "rotate pitch",
   );
   const bearing = useMapValue((instance) => Math.round(instance.getBearing()), "rotate");

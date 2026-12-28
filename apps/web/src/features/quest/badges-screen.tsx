@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import { badgeLines, fraction, isHiddenSecret, nextInLine } from "@tokuly/core/quest";
 import { Sparkles } from "lucide-react";
-import { Button } from "#/components/ui/button";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./api";
@@ -17,24 +17,21 @@ import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./
 export function BadgesScreen() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
-  const { data, isPending, isLoadingError, refetch } = useBadgeCatalog();
+  const query = useBadgeCatalog();
+  const data = query.data;
   const mine = useUserBadges("");
 
   return (
     <Page title={t("title")} section="quest">
-      {isPending ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Skeleton className="h-56" />
-          <Skeleton className="h-56" />
-        </div>
-      ) : isLoadingError || !data ? (
-        <EmptyState
-          emoji="🛰️"
-          title={t("badges.error")}
-          action={
-            <Button variant="secondary" onClick={() => void refetch()}>
-              {t("common:actions.retry")}
-            </Button>
+      {notRead(query) || !data ? (
+        <NotRead
+          query={query}
+          namespace="quest"
+          loading={
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Skeleton className="h-56" />
+              <Skeleton className="h-56" />
+            </div>
           }
         />
       ) : (
@@ -47,16 +44,20 @@ export function BadgesScreen() {
               <p className="text-2xl font-black tabular-nums" data-testid="quest-badge-count">
                 {t("badges.count", { owned: data.ownedCount, total: data.totalCount })}
               </p>
-              <div className="mt-1.5 flex min-h-10 flex-wrap items-center gap-2">
-                {mine.data?.showcase.length ? (
-                  mine.data.showcase.map((badge) => (
-                    <BadgeMedal key={badge.key} badge={badge} owned size="sm" />
-                  ))
-                ) : (
-                  <p className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</p>
-                )}
-                {mine.data?.title && <TitlePill title={text(mine.data.title.text)} />}
-              </div>
+              {mine.isLoadingError ? (
+                <NotRead query={mine} namespace="quest" compact />
+              ) : (
+                <div className="mt-1.5 flex min-h-10 flex-wrap items-center gap-2">
+                  {mine.data?.showcase.length ? (
+                    mine.data.showcase.map((badge) => (
+                      <BadgeMedal key={badge.key} badge={badge} owned size="sm" />
+                    ))
+                  ) : (
+                    <p className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</p>
+                  )}
+                  {mine.data?.title && <TitlePill title={text(mine.data.title.text)} />}
+                </div>
+              )}
             </div>
             <Link
               to="/quest/showcase"

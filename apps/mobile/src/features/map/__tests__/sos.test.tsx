@@ -59,6 +59,7 @@ jest.mock("#/lib/api", () => ({
       getActiveSos: () => mockGetActiveSos(),
       triggerSos: (request: unknown) => mockTriggerSos(request),
       resolveSos: (request: unknown) => mockResolveSos(request),
+      recordMapView: async () => ({}),
       listFriends: () => mockListFriends(),
       getGhostSettings: async () => ({ overrides: {} }),
       listActiveTrips: async () => ({ trips: [] }),

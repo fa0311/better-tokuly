@@ -486,6 +486,8 @@ full screen, for viewers), `Menu`, `ContextActions` and `SelectField` (a list by
 picture, as the player's gear: submenus of radio items, a page per setting in the `ChoiceSheet`); the exceptions
 are their `dismissible` prop. Sheets over the map are `MapSheet` (`features/map`): a `Sheet` that leaves the map usable on phones, where
 a tap on the map itself is the tap outside.
+The app's are its own `MapSheet` (`apps/mobile/src/features/map/map-sheet.tsx`). On a phone both rest at their full height, at which
+they open, and at a lower one, and are dragged between the two and on down to close.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
@@ -634,9 +636,20 @@ The set is `ContentActions` of `features/engagement`, in this order: `LikeAction
 `SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
 `MoreAction` (the content's own entries, then report). A row under the content, a rail over a short; `onMedia`
 for a dark stage. Both apps use the same names (`features/engagement/content-actions.tsx`).
-Content whose like or save lives in its own domain (a note's like, a video's rating, a short's
-save) hands its state to the same component rather than drawing its own; a video's dislike is an entry of its
-more menu.
+Content whose like lives in its own domain (a note's like, a video's rating) hands its state to the same
+component rather than drawing its own; a video's dislike is an entry of its more menu.
+
+### Saving
+
+- **What a person saves, anywhere, is in one place**: 保存したもの (`/bookmarks`), each thing once, with the kinds
+  (ノート, ショート, 動画, ライブ, 場所) as chips to filter by. A new kind of content gets `SaveAction` and, when people will look
+  for it by kind, a row in `SAVED_KINDS` (`@tokuly/core/engagement`), never a saved list of its own. A page of one kind
+  that shows what is saved of it (the saved shorts, played one after the other) reads the same list.
+- **コレクション are the only folders.** A person makes, names, describes and deletes them, puts anything saved into as many
+  as they like, and can show one to everybody: it is then on their profile and at `/collections/<id>`, where each
+  person gets what they may see of it. お気に入り is a collection everybody has; the star of a place puts it there.
+- **Out of a collection is not out of what is saved.** Taking a thing out of 保存したもの takes it out of every collection.
+- **あとで見る and playlists are something else**: they are for playing in order, and stay entries of a video's save menu.
 
 ### Sharing
 

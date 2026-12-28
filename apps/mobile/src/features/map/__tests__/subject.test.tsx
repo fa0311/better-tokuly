@@ -56,6 +56,7 @@ const mockListMembers = jest.fn();
 jest.mock("#/lib/api", () => ({
   api: () => ({
     service: () => ({
+      recordMapView: async () => ({}),
       getActiveSos: async () => ({ friends: [] }),
       listFriends: () => mockListFriends(),
       listGatherings: () => mockListGatherings(),

@@ -20,7 +20,7 @@ import { Card } from "#/components/card";
 import { ChartCard, ColumnChart, RankedBars, StatTile, StatTiles } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useEarnings, usePayouts } from "./data";
@@ -35,15 +35,8 @@ export function EarningsScreen() {
   const [range, setRange] = useState<EarningsRange>("30d");
   const summary = useEarnings(range);
   const payouts = usePayouts();
-  if (!summary.data && summary.isError)
-    return (
-      <LoadFailed
-        testID="earnings-error"
-        error={summary.error}
-        namespace="wallet"
-        retry={() => void summary.refetch()}
-      />
-    );
+  if (summary.isLoadingError)
+    return <NotRead testID="earnings-error" query={summary} namespace="wallet" />;
   return (
     <Page
       testID="wallet-earnings-screen"
@@ -64,15 +57,13 @@ export function EarningsScreen() {
         <Skeleton className="h-72 w-full" />
       )}
       <Heading>{t("earnings.requests")}</Heading>
-      {payouts.isPending ? (
-        <Skeleton className="h-24 w-full" />
-      ) : payouts.isLoadingError ? (
-        <LoadFailed
+      {notRead(payouts) ? (
+        <NotRead
           compact
           testID="payouts-error"
-          error={payouts.error}
+          query={payouts}
           namespace="wallet"
-          retry={() => void payouts.refetch()}
+          loading={<Skeleton className="h-24 w-full" />}
         />
       ) : payouts.requests.length === 0 ? (
         <EmptyState

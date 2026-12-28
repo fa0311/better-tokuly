@@ -24,8 +24,8 @@ const BEFORE: &str = "
            (pg_temp.u(13), OWNER, '', now(), 2, now() - interval '3 hours', 1, 2, 4),
            (pg_temp.u(14), OWNER, '', now(), 2, now() - interval '3 hours', 1, 2, 4),
            (pg_temp.u(15), OWNER, '', now(), 2, now() - interval '3 hours', 1, 2, 4);
-    INSERT INTO bookmark_collections (id, user_id, name, name_key, is_default, item_count)
-        VALUES (pg_temp.u(1), OLD, 'saved', 'saved', true, 5);
+    INSERT INTO bookmark_collections (id, user_id, name, is_default, item_count)
+        VALUES (pg_temp.u(1), OLD, 'saved', true, 5);
     INSERT INTO media_assets (id, owner_id, kind, purpose, status, original_key, holder_count)
         SELECT pg_temp.u(30 + n), OLD, 1, 1, 3, 'x', 1 FROM generate_series(1, 5) n;
     INSERT INTO media_asset_holders (asset_id, holder)

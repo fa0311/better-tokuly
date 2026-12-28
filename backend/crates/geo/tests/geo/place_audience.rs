@@ -80,9 +80,8 @@ async fn its_card_opens_for_friends_only() {
     let mine: ListMyPlacesResponse =
         ctx.places("ListMyPlaces", &world.owner, &ListMyPlacesRequest::default()).await.unwrap();
     assert_eq!(mine.places[0].visibility, Visibility::VISIBILITY_FRIENDS);
-    let save = SavePlaceRequest { place_id: world.place.id.clone(), ..Default::default() };
-    let refused = ctx.places::<_, SavePlaceResponse>("SavePlace", &world.stranger, &save).await.unwrap_err();
-    assert_eq!(refused.reason, "PLACE_NOT_FOUND");
+    let refused = ctx.favor(&world.stranger, &world.place.id).await.unwrap_err();
+    assert_eq!(refused.reason, "SUBJECT_NOT_FOUND");
     world.open_to(Visibility::VISIBILITY_PUBLIC).await;
     for viewer in [&world.stranger, &world.friend, &world.owner] {
         assert_eq!(card(&world, viewer).await, Ok(Visibility::VISIBILITY_PUBLIC));
@@ -112,15 +111,14 @@ async fn as_a_subject_it_resolves_for_friends_only() {
 }
 
 #[tokio::test]
-async fn place_search_and_saved_places_leave_it_out_before_they_page() {
+async fn place_search_and_favorites_leave_it_out_before_they_page() {
     let world = world().await;
     let ctx = &world.ctx;
     let owner = ctx.app.user("owner").await;
     let further = create(ctx, &owner, "カフェ", offset(world.spot, 0.0, 300.0), Visibility::VISIBILITY_PUBLIC).await;
     for user in [&world.stranger, &world.friend] {
         for place in [&further, &world.place] {
-            let save = SavePlaceRequest { place_id: place.id.clone(), ..Default::default() };
-            let _: SavePlaceResponse = ctx.places("SavePlace", user, &save).await.unwrap();
+            ctx.favor(user, &place.id).await.unwrap();
         }
     }
     // One result asked for: the nearest, or the last saved, the viewer may see.
@@ -131,8 +129,8 @@ async fn place_search_and_saved_places_leave_it_out_before_they_page() {
     };
     let last_saved = async |viewer: &TestUser| {
         let page = PageRequest { limit: 1, ..Default::default() };
-        let request = ListSavedPlacesRequest { page: page.into(), ..Default::default() };
-        let saved: ListSavedPlacesResponse = ctx.places("ListSavedPlaces", viewer, &request).await.unwrap();
+        let request = ListFavoritePlacesRequest { page: page.into(), ..Default::default() };
+        let saved: ListFavoritePlacesResponse = ctx.places("ListFavoritePlaces", viewer, &request).await.unwrap();
         (saved.places, saved.page.as_option().unwrap().has_more)
     };
     world.open_to(Visibility::VISIBILITY_FRIENDS).await;

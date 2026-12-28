@@ -479,6 +479,16 @@
 # (TOKULY_TERMS_VERSION; console; restart: api, worker)
 # terms_version = 0
 
+# SHA-256 fingerprints (`AB:CD:…`, comma-separated) of the keys that sign this server's Android app,
+# as the web's `assetlinks.json` names them: passkeys made or used in that app are accepted.
+# (TOKULY_ANDROID_CERT_SHA256; restart: api, worker)
+# android_cert_sha256 = ""
+
+# The Apple app IDs (`<team>.<bundle>`, comma-separated) of this server's iOS app, as the web's
+# `apple-app-site-association` names them: the app is told that it can make and use passkeys.
+# (TOKULY_IOS_APP_ID; restart: api, worker)
+# ios_app_id = ""
+
 # Let the profile link check reach loopback addresses and other ports (development and tests only;
 # refused in production).
 # (TOKULY_PROFILE_LINKS_ALLOW_LOOPBACK; restart: api, worker)
@@ -1925,10 +1935,6 @@
 # (TOKULY_SHORTS_SIGNAL_MIN_ACCOUNT_AGE_HOURS; console; restart: api, worker, media)
 # signal_min_account_age_hours = 24
 
-# Shorts one account may keep saved.
-# (TOKULY_SHORTS_MAX_SAVES; console; restart: api, worker, media)
-# max_saves = 5000
-
 [spaces]
 
 # Seats on a room's stage, the host's included.
@@ -2308,13 +2314,13 @@
 # (TOKULY_ENGAGEMENT_REPORT_REPEAT_DAYS; console; restart: api, worker)
 # report_repeat_days = 7
 
-# Bookmark collections one user may have, counting the default one.
+# Bookmark collections one user may make, besides the two everybody has.
 # (TOKULY_ENGAGEMENT_MAX_COLLECTIONS; console; restart: api, worker)
-# max_collections = 100
+# max_collections = 200
 
 # Subjects one bookmark collection may hold.
 # (TOKULY_ENGAGEMENT_MAX_BOOKMARKS; console; restart: api, worker)
-# max_bookmarks = 5000
+# max_bookmarks = 50000
 
 # Distinct emoji one subject may carry. Once reached, only emoji already on it can be added
 # (Discord's rule for messages).

@@ -3,7 +3,6 @@ export default {
   pill: { open: "Open wallet", label: "{{coins}} coins. Open wallet" },
   home: {
     balance: "Coin balance",
-    balanceError: "Couldn't load your balance. Tap to try again!",
     earnings: "Earnings",
     buy: "Buy coins",
     history: "History",
@@ -223,7 +222,6 @@ export default {
     empty: "You haven't bought coins yet",
     emptyBody: "Coins you buy are listed here!",
     emptyAction: "Browse coins",
-    notFound: "This purchase couldn't be found",
     toWallet: "To wallet",
     toShop: "Buy coins",
     receipt: {
@@ -306,7 +304,6 @@ export default {
       body: "{{coins}} coins go back to your earnings. You can ask again later.",
       confirm: "Cancel request",
     },
-    notFound: "This payout request couldn't be found",
     toEarnings: "Back to earnings",
     id: "Request ID",
     steps: {

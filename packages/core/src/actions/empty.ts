@@ -160,7 +160,6 @@ export const EMPTY = {
     body: "channels:empty.managedBody",
     fill: start("noteChannel"),
   },
-  clips: { emoji: "📎", title: "clips:empty", body: "clips:emptyBody", fill: start("readNotes") },
   drafts: {
     emoji: "📝",
     title: "notes:drafts.empty",

@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
+import { NotRead, notRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -27,23 +27,12 @@ const yen = (amount: bigint, language: string) => formatMoney(amount, "JPY", lan
  * choosing one's own. Under 18 only up to the ceiling; the server decides.
  */
 export function SpendingLimitScreen() {
-  const { t } = useTranslation(["wallet", "common"]);
   const query = useSpendingLimit();
-  const { data: limit, error, refetch } = query;
+  const limit = query.data;
   return (
     <Page testID="wallet-limit-screen">
-      {notRead(query) ? (
+      {notRead(query) || !limit ? (
         <NotRead query={query} namespace="wallet" />
-      ) : !limit ? (
-        <EmptyState
-          emoji="😵‍💫"
-          title={errorMessage(error, { namespace: "wallet" })}
-          action={
-            <Button variant="secondary" onPress={() => void refetch()}>
-              {t("common:actions.retry")}
-            </Button>
-          }
-        />
       ) : (
         <>
           <ThisMonth limit={limit} />

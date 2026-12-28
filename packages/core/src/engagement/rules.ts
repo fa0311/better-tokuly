@@ -49,10 +49,20 @@ export const collectionNameRule = textRule({
   stored: cleanText,
 });
 
-/** Which field a refusal of a collection's name is about. */
+/** The longest description of a collection. */
+export const COLLECTION_DESCRIPTION_MAX = 500;
+
+/** What a collection says about itself (`collection_description`). */
+export const collectionDescriptionRule = textRule({
+  max: COLLECTION_DESCRIPTION_MAX,
+  reason: "DESCRIPTION_TOO_LONG",
+  stored: cleanText,
+});
+
+/** Which field a refusal of a collection is about. */
 export const COLLECTION_FIELD_OF_REASON = {
   COLLECTION_NAME_INVALID: "name",
-  COLLECTION_NAME_TAKEN: "name",
+  DESCRIPTION_TOO_LONG: "description",
 } as const;
 
 export const REPORT_TEXT_MAX = 1000;
