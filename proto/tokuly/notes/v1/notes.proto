@@ -350,13 +350,12 @@ enum NoteAnswerFailure {
 
 // What a caller's numbers of a note have more (or, below zero, less) than
 // everybody's: the replies and quotes only some may see and the caller does and
-// their own private clips, without what is by people hidden from them (a block).
+// what is by people hidden from them (a block) taken off.
 message NoteCountersApart {
   sint64 reply_count = 1;
   sint64 renote_count = 2;
   sint64 quote_count = 3;
   sint64 like_count = 4;
-  sint64 clip_count = 5;
 }
 
 // Where a note from another server comes from.
@@ -641,8 +640,8 @@ message PlaceTag {
 }
 
 // Engagement numbers of a note. In answers they are the caller's: replies and
-// quotes they may see, likes, renotes and public clips of people who are not
-// hidden from them, their own private clips. What they muted is counted. Pushed live (NotesEvent.counters_changed)
+// quotes they may see, likes and renotes of people who are not hidden from
+// them. What they muted is counted. Pushed live (NotesEvent.counters_changed)
 // they are everybody's: what no one is kept from.
 message NoteCounters {
   string note_id = 1;
@@ -651,12 +650,9 @@ message NoteCounters {
   int64 quote_count = 4;
   int64 like_count = 5;
   int64 view_count = 6;
-  // The clips that hold the note, as many as ClipService.ListNoteClips has for
-  // the caller. Of everybody's: the public ones.
-  int64 clip_count = 7;
   // Of `reply_count`, the replies written on other servers (federation):
   // they are not listed in the thread; the author was told of each.
-  int64 remote_reply_count = 8;
+  int64 remote_reply_count = 7;
 }
 
 message NoteViewerState {
@@ -1168,12 +1164,15 @@ message GetNoteAnalyticsResponse {
   NoteCounters counters = 1;
   // Times the note was shown to someone (each viewer once every few hours).
   int64 impressions = 2;
-  // Likes, renotes, replies, quotes and clips together.
+  // Likes, renotes, replies, quotes and public collections together.
   int64 engagements = 3;
   // `engagements / impressions` (0 without impressions).
   double engagement_rate = 4;
   // The last 48 hours, oldest first; hours without impressions are left out.
   repeated HourlyCount impressions_by_hour = 5;
+  // The collections the note is in that everybody can open
+  // (tokuly.engagement.v1.BookmarkService), and the author's own.
+  int64 collection_count = 6;
 }
 
 message SearchHashtagsRequest {
@@ -1868,146 +1867,6 @@ message GetChannelTimelineResponse {
   repeated TimelineEntry entries = 1;
   tokuly.common.v1.PageInfo page = 2;
   repeated Note pinned_notes = 3;
-}
-
-// ───────────────────────────── Clips ─────────────────────────────
-
-// Clips (クリップ): curated collections of notes, public or private, with a
-// description. A public clip shows on its owner's profile and counts
-// towards the clip count of every note in it. A clip only ever shows each
-// reader the notes they may see (its counts too). At most 100 clips of
-// 1000 notes each.
-service ClipService {
-  // Creates a clip.
-  // Errors: INVALID_NAME (1–50), DESCRIPTION_TOO_LONG (500), TOO_MANY_CLIPS.
-  rpc CreateClip(CreateClipRequest) returns (CreateClipResponse);
-  // Changes the name, description or whether it is public, of one of the
-  // caller's clips.
-  // Errors: CLIP_NOT_FOUND, INVALID_NAME, DESCRIPTION_TOO_LONG.
-  rpc UpdateClip(UpdateClipRequest) returns (UpdateClipResponse);
-  // Deletes one of the caller's clips; the notes in it stay.
-  // Errors: CLIP_NOT_FOUND.
-  rpc DeleteClip(DeleteClipRequest) returns (DeleteClipResponse);
-  // The caller's own clip, or a public one. Works anonymously.
-  // Errors: CLIP_NOT_FOUND.
-  rpc GetClip(GetClipRequest) returns (GetClipResponse);
-  // A user's clips (all for the owner, public ones for others), latest
-  // changed first. Works anonymously.
-  // Errors: USER_NOT_FOUND.
-  rpc ListClips(ListClipsRequest) returns (ListClipsResponse);
-  // Errors: CLIP_NOT_FOUND, NOTE_NOT_FOUND, TOO_MANY_CLIPPED_NOTES,
-  // RATE_LIMITED. Adding twice changes nothing.
-  rpc AddNoteToClip(AddNoteToClipRequest) returns (AddNoteToClipResponse);
-  // Takes a note out of one of the caller's clips.
-  // Errors: CLIP_NOT_FOUND.
-  rpc RemoveNoteFromClip(RemoveNoteFromClipRequest) returns (RemoveNoteFromClipResponse);
-  // The notes of a clip the caller may see, most recently added first.
-  // Errors: CLIP_NOT_FOUND.
-  rpc GetClipNotes(GetClipNotesRequest) returns (GetClipNotesResponse);
-  // Public clips that hold a note (and the caller's own ones), latest first.
-  // Errors: NOTE_NOT_FOUND.
-  rpc ListNoteClips(ListNoteClipsRequest) returns (ListNoteClipsResponse);
-}
-
-message Clip {
-  string id = 1;
-  tokuly.common.v1.UserSummary owner = 2;
-  string name = 3;
-  string description = 4;
-  bool public = 5;
-  // Notes in it the caller may see.
-  int32 note_count = 6;
-  google.protobuf.Timestamp created_at = 7;
-  google.protobuf.Timestamp updated_at = 8;
-  // The note asked about is in it (ListNoteClips, AddNoteToClip).
-  bool contains_note = 9;
-}
-
-message CreateClipRequest {
-  string name = 1;
-  string description = 2;
-  bool public = 3;
-}
-
-message CreateClipResponse {
-  Clip clip = 1;
-}
-
-message UpdateClipRequest {
-  string clip_id = 1;
-  string name = 2;
-  string description = 3;
-  bool public = 4;
-}
-
-message UpdateClipResponse {
-  Clip clip = 1;
-}
-
-message DeleteClipRequest {
-  string clip_id = 1;
-}
-
-message DeleteClipResponse {}
-
-message GetClipRequest {
-  string clip_id = 1;
-}
-
-message GetClipResponse {
-  Clip clip = 1;
-}
-
-message ListClipsRequest {
-  // Empty = the caller.
-  string user_id = 1;
-  tokuly.common.v1.PageRequest page = 2;
-  // When set, each clip says whether it holds this note (for the "add to
-  // clip" sheet).
-  string note_id = 3;
-}
-
-message ListClipsResponse {
-  repeated Clip clips = 1;
-  tokuly.common.v1.PageInfo page = 2;
-}
-
-message AddNoteToClipRequest {
-  string clip_id = 1;
-  string note_id = 2;
-}
-
-message AddNoteToClipResponse {
-  Clip clip = 1;
-}
-
-message RemoveNoteFromClipRequest {
-  string clip_id = 1;
-  string note_id = 2;
-}
-
-message RemoveNoteFromClipResponse {
-  Clip clip = 1;
-}
-
-message GetClipNotesRequest {
-  string clip_id = 1;
-  tokuly.common.v1.PageRequest page = 2;
-}
-
-message GetClipNotesResponse {
-  repeated Note notes = 1;
-  tokuly.common.v1.PageInfo page = 2;
-}
-
-message ListNoteClipsRequest {
-  string note_id = 1;
-  tokuly.common.v1.PageRequest page = 2;
-}
-
-message ListNoteClipsResponse {
-  repeated Clip clips = 1;
-  tokuly.common.v1.PageInfo page = 2;
 }
 
 // ───────────────────────────── Muting ─────────────────────────────

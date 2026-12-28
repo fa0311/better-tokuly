@@ -39,6 +39,7 @@ pub const CHANNEL_DELETED: &str = tokuly_video::events::CHANNEL_DELETED;
 pub const CHANNEL_SUBSCRIBED: &str = tokuly_video::events::CHANNEL_SUBSCRIBED;
 pub const CHANNEL_UNSUBSCRIBED: &str = tokuly_video::events::CHANNEL_UNSUBSCRIBED;
 pub const REACTION_CHANGED: &str = "engagement.reaction.changed";
+pub const BOOKMARK_CHANGED: &str = "engagement.bookmark.changed";
 pub const COMMENT_PUBLISHED: &str = "engagement.comment.published";
 pub const REPORT_CREATED: &str = "engagement.report.created";
 pub const REINDEX_REQUESTED: &str = "search.reindex.requested";
@@ -138,6 +139,16 @@ pub struct ReactionChanged {
     pub kind: i32,
     #[serde(default)]
     pub previous_kind: i32,
+}
+
+/// Payload of `engagement.bookmark.changed`, as far as it is read here.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BookmarkChanged {
+    pub user_id: Uuid,
+    pub subject_type: i32,
+    pub subject_id: Uuid,
+    /// Whether it is saved now.
+    pub saved: bool,
 }
 
 /// Payload of `engagement.comment.published`, as far as it is read here.

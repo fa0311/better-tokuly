@@ -14,6 +14,7 @@ mod jobs_left_on_nats;
 mod live_manage;
 mod mini_app_spending;
 mod moments_on_map;
+mod one_saved_migration;
 mod outbox_relay;
 mod short_of_a_clip_on_map;
 mod stamp_sales_migrations;

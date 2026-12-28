@@ -5,7 +5,6 @@ mod answers_removed;
 mod antennas;
 mod audiences;
 mod channels;
-mod clips;
 mod common;
 mod content;
 mod drafts;

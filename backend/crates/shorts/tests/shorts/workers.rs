@@ -17,17 +17,6 @@ use tokuly_shorts::{
 };
 use tokuly_testkit::TestUser;
 
-async fn save(ctx: &Ctx, user: &TestUser, short_id: &str) {
-    let request = SaveShortRequest { short_id: short_id.to_owned(), ..Default::default() };
-    let _: SaveShortResponse = ctx.call(SHORTS, "SaveShort", Some(user), &request).await.expect("save");
-}
-
-async fn saved(ctx: &Ctx, user: &TestUser) -> Vec<String> {
-    let response: ListSavedShortsResponse =
-        ctx.call(SHORTS, "ListSavedShorts", Some(user), &ListSavedShortsRequest::default()).await.unwrap();
-    response.shorts.into_iter().map(|short| short.caption).collect()
-}
-
 async fn hashtag_count(ctx: &Ctx, tag: &str) -> i64 {
     let request = GetHashtagRequest { tag: tag.to_owned(), ..Default::default() };
     ctx.call::<_, GetHashtagResponse>(DISCOVERY, "GetHashtag", None, &request)
@@ -72,8 +61,8 @@ async fn an_erased_account_takes_its_shorts_and_its_traces() {
     let hers = ctx.short(&alice, &a, &format!("ありすの #{tag}")).await;
     let his = ctx.short(&bob, &b, &format!("ボブの @{} へ", alice.handle)).await;
     assert_eq!(his.mentions.len(), 1);
-    save(&ctx, &alice, &his.id).await;
-    save(&ctx, &bob, &hers.id).await;
+    ctx.save(&alice, &his.id).await.unwrap();
+    ctx.save(&bob, &hers.id).await.unwrap();
     ctx.like(&alice, &his.id).await;
     ctx.mark_not_interested(&alice, &his.id).await;
     ctx.subscribe(&alice, &b, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
@@ -91,7 +80,7 @@ async fn an_erased_account_takes_its_shorts_and_its_traces() {
     assert_eq!(ctx.get(None, &hers.id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
     assert_eq!(hashtag_count(&ctx, &tag).await, 0);
     assert!(assets::find(&ctx.app.core, id(&asset_id)).await.unwrap().is_none());
-    assert!(saved(&ctx, &bob).await.is_empty());
+    assert!(ctx.saved(&bob).await.is_empty());
     let deleted = ctx
         .app
         .events("shorts.short.deleted")
@@ -106,7 +95,7 @@ async fn an_erased_account_takes_its_shorts_and_its_traces() {
     assert_eq!((his_now.save_count, his_now.mentions.len()), (0, 0));
     assert!(his_now.caption.contains(&alice.handle), "the text stays, the link goes");
     let left: (i64, i64, i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM short_saves WHERE user_id = $1), (SELECT count(*) FROM short_likes WHERE user_id = $1),
+        "SELECT (SELECT count(*) FROM bookmarks WHERE user_id = $1), (SELECT count(*) FROM short_likes WHERE user_id = $1),
                 (SELECT count(*) FROM short_hidden WHERE user_id = $1), (SELECT count(*) FROM short_follows WHERE user_id = $1)",
     )
     .bind(alice.id)
@@ -172,7 +161,7 @@ async fn a_suspended_account_disappears_and_returns_whatever_order_the_events_co
 }
 
 #[tokio::test]
-async fn a_block_removes_what_the_two_kept_of_each_other() {
+async fn a_block_takes_the_likes_of_each_other_and_shows_neither_what_they_saved() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
     let bob = ctx.app.user("bob").await;
@@ -182,22 +171,20 @@ async fn a_block_removes_what_the_two_kept_of_each_other() {
     let hers = ctx.short(&alice, &a, "ありすの").await;
     let his = ctx.short(&bob, &b, "ボブの").await;
     for (user, short) in [(&bob, &hers), (&carol, &hers), (&alice, &his)] {
-        save(&ctx, user, &short.id).await;
+        ctx.save(user, &short.id).await.unwrap();
         ctx.like(user, &short.id).await;
     }
     let kept = |user: &TestUser| {
         let ctx = &ctx;
-        let user_id = user.id;
+        let user = user.clone();
         async move {
-            let rows: (i64, i64) = sqlx::query_as(
-                "SELECT (SELECT count(*) FROM short_saves WHERE user_id = $1),
-                        (SELECT count(*) FROM short_likes WHERE user_id = $1 AND liked)",
-            )
-            .bind(user_id)
-            .fetch_one(&ctx.app.core.db)
-            .await
-            .unwrap();
-            rows
+            let likes: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM short_likes WHERE user_id = $1 AND liked")
+                    .bind(user.id)
+                    .fetch_one(&ctx.app.core.db)
+                    .await
+                    .unwrap();
+            (ctx.saved(&user).await.len(), likes)
         }
     };
 
@@ -211,8 +198,8 @@ async fn a_block_removes_what_the_two_kept_of_each_other() {
     assert_eq!(ctx.deliver("social.user.blocked", alice.id).await, 1);
     ctx.deliver_event("social.user.blocked", Some(alice.id), stale).await;
     assert_eq!((kept(&bob).await, kept(&alice).await, kept(&carol).await), ((0, 0), (0, 0), (1, 1)));
-    // The counts lose exactly those saves.
-    assert_eq!((ctx.row(&hers.id).await.save_count, ctx.row(&his.id).await.save_count), (1, 0));
+    // What they saved is still theirs, for when the block ends.
+    assert_eq!((ctx.row(&hers.id).await.save_count, ctx.row(&his.id).await.save_count), (2, 1));
 }
 
 #[tokio::test]
@@ -646,7 +633,6 @@ async fn the_export_names_what_is_the_users_and_what_they_may_still_see() {
     let also_hers = ctx.short(&alice, &a, "ありすの二本目").await;
     let his = ctx.short(&bob, &b, "ボブの").await;
     for short in [&hers, &also_hers] {
-        save(&ctx, &bob, &short.id).await;
         ctx.like(&bob, &short.id).await;
     }
     ctx.mark_not_interested(&bob, &hers.id).await;
@@ -669,7 +655,6 @@ async fn the_export_names_what_is_the_users_and_what_they_may_still_see() {
         (export["shorts"][0]["id"].as_str(), export["shorts"][0]["caption"].as_str()),
         (Some(his.id.as_str()), Some("ボブの"))
     );
-    assert_eq!(ids(&export["saved"]), [hers.id.clone(), also_hers.id.clone()]);
     assert_eq!(ids(&export["liked"]), [hers.id.clone(), also_hers.id.clone()]);
     assert_eq!(ids(&export["not_interested"]), [hers.id.as_str()]);
     assert_eq!(export["followed_channels"][0]["channel_id"], a.summary.id);
@@ -679,9 +664,9 @@ async fn the_export_names_what_is_the_users_and_what_they_may_still_see() {
     ctx.set_visibility(&alice, &hers.id, Visibility::VISIBILITY_PRIVATE).await;
     ctx.delete(&alice, &also_hers.id).await;
     let export = exporter.export(bob.id).await.unwrap();
-    assert!(ids(&export["saved"]).is_empty() && ids(&export["liked"]).is_empty());
+    assert!(ids(&export["liked"]).is_empty());
     // Someone with nothing gets empty sections, not an error.
     let nobody = ctx.app.user("nobody").await;
     let export = exporter.export(nobody.id).await.unwrap();
-    assert!(export["shorts"].as_array().unwrap().is_empty() && export["saved"].as_array().unwrap().is_empty());
+    assert!(export["shorts"].as_array().unwrap().is_empty() && export["liked"].as_array().unwrap().is_empty());
 }

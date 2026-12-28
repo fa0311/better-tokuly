@@ -305,49 +305,6 @@ impl ShortService for Shorts {
         .await
     }
 
-    async fn save_short(
-        &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, SaveShortRequest>,
-    ) -> ServiceResult<SaveShortResponse> {
-        handle(async {
-            let user_id = ctx.user_id()?;
-            let viewer = Viewer::load(&self.core, Some(user_id)).await?;
-            let short = shorts::find_watchable(self, &viewer, request.short_id).await?;
-            // Drafts are not content yet, not even for their owner's lists.
-            ensure!(short.is_published(), not_found, "SHORT_NOT_FOUND", "short not found");
-            self.core.cache.rate_limit(limits::SHORTS_SAVE, user_id, 120, Duration::from_secs(60)).await?;
-            ok(SaveShortResponse { save_count: self.save(user_id, &short).await?, ..Default::default() })
-        })
-        .await
-    }
-
-    async fn unsave_short(
-        &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, UnsaveShortRequest>,
-    ) -> ServiceResult<UnsaveShortResponse> {
-        handle(async {
-            let user_id = ctx.user_id()?;
-            let viewer = Viewer::load(&self.core, Some(user_id)).await?;
-            let short = match self.named_short(request.short_id).await? {
-                Some(short_id) => self.unsave(user_id, short_id).await?,
-                None => None,
-            };
-            // The count of a short the caller cannot see is not theirs to
-            // learn: such a short answers like one that is gone.
-            let clips = self.clip_directory();
-            let save_count = match short {
-                Some(short) if shorts::can_watch_now(&self.core, clips.as_deref(), &viewer, &short).await? => {
-                    short.save_count
-                }
-                _ => 0,
-            };
-            ok(UnsaveShortResponse { save_count, ..Default::default() })
-        })
-        .await
-    }
-
     async fn list_saved_shorts(
         &self,
         ctx: RequestContext,

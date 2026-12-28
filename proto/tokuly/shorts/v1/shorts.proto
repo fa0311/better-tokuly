@@ -112,14 +112,8 @@ service ShortService {
   // Errors: SHORT_NOT_FOUND.
   rpc UnpinShort(UnpinShortRequest) returns (UnpinShortResponse);
 
-  // Adds a short to the caller's saved list (private: only the count is
-  // public). Saving a saved short changes nothing.
-  // Errors: SHORT_NOT_FOUND, SAVE_LIMIT_REACHED.
-  rpc SaveShort(SaveShortRequest) returns (SaveShortResponse);
-  // Removes a short from the caller's saved list. Succeeds whether or not
-  // the short was saved, still exists or is still visible to the caller.
-  rpc UnsaveShort(UnsaveShortRequest) returns (UnsaveShortResponse);
-  // The caller's saved shorts, most recently saved first. Shorts that are
+  // The shorts the caller saved (tokuly.engagement.v1.BookmarkService),
+  // most recently saved first, to play one after the other. Shorts that are
   // gone or no longer visible to the caller are left out.
   rpc ListSavedShorts(ListSavedShortsRequest) returns (ListSavedShortsResponse);
   // The shorts the caller liked (through the engagement service), most
@@ -472,23 +466,6 @@ message UnpinShortRequest {
 
 message UnpinShortResponse {
   Short short = 1;
-}
-
-message SaveShortRequest {
-  string short_id = 1;
-}
-
-message SaveShortResponse {
-  int64 save_count = 1;
-}
-
-message UnsaveShortRequest {
-  string short_id = 1;
-}
-
-message UnsaveShortResponse {
-  // 0 when the short is gone or the caller may not see it.
-  int64 save_count = 1;
 }
 
 message ListSavedShortsRequest {

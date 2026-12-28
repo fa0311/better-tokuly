@@ -5,12 +5,15 @@ use tokuly_proto::engagement::*;
 
 use crate::{
     Engagement,
-    bookmarks::BookmarkRow,
+    bookmarks::{CollectionChange, Named},
+    page_of,
     subjects::{SubjectKey, preview_of},
 };
 
 const PAGE: i64 = 30;
 const PAGE_MAX: i64 = 100;
+/// Most collections of a person listed at once.
+const COLLECTIONS_MAX: i64 = 50;
 
 impl Engagement {
     async fn bookmark_count(&self, key: SubjectKey) -> AppResult<i64> {
@@ -28,9 +31,9 @@ impl BookmarkService for Engagement {
         handle(async {
             let user_id = ctx.user_id()?;
             let request = request.to_owned_message();
-            let collection_id = parse_opt_id(&request.collection_id)?;
+            let named = Named::of(parse_opt_id(&request.collection_id)?, request.collection_kind.as_known());
             let subject = self.requested_subject(request.subject.as_option(), Some(user_id)).await?;
-            Engagement::add_bookmark(self, user_id, &subject, collection_id).await?;
+            Engagement::add_bookmark(self, user_id, &subject, named).await?;
             ok(AddBookmarkResponse { bookmark_count: self.bookmark_count(subject.key).await?, ..Default::default() })
         })
         .await
@@ -44,9 +47,9 @@ impl BookmarkService for Engagement {
         handle(async {
             let user_id = ctx.user_id()?;
             let request = request.to_owned_message();
-            let collection_id = parse_opt_id(&request.collection_id)?;
+            let named = Named::of(parse_opt_id(&request.collection_id)?, request.collection_kind.as_known());
             let subject = self.requested_subject_loose(request.subject.as_option(), user_id).await?;
-            let bookmarked = Engagement::remove_bookmark(self, user_id, &subject, collection_id).await?;
+            let bookmarked = Engagement::remove_bookmark(self, user_id, &subject, named).await?;
             // The numbers of a subject the caller can no longer see are not theirs to read.
             let bookmark_count = match subject.subject {
                 Some(_) => self.bookmark_count(subject.key).await?,
@@ -63,25 +66,24 @@ impl BookmarkService for Engagement {
         request: ServiceRequest<'_, ListBookmarksRequest>,
     ) -> ServiceResult<ListBookmarksResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
-            let collection_id = parse_opt_id(request.collection_id)?;
-            let page = match request.page.as_option() {
-                Some(page) => Page::new(page.limit, page.cursor, PAGE, PAGE_MAX),
-                None => Page::new(0, "", PAGE, PAGE_MAX),
-            };
-            let (rows, info) = self.bookmarks(user_id, collection_id, request.subject_type.to_i32(), &page).await?;
-            let keys: Vec<SubjectKey> = rows.iter().map(BookmarkRow::key).collect();
-            let resolved = self.subjects(&keys, Some(user_id)).await?;
+            let viewer = ctx.maybe_user_id()?;
+            let request = request.to_owned_message();
+            let named = Named::of(parse_opt_id(&request.collection_id)?, request.collection_kind.as_known());
+            if let Named::Shelf(_) = named {
+                ctx.user_id()?; // what the caller has
+            }
+            let page = page_of(request.page.as_option(), PAGE, PAGE_MAX);
+            let (rows, info) = self.bookmarks(viewer, named, request.subject_type.to_i32(), &page).await?;
             let mut bookmarks: Vec<Bookmark> = rows
                 .into_iter()
-                .map(|row| Bookmark {
-                    subject: preview_of(row.key(), resolved.get(&row.key())).into(),
+                .map(|(row, subject)| Bookmark {
+                    subject: preview_of(row.key(), subject.as_ref()).into(),
                     saved_at: ts(row.created_at),
                     ..Default::default()
                 })
                 .collect();
             let previews = bookmarks.iter_mut().filter_map(|bookmark| bookmark.subject.as_option_mut());
-            self.name_links_in(Some(user_id), &ctx.reading_language(), previews).await;
+            self.name_links_in(viewer, &ctx.reading_language(), previews).await;
             ok(ListBookmarksResponse { bookmarks, page: info.into(), ..Default::default() })
         })
         .await
@@ -99,11 +101,36 @@ impl BookmarkService for Engagement {
                 Some(subject) => Some(self.requested_subject_loose(Some(subject), user_id).await?.key),
                 None => None,
             };
-            let collections = self.collections(user_id, subject).await?;
             ok(ListCollectionsResponse {
-                collections: collections.iter().map(|(collection, holds)| collection.to_proto(*holds)).collect(),
+                collections: self.collections(user_id, subject).await?,
                 ..Default::default()
             })
+        })
+        .await
+    }
+
+    async fn list_public_collections(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListPublicCollectionsRequest>,
+    ) -> ServiceResult<ListPublicCollectionsResponse> {
+        handle(async {
+            let page = Page::from_view(request.page.as_option(), COLLECTIONS_MAX);
+            let owner_id = parse_id(request.user_id)?;
+            let (collections, info) = self.public_collections_of(ctx.maybe_user_id()?, owner_id, &page).await?;
+            ok(ListPublicCollectionsResponse { collections, page: info.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn get_collection(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetCollectionRequest>,
+    ) -> ServiceResult<GetCollectionResponse> {
+        handle(async {
+            let collection = self.collection(ctx.maybe_user_id()?, parse_id(request.collection_id)?).await?;
+            ok(GetCollectionResponse { collection: collection.into(), ..Default::default() })
         })
         .await
     }
@@ -115,8 +142,9 @@ impl BookmarkService for Engagement {
     ) -> ServiceResult<CreateCollectionResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            let collection = Engagement::create_collection(self, user_id, request.name).await?;
-            ok(CreateCollectionResponse { collection: collection.to_proto(false).into(), ..Default::default() })
+            let collection =
+                Engagement::create_collection(self, user_id, request.name, request.description, request.public).await?;
+            ok(CreateCollectionResponse { collection: collection.into(), ..Default::default() })
         })
         .await
     }
@@ -128,8 +156,10 @@ impl BookmarkService for Engagement {
     ) -> ServiceResult<UpdateCollectionResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            let collection = self.rename_collection(user_id, parse_id(request.collection_id)?, request.name).await?;
-            ok(UpdateCollectionResponse { collection: collection.to_proto(false).into(), ..Default::default() })
+            let change = CollectionChange::validate(request.name, request.description, request.public)?;
+            let collection =
+                Engagement::update_collection(self, user_id, parse_id(request.collection_id)?, change).await?;
+            ok(UpdateCollectionResponse { collection: collection.into(), ..Default::default() })
         })
         .await
     }

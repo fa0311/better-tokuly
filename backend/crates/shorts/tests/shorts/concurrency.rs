@@ -212,55 +212,20 @@ async fn three_pins_are_three_pins_under_a_race() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn saves_count_once_and_keep_their_limit_under_a_race() {
-    let ctx = start_with(ShortsConfig { max_saves: 3, ..test_config() }).await;
+async fn a_short_saved_many_times_at_once_is_saved_once() {
+    let ctx = start().await;
     let alice = ctx.app.user("alice").await;
     let bob = ctx.app.user("bob").await;
     let channel = ctx.channel(&alice, "ch").await;
     let short = ctx.short(&alice, &channel, "何度も保存").await;
 
-    // The same short, from many requests of one user: one save.
-    let request = SaveShortRequest { short_id: short.id.clone(), ..Default::default() };
-    let results = together(
-        "SaveShort",
-        (0..CROWD).map(|_| ctx.call::<_, SaveShortResponse>(SHORTS, "SaveShort", Some(&bob), &request)).collect(),
-    )
-    .await;
+    let results = together("AddBookmark", (0..CROWD).map(|_| ctx.save(&bob, &short.id)).collect()).await;
     assert!(results.iter().all(Result::is_ok), "{:?}", reasons(&results));
     assert_eq!(ctx.row(&short.id).await.save_count, 1);
     assert_eq!(hourly(&ctx, &short.id).await.5, 1);
-    // Unsaving from many requests takes it off once.
-    let request = UnsaveShortRequest { short_id: short.id.clone(), ..Default::default() };
-    let results = together(
-        "UnsaveShort",
-        (0..CROWD).map(|_| ctx.call::<_, UnsaveShortResponse>(SHORTS, "UnsaveShort", Some(&bob), &request)).collect(),
-    )
-    .await;
+    let results = together("RemoveBookmark", (0..CROWD).map(|_| ctx.unsave(&bob, &short.id)).collect()).await;
     assert!(results.iter().all(Result::is_ok));
     assert_eq!(ctx.row(&short.id).await.save_count, 0);
-
-    // Many different shorts at once: the limit of three holds.
-    let mut requests = Vec::new();
-    for n in 0..CROWD {
-        let short = ctx.short(&alice, &channel, &format!("保存候補{n}")).await;
-        requests.push(SaveShortRequest { short_id: short.id, ..Default::default() });
-    }
-    let results = together(
-        "SaveShort",
-        requests
-            .iter()
-            .map(|request| ctx.call::<_, SaveShortResponse>(SHORTS, "SaveShort", Some(&bob), request))
-            .collect(),
-    )
-    .await;
-    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 3);
-    assert_eq!(reasons(&results), vec!["SAVE_LIMIT_REACHED"; CROWD - 3]);
-    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM short_saves WHERE user_id = $1")
-        .bind(bob.id)
-        .fetch_one(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(kept, 3);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
