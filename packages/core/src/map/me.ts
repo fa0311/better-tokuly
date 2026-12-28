@@ -13,8 +13,13 @@ export type MePart = (typeof ME_PARTS)[number];
 export const isMePart = (id: string): id is MePart => (ME_PARTS as readonly string[]).includes(id);
 
 /** The line under the sheet's title at each part: a key of `map:`. */
-export const meSubtitle = (part: MePart): string =>
-  part === "sharing" ? "me.subtitle" : `${part}.subtitle`;
+export const ME_SUBTITLES = {
+  sharing: "me.subtitle",
+  ghost: "ghost.subtitle",
+  safety: "safety.subtitle",
+  trips: "trips.subtitle",
+  shares: "shares.subtitle",
+} as const satisfies Record<MePart, string>;
 
 /** How many run, or wait for the viewer, in the parts that have such things. */
 export function meCounts(

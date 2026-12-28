@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { reelQuery } from "@tokuly/core/happenings";
-import { ME_PARTS, type MePart, meCounts, meSubtitle } from "@tokuly/core/map";
+import { ME_PARTS, ME_SUBTITLES, type MePart, meCounts } from "@tokuly/core/map";
 import { ChevronRight, Ghost, MapPinOff, Play } from "lucide-react";
 import type { ComponentType } from "react";
 import { useNameOf } from "#/components/identity";
@@ -169,7 +169,7 @@ export function MeSheet({ part }: { part: MePart }) {
       testId="me-sheet"
       tall
       title={nameOf({ user: me?.user }) || t("you")}
-      subtitle={t(meSubtitle(part))}
+      subtitle={t(ME_SUBTITLES[part])}
       leading={<Avatar user={me?.user} size="md" outlined />}
       tabs={
         <div className="px-4 pt-1 pb-3">

@@ -14,8 +14,8 @@ import {
   type FoundSubject,
   hereOnMap,
   type MapPoint,
+  ME_SUBTITLES,
   type MePart,
-  meSubtitle,
   type PostRef,
   pressedPoint,
   replayDayOf,
@@ -706,7 +706,7 @@ export function MapScreen() {
       ]
         .filter(Boolean)
         .join(" · "),
-    me: panel?.kind === "me" ? t(meSubtitle(panel.part)) : undefined,
+    me: panel?.kind === "me" ? t(ME_SUBTITLES[panel.part]) : undefined,
   };
   const ownPin = !replaying && own && me && (
     <Marker
