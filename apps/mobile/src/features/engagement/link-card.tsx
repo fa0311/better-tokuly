@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { media } from "@tokuly/api";
-import { SUBJECT_TYPE_EMOJI, type Subject } from "@tokuly/core/engagement";
+import type { Subject } from "@tokuly/core/engagement";
 import {
   actedLink,
   type LinkCard as Card,
@@ -232,7 +232,7 @@ function NamedCard({
           />
         ) : (
           <View className="size-14 items-center justify-center rounded-xl border-2 border-line bg-surface-2">
-            <Text className="text-2xl">{SUBJECT_TYPE_EMOJI[card.kind]}</Text>
+            <Text className="text-2xl">{card.emoji}</Text>
           </View>
         )}
         <View className="min-w-0 flex-1">

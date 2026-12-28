@@ -100,7 +100,7 @@ export function GenericSubjectCard({ preview }: SubjectCardProps) {
           aria-hidden
           className="grid size-16 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-surface-2 text-3xl"
         >
-          {SUBJECT_TYPE_EMOJI[key]}
+          {preview.emoji || SUBJECT_TYPE_EMOJI[key]}
         </span>
       )}
       <span className="min-w-0 flex-1">
