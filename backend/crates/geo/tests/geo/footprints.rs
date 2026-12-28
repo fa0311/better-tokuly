@@ -365,7 +365,7 @@ async fn the_explored_share_is_cell_area_over_region_area() {
         (country.clone(), Some(RegionKind::REGION_KIND_COUNTRY))
     );
     assert_eq!(
-        (region(first).name.as_str(), region(first).local_name.as_str(), region(first).country_code.as_str()),
+        (region(first).name.en.as_str(), region(first).name.ja.as_str(), region(first).country_code.as_str()),
         ("Test Prefecture", "テスト県", country.as_str())
     );
     for (stat, area) in [(first, prefecture_area), (second, country_area)] {
@@ -425,7 +425,7 @@ async fn real_boundaries_attribute_cells_and_new_prefectures_are_news() {
         .regions
         .iter()
         .map(|stat| stat.region.as_option().unwrap())
-        .map(|region| (region.id.clone(), region.local_name.clone()))
+        .map(|region| (region.id.clone(), region.name.ja.clone()))
         .collect();
     assert!(
         names.contains(&("JP".to_owned(), "日本".to_owned()))
@@ -465,7 +465,7 @@ async fn real_boundaries_attribute_cells_and_new_prefectures_are_news() {
     );
     let progress = footprint_progress(pushes(&mut aois, QUIET).await);
     let entered: Vec<String> =
-        progress.iter().filter_map(|p| p.new_region.as_option().map(|region| region.local_name.clone())).collect();
+        progress.iter().filter_map(|p| p.new_region.as_option().map(|region| region.name.ja.clone())).collect();
     assert_eq!(entered, vec!["神奈川県".to_owned()]);
     let footprint = stats(&ctx, &aoi, None).await;
     assert_eq!((footprint.regions.len(), footprint.country_count), (3, 1));

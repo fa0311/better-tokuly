@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { expectNoCollection, openCollection } from "./collections";
 import { blinkingGif, discPicture, uploadPicture } from "./pictures";
 import { holdAnswers, pushes } from "./races";
 import {
@@ -301,8 +302,7 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
   await chooser.getByRole("button", { name: "完了" }).click();
 
   // The collection lists it; the page address remembers the collection.
-  const collections = page.getByRole("navigation", { name: "コレクション" });
-  await collections.getByRole("button", { name: new RegExp(name) }).click();
+  await openCollection(page, new RegExp(name));
   await expect(page).toHaveURL(/collection=/);
   await expect(page.getByRole("heading", { name })).toBeVisible();
   await expect(saved).toBeVisible();
@@ -318,15 +318,15 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
   // Taking it out of the collection keeps it saved.
   await saved.getByRole("button", { name: "ここから外す" }).click();
   await expect(page.getByText("このコレクションはからっぽ")).toBeVisible();
-  await collections.getByRole("button", { name: /^ぜんぶ/ }).click();
+  await openCollection(page, /^ぜんぶ/);
   await expect(saved).toBeVisible();
 
   // Delete the collection, then stop saving the note.
-  await collections.getByRole("button", { name: new RegExp(`${name} 2`) }).click();
+  await openCollection(page, new RegExp(`${name} 2`));
   await page.getByRole("button", { name: "コレクションのメニュー" }).click();
   await page.getByRole("menuitem", { name: "コレクションを削除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "コレクションを削除" }).click();
-  await expect(collections.getByRole("button", { name: new RegExp(name) })).toHaveCount(0);
+  await expectNoCollection(page, new RegExp(name));
   await saved.getByRole("button", { name: "はずす", exact: true }).click();
   await expect(page.getByText("まだ何も保存してないよ")).toBeVisible();
   // The two that everybody has are left.

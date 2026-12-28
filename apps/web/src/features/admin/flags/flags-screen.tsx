@@ -6,13 +6,14 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type admin, toMillis } from "@tokuly/api";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
@@ -259,13 +260,11 @@ export function FlagsScreen({ search }: { search: FlagsSearch }) {
     <ConsolePage
       title={t("flags.title")}
       actions={
-        <Button
-          size="sm"
-          icon={<Plus className="size-4" />}
+        <NewButton
           onClick={() => setEditor((current) => ({ session: current.session + 1, open: true }))}
         >
           {t("flags.create.open")}
-        </Button>
+        </NewButton>
       }
     >
       {wide ? (

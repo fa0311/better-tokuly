@@ -23,6 +23,7 @@ import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
@@ -100,6 +101,13 @@ export function MyShortsScreen() {
 
   return (
     <View className="flex-1 bg-bg" testID="my-shorts">
+      <NewButton
+        testID="shorts-post"
+        beside={<Analytics />}
+        onPress={() => router.push("/shorts/new")}
+      >
+        {t("studio.post")}
+      </NewButton>
       <FlatList
         data={items}
         keyExtractor={(short) => short.id}
@@ -109,14 +117,6 @@ export function MyShortsScreen() {
         onRefresh={() => void list.refetch()}
         ListHeaderComponent={
           <View className="gap-3 pt-3">
-            <View className="flex-row gap-2 px-4">
-              <View className="flex-1">
-                <Button testID="shorts-post" block onPress={() => router.push("/shorts/new")}>
-                  {t("bar.post")}
-                </Button>
-              </View>
-              <Analytics />
-            </View>
             <ChannelPicker
               channels={channels}
               selectedId={channelId}

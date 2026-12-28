@@ -31,6 +31,7 @@ import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -54,7 +55,11 @@ export function ExamsScreen() {
   const list = exams.data ?? [];
 
   return (
-    <SchoolPage section="exams" oneColumn>
+    <SchoolPage
+      section="exams"
+      oneColumn
+      actions={<NewButton onClick={() => setCreating(true)}>{t("exams.add")}</NewButton>}
+    >
       <Block
         title={t("due.title")}
         action={
@@ -78,14 +83,7 @@ export function ExamsScreen() {
         </Link>
       </Block>
 
-      <Block
-        title={t("exams.title")}
-        action={
-          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            {t("exams.add")}
-          </Button>
-        }
-      >
+      <Block title={t("exams.title")}>
         {notRead(exams) ? (
           <NotRead
             query={exams}
@@ -711,11 +709,7 @@ export function AssignmentsScreen() {
   const [opened, setOpened] = useState<school.Assignment | "new" | undefined>(undefined);
   const assignments = useAssignments(FILTERS[tab]);
   const list = assignments.data?.assignments ?? [];
-  const add = (
-    <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setOpened("new")}>
-      {t("assignments.add")}
-    </Button>
-  );
+  const add = <NewButton onClick={() => setOpened("new")}>{t("assignments.add")}</NewButton>;
   return (
     <SchoolPage back="/school/exams" title={t("assignments.title")} actions={add}>
       <div className="mb-4 flex flex-wrap items-center gap-2">

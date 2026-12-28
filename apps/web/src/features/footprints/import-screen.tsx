@@ -11,6 +11,7 @@ import {
   importStatusKey,
   suggestionsOfImport,
 } from "@tokuly/core/footprints";
+import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { labelMeta, placeKeys, placeQueries } from "@tokuly/core/places";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { FileUp, MapPin, ShieldCheck } from "lucide-react";
@@ -23,6 +24,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
 import { accountTimeZone } from "#/lib/account-time";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { uploadFile, waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { importClient, placeClient } from "./api";
@@ -133,7 +135,7 @@ function NewImport({ running }: { running: boolean }) {
       return importClient().startImport({ assetId: asset.id, shared });
     },
     onSuccess: () => {
-      toast.success(t("import.started"));
+      say(FOOTPRINT_ANSWERS, "import.started");
       return queryClient.invalidateQueries({ queryKey: importKeys.all });
     },
     onError: (error) => {
@@ -210,7 +212,7 @@ function ImportCard({ item }: { item: geo.Import }) {
   const share = useMutation({
     mutationFn: (on: boolean) => importClient().setImportShared({ importId: item.id, shared: on }),
     onSuccess: () => {
-      toast.success(t("import.shareSaved"));
+      say(FOOTPRINT_ANSWERS, "import.shareSaved");
       return refresh();
     },
     onError: fail,
@@ -219,7 +221,7 @@ function ImportCard({ item }: { item: geo.Import }) {
     mutationFn: () => importClient().cancelImport({ importId: item.id }),
     onSuccess: () => {
       setCancelling(false);
-      toast.success(t("import.cancelled"));
+      say(FOOTPRINT_ANSWERS, "import.cancelled");
       return refresh();
     },
     onError: fail,
@@ -228,7 +230,7 @@ function ImportCard({ item }: { item: geo.Import }) {
     mutationFn: () => importClient().undoImport({ importId: item.id }),
     onSuccess: () => {
       setUndoing(false);
-      toast.success(t("import.undone"));
+      say(FOOTPRINT_ANSWERS, "import.undone");
       return refresh();
     },
     onError: fail,
@@ -367,7 +369,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
         suggestionId: suggestion.id,
       }),
     onSuccess: (response) => {
-      toast.success(t("import.accepted", { name: response.place?.name ?? "" }));
+      say(FOOTPRINT_ANSWERS, "import.accepted", { name: response.place?.name ?? "" });
       return refresh();
     },
     onError: fail,

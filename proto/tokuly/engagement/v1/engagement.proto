@@ -55,9 +55,12 @@ message SubjectPreview {
   // Thumbnail; may be empty.
   string image_url = 4;
   // False when the subject was deleted or the caller may no longer see it.
-  // `title`, `path` and `image_url` are then empty; show "no longer
+  // `title`, `path`, `image_url` and `emoji` are then empty; show "no longer
   // available" and let the user remove the entry.
   bool available = 5;
+  // What its owner marked it with (a place's emoji), for where a picture would
+  // be; empty when it has none, or a picture instead. Show the kind's own then.
+  string emoji = 6;
 }
 
 // ───────────────────────────── Comments ─────────────────────────────

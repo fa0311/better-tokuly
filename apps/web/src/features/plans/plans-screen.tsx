@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
-import { CalendarDays, Plus } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton, NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -15,9 +16,6 @@ import { FreeFriendsStrip } from "./free/free-strip";
 import { PlanCard } from "./plan/plan-card";
 import type { PlansTab } from "./plans-search";
 import { PollCard } from "./poll/poll-card";
-
-const linkButton =
-  "pressable sticker inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-bold";
 
 /**
  * `/plans`: the hub of "あそぶ" — who is free right now on top, then the
@@ -31,6 +29,7 @@ export function PlansScreen({
   onTabChange(tab: PlansTab): void;
 }) {
   const { t } = useTranslation("plans");
+  const [creating, setCreating] = useState(false);
   const invited = usePlanList(plans.PlanListFilter.INVITED);
   const polls = usePolls();
   // Unread is quiet: today's are greeted above the tabs; their own tab says it.
@@ -45,13 +44,22 @@ export function PlansScreen({
       title={t("common:nav.plans")}
       section="plans"
       actions={
-        <Link
-          to="/plans/calendar"
-          className="pressable sticker-sm inline-flex h-10 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-bold"
-        >
-          <CalendarDays className="size-4" />
-          {t("calendar.title")}
-        </Link>
+        <>
+          {/* A plan is made from the create sheet. */}
+          {tab === "polls" && <NewLink to="/plans/polls/new">{t("poll.new")}</NewLink>}
+          {tab === "moments" && (
+            <NewButton onClick={() => setCreating(true)}>{t("countdown.add")}</NewButton>
+          )}
+          {/* Last, so that it stands still from tab to tab; its name where there is room for it. */}
+          <Link
+            to="/plans/calendar"
+            aria-label={t("calendar.title")}
+            className="pressable sticker-sm inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-sm font-bold sm:px-4"
+          >
+            <CalendarDays className="size-4" />
+            <span className="max-sm:hidden">{t("calendar.title")}</span>
+          </Link>
+        </>
       }
     >
       <FreeFriendsStrip />
@@ -94,10 +102,6 @@ export function PlansScreen({
       {tab === "plans" && <PlansTabBody invitedCount={invited.data?.length ?? 0} />}
       {tab === "polls" && (
         <div className="flex flex-col gap-4">
-          <Link to="/plans/polls/new" className={`${linkButton} self-start bg-brand text-on-brand`}>
-            <Plus className="size-4" />
-            {t("poll.new")}
-          </Link>
           {notRead(polls.paging) ? (
             <NotRead query={polls.paging} loading={<ListSkeleton />} />
           ) : polls.data?.length ? (
@@ -116,7 +120,7 @@ export function PlansScreen({
           )}
         </div>
       )}
-      {tab === "moments" && <Moments />}
+      {tab === "moments" && <Moments creating={creating} onCreating={setCreating} />}
     </Page>
   );
 }

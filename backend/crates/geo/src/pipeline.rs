@@ -321,7 +321,7 @@ impl Geo {
 
         // The state is stored: what follows only tells people about it.
         for uncovered in &effects.footprints {
-            self.push_footprint_progress(user_id, uncovered, ctx.ja).await;
+            self.push_footprint_progress(user_id, uncovered).await;
         }
         // (Arrivals and departures of a backlog are history, not news.)
         if live {
@@ -474,8 +474,8 @@ impl Geo {
     }
 
     /// Tells the user about newly uncovered cells and regions.
-    async fn push_footprint_progress(&self, user_id: Uuid, uncovered: &Uncovered, ja: bool) {
-        let mut regions = uncovered.new_regions.iter().map(|(region, _)| region.to_proto(ja));
+    async fn push_footprint_progress(&self, user_id: Uuid, uncovered: &Uncovered) {
+        let mut regions = uncovered.new_regions.iter().map(|(region, _)| region.to_proto());
         let first = FootprintProgress {
             new_cells: uncovered.new_cells.iter().map(|cell| math::cell_hex(*cell)).collect(),
             total_cell_count: uncovered.total,

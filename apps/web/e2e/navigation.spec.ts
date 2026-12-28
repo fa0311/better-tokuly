@@ -348,7 +348,9 @@ test("on a wide screen the rail holds the primary items, search and the bell, an
   await palette.getByRole("combobox").fill("あしあと");
   await palette.getByRole("option", { name: "あしあと マップ" }).click();
   await expect(page).toHaveURL(/\/footprints$/);
-  await expect(palette).toBeHidden();
+  // The map starting behind it takes the main thread for seconds where WebGL is drawn in software, and the
+  // palette's closing waits for its next frame.
+  await expect(palette).toBeHidden({ timeout: 40_000 });
   await expect(current(page)).toHaveAccessibleName("マップ");
 });
 

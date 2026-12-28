@@ -23,6 +23,7 @@ jest.mock("#/lib/api", () => ({
   profileClient: jest.fn(),
 }));
 jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));
 jest.mock("#/lib/realtime", () => ({

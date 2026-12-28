@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { quest } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { questKeys, SHOWCASE_SIZE, showcaseAfter } from "@tokuly/core/quest";
+import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { Check, GripVertical, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserLink } from "#/components/identity";
@@ -12,6 +13,7 @@ import { Sortable } from "#/components/ui/sortable";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { badgeClient, useLocalized, useUserBadges } from "./api";
@@ -73,7 +75,7 @@ export function ShowcaseScreen() {
     onSuccess: (response) => {
       patch({ title: response.title });
       afterChange();
-      toast.success(t(response.title ? "showcase.titleSaved" : "showcase.titleRemoved"));
+      say(QUEST_ANSWERS, response.title ? "badge.titleOn" : "badge.titleOff");
     },
     onError,
   });

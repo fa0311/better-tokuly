@@ -24,3 +24,17 @@ export function enqueue<T>(queue: T[], item: T, limit: number): T[] {
   const [shown, ...waiting] = next;
   return shown === undefined ? next : [shown, ...waiting.slice(-(limit - 1))];
 }
+
+/** More than this many reveals waiting is a backlog nobody wants to sit through. */
+export const REVEALS_WAITING = 6;
+
+/** How long a reveal stays unless it is tapped away. */
+export const REVEAL_MS = { card: 4200, full: 5200 } as const;
+
+/** What rains down with a reveal. */
+export const REVEAL_GLYPHS = {
+  badge: ["🏅", "✨", "🎉", "⭐"],
+  level: ["⭐", "🎉", "✨", "🆙"],
+  streak: ["🔥", "✨", "🔥", "💜"],
+  claim: ["🪙", "✨", "🎉", "⭐"],
+};

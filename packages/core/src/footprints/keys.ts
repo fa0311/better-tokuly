@@ -1,4 +1,5 @@
 import type { geo } from "@tokuly/api";
+import { localized } from "../quest/text";
 
 /** Query keys: everything here starts with `["geo", "footprints"]`, so one invalidation refreshes the lot. */
 export const footprintKeys = {
@@ -14,6 +15,6 @@ export const footprintKeys = {
   recap: ["geo", "footprints", "recap"] as const,
 };
 
-/** A region's name in the person's language. */
-export const regionName = (region: geo.Region | undefined): string =>
-  region?.localName || region?.name || "";
+/** A region's name in the app's language. */
+export const regionName = (region: geo.Region | undefined, language: string): string =>
+  localized(region?.name, language);

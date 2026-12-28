@@ -49,6 +49,7 @@ impl World {
 async fn create(ctx: &Ctx, owner: &TestUser, name: &str, center: Point, visibility: Visibility) -> Place {
     let request = CreatePlaceRequest {
         name: name.into(),
+        emoji: "🌳".into(),
         center: lat_lng(center).into(),
         visibility: visibility.into(),
         ..Default::default()
@@ -106,8 +107,18 @@ async fn as_a_subject_it_resolves_for_friends_only() {
     assert_eq!(resolves(Some(&world.stranger)).await, hidden);
     assert_eq!(resolves(Some(&world.friend)).await, Ok(()));
     assert_eq!(resolves(Some(&world.owner)).await, Ok(()));
+    // Its emoji, which lists and cards draw it with, goes to the same people.
+    let id: uuid::Uuid = world.place.id.parse().unwrap();
+    let marked = async |viewer: Option<&TestUser>| {
+        let subjects = &world.ctx.app.core.subjects;
+        let kind = SubjectType::SUBJECT_TYPE_PLACE;
+        subjects.emojis_now(kind, &[id], viewer.map(|user| user.id)).await.unwrap().remove(&id)
+    };
+    assert_eq!((marked(None).await, marked(Some(&world.stranger)).await), (None, None));
+    assert_eq!(marked(Some(&world.friend)).await, Some(world.place.emoji.clone()));
     world.open_to(Visibility::VISIBILITY_PUBLIC).await;
     assert_eq!(resolves(None).await, Ok(()));
+    assert_eq!(marked(None).await, Some(world.place.emoji.clone()));
 }
 
 #[tokio::test]

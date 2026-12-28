@@ -1,12 +1,13 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type CatalogEmoji, emojiKeys, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
-import { ClipboardList, Plus, Star } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { ClipboardList, Star } from "lucide-react";
+import { useEffect, useState } from "react";
 import { PersonFilter } from "#/components/profile";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page } from "#/components/ui/page";
+import { NewLink } from "#/components/ui/new-button";
+import { EmptyState, HeaderButton, Page } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
@@ -55,19 +56,13 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
       section="stamps"
       actions={
         <>
-          <HeaderLink to="/emoji/my-deck" label={t("deck.title")}>
+          <HeaderButton to="/emoji/my-deck" label={t("deck.title")}>
             <Star className="size-5" />
-          </HeaderLink>
-          <HeaderLink to="/emoji/submissions" label={t("submissions.title")}>
+          </HeaderButton>
+          <HeaderButton to="/emoji/submissions" label={t("submissions.title")}>
             <ClipboardList className="size-5" />
-          </HeaderLink>
-          <Link
-            to="/emoji/new-emoji"
-            className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
-          >
-            <Plus className="size-4" />
-            {t("submit.action")}
-          </Link>
+          </HeaderButton>
+          <NewLink to="/emoji/new-emoji">{t("submit.action")}</NewLink>
         </>
       }
     >
@@ -161,27 +156,6 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
         </div>
       )}
     </Page>
-  );
-}
-
-function HeaderLink({
-  to,
-  label,
-  children,
-}: {
-  to: "/emoji/my-deck" | "/emoji/submissions";
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <Link
-      to={to}
-      aria-label={label}
-      title={label}
-      className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-    >
-      {children}
-    </Link>
   );
 }
 

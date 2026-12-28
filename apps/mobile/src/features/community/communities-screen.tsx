@@ -2,7 +2,6 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import { CATEGORIES, communityQueries, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
 import { router, useLocalSearchParams } from "expo-router";
-import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -10,6 +9,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { PersonFilter } from "#/components/profile";
 import { SearchField } from "#/components/search-field";
@@ -17,7 +17,6 @@ import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTabParam } from "#/lib/tab-param";
-import { useTheme } from "#/lib/theme";
 import {
   communityClient,
   itemsOf,
@@ -76,11 +75,13 @@ function MemberCommunities({ userId }: { userId: string }) {
 
 function OwnAndDirectory() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const [tab, setTab] = useTabParam(TABS, "my");
   return (
     <View className="flex-1 bg-bg" testID="communities">
-      <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
+      <NewButton testID="community-create" onPress={() => router.push("/new-community")}>
+        {t("create.short")}
+      </NewButton>
+      <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="communities-tab"
           items={[
@@ -90,15 +91,6 @@ function OwnAndDirectory() {
           value={tab}
           onChange={setTab}
         />
-        <Button
-          testID="community-create"
-          size="sm"
-          variant="secondary"
-          icon={<Plus size={16} color={colors.ink} />}
-          onPress={() => router.push("/new-community")}
-        >
-          {t("create.short")}
-        </Button>
       </View>
       <TabPages values={TABS} value={tab} onChange={setTab}>
         {(page) => (page === "my" ? <Mine onFind={() => setTab("discover")} /> : <Find />)}

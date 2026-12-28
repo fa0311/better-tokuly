@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, KeyRound, Plus, Trash2 } from "lucide-react";
+import { BarChart3, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -8,6 +8,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { EmojiText } from "#/features/emoji";
@@ -279,11 +280,7 @@ export function TokensScreen() {
     <Page
       title={t("tokens.title")}
       back="/developers"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          {t("tokens.new")}
-        </Button>
-      }
+      actions={<NewButton onClick={() => setCreating(true)}>{t("tokens.new")}</NewButton>}
     >
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("tokens.lead")}</p>
       {tokens.isPending ? (

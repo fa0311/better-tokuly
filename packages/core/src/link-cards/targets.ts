@@ -1,5 +1,5 @@
 import { common, engagement } from "@tokuly/api";
-import { type SubjectTypeKey, subjectTypeKey } from "../engagement/subjects";
+import { SUBJECT_TYPE_EMOJI, type SubjectTypeKey, subjectTypeKey } from "../engagement/subjects";
 import type { ClientSource } from "../query";
 import { together } from "../query/together";
 
@@ -58,6 +58,8 @@ export type LinkCard =
       subject: { type: common.SubjectType; id: string };
       title: string;
       imageUrl: string;
+      /** Stands where the picture would: its own (a place's), else its kind's. */
+      emoji: string;
       /** The page of it in the web app. */
       path: string;
       /** Who it is by, where the thing carries a byline (a profile, a note, a story, a moment). */
@@ -84,6 +86,7 @@ export function toLinkCard(target: engagement.LinkTarget | null | undefined): Li
     subject: { type, id: preview.subject?.id ?? "" },
     title: preview.title,
     imageUrl: preview.imageUrl,
+    emoji: preview.emoji || SUBJECT_TYPE_EMOJI[kind],
     path: preview.path,
     owner: target.owner,
     state: STATES[target.state],

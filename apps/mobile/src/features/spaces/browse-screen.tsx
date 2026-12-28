@@ -1,13 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
-import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { CountBadge, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -53,9 +53,21 @@ function Shelf({
 export function BrowseSpacesScreen() {
   const { t } = useTranslation("spaces");
   const [tab, setTab] = useState<Tab>("discover");
+  const [creating, setCreating] = useState<"now" | "later" | null>(null);
+  const [hangingOut, setHangingOut] = useState(false);
+  const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const invitations = useHangouts().data?.invitations.length ?? 0;
   return (
     <View className="flex-1 bg-bg" testID="spaces-browse">
+      {tab === "discover" ? (
+        <NewButton testID="spaces-create" disabled={audioOff} onPress={() => setCreating("now")}>
+          {t("create")}
+        </NewButton>
+      ) : (
+        <NewButton testID="hangouts-create" onPress={() => setHangingOut(true)}>
+          {t("hangouts.create")}
+        </NewButton>
+      )}
       <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="spaces-tab"
@@ -68,17 +80,32 @@ export function BrowseSpacesScreen() {
         />
       </View>
       <TabPages values={["discover", "hangouts"] as const} value={tab} onChange={setTab}>
-        {(page) => (page === "discover" ? <Discover /> : <Hangouts />)}
+        {(page) =>
+          page === "discover" ? (
+            <Discover audioOff={audioOff} onCreate={setCreating} />
+          ) : (
+            <Hangouts />
+          )
+        }
       </TabPages>
+      <CreateSheet
+        visible={creating !== null}
+        initialMode={creating ?? "now"}
+        onClose={() => setCreating(null)}
+      />
+      <HangoutForm visible={hangingOut} onClose={() => setHangingOut(false)} />
     </View>
   );
 }
 
-function Discover() {
+function Discover({
+  audioOff,
+  onCreate,
+}: {
+  audioOff: boolean;
+  onCreate(when: "now" | "later"): void;
+}) {
   const { t } = useTranslation("spaces");
-  const { colors } = useTheme();
-  const [creating, setCreating] = useState<"now" | "later" | null>(null);
-  const config = useSpacesConfig();
   const mine = useMySpaces();
   const friends = useLiveSpaces(spaces.LiveScope.FRIENDS);
   const trending = useLiveSpaces(spaces.LiveScope.PUBLIC);
@@ -95,79 +122,63 @@ function Discover() {
     (space) => space.state === spaces.SpaceState.SCHEDULED,
   );
   const mineShown = new Set(myPlanned.map((space) => space.id));
-  const audioOff = config.data?.audioEnabled === false;
   const reads = [friends, trending, mine, upcoming];
   return (
-    <>
-      <ScrollView
-        testID="spaces-discover"
-        contentContainerClassName="px-4 pt-2 pb-12"
-        refreshControl={
-          <PullRefreshControl
-            refresh={async () => {
-              await Promise.all([
-                friends.refetch(),
-                trending.refetch(),
-                upcoming.refetch(),
-                mine.refetch(),
-              ]);
-            }}
-          />
-        }
-      >
-        <View className="flex-row flex-wrap gap-2 pb-5">
-          <Button
-            testID="spaces-create"
-            icon={<Plus size={18} color={colors["on-brand"]} />}
-            disabled={audioOff}
-            onPress={() => setCreating("now")}
-          >
-            {t("create")}
-          </Button>
-          <Button testID="spaces-schedule" variant="secondary" onPress={() => setCreating("later")}>
-            {t("mine.schedule")}
-          </Button>
-        </View>
-        {audioOff && (
-          <Text className="mb-5 rounded-card bg-sun/40 px-4 py-3 text-sm font-bold text-ink">
-            {t("audioOff")}
-          </Text>
-        )}
-        <Shelf title={t("discover.friends")} testID="spaces-friends">
-          {friendRooms.map((space) => (
+    <ScrollView
+      testID="spaces-discover"
+      contentContainerClassName="px-4 pt-2 pb-12"
+      refreshControl={
+        <PullRefreshControl
+          refresh={async () => {
+            await Promise.all([
+              friends.refetch(),
+              trending.refetch(),
+              upcoming.refetch(),
+              mine.refetch(),
+            ]);
+          }}
+        />
+      }
+    >
+      <View className="flex-row flex-wrap gap-2 pb-5">
+        <Button testID="spaces-schedule" variant="secondary" onPress={() => onCreate("later")}>
+          {t("mine.schedule")}
+        </Button>
+      </View>
+      {audioOff && (
+        <Text className="mb-5 rounded-card bg-sun/40 px-4 py-3 text-sm font-bold text-ink">
+          {t("audioOff")}
+        </Text>
+      )}
+      <Shelf title={t("discover.friends")} testID="spaces-friends">
+        {friendRooms.map((space) => (
+          <SpaceCard key={space.id} space={space} />
+        ))}
+      </Shelf>
+      <Shelf title={t("discover.trending")} testID="spaces-trending">
+        {publicRooms.map((space) => (
+          <SpaceCard key={space.id} space={space} />
+        ))}
+      </Shelf>
+      <LoadMore button query={trending} />
+      {reads.some(notRead) ? (
+        <NotRead query={reads} namespace="spaces" />
+      ) : friendRooms.length + publicRooms.length === 0 ? (
+        <Nothing of="spaces" runs={{ space: () => onCreate("now") }} />
+      ) : null}
+      <Shelf title={t("tabs.mine")} testID="spaces-mine">
+        {myPlanned.map((space) => (
+          <SpaceCard key={space.id} space={space} />
+        ))}
+      </Shelf>
+      <Shelf title={t("discover.upcoming")} testID="spaces-upcoming">
+        {planned
+          .filter((space) => !mineShown.has(space.id))
+          .map((space) => (
             <SpaceCard key={space.id} space={space} />
           ))}
-        </Shelf>
-        <Shelf title={t("discover.trending")} testID="spaces-trending">
-          {publicRooms.map((space) => (
-            <SpaceCard key={space.id} space={space} />
-          ))}
-        </Shelf>
-        <LoadMore button query={trending} />
-        {reads.some(notRead) ? (
-          <NotRead query={reads} namespace="spaces" />
-        ) : friendRooms.length + publicRooms.length === 0 ? (
-          <Nothing of="spaces" runs={{ space: () => setCreating("now") }} />
-        ) : null}
-        <Shelf title={t("tabs.mine")} testID="spaces-mine">
-          {myPlanned.map((space) => (
-            <SpaceCard key={space.id} space={space} />
-          ))}
-        </Shelf>
-        <Shelf title={t("discover.upcoming")} testID="spaces-upcoming">
-          {planned
-            .filter((space) => !mineShown.has(space.id))
-            .map((space) => (
-              <SpaceCard key={space.id} space={space} />
-            ))}
-        </Shelf>
-      </ScrollView>
-      <CreateSheet
-        visible={creating !== null}
-        initialMode={creating ?? "now"}
-        onClose={() => setCreating(null)}
-      />
-    </>
+      </Shelf>
+    </ScrollView>
   );
 }
 
@@ -178,7 +189,6 @@ function Hangouts() {
   const queryClient = useQueryClient();
   const board = useHangouts();
   const [answering, setAnswering] = useState("");
-  const [creating, setCreating] = useState(false);
   const respond = async (hangout: spaces.Hangout, accept: boolean) => {
     setAnswering(hangout.id);
     try {
@@ -208,15 +218,6 @@ function Hangouts() {
       contentContainerClassName="gap-3 px-4 pt-2 pb-12"
       refreshControl={<PullRefreshControl refresh={() => board.refetch()} />}
     >
-      <Button
-        testID="hangouts-create"
-        variant="secondary"
-        icon={<Plus size={18} color={colors.ink} />}
-        onPress={() => setCreating(true)}
-      >
-        {t("hangoutForm.createTitle")}
-      </Button>
-      <HangoutForm visible={creating} onClose={() => setCreating(false)} />
       {invitations.length > 0 && (
         <View className="flex-row items-center gap-2 pt-3">
           <Text className="text-lg font-black text-ink">{t("hangouts.invitations")}</Text>

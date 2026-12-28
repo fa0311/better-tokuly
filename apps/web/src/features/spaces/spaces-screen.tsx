@@ -2,12 +2,13 @@ import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query
 import { useNavigate } from "@tanstack/react-router";
 import { spaces } from "@tokuly/api";
 import type { SpacePage } from "@tokuly/core/spaces";
-import { CalendarPlus, Mic } from "lucide-react";
+import { CalendarPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -29,6 +30,7 @@ export function SpacesScreen({ tab, tag }: { tab: SpacesTab; tag: string }) {
   const navigate = useNavigate();
   const invitations = useBadge("spaces");
   const [creating, setCreating] = useState<"now" | "later" | null>(null);
+  const [hangingOut, setHangingOut] = useState(false);
 
   return (
     <Page
@@ -36,14 +38,13 @@ export function SpacesScreen({ tab, tag }: { tab: SpacesTab; tag: string }) {
       back="/me"
       wide
       actions={
-        <Button
-          size="sm"
-          icon={<Mic className="size-4" />}
-          onClick={() => setCreating("now")}
-          data-testid="open-room"
-        >
-          {t("create")}
-        </Button>
+        tab === "hangouts" ? (
+          <NewButton onClick={() => setHangingOut(true)}>{t("hangouts.create")}</NewButton>
+        ) : (
+          <NewButton onClick={() => setCreating("now")} data-testid="open-room">
+            {t("create")}
+          </NewButton>
+        )
       }
     >
       <Tabs<SpacesTab>
@@ -71,7 +72,7 @@ export function SpacesScreen({ tab, tag }: { tab: SpacesTab; tag: string }) {
             onCreate={() => setCreating("now")}
           />
         )}
-        {tab === "hangouts" && <HangoutsTab />}
+        {tab === "hangouts" && <HangoutsTab creating={hangingOut} onCreating={setHangingOut} />}
         {tab === "mine" && <Mine onSchedule={() => setCreating("later")} />}
       </div>
       <SpaceForm

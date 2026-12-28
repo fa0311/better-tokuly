@@ -1012,9 +1012,9 @@ enum RegionKind {
 message Region {
   string id = 1;
   RegionKind kind = 2;
-  string name = 3;
-  // Localized name for the caller's language, when known.
-  string local_name = 4;
+  // In both languages: a region entered for the first time is pushed, and a
+  // push has no request to take one from.
+  tokuly.common.v1.LocalizedText name = 3;
   string country_code = 5;
   double area_km2 = 6;
   tokuly.common.v1.LatLng center = 7;

@@ -13,6 +13,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
+import { NewButton } from "#/components/new-button";
 import { EmptyState, ListSkeleton, LoadFailed, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sortable } from "#/components/sortable";
@@ -33,7 +34,7 @@ import {
   useUsageLog,
 } from "./data";
 import { PackRow } from "./parts";
-import { PersonalStamps } from "./personal";
+import { PersonalStamps, usePersonalStampMaker } from "./personal";
 import { GridSkeleton, StampGrid } from "./picker";
 import { StampImage } from "./stamp-image";
 import { StampSheet } from "./stamp-sheet";
@@ -54,8 +55,12 @@ export function LibraryScreen({ initialTab = "packs" }: { initialTab?: LibraryTa
   const [settled] = useDebounce(text.trim(), 250);
   const query = text.trim() && settled;
   const [opened, setOpened] = useState<stamp.Stamp>();
+  const maker = usePersonalStampMaker();
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="stamp-library-screen">
+      <NewButton testID="stamp-make" shown={tab === "personal"} onPress={maker.open}>
+        {t("library.make")}
+      </NewButton>
       <View className="px-4 pt-3 pb-1">
         <SearchField
           testID="stamp-library-search"
@@ -77,13 +82,14 @@ export function LibraryScreen({ initialTab = "packs" }: { initialTab?: LibraryTa
             />
           </View>
           {tab === "packs" && <InstalledPacks />}
-          {tab === "personal" && <PersonalStamps />}
+          {tab === "personal" && <PersonalStamps maker={maker} />}
           {tab === "favorites" && <Favorites onOpen={setOpened} />}
           {tab === "recents" && <Recents onOpen={setOpened} />}
           {tab === "purchased" && <Purchased />}
           {tab === "log" && <UsageLog onOpen={setOpened} />}
         </>
       )}
+      {maker.node}
       {opened?.stampRef && (
         <StampSheet stamp={opened.stampRef} item={opened} onClose={() => setOpened(undefined)} />
       )}
