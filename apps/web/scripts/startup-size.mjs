@@ -154,6 +154,9 @@
  * ふりかえり (#3126) is an entry of the navigation, and the addresses its kinds had read the query of its page before
  * anything else of it is loaded: the root had almost nothing left of its 287 kB and is at 287.1 kB. Its budget is
  * 291 kB, about 1.5 % above.
+ * A signed-in page had nothing left on main (223.0 of 223 kB). What a community's plan changes in the kept plans
+ * when a push of it comes (#3157) is 0.1 kB, in the background feature that hears it. The budget is 226 kB, about
+ * 1.5 % above what main had.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

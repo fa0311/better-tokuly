@@ -137,8 +137,10 @@ test("create a community, post a thread with a poll; a friend joins by invite co
   await theirs.getByRole("link", { name: "次の集まり、いつにする？" }).click();
   await expect(theirs).toHaveURL(new RegExp(`${threadUrl}$`));
   const theirPoll = theirs.getByRole("region", { name: "アンケート" });
-  await expect(theirPoll.getByText("投票すると結果が見られるよ")).toBeHidden();
+  const untilVoting = theirPoll.getByText("投票すると結果が見られるよ");
+  await expect(untilVoting).toBeVisible();
   await theirPoll.getByRole("button", { name: "日曜" }).click();
+  await expect(untilVoting).toBeHidden();
   await expect(theirPoll.getByText("100%（1票）")).toBeVisible();
   await expect(theirPoll.getByText("1人が投票")).toBeVisible();
 
