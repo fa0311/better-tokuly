@@ -40,6 +40,7 @@ export {
 } from "./draft";
 export {
   type EventDraft,
+  eventDraftOf,
   eventFields,
   eventMoment,
   newEventDraft,

@@ -5,8 +5,10 @@ import { community, media } from "@tokuly/api";
 import {
   communityKeys,
   type EventDraft,
+  eventDraftOf,
   eventFields,
   imageUrl,
+  newEventDraft,
   placesLeft,
   THREAD_TITLE_LENGTH,
 } from "@tokuly/core/community";
@@ -25,7 +27,6 @@ import {
   eventTimesProblem,
   eventUrlRule,
 } from "@tokuly/core/community/rules";
-import { minuteClock } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { MapPin, Video } from "lucide-react";
 import { Suspense, useState } from "react";
@@ -44,7 +45,7 @@ import { EmojiText } from "#/features/emoji";
 import { noteMade } from "#/features/engagement/next-step";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { PickPlaceDialog } from "#/features/places/find-place";
-import { useAccountTimeZone, zonedTime } from "#/lib/account-time";
+import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -219,18 +220,10 @@ export function EventsTab({ community: c }: { community: community.Community }) 
   );
 }
 
-const clock = (minute: number) => minuteClock(minute);
-
 interface EventForm extends EventDraft {
-  /** Where its pin is, while it has one (`pinning`). */
-  pin?: LatLng;
-  pinning: boolean;
   /** `null`: taken off; not there: as it was. */
   cover?: { assetId: string; preview: string } | null;
 }
-
-const pinOf = (place: community.EventPlace | undefined): LatLng | undefined =>
-  place?.location && { lat: place.location.lat, lng: place.location.lng };
 
 /** Creating or editing an event. Dates and times are on the account's clock. */
 export function EventFormDialog({
@@ -247,46 +240,13 @@ export function EventFormDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const zone = useAccountTimeZone();
-  const initialStart = event?.startsAt
-    ? zonedTime(Number(event.startsAt.seconds) * 1000, zone)
-    : // Tomorrow evening: a sensible place to start from.
-      { ...zonedTime(Date.now() + 24 * 3_600_000, zone), minute: 18 * 60 };
-  const initialEnd = event?.endsAt
-    ? zonedTime(Number(event.endsAt.seconds) * 1000, zone)
-    : undefined;
-
   const form = useAppForm({
-    defaultValues: {
-      title: event?.title ?? "",
-      description: event?.description ?? "",
-      date: initialStart.date,
-      time: clock(initialStart.minute),
-      endDate: initialEnd?.date ?? "",
-      endTime: initialEnd ? clock(initialEnd.minute) : "",
-      online: event?.online ?? false,
-      onlineUrl: event?.onlineUrl ?? "",
-      placeName: event?.place?.name ?? "",
-      address: event?.place?.address ?? "",
-      picked: event?.place && {
-        name: event.place.name,
-        placeId: event.place.placeId,
-        location: pinOf(event.place),
-      },
-      pin: pinOf(event?.place),
-      pinning: Boolean(event?.place?.location),
-      capacity: event?.capacity ? String(event.capacity) : "",
-    } as EventForm,
+    defaultValues: (event
+      ? eventDraftOf(event, zone)
+      : newEventDraft(Date.now(), zone)) as EventForm,
     onSubmit: async ({ value, formApi }) => {
-      const { pin, pinning, cover, picked, ...typed } = value;
-      const fields = eventFields(
-        // The place is where its pin is: moved, or taken off, it is a spot of its own.
-        { ...typed, picked: picked && pinning && same(pin, picked.location) ? picked : undefined },
-        zone,
-      );
-      const shared = {
-        ...fields,
-        place: fields.place && { ...fields.place, location: pinning ? pin : undefined },
-      };
+      const { cover, ...draft } = value;
+      const shared = eventFields(draft, zone);
       try {
         const { event: saved } = event
           ? await eventClient().updateEvent({
@@ -551,6 +511,3 @@ export function EventFormDialog({
     </form.AppForm>
   );
 }
-
-const same = (a: LatLng | undefined, b: LatLng | undefined) =>
-  a?.lat === b?.lat && a?.lng === b?.lng;

@@ -371,6 +371,7 @@ export default {
   places: {
     noRecentPosition: "現在地がわからないよ。位置情報をオンにして、もう一度ためしてね",
     pinHint: "マップを動かして、ピンを場所に合わせてね",
+    tapPinHint: "マップをタップすると、そこにピンが立つよ",
   },
   footprints: {
     recapSeen: "見たよ！",
