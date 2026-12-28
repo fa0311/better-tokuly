@@ -10,8 +10,6 @@ import { runningShares } from "./shares";
 export const ME_PARTS = ["sharing", "ghost", "safety", "trips", "shares"] as const;
 export type MePart = (typeof ME_PARTS)[number];
 
-export const isMePart = (id: string): id is MePart => (ME_PARTS as readonly string[]).includes(id);
-
 /** The line under the sheet's title at each part: a key of `map:`. */
 export const ME_SUBTITLES = {
   sharing: "me.subtitle",
