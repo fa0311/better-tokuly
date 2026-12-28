@@ -15,11 +15,13 @@ import {
   searchQueries,
   typedSuggestions,
 } from "@tokuly/core/search";
+import { SEARCH_ANSWERS } from "@tokuly/core/search/answers";
 import { useDebounce } from "use-debounce";
 import { toast } from "#/components/toast";
 import { placeClient } from "#/features/places/data";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useInApp } from "./in-app";
 
 export const searchClient = () => api().service(search.SearchService);
@@ -164,12 +166,15 @@ export function useHistoryActions() {
   const clear = useMutation({
     mutationFn: ({ client }: Input<null>) => client.clearRecentSearches({}),
     onMutate: () => patch((data) => ({ ...data, searches: [] })),
+    onSuccess: () => say(SEARCH_ANSWERS, "recent.cleared"),
     onError: (error, _input, context) => rollback(error, context),
     onSettled: settle,
   });
   const setPaused = useMutation({
     mutationFn: ({ client, value }: Input<boolean>) => client.setHistoryPaused({ paused: value }),
     onMutate: ({ value }) => patch((data) => ({ ...data, historyPaused: value })),
+    onSuccess: (_answer, { value: paused }) =>
+      say(SEARCH_ANSWERS, paused ? "recent.pausedToast" : "recent.resumed"),
     onError: (error, _input, context) => rollback(error, context),
     onSettled: settle,
   });

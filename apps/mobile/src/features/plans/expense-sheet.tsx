@@ -16,6 +16,7 @@ import {
   splitProblem,
   toExpenseInput,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   EXPENSE_FIELD_OF_REASON,
   EXPENSE_TITLE_MAX,
@@ -33,6 +34,7 @@ import { TextInput } from "#/components/sheet-text";
 import { Tabs } from "#/components/tabs";
 import { Field } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 
@@ -104,6 +106,7 @@ function ExpenseForm({
     onSuccess: (response) => {
       if (!response) return;
       refresh();
+      say(PLANS_ANSWERS, expense ? "split.saved" : "split.added");
       onDone();
     },
   });
@@ -125,6 +128,7 @@ function ExpenseForm({
     onSuccess: (response) => {
       if (!response) return;
       refresh();
+      say(PLANS_ANSWERS, "split.removed");
       onDone();
     },
     onError: showPlanError,

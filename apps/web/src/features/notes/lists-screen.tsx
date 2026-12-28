@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type common, maxItems, notes } from "@tokuly/api";
 import { inParts } from "@tokuly/core/friends";
 import { listKeys } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Globe, Lock, LogOut, MoreHorizontal, Pencil, Trash2, UserPlus, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +20,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -229,7 +231,10 @@ function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
     },
     onSuccess: async (next) => {
       storeList(queryClient, next);
-      toast.success(next?.following ? t("toast.followed") : t("toast.unfollowed"));
+      say(
+        NOTES_ANSWERS,
+        next?.following ? "notelists:toast.followed" : "notelists:toast.unfollowed",
+      );
       await queryClient.invalidateQueries({ queryKey: listKeys.followed });
     },
     onError: (error) => toast.error(errorMessage(error, LISTS_NS)),
@@ -293,7 +298,10 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
     },
     onSuccess: async (what) => {
       setConfirm(null);
-      toast.success(what === "delete" ? t("toast.listDeleted") : t("toast.left"));
+      say(
+        NOTES_ANSWERS,
+        what === "delete" ? "notelists:toast.listDeleted" : "notelists:toast.left",
+      );
       await queryClient.invalidateQueries({ queryKey: listKeys.all });
       if (what === "delete") {
         queryClient.removeQueries({ queryKey: listKeys.list(list.id) });
@@ -378,7 +386,7 @@ function Members({ list, own }: { list: notes.NoteList; own: boolean }) {
           },
       );
       storeList(queryClient, response.list);
-      toast.success(t("toast.removed"));
+      say(NOTES_ANSWERS, "notelists:toast.removed");
       await resetListTimeline(queryClient, list.id);
     },
     onError: (error) => toast.error(errorMessage(error, LISTS_NS)),
@@ -458,7 +466,7 @@ function AddMembers({
       ),
     onSuccess: (response, users) => {
       storeList(queryClient, response?.list);
-      toast.success(t("toast.addedPeople", { count: users.length }));
+      say(NOTES_ANSWERS, "notelists:toast.addedPeople", { count: users.length });
       onOpenChange(false);
     },
     onError: (error) => toast.error(errorMessage(error, LISTS_NS)),

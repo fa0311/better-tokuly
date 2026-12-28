@@ -8,14 +8,15 @@ import {
   friendQueries,
   refreshFollows,
 } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { orHeld, reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import { forgetUser } from "#/seams/forget-user";
 import { relationChanged } from "#/seams/relation-changed";
 import { useNewFriend } from "./new-friend";
@@ -56,9 +57,6 @@ export const useIncomingRequests = () => useQuery(friendQueries.incoming(friendC
 export const useOutgoingRequests = () => useQuery(friendQueries.outgoing(friendClient));
 export const useMyInvite = () => useQuery(friendQueries.invite(friendClient));
 
-const t = (key: string, options?: Record<string, unknown>) =>
-  i18n.t(key, { ns: "friends", ...options });
-
 /**
  * A request or an answer, as the account that tapped (`asAccount`: what comes
  * back after another account took over is not shown). After it everything
@@ -88,7 +86,7 @@ export function useRespond() {
     ({ request, accept }, { friend }) => {
       if (!accept) return;
       relationChanged(queryClient);
-      toast.success(t("toast.accepted"), next(request.from, friend?.reach));
+      say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(request.from, friend?.reach) });
     },
   );
 }
@@ -96,7 +94,7 @@ export function useRespond() {
 export const useCancelRequest = () =>
   useSocialMutation(
     (requestId: string) => friendClient().cancelFriendRequest({ requestId }),
-    () => toast(t("toast.cancelled")),
+    () => say(FRIENDS_ANSWERS, "friends:toast.cancelled"),
   );
 
 export function useSendRequest() {
@@ -115,8 +113,8 @@ export function useSendRequest() {
     ({ user }, result) => {
       if (result.relationship === identity.Relationship.FRIENDS) {
         relationChanged(queryClient);
-        toast.success(t("toast.accepted"), next(user));
-      } else toast(t("toast.sent"));
+        say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(user) });
+      } else say(FRIENDS_ANSWERS, "friends:toast.sent");
     },
   );
 }

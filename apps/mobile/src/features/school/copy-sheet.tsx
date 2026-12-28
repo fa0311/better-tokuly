@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
 import { refreshSchool } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_NAME_MAX, termNameRule } from "@tokuly/core/school/rules";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -11,7 +12,7 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { asAccount, NS, timetableClient, useTerms } from "./data";
 
 /** A friend's shared term copied into the caller's account: as a new term, or into one there is. */
@@ -65,12 +66,12 @@ function CopyForm({
           }),
         );
         if (!answer) return;
-        toast.success(t("copy.done", { count: answer.copiedEntryCount }), {
-          description:
-            answer.skippedEntryCount > 0
-              ? t("copy.skipped", { count: answer.skippedEntryCount })
-              : undefined,
-        });
+        say(
+          SCHOOL_ANSWERS,
+          "copy.done",
+          { count: answer.copiedEntryCount },
+          { detail: answer.skippedEntryCount > 0 && { count: answer.skippedEntryCount } },
+        );
         refreshSchool(queryClient, "timetable", "subjects");
         onDone();
         router.push({ pathname: "/school/timetable", params: { term: answer.term?.id ?? "" } });

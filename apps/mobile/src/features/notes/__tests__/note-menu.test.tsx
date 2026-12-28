@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay } from "#/lib/clipboard";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
@@ -17,7 +17,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn() },
 }));
-jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
+jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyAndSay: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ user: { id: "me" } }),
@@ -132,9 +132,13 @@ describe("a note's menu", () => {
     const sent = serverOf({ recordShare: { url: "https://tokuly.example/notes/n1" } });
     await menu(note());
     await fireEvent.press(screen.getByTestId("sheet-copy-link"));
-    await waitFor(() => expect(copyText).toHaveBeenCalledWith("https://tokuly.example/notes/n1"));
+    await waitFor(() =>
+      expect(copyAndSay).toHaveBeenCalledWith(
+        "https://tokuly.example/notes/n1",
+        "engagement:share.copied",
+      ),
+    );
     expect(sent[0]).toMatchObject(["recordShare", { subject: { id: "n1" } }]);
-    expect(said).toHaveBeenCalledWith("リンクをコピーしたよ！");
   });
 
   it("copies nothing under an account that took over meanwhile", async () => {
@@ -144,7 +148,7 @@ describe("a note's menu", () => {
     await fireEvent.press(screen.getByTestId("sheet-copy-link"));
     await waitFor(() => expect(sent).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(copyText).not.toHaveBeenCalled();
+    expect(copyAndSay).not.toHaveBeenCalled();
     expect(said).not.toHaveBeenCalled();
   });
 

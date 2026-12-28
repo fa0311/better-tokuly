@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type NotePlace, type PlaceStart, startedAt } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { placeKeys } from "@tokuly/core/places";
 import { MapPin, MapPinned, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -8,9 +9,9 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { placeClient } from "#/features/places/data";
 import { PickPlaceSheet } from "#/features/places/place-finder";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { positionSoon } from "#/platform/location";
 
@@ -71,7 +72,7 @@ export function PlaceForm({
       const position = await positionSoon();
       if (!open.current) return;
       if (position) onSave({ name: trimmed, lat: position.lat, lng: position.lng });
-      else toast.error(t("compose.placeNoLocation"));
+      else say(NOTES_ANSWERS, "compose.placeNoLocation");
     } finally {
       setLocating(false);
     }

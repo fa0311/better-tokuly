@@ -24,6 +24,7 @@ export default {
     sent: 'Sent "Let\'s hang!" to {{name}}',
     answerToast: '{{name}}: "Let\'s hang!"',
     answerToastOpen: "Open",
+    answerToastMessage: "“{{message}}”",
     profile: "{{name}} is free right now!",
     friendsTitle: "Friends who are free",
     emptyBody: "When someone is free, they show up here.",

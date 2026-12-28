@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, notes } from "@tokuly/api";
 import { notesKeys } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   MUTED_WORD_FIELD_OF_REASON,
   MUTED_WORD_MAX,
@@ -18,6 +19,7 @@ import { LoadFailed, Page, Section, Skeleton } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, muteClient } from "./data";
 
@@ -48,12 +50,12 @@ export function MutesScreen() {
   };
   const saveWords = async (words: Word[]) => {
     const saved = await change(() => muteClient().updateMutedWords({ words }));
-    if (saved) toast.success(t("mutes.saved"));
+    if (saved) say(NOTES_ANSWERS, "mutes.saved");
     return saved;
   };
-  const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "notes" }));
+  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: "notes" }));
   const show = (user: common.UserSummary) =>
-    change(() => muteClient().showRenotesFrom({ userId: user.id })).catch(say);
+    change(() => muteClient().showRenotesFrom({ userId: user.id })).catch(failed);
   const words: Word[] = (settings.data?.words ?? []).map(({ text, regex }) => ({ text, regex }));
   const form = useAppForm({
     defaultValues: { word: "", regex: false },
@@ -143,7 +145,7 @@ export function MutesScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("mutes.remove", { word: muted.text })}
                   disabled={saving}
-                  onPress={() => void saveWords(words.filter((_, i) => i !== index)).catch(say)}
+                  onPress={() => void saveWords(words.filter((_, i) => i !== index)).catch(failed)}
                   className="size-11 items-center justify-center"
                 >
                   <X size={16} color={colors["ink-soft"]} />

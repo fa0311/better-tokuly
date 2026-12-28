@@ -15,6 +15,7 @@ import {
   TIMEOUT_DEFAULT,
   TIMEOUTS,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { router } from "expo-router";
 import {
   Ban,
@@ -32,9 +33,9 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { ChoiceChips } from "#/components/choice-chips";
 import { useNameOf } from "#/components/identity";
 import { Field } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { messageFriend } from "#/features/friends/message";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 import { ReasonDialog } from "./manage/sheets";
@@ -78,9 +79,10 @@ export function MemberMenu({
         .setMemberRole({ communityId: c.id, userId, role }),
     (answer, role) => {
       store(answer);
-      toast.success(
-        t("members.roleDone", { name, role: t(`common:people.role.${ROLE_KEYS[role]}`) }),
-      );
+      say(COMMUNITY_ANSWERS, "members.roleDone", {
+        name,
+        role: t(`common:people.role.${ROLE_KEYS[role]}`),
+      });
     },
     { once: true },
   );
@@ -93,7 +95,7 @@ export function MemberMenu({
     ({ community: next }) => {
       if (next) storeCommunity(queryClient, next);
       refreshMembership(queryClient, c.id);
-      toast.success(t("members.transferDone", { name }));
+      say(COMMUNITY_ANSWERS, "members.transferDone", { name });
     },
     { once: true },
   );
@@ -105,7 +107,7 @@ export function MemberMenu({
         .clearTimeout({ communityId: c.id, userId }),
     (answer) => {
       store(answer);
-      toast(t("members.timeoutCleared", { name }));
+      say(COMMUNITY_ANSWERS, "members.timeoutCleared", { name });
     },
     { once: true },
   );
@@ -133,7 +135,15 @@ export function MemberMenu({
       else dropMember(queryClient, c.id, userId);
       if (kind === "ban")
         void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
-      toast(t(kind === "remove" ? "common:people.removed" : `members.${kind}Done`, { name }));
+      say(
+        COMMUNITY_ANSWERS,
+        kind === "remove"
+          ? "common:people.removed"
+          : kind === "ban"
+            ? "members.banDone"
+            : "members.timeoutDone",
+        { name },
+      );
     },
   );
 

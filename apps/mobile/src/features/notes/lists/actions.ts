@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, maxItems, notes } from "@tokuly/api";
 import { inParts } from "@tokuly/core/friends";
 import { listKeys, resetListTimeline, storeList } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { asAccount, listClient } from "../data";
 
 const ADDED_AT_ONCE = maxItems(notes.AddListMembersRequestSchema, "userIds") ?? 1;
@@ -11,8 +13,7 @@ const ADDED_AT_ONCE = maxItems(notes.AddListMembersRequestSchema, "userIds") ?? 
 /**
  * What the viewer does with note lists. Every write is sent as the account
  * that tapped; when another account took over meanwhile `asAccount` answers
- * nothing, and nothing follows (no cache edit, no navigation). A change shows
- * on the screen itself, so only a refusal gets a message.
+ * nothing, and nothing follows (no cache edit, no navigation, no word of it).
  */
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "notelists" }));
 
@@ -43,6 +44,7 @@ export function useSaveList(
       await queryClient.invalidateQueries({ queryKey: listKeys.all });
       // Going public can drop members; the timeline follows.
       if (list && list.public !== saved.public) await resetListTimeline(queryClient, list.id);
+      say(NOTES_ANSWERS, list ? "notelists:toast.listSaved" : "notelists:toast.listCreated");
       onSaved(saved);
     },
   });
@@ -65,6 +67,10 @@ export function useDropList(list: notes.NoteList, onDone: (what: "delete" | "lea
       await queryClient.invalidateQueries({ queryKey: listKeys.all });
       if (what === "delete") queryClient.removeQueries({ queryKey: listKeys.list(list.id) });
       else await resetListTimeline(queryClient, list.id);
+      say(
+        NOTES_ANSWERS,
+        what === "delete" ? "notelists:toast.listDeleted" : "notelists:toast.left",
+      );
       onDone(what);
     },
     onError: fail,
@@ -86,6 +92,10 @@ export function useFollowList(list: notes.NoteList) {
     onSuccess: async (next) => {
       if (!next) return;
       storeList(queryClient, next);
+      say(
+        NOTES_ANSWERS,
+        next.following ? "notelists:toast.followed" : "notelists:toast.unfollowed",
+      );
       await queryClient.invalidateQueries({ queryKey: listKeys.followed });
     },
     onError: fail,
@@ -130,6 +140,7 @@ export function useRemoveMember(listId: string) {
       if (!list) return;
       await queryClient.invalidateQueries({ queryKey: listKeys.members(listId) });
       storeList(queryClient, list);
+      say(NOTES_ANSWERS, "notelists:toast.removed");
       await resetListTimeline(queryClient, listId);
     },
     onError: fail,

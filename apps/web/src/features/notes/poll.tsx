@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
 import { castVote, NO_PICKS, patchNote, picksIn, pollFacts, togglePick } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { RemoteEmojiText } from "#/features/federation/remote-emoji-text";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { noteClient } from "./api";
@@ -56,7 +58,7 @@ export function NotePoll({
     const { poll: now, refused } = await castVote(noteClient(), note.id, poll, choices);
     if (now) patchNote(queryClient, note.id, (current) => ({ ...current, poll: now }));
     if (refused) toast.error(errorMessage(refused, { namespace: "notes" }));
-    else toast.success(t("poll.voted"));
+    else say(NOTES_ANSWERS, "poll.voted");
     setSending(false);
   };
 

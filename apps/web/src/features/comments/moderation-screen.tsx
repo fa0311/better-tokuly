@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { common, engagement } from "@tokuly/api";
+import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import { Ban, Check, EyeOff, Flag, MoreVertical, Trash2, UserSearch, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -170,7 +172,7 @@ function Received({ queue }: { queue?: boolean }) {
           : null,
       );
       refreshCounts();
-      toast.success(t("toast.approved"));
+      say(COMMENTS_ANSWERS, "toast.approved");
     },
     onError,
   });
@@ -185,7 +187,7 @@ function Received({ queue }: { queue?: boolean }) {
           : null,
       );
       refreshCounts();
-      toast.success(t("toast.hidden"));
+      say(COMMENTS_ANSWERS, "toast.hidden");
     },
     onError,
   });
@@ -196,7 +198,7 @@ function Received({ queue }: { queue?: boolean }) {
       setConfirming(null);
       patchRow(original.id, null);
       refreshCounts();
-      toast.success(t("toast.deleted"));
+      say(COMMENTS_ANSWERS, "toast.deleted");
     },
     onError: (error) => {
       setConfirming(null);
@@ -212,7 +214,7 @@ function Received({ queue }: { queue?: boolean }) {
       void queryClient.invalidateQueries({ queryKey: commentKeys.received });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
       refreshCounts();
-      toast.success(t("toast.blocked", { name: nameOf({ author: original.author }) }));
+      say(COMMENTS_ANSWERS, "toast.blocked", { name: nameOf({ author: original.author }) });
     },
     onError: (error) => {
       setConfirming(null);
@@ -431,7 +433,7 @@ function MyComments() {
       );
       void queryClient.invalidateQueries({ queryKey: [...commentKeys.all, "thread"] });
       void queryClient.invalidateQueries({ queryKey: [...commentKeys.all, "replies"] });
-      toast.success(t("toast.deleted"));
+      say(COMMENTS_ANSWERS, "toast.deleted");
     },
     onError: (error) => {
       setDeleting(null);

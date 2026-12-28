@@ -55,9 +55,7 @@ export default {
     hours: "{{count}}時間",
     days: "{{count}}日",
   },
-  share: {
-    copied: "コピーしたよ！",
-  },
+  share: {},
   discover: {
     my: "マイコミュニティ",
     find: "さがす",

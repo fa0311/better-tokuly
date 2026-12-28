@@ -2,14 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useNameOf } from "#/components/identity";
-import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
-import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import {
   followAccount,
   forgetReminder,
@@ -65,7 +65,7 @@ export default function SchoolBackground() {
           void queryClient.invalidateQueries({ queryKey: schoolKeys.studying });
           return;
         case "cheer": {
-          toast(i18n.t("school:study.cheered", { name: nameOf({ user: event.value.from }) }));
+          say(SCHOOL_ANSWERS, "study.cheered", { name: nameOf({ user: event.value.from }) });
           void queryClient.invalidateQueries({
             queryKey: schoolKeys.cheers(event.value.sessionId),
           });
@@ -76,26 +76,25 @@ export default function SchoolBackground() {
         }
         case "roomInvitation": {
           const { id: invitedTo, host, title } = event.value;
-          toast(i18n.t("school:rooms.invited", { name: nameOf({ user: host }), title }), {
-            action: {
-              label: i18n.t("school:rooms.open"),
-              onClick: () => router.push(`/school/room?roomId=${invitedTo}`),
-            },
-          });
+          say(
+            SCHOOL_ANSWERS,
+            "rooms.invited",
+            { name: nameOf({ user: host }), title },
+            { step: () => router.push(`/school/room?roomId=${invitedTo}`) },
+          );
           refreshSchool(queryClient, "rooms");
           return;
         }
         case "roomLeft": {
           takeSession(event.value.session);
           const reason = event.value.reason;
-          toast.success(
-            i18n.t(
-              reason === Leave.CLOSED
-                ? "school:rooms.left.closed"
-                : reason === Leave.REMOVED
-                  ? "school:rooms.left.removed"
-                  : "school:rooms.left.idle",
-            ),
+          say(
+            SCHOOL_ANSWERS,
+            reason === Leave.CLOSED
+              ? "rooms.left.closed"
+              : reason === Leave.REMOVED
+                ? "rooms.left.removed"
+                : "rooms.left.idle",
           );
           refreshSchool(queryClient, "rooms", "study");
           return;
@@ -167,7 +166,7 @@ export default function SchoolBackground() {
     if (!autoStopped) return;
     seenAutoStop();
     refreshSchool(queryClient, "study", "rooms");
-    toast(i18n.t("school:study.autoStopped"));
+    say(SCHOOL_ANSWERS, "study.autoStopped");
   }, [autoStopped, queryClient]);
 
   return null;

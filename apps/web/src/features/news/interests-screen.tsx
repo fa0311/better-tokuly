@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { interestShare, newsKeys } from "@tokuly/core/news";
+import { NEWS_ANSWERS } from "@tokuly/core/news/answers";
 import { Flame, Heart, RotateCcw, ThumbsDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { newsClient, useNewsTags, useNewsTrainingConsent } from "./api";
@@ -31,7 +33,7 @@ export function InterestsScreen() {
   const reset = useMutation({
     mutationFn: () => newsClient().resetNewsInterests({ clearHistory }),
     onSuccess: () => {
-      toast.success(t("interests.resetDone"));
+      say(NEWS_ANSWERS, "interests.resetDone");
       return queryClient.invalidateQueries({ queryKey: newsKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "news" })),

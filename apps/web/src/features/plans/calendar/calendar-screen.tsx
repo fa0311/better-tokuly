@@ -9,6 +9,7 @@ import {
   entryTitle,
   planQueries,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CalendarPlus, ChevronRight, Download, Hourglass } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { planClient, useCalendar } from "../api";
 import { CountdownDialog } from "../countdown/countdown-dialog";
@@ -95,7 +97,7 @@ export function CalendarScreen({
         ),
       );
     },
-    onSuccess: () => toast.success(t("calendar.exported", { count: entries.length })),
+    onSuccess: () => say(PLANS_ANSWERS, "calendar.exported", { count: entries.length }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });
   const planOnDay = () => {
@@ -131,7 +133,9 @@ export function CalendarScreen({
             aria-label={t("calendar.export")}
             loading={exportMonth.isPending}
             onClick={() =>
-              entries.length === 0 ? toast(t("calendar.exportEmpty")) : exportMonth.mutate()
+              entries.length === 0
+                ? say(PLANS_ANSWERS, "calendar.exportEmpty")
+                : exportMonth.mutate()
             }
           >
             {!exportMonth.isPending && <Download className="size-5" />}

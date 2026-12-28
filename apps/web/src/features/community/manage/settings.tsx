@@ -13,6 +13,7 @@ import {
   keepTyped,
   storeCommunity,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLeaveGuard } from "#/components/leave-guard";
@@ -21,6 +22,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "../api";
 import { CommunityFields } from "../community-form";
@@ -54,7 +56,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
         formApi.reset(saved);
         for (const field of Object.keys(typed) as (keyof CommunityDraft)[])
           if (typed[field] !== saved[field]) formApi.setFieldValue(field, typed[field]);
-        toast.success(t("saved"));
+        say(COMMUNITY_ANSWERS, "saved");
         // A new handle is a new address.
         if (next.handle !== c.handle)
           void guard.leave(() =>
@@ -81,7 +83,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: communityKeys.community(c.handle) });
       dropClosedCommunity(queryClient, c.id);
-      toast(t("manage.settings.closed"));
+      say(COMMUNITY_ANSWERS, "manage.settings.closed");
       void guard.leave(() => navigate({ to: "/communities" }));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),

@@ -8,6 +8,7 @@ import {
   isFavorites,
   type Subject,
 } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import {
   COLLECTION_FIELD_OF_REASON,
   COLLECTION_NAME_MAX,
@@ -23,8 +24,8 @@ import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FieldRow } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { bookmarkClient, refreshBookmarks, useBookmark, useCollectionsFor } from "./bookmarks";
 import { useEngagement } from "./data";
 
@@ -89,7 +90,7 @@ export function CollectionChooser({
   const creating = useStore(form.store, (state) => state.isSubmitting);
   const stopSaving = async () => {
     if ((await bookmark.remove()) === false) {
-      toast(t("bookmarks.removed"));
+      say(ENGAGEMENT_ANSWERS, "bookmarks.removed");
       onClose();
     }
   };

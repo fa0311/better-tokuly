@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { router } from "expo-router";
 import { ChevronRight, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -15,6 +16,7 @@ import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, useCircleName, useCircles } from "./circles";
@@ -67,7 +69,7 @@ export function CirclesScreen() {
       ),
     onSuccess: (response, circle) => {
       if (response === undefined) return;
-      toast.success(t("toast.deleted", { name: circle.name }));
+      say(FRIENDS_ANSWERS, "circles:toast.deleted", { name: circle.name });
       return queryClient.invalidateQueries({ queryKey: circleKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, NS)),

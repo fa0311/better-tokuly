@@ -9,6 +9,7 @@ import {
   ROLE_KEYS,
   refreshMembership,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import {
   communityClient,
@@ -199,7 +201,7 @@ function MyCommunities() {
     mutationFn: (communityId: string) => communityClient().cancelJoinRequest({ communityId }),
     onSuccess: () => {
       refreshMembership(queryClient);
-      toast(t("join.cancelled"));
+      say(COMMUNITY_ANSWERS, "join.cancelled");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

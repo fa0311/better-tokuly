@@ -9,9 +9,9 @@ import {
   schoolKeys,
   studyTime,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { ChevronLeft, ChevronRight, DoorOpen, Megaphone } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -21,6 +21,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, studyClient, toastError } from "./api";
 
@@ -44,12 +45,12 @@ export function CheerButton({
     mutationFn: () => studyClient().cheerStudy({ userId }),
     onSuccess: () => {
       setSent(true);
-      toast.success(t("study.cheerSent", { name }), { icon: "📣" });
+      say(SCHOOL_ANSWERS, "study.cheerSent", { name });
     },
     onError: (error) => {
       if (lastCheerStillCounts(error)) {
         setSent(true);
-        toast(t("study.cheerTooSoon"));
+        say(SCHOOL_ANSWERS, "study.cheerTooSoon");
       } else toastError(error);
     },
   });
@@ -173,7 +174,7 @@ export function Ranking() {
   const join = useMutation({
     mutationFn: () => settingsClient().updateSchoolSettings({ joinRanking: true }),
     onSuccess: () => {
-      toast.success(t("ranking.joined"));
+      say(SCHOOL_ANSWERS, "ranking.joined");
       refreshSchool(queryClient, "settings", "study");
     },
     onError: toastError,

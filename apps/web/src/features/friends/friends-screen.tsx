@@ -9,6 +9,7 @@ import {
   peopleQuery,
   requestNote,
 } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { type ClaimProblem, claimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/core/map";
 import { Check, Radar, ScanQrCode, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -27,6 +28,7 @@ import { reportFreshFix } from "#/features/map/own-location";
 import { requestAnswered } from "#/lib/announced";
 import { api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { relationChanged } from "#/seams/relation-changed";
 import { useLocations } from "#/stores/locations";
@@ -169,7 +171,12 @@ function Requests() {
       requestAnswered("friend", input.request.from?.id);
       if (input.accept) {
         relationChanged(queryClient);
-        toast.success(t("toast.accepted"), next(input.request.from, friend?.reach));
+        say(
+          FRIENDS_ANSWERS,
+          "friends:toast.accepted",
+          {},
+          { ...next(input.request.from, friend?.reach) },
+        );
       }
       return refresh();
     },
@@ -178,7 +185,7 @@ function Requests() {
   const cancel = useMutation({
     mutationFn: (requestId: string) => friendClient().cancelFriendRequest({ requestId }),
     onSuccess: () => {
-      toast.success(t("toast.cancelled"));
+      say(FRIENDS_ANSWERS, "friends:toast.cancelled");
       return refresh();
     },
     onError: (error) => toast.error(errorMessage(error)),

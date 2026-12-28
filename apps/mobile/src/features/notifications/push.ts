@@ -1,4 +1,5 @@
 import { clip, common, maxLength, notify } from "@tokuly/api";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { listOf } from "@tokuly/core/stored";
 import * as Device from "expo-device";
 import { getLocales } from "expo-localization";
@@ -10,6 +11,7 @@ import { giveUpForParked } from "#/features/session/parked";
 import { useMe, useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { APNS_SANDBOX } from "#/lib/config";
+import { say } from "#/lib/say";
 import { onVoipTokenChange, voipDeviceToken } from "#/platform/call-screen";
 import { platform } from "#/platform/device";
 import {
@@ -184,6 +186,9 @@ export async function enablePush(): Promise<void> {
   if (permission !== "granted" || !usePush.getState().available) return;
   await setChoice(userId, "on");
   await register(userId);
+  // One that could not be registered is said by the card.
+  if (stillFor(userId) && !usePush.getState().failed)
+    say(NOTIFICATIONS_ANSWERS, "push.toast.enabled");
 }
 
 /** No push for this account on this device any more. */
@@ -193,6 +198,7 @@ export async function disablePush(): Promise<void> {
   const client = pushClient();
   await setChoice(userId, "off");
   await unregister(client);
+  if (usePush.getState().userId === userId) say(NOTIFICATIONS_ANSWERS, "push.toast.disabled");
 }
 
 /**

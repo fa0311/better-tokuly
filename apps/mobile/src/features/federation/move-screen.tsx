@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Api, federation, toDate } from "@tokuly/api";
 import { federationKeys, federationQueries, typedAccount } from "@tokuly/core/federation";
+import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import {
   ALIAS_FIELD_OF_REASON,
   MOVE_FIELD_OF_REASON,
@@ -28,6 +29,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { MovedToRow } from "./remote-account";
 
@@ -120,7 +122,7 @@ function Moved({
         title={t("move.moved.undoTitle")}
         submitLabel={t("move.moved.undo")}
         send={(from, currentPassword) => service(from).undoAccountMove({ currentPassword })}
-        done={t("move.moved.undone")}
+        onDone={() => say(FEDERATION_ANSWERS, "move.moved.undone")}
       >
         <Text className="text-sm text-ink">{t("move.moved.undoBody")}</Text>
       </OwnerSheet>
@@ -141,7 +143,7 @@ function MoveHere({ settings }: { settings: federation.MoveSettings }) {
         );
         if (!answer) return;
         formApi.reset();
-        toast.success(t("move.in.added"));
+        say(FEDERATION_ANSWERS, "move.in.added");
         saved(answer.settings);
       } catch (error) {
         showRefusal(formApi, error, ALIAS_FIELD_OF_REASON, "federation");
@@ -192,7 +194,7 @@ function Aliases({ aliases }: { aliases: federation.AccountAlias[] }) {
       asAccount((account) => service(account.api).removeAccountAlias({ actorUrl })),
     onSuccess: (answer) => {
       if (!answer) return;
-      toast.success(t("move.in.removed"));
+      say(FEDERATION_ANSWERS, "move.in.removed");
       saved(answer.settings);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "federation" })),
@@ -330,7 +332,7 @@ function ConfirmMove({
       send={(from, currentPassword) =>
         service(from).moveAccount({ account: target.actorUrl, currentPassword })
       }
-      done={t("move.confirm.done")}
+      onDone={() => say(FEDERATION_ANSWERS, "move.confirm.done")}
     >
       <View className="flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
         <UserFace
@@ -366,7 +368,7 @@ function OwnerSheet({
   submitLabel,
   danger,
   send,
-  done,
+  onDone,
   children,
 }: {
   visible: boolean;
@@ -376,8 +378,8 @@ function OwnerSheet({
   submitLabel: string;
   danger?: boolean;
   send(from: Api, currentPassword: string): Promise<{ settings?: federation.MoveSettings }>;
-  /** Said once the server has done it. */
-  done: string;
+  /** Says it, once the server has done it. */
+  onDone(): void;
   children: ReactNode;
 }) {
   const { t } = useTranslation(["federation", "common"]);
@@ -392,7 +394,7 @@ function OwnerSheet({
         const answer = await asAccount((account) => send(account.api, value.password));
         if (!answer) return;
         close();
-        toast.success(done);
+        onDone();
         saved(answer.settings);
       } catch (error) {
         setRefused(refuseFields(formApi, error, MOVE_FIELD_OF_REASON, "federation"));

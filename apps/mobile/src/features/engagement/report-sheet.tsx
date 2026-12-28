@@ -1,7 +1,9 @@
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { reportText } from "@tokuly/core/engagement/rules";
 import type { Evidence } from "@tokuly/secret-talk/evidence";
+import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,8 +13,12 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 
 const { ReportCategory } = engagement;
+
+/** The step after a report: what became of the ones the viewer sent. */
+export const viewMyReports = () => router.push("/activity?tab=reports");
 
 /** The categories in the order they are offered; their names are `engagement:report.categories.<key>`. */
 const REPORT_CATEGORIES = [
@@ -71,11 +77,10 @@ export function ReportSheet({
           evidenceAssetIds,
         });
       });
-      if (sent) toast.success(t("report.sent"));
+      if (sent) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });
     } catch (error) {
-      toast.error(
-        ready ? errorMessage(error, { namespace: "engagement" }) : t("report.filesFailed"),
-      );
+      if (ready) toast.error(errorMessage(error, { namespace: "engagement" }));
+      else say(ENGAGEMENT_ANSWERS, "report.filesFailed");
     } finally {
       if (waiting !== undefined) toast.dismiss(waiting);
     }

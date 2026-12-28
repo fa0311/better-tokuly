@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
 import { followKeys, followRequestCount, refreshFollows } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { toast } from "#/components/toast";
 import { federationClient } from "#/features/federation/follow-requests";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { followClient } from "./data";
 
 /** The 鍵アカウント switch and the way to the waiting requests, as `/settings/follows` of the web. */
@@ -57,13 +59,13 @@ export function FollowSettingsScreen() {
       queryClient.setQueryData<social.GetFollowSettingsResponse>(followKeys.settings, (before) =>
         before ? { ...before, settings: answer.settings } : before,
       );
-      toast.success(
+      say(
+        FRIENDS_ANSWERS,
         now
-          ? t("settings.lockedToast")
+          ? "settings.lockedToast"
           : pending > 0
-            ? // The server lets them in one after the other and tells as it goes (`FOLLOW_PUSHES`).
-              t("settings.approvingToast")
-            : t("settings.unlockedToast"),
+            ? "settings.approvingToast"
+            : "settings.unlockedToast",
       );
       await refreshFollows(queryClient);
     } catch (error) {

@@ -6,9 +6,10 @@ import {
   withRead,
   withRemoved,
 } from "@tokuly/core/notifications";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
-import { useTranslation } from "#/lib/use-translation";
+import { say } from "#/lib/say";
 import { applyUnread, inboxClient, rereadInbox, updateInboxLists } from "./api";
 import { openTargetPath } from "./target";
 
@@ -68,7 +69,6 @@ export function openNotification(
 
 /** The inbox's write actions, with their toasts. */
 export function useInboxActions() {
-  const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const onError = (error: unknown) => toast.error(errorMessage(error));
 
@@ -89,7 +89,7 @@ export function useInboxActions() {
     onSuccess: (response) => {
       applyUnread(queryClient, response.unread);
       if (response.markedCount > 0)
-        toast.success(t("toast.markedRead", { count: response.markedCount }));
+        say(NOTIFICATIONS_ANSWERS, "toast.markedRead", { count: response.markedCount });
     },
     onError,
   });
@@ -114,10 +114,10 @@ export function useInboxActions() {
       ),
     onSuccess: (response) => {
       applyUnread(queryClient, response.unread);
-      toast.success(
-        response.deletedCount > 0
-          ? t("toast.cleared", { count: response.deletedCount })
-          : t("toast.nothingToClear"),
+      say(
+        NOTIFICATIONS_ANSWERS,
+        response.deletedCount > 0 ? "toast.cleared" : "toast.nothingToClear",
+        { count: response.deletedCount },
       );
     },
     onError,

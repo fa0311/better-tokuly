@@ -25,6 +25,7 @@ import {
   replyAudience,
   startedAt,
 } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   BarChart3,
   CalendarClock,
@@ -69,6 +70,7 @@ import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
 import { currentPosition } from "#/lib/permissions";
+import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -282,7 +284,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const close = () => {
     if (touched) {
       saveDraft(user.id, key, { text, audience: chosenAudience, contentWarning, adultsOnly });
-      if (text.trim()) toast(t("compose.draftSaved"));
+      if (text.trim()) say(NOTES_ANSWERS, "compose.draftSaved");
     }
     closeCompose();
   };
@@ -324,12 +326,12 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
       discardDraft(user.id, key);
       closeCompose();
       void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
-      toast.success(t(scheduled ? "toast.scheduled" : "toast.draftSaved"), {
-        action: {
-          label: t("toast.toDrafts"),
-          onClick: () => void navigate({ to: "/notes/drafts" }),
-        },
-      });
+      say(
+        NOTES_ANSWERS,
+        scheduled ? "toast.scheduled" : "toast.draftSaved",
+        {},
+        { step: () => void navigate({ to: "/notes/drafts" }) },
+      );
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
@@ -362,7 +364,12 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     onSuccess: (note) => {
       discardDraft(user.id, key);
       closeCompose();
-      toast.success(t(context.replyTo ? "toast.replied" : "toast.posted"), next(noteThings(note)));
+      say(
+        NOTES_ANSWERS,
+        context.replyTo ? "toast.replied" : "toast.posted",
+        {},
+        { ...next(noteThings(note)) },
+      );
     },
     onError: (error) => {
       // The rules changed since they were agreed to: the agreement comes up again.
@@ -895,7 +902,7 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: NotePlace): void; onCan
       } catch {
         if (!open.current) return;
         setLocating(false);
-        toast.error(t("compose.placeNoLocation"));
+        say(NOTES_ANSWERS, "compose.placeNoLocation");
       }
     })();
   };

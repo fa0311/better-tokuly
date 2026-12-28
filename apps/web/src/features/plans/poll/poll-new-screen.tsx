@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import { pollFormSlots, type TimeRange, toCreatePollRequest } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   POLL_FIELD_OF_REASON,
   POLL_TITLE_MAX,
@@ -12,13 +13,13 @@ import {
   pollTitleRule,
 } from "@tokuly/core/plans/rules";
 import { Plus, X } from "lucide-react";
-import { toast } from "sonner";
 import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { pollClient, rememberPoll } from "../api";
 import { formatDay, fromDateTimeInput, planTimeZone } from "../dates";
@@ -55,7 +56,7 @@ export function PollNewScreen() {
           ),
         );
         rememberPoll(queryClient, poll);
-        toast.success(t("poll.created"));
+        say(PLANS_ANSWERS, "poll.created");
         if (poll)
           void navigate({
             to: "/plans/polls/$pollId",

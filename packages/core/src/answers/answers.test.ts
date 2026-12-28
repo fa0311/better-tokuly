@@ -42,9 +42,12 @@ const shared = read(sourcesUnder(CORE)).filter(
  */
 const STAFF = /\/admin[^/]*(\.tsx?$|\/)/;
 
-/** What is said of an action by hand; an error in the server's words is the same everywhere. */
+/**
+ * What is said of an action by hand. An error's words come from what went wrong (the server's, or a
+ * rule of core that gives its reason), never from a key picked at the toast.
+ */
 const BY_HAND =
-  /\btoast(?:\.(?:success|info|message|warning))?\(|\btoast\.error\((?!\s*(?:errorMessage|\w+ErrorMessage)\()/;
+  /\btoast(?:\.(?:success|info|message|warning))?\(|\btoast\.error\(\s*(?:i18n\.)?t\(/;
 
 async function tableOf(file: string): Promise<{ name: string; table: Answers }> {
   const [entry] = Object.entries((await import(file)) as Record<string, Answers>);
@@ -74,8 +77,10 @@ describe.each(tables)("what $area says", ({ area, file }) => {
     const quiet: string[] = [];
     for (const client of ["web", "app"] as const) {
       const text = [
-        ...APPS[client].filter((source) => source.text.includes(name)),
-        ...shared.filter(({ path }) => path.startsWith(join(CORE, area))),
+        ...APPS[client].filter(
+          ({ text }) => text.includes(name) || (area === "copy" && text.includes("copyAndSay")),
+        ),
+        ...shared,
       ]
         .map((source) => source.text)
         .join("\n");

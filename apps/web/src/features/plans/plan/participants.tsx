@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { canInvite, rsvpKey } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { Crown, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPlan, planClient } from "../api";
@@ -45,11 +47,9 @@ export function Participants({ plan }: { plan: plans.Plan }) {
     onSuccess: (response) => {
       setInviting(false);
       // People who left by their own choice are skipped without a word.
-      toast.success(
-        response.invitedCount > 0
-          ? t("people.invited", { count: response.invitedCount })
-          : t("people.invitedNone"),
-      );
+      say(PLANS_ANSWERS, response.invitedCount > 0 ? "people.invited" : "people.invitedNone", {
+        count: response.invitedCount,
+      });
     },
     onError,
   });
@@ -70,7 +70,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
       ),
     onSuccess: () => {
       setConfirming(undefined);
-      toast(t("people.removed"));
+      say(PLANS_ANSWERS, "people.removed");
     },
     onError,
   });

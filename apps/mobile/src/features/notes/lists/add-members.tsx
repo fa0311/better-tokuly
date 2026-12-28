@@ -1,7 +1,8 @@
 import type { notes } from "@tokuly/api";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { useTranslation } from "react-i18next";
 import { PeoplePickerSheet } from "#/components/people-picker";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { useAddMembers } from "./actions";
 
 /** The sheet for finding people by name and putting them on the list. */
@@ -37,7 +38,7 @@ export function AddMembers({
           {
             onSuccess: (done) => {
               if (!done) return;
-              toast.success(t("toast.addedPeople", { count: users.length }));
+              say(NOTES_ANSWERS, "notelists:toast.addedPeople", { count: users.length });
               onClose();
             },
           },

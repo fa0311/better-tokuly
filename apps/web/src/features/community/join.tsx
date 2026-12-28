@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import { inviteCodeOf, refreshMembership, storeCommunity } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "./api";
 
@@ -37,7 +39,7 @@ export function useJoin(c: community.Community): {
   const done = (joined: community.JoinCommunityResponse) => {
     if (joined.community) storeCommunity(queryClient, joined.community);
     refreshMembership(queryClient, c.id);
-    toast.success(joined.status === S.MEMBER ? t("join.welcome") : t("join.requested"));
+    say(COMMUNITY_ANSWERS, joined.status === S.MEMBER ? "join.welcome" : "join.requested");
   };
   const join = useMutation({
     mutationFn: () => communityClient().joinCommunity({ communityId: c.id }),
@@ -49,7 +51,7 @@ export function useJoin(c: community.Community): {
     onSuccess: () => {
       setWithdrawing(false);
       refreshMembership(queryClient, c.id);
-      toast(t("join.cancelled"));
+      say(COMMUNITY_ANSWERS, "join.cancelled");
     },
     onError,
   });

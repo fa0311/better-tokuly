@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
@@ -9,6 +10,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useJoinRequests } from "../api";
 import { Age, Notice } from "../parts";
@@ -25,7 +27,7 @@ export function RequestsSection({ community: c }: { community: community.Communi
       void queryClient.invalidateQueries({ queryKey: communityKeys.requests(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.memberLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
-      toast(approve ? t("manage.requests.approved") : t("manage.requests.declined"));
+      say(COMMUNITY_ANSWERS, approve ? "manage.requests.approved" : "manage.requests.declined");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

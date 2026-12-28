@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { type common, maxItems, social } from "@tokuly/api";
 import { circleCandidatesToPick, inParts } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { BellOff, Pencil, Plus, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +20,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, useCircleName } from "./circles-screen";
@@ -54,7 +56,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
         circleClient().addCircleMembers({ circleId, userIds }),
       ),
     onSuccess: (_, users) => {
-      toast.success(t("toast.added", { count: users.length }));
+      say(FRIENDS_ANSWERS, "circles:toast.added", { count: users.length });
       setAdding(false);
     },
     onError: (error) => toast.error(errorMessage(error, NS)),
@@ -77,7 +79,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
           },
       );
       if (response.circle) queryClient.setQueryData(circleKeys.circle(circleId), response.circle);
-      toast.success(t("toast.removedMember"));
+      say(FRIENDS_ANSWERS, "circles:toast.removedMember");
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: circleKeys.list }),
         queryClient.invalidateQueries({ queryKey: ["social", "circles", "candidates", circleId] }),

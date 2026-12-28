@@ -28,7 +28,7 @@ import { LoadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useShareSheet } from "#/features/engagement/share-sheet";
-import { canCopy, copyText } from "#/lib/clipboard";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { conversationClient, inviteClient, useConversation } from "./data";
@@ -248,14 +248,7 @@ function InviteDetail({
     },
     onError: failed,
   });
-  const copy = async () => {
-    try {
-      await copyText(invite.url);
-      toast.success(t("invite.copied"));
-    } catch {
-      toast.error(t("common:actions.copyFailed"));
-    }
-  };
+  const copy = () => copyAndSay(invite.url, "engagement:share.copied");
 
   return (
     <Page testID="group-invite-detail">

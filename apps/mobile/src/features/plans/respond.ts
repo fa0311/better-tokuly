@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { answerPlan, planKeys, showMyRsvp } from "@tokuly/core/plans";
-import { useTranslation } from "react-i18next";
-import { toast } from "#/components/toast";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { asViewer, showPlanError } from "./actions";
 
 /** The three answers to a plan, in their one order. */
@@ -21,7 +21,6 @@ export function useMyPart(plan: plans.Plan): plans.PlanParticipant | undefined {
 
 /** Answers a plan: shown at once, confirmed by the server. Without a `comment` the one given stays. */
 export function useRespond(plan: plans.Plan, onAnswered?: () => void) {
-  const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
   const mine = useMyPart(plan);
   return useMutation({
@@ -46,7 +45,16 @@ export function useRespond(plan: plans.Plan, onAnswered?: () => void) {
       if (!response) return;
       onAnswered?.();
       if (asked === plans.Rsvp.GOING && response.rsvp === plans.Rsvp.WAITLISTED)
-        toast(t("rsvp.waitlistedToast"));
+        say(PLANS_ANSWERS, "rsvp.waitlistedToast");
+      else
+        say(
+          PLANS_ANSWERS,
+          asked === plans.Rsvp.GOING
+            ? "rsvp.toast.going"
+            : asked === plans.Rsvp.MAYBE
+              ? "rsvp.toast.maybe"
+              : "rsvp.toast.declined",
+        );
     },
     onError: (error, _asked, context) => {
       // Only the answer goes back: whatever else arrived meanwhile stays.

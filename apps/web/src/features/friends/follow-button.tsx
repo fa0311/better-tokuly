@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type identity, social, toDate } from "@tokuly/api";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { BellRing, Clock, UserMinus, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useUntilReread } from "#/lib/until-reread";
 import { useTranslation } from "#/lib/use-translation";
 import { relationChanged } from "#/seams/relation-changed";
@@ -71,10 +73,10 @@ export function FollowButton({
     onSuccess: (response) => {
       setState(response.state);
       if (response.state === social.FollowState.FOLLOWING) relationChanged(queryClient);
-      toast.success(
-        response.state === social.FollowState.REQUESTED
-          ? t("toast.requested", { name: nameOf({ user }) })
-          : t("toast.followed", { name: nameOf({ user }) }),
+      say(
+        FRIENDS_ANSWERS,
+        response.state === social.FollowState.REQUESTED ? "toast.requested" : "toast.followed",
+        { name: nameOf({ user }) },
       );
       return refreshFollows(queryClient);
     },
@@ -87,8 +89,9 @@ export function FollowButton({
       relationChanged(queryClient);
       setSheet(false);
       setWithdrawing(false);
-      toast.success(
-        state === social.FollowState.REQUESTED ? t("toast.withdrawn") : t("toast.unfollowed"),
+      say(
+        FRIENDS_ANSWERS,
+        state === social.FollowState.REQUESTED ? "toast.withdrawn" : "toast.unfollowed",
       );
       return refreshFollows(queryClient);
     },
@@ -183,7 +186,7 @@ function FollowingSheet({
         (current) => (current ? { ...current, prefs: response.prefs } : current),
       );
       if (input.muted !== undefined)
-        toast.success(input.muted ? t("toast.muted") : t("toast.unmuted"));
+        say(FRIENDS_ANSWERS, input.muted ? "toast.muted" : "toast.unmuted");
       return queryClient.invalidateQueries({ queryKey: followKeys.lists });
     },
     onError: (error) => toast.error(errorMessage(error, NS)),

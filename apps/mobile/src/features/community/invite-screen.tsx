@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import { categoryOf, isMember, refreshMembership, storeCommunity } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { asAccount, communityClient, NS, useInvitePreview } from "./data";
 import { CommunityIcon, useMemberCount } from "./parts";
 
@@ -43,7 +45,7 @@ export function InviteScreen({ code }: { code: string }) {
       const { community: joined, status } = answer;
       if (joined) storeCommunity(queryClient, joined);
       refreshMembership(queryClient, joined?.id);
-      if (status === community.MembershipStatus.MEMBER) toast(t("join.welcome"));
+      if (status === community.MembershipStatus.MEMBER) say(COMMUNITY_ANSWERS, "join.welcome");
       open();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));

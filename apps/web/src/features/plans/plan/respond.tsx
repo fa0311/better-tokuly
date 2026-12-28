@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { showMyRsvp } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
-import { useTranslation } from "#/lib/use-translation";
+import { say } from "#/lib/say";
 import { useMe } from "#/stores/session";
 import { answerPlan, keys, planClient } from "../api";
 
@@ -22,7 +23,6 @@ export function useMyPart(plan: plans.Plan): plans.PlanParticipant | undefined {
 
 /** Answers a plan: shown at once, confirmed by the server. Without a `comment` the one given stays. */
 export function useRespond(plan: plans.Plan, onAnswered?: () => void) {
-  const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
   const mine = useMyPart(plan);
   return useMutation({
@@ -45,12 +45,15 @@ export function useRespond(plan: plans.Plan, onAnswered?: () => void) {
       void queryClient.invalidateQueries({ queryKey: keys.split(plan.id) });
       onAnswered?.();
       if (asked === plans.Rsvp.GOING && response.rsvp === plans.Rsvp.WAITLISTED)
-        toast(t("rsvp.waitlistedToast"));
+        say(PLANS_ANSWERS, "rsvp.waitlistedToast");
       else
-        toast.success(
-          t(
-            `rsvp.toast.${asked === plans.Rsvp.GOING ? "going" : asked === plans.Rsvp.MAYBE ? "maybe" : "declined"}`,
-          ),
+        say(
+          PLANS_ANSWERS,
+          asked === plans.Rsvp.GOING
+            ? "rsvp.toast.going"
+            : asked === plans.Rsvp.MAYBE
+              ? "rsvp.toast.maybe"
+              : "rsvp.toast.declined",
         );
     },
     onError: (error, _asked, context) => {

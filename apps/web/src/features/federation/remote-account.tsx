@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, create, errorReason, federation } from "@tokuly/api";
 import { hostOfAddress } from "@tokuly/core/federation";
+import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import type { TFunction } from "i18next";
 import { ArrowRight, Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
@@ -13,6 +14,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys } from "./data";
 import { RemoteEmojiText } from "./remote-emoji-text";
@@ -62,7 +64,6 @@ export function RemoteInitial({
 
 /** Follow, unfollow, block and unblock an account elsewhere; the cache follows each answer. */
 function useAccountActions(account: federation.RemoteAccount) {
-  const { t } = useTranslation("federation");
   const queryClient = useQueryClient();
   const settle = (next: Partial<federation.RemoteAccount>) => {
     // Both the lookup by address and by actor URL show the same account.
@@ -88,7 +89,7 @@ function useAccountActions(account: federation.RemoteAccount) {
     follow: useMutation({
       mutationFn: () => federationClient().followRemoteAccount({ actorUrl }),
       onSuccess: (response) => {
-        toast.success(t("account.followed"));
+        say(FEDERATION_ANSWERS, "account.followed");
         return settle({ followState: response.account?.followState });
       },
       onError: (error) => {
@@ -110,7 +111,7 @@ function useAccountActions(account: federation.RemoteAccount) {
     unfollow: useMutation({
       mutationFn: () => federationClient().unfollowRemoteAccount({ actorUrl }),
       onSuccess: () => {
-        toast.success(t("account.unfollowed"));
+        say(FEDERATION_ANSWERS, "account.unfollowed");
         return settle({ followState: federation.RemoteFollowState.UNSPECIFIED });
       },
       onError: failed,
@@ -118,7 +119,7 @@ function useAccountActions(account: federation.RemoteAccount) {
     block: useMutation({
       mutationFn: () => federationClient().blockRemoteAccount({ actorUrl }),
       onSuccess: () => {
-        toast.success(t("account.blockedToast"));
+        say(FEDERATION_ANSWERS, "account.blockedToast");
         return settle({ blocked: true, followState: federation.RemoteFollowState.UNSPECIFIED });
       },
       onError: failed,
@@ -129,7 +130,9 @@ function useAccountActions(account: federation.RemoteAccount) {
         else await federationClient().unhideRemoteServer({ host });
       },
       onSuccess: (_, hidden) => {
-        toast.success(t(hidden ? "servers.hidden" : "servers.shown", { host: shownName(host) }));
+        say(FEDERATION_ANSWERS, hidden ? "servers.hidden" : "servers.shown", {
+          host: shownName(host),
+        });
         return settle({ serverHidden: hidden });
       },
       onError: failed,
@@ -137,7 +140,7 @@ function useAccountActions(account: federation.RemoteAccount) {
     unblock: useMutation({
       mutationFn: () => federationClient().unblockRemoteAccount({ actorUrl }),
       onSuccess: () => {
-        toast.success(t("account.unblockedToast"));
+        say(FEDERATION_ANSWERS, "account.unblockedToast");
         return settle({ blocked: false });
       },
       onError: failed,

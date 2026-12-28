@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement, media } from "@tokuly/api";
+import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
   COMMENT_INPUT_MAX,
   COMMENT_MAX,
@@ -23,6 +24,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
@@ -168,7 +170,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
       } else {
         updateThread(queryClient, thread.subject, (data) => withComment(data, comment, true));
       }
-      if (!published) toast.message(t("composer.held"));
+      if (!published) say(COMMENTS_ANSWERS, "composer.held");
       setText("");
       setStamp(null);
       setImage(null);

@@ -515,7 +515,8 @@ an icon, a description or a third choice.
   or when something happened by itself (a level reached, a new cell), is a line of the area's table,
   `packages/core/src/<area>/answers.ts`: the key of its words, how it is meant (done, told, warned, failed) and the
   step on its button. A screen says it with `say(TABLE, key, values)` of `#/lib/say` and calls no `toast` of its own
-  but `toast.error(errorMessage(error))`. `answers/answers.test.ts` there fails when a line is missing in a language,
+  but `toast.error` with the words of what went wrong (`errorMessage(error)`). What is copied goes through `copyAndSay`
+  (`#/lib/clipboard`), and why a button cannot be pressed now, in core's words, through `explain`. `answers/answers.test.ts` there fails when a line is missing in a language,
   when only one app says it (a line only one of them can say names the reason, `only`), and when a screen of an area
   that has a table says something past it. When a pushed event is worth telling is a rule in `packages/core` as well
   (`quest/live.ts`, `footprints/live.ts`); an app only draws it.

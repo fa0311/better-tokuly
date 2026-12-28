@@ -9,6 +9,7 @@ import {
   timeoutUntilMs,
   upsertReply,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { Stack } from "expo-router";
 import {
   ArrowDownUp,
@@ -37,6 +38,7 @@ import { StampPicker } from "#/features/stamps/picker";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import {
   asAccount,
@@ -229,6 +231,7 @@ function ThreadHead({
         each.viewer ? { ...each, viewer: { ...each.viewer, following: now } } : each,
       );
       void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
+      say(COMMUNITY_ANSWERS, now ? "follow.on" : "follow.off");
     } catch (error) {
       complain(error);
     }
@@ -453,7 +456,10 @@ function ReplyComposer({
       onClearReplyTo();
       if (reply) {
         upsertReply(queryClient, reply);
-        if (reply.state === community.PostState.HIDDEN) toast(t("compose.held"));
+        say(
+          COMMUNITY_ANSWERS,
+          reply.state === community.PostState.HIDDEN ? "compose.held" : "compose.replied",
+        );
       }
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });

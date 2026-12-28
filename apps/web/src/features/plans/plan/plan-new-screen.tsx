@@ -10,6 +10,7 @@ import {
   startPeople,
   toCreateRequest,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { PLAN_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import { noteMade } from "#/features/engagement/next-step";
 import { endMeet } from "#/features/map/meet-store";
 import { api } from "#/lib/api";
 import { loadNow } from "#/lib/load-module";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { planClient, rememberPlan, useFriends } from "../api";
@@ -97,7 +99,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
       const { refusal } = await shareInto(queryClient, share, [group]);
       if (refusal) throw refusal;
     } catch {
-      toast.error(t("plan.start.notShared"));
+      say(PLANS_ANSWERS, "plan.start.notShared");
     }
   };
 

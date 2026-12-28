@@ -11,6 +11,7 @@ import {
   THREAD_TITLE_LENGTH,
   type ThreadPollDraft,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
   communityTitleRule,
   NEW_THREAD_FIELD_OF_REASON,
@@ -27,11 +28,11 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { Field } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, boardClient, MAX_IMAGES, NS, useChannels, useCommunity } from "./data";
 import { CommunityMissing } from "./parts";
@@ -69,7 +70,10 @@ export function ComposeThreadScreen({
       const { thread } = answer;
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
-      if (thread?.state === community.PostState.HIDDEN) toast(t("compose.held"));
+      say(
+        COMMUNITY_ANSWERS,
+        thread?.state === community.PostState.HIDDEN ? "compose.held" : "compose.posted",
+      );
       router.back();
       if (thread) router.push(`/g/${c.handle}/t/${thread.shortId}`);
     },

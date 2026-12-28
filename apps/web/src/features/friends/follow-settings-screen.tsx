@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { followRequestCount } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { ChevronRight, Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { federationClient } from "#/features/federation/data";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
 
@@ -38,12 +40,13 @@ export function FollowSettingsScreen() {
         ...settings.data,
         settings: response.settings,
       });
-      toast.success(
+      say(
+        FRIENDS_ANSWERS,
         response.settings?.locked
-          ? t("settings.lockedToast")
+          ? "settings.lockedToast"
           : pending > 0
-            ? t("settings.approvingToast")
-            : t("settings.unlockedToast"),
+            ? "settings.approvingToast"
+            : "settings.unlockedToast",
       );
       return refreshFollows(queryClient);
     },
