@@ -6,7 +6,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton, NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, HeaderButton, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
@@ -50,10 +50,15 @@ export function PlansScreen({
           {tab === "moments" && (
             <NewButton onClick={() => setCreating(true)}>{t("countdown.newTitle")}</NewButton>
           )}
-          {/* Last, so that it stands still from tab to tab. */}
-          <HeaderButton to="/plans/calendar" label={t("calendar.title")}>
-            <CalendarDays className="size-5" />
-          </HeaderButton>
+          {/* Last, so that it stands still from tab to tab; its name where there is room for it. */}
+          <Link
+            to="/plans/calendar"
+            aria-label={t("calendar.title")}
+            className="pressable sticker-sm inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-sm font-bold sm:px-4"
+          >
+            <CalendarDays className="size-4" />
+            <span className="max-sm:hidden">{t("calendar.title")}</span>
+          </Link>
         </>
       }
     >
