@@ -135,8 +135,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::No,
         words: (
-            "コインを使う・デイリーボーナスを受け取る（コインの購入や出金はできないよ）",
-            "Spend coins and claim the daily bonus (never buys coins or cashes out)",
+            "コインを使う・デイリーボーナスやミッションの報酬を受け取る（コインの購入や出金はできないよ）",
+            "Spend coins, claim the daily bonus and collect mission rewards (never buys coins or cashes out)",
         ),
     },
     Scope {
@@ -530,8 +530,8 @@ const SCOPES: &[Scope] = &[
         sensitive: false,
         bots: Bots::Yes,
         words: (
-            "ミッションの入れ替え、バッジと称号の表示設定（ストリーク復活にはコインの許可も必要だよ。ミッションの報酬は受け取れないよ）",
-            "Reroll missions, choose the badges and title you show (restoring a streak also needs the coin permission; never collects a mission's reward)",
+            "ミッションの入れ替え、バッジと称号の表示設定（ミッションの報酬の受け取りとストリーク復活にはコインの許可も必要だよ）",
+            "Reroll missions, choose the badges and title you show (collecting mission rewards and restoring a streak also need the coin permission)",
         ),
     },
     Scope {
@@ -897,7 +897,8 @@ mod tests {
             assert!(en("dev:apps").contains(said), "{said}");
         }
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
-        assert!(en("quest:write").contains("never collects a mission's reward"));
+        assert!(en("wallet:write").contains("collect mission rewards"));
+        assert!(en("quest:write").contains("collecting mission rewards and restoring a streak also need the coin"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
     }
 

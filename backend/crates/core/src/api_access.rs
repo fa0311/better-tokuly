@@ -1611,8 +1611,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.quest.v1.MissionService", &[
         // Draws today's missions and pays claims already made, if needed.
         ("ListMissions", Read, SignedIn),
-        // Collects coins for the person, which no scope's words name (docs/domains/dev.md).
-        ("ClaimMission", Session, SignedIn),
+        // Puts the reward's coins into the wallet.
+        ("ClaimMission", With(&["quest:write", "wallet:write"]), SignedIn),
         ("RerollMission", Write, SignedIn),
     ]),
     ("tokuly.quest.v1.BadgeService", &[
@@ -1835,6 +1835,7 @@ mod tests {
     #[test]
     fn quest_spaces_and_shorts_follow_the_same_rules() {
         // Coins move only with the wallet scope.
+        assert_eq!(scopes("/tokuly.quest.v1.MissionService/ClaimMission"), ["quest:write", "wallet:write"]);
         assert_eq!(scopes("/tokuly.quest.v1.StreakService/RestoreStreak"), ["quest:write", "wallet:write"]);
         assert_eq!(scopes("/tokuly.quest.v1.MissionService/RerollMission"), ["quest:write"]);
         // Staff.
@@ -2075,7 +2076,6 @@ mod tests {
             ("notify.v1.PushService", "RegisterDevice UnregisterDevice ListDevices"),
             ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),
             ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
-            ("quest.v1.MissionService", "ClaimMission"),
             ("community.v1.CommunityModerationService", "RevealAuthor"),
         ];
         let expected: Vec<String> = expected
