@@ -20,7 +20,7 @@ export function BestFriendsPart() {
       ) : best.data.length === 0 ? (
         <Nothing of="bestFriends" />
       ) : (
-        <View testID="best-friends" className="-mx-4">
+        <View testID="best-friends" className="overflow-hidden rounded-card bg-surface">
           {best.data.map((friend) => (
             <UserRow key={friend.user?.id} user={friend.user} nickname={friend.nickname}>
               {friend.user && <FriendRowActions friend={friend} user={friend.user} />}

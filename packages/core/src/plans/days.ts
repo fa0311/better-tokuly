@@ -3,7 +3,7 @@ import type { i18n as I18n } from "i18next";
 import { localized } from "../quest/text";
 import { examCountdown } from "../school/model";
 import { anniversaryEmoji, anniversaryTitle, milestoneEmoji } from "./anniversary";
-import { countdownParts } from "./countdown";
+import { countdownParts, tintOf } from "./countdown";
 import { daysBetween, formatDay } from "./dates";
 
 /**
@@ -23,6 +23,8 @@ export interface DayLine {
   kind: DayKind;
   id: string;
   emoji: string;
+  /** Its colour, the same on a profile as in the list (theme classes both apps share). */
+  tint: string;
   title: string;
   /** The day, and what else there is to say of it. */
   detail: string;
@@ -77,6 +79,7 @@ function countdownLine(countdown: plans.Countdown, reader: DayReader): Placed {
     kind: "countdown",
     id: countdown.id,
     emoji: countdown.emoji || "⏳",
+    tint: tintOf(countdown.id),
     title: countdown.title,
     detail: formatDay(countdown.nextDate || countdown.date, i18n.language, today),
     count: countdownParts(i18n, countdown.daysLeft),
@@ -103,6 +106,8 @@ function examLine(exam: ExamDays, reader: Pick<DayReader, "i18n" | "today">): Pl
     kind: "exam",
     id: exam.id,
     emoji: "📝",
+    // Nobody but its owner is told its ID.
+    tint: tintOf(exam.name),
     title: exam.name,
     detail:
       !exam.endDate || exam.endDate === exam.startDate
@@ -131,6 +136,7 @@ function anniversaryLine(anniversary: plans.Anniversary, reader: DayReader): Pla
     kind: "anniversary",
     id: anniversary.id,
     emoji: next?.daysLeft === 0 ? milestoneEmoji(next) : anniversaryEmoji(anniversary),
+    tint: tintOf(anniversary.id),
     title: plansText(i18n, "anniv.with", { name: nameOf(anniversary.partner) }),
     detail: joined(
       anniversaryTitle(i18n, anniversary),
@@ -203,6 +209,7 @@ export function profileDayLines(
             kind: "countdown",
             id,
             emoji: card.emoji || "⏳",
+            tint: tintOf(id),
             title: localized(card.title, language),
             detail: data.date ? formatDay(data.date, language, today) : "",
             count: countdownParts(i18n, left),
@@ -244,6 +251,7 @@ export function profileDayLines(
             kind: "anniversary",
             id,
             emoji: card.emoji || "💞",
+            tint: tintOf(id),
             title: localized(card.title, language) || plansText(i18n, "anniv.couple"),
             detail: localized(card.text, language),
             count: days

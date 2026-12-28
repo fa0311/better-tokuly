@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { type DayLine, type DayMark, tintOf } from "@tokuly/core/plans";
+import type { DayLine, DayMark } from "@tokuly/core/plans";
 import { Pin, Repeat, Users } from "lucide-react";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
@@ -47,7 +47,7 @@ function DayLineBody({ line }: { line: DayLine }) {
         <span
           className={cn(
             "grid size-11 place-items-center rounded-2xl border-2 border-ink text-2xl",
-            line.passed ? "bg-surface-2" : tintOf(line.id || line.key),
+            line.passed ? "bg-surface-2" : line.tint,
           )}
           aria-hidden
         >

@@ -1,4 +1,4 @@
-import { type DayLine, type DayMark, tintOf } from "@tokuly/core/plans";
+import type { DayLine, DayMark } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { Pin, Repeat, Users } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -28,7 +28,7 @@ function Line({ line }: { line: DayLine }) {
   const { colors } = useTheme();
   const { count, state, person, path } = line;
   const ink = line.passed ? "text-ink-soft" : "text-ink";
-  const tint = line.passed ? "bg-surface-2" : tintOf(line.id || line.key).split(" ")[0];
+  const tint = line.passed ? "bg-surface-2" : line.tint.split(" ")[0];
   return (
     <Pressable
       testID={`${line.kind}-card-${line.id}`}
