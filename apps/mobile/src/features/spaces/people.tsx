@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { RoleChip, UserFace, UserName, useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -90,17 +90,7 @@ export function StageTile({
         )}
       </View>
       <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
-      <Text
-        className={`rounded-full px-2 text-[11px] font-black ${
-          participant.role === Role.HOST
-            ? "bg-sun text-[#17122b]"
-            : participant.role === Role.COHOST
-              ? "bg-sky text-[#17122b]"
-              : "bg-surface-2 text-ink-soft"
-        }`}
-      >
-        {t(`role.${role}`)}
-      </Text>
+      <RoleChip role={role} />
     </Pressable>
   );
 }
@@ -192,13 +182,13 @@ export function PersonSheet({
     });
   const remove = (ban: boolean) =>
     askFirst(
-      t(ban ? "confirm.banTitle" : "confirm.removeTitle", { name }),
+      t(ban ? "confirm.banTitle" : "common:people.removeTitle", { name }),
       t(ban ? "confirm.banBody" : "confirm.removeBody"),
-      t(ban ? "person.ban" : "person.remove"),
+      t(ban ? "person.ban" : "common:people.remove"),
       () =>
         void run(
           () => service.removeParticipant({ spaceId, userId, ban }),
-          t(ban ? "toast.banned" : "toast.removed", { name }),
+          t(ban ? "toast.banned" : "common:people.removed", { name }),
         ),
     );
 
@@ -244,7 +234,11 @@ export function PersonSheet({
       actions.push(
         {
           key: "cohost",
-          label: t(participant.role === Role.COHOST ? "person.removeCohost" : "person.makeCohost"),
+          label: t(
+            participant.role === Role.COHOST
+              ? "common:people.removeCohost"
+              : "common:people.makeCohost",
+          ),
           onPress: () =>
             void run(
               () =>
@@ -254,12 +248,12 @@ export function PersonSheet({
         },
         {
           key: "transfer",
-          label: t("person.transferHost"),
+          label: t("common:people.giveHost"),
           onPress: () =>
             askFirst(
-              t("confirm.transferTitle", { name }),
+              t("common:people.giveHostTitle", { name }),
               t("confirm.transferBody"),
-              t("person.transferHost"),
+              t("common:people.giveHost"),
               () =>
                 void run(
                   async () => {
@@ -277,14 +271,19 @@ export function PersonSheet({
   }
   if (mayModerate)
     actions.push(
-      { key: "remove", label: t("person.remove"), destructive: true, onPress: () => remove(false) },
+      {
+        key: "remove",
+        label: t("common:people.remove"),
+        destructive: true,
+        onPress: () => remove(false),
+      },
       { key: "ban", label: t("person.ban"), destructive: true, onPress: () => remove(true) },
     );
 
   return (
     <ActionSheet
       visible
-      title={`${name}・${t(`role.${roleKey(participant.role)}`)}`}
+      title={`${name}・${t(`common:people.role.${roleKey(participant.role)}`)}`}
       actions={actions}
       onClose={onClose}
     />

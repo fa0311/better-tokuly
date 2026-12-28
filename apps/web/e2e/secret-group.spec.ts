@@ -104,9 +104,9 @@ test("a secret group is made, talked in, joined and left, and who is gone reads 
     .filter({ hasText: `@${ren.handle}` })
     .getByRole("button", { name: "Renのメニュー" })
     .click();
-  await page.getByRole("menuitem", { name: "グループから外す" }).click();
+  await page.getByRole("menuitem", { name: "退出させる" }).click();
   await Promise.all([
-    page.getByRole("button", { name: "グループから外す", exact: true }).click(),
+    page.getByRole("button", { name: "退出させる", exact: true }).click(),
     say(soraPage, "外すのと同時"),
   ]);
   await expect(info.getByTestId("member-row")).toHaveCount(3);
@@ -117,8 +117,8 @@ test("a secret group is made, talked in, joined and left, and who is gone reads 
 
   // One leaves by themselves; those who stay go on.
   await openInfo(aoiPage);
-  await aoiPage.getByRole("button", { name: "グループを退出" }).click();
   await aoiPage.getByRole("button", { name: "退出する", exact: true }).click();
+  await aoiPage.getByRole("dialog").getByRole("button", { name: "退出する", exact: true }).click();
   await expect(aoiPage).toHaveURL(/\/chat$/);
   await say(soraPage, "ふたりになったね");
   await openTalk(page, conversationId);

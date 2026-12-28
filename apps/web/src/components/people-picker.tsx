@@ -109,7 +109,7 @@ export function PeoplePicker({
           user={user}
           outlined
           online={online}
-          detail={nickname || undefined}
+          nickname={nickname}
           note={typeof from !== "string" && <TieTags friend={friend} follower={follower} />}
           checked={checked}
           disabled={isIn || busy}

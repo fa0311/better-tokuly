@@ -25,4 +25,5 @@ export {
 export { UserLink, type UserLinkProps } from "./link";
 export { BotMark, VerifiedMark } from "./marks";
 export { UserHandle, UserName, type UserNameProps } from "./name";
+export { RoleChip } from "./role";
 export { UserByline, UserRow, type UserRowProps } from "./row";

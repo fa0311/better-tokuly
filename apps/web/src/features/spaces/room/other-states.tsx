@@ -63,7 +63,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
             <p className="truncate font-bold">
               <UserName user={space.host} link={false} />
             </p>
-            <p className="text-sm text-ink-soft">{t("role.host")}</p>
+            <p className="text-sm text-ink-soft">{t("common:people.role.host")}</p>
           </div>
         </div>
         <p className="text-sm font-bold text-ink-soft" data-testid="reminder-count">

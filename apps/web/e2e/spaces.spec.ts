@@ -385,7 +385,7 @@ test("the mini player keeps the room going while moving around the app", async (
 
   // And it can leave from anywhere.
   await page.getByRole("link", { name: "ルームを小さくして一覧へ" }).click();
-  await pill.getByRole("button", { name: "抜ける" }).click();
+  await pill.getByRole("button", { name: "退出する" }).click();
   await expect(pill).toHaveCount(0);
   await expect(hosts.getByTestId("listener-count")).toContainText("1");
   await hosts.context().close();
@@ -763,9 +763,9 @@ test("a hangout's owner renames it and removes a member, who is cut off at once"
   await expect(page.getByRole("heading", { level: 1 })).toContainText("軽音部の部室");
   await expect(theirs.getByRole("heading", { level: 1 })).toContainText("軽音部の部室");
 
-  await page.getByRole("button", { name: "takuの操作" }).click();
-  await page.getByRole("menuitem", { name: "メンバーからはずす" }).click();
-  await page.getByRole("button", { name: "メンバーからはずす" }).click();
+  await page.getByRole("button", { name: "takuのメニュー" }).click();
+  await page.getByRole("menuitem", { name: "退出させる" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "退出させる" }).click();
   await expect(page.getByTestId("hangout-members")).not.toContainText("taku");
 
   // They are out, told why, and nothing tries to get back in.

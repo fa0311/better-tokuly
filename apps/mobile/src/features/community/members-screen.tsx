@@ -1,21 +1,20 @@
 import { FlashList } from "@shopify/flash-list";
 import { community } from "@tokuly/api";
 import { isMember, isSiteModerator, memberTimeoutMs, ROLE_KEYS } from "@tokuly/core/community";
-import { MoreHorizontal, Search } from "lucide-react-native";
+import { Search } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { ChoiceChips } from "#/components/choice-chips";
-import { IconButton } from "#/components/icon-button";
-import { UserRow, useNameOf } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { itemsOf, NS, useCommunity, useMembers } from "./data";
 import { MemberMenu } from "./member-menu";
-import { CommunityMissing, RoleChip, useWhen } from "./parts";
+import { CommunityMissing, useWhen } from "./parts";
 import { useCommunitySubject } from "./subject";
 
 const R = community.MemberRole;
@@ -86,7 +85,9 @@ export function MembersScreen({ handle }: { handle: string }) {
               options={FILTERS.map((role) => ({
                 value: role,
                 label:
-                  role === R.UNSPECIFIED ? t("members.everyone") : t(`role.${ROLE_KEYS[role]}`),
+                  role === R.UNSPECIFIED
+                    ? t("members.everyone")
+                    : t(`common:people.role.${ROLE_KEYS[role]}`),
               }))}
               value={filter}
               onChange={setFilter}
@@ -116,9 +117,7 @@ export function MembersScreen({ handle }: { handle: string }) {
 }
 
 function MemberRow({ member, onMore }: { member: community.Member; onMore(): void }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const when = useWhen();
   const user = member.user;
   const timeout = memberTimeoutMs(member, Date.now());
@@ -126,7 +125,6 @@ function MemberRow({ member, onMore }: { member: community.Member; onMore(): voi
     <UserRow
       testID={`member-${user?.handle ?? ""}`}
       user={user}
-      onLongPress={onMore}
       note={
         timeout > 0 ? (
           <Text className="text-xs font-bold text-danger">
@@ -140,15 +138,8 @@ function MemberRow({ member, onMore }: { member: community.Member; onMore(): voi
           </Text>
         ) : undefined
       }
-    >
-      <RoleChip role={member.role} />
-      <IconButton
-        testID={`member-more-${user?.handle ?? ""}`}
-        look="bar"
-        icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
-        label={t("members.more", { name: nameOf({ user }) })}
-        onPress={onMore}
-      />
-    </UserRow>
+      role={ROLE_KEYS[member.role]}
+      menu={onMore}
+    />
   );
 }

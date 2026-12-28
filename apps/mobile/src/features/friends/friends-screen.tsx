@@ -88,7 +88,7 @@ function FriendList() {
           keyboardShouldPersistTaps="handled"
           keyExtractor={(friend) => friend.user?.id ?? ""}
           renderItem={({ item }) => (
-            <UserRow user={item.user} online={item.online} detail={item.nickname || undefined}>
+            <UserRow user={item.user} online={item.online} nickname={item.nickname}>
               {item.user && <FriendRowActions key={item.user.id} friend={item} user={item.user} />}
             </UserRow>
           )}

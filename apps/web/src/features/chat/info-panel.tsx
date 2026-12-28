@@ -22,7 +22,6 @@ import {
   LogOut,
   MessageCircle,
   MessageCircleOff,
-  MoreHorizontal,
   Pencil,
   Pin,
   Search,
@@ -35,14 +34,13 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
-import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserHandle, UserLink, UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ActionTiles } from "#/features/engagement";
@@ -173,7 +171,7 @@ export function InfoPanel({
             icon={<LogOut className="size-4" />}
             onClick={() => onDialog({ type: "leave", conversation })}
           >
-            {t("menu.leave")}
+            {t("common:people.leave")}
           </Button>
         )}
       </section>
@@ -360,15 +358,18 @@ function Members() {
       });
     }, done);
   const remove = (member: chat.Member) =>
-    run(async () => {
-      await putAnswer(queryClient, conversation.id, () =>
-        conversationClient().removeMember({
-          conversationId: conversation.id,
-          userId: personId(member.user),
-        }),
-      );
-      afterMembersChanged(conversation, me.id);
-    }, t("toast.memberRemoved"));
+    run(
+      async () => {
+        await putAnswer(queryClient, conversation.id, () =>
+          conversationClient().removeMember({
+            conversationId: conversation.id,
+            userId: personId(member.user),
+          }),
+        );
+        afterMembersChanged(conversation, me.id);
+      },
+      t("common:people.removed", { name: nameOf({ user: who(member.user) }) }),
+    );
 
   const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
     run(
@@ -406,17 +407,17 @@ function Members() {
       entries.push(
         member.role === chat.MemberRole.ADMIN
           ? {
-              label: t("members.removeAdmin"),
+              label: t("common:people.removeAdmin"),
               icon: <ShieldOff />,
               onSelect: () => void setRole(member, chat.MemberRole.MEMBER, t("toast.roleChanged")),
             }
           : {
-              label: t("members.makeAdmin"),
+              label: t("common:people.makeAdmin"),
               icon: <Shield />,
               onSelect: () => void setRole(member, chat.MemberRole.ADMIN, t("toast.roleChanged")),
             },
         {
-          label: t("members.handOver"),
+          label: t("common:people.giveOwner"),
           icon: <Crown />,
           onSelect: () => setPending({ type: "handOver", member }),
         },
@@ -427,7 +428,7 @@ function Members() {
       (myRole === chat.MemberRole.ADMIN && member.role === chat.MemberRole.MEMBER)
     ) {
       entries.push({
-        label: t("members.remove"),
+        label: t("common:people.remove"),
         icon: <UserMinus />,
         danger: true,
         onSelect: () => setPending({ type: "remove", member }),
@@ -479,51 +480,28 @@ function Members() {
           {rows.map((member) => {
             const user = who(member.user);
             if (!user) return null;
-            const menu = menuFor(member);
             return (
-              <li
-                key={user.id}
-                className="flex items-center gap-3 rounded-2xl px-2 py-1.5 hover:bg-surface-2"
-                data-testid="member-row"
-              >
-                <UserLink user={user} className="flex min-w-0 flex-1 items-center gap-3">
-                  <Avatar user={user} size="sm" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-sm font-bold">
-                      <span className="truncate">
-                        <UserName user={user} link={false} />
-                        {user.id === me.id && (
-                          <span className="text-ink-faint"> ({t("people.you")})</span>
-                        )}
-                      </span>
-                    </span>
-                    <UserHandle user={user} className="block text-xs text-ink-soft" />
-                  </span>
-                </UserLink>
-                {isSilenced(member) && !manages(member.role) && (
-                  <Chip>{t("anonymous.silenced")}</Chip>
-                )}
-                {member.role === chat.MemberRole.OWNER && (
-                  <Chip className="bg-sun text-[#17122b]">{t("members.owner")}</Chip>
-                )}
-                {member.role === chat.MemberRole.ADMIN && (
-                  <Chip className="bg-sky text-[#17122b]">{t("members.admin")}</Chip>
-                )}
-                {menu.length > 0 && (
-                  <Menu
-                    title={nameOf({ user })}
-                    actions={menu}
-                    trigger={
-                      <button
-                        type="button"
-                        aria-label={t("members.manage", { name: nameOf({ user }) })}
-                        className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3"
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </button>
-                    }
-                  />
-                )}
+              <li key={user.id} data-testid="member-row">
+                <UserRow
+                  user={user}
+                  size="sm"
+                  you={user.id === me.id}
+                  role={
+                    member.role === chat.MemberRole.OWNER
+                      ? "owner"
+                      : member.role === chat.MemberRole.ADMIN
+                        ? "admin"
+                        : undefined
+                  }
+                  badges={
+                    isSilenced(member) &&
+                    !manages(member.role) && (
+                      <Chip className="shrink-0">{t("anonymous.silenced")}</Chip>
+                    )
+                  }
+                  menu={menuFor(member)}
+                  className="rounded-2xl px-2 py-1.5 hover:bg-surface-2"
+                />
               </li>
             );
           })}
@@ -542,13 +520,17 @@ function Members() {
         onOpenChange={(open) => !open && setPending(null)}
         title={
           pending?.type === "handOver"
-            ? t("members.handOverTitle", { name: nameOf({ user: who(pending.member.user) }) })
-            : t("members.removeTitle", { name: nameOf({ user: who(pending?.member.user) }) })
+            ? t("common:people.giveOwnerTitle", {
+                name: nameOf({ user: who(pending.member.user) }),
+              })
+            : t("common:people.removeTitle", { name: nameOf({ user: who(pending?.member.user) }) })
         }
         description={
           pending?.type === "handOver" ? t("members.handOverLead") : t("members.removeLead")
         }
-        confirmLabel={pending?.type === "handOver" ? t("members.handOver") : t("members.remove")}
+        confirmLabel={
+          pending?.type === "handOver" ? t("common:people.giveOwner") : t("common:people.remove")
+        }
         danger={pending?.type === "remove"}
         loading={busy}
         onConfirm={() => {

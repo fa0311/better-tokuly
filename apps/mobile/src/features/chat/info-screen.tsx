@@ -33,7 +33,6 @@ import {
   LogOut,
   MessageCircle,
   MessageCircleOff,
-  MoreHorizontal,
   Pencil,
   Pin,
   Search,
@@ -49,7 +48,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import * as v from "valibot";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -213,7 +212,7 @@ function Info({
           <Row
             testID="info-leave"
             icon={<LogOut size={20} color={colors.danger} />}
-            label={t("menu.leave")}
+            label={t("common:people.leave")}
             danger
             onPress={() => setDialog({ type: "leave", conversation })}
           />
@@ -519,7 +518,6 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
   const who = useWho(conversation.id);
   const members = useMembers(conversation.id, visible);
   const adding = useAddMembers(conversation);
-  const [menuFor, setMenuFor] = useState<chat.Member | null>(null);
   const [silencing, setSilencing] = useState<chat.Person>();
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const memberIds = rows.flatMap((member) => personId(member.user) ?? []);
@@ -549,13 +547,16 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
       () => conversationClient().setMemberRole({ conversationId: conversation.id, userId, role }),
       done,
     );
-  const remove = (userId: string) =>
-    run(async () => {
-      await putAnswer(queryClient, conversation.id, () =>
-        conversationClient().removeMember({ conversationId: conversation.id, userId }),
-      );
-      afterMembersChanged(conversation, me.id);
-    }, t("toast.memberRemoved"));
+  const remove = (userId: string, name: string) =>
+    run(
+      async () => {
+        await putAnswer(queryClient, conversation.id, () =>
+          conversationClient().removeMember({ conversationId: conversation.id, userId }),
+        );
+        afterMembersChanged(conversation, me.id);
+      },
+      t("common:people.removed", { name }),
+    );
 
   const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
     run(
@@ -596,25 +597,25 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         member.role === chat.MemberRole.ADMIN
           ? {
               key: "remove-admin",
-              label: t("members.removeAdmin"),
+              label: t("common:people.removeAdmin"),
               icon: <ShieldOff size={20} color={colors.ink} />,
               onPress: () => void setRole(user.id, chat.MemberRole.MEMBER, t("toast.roleChanged")),
             }
           : {
               key: "make-admin",
-              label: t("members.makeAdmin"),
+              label: t("common:people.makeAdmin"),
               icon: <Shield size={20} color={colors.ink} />,
               onPress: () => void setRole(user.id, chat.MemberRole.ADMIN, t("toast.roleChanged")),
             },
         {
           key: "hand-over",
-          label: t("members.handOver"),
+          label: t("common:people.giveOwner"),
           icon: <Crown size={20} color={colors.ink} />,
           onPress: () =>
             void confirm({
-              title: t("members.handOverTitle", { name }),
+              title: t("common:people.giveOwnerTitle", { name }),
               description: t("members.handOverLead"),
-              confirmLabel: t("members.handOver"),
+              confirmLabel: t("common:people.giveOwner"),
               onConfirm: () => void setRole(user.id, chat.MemberRole.OWNER, t("toast.handedOver")),
             }),
         },
@@ -625,16 +626,16 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
     )
       entries.push({
         key: "remove-member",
-        label: t("members.remove"),
+        label: t("common:people.remove"),
         icon: <UserMinus size={20} color={colors.danger} />,
         destructive: true,
         onPress: () =>
           void confirm({
-            title: t("members.removeTitle", { name }),
+            title: t("common:people.removeTitle", { name }),
             description: t("members.removeLead"),
-            confirmLabel: t("members.remove"),
+            confirmLabel: t("common:people.remove"),
             danger: true,
-            onConfirm: () => void remove(user.id),
+            onConfirm: () => void remove(user.id, name),
           }),
       });
     return entries;
@@ -683,40 +684,30 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
           {rows.map((member) => {
             const user = who(member.user);
             if (!user) return null;
-            const menu = menuOf(member);
             return (
               <UserRow
                 key={user.id}
                 testID={`member-${mentionNameOf(user)}`}
                 user={user}
-                detail={user.id === me.id ? t("people.you") : undefined}
-                onLongPress={menu.length > 0 ? () => setMenuFor(member) : undefined}
-              >
-                {isSilenced(member) && !manages(member.role) && (
-                  <Chip>{t("anonymous.silenced")}</Chip>
-                )}
-                {member.role === chat.MemberRole.OWNER && <Chip>{t("members.owner")}</Chip>}
-                {member.role === chat.MemberRole.ADMIN && <Chip>{t("members.admin")}</Chip>}
-                {menu.length > 0 && (
-                  <IconButton
-                    testID={`member-menu-${mentionNameOf(user)}`}
-                    label={t("members.manage", { name: nameOf({ user }) })}
-                    icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
-                    onPress={() => setMenuFor(member)}
-                  />
-                )}
-              </UserRow>
+                you={user.id === me.id}
+                role={
+                  member.role === chat.MemberRole.OWNER
+                    ? "owner"
+                    : member.role === chat.MemberRole.ADMIN
+                      ? "admin"
+                      : undefined
+                }
+                badges={
+                  isSilenced(member) &&
+                  !manages(member.role) && <Chip>{t("anonymous.silenced")}</Chip>
+                }
+                menu={menuOf(member)}
+              />
             );
           })}
         </View>
       )}
       {visible && <LoadMore query={members} button />}
-      <ActionSheet
-        visible={menuFor !== null}
-        title={menuFor ? nameOf({ user: who(menuFor.user) }) : undefined}
-        actions={menuFor ? menuOf(menuFor) : []}
-        onClose={() => setMenuFor(null)}
-      />
       <SilenceSheet
         member={who(silencing)}
         onPick={(user, forMs) => void silence(user.id, true, forMs)}

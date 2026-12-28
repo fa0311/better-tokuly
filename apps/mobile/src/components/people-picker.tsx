@@ -108,7 +108,7 @@ export function usePeoplePicker({
           user={user}
           size="sm"
           online={online}
-          detail={nickname || undefined}
+          nickname={nickname}
           note={
             ties.flatMap((tie) => (tie ? t(`circles:tie.${tie}`) : [])).join(" · ") || undefined
           }

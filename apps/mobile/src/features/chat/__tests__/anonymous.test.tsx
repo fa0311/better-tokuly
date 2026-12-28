@@ -188,12 +188,12 @@ it("offers a member no settings and no silencing", async () => {
   await info(chat.MemberRole.MEMBER);
   await screen.findByTestId("member-きらきらペンギン");
   expect(screen.queryByTestId("group-only-managers")).toBeNull();
-  expect(screen.queryByTestId("member-menu-きらきらペンギン")).toBeNull();
+  expect(screen.queryByTestId("member-きらきらペンギン-menu")).toBeNull();
 });
 
 it("silences a member for a time", async () => {
   const sent = await info(chat.MemberRole.OWNER);
-  await fireEvent.press(await screen.findByTestId("member-menu-きらきらペンギン"));
+  await fireEvent.press(await screen.findByTestId("member-きらきらペンギン-menu"));
   await fireEvent.press(screen.getByTestId("sheet-silence"));
   await fireEvent.press(await screen.findByTestId("sheet-silence-hour"));
   await waitFor(() =>
@@ -219,7 +219,7 @@ it("shows who is silenced, and lifts it", async () => {
     },
   });
   expect(await screen.findByText("停止中")).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("member-menu-きらきらペンギン"));
+  await fireEvent.press(screen.getByTestId("member-きらきらペンギン-menu"));
   await fireEvent.press(screen.getByTestId("sheet-unsilence"));
   await waitFor(() =>
     expect(sent[0]).toEqual([

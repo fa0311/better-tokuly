@@ -1306,11 +1306,11 @@ test("a group's members are mentioned, see who read, and are managed by its owne
   await expect(page.getByTestId("member-row").filter({ hasText: "aoi" })).toContainText("管理者");
 
   await page.getByRole("button", { name: "renのメニュー" }).click();
-  await page.getByRole("menuitem", { name: "グループから外す" }).click();
+  await page.getByRole("menuitem", { name: "退出させる" }).click();
   await page
     .getByRole("dialog")
-    .filter({ hasText: "renをグループから外す？" })
-    .getByRole("button", { name: "グループから外す" })
+    .filter({ hasText: "renを退出させる？" })
+    .getByRole("button", { name: "退出させる" })
     .click();
   await expect(page.getByTestId("member-row")).toHaveCount(3);
   const groups = await rpc<{ conversations?: { id: string }[] }>(

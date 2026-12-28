@@ -6,12 +6,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
-import { UserFace, useNameOf } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
-import { useFriendName } from "./data";
 import { useLocations } from "./locations-store";
 import { pinLabel } from "./pin-label";
 
@@ -44,7 +43,6 @@ export function FriendList({
   onSearch(value: string): void;
   onPick(userId: string): void;
 }) {
-  const friendName = useFriendName();
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const formatDistance = useFormatDistance();
@@ -87,30 +85,17 @@ export function FriendList({
       : null;
     const BatteryIcon = location?.charging ? BatteryCharging : Battery;
     return (
-      <Pressable
+      <UserRow
         key={userId}
         testID={`map-friend-${friend?.user?.handle ?? userId}`}
-        accessibilityRole="button"
+        user={friend?.user}
+        nickname={friend?.nickname}
+        outlined
+        online={Boolean(online[userId])}
+        hideHandle
+        detail={caption ?? undefined}
         onPress={() => onPick(userId)}
-        className="min-h-14 flex-row items-center gap-3 rounded-control px-2 py-2 active:bg-surface-2"
       >
-        <UserFace
-          link={false}
-          user={friend?.user}
-          size="md"
-          outlined
-          online={Boolean(online[userId])}
-        />
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="font-bold text-ink">
-            {friendName(friend)}
-          </Text>
-          {caption && (
-            <Text numberOfLines={1} className="text-xs text-ink-soft">
-              {caption}
-            </Text>
-          )}
-        </View>
         {location?.batteryPercent !== undefined && (
           <View
             className={`flex-row items-center gap-0.5 rounded-full border border-ink px-1.5 py-0.5 ${location.charging ? "bg-mint" : "bg-surface/85"}`}
@@ -126,7 +111,7 @@ export function FriendList({
         <Text className="min-w-5 text-right text-xs font-bold text-ink-soft">
           {distance == null ? "–" : formatDistance(distance)}
         </Text>
-      </Pressable>
+      </UserRow>
     );
   };
 

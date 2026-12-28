@@ -201,7 +201,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
               onSelect: () => setSheet("delete"),
             }
           : {
-              label: t("hangout.quit"),
+              label: t("common:people.leave"),
               icon: <LogOut />,
               danger: true,
               onSelect: () => setSheet("quit"),
@@ -388,34 +388,33 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         </h2>
         <ul className="mt-2 flex flex-col" data-testid="hangout-members">
           {members.map((member) => (
-            <MemberRow
-              key={member.user?.id}
-              member={member}
-              note={
-                member.owner
-                  ? t("hangout.owner")
-                  : member.inside
-                    ? t("hangout.insideNow")
-                    : undefined
-              }
-              actions={
-                owner && member.user?.id !== myId
-                  ? [
-                      {
-                        label: t("hangout.transfer"),
-                        icon: <Crown />,
-                        onSelect: () => setConfirm({ kind: "transfer", member }),
-                      },
-                      {
-                        label: t("hangout.remove"),
-                        icon: <UserMinus />,
-                        danger: true,
-                        onSelect: () => setConfirm({ kind: "remove", member }),
-                      },
-                    ]
-                  : []
-              }
-            />
+            <li key={member.user?.id}>
+              <UserRow
+                user={member.user}
+                outlined
+                you={member.user?.id === myId}
+                role={member.owner ? "owner" : undefined}
+                detail={member.inside ? t("hangout.insideNow") : undefined}
+                className="rounded-2xl px-2 py-2"
+                menu={
+                  owner && member.user?.id !== myId
+                    ? [
+                        {
+                          label: t("common:people.giveOwner"),
+                          icon: <Crown />,
+                          onSelect: () => setConfirm({ kind: "transfer", member }),
+                        },
+                        {
+                          label: t("common:people.remove"),
+                          icon: <UserMinus />,
+                          danger: true,
+                          onSelect: () => setConfirm({ kind: "remove", member }),
+                        },
+                      ]
+                    : []
+                }
+              />
+            </li>
           ))}
         </ul>
         {pending.length > 0 && (
@@ -423,31 +422,34 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
             <h3 className="mt-4 text-sm font-black text-ink-soft">{t("hangout.pending")}</h3>
             <ul className="mt-1 flex flex-col">
               {pending.map((member) => (
-                <MemberRow
-                  key={member.user?.id}
-                  member={member}
-                  note={t("hangout.waiting")}
-                  actions={
-                    // The owner takes any invitation back; a member the ones they sent.
-                    owner || member.invitedById === myId
-                      ? [
-                          {
-                            label: t("hangout.withdraw"),
-                            icon: <UserMinus />,
-                            danger: true,
-                            onSelect: () =>
-                              change.mutate({
-                                call: () =>
-                                  hangoutClient().removeHangoutMember({
-                                    hangoutId,
-                                    userId: member.user?.id ?? "",
-                                  }),
-                              }),
-                          },
-                        ]
-                      : []
-                  }
-                />
+                <li key={member.user?.id}>
+                  <UserRow
+                    user={member.user}
+                    outlined
+                    className="rounded-2xl px-2 py-2"
+                    detail={t("hangout.waiting")}
+                    menu={
+                      // The owner takes any invitation back; a member the ones they sent.
+                      owner || member.invitedById === myId
+                        ? [
+                            {
+                              label: t("hangout.withdraw"),
+                              icon: <UserMinus />,
+                              danger: true,
+                              onSelect: () =>
+                                change.mutate({
+                                  call: () =>
+                                    hangoutClient().removeHangoutMember({
+                                      hangoutId,
+                                      userId: member.user?.id ?? "",
+                                    }),
+                                }),
+                            },
+                          ]
+                        : []
+                    }
+                  />
+                </li>
               ))}
             </ul>
           </>
@@ -487,7 +489,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         description={t(
           sheet === "delete" ? "confirm.hangoutDeleteBody" : "confirm.hangoutQuitBody",
         )}
-        confirmLabel={t(sheet === "delete" ? "hangout.delete" : "hangout.quit")}
+        confirmLabel={t(sheet === "delete" ? "hangout.delete" : "common:people.leave")}
         danger
         loading={part.isPending}
         onConfirm={() => part.mutate(sheet === "delete" ? "delete" : "quit")}
@@ -497,8 +499,8 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         onOpenChange={(open) => !open && setConfirm(null)}
         title={t(
           confirm?.kind === "transfer"
-            ? "confirm.hangoutTransferTitle"
-            : "confirm.hangoutRemoveTitle",
+            ? "common:people.giveOwnerTitle"
+            : "common:people.removeTitle",
           { name: nameOf({ user: confirm?.member.user }) },
         )}
         description={t(
@@ -506,7 +508,9 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
             ? "confirm.hangoutTransferBody"
             : "confirm.hangoutRemoveBody",
         )}
-        confirmLabel={t(confirm?.kind === "transfer" ? "hangout.transfer" : "hangout.remove")}
+        confirmLabel={t(
+          confirm?.kind === "transfer" ? "common:people.giveOwner" : "common:people.remove",
+        )}
         danger={confirm?.kind === "remove"}
         loading={change.isPending}
         onConfirm={() => {
@@ -522,39 +526,5 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
       />
       {more.dialogs}
     </Page>
-  );
-}
-
-function MemberRow({
-  member,
-  note,
-  actions,
-}: {
-  member: spaces.HangoutMember;
-  note?: string;
-  actions: MenuAction[];
-}) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("spaces");
-  const user = member.user;
-  return (
-    <li className="flex items-center gap-3 rounded-2xl px-2 py-2">
-      <UserRow user={user} outlined hideHandle={!!note} detail={note} className="flex-1" />
-      {actions.length > 0 && (
-        <Menu
-          title={nameOf({ user })}
-          trigger={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("hangout.memberActions", { name: nameOf({ user }) })}
-            >
-              <MoreHorizontal className="size-5" />
-            </Button>
-          }
-          actions={actions}
-        />
-      )}
-    </li>
   );
 }

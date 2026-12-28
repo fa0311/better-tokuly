@@ -6,15 +6,17 @@ import { router, Stack } from "expo-router";
 import {
   Bell,
   BellOff,
+  Crown,
   Ellipsis,
   LogOut,
   Mic,
   MicOff,
   Pencil,
   Trash2,
+  UserMinus,
   UserPlus,
 } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -22,13 +24,14 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { HeadsetButton } from "#/components/headset-button";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
+import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { hangoutClient, useHangout, useSpacesConfig } from "./data";
@@ -118,7 +121,7 @@ function Invitation({ hangout }: { hangout: spaces.Hangout }) {
   );
 }
 
-/** A member's hangout: who is inside (lit while they talk), everyone else, and the way in. */
+/** A member's hangout: who is inside (lit while they talk), everyone in it, and the way in. */
 function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const { t } = useTranslation("spaces");
   const { t: tm } = useTranslation("mobile");
@@ -133,7 +136,9 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const [entering, setEntering] = useState(false);
   const members = hangout.members.filter((member) => member.state === Member.MEMBER);
   const here = members.filter((member) => member.inside);
-  const away = members.filter((member) => !member.inside);
+  const pending = hangout.members.filter((member) => member.state === Member.INVITED);
+  const myId = useMe()?.user?.id;
+  const nameOf = useNameOf();
   const open = hangout.insideCount > 0;
 
   const viewer = hangout.viewer;
@@ -173,6 +178,53 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
     toast.success(t(kind === "quit" ? "toast.hangoutQuit" : "toast.hangoutDeleted"));
     router.back();
   };
+  const takeOut = (member: spaces.HangoutMember) =>
+    change.mutate({
+      call: () =>
+        hangoutClient().removeHangoutMember({
+          hangoutId: hangout.id,
+          userId: member.user?.id ?? "",
+        }),
+    });
+  /** What the owner can do about another member. */
+  const membership = (member: spaces.HangoutMember): SheetAction[] => {
+    const name = nameOf({ user: member.user });
+    return [
+      {
+        key: "give-owner",
+        label: t("common:people.giveOwner"),
+        icon: <Crown size={20} color={colors.ink} />,
+        onPress: () =>
+          void confirm({
+            title: t("common:people.giveOwnerTitle", { name }),
+            description: t("confirm.hangoutTransferBody"),
+            confirmLabel: t("common:people.giveOwner"),
+            onConfirm: () =>
+              change.mutate({
+                call: () =>
+                  hangoutClient().transferHangout({
+                    hangoutId: hangout.id,
+                    userId: member.user?.id ?? "",
+                  }),
+              }),
+          }),
+      },
+      {
+        key: "remove",
+        label: t("common:people.remove"),
+        icon: <UserMinus size={20} color={colors.danger} />,
+        destructive: true,
+        onPress: () =>
+          void confirm({
+            title: t("common:people.removeTitle", { name }),
+            description: t("confirm.hangoutRemoveBody"),
+            confirmLabel: t("common:people.remove"),
+            danger: true,
+            onConfirm: () => takeOut(member),
+          }),
+      },
+    ];
+  };
   const menu: SheetAction[] = [
     ...(viewer?.canInvite
       ? [
@@ -211,7 +263,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
     },
     {
       key: owner ? "delete" : "quit",
-      label: t(owner ? "hangout.delete" : "hangout.quit"),
+      label: t(owner ? "hangout.delete" : "common:people.leave"),
       icon: owner ? (
         <Trash2 size={20} color={colors.danger} />
       ) : (
@@ -222,7 +274,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
         void confirm({
           title: t(owner ? "confirm.hangoutDeleteTitle" : "confirm.hangoutQuitTitle"),
           description: t(owner ? "confirm.hangoutDeleteBody" : "confirm.hangoutQuitBody"),
-          confirmLabel: t(owner ? "hangout.delete" : "hangout.quit"),
+          confirmLabel: t(owner ? "hangout.delete" : "common:people.leave"),
           danger: true,
           onConfirm: () => void part(owner ? "delete" : "quit"),
         }),
@@ -282,35 +334,44 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
             </View>
           )}
         </View>
-        {away.length > 0 && (
-          <View className="gap-2">
-            <Text className="text-xs font-black tracking-wider text-ink-soft uppercase">
-              {t("hangout.members")}
-            </Text>
-            <View className="overflow-hidden rounded-card bg-surface">
-              {away.map((member) => (
-                <Pressable
-                  key={member.user?.id}
-                  accessibilityRole="button"
-                  onPress={() => member.user && router.push(`/u/${member.user.handle}`)}
-                  className="flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
-                >
-                  <UserFace link={false} user={member.user} size="sm" />
-                  <UserName
-                    link={false}
-                    user={member.user}
-                    size="md"
-                    className="font-bold text-ink"
-                  />
-                  {member.owner && (
-                    <Text className="rounded-full bg-sun px-2 text-[11px] font-black text-[#17122b]">
-                      {t("hangout.owner")}
-                    </Text>
-                  )}
-                </Pressable>
-              ))}
-            </View>
-          </View>
+        <PeopleOf title={t("hangout.members")}>
+          {members.map((member) => (
+            <UserRow
+              key={member.user?.id}
+              user={member.user}
+              you={member.user?.id === myId}
+              role={member.owner ? "owner" : undefined}
+              detail={member.inside ? t("hangout.insideNow") : undefined}
+              menu={owner && member.user?.id !== myId ? membership(member) : []}
+              menuBusy={change.isPending}
+            />
+          ))}
+        </PeopleOf>
+        {pending.length > 0 && (
+          <PeopleOf title={t("hangout.pending")}>
+            {pending.map((member) => (
+              <UserRow
+                key={member.user?.id}
+                user={member.user}
+                detail={t("hangout.waiting")}
+                // The owner takes any invitation back; a member the ones they sent.
+                menu={
+                  owner || member.invitedById === myId
+                    ? [
+                        {
+                          key: "withdraw",
+                          label: t("hangout.withdraw"),
+                          icon: <UserMinus size={20} color={colors.danger} />,
+                          destructive: true,
+                          onPress: () => takeOut(member),
+                        },
+                      ]
+                    : []
+                }
+                menuBusy={change.isPending}
+              />
+            ))}
+          </PeopleOf>
         )}
         <Button
           testID="hangout-menu"
@@ -399,5 +460,14 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
       />
       <HangoutForm visible={sheet === "edit"} hangout={hangout} onClose={() => setSheet(null)} />
     </SafeAreaView>
+  );
+}
+
+function PeopleOf({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View className="gap-2">
+      <Text className="text-xs font-black tracking-wider text-ink-soft uppercase">{title}</Text>
+      <View className="overflow-hidden rounded-card bg-surface">{children}</View>
+    </View>
   );
 }

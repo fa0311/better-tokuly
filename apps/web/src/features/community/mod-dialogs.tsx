@@ -1,10 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
-import { communityQueries, currentText, STAFF_REASON_LENGTH } from "@tokuly/core/community";
+import {
+  communityQueries,
+  currentText,
+  ROLE_KEYS,
+  STAFF_REASON_LENGTH,
+} from "@tokuly/core/community";
 import { REASON_FIELD_OF_REASON, staffReasonRule } from "@tokuly/core/community/rules";
 import { Eye } from "lucide-react";
 import { useId } from "react";
-import { UserRow } from "#/components/identity";
+import { RoleChip, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -15,7 +20,7 @@ import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS } from "./api";
-import { Notice, RoleChip, useDurationLabel, useWhen } from "./parts";
+import { Notice, useDurationLabel, useWhen } from "./parts";
 
 /** A confirmation that takes a reason (deleting someone's post, banning, cancelling an event). */
 export function ReasonDialog({
@@ -157,7 +162,7 @@ export function RevealAuthorDialog({
         {result ? (
           <div className="flex flex-col gap-3">
             <UserRow user={result.author} link={false} className="rounded-2xl bg-surface-2 p-3">
-              {result.role ? <RoleChip role={result.role} /> : null}
+              {result.role ? <RoleChip role={ROLE_KEYS[result.role]} /> : null}
             </UserRow>
             {!result.role && <p className="text-sm text-ink-soft">{t("reveal.notMember")}</p>}
             <Notice>{t("reveal.shownOnce")}</Notice>

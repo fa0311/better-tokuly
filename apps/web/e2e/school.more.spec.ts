@@ -120,8 +120,8 @@ test("the host of a study room invites, renames, removes someone and closes the 
   await rpc(request, `${ROOMS}/JoinStudyRoom`, { roomId: room.id }, friend);
   const members = page.getByRole("list", { name: /^いる人/ });
   await expect(members.getByRole("listitem")).toHaveCount(2);
-  await members.getByRole("button", { name: new RegExp(friend.displayName) }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "部屋から出てもらう" }).click();
+  await members.getByRole("button", { name: `${friend.displayName}のメニュー` }).click();
+  await page.getByRole("menuitem", { name: "退出させる" }).click();
   await expect(members.getByRole("listitem")).toHaveCount(1);
 
   await page.getByRole("button", { name: "部屋のメニュー" }).click();

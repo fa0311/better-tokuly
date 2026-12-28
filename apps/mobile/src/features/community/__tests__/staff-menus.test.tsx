@@ -130,12 +130,12 @@ describe("a member's menu", () => {
   it("offers the staff's actions only on those below them", async () => {
     server();
     await show("members");
-    await fireEvent.press(await screen.findByTestId("member-more-h_a"));
+    await fireEvent.press(await screen.findByTestId("member-h_a-menu"));
     expect(screen.getByTestId("sheet-ban")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-role-moderator")).toBeNull();
     expect(screen.getByTestId("sheet-message")).toBeOnTheScreen();
     for (const who of ["boss", "me"]) {
-      await fireEvent.press(screen.getByTestId(`member-more-h_${who}`));
+      await fireEvent.press(screen.getByTestId(`member-h_${who}-menu`));
       expect(screen.getByTestId("sheet-profile")).toBeOnTheScreen();
       expect(screen.queryByTestId("sheet-ban")).toBeNull();
       expect(screen.queryByTestId("sheet-timeout")).toBeNull();
@@ -147,7 +147,7 @@ describe("a member's menu", () => {
   it("offers a plain member nothing of the staff's", async () => {
     server({}, { role: R.MEMBER, permissions: [P.POST] });
     await show("members");
-    await fireEvent.press(await screen.findByTestId("member-more-h_a"));
+    await fireEvent.press(await screen.findByTestId("member-h_a-menu"));
     expect(screen.getByTestId("sheet-message")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-remove")).toBeNull();
   });
@@ -156,7 +156,7 @@ describe("a member's menu", () => {
     const banMember = jest.fn(async (_: community.BanMemberRequest) => ({}));
     server({ banMember });
     await show("members");
-    await choose("member-more-h_a", "ban");
+    await choose("member-h_a-menu", "ban");
     await fireEvent.press(screen.getByTestId("member-ban-ok"));
     expect(banMember).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("member-ban-reason"), " spam ");
@@ -184,13 +184,13 @@ describe("a member's menu", () => {
     );
     let here = true;
     await show("members", () => ({ maySend: () => here, mayHear: () => here }));
-    await choose("member-more-h_boss", "transfer");
+    await choose("member-h_boss-menu", "transfer");
     here = false;
     await answerNextConfirm(true);
     await act(async () => {});
     expect(transferOwnership).not.toHaveBeenCalled();
     here = true;
-    await choose("member-more-h_boss", "transfer");
+    await choose("member-h_boss-menu", "transfer");
     await answerNextConfirm(true);
     await waitFor(() =>
       expect(transferOwnership).toHaveBeenCalledWith({ communityId: "c1", userId: "boss" }),

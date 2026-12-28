@@ -44,9 +44,9 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: managers-3-settings
 - scrollUntilVisible:
-    element: { id: "member-menu-${output.persona}" }
+    element: { id: "member-${output.persona}-menu" }
     centerElement: true
-- tapOn: { id: "member-menu-${output.persona}" }
+- tapOn: { id: "member-${output.persona}-menu" }
 - tapOn: { id: "sheet-silence" }
 - extendedWaitUntil:
     visible: { id: "sheet-silence-hour" }

@@ -1,16 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { canInvite, rsvpKey } from "@tokuly/core/plans";
-import { Crown, MoreHorizontal, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
+import { Crown, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserLink, UserName, useNameOf } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
-import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -150,65 +149,44 @@ export function Participants({ plan }: { plan: plans.Plan }) {
             </p>
             <ul>
               {group.people.map((participant) => {
-                const actions = actionsFor(participant);
                 const trip = trips.find(({ user }) => user?.id === participant.user?.id);
                 return (
-                  <li
-                    key={participant.user?.id}
-                    className="flex items-center gap-3 rounded-2xl px-1 py-1.5"
-                  >
-                    <UserLink
-                      user={{ handle: participant.user?.handle ?? "" }}
-                      className="shrink-0"
-                    >
-                      <Avatar user={participant.user} size="sm" />
-                    </UserLink>
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5">
-                        <span className="truncate font-bold">
-                          <UserName user={participant.user} link={false} />
-                        </span>
-                        {participant.role === plans.PlanRole.HOST && (
-                          <Chip className="h-5 shrink-0 bg-sun px-2 text-[11px] text-[#17122b]">
-                            {t("people.host")}
-                          </Chip>
-                        )}
-                        {participant.role === plans.PlanRole.CO_HOST && (
-                          <Chip className="h-5 shrink-0 px-2 text-[11px]">
-                            {t("people.coHost")}
-                          </Chip>
-                        )}
-                        {participant.rsvp === plans.Rsvp.WAITLISTED && (
-                          <Chip className="h-5 shrink-0 px-2 text-[11px]">
-                            #{participant.waitlistPosition}
-                          </Chip>
-                        )}
-                        {/* In the name's line, which gives way: beside the comment it would wrap that anew. */}
-                        {trip && <OnTheWay trip={trip} />}
-                      </p>
-                      {participant.comment && (
-                        <p className="text-sm break-words text-ink-soft">
-                          「{participant.comment}」
-                        </p>
-                      )}
-                    </div>
-                    {actions.length > 0 && (
-                      <Menu
-                        title={nameOf({ user: participant.user })}
-                        actions={actions}
-                        trigger={
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={t("people.manage", {
-                              name: nameOf({ user: participant.user }),
-                            })}
-                          >
-                            <MoreHorizontal className="size-5" />
-                          </Button>
-                        }
-                      />
-                    )}
+                  <li key={participant.user?.id}>
+                    <UserRow
+                      user={participant.user}
+                      size="sm"
+                      hideHandle
+                      badges={
+                        <>
+                          {participant.role === plans.PlanRole.HOST && (
+                            <Chip className="h-5 shrink-0 bg-sun px-2 text-[11px] text-[#17122b]">
+                              {t("people.host")}
+                            </Chip>
+                          )}
+                          {participant.role === plans.PlanRole.CO_HOST && (
+                            <Chip className="h-5 shrink-0 bg-sky px-2 text-[11px] text-[#17122b]">
+                              {t("people.coHost")}
+                            </Chip>
+                          )}
+                          {participant.rsvp === plans.Rsvp.WAITLISTED && (
+                            <Chip className="h-5 shrink-0 px-2 text-[11px]">
+                              #{participant.waitlistPosition}
+                            </Chip>
+                          )}
+                          {/* In the name's line, which gives way: beside the comment it would wrap that anew. */}
+                          {trip && <OnTheWay trip={trip} />}
+                        </>
+                      }
+                      note={
+                        participant.comment && (
+                          <span className="text-sm break-words text-ink-soft">
+                            「{participant.comment}」
+                          </span>
+                        )
+                      }
+                      menu={actionsFor(participant)}
+                      className="rounded-2xl px-1 py-1.5"
+                    />
                   </li>
                 );
               })}

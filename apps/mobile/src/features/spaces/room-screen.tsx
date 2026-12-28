@@ -395,7 +395,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
               icon={<LogOut size={16} color={colors.ink} />}
               onPress={askLeave}
             >
-              {t("room.leave")}
+              {t("common:people.leave")}
             </Button>
             <View className="flex-1 items-center">
               {active?.phase === "connected" ? (

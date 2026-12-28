@@ -1,15 +1,25 @@
-import type { IdentityProps } from "@tokuly/core/identity";
+import type { IdentityProps, PersonRole } from "@tokuly/core/identity";
+import { MoreHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AvatarProps } from "#/components/ui/avatar";
+import { Menu, type MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 import { UserFace } from "./face";
-import { useIdentity } from "./held";
+import { useIdentity, useNameOf } from "./held";
 import { UserHandle, UserName } from "./name";
+import { RoleChip } from "./role";
 
 export interface UserRowProps extends IdentityProps {
   /** Before the face (a rank, a medal). */
   leading?: ReactNode;
-  /** After the name, on its line (a role, a status chip). */
+  /** What the viewer calls them: the name of the row, with their own name after the handle. */
+  nickname?: string;
+  /** The row is the viewer's own: 「（あなた）」 after the name. */
+  you?: boolean;
+  /** What they are in this room, as a chip after the name. */
+  role?: PersonRole;
+  /** After the name and the role, on their line (a status chip). */
   badges?: ReactNode;
   /** After the handle, on its line (「3日前」, 「ともだち」), or in its place with `hideHandle`. */
   detail?: ReactNode;
@@ -31,6 +41,8 @@ export interface UserRowProps extends IdentityProps {
   checked?: boolean;
   /** Controls at the row's end (follow, remove), each a target of its own. */
   children?: ReactNode;
+  /** What can be done to or with this person here, behind one ⋯ at the very end; none when empty. */
+  menu?: MenuAction[];
   className?: string;
   /** Classes of the name line. */
   nameClassName?: string;
@@ -43,6 +55,9 @@ export interface UserRowProps extends IdentityProps {
  */
 export function UserRow({
   leading,
+  nickname,
+  you,
+  role,
   badges,
   detail,
   note,
@@ -56,16 +71,35 @@ export function UserRow({
   disabled,
   checked,
   children,
+  menu,
   className,
   nameClassName,
   "data-testid": testId,
   ...who
 }: UserRowProps) {
+  const { t } = useTranslation("common");
+  const nameOf = useNameOf();
   const identity = useIdentity(who);
   const link = linkWanted && !onClick;
   const name = (
-    <UserName {...who} link={link} onOpen={onOpen} className={cn("font-black", nameClassName)} />
+    <UserName
+      {...who}
+      nickname={nickname}
+      link={link}
+      onOpen={onOpen}
+      className={cn("font-black", nameClassName)}
+    />
   );
+  const called = nickname || nameOf(who);
+  const own = nickname ? nameOf(who) : undefined;
+  const suffix =
+    own && detail ? (
+      <>
+        {own} · {detail}
+      </>
+    ) : (
+      own || detail
+    );
   const body = (
     <>
       {leading}
@@ -79,9 +113,13 @@ export function UserRow({
         online={online}
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        {badges ? (
+        {badges || you || role ? (
           <span className="flex min-w-0 items-center gap-1.5">
             {name}
+            {you && (
+              <span className="shrink-0 text-xs font-bold text-ink-faint">{t("people.you")}</span>
+            )}
+            <RoleChip role={role} />
             {badges}
           </span>
         ) : (
@@ -90,13 +128,28 @@ export function UserRow({
         {hideHandle || identity?.persona ? (
           detail && <span className="min-w-0 truncate text-sm text-ink-soft">{detail}</span>
         ) : (
-          <UserHandle {...who} suffix={detail} className="text-sm text-ink-soft" />
+          <UserHandle {...who} suffix={suffix} className="text-sm text-ink-soft" />
         )}
         {typeof note === "string"
           ? note && <span className="line-clamp-2 text-xs text-ink-soft">{note}</span>
           : note}
       </span>
       {children}
+      {menu && menu.length > 0 && (
+        <Menu
+          title={called}
+          actions={menu}
+          trigger={
+            <button
+              type="button"
+              aria-label={t("people.menu", { name: called })}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3"
+            >
+              <MoreHorizontal className="size-5" />
+            </button>
+          }
+        />
+      )}
     </>
   );
   return onClick ? (
