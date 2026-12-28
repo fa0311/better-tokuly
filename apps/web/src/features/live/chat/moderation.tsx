@@ -13,6 +13,7 @@ import { AtSign, Ban, Flag, Pin, Timer, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -78,27 +79,20 @@ export function RestrictDialog({
           icon: seconds === 0 ? <Ban className="size-4" /> : <Timer className="size-4" />,
         }}
       >
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
+        <div className="flex flex-col gap-2">
+          <span aria-hidden className="px-1 text-sm font-bold text-ink-soft">
             {t("moderation.durationLabel")}
-          </legend>
-          {RESTRICT_DURATIONS.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              aria-pressed={seconds === option.seconds}
-              onClick={() => form.setFieldValue("seconds", option.seconds)}
-              className={cn(
-                "h-10 rounded-full border-2 px-4 text-sm font-black",
-                seconds === option.seconds
-                  ? "border-ink bg-sun text-[#17122b]"
-                  : "border-line bg-surface text-ink-soft hover:text-ink",
-              )}
-            >
-              {t(`moderation.duration.${option.key}`)}
-            </button>
-          ))}
-        </fieldset>
+          </span>
+          <ChoiceChips
+            label={t("moderation.durationLabel")}
+            options={RESTRICT_DURATIONS.map((option) => ({
+              value: option.seconds,
+              label: t(`moderation.duration.${option.key}`),
+            }))}
+            value={seconds}
+            onChange={(next) => form.setFieldValue("seconds", next)}
+          />
+        </div>
         <form.AppField name="reason" validators={{ onChange: restrictReasonRule }}>
           {(field) => (
             <field.TextField

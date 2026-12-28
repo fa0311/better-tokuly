@@ -10,6 +10,7 @@ import {
 } from "@tokuly/core/news";
 import { Heart, RotateCw, Rss, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "#/components/ui/button";
+import { chipClass } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
@@ -24,11 +25,6 @@ import { ArticleCard, ArticleSkeleton } from "./article-card";
 import { SourceIcon } from "./parts";
 
 const PAGE_SIZE = 20;
-
-const chip =
-  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-bold whitespace-nowrap transition-colors";
-const chipOff = "border-line bg-surface text-ink-soft hover:border-ink-faint hover:text-ink";
-const chipOn = "border-ink bg-ink text-surface";
 
 /**
  * `/news`: articles ranked for the reader (or newest first), with tags as
@@ -180,7 +176,7 @@ function Filters({
           </Link>
         </span>
         {source && (
-          <span className={cn(chip, chipOn, "pr-1")}>
+          <span className={cn(chipClass(true), "pr-1")}>
             <SourceIcon source={source} />
             <span className="max-w-40 truncate">{source.name}</span>
             <Link
@@ -204,7 +200,7 @@ function Filters({
                   search={{ ...params, lang: active ? undefined : language }}
                   activeOptions={{ exact: true }}
                   aria-current={active ? "page" : undefined}
-                  className={cn(chip, "h-8 px-2.5 text-xs uppercase", active ? chipOn : chipOff)}
+                  className={cn(chipClass(active), "uppercase")}
                 >
                   {language}
                 </Link>
@@ -233,7 +229,7 @@ function Filters({
             search={{ ...params, tag: undefined }}
             activeOptions={{ exact: true }}
             aria-current={params.tag ? undefined : "page"}
-            className={cn(chip, params.tag ? chipOff : chipOn)}
+            className={chipClass(!params.tag)}
           >
             {t("filters.allTags")}
           </Link>
@@ -246,7 +242,7 @@ function Filters({
                 search={{ ...params, tag: active ? undefined : tag }}
                 activeOptions={{ exact: true }}
                 aria-current={active ? "page" : undefined}
-                className={cn(chip, active ? chipOn : chipOff)}
+                className={chipClass(active)}
               >
                 {interest && (
                   <Heart

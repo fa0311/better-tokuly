@@ -7,11 +7,11 @@ import { BadgeCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
@@ -87,10 +87,12 @@ export function SubmissionsScreen() {
           </div>
         </div>
       )}
-      <Tabs<Filter>
+      <ChoiceChips<Filter>
+        label={t("common:choose.show")}
+        rail
         value={filter}
         onChange={setFilter}
-        items={FILTERS.map((value) => ({
+        options={FILTERS.map((value) => ({
           value,
           label: t(value === "all" ? "submissions.all" : `state.${value}`),
         }))}

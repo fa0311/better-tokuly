@@ -4,6 +4,7 @@ import { type CatalogEmoji, emojiKeys, emojiQueries, toCatalogEmoji } from "@tok
 import { ClipboardList, Plus, Star } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { PersonFilter } from "#/components/profile";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -13,14 +14,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { emojiClient } from "./api";
 import { type BrowseSearch, SORTS, type Sort, validateBrowseSearch } from "./browse-search";
 import { useCatalog } from "./catalog";
-import {
-  EmojiTile,
-  FilterPill,
-  SearchBox,
-  TileGrid,
-  TileSkeletons,
-  useGrowingCount,
-} from "./parts";
+import { EmojiTile, SearchBox, TileGrid, TileSkeletons, useGrowingCount } from "./parts";
 import { setShowSensitive, useShowSensitive } from "./prefs";
 
 /** The catalogue: every approved emoji, to browse by category, popularity and age, and to search. */
@@ -108,26 +102,26 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
               aria-label={t("browse.categories")}
               className="scrollbar-none -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-1"
             >
-              <FilterPill
+              <FilterChip
                 active={category === undefined}
                 onClick={() => update({ category: undefined })}
               >
                 {t("browse.allCategories")}
-              </FilterPill>
+              </FilterChip>
               {catalog.categories.map((entry) => (
-                <FilterPill
+                <FilterChip
                   key={entry.name}
                   active={category === entry.name}
                   onClick={() => update({ category: entry.name })}
                 >
                   {entry.name}
                   <span className="text-xs opacity-70">{entry.emojiCount}</span>
-                </FilterPill>
+                </FilterChip>
               ))}
               {uncategorized && (
-                <FilterPill active={category === ""} onClick={() => update({ category: "" })}>
+                <FilterChip active={category === ""} onClick={() => update({ category: "" })}>
                   {t("browse.uncategorized")}
-                </FilterPill>
+                </FilterChip>
               )}
             </div>
           )}

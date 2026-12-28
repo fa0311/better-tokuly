@@ -737,7 +737,7 @@ test.describe("moderation", () => {
     await expect(page).toHaveURL(new RegExp(`/admin/moderation\\?owner=${quiet.userId}`));
     await expect(page.getByText("対応待ちのケースはないよ")).toBeVisible();
 
-    await page.getByRole("tab", { name: "解決済み" }).click();
+    await page.getByRole("radio", { name: "解決済み" }).click();
     await expect(page).toHaveURL(/status=resolved/);
     await expect(page.getByText("解決済みのケースはまだないよ")).toBeVisible();
 
@@ -1180,7 +1180,7 @@ test.describe("sign-up blocks", () => {
     await expect(block).toHaveCount(0);
     await signUp(`someone@${domain}`);
     await visitorContext.close();
-    await page.getByRole("tab", { name: "終わったもの" }).click();
+    await page.getByRole("radio", { name: "終わったもの" }).click();
     await expect(page).toHaveURL(/ended=true/);
     await expect(block.getByText(`@${admin.handle}`).first()).toBeVisible();
   });

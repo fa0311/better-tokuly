@@ -11,9 +11,9 @@ import {
 } from "@tokuly/core/school";
 import { Flame, Target } from "lucide-react";
 import { useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -158,10 +158,11 @@ function Summary() {
 
   return (
     <div className="rounded-card bg-surface p-4">
-      <Tabs
+      <ChoiceChips
+        label={t("common:choose.period")}
         value={tab}
         onChange={(next: PeriodTab) => setTab(next)}
-        items={[
+        options={[
           { value: "day", label: t("study.period.day") },
           { value: "week", label: t("study.period.week") },
           { value: "month", label: t("study.period.month") },

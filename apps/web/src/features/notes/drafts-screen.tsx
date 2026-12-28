@@ -6,8 +6,8 @@ import { CalendarClock, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useNextStep } from "#/features/engagement/next-step";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -51,8 +51,9 @@ export function DraftsScreen() {
 
   return (
     <NotesPage title={t("common:nav.notes")} section="notes">
-      <Tabs
-        items={[
+      <ChoiceChips
+        label={t("common:choose.show")}
+        options={[
           { value: "all", label: t("drafts.all") },
           { value: "scheduled", label: t("drafts.scheduled") },
         ]}

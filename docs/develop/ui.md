@@ -174,6 +174,17 @@ channel and a community.
   `useCreateSubject` (`features/create`) and draws no button of its own for a thing that is in the sheet, a plan
   on the plans page included; only an empty list still invites to make its
   first thing (`Nothing`, below).
+- **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go
+  to another page:
+  - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open
+    one inked with a bar of the brand's colour under it (`SectionSwitcher`);
+  - **tabs** show another view of this page: one tray, the open view raised on it (`Tabs`);
+  - **chips** sort or filter a list, or choose its period: outlined one by one, a chosen one in the brand's colour and
+    no other (`ChoiceChips` for one of a few, `FilterChip` for those that may be on together).
+
+  They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
+  chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
+  narrowed or over another time is a chip.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -557,10 +568,9 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 In the app, the views a `Tabs` rail switches sit in `TabPages` (the platform's pager: a page fills the screen
 and scrolls by itself; the view on screen and its neighbours are drawn, and `useIsCurrentPage()` keeps a
 neighbour from playing or marking anything seen) or, inside a scrolling `Page`, in `TabSwipe` (the view
-follows a sideways drag). A `Tabs` that chooses a sort, a filter of one list or a value in a form is not a
-view switch and does not swipe; below a tab rail such a choice is `ChoiceChips` (both apps), so a page
-never stacks two rails. Pagers are not nested: みる's section rail switches without a swipe, since
-the shorts feeds and the live lists under it swipe.
+follows a sideways drag). A choice of a sort, a filter of one list or a value in a form is not a
+view switch: it is `ChoiceChips`, or `Segmented` in a web form ([Navigation](#navigation)). Pagers are not
+nested: みる's section switcher switches without a swipe, since the shorts feeds and the live lists under it swipe.
 
 On the web, one choice among a few is never a hand-built `role="radiogroup"`: chips are `ChoiceChips`
 (`rail` for one row that scrolls sideways, `toggle` where pressing the chosen one again chooses none), a pill

@@ -3,7 +3,7 @@ import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { chipClass } from "#/components/ui/choice-chips";
+import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -51,15 +51,9 @@ function CategoryChips({
 }) {
   const { t } = useTranslation("live");
   const chip = (category: video.VideoCategory, label: ReactNode) => (
-    <button
-      key={category}
-      type="button"
-      aria-pressed={value === category}
-      onClick={() => onChange(category)}
-      className={chipClass(value === category)}
-    >
+    <FilterChip key={category} active={value === category} onClick={() => onChange(category)}>
       {label}
-    </button>
+    </FilterChip>
   );
   return (
     <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">

@@ -2,9 +2,9 @@ import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useMakeHere } from "./community-actions";
 import { NS, useChannels, useThreads } from "./data";
@@ -40,19 +40,14 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
   const chip = (id: string, label: string, unread?: boolean) => {
     const chosen = board.channelId === id;
     return (
-      <Pressable
+      <FilterChip
         key={id || "all"}
         testID={`channel-${id || "all"}`}
-        accessibilityRole="button"
-        accessibilityState={{ selected: chosen }}
+        active={chosen}
+        label={label}
+        dot={unread}
         onPress={() => board.setChannelId(id)}
-        className={`flex-row items-center gap-1 rounded-full px-3 py-1.5 ${chosen ? "bg-brand" : "bg-surface"}`}
-      >
-        <Text className={`text-sm font-bold ${chosen ? "text-on-brand" : "text-ink"}`}>
-          {label}
-        </Text>
-        {unread && <View className="size-2 rounded-full bg-pink" />}
-      </Pressable>
+      />
     );
   };
   const current = channels.data?.find((channel) => channel.id === board.channelId);
@@ -76,9 +71,10 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
         </Text>
       )}
       <View className="px-4">
-        <Tabs
+        <ChoiceChips
+          label={t("common:choose.order")}
           testID="board-sort"
-          items={(["hot", "new", "top"] as const).map((key) => ({
+          options={(["hot", "new", "top"] as const).map((key) => ({
             value: key,
             label: t(`sort.${key}`),
           }))}

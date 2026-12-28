@@ -137,6 +137,7 @@ export default {
     archivedToast: "It has records, so it was hidden instead",
   },
   terms: {
+    choose: "Term",
     create: "New term",
     first: "Make a timetable",
     createAction: "Create",

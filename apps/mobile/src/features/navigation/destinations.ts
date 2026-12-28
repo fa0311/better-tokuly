@@ -45,7 +45,7 @@ const NAMED: readonly Destination[] = [
 
 /**
  * The name the navigation gives the page a route shows (an i18next key), so the hub's entry, the
- * section's pill and the page's title are one word, the web's. `route` is the route's name
+ * section's switcher and the page's title are one word, the web's. `route` is the route's name
  * (`plans/index`), which is the web's path for every such page; `undefined` for a page that is no
  * destination of the navigation.
  */

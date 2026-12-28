@@ -8,12 +8,12 @@ import { type ReactNode, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, TextInput, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { UserByline, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
-import { Tabs } from "#/components/tabs";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
@@ -197,11 +197,12 @@ export function Thread({
         )}
       </Text>
       {/* At the end of the line: the number of comments comes later and moves nothing. */}
-      <Tabs<CommentOrder>
+      <ChoiceChips<CommentOrder>
+        label={t("common:choose.order")}
         testID="comments-order"
         value={order}
         onChange={setOrder}
-        items={[
+        options={[
           { value: "top", label: t("sort.top") },
           { value: "new", label: t("sort.new") },
         ]}

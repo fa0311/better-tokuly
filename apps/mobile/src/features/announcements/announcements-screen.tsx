@@ -4,9 +4,9 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { ANNOUNCEMENT_CATEGORIES, categoryKey, NS, useAnnouncements } from "./data";
@@ -64,11 +64,13 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
         ListHeaderComponent={
           <View className="gap-4 pb-4">
             <Text className="text-sm leading-5 font-bold text-ink-soft">{t("lead")}</Text>
-            <Tabs<string>
+            <ChoiceChips<string>
+              label={t("common:choose.show")}
+              rail
               testID="announcement-category"
               value={String(category ?? "")}
               onChange={(value) => router.setParams({ category: value || undefined })}
-              items={[
+              options={[
                 { value: "", label: t("all") },
                 ...ANNOUNCEMENT_CATEGORIES.map((option) => ({
                   value: String(option),

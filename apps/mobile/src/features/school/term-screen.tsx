@@ -39,7 +39,7 @@ import { NotRead, notRead, Page, Section } from "#/components/page";
 import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useAccountNow, usePresets, useTerms } from "./data";
 import { DayInput } from "./day-input";
 
@@ -305,10 +305,9 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
                       : WEEKDAYS.filter((day) => day === weekday || draft.weekdays.includes(day)),
                   )
                 }
-                className={`h-10 flex-1 items-center justify-center rounded-full ${on ? "bg-ink" : "bg-surface"}`}
-                style={on ? sticker(colors, "sm") : undefined}
+                className={`h-10 flex-1 items-center justify-center rounded-full border-2 ${on ? "border-ink bg-brand" : "border-line bg-surface"}`}
               >
-                <Text className={`font-black ${on ? "text-surface" : "text-ink-soft"}`}>
+                <Text className={`font-black ${on ? "text-on-brand" : "text-ink-soft"}`}>
                   {t(`weekdays.short.${weekday}`)}
                 </Text>
               </Pressable>

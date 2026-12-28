@@ -7,6 +7,7 @@ import { ChevronRight, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { PeoplePickerSheet } from "#/components/people-picker";
@@ -78,26 +79,16 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
           <Text className="text-sm text-ink-soft">{t("plans:anniv.newLead")}</Text>
         </View>
         <View className="gap-2">
-          <View accessibilityRole="radiogroup" className="flex-row gap-2">
-            {(["friendship", "couple"] as const).map((choice) => {
-              const selected = kind === choice;
-              return (
-                <Pressable
-                  key={choice}
-                  testID={`counter-kind-${choice}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  onPress={() => form.setFieldValue("kind", choice)}
-                  className={`rounded-full px-4 py-2 ${selected ? "bg-brand" : "bg-surface-2"}`}
-                >
-                  <Text className={`text-sm font-black ${selected ? "text-on-brand" : "text-ink"}`}>
-                    {choice === "couple" ? "💞 " : "🤝 "}
-                    {t(`plans:anniv.${choice}`)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <ChoiceChips
+            testID="counter-kind"
+            label={t("plans:anniv.newTitle")}
+            options={(["friendship", "couple"] as const).map((choice) => ({
+              value: choice,
+              label: `${choice === "couple" ? "💞" : "🤝"} ${t(`plans:anniv.${choice}`)}`,
+            }))}
+            value={kind}
+            onChange={(choice) => form.setFieldValue("kind", choice)}
+          />
           <Text className="px-1 text-sm text-ink-soft">
             {kind === "couple" ? t("plans:anniv.coupleHint") : t("plans:anniv.friendshipHint")}
           </Text>

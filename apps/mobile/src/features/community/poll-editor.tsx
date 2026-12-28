@@ -8,6 +8,7 @@ import { Plus, Trash2, X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, TextInput, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { Field } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -88,25 +89,19 @@ export function ThreadPollEditor({
         />
       </View>
       <Field label={t("poll.deadline")}>
-        <View className="flex-row flex-wrap gap-2">
-          {POLL_DEADLINES.map(({ hours, key }) => {
-            const picked = poll.hours === hours;
-            return (
-              <Pressable
-                key={key}
-                testID={`compose-poll-deadline-${key}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: picked }}
-                onPress={() => onChange({ ...poll, hours })}
-                className={`rounded-full px-3 py-1.5 ${picked ? "bg-ink" : "bg-surface-2"}`}
-              >
-                <Text className={`text-sm font-bold ${picked ? "text-surface" : "text-ink"}`}>
-                  {t(`poll.deadlines.${key}`)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <ChoiceChips
+          testID="compose-poll-deadline"
+          label={t("poll.deadline")}
+          options={POLL_DEADLINES.map(({ key }) => ({
+            value: key,
+            label: t(`poll.deadlines.${key}`),
+          }))}
+          value={POLL_DEADLINES.find(({ hours }) => hours === poll.hours)?.key}
+          onChange={(key) => {
+            const chosen = POLL_DEADLINES.find((each) => each.key === key);
+            if (chosen) onChange({ ...poll, hours: chosen.hours });
+          }}
+        />
       </Field>
       {problem}
     </View>

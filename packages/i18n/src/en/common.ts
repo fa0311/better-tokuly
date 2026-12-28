@@ -85,6 +85,8 @@ export default {
     developers: "Developers",
     sections: "{{name}} menu",
   },
+  /** What a row of chips chooses, for assistive technology. */
+  choose: { order: "Sort by", show: "Filter", period: "Period" },
   hub: {
     search: "Search people, tags, features",
     sections: { connect: "Connect", fun: "Have fun", create: "Create", account: "Account" },

@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
+import { FilterChip } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { PersonFilter } from "#/components/profile";
@@ -288,20 +289,15 @@ function Find() {
               {CATEGORIES.map((each) => {
                 const chosen = each.value === category;
                 return (
-                  <Pressable
+                  <FilterChip
                     key={each.key}
                     testID={`category-${each.key}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: chosen }}
+                    active={chosen}
+                    label={`${each.emoji} ${t(`category.${each.key}`)}`}
                     onPress={() =>
                       setCategory(chosen ? community.CommunityCategory.UNSPECIFIED : each.value)
                     }
-                    className={`rounded-full px-3 py-1.5 ${chosen ? "bg-brand" : "bg-surface"}`}
-                  >
-                    <Text className={`text-sm font-bold ${chosen ? "text-on-brand" : "text-ink"}`}>
-                      {`${each.emoji} ${t(`category.${each.key}`)}`}
-                    </Text>
-                  </Pressable>
+                  />
                 );
               })}
             </View>

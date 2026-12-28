@@ -2,9 +2,9 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { admin } from "@tokuly/api";
 import { Bell, Pin, Plus } from "lucide-react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { CategoryBadge } from "#/features/announcements";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
@@ -137,7 +137,9 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
         </Link>
       }
     >
-      <Tabs<StatusFilter | "all">
+      <ChoiceChips<StatusFilter | "all">
+        label={t("common:choose.show")}
+        rail
         className="mb-3"
         value={search.status ?? "all"}
         onChange={(status) =>
@@ -147,7 +149,7 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
             replace: true,
           })
         }
-        items={[
+        options={[
           { value: "all", label: t("common.all") },
           { value: "draft", label: t("enums.announcementStatus.DRAFT") },
           { value: "scheduled", label: t("enums.announcementStatus.SCHEDULED") },

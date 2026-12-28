@@ -11,13 +11,13 @@ import { useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
-import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { REVIEW_NOTE_MAX, reviewNoteRule } from "#/features/dev/rules";
 import { EmojiText } from "#/features/emoji";
@@ -57,8 +57,10 @@ export function ReviewScreen({ list }: { list: ReviewList }) {
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {access.moderator ? (
           <>
-            <Tabs
-              items={REVIEW_LISTS.map((value) => ({ value, label: t(`review.lists.${value}`) }))}
+            <ChoiceChips
+              label={t("common:choose.show")}
+              rail
+              options={REVIEW_LISTS.map((value) => ({ value, label: t(`review.lists.${value}`) }))}
               value={list}
               onChange={(next) =>
                 void navigate({

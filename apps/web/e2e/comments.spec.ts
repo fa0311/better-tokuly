@@ -586,7 +586,7 @@ test("my comments lead back to where they were written, highlighted; newest-firs
 
   // Newest first puts the later comment on top.
   await openThread(page, video.shortId);
-  await thread(page).getByRole("tab", { name: "新しい順" }).click();
+  await thread(page).getByRole("radio", { name: "新しい順" }).click();
   await expect(thread(page).getByTestId("comment").first()).toContainText(second);
   await expect(thread(page).getByTestId("comment").nth(1)).toContainText(first);
 

@@ -8,10 +8,10 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import { NS, submissionClient, useSubmitterProfile } from "./data";
@@ -67,11 +67,13 @@ export function SubmissionsScreen() {
         ListHeaderComponent={
           <View className="gap-4">
             <Figures />
-            <Tabs
+            <ChoiceChips
+              label={t("common:choose.show")}
+              rail
               testID="emoji-submissions-tab"
               value={filter}
               onChange={setFilter}
-              items={FILTERS.map((value) => ({
+              options={FILTERS.map((value) => ({
                 value,
                 label: t(value === "all" ? "submissions.all" : `state.${value}`),
               }))}
