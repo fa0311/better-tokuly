@@ -44,7 +44,7 @@ import {
 import { toLocalInput } from "../format";
 import type { ReadAgain } from "../player/engine";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
-import { type RangeDays, RangePicker, VideoAnalytics } from "./analytics";
+import { VideoAnalytics } from "./analytics";
 import { AudienceFields } from "./audience-fields";
 import { DetailsForm } from "./details-form";
 import { ReplaceFile } from "./replace-file";
@@ -146,7 +146,6 @@ function Editor({
     },
   });
   const draft = useStore(form.store, (state) => state.values);
-  const [days, setDays] = useState<RangeDays>(28);
   const dirty = draftSignature(draft) !== draftSignature(saved);
   const guard = useLeaveGuard(dirty);
   const problem = draftProblem(draft, summary.durationSeconds);
@@ -274,14 +273,7 @@ function Editor({
           )}
           {tab === "subtitles" && <SubtitlesTab videoId={summary.id} />}
           {tab === "analytics" && (
-            <div className="flex flex-col gap-4">
-              <RangePicker days={days} onChange={setDays} />
-              <VideoAnalytics
-                videoId={summary.id}
-                durationSeconds={summary.durationSeconds}
-                days={days}
-              />
-            </div>
+            <VideoAnalytics videoId={summary.id} durationSeconds={summary.durationSeconds} />
           )}
         </div>
       </div>

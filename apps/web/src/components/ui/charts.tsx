@@ -414,11 +414,14 @@ export function StatTile({
   value,
   detail,
   className,
+  testId,
 }: {
   label: string;
   value: string;
   detail?: ReactNode;
   className?: string;
+  /** Of the number itself. */
+  testId?: string;
 }) {
   return (
     <div
@@ -426,7 +429,9 @@ export function StatTile({
       className={cn("sticker-sm rounded-2xl bg-surface p-3.5", className)}
     >
       <p className="truncate text-xs font-bold text-ink-soft">{label}</p>
-      <p className="mt-1 truncate text-2xl leading-tight font-black">{value}</p>
+      <p className="mt-1 truncate text-2xl leading-tight font-black" data-testid={testId}>
+        {value}
+      </p>
       {detail && <p className="mt-0.5 truncate text-xs font-bold text-ink-faint">{detail}</p>}
     </div>
   );

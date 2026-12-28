@@ -19,6 +19,7 @@ import type { Newest } from "../identity/held";
 import { imageUrl } from "../media/image";
 import { addDays, combine } from "../plans/dates";
 import { storyCover } from "../stories/cache";
+import type { VoiceRoom } from "../voice";
 import { BUBBLE_POINTS } from "./layout";
 import type { Listing } from "./listing";
 import {
@@ -264,11 +265,8 @@ export function callHappenings(call: chat.Call | undefined, viewerId: string): H
     }));
 }
 
-/** A room or hangout. */
-export interface Venue {
-  kind: "space" | "hangout";
-  id: string;
-}
+/** A room somebody is in, by its kind and id. */
+export type Venue = Pick<VoiceRoom, "kind" | "id">;
 
 const venueOf = ({ spaceId, hangoutId }: spaces.FriendInRoom): Venue =>
   spaceId ? { kind: "space", id: spaceId } : { kind: "hangout", id: hangoutId };

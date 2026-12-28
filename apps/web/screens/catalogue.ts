@@ -467,7 +467,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/shorts.tags.index.tsx": member(),
     "_app/shorts.tags.$tag.tsx": member({ params: (w) => ({ tag: w.shorts.tag }) }),
     "_app/shorts.studio.index.tsx": owner(),
-    "_app/shorts.studio.analytics.tsx": owner(),
+    "_app/shorts.studio.analytics.tsx": redirect("/studio/analytics?kind=shorts"),
     "_app/shorts.studio.$shortId.tsx": owner({ params: (w) => ({ shortId: w.shorts.short }) }),
     "_app/sound.$soundId.tsx": member({ params: (w) => ({ soundId: w.shorts.sound }) }),
   }),

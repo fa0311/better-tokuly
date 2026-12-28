@@ -1,5 +1,6 @@
 import type { stamp } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
+import { DEFAULT_SPAN, daysOf, SPANS_OF_DAYS, type SpanOfDays } from "@tokuly/core/span";
 import { contextKey } from "@tokuly/core/stamps";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,12 +8,12 @@ import { View } from "react-native";
 import { ChartCard, ColumnChart, RankedBars, StatTile, StatTiles } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
 import { NotRead, Skeleton } from "#/components/page";
+import { SpanPicker } from "#/components/span-picker";
 import { NS } from "../data";
 import { StampImage } from "../stamp-image";
 import { usePackStats } from "./data";
 import { coins } from "./parts";
 
-const RANGES = [7, 30, 90];
 const METRICS = ["sends", "installs", "sales", "earnings"] as const;
 type Metric = (typeof METRICS)[number];
 
@@ -29,9 +30,9 @@ export function PackStats({
   paid: boolean;
 }) {
   const { t, i18n } = useTranslation(NS);
-  const [days, setDays] = useState(30);
+  const [span, setSpan] = useState<SpanOfDays>(DEFAULT_SPAN);
   const [chosen, setMetric] = useState<Metric>("sends");
-  const query = usePackStats(packId, days);
+  const query = usePackStats(packId, daysOf(span));
   const { data } = query;
   if (!data)
     return (
@@ -74,13 +75,7 @@ export function PackStats({
         )}
         <StatTile label={t("stats.likes")} value={count(data.likeCount)} />
       </StatTiles>
-      <ChoiceChips
-        testID="stats-range"
-        label={t("stats.date")}
-        value={days}
-        onChange={setDays}
-        options={RANGES.map((value) => ({ value, label: t("stats.days", { count: value }) }))}
-      />
+      <SpanPicker testID="stats-range" spans={SPANS_OF_DAYS} value={span} onChange={setSpan} />
       <ChoiceChips
         testID="stats-metric"
         label={t("stats.title")}

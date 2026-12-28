@@ -139,7 +139,7 @@ function MoreByCreator({ pack }: { pack: stamp.PackSummary }) {
 
 /** Add, take out, or buy with coins: what the viewer can do with the pack. */
 function PackAction({ pack }: { pack: stamp.PackSummary }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   // Each opening is a confirmation of its own, at the price shown then.
@@ -203,7 +203,10 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
         block
         onPress={() => setBuying(({ times }) => ({ open: true, times: times + 1 }))}
       >
-        {t("pack.buy", { price: pack.price })}
+        {t("pack.buy", {
+          count: Number(pack.price),
+          price: pack.price.toLocaleString(i18n.language),
+        })}
       </Button>
       <PurchaseSheet
         key={buying.times}

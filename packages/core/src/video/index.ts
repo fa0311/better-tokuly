@@ -97,8 +97,6 @@ export {
   videoTopic,
 } from "./replaced";
 export {
-  ANALYTICS_RANGES,
-  type AnalyticsRange,
   FEEDS,
   type Feed,
   type FeedSearch,

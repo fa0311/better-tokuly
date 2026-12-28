@@ -48,7 +48,7 @@ services:
       retries: 30
 
   storage:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: ":9000"
@@ -63,7 +63,7 @@ services:
       retries: 30
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.11.23.9-alpine
+    image: clickhouse/clickhouse-server:26.12.3.7-alpine
     environment:
       # The `default` user without a password, reachable from the host.
       CLICKHOUSE_SKIP_USER_SETUP: "1"
@@ -117,7 +117,7 @@ services:
   #   TOKULY_DEV_MEDIAMTX=1 eval "$(tools/dev/infra.sh env)"
   mediamtx:
     profiles: [live]
-    image: bluenviron/mediamtx:1.22.1
+    image: bluenviron/mediamtx:1.23.0
     # Your own user, so the API on the host can delete what this records.
     user: "${UID:-1000}:${GID:-1000}"
     environment:

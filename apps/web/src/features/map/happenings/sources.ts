@@ -27,7 +27,8 @@ import { useEffect, useState } from "react";
 import { useNewest } from "#/components/identity";
 import { useCurrentCall } from "#/features/chat";
 import { useFriendStreams } from "#/features/live";
-import { useCurrentVenue, useFriendsInRooms } from "#/features/spaces";
+import { useFriendsInRooms } from "#/features/spaces";
+import { useVoice } from "#/features/voice";
 import { accountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
@@ -89,7 +90,7 @@ export function useHappeningSources(viewerId: string): Sources {
   // The first page is enough: the soonest come first, and only the next days are on the map.
   const planned = useInfiniteQuery(planQueries.list(planClient, plans.PlanListFilter.UPCOMING));
   const call = useCurrentCall();
-  const venue = useCurrentVenue();
+  const venue = useVoice((state) => state.active);
   const inRooms = useFriendsInRooms();
   const listening = useQuery(friendQueries.playing(friendClient));
 

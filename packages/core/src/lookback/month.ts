@@ -1,6 +1,7 @@
 import { type common, type feed, type geo, type moments, type notes, plans } from "@tokuly/api";
-import { monthOf, shiftDate, zonedMoment } from "../format";
+import { monthOf, zonedMoment } from "../format";
 import { entriesByDay } from "../plans";
+import { spanStart } from "../span";
 import { LOOKBACK_KINDS, type LookbackKind } from "./address";
 import { type RecapSearch, recapPeriod, recapSpan, recapStart, shiftRecap } from "./recap";
 
@@ -139,7 +140,7 @@ export function recapRange(
   const midnight = (date: string) => new Date(zonedMoment(date, 0, zone));
   const span = recapSpan(p);
   if (span === "all") return {};
-  if (span) return { from: midnight(shiftDate(today, span === "7d" ? -6 : -29)) };
+  if (span) return { from: midnight(spanStart(span, today)) };
   const period = recapPeriod(p, today);
   return { from: midnight(recapStart(period)), to: midnight(recapStart(shiftRecap(period, 1))) };
 }

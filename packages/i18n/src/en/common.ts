@@ -89,6 +89,8 @@ export default {
   },
   /** What a row of chips chooses, for assistive technology. */
   choose: { order: "Sort by", show: "Filter", period: "Period" },
+  /** The spans numbers are read over, in the same words wherever there are numbers (docs/develop/ui.md). */
+  span: { "7d": "7 days", "30d": "30 days", "90d": "90 days", "12m": "12 months", all: "All time" },
   /** Writing a message, in the same words in every kind of room (docs/develop/ui.md). */
   composer: {
     add: "Add",

@@ -8,6 +8,7 @@ import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { StreamAnalyticsScreen } from "../analytics-screen";
 import { LiveStudioScreen } from "../home-screen";
+import { StreamReports } from "../reports";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
@@ -83,9 +84,16 @@ describe("the live studio", () => {
     expect(router.push).toHaveBeenCalledWith("/studio/live/short-open");
   });
 
-  it("opens the report of a stream from its numbers", async () => {
+  it("leads to the numbers with the streams chosen", async () => {
     answer({});
     await show(<LiveStudioScreen />);
+    await fireEvent.press(await screen.findByTestId("live-tool-analytics"));
+    expect(router.push).toHaveBeenCalledWith("/studio/analytics?kind=streams");
+  });
+
+  it("opens the report of a stream from its numbers", async () => {
+    answer({});
+    await show(<StreamReports channelId="c1" />);
     const row = await screen.findByTestId("report-short-past");
     expect(row).toHaveTextContent(/1:02:05/);
     await fireEvent.press(row);

@@ -503,7 +503,6 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/shorts/new.tsx": member("_app/shorts.new.tsx"),
     "(app)/(pages)/shorts/saved.tsx": owner("_app/shorts.saved.tsx"),
     "(app)/(pages)/shorts/mine.tsx": owner("_app/shorts.studio.index.tsx"),
-    "(app)/(pages)/shorts/studio/analytics.tsx": owner("_app/shorts.studio.analytics.tsx"),
     "(app)/(pages)/shorts/studio/[id].tsx": owner("_app/shorts.studio.$shortId.tsx", {
       params: (w) => ({ id: w.shorts.short }),
     }),

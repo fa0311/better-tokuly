@@ -6,6 +6,7 @@ import { AssetFailedError } from "@tokuly/core/errors";
 import { beingChecked } from "@tokuly/core/media";
 import { MAX_SECONDS, patchShortEverywhere, shortKeys } from "@tokuly/core/shorts";
 import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
+import { numbersHref } from "@tokuly/core/video/numbers";
 import { router } from "expo-router";
 import {
   ChartNoAxesColumn,
@@ -85,7 +86,7 @@ export function MyShortsScreen() {
           {
             key: "numbers",
             label: t("studio.numbers"),
-            onPress: () => router.push(`/shorts/studio/analytics?short=${short.shortId}`),
+            onPress: () => router.push(numbersHref({ kind: "shorts", short: short.shortId })),
           },
           {
             key: "pin",
@@ -178,7 +179,7 @@ function Analytics() {
       testID="shorts-analytics"
       variant="secondary"
       icon={<ChartNoAxesColumn size={18} color={colors.ink} />}
-      onPress={() => router.push("/shorts/studio/analytics")}
+      onPress={() => router.push(numbersHref({ kind: "shorts" }))}
     >
       {t("studio.analytics")}
     </Button>

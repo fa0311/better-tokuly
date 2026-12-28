@@ -1,0 +1,98 @@
+appId: app.tokuly.mobile
+name: From a room to a hangout to a call, one voice at a time - each step says what is left, and the way back is offered after the call
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/space-friends.js
+- runScript: ../scripts/voice-conversation.js
+- runFlow:
+    file: ../subflows/launch.yaml
+    env:
+      BLUETOOTH: deny
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- runScript: ../scripts/space-room.js
+- runFlow:
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: spaces }
+- extendedWaitUntil:
+    visible: { id: "spaces-friends" }
+    timeout: 15000
+- tapOn: ${output.title}
+- extendedWaitUntil:
+    visible: { id: "space-join" }
+    timeout: 15000
+- tapOn: { id: "space-join" }
+- extendedWaitUntil:
+    visible: { id: "space-leave" }
+    timeout: 20000
+
+# On to the hangout: the question names the room that is left. Staying keeps the room.
+- runFlow: ../subflows/back.yaml
+- tapOn: { id: "spaces-tab-hangouts" }
+- extendedWaitUntil:
+    visible: { id: "hangout-invitation" }
+    timeout: 15000
+- tapOn: { id: "hangout-accept" }
+- extendedWaitUntil:
+    visible: { id: "hangout-card" }
+    timeout: 10000
+- tapOn: ${output.hangout}
+- tapOn: { id: "hangout-join" }
+- extendedWaitUntil:
+    visible: { id: "confirm" }
+    timeout: 10000
+- assertVisible: ${'.*' + output.title + '.*'}
+- waitForAnimationToEnd
+- takeScreenshot: voice-1-question
+- tapOn: { id: "confirm-cancel" }
+- assertVisible: { id: "hangout-join" }
+- tapOn: { id: "hangout-join" }
+- tapOn: { id: "confirm-ok" }
+- extendedWaitUntil:
+    visible: { id: "hangout-leave" }
+    timeout: 20000
+- extendedWaitUntil:
+    visible: { id: "hangout-mic", selected: true }
+    timeout: 10000
+- takeScreenshot: voice-2-hangout
+
+# A call rings. Taking it asks the same way; until then it rings on, and the hangout goes on.
+- runScript:
+    file: ../scripts/friend-call.js
+    env: { ACTION: ring }
+- extendedWaitUntil:
+    visible: { id: "incoming-call" }
+    timeout: 20000
+- tapOn: { id: "call-accept" }
+- extendedWaitUntil:
+    visible: { id: "confirm" }
+    timeout: 10000
+- assertVisible: ${'.*' + output.hangout + '.*'}
+- waitForAnimationToEnd
+- takeScreenshot: voice-3-call-question
+- tapOn: { id: "confirm-ok" }
+- extendedWaitUntil:
+    visible: { id: "call-screen" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: voice-4-call
+
+# After the call one tap leads back into the hangout.
+- tapOn: { id: "call-hangup" }
+- extendedWaitUntil:
+    visible: "(もどる|Go back)"
+    timeout: 10000
+- takeScreenshot: voice-5-way-back
+- tapOn: "(もどる|Go back)"
+- extendedWaitUntil:
+    visible: { id: "hangout-leave" }
+    timeout: 20000
+- tapOn: { id: "hangout-leave" }
+- extendedWaitUntil:
+    visible: { id: "hangout-join" }
+    timeout: 10000

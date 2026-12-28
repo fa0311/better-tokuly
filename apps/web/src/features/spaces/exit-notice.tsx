@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { ExitReason } from "@tokuly/core/spaces";
+import type { ExitReason } from "@tokuly/core/voice";
 import type { ReactNode } from "react";
 import { Page } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
