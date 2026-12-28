@@ -26,7 +26,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "plan-form-title" }
     timeout: 15000
-- assertVisible: { id: "plan-circle-community", selected: true }
+- assertVisible: { id: "plan-circle-community", checked: true }
 - tapOn: { id: "plan-form-title" }
 - inputText: "Morning practice"
 - runFlow: ../subflows/done-typing.yaml
