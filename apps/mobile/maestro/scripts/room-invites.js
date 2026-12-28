@@ -67,6 +67,7 @@ communityOf(me, "写真部", `e2e_m${suffix}`);
 const theirs = communityOf(friend, "天文部", `e2e_f${suffix}`);
 
 output.me = me.handle;
+output.meToken = me.token;
 output.friend = friend.handle;
 output.group = groupOf(me, "放課後メンバー");
 output.community = `e2e_m${suffix}`;
@@ -75,11 +76,6 @@ output.hangout = call(
   { name: "いつメン", emoji: "🛋️", membersCanInvite: true },
   me.token,
 ).hangout.id;
-output.space = call(
-  "tokuly.spaces.v1.SpaceService/CreateSpace",
-  { title: "放課後ラジオ", audience: "SPACE_AUDIENCE_PUBLIC" },
-  me.token,
-).space.id;
 output.room = call(
   "tokuly.school.v1.StudyRoomService/CreateStudyRoom",
   { title: "テスト前", audience: "ROOM_AUDIENCE_INVITED" },

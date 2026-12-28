@@ -109,7 +109,7 @@ env:
     element: { id: "invite-send" }
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:
-    visible: "(1人に招待を送ったよ！|1 invites sent!)"
+    visible: "(1人に招待を送ったよ！|1 invite sent!)"
     timeout: 15000
 
 # The rooms that ask friends in themselves.
@@ -125,8 +125,10 @@ env:
 - takeScreenshot: room-invites-09-hangout
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:
-    visible: "(1人に招待を送ったよ！|1 invites sent!)"
+    visible: "(1人に招待を送ったよ！|1 invite sent!)"
     timeout: 15000
+# Made only now: a room nobody is inside of ends by itself.
+- runScript: ../scripts/room-invites-space.js
 - openLink: "tokuly://spaces/${output.space}"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:

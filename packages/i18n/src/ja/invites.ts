@@ -41,7 +41,9 @@ export default {
   friends: {
     title: "ともだちを招待する",
     pick: "招待する人をえらんでね",
+    send_one: "{{count}}人に招待を送る",
     send: "{{count}}人に招待を送る",
+    sent_one: "{{count}}人に招待を送ったよ！",
     sent: "{{count}}人に招待を送ったよ！",
     sentNone: "もうみんな招待してあるみたい",
     add: "{{count}}人を追加する",

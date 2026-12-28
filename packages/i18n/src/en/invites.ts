@@ -41,7 +41,9 @@ export default {
   friends: {
     title: "Invite friends",
     pick: "Pick who to invite",
+    send_one: "Send {{count}} invite",
     send: "Send {{count}} invites",
+    sent_one: "{{count}} invite sent!",
     sent: "{{count}} invites sent!",
     sentNone: "Everyone is invited already",
     add: "Add {{count}}",
