@@ -78,8 +78,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
           type="button"
           aria-label={t("call.accept")}
           onClick={() => {
-            setAnswered(true);
-            void joinCall(queryClient, call);
+            void joinCall(queryClient, call, () => setAnswered(true));
           }}
           className="pressable sticker-sm grid size-12 shrink-0 place-items-center rounded-full bg-success text-white"
         >

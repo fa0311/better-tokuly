@@ -12,7 +12,7 @@ import { keepTimers } from "#/platform/timers";
  *
  * The phone has one microphone and one audio session: whoever opens a
  * connection takes them, and the one that held them is told to let go first
- * (a call puts the person out of an audio room, and the other way round).
+ * (a broadcast and a room; from one room to another it is asked, `features/voice`).
  */
 
 /** What holds the voice: a feature's connection, and how it leaves when another takes over. */
@@ -24,8 +24,8 @@ export interface VoiceHolder {
 let holder: VoiceHolder | null = null;
 let registered = false;
 
-/** What each open connection holds: its pings are timers, which must outlast a pause of the app. */
-const timers = new WeakMap<Room, () => void>();
+/** Whose each open connection is; and its pings are timers, which must outlast a pause of the app. */
+const opened = new WeakMap<Room, { owner: VoiceHolder; stopTimers: () => void }>();
 
 /**
  * The voice for `owner`: whoever held it lets go first, and WebRTC's globals
@@ -71,14 +71,16 @@ export async function openRoom(
   });
   await AudioSession.startAudioSession();
   const room = new Room({ adaptiveStream: false, dynacast: false });
-  timers.set(room, keepTimers());
+  opened.set(room, { owner, stopTimers: keepTimers() });
   return room;
 }
 
-/** Lets go of a connection and, with it, the audio session. */
+/** Lets go of a connection and, with it, the voice and the audio session. */
 export async function closeRoom(room: Room): Promise<void> {
   await room.disconnect().catch(() => {});
-  timers.get(room)?.();
+  const held = opened.get(room);
+  held?.stopTimers();
+  if (held && holder === held.owner) holder = null;
   await stopSession().catch(() => {});
 }
 

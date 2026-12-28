@@ -11,4 +11,3 @@
  */
 export { useFriendsInRooms } from "./api";
 export { FriendsInRoomsStrip, HangoutPresence, type HangoutPresenceProps } from "./presence";
-export { useCurrentVenue } from "./session";

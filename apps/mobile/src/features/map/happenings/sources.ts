@@ -31,8 +31,8 @@ import { eventClient } from "#/features/community/data";
 import { useFriendStreams } from "#/features/live/data";
 import { planClient, usePlanZone } from "#/features/plans/data";
 import { useFriendsInRooms } from "#/features/spaces/data";
-import { useAudioSession } from "#/features/spaces/session";
 import { useStoryTray } from "#/features/stories/data";
+import { useVoice } from "#/features/voice/session";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
@@ -76,8 +76,8 @@ export function useHappeningSources(
   const zone = usePlanZone();
   const callId = useCallSession((state) => state.active?.callId);
   const call = useLive((state) => (callId ? state.calls[callId] : undefined));
-  const venueKind = useAudioSession((state) => state.active?.kind);
-  const venueId = useAudioSession((state) => state.active?.id);
+  const venueKind = useVoice((state) => state.active?.kind);
+  const venueId = useVoice((state) => state.active?.id);
   const inRooms = useFriendsInRooms();
   const listening = useQuery(friendQueries.playing(friendClient));
 

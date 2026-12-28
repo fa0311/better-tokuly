@@ -260,13 +260,15 @@ export default {
     body: "通話やルームの音を、つながっているイヤホンで聞けるようになるよ！",
     fallback: "スマホからそのまま聞けるから大丈夫！",
   },
-  spaces: {
-    stageEmpty: "ステージにはまだだれもいないよ。ホストがもどるのを待ってるよ…",
+  voice: {
     noMicrophone: "マイクが使えないみたい。設定でTokulyのマイクを許可してね",
     microphoneAsk: {
       title: "マイクを使ってもいい？",
       body: "ルームやたまり場で話すときだけ使うよ。ミュートはいつでもできるよ！",
     },
+  },
+  spaces: {
+    stageEmpty: "ステージにはまだだれもいないよ。ホストがもどるのを待ってるよ…",
     hangoutMicHint: "入るとマイクがONになるよ。ミュートはいつでもできるよ",
   },
   callScreen: {
