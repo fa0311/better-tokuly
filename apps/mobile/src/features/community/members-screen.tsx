@@ -119,12 +119,14 @@ export function MembersScreen({ handle }: { handle: string }) {
 function MemberRow({ member, onMore }: { member: community.Member; onMore(): void }) {
   const { t } = useTranslation(NS);
   const when = useWhen();
+  const me = useMe();
   const user = member.user;
   const timeout = memberTimeoutMs(member, Date.now());
   return (
     <UserRow
       testID={`member-${user?.handle ?? ""}`}
       user={user}
+      you={user?.id === me?.user?.id}
       note={
         timeout > 0 ? (
           <Text className="text-xs font-bold text-danger">

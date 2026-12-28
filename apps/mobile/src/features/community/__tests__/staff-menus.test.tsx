@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { Code, ConnectError, community, create, toMillis } from "@tokuly/api";
 import type { Ownership } from "@tokuly/core/query";
 import { router } from "expo-router";
@@ -127,6 +127,14 @@ beforeEach(() => {
 });
 
 describe("a member's menu", () => {
+  it("marks the viewer's own row", async () => {
+    server();
+    await show("members");
+    const mine = await screen.findByTestId("member-h_me");
+    expect(within(mine).getByText("（あなた）")).toBeOnTheScreen();
+    expect(screen.getAllByText("（あなた）")).toHaveLength(1);
+  });
+
   it("offers the staff's actions only on those below them", async () => {
     server();
     await show("members");
