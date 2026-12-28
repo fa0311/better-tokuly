@@ -108,7 +108,7 @@ catalog:
   mediabunny: 1.66.8
 
   # --- maps ---
-  maplibre-gl: 6.23.0
+  maplibre-gl: 6.23.1
   "@protomaps/basemaps": 5.7.2
   "@maplibre/maplibre-gl-style-spec": 27.6.0
   h3-js: 4.5.0
