@@ -8,6 +8,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { clearReveals, useReveals } from "../celebrate";
 import { QuestScreen } from "../quest-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -115,7 +116,10 @@ async function show(children: ReactNode, queryClient = testQueryClient()) {
 }
 
 describe("the quest screen", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => {
+    jest.clearAllMocks();
+    clearReveals();
+  });
 
   it("shows the level, the coins and today's missions", async () => {
     server();
@@ -148,7 +152,11 @@ describe("the quest screen", () => {
     await waitFor(() => expect(screen.getByText("受け取りずみ")).toBeTruthy());
     await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 110"));
     expect(api.claims).toEqual(["m1"]);
-    expect(said).toHaveBeenCalledWith("ミッション クリア！", "10コインと 20 XPをゲット！");
+    // A card says it (the background draws it), not a toast as well.
+    expect(useReveals.getState().queue).toMatchObject([
+      { reveal: { kind: "claim", mission: { id: "m1" }, reward: { coins: 10, xp: 20 } } },
+    ]);
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("reads the balance and the mission again when a claim's answer is lost", async () => {

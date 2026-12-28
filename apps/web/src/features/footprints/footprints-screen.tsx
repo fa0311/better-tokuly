@@ -4,13 +4,12 @@ import {
   explorerLevel,
   footprintQueries,
   formatPercent,
-  levelUps,
-  regionLevel,
 } from "@tokuly/core/footprints";
+import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
+import { LEVEL_GLYPHS, type LevelLine, newLevels } from "@tokuly/core/footprints/level-ups";
 import { personQuery } from "@tokuly/core/profile";
 import { Gift } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -27,6 +26,7 @@ import {
 } from "#/features/places";
 import { profileClient } from "#/lib/api";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { footprintClient, footprintKeys, regionName } from "./api";
@@ -36,7 +36,7 @@ import { Leaderboard } from "./leaderboard";
 import { Meter } from "./meter";
 import { RecapDialog, RecapTeaser, useRecap } from "./recap";
 import { RegionList } from "./region-list";
-import { readSeenLevels, regionMark, writeSeenLevels } from "./seen-levels";
+import { readSeenLevels, writeSeenLevels } from "./seen-levels";
 
 /**
  * `/footprints`: the scratch map as a game. My own map with levels, the
@@ -52,7 +52,7 @@ function MyFootprints() {
   const [recapOpen, setRecapOpen] = useState(false);
   const [boardRegion, setBoardRegion] = useState("world");
   const [boardScope, setBoardScope] = useState<"friends" | "global">("friends");
-  const [levelUp, setLevelUp] = useState<string | null>(null);
+  const [levelUp, setLevelUp] = useState<LevelLine | null>(null);
   const userId = useMe()?.user?.id ?? "";
 
   const stats = useQuery(footprintQueries.stats(footprintClient));
@@ -70,35 +70,15 @@ function MyFootprints() {
   const explorer = explorerLevel(total);
 
   // Announce levels that rose since the last look, once.
-  const loaded = stats.isSuccess;
-  const levelsKey = `${explorer.level}|${regions.map((stat) => `${stat.region?.id}:${regionLevel(stat.percent).level}`).join(",")}`;
   useEffect(() => {
-    if (!loaded || !userId) return;
-    // Regions are compared and remembered by their fingerprint for this account, never by ID.
-    const marked = regions.flatMap((stat) =>
-      stat.region
-        ? [
-            {
-              id: regionMark(userId, stat.region.id),
-              level: regionLevel(stat.percent).level,
-              region: stat.region,
-            },
-          ]
-        : [],
-    );
-    const ups = levelUps(readSeenLevels(userId), explorer.level, marked);
-    writeSeenLevels(userId, ups.seen);
-    const messages: string[] = [];
-    if (ups.explorer) messages.push(t("levelUp.explorer", { level: ups.explorer }));
-    for (const up of ups.regions) {
-      const region = marked.find((entry) => entry.id === up.id)?.region;
-      messages.push(t("levelUp.region", { region: regionName(region), level: up.level }));
-    }
-    if (messages.length === 0) return;
-    celebrate(["🎉", "⭐", "🆙", "✨"]);
-    setLevelUp(messages[0]!);
-    for (const message of messages) toast.success(message);
-  }, [loaded, levelsKey, userId]);
+    if (!stats.data || !userId) return;
+    const { lines, seen } = newLevels(userId, stats.data, readSeenLevels(userId));
+    writeSeenLevels(userId, seen);
+    if (!lines[0]) return;
+    celebrate(LEVEL_GLYPHS);
+    setLevelUp(lines[0]);
+    for (const line of lines) say(FOOTPRINT_ANSWERS, line.say, line.values);
+  }, [stats.data, userId]);
 
   const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];
   const lastPosition = toLatLng(location.data?.location?.position);
@@ -139,7 +119,7 @@ function MyFootprints() {
             <section className="sticker rounded-card bg-surface p-5" aria-label={t("hero.label")}>
               {levelUp && (
                 <p className="mb-3 animate-pop-in rounded-2xl bg-sun px-4 py-2 text-center font-black text-[#17122b]">
-                  🆙 {levelUp}
+                  🆙 {t(levelUp.say, levelUp.values)}
                 </p>
               )}
               {top?.region && (

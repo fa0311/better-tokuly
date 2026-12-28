@@ -34,6 +34,7 @@ import {
   useMarkRecapSeen,
   useRecap,
 } from "./data";
+import { useNewLevels } from "./level-ups";
 import { Meter } from "./meter";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -89,6 +90,7 @@ function MyFootprints() {
   const refresh = useRefreshFootprints();
   const stats = useFootprintStats();
   const recap = useRecap();
+  useNewLevels(stats.data);
   if (stats.isPending) return <Spinner />;
   if (stats.isLoadingError)
     return (

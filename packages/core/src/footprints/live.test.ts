@@ -1,0 +1,87 @@
+import { create } from "@bufbuild/protobuf";
+import { geo } from "@tokuly/api";
+import type { i18n as I18n } from "i18next";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { newLevels } from "./level-ups";
+import { footprintMoments } from "./live";
+
+const i18n = { t: () => "と" } as unknown as I18n;
+const progress = (cells: number, region?: string) =>
+  create(geo.FootprintProgressSchema, {
+    newCells: Array.from({ length: cells }, (_, index) => `${index}`),
+    newRegion: region ? { id: region, name: region } : undefined,
+  });
+
+describe("footprintMoments", () => {
+  beforeEach(() => void vi.useFakeTimers({ now: 10_000_000 }));
+  afterEach(() => void vi.useRealTimers());
+
+  function start(onFootprints = false) {
+    const page = { onFootprints };
+    const say = vi.fn();
+    const refresh = vi.fn();
+    const moments = footprintMoments({
+      i18n,
+      onFootprints: () => page.onFootprints,
+      refresh,
+      say,
+    });
+    return { moments, say, refresh, page };
+  }
+
+  it("tells new cells at once, then what gathered after a while", () => {
+    const { moments, say } = start();
+    moments.apply(progress(2));
+    moments.apply(progress(3));
+    vi.advanceTimersByTime(5 * 60_000);
+    moments.apply(progress(1));
+    expect(say.mock.calls).toEqual([
+      ["live.newCells", { count: 2 }],
+      ["live.newCells", { count: 4 }],
+    ]);
+  });
+
+  it("tells regions entered at once in one message", () => {
+    const { moments, say } = start(true);
+    moments.apply(progress(1, "日本"));
+    moments.apply(progress(1, "東京都"));
+    vi.advanceTimersByTime(400);
+    expect(say.mock.calls).toEqual([["live.newRegion", { region: "日本と東京都" }]]);
+  });
+
+  it("reads the numbers again once for many cells, and not after it stopped", () => {
+    const { moments, refresh, say } = start(true);
+    moments.apply(progress(1));
+    moments.apply(progress(1));
+    vi.advanceTimersByTime(4000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    moments.apply(progress(1, "日本"));
+    moments.stop();
+    vi.advanceTimersByTime(10_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(say).not.toHaveBeenCalled();
+  });
+});
+
+describe("newLevels", () => {
+  const stats = (cells: bigint, percent: number) =>
+    create(geo.GetFootprintStatsResponseSchema, {
+      totalCellCount: cells,
+      regions: [{ region: { id: "r1", name: "東京都" }, percent }],
+    });
+
+  it("tells each level once, and nothing of those reached before the first look", () => {
+    const first = newLevels("u1", stats(20n, 0.01), null);
+    expect(first.lines).toEqual([]);
+    const next = newLevels("u1", stats(45n, 0.05), first.seen);
+    expect(next.lines).toEqual([
+      { say: "levelUp.explorer", values: { level: 4 } },
+      { say: "levelUp.region", values: { region: "東京都", level: 3 } },
+    ]);
+    expect(newLevels("u1", stats(45n, 0.05), next.seen).lines).toEqual([]);
+  });
+
+  it("keeps no region's ID", () => {
+    expect(Object.keys(newLevels("u1", stats(1n, 1), null).seen.regions)).not.toContain("r1");
+  });
+});

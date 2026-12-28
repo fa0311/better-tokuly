@@ -55,9 +55,15 @@ export function Urgent({ on = true, ...view }: ViewProps & { on?: boolean }) {
   return <View ref={box} {...view} onLayout={on ? tell : undefined} />;
 }
 
+/** How far down the window what is urgent reaches (0: nothing is): a card over the pages stands under it. */
+export const useUrgentEnd = () => useUrgent(({ ends }) => Math.max(0, ...Object.values(ends)));
+
+/** Whether a sheet or a full-screen modal is open over the app's own window (Android). */
+export const useWindowOver = () => useWindows(({ open }) => open.length > 0);
+
 /** Where toasts are drawn: once, in the root layout, clear of the status bar. */
 export function Toaster() {
-  const covered = useWindows(({ open }) => open.length > 0);
+  const covered = useWindowOver();
   return covered ? null : <Toasts />;
 }
 
@@ -93,7 +99,7 @@ function Above({ children }: { children?: ReactNode }) {
 function Toasts({ inSheet = false }: { inSheet?: boolean }) {
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
-  const urgent = useUrgent(({ ends }) => Math.max(0, ...Object.values(ends)));
+  const urgent = useUrgentEnd();
   return (
     <ToastArea>
       <SonnerToaster
