@@ -690,7 +690,9 @@ test("with the person's leave, Tokuly Bot remembers what they say, and they see 
       await page.goto("/settings/chat-ai/memory");
       const list = page.getByTestId("bot-memories");
       await expect(list).toContainText("いまはオフだから");
-      await expect(list.getByRole("button", { name: "自分で書く" })).toBeDisabled();
+      // It stands in the header, and waits for the leave.
+      const write = page.getByRole("button", { name: "自分で書く" });
+      await expect(write).toBeDisabled();
 
       await page.goto("/settings/chat-ai");
       const section = page.getByTestId("bot-settings");
@@ -719,7 +721,7 @@ test("with the person's leave, Tokuly Bot remembers what they say, and they see 
       await expect(note.getByRole("link", { name: "言ったメッセージを見る" })).toBeVisible();
 
       // By hand: about nobody else, and refused in place.
-      await list.getByRole("button", { name: "自分で書く" }).click();
+      await write.click();
       const dialog = page.getByRole("dialog");
       const field = dialog.getByRole("textbox", { name: "覚えてほしいこと" });
       await field.fill("@hanako は渋谷にいる");
