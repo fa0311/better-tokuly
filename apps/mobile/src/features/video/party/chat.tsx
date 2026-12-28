@@ -126,6 +126,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
                 own={mine}
                 testID="party-message"
                 bubbleTestID="party-message-said"
+                menuTestID="party-message-more"
                 face={sender && <MemberFace member={sender} />}
                 name={
                   <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-soft">

@@ -201,7 +201,8 @@ export interface MessageLineProps {
  * One message, in every room of Tokuly: who wrote it, what it says, and one menu of what can be
  * done to it (`docs/develop/ui.md`, "Writing and reading messages"). The room passes the words and
  * the actions; where they stand and what they are called is the same everywhere. A long press
- * opens the menu, and where lines stand still so does 「…」.
+ * opens the menu, and so does 「…」, beside the time or at the end of the line; a talk, whose bubbles have
+ * neither, has the long press alone.
  */
 export function MessageLine({
   look,
@@ -245,6 +246,11 @@ export function MessageLine({
     </Text>
   );
 
+  const offered = menu?.().actions ?? [];
+  const more = press && offered.length > 0 && (
+    <LineMenuButton testID={menuTestID} label={menuLabel} onPress={press} />
+  );
+
   if (look === "bubble")
     return (
       <View
@@ -261,6 +267,7 @@ export function MessageLine({
               {name}
               {badges}
               {when}
+              {when && more}
             </View>
           )}
           <Pressable
@@ -276,11 +283,6 @@ export function MessageLine({
         </View>
       </View>
     );
-
-  const offered = menu?.().actions ?? [];
-  const more = press && offered.length > 0 && (
-    <LineMenuButton testID={menuTestID} label={menuLabel} onPress={press} />
-  );
 
   if (look === "stream")
     return (

@@ -289,6 +289,7 @@ export function PostAuthor({
 }) {
   const { t } = useTranslation(NS);
   return (
+    // Own layout, not UserRow or UserByline: an anonymous post has a pseudonym's face and name.
     <div className="flex min-w-0 items-center gap-3">
       <PostFace {...by} size={size} />
       <div className="min-w-0 flex-1">

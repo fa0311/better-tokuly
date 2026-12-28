@@ -309,6 +309,7 @@ describe("a watch party's room", () => {
     expect(screen.queryByTestId("sheet-report")).toBeNull();
     await act(async () => fireEvent(others!, "longPress"));
     expect(screen.getByTestId("sheet-report")).toBeOnTheScreen();
+    expect(screen.getAllByTestId("party-message-more")).toHaveLength(1);
   });
 
   it("says so when the host removes the viewer", async () => {

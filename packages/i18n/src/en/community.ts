@@ -249,7 +249,6 @@ export default {
     bodyPlaceholder: "Say more (or add just pictures, a stamp or a poll)",
     tags: "Tags",
     tagsHint: "Up to 5, separated by spaces",
-    stamp: "Stamp",
     removeStamp: "Remove stamp",
     addImage: "Add pictures",
     removeImage: "Remove picture",

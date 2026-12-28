@@ -659,6 +659,17 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
   is done in the same composer, with what an edit cannot change left out.
 - `@`, `#` and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
   How much may still be written is shown only near the end, as what is left.
+- **Reading a message is the same act too.** One line per client, `MessageLine` (`components/message`), stands in
+  every room, in one of three looks: `bubble` between people (a talk, a party), `post` under a thing (a comment, a
+  community's reply), `stream` for many small ones (a live chat). The room passes who wrote it, what it says and what
+  may be done to it; the line has the frame, the time, the answer button and the menu.
+- **One menu, one order, one word for each action.** `LINE_ACTIONS` in `@tokuly/core/message` is the order, the
+  `message` namespace the words. An action a room does not have is not passed; it is absent, never greyed out. The
+  head of a thread has the same menu (`LineMenu` on the web, `LineMenuButton` in the app).
+- **How the menu opens**: 「…」 on the line. A long press opens it on every line of the app, and a right click or a long
+  press on a bubble of the web. A talk's bubble in the app has the long press alone.
+- **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
+- What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
 - Sending, drafts and the room's rules stay with the room. A secret talk seals what it sends itself; only what a
   person sees and presses is shared.
 

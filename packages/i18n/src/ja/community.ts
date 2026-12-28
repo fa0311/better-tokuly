@@ -249,7 +249,6 @@ export default {
     bodyPlaceholder: "くわしく書いてみよう（画像・スタンプ・アンケートだけでもOK）",
     tags: "タグ",
     tagsHint: "スペースで区切って5個まで",
-    stamp: "スタンプ",
     removeStamp: "スタンプをはずす",
     addImage: "画像を追加",
     removeImage: "画像をはずす",
