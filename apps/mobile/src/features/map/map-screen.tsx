@@ -1182,7 +1182,7 @@ export function MapScreen() {
                     location={locations[panel.userId]}
                     now={now}
                     onReel={() => pushPanel({ kind: "reel", userId: panel.userId })}
-                    onGhost={() => pushPanel({ kind: "ghost" })}
+                    onGhost={() => pushPanel({ kind: "me", part: "ghost" })}
                   />
                 </>
               ) : panel.kind === "list" ? (

@@ -53,6 +53,14 @@ env:
 - runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "${'map-friend-' + output.friend}" }
 - assertVisible: { id: "friend-card" }
+# How I am seen, from their card: my own sheet at ghost mode, and back to the card.
+- scrollUntilVisible:
+    element: { id: "friend-ghost-settings" }
+- tapOn: { id: "friend-ghost-settings" }
+- assertVisible: { id: "ghost-panel" }
+- takeScreenshot: 01b-ghost-from-card
+- tapOn: { id: "map-sheet-back" }
+- assertVisible: { id: "friend-card" }
 - tapOn: { id: "map-sheet-back" }
 - assertVisible: { id: "map-friend-search" }
 - tapOn: { id: "${'map-friend-' + output.friend}" }
