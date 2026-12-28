@@ -1,17 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { agreementPoints, isNotAgreed, REWRITE_TONES } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { shownName } from "@tokuly/core/hosts";
 import { Languages, Sparkles, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import type { ComposerAdd, ComposerField } from "#/components/message";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import { MenuAt } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
-import { explain } from "#/lib/say";
+import { explain, say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { assistClient } from "./api";
 import { answerQuestion, resendAgreed, sendAgreed, useAssist } from "./assist-agreement";
@@ -217,38 +219,47 @@ const suggestReplies = (conversationId: string) => (agreedRecipient: chat.Assist
   assistClient().suggestReplies({ conversationId, agreedRecipient });
 
 /**
- * The ✨ button of the composer: rewrites what is typed in a chosen tone
- * (handing the result to `onRewritten`, which can be undone), or asks for
- * reply ideas when nothing is typed yet.
+ * The AI assistant of a composer: what it adds to 「＋」 (rewriting what is typed in a chosen tone, or
+ * asking for reply ideas while nothing is typed yet), and the menu of the tones.
  */
-export function AssistButton({
+export function useAssistant({
   conversationId,
-  draft,
+  field,
   lastSeq,
-  suggests = true,
+  suggests,
   refused,
-  onRewritten,
 }: {
   conversationId: string;
-  draft: string;
+  field: ComposerField;
   lastSeq: bigint;
   /** Reply ideas can be asked for here: the AI is given what the others wrote. */
-  suggests?: boolean;
+  suggests: boolean;
   /** Why it cannot be used now: it stays where it is, dimmed, and says so when it is pressed. */
   refused?: string;
-  onRewritten(text: string, original: string): void;
-}) {
+}): { add: ComposerAdd; busy: boolean; node: ReactNode } {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const text = draft.trim();
+  const [choosing, setChoosing] = useState(false);
+  const now = useRef(field);
+  useEffect(() => {
+    now.current = field;
+  });
+  const text = field.text.trim();
+  const put = (words: string) => now.current.replace({ text: words, caret: words.length });
 
   const rewrite = (tone: chat.RewriteTone) => {
+    const original = field.text;
     setBusy(true);
     sendAgreed(queryClient, (agreedRecipient) =>
       assistClient().rewriteDraft({ text, tone, agreedRecipient }),
     )
-      .then((response) => response && onRewritten(response.text, draft))
+      .then((response) => {
+        if (!response) return;
+        put(response.text);
+        // The assistant's version replaces the draft; the toast offers the way back.
+        say(CHAT_ANSWERS, "assist.rewritten", {}, { step: () => put(original) });
+      })
       .catch((error) => toast.error(errorMessage(error)))
       .finally(() => setBusy(false));
   };
@@ -270,34 +281,36 @@ export function AssistButton({
     });
   };
 
-  const actions: MenuAction[] = text
-    ? REWRITE_TONES.map(({ tone, key }) => ({
-        label: t(`assist.tone.${key}`),
-        onSelect: () => rewrite(tone),
-      }))
-    : suggests
-      ? [{ label: t("assist.suggest"), icon: <Sparkles />, onSelect: suggest }]
-      : [];
-
-  const name = text ? t("assist.rewrite") : t("assist.title");
-  const button = (
-    <button
-      type="button"
-      disabled={!refused && (busy || actions.length === 0)}
-      aria-label={name}
-      aria-disabled={refused ? true : undefined}
-      aria-description={refused}
-      title={name}
-      className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-full text-brand hover:bg-surface-2 disabled:text-ink-faint",
-        refused && "opacity-55",
-      )}
-      onClick={refused ? () => explain(refused) : undefined}
-    >
-      {busy ? <Spinner className="size-5" /> : <Sparkles className="size-5" />}
-    </button>
-  );
-  return refused ? button : <Menu title={name} align="start" actions={actions} trigger={button} />;
+  const rewrites = text !== "" || !suggests;
+  return {
+    add: {
+      key: "assist",
+      label: rewrites ? t("assist.rewrite") : t("assist.suggest"),
+      icon: <Sparkles className="text-brand" />,
+      edits: true,
+      refused,
+      disabled: !refused && (busy || (!text && !suggests)),
+      onSelect: () => {
+        if (refused) explain(refused);
+        else if (rewrites) setChoosing(true);
+        else suggest();
+      },
+    },
+    busy,
+    node: (
+      <MenuAt
+        open={choosing}
+        onOpenChange={setChoosing}
+        anchor={field.input.current}
+        align="start"
+        title={t("assist.rewrite")}
+        actions={REWRITE_TONES.map(({ tone, key }) => ({
+          label: t(`assist.tone.${key}`),
+          onSelect: () => rewrite(tone),
+        }))}
+      />
+    ),
+  };
 }
 
 /** Reply ideas above the composer, after the person asked for them. Tapping one puts it in the draft. */

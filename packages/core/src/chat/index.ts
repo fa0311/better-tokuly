@@ -187,7 +187,7 @@ export {
   type Summary,
   type SummaryInHand,
 } from "./summary";
-export { chatTimes, mentionAt, playTime, type Token, tokenize, tokenizeMessage } from "./text";
+export { chatTimes, playTime, type Token, tokenize, tokenizeMessage } from "./text";
 export {
   buildRows,
   isBubble,
