@@ -36,8 +36,16 @@ const CARDS = [
 async function show(sections: ProfileSection[], isFriend = true, refused?: string) {
   const asked: string[] = [];
   const answers: Record<string, unknown> = {
-    listFriendsInRooms: create(spaces.ListFriendsInRoomsResponseSchema, {
-      friends: [{ user: AOI, hangoutId: "h1", title: "いつメン", emoji: "🍜" }],
+    listTogether: create(spaces.ListTogetherResponseSchema, {
+      places: [
+        {
+          kind: spaces.TogetherKind.HANGOUT,
+          id: "h1",
+          title: "いつメン",
+          emoji: "🍜",
+          people: [{ user: AOI, friend: true }],
+        },
+      ],
     }),
     listUserCommunities: create(community.ListUserCommunitiesResponseSchema, {
       communities: [{ id: "c1", handle: "ramen", name: "ラーメン部" }],

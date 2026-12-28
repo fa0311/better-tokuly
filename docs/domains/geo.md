@@ -351,7 +351,7 @@ front, on every welcome of the stream, and when somebody's precise pin comes ont
 (`pinnedReader`), which is also how something that is there again is found: nothing says so.
 
 **Friends in rooms and what a friend listens to** stand on their pin too. The rooms are those the server lists for this
-viewer (`SpaceService.ListFriendsInRooms`: the ones they could enter), and a tap leads there; a line joins the pins of
+viewer (`SpaceService.ListTogether`, of it the rooms and hangouts: the ones they could enter), and a tap leads there; a line joins the pins of
 those who are in one. The song is `FriendService.ListFriendsPlaying`: friends who connected a music service and share
 it (`share_now_playing`, [identity.md](identity.md)). Neither is pushed or kept
 on the device; a map on screen asks every minute.

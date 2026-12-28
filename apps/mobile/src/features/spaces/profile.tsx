@@ -7,7 +7,7 @@ import { useNameOf } from "#/components/identity";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useFriendsInRooms } from "./data";
-import { venueHref } from "./friends-in-rooms";
+import { inHangout, venueHref } from "./friends-in-rooms";
 
 /** Under a friend's bio: the room or hangout they are in right now, as a way to drop in. */
 function InRoomNow({ user, isSelf, isFriend }: ProfileSectionProps) {
@@ -25,13 +25,13 @@ function InRoomNow({ user, isSelf, isFriend }: ProfileSectionProps) {
       accessibilityRole="link"
       accessibilityLabel={t("presence.label", {
         name: nameOf({ user: friend.user }),
-        title: friend.title,
+        title: friend.place.title,
       })}
       onPress={() => router.push(venueHref(friend))}
       className="min-h-11 max-w-full flex-row items-center gap-1.5 self-start rounded-full bg-lime px-4 active:opacity-70"
     >
-      {friend.hangoutId ? (
-        <Text>{friend.emoji || "🛋️"}</Text>
+      {inHangout(friend) ? (
+        <Text>{friend.place.emoji || "🛋️"}</Text>
       ) : (
         <Mic size={16} color={INK_ON_BRIGHT} />
       )}
@@ -40,7 +40,7 @@ function InRoomNow({ user, isSelf, isFriend }: ProfileSectionProps) {
         className="shrink text-sm font-black"
         style={{ color: INK_ON_BRIGHT }}
       >
-        {friend.title}
+        {friend.place.title}
       </Text>
     </Pressable>
   );

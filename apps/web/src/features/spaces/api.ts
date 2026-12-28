@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import { spacesQueries } from "@tokuly/core/spaces";
+import { friendsInRooms, spacesQueries } from "@tokuly/core/spaces";
 import { api } from "#/lib/api";
 
 export const spaceClient = () => api().service(spaces.SpaceService);
@@ -34,7 +34,7 @@ export function usePopularTags(language = "") {
 
 /** Friends who are inside a room or hangout the caller could enter right now. */
 export function useFriendsInRooms(enabled = true) {
-  return useQuery({ ...spacesQueries.friendsInRooms(spaceClient), enabled });
+  return useQuery({ ...spacesQueries.together(spaceClient), select: friendsInRooms, enabled });
 }
 
 /**

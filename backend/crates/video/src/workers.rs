@@ -394,6 +394,7 @@ impl Video {
             "video_user_settings",
             "video_feed_hidden",
             "watch_party_bans",
+            "watch_party_invites",
             "watch_party_messages",
             "watch_party_members",
         ] {

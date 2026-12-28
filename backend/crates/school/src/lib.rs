@@ -98,6 +98,7 @@ impl School {
         identity.add_profile_extension(Arc::new(school.clone()));
         hooks::register(&school);
         core.dated.register(Arc::new(school.clone()));
+        core.together.register(Arc::new(school.clone()));
         school.register_jobs();
         Ok(school)
     }

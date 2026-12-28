@@ -72,11 +72,28 @@ Audio runs through `tokuly_core::livekit` (`core.livekit`, settings
   rooms and emptied hangouts stay under comparison for the lifetime of such a
   token.
 
+## Who is together right now
+
+`ListTogether` answers with every place somebody the caller knows is in and the caller may enter: rooms, hangouts,
+study rooms, watch parties and group calls. Each domain says of its own places which those are and who is named in
+them (`TogetherSource`); the list adds no rule, puts friends first in each place and the places with the most friends
+first, and shows an API token another domain's places only with the scope that reads them there.
+
+| Place | Listed for | Who is named |
+|---|---|---|
+| Room | whoever may enter, when a friend is inside: on the stage, or listening and sharing that they are online | those friends |
+| Hangout | its members, when somebody else is inside | everybody inside, as on its page |
+| Study room | whoever may enter, when a friend is inside and the room is a friend's, the caller's or one they were invited to, or the friend shows that they study | everybody inside, as in the list of rooms |
+| Watch party | who is in it, and friends invited to it who may watch the video | everybody in it to those in it, the host to the invited, as on the page of the invitation |
+| Group call | the members of the group | everybody connected, as in the group |
+
+A call of two people rings and is not listed.
+
 ## For other domains
 
-```rust
-spaces.friends_in_rooms(viewer) -> AppResult<Vec<FriendInRoom>>   // friend lists, the map
-```
+- `tokuly_core::together` — a domain where people can be together registers a `TogetherSource` with `core.together`
+  (spaces, school, video and chat do), and its places are in the list of who is together
+  ([below](#who-is-together-right-now)). A new kind gets a `together::Kind` and a `TogetherKind`.
 
 `Spaces::with_livekit(core, identity, cfg, livekit)` builds the domain around a
 given LiveKit client (tools and tests). `handle_event`, `reconcile`,

@@ -39,7 +39,7 @@ import { realtime } from "#/lib/realtime";
 import { wereOpened } from "./store";
 
 /** What nobody announces: a stream ended, a friend left the room or plays a song. */
-const PULLED_KEYS = [liveKeys.friends, spacesKeys.friendsInRooms, friendKeys.playing];
+const PULLED_KEYS = [liveKeys.friends, spacesKeys.together, friendKeys.playing];
 /** It is asked for this often while the map is on screen. */
 const ASK_EVERY_MS = 60_000;
 

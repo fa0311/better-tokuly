@@ -80,6 +80,8 @@ mod stories_of_things;
 mod taken_down_apart;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod together;
 
 #[derive(Parser)]
 #[command(name = "tokuly", version, about = "Tokuly backend")]

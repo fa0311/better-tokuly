@@ -14,6 +14,7 @@ import {
   wallet,
 } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { friendsInRooms } from "../spaces/together";
 import {
   bumpFlight,
   callHappenings,
@@ -242,10 +243,20 @@ describe("together", () => {
   });
 
   it("is who is in the room the viewer is in, and apart from them who is in another", () => {
-    const friends = [
-      create(spaces.FriendInRoomSchema, { user: aoi, spaceId: "s", since: at }),
-      create(spaces.FriendInRoomSchema, { user: { id: "mei" }, hangoutId: "h", since: at }),
-    ];
+    const { ROOM, HANGOUT, STUDY } = spaces.TogetherKind;
+    const inside = (kind: spaces.TogetherKind, id: string, path: string, ...people: object[]) =>
+      create(spaces.TogetherPlaceSchema, { kind, id, path, people });
+    const friends = friendsInRooms([
+      inside(ROOM, "s", "/spaces/s", { user: aoi, friend: true, since: at }),
+      inside(
+        HANGOUT,
+        "h",
+        "/spaces/hangouts/h",
+        { user: { id: "mei" }, friend: true, since: at },
+        { user: { id: "somebody" }, since: at },
+      ),
+      inside(STUDY, "r", "/school/rooms/r", { user: aoi, friend: true, since: at }),
+    ]);
     expect(roomHappenings(friends, { kind: "space", id: "s" })).toMatchObject([
       { kind: "together", user: aoi, room: "space:s", path: "/spaces/s" },
       { kind: "room", room: "hangout:h", path: "/spaces/hangouts/h" },
