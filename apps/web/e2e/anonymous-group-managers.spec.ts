@@ -52,27 +52,44 @@ const renamed = (request: APIRequestContext, conversationId: string, as: Account
 async function signatures(page: Page, texts: RegExp): Promise<Map<string, string>> {
   const list = page.getByTestId("message-list");
   const signed = new Map<string, string>();
+  /** Scrolls, waits until the rows of the new place cover the view, and says whether it is the last place. */
   const step = async (by: number) => {
     await list.evaluate((element, top) => element.scrollBy({ top }), by);
-    // The rows of the new place are drawn, and a page that was asked for has arrived.
-    await page.waitForTimeout(60);
+    let atEnd = false;
+    await expect(async () => {
+      const seen = await list.evaluate((element) => {
+        const view = element.getBoundingClientRect();
+        const rows = [...element.querySelectorAll('[data-testid="message"]')].map((row) =>
+          row.getBoundingClientRect(),
+        );
+        return {
+          above: Math.min(...rows.map((row) => row.top)) - view.top,
+          below: view.bottom - Math.max(...rows.map((row) => row.bottom)),
+          atStart: element.scrollTop <= 1,
+          atEnd: element.scrollHeight - element.scrollTop - element.clientHeight <= 1,
+        };
+      });
+      // At its two ends the list may have room that is no row's.
+      expect(seen.atStart || seen.above <= 0).toBe(true);
+      expect(seen.atEnd || seen.below <= 0).toBe(true);
+      atEnd = seen.atEnd;
+    }).toPass({ intervals: [50] });
+    return atEnd;
   };
   const first = list.getByText("話 1", { exact: true });
   await expect(async () => {
     await step(-100_000);
     await expect(first).toBeVisible({ timeout: 300 });
   }).toPass();
-  for (let end = false; !end; ) {
-    const rows = await list.getByTestId("message").allInnerTexts();
-    for (const row of rows) {
+  for (let end = false; ; ) {
+    for (const row of await list.getByTestId("message").allInnerTexts()) {
       const text = texts.exec(row)?.[0];
       // The persona's emoji comes first, then its name.
       const name = row.split("\n").find((line) => /\p{L}/u.test(line));
       if (text) signed.set(text, name ?? "");
     }
-    const before = await list.evaluate((element) => element.scrollTop);
-    await step(300);
-    end = (await list.evaluate((element) => element.scrollTop)) === before;
+    if (end) break;
+    end = await step(300);
   }
   return signed;
 }

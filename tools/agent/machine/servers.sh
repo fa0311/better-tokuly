@@ -7,6 +7,8 @@
 #   run/process-compose.sock   its only door: a socket file of this user, no port
 #   logs/process-compose.log   what it started, what ended and with which code (-1: by a signal)
 SERVERS_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+# shellcheck source=tools/lib/sha256.sh
+. "$SERVERS_DIR/../../lib/sha256.sh"
 SERVERS_VERSION=1.130.0
 SERVERS_BIN=$MACHINE_HOME/bin/process-compose-$SERVERS_VERSION
 # The web's port is $TOKULY_DEV_HOME/ports.env's, or 53000 (tools/dev/infra.sh reads the file too).
@@ -27,7 +29,7 @@ servers_install() {
   dir=$(mktemp -d "$MACHINE_HOME/bin/.process-compose.XXXXXX") || return 1
   if curl -fsSL --retry 3 -o "$dir/archive" \
       "https://github.com/F1bonacc1/process-compose/releases/download/v$SERVERS_VERSION/process-compose_$build.tar.gz" &&
-    [ "$({ sha256sum "$dir/archive" 2>/dev/null || shasum -a 256 "$dir/archive"; } | cut -d' ' -f1)" = "$sum" ] &&
+    verify_sha256 "$sum" "$dir/archive" &&
     tar -xzf "$dir/archive" -C "$dir" process-compose; then
     mv -f "$dir/process-compose" "$SERVERS_BIN"
   else

@@ -17,6 +17,7 @@
 #   tools/ci/migrations-upgrade.sh <postgres URL> [<demo data>]   a server it may create and drop databases on
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+. tools/lib/sha256.sh
 [ $# -ge 1 ] && [ $# -le 2 ] || { echo "usage: tools/ci/migrations-upgrade.sh <postgres URL> [<demo data>]" >&2; exit 2; }
 SERVER="$1" DEMO="${2:-}"
 DIR=backend/migrations
@@ -33,9 +34,11 @@ if [ -z "$release" ]; then
 fi
 echo "Upgrading from $release"
 
-mapfile -t released < <(git ls-tree --name-only "$release" "$DIR/" | grep '\.sql$' | sort)
-mapfile -t current < <(git ls-files "$DIR/*.sql" | sort)
-mapfile -t added < <(comm -13 <(printf '%s\n' "${released[@]}") <(printf '%s\n' "${current[@]}"))
+# Lines into an array without `mapfile`, which a Mac's bash (3.2) has not.
+released=() current=() added=()
+while IFS= read -r file; do released+=("$file"); done < <(git ls-tree --name-only "$release" "$DIR/" | grep '\.sql$' | sort)
+while IFS= read -r file; do current+=("$file"); done < <(git ls-files "$DIR/*.sql" | sort)
+while IFS= read -r file; do added+=("$file"); done < <(comm -13 <(printf '%s\n' "${released[@]}") <(printf '%s\n' "${current[@]}"))
 git diff --quiet "$release" -- "${released[@]}" || { echo "Released migrations were edited since $release:" >&2; git diff --stat "$release" -- "${released[@]}" >&2; exit 1; }
 
 WORK="$(mktemp -d)"
@@ -65,7 +68,7 @@ job_queue() {
   dir="$WORK/graphile_worker_migrations-$version"
   if [ ! -d "$dir" ]; then
     curl -fsSL --retry 3 -o "$dir.crate" "https://static.crates.io/crates/graphile_worker_migrations/graphile_worker_migrations-$version.crate"
-    echo "$sum  $dir.crate" | sha256sum --check --quiet
+    verify_sha256 "$sum" "$dir.crate"
     tar -xzf "$dir.crate" -C "$WORK"
   fi
   psql -q -X -v ON_ERROR_STOP=1 "$url" <<'SQL'
@@ -112,7 +115,7 @@ else
 fi
 echo "== added since: ${added[*]:-none}"
 job_queue tokuly_migrations_upgraded backend/Cargo.lock
-apply tokuly_migrations_upgraded "${added[@]}"
+[ ${#added[@]} -eq 0 ] || apply tokuly_migrations_upgraded "${added[@]}"
 echo "== fresh install"
 job_queue tokuly_migrations_fresh backend/Cargo.lock
 apply tokuly_migrations_fresh "${current[@]}"

@@ -1,0 +1,13 @@
+appId: app.tokuly.mobile
+name: Bring an element to the middle of the screen, as far as the page goes
+---
+# ID is the element's test ID. In the middle nothing that floats over the page (the tab bar) takes its
+# tap. What stands at an end of the page, or on one too short to scroll, never gets there: nothing
+# covers it where it is then, and it only has to be in view.
+- scrollUntilVisible:
+    element: { id: "${ID}" }
+    direction: ${DIRECTION || 'DOWN'}
+    centerElement: true
+    timeout: 10000
+    optional: true
+- assertVisible: { id: "${ID}" }
