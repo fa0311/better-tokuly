@@ -136,7 +136,8 @@ as that account ("Writes" below), and leaves in `lifecycle.ts`. UI copy is Japan
 ([`docs/product.md`](../../docs/product.md#rules)).
 The soft keyboard goes through `#/components/keyboard` (react-native-keyboard-controller, its
 provider in the root layout): `KeyboardAvoidingView` for a bar or composer at the foot of a screen,
-`KeyboardAwareScrollView` for a form (`Page` is one), `useKeyboardVisible`/`useKeyboardHeight` for the
+`KeyboardAwareScrollView` for a form (`Page` is one), `KeyboardFormWithBar` for a form over a bar that
+rides on the keyboard (nothing typed into is behind the bar), `useKeyboardVisible`/`useKeyboardHeight` for the
 rest. No screen measures its header for an offset or listens to `Keyboard` itself.
 
 ## Forms

@@ -5,7 +5,9 @@ export default {
   remove: "アンケートをはずす",
   card: {
     vote: "投票する",
+    voted: "投票したよ！",
     retract: "投票を取り消す",
+    retracted: "投票を取り消したよ",
     end: "締め切る",
     mine: "あなたの投票",
     result: "{{percent}}%（{{votes}}票）",

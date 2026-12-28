@@ -14,6 +14,7 @@ import {
   tickOf,
   togglePick,
 } from "@tokuly/core/polls";
+import { POLLS_ANSWERS } from "@tokuly/core/polls/answers";
 import { BarChart3, Check } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,6 +25,7 @@ import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useMe } from "#/features/session/store";
 import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 
 const EMOJI_SIZE = 16;
@@ -105,9 +107,14 @@ export function PollCard({
       setBusy(undefined);
     }
   };
+  const send = (what: "vote" | "retract", choices: number[]) =>
+    run(what, async () => {
+      await vote?.(choices);
+      say(POLLS_ANSWERS, what === "vote" ? "card.voted" : "card.retracted");
+    });
   const press = (index: number) => {
     if (poll.multiple) setPicks(togglePick(poll, picks, index));
-    else if (!poll.mine.includes(index)) void run("vote", async () => vote?.([index]));
+    else if (!poll.mine.includes(index)) void send("vote", [index]);
   };
 
   const line = pollFacts(poll, now).map((fact) => {
@@ -238,7 +245,7 @@ export function PollCard({
                 size="sm"
                 disabled={waits || !isNewVote(poll, picked)}
                 loading={busy === "vote"}
-                onPress={() => void run("vote", async () => vote?.(picked))}
+                onPress={() => void send("vote", picked)}
               >
                 {t("card.vote")}
               </Button>
@@ -266,7 +273,7 @@ export function PollCard({
                 size="sm"
                 disabled={waits}
                 loading={busy === "retract"}
-                onPress={() => void run("retract", async () => vote?.([]))}
+                onPress={() => void send("retract", [])}
               >
                 {t("card.retract")}
               </Button>

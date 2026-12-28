@@ -43,7 +43,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
-import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
+import { KeyboardFormWithBar } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -536,326 +536,330 @@ function Composer({
   // The toolbar stays on the keyboard; the field being typed in scrolls above it.
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-composer">
-      <KeyboardAvoidingView className="flex-1">
-        <KeyboardAwareScrollView contentContainerClassName="gap-3 px-4 pt-4 pb-6">
-          {replyTo && (
-            <ContextNote
-              note={replyTo}
-              label={t("compose.replyingTo", {
-                handle: newest({ user: replyTo.author }).user?.handle ?? "",
-              })}
-            />
-          )}
-          {restored && (
-            <View
-              testID="note-restored"
-              className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
-            >
-              <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
-                {t("compose.draftRestored")}
-              </Text>
-              <Pressable
-                testID="note-restored-discard"
-                accessibilityRole="button"
-                onPress={() => {
-                  setText("");
-                  setCaret(0);
-                  setChosen(undefined);
-                  setWarning(false);
-                  setWarningText("");
-                  setRestored(false);
-                  forgetUnsent();
-                }}
-                className="min-h-11 justify-center px-2"
-              >
-                <Text className="text-sm font-bold text-brand">{t("compose.discardDraft")}</Text>
-              </Pressable>
-            </View>
-          )}
-          {!inChannel && (
-            <Pressable
-              testID="note-audience"
-              accessibilityRole="button"
-              onPress={() => setPicking(true)}
-              className="self-start rounded-full bg-surface px-3 py-1.5"
-            >
-              <Text className="text-sm font-black text-brand">
-                {shownAudience
-                  ? t(`audience:who.${shownAudience.key}.label`)
-                  : tm("notes.defaultAudience")}{" "}
-                ▾
-              </Text>
-            </Pressable>
-          )}
-          <TextInput
-            testID="note-text"
-            value={text}
-            autoFocus
-            multiline
-            onChangeText={edit}
-            onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
-            placeholder={replyTo ? t("compose.replyPlaceholder") : t("compose.placeholder")}
-            placeholderTextColor={colors["ink-faint"]}
-            className="min-h-[120px] text-lg text-ink"
-            textAlignVertical="top"
-          />
-          <EmojiSuggestBar text={text} caret={Math.min(caret, text.length)} onComplete={complete} />
-          <ComposeSuggestions
-            text={text}
-            caret={Math.min(caret, text.length)}
-            onComplete={complete}
-          />
-          {text.includes("@") && <BotMentionHint text={text} />}
-          {warning && (
-            <TextInput
-              testID="note-warning-text"
-              value={warningText}
-              onChangeText={(next) => {
-                setWarningText(next);
-                setTouched(true);
-              }}
-              maxLength={100}
-              placeholder={t("compose.warningPlaceholder")}
-              placeholderTextColor={colors["ink-faint"]}
-              className="h-11 py-0 rounded-control bg-surface px-4 text-base text-ink"
-            />
-          )}
-          <PhotoStrip
-            photos={photos.photos}
-            onRemove={photos.remove}
-            everyone={everyone}
-            below={(photo, index) => {
-              const about = details[photo.key] ?? { alt: "", sensitive: false };
-              const set = (next: Partial<typeof about>) => {
-                setDetails({ ...details, [photo.key]: { ...about, ...next } });
-                setTouched(true);
-              };
-              return (
-                <>
-                  <TextInput
-                    testID={`note-photo-alt-${index}`}
-                    value={about.alt}
-                    onChangeText={(alt) => set({ alt })}
-                    maxLength={1500}
-                    accessibilityLabel={t("compose.altText")}
-                    placeholder={t("compose.altText")}
-                    placeholderTextColor={colors["ink-faint"]}
-                    className="h-11 py-0 rounded-control bg-surface px-2 text-xs text-ink"
-                  />
-                  <Pressable
-                    testID={`note-photo-sensitive-${index}`}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: about.sensitive }}
-                    onPress={() => set({ sensitive: !about.sensitive })}
-                    className={`h-11 flex-row items-center justify-center gap-1 rounded-control ${about.sensitive ? "bg-brand-soft" : "bg-surface"}`}
-                  >
-                    <TriangleAlert
-                      color={about.sensitive ? colors.coral : colors["ink-soft"]}
-                      size={14}
-                    />
-                    <Text
-                      className={`text-xs font-bold ${about.sensitive ? "text-ink" : "text-ink-soft"}`}
-                    >
-                      {t("compose.sensitiveMedia")}
-                    </Text>
-                  </Pressable>
-                </>
-              );
-            }}
-          />
-          {shownStamp && (
-            <View className="self-start">
-              <StampImage stamp={shownStamp} size={112} />
-              <Pressable
-                testID="note-remove-stamp"
-                accessibilityRole="button"
-                accessibilityLabel={tm("stamps.remove")}
-                onPress={() => {
-                  setStamp(undefined);
-                  setKeptStampId("");
+      <KeyboardFormWithBar
+        contentContainerClassName="gap-3 px-4 pt-4 pb-6"
+        bar={
+          <>
+            <View className="border-t border-line bg-surface px-2 pt-2">
+              <AdultsOnlySwitch
+                value={adultsOnly}
+                onChange={(next) => {
+                  setAdultsOnly(next);
                   setTouched(true);
                 }}
-                className="absolute -top-1 -right-2 rounded-full bg-ink p-1"
-              >
-                <X color={colors.surface} size={14} />
-              </Pressable>
+              />
+              <OnTheMapSwitch place={map} idle={scheduleAt !== undefined} />
             </View>
-          )}
-          {poll && (
-            <PollEditor
-              place={NOTE_POLL}
-              poll={poll}
-              onChange={(next) => {
-                setPoll(next);
+            {/* The tools, then what is done with the note; on a narrow phone the two wrap. */}
+            <View className="flex-row flex-wrap items-center gap-1 bg-surface px-2 py-2">
+              <Pressable
+                testID="note-add-photo"
+                accessibilityRole="button"
+                accessibilityLabel={t("compose.addMedia")}
+                disabled={photos.full}
+                onPress={() => {
+                  photos.pick();
+                  setTouched(true);
+                }}
+                className="rounded-full p-2.5"
+              >
+                <ImagePlus color={colors.brand} size={22} />
+              </Pressable>
+              {photos.node}
+              <Pressable
+                testID="note-add-emoji"
+                accessibilityRole="button"
+                accessibilityLabel={tm("emoji.pick")}
+                onPress={() => setPickingEmoji(true)}
+                className="rounded-full p-2.5"
+              >
+                <Smile color={colors.brand} size={22} />
+              </Pressable>
+              <Pressable
+                testID="note-add-stamp"
+                accessibilityRole="button"
+                accessibilityLabel={tm("stamps.pick")}
+                onPress={() => setPickingStamp(true)}
+                className="rounded-full p-2.5"
+              >
+                <Sticker color={colors.brand} size={22} />
+              </Pressable>
+              <Pressable
+                testID="note-add-poll"
+                accessibilityRole="button"
+                accessibilityLabel={t("polls:title")}
+                accessibilityState={{ selected: Boolean(poll) }}
+                onPress={() => setPoll(poll ? undefined : newPoll(NOTE_POLL))}
+                className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
+              >
+                <BarChart3 color={colors.brand} size={22} />
+              </Pressable>
+              <Pressable
+                testID="note-warning"
+                accessibilityRole="switch"
+                accessibilityLabel={t("compose.sensitive")}
+                accessibilityState={{ checked: warning }}
+                onPress={() => {
+                  setWarning(!warning);
+                  setTouched(true);
+                }}
+                className={`rounded-full p-2.5 ${warning ? "bg-brand-soft" : ""}`}
+              >
+                <TriangleAlert color={warning ? colors.coral : colors.brand} size={22} />
+              </Pressable>
+              <Pressable
+                testID="note-add-place"
+                accessibilityRole="button"
+                accessibilityLabel={t("compose.addPlace")}
+                accessibilityState={{ selected: Boolean(place) || placing }}
+                onPress={() => setPlacing(!placing)}
+                className={`rounded-full p-2.5 ${place || placing ? "bg-brand-soft" : ""}`}
+              >
+                <MapPin color={colors.brand} size={22} />
+              </Pressable>
+              {!replyTo && (
+                <Pressable
+                  testID="note-add-schedule"
+                  accessibilityRole="button"
+                  accessibilityLabel={t("compose.schedule.label")}
+                  accessibilityState={{ selected: scheduleAt !== undefined }}
+                  onPress={() => {
+                    setScheduleAt(scheduleAt === undefined ? proposedTime() : undefined);
+                    setTouched(true);
+                  }}
+                  className={`rounded-full p-2.5 ${scheduleAt === undefined ? "" : "bg-brand-soft"}`}
+                >
+                  <CalendarClock color={colors.brand} size={22} />
+                </Pressable>
+              )}
+              <View className="ml-auto flex-row items-center gap-1">
+                <Text className={`mr-2 text-sm font-black ${over ? "text-danger" : "text-coral"}`}>
+                  {length > COUNT_FROM ? `${length}/${NOTE_MAX_CHARS}` : ""}
+                </Text>
+                {scheduleAt === undefined && (
+                  <Button
+                    testID="note-save-draft"
+                    variant="ghost"
+                    size="sm"
+                    disabled={!hasContent || over || photos.busy || Boolean(busy)}
+                    loading={busy === "draft"}
+                    onPress={() => void keepAsDraft()}
+                  >
+                    {t("compose.saveDraft")}
+                  </Button>
+                )}
+                <Button
+                  testID="note-post"
+                  size="sm"
+                  disabled={!canPost}
+                  loading={busy === "post" || (scheduleAt !== undefined && busy === "draft")}
+                  onPress={() => void (scheduleAt === undefined ? post() : keepAsDraft())}
+                >
+                  {scheduleAt !== undefined
+                    ? t("compose.schedule.submit")
+                    : replyTo
+                      ? t("compose.reply")
+                      : t("compose.post")}
+                </Button>
+              </View>
+            </View>
+          </>
+        }
+      >
+        {replyTo && (
+          <ContextNote
+            note={replyTo}
+            label={t("compose.replyingTo", {
+              handle: newest({ user: replyTo.author }).user?.handle ?? "",
+            })}
+          />
+        )}
+        {restored && (
+          <View
+            testID="note-restored"
+            className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
+          >
+            <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
+              {t("compose.draftRestored")}
+            </Text>
+            <Pressable
+              testID="note-restored-discard"
+              accessibilityRole="button"
+              onPress={() => {
+                setText("");
+                setCaret(0);
+                setChosen(undefined);
+                setWarning(false);
+                setWarningText("");
+                setRestored(false);
+                forgetUnsent();
+              }}
+              className="min-h-11 justify-center px-2"
+            >
+              <Text className="text-sm font-bold text-brand">{t("compose.discardDraft")}</Text>
+            </Pressable>
+          </View>
+        )}
+        {!inChannel && (
+          <Pressable
+            testID="note-audience"
+            accessibilityRole="button"
+            onPress={() => setPicking(true)}
+            className="self-start rounded-full bg-surface px-3 py-1.5"
+          >
+            <Text className="text-sm font-black text-brand">
+              {shownAudience
+                ? t(`audience:who.${shownAudience.key}.label`)
+                : tm("notes.defaultAudience")}{" "}
+              ▾
+            </Text>
+          </Pressable>
+        )}
+        <TextInput
+          testID="note-text"
+          value={text}
+          autoFocus
+          multiline
+          onChangeText={edit}
+          onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
+          placeholder={replyTo ? t("compose.replyPlaceholder") : t("compose.placeholder")}
+          placeholderTextColor={colors["ink-faint"]}
+          className="min-h-[120px] text-lg text-ink"
+          textAlignVertical="top"
+        />
+        <EmojiSuggestBar text={text} caret={Math.min(caret, text.length)} onComplete={complete} />
+        <ComposeSuggestions
+          text={text}
+          caret={Math.min(caret, text.length)}
+          onComplete={complete}
+        />
+        {text.includes("@") && <BotMentionHint text={text} />}
+        {warning && (
+          <TextInput
+            testID="note-warning-text"
+            value={warningText}
+            onChangeText={(next) => {
+              setWarningText(next);
+              setTouched(true);
+            }}
+            maxLength={100}
+            placeholder={t("compose.warningPlaceholder")}
+            placeholderTextColor={colors["ink-faint"]}
+            className="h-11 py-0 rounded-control bg-surface px-4 text-base text-ink"
+          />
+        )}
+        <PhotoStrip
+          photos={photos.photos}
+          onRemove={photos.remove}
+          everyone={everyone}
+          below={(photo, index) => {
+            const about = details[photo.key] ?? { alt: "", sensitive: false };
+            const set = (next: Partial<typeof about>) => {
+              setDetails({ ...details, [photo.key]: { ...about, ...next } });
+              setTouched(true);
+            };
+            return (
+              <>
+                <TextInput
+                  testID={`note-photo-alt-${index}`}
+                  value={about.alt}
+                  onChangeText={(alt) => set({ alt })}
+                  maxLength={1500}
+                  accessibilityLabel={t("compose.altText")}
+                  placeholder={t("compose.altText")}
+                  placeholderTextColor={colors["ink-faint"]}
+                  className="h-11 py-0 rounded-control bg-surface px-2 text-xs text-ink"
+                />
+                <Pressable
+                  testID={`note-photo-sensitive-${index}`}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: about.sensitive }}
+                  onPress={() => set({ sensitive: !about.sensitive })}
+                  className={`h-11 flex-row items-center justify-center gap-1 rounded-control ${about.sensitive ? "bg-brand-soft" : "bg-surface"}`}
+                >
+                  <TriangleAlert
+                    color={about.sensitive ? colors.coral : colors["ink-soft"]}
+                    size={14}
+                  />
+                  <Text
+                    className={`text-xs font-bold ${about.sensitive ? "text-ink" : "text-ink-soft"}`}
+                  >
+                    {t("compose.sensitiveMedia")}
+                  </Text>
+                </Pressable>
+              </>
+            );
+          }}
+        />
+        {shownStamp && (
+          <View className="self-start">
+            <StampImage stamp={shownStamp} size={112} />
+            <Pressable
+              testID="note-remove-stamp"
+              accessibilityRole="button"
+              accessibilityLabel={tm("stamps.remove")}
+              onPress={() => {
+                setStamp(undefined);
+                setKeptStampId("");
                 setTouched(true);
               }}
-              onRemove={() => setPoll(undefined)}
-              note={
-                // Everyone may see the note, so it goes to other servers if the account federates.
-                (inChannel || shownAudience?.key === "public") &&
-                !adultsOnly &&
-                poll.results === "afterVoting" && <ResultsElsewhere />
-              }
-            />
-          )}
-          {place && !placing && (
-            <PlaceChip
-              name={place.name}
-              onRemove={() => {
-                setPlace(undefined);
-                setTouched(true);
-              }}
-            />
-          )}
-          {placing && (
-            <PlaceForm
-              onCancel={() => setPlacing(false)}
-              onSave={(next) => {
-                setPlace(next);
-                setPlacing(false);
-                setTouched(true);
-              }}
-            />
-          )}
-          {quote && <ContextNote note={quote} />}
-          {scheduleAt !== undefined && (
-            <ScheduleField
-              value={scheduleAt}
-              onChange={(next) => {
-                setScheduleAt(next);
-                setTouched(true);
-              }}
-              onRemove={() => {
-                setScheduleAt(undefined);
-                setTouched(true);
-              }}
-            />
-          )}
-        </KeyboardAwareScrollView>
-        <View className="border-t border-line bg-surface px-2 pt-2">
-          <AdultsOnlySwitch
-            value={adultsOnly}
+              className="absolute -top-1 -right-2 rounded-full bg-ink p-1"
+            >
+              <X color={colors.surface} size={14} />
+            </Pressable>
+          </View>
+        )}
+        {poll && (
+          <PollEditor
+            place={NOTE_POLL}
+            poll={poll}
             onChange={(next) => {
-              setAdultsOnly(next);
+              setPoll(next);
+              setTouched(true);
+            }}
+            onRemove={() => setPoll(undefined)}
+            note={
+              // Everyone may see the note, so it goes to other servers if the account federates.
+              (inChannel || shownAudience?.key === "public") &&
+              !adultsOnly &&
+              poll.results === "afterVoting" && <ResultsElsewhere />
+            }
+          />
+        )}
+        {place && !placing && (
+          <PlaceChip
+            name={place.name}
+            onRemove={() => {
+              setPlace(undefined);
               setTouched(true);
             }}
           />
-          <OnTheMapSwitch place={map} idle={scheduleAt !== undefined} />
-        </View>
-        {/* The tools, then what is done with the note; on a narrow phone the two wrap. */}
-        <View className="flex-row flex-wrap items-center gap-1 bg-surface px-2 py-2">
-          <Pressable
-            testID="note-add-photo"
-            accessibilityRole="button"
-            accessibilityLabel={t("compose.addMedia")}
-            disabled={photos.full}
-            onPress={() => {
-              photos.pick();
+        )}
+        {placing && (
+          <PlaceForm
+            onCancel={() => setPlacing(false)}
+            onSave={(next) => {
+              setPlace(next);
+              setPlacing(false);
               setTouched(true);
             }}
-            className="rounded-full p-2.5"
-          >
-            <ImagePlus color={colors.brand} size={22} />
-          </Pressable>
-          {photos.node}
-          <Pressable
-            testID="note-add-emoji"
-            accessibilityRole="button"
-            accessibilityLabel={tm("emoji.pick")}
-            onPress={() => setPickingEmoji(true)}
-            className="rounded-full p-2.5"
-          >
-            <Smile color={colors.brand} size={22} />
-          </Pressable>
-          <Pressable
-            testID="note-add-stamp"
-            accessibilityRole="button"
-            accessibilityLabel={tm("stamps.pick")}
-            onPress={() => setPickingStamp(true)}
-            className="rounded-full p-2.5"
-          >
-            <Sticker color={colors.brand} size={22} />
-          </Pressable>
-          <Pressable
-            testID="note-add-poll"
-            accessibilityRole="button"
-            accessibilityLabel={t("polls:title")}
-            accessibilityState={{ selected: Boolean(poll) }}
-            onPress={() => setPoll(poll ? undefined : newPoll(NOTE_POLL))}
-            className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
-          >
-            <BarChart3 color={colors.brand} size={22} />
-          </Pressable>
-          <Pressable
-            testID="note-warning"
-            accessibilityRole="switch"
-            accessibilityLabel={t("compose.sensitive")}
-            accessibilityState={{ checked: warning }}
-            onPress={() => {
-              setWarning(!warning);
+          />
+        )}
+        {quote && <ContextNote note={quote} />}
+        {scheduleAt !== undefined && (
+          <ScheduleField
+            value={scheduleAt}
+            onChange={(next) => {
+              setScheduleAt(next);
               setTouched(true);
             }}
-            className={`rounded-full p-2.5 ${warning ? "bg-brand-soft" : ""}`}
-          >
-            <TriangleAlert color={warning ? colors.coral : colors.brand} size={22} />
-          </Pressable>
-          <Pressable
-            testID="note-add-place"
-            accessibilityRole="button"
-            accessibilityLabel={t("compose.addPlace")}
-            accessibilityState={{ selected: Boolean(place) || placing }}
-            onPress={() => setPlacing(!placing)}
-            className={`rounded-full p-2.5 ${place || placing ? "bg-brand-soft" : ""}`}
-          >
-            <MapPin color={colors.brand} size={22} />
-          </Pressable>
-          {!replyTo && (
-            <Pressable
-              testID="note-add-schedule"
-              accessibilityRole="button"
-              accessibilityLabel={t("compose.schedule.label")}
-              accessibilityState={{ selected: scheduleAt !== undefined }}
-              onPress={() => {
-                setScheduleAt(scheduleAt === undefined ? proposedTime() : undefined);
-                setTouched(true);
-              }}
-              className={`rounded-full p-2.5 ${scheduleAt === undefined ? "" : "bg-brand-soft"}`}
-            >
-              <CalendarClock color={colors.brand} size={22} />
-            </Pressable>
-          )}
-          <View className="ml-auto flex-row items-center gap-1">
-            <Text className={`mr-2 text-sm font-black ${over ? "text-danger" : "text-coral"}`}>
-              {length > COUNT_FROM ? `${length}/${NOTE_MAX_CHARS}` : ""}
-            </Text>
-            {scheduleAt === undefined && (
-              <Button
-                testID="note-save-draft"
-                variant="ghost"
-                size="sm"
-                disabled={!hasContent || over || photos.busy || Boolean(busy)}
-                loading={busy === "draft"}
-                onPress={() => void keepAsDraft()}
-              >
-                {t("compose.saveDraft")}
-              </Button>
-            )}
-            <Button
-              testID="note-post"
-              size="sm"
-              disabled={!canPost}
-              loading={busy === "post" || (scheduleAt !== undefined && busy === "draft")}
-              onPress={() => void (scheduleAt === undefined ? post() : keepAsDraft())}
-            >
-              {scheduleAt !== undefined
-                ? t("compose.schedule.submit")
-                : replyTo
-                  ? t("compose.reply")
-                  : t("compose.post")}
-            </Button>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
+            onRemove={() => {
+              setScheduleAt(undefined);
+              setTouched(true);
+            }}
+          />
+        )}
+      </KeyboardFormWithBar>
       <EmojiPicker
         visible={pickingEmoji}
         onPick={insertEmoji}
