@@ -104,7 +104,7 @@ it("opens rooms on their own screens", () => {
   const open = (link: string) => {
     const target = links.find((each) => each.path.test(link));
     const match = link.match(target?.path ?? /$^/);
-    return match && target?.screen(match);
+    return match && target?.screen(match, link);
   };
   expect(open("/school/rooms")).toBe("/school/rooms");
   expect(open("/school/rooms/r1")).toBe("/school/room?roomId=r1");
