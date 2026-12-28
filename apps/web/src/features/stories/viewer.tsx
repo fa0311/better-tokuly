@@ -822,6 +822,7 @@ function SegmentThing({
   onReady(): void;
   onLeave(): void;
 }) {
+  // Unread is quiet: `LinkCard` below draws the same read, and says when it failed.
   const { isPending } = useLinkTarget(url);
   const ready = useRef(onReady);
   useEffect(() => {

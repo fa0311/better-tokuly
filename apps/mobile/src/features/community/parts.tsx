@@ -1,4 +1,4 @@
-import { type common, community, errorReason, toMillis } from "@tokuly/api";
+import { type common, community, toMillis } from "@tokuly/api";
 import { categoryOf, durationParts, pseudonymName, safeColor } from "@tokuly/core/community";
 import { compactAge } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { NotRead, type notRead } from "#/components/page";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -230,19 +230,10 @@ export function ThreadCard({ thread, handle }: { thread: community.Thread; handl
 }
 
 /** A community that is not on screen (yet): on its way, gone or not the caller's to see, or not read. */
-export function CommunityMissing({
-  query,
-}: {
-  query: { isPending: boolean; error: unknown; refetch(): unknown };
-}) {
-  const { t } = useTranslation(NS);
-  if (query.isPending) return <Spinner />;
-  const missing = !query.error || errorReason(query.error) === "COMMUNITY_NOT_FOUND";
-  if (!missing)
-    return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
+export function CommunityMissing({ query }: { query: Parameters<typeof notRead>[0] }) {
   return (
-    <View className="flex-1 bg-bg" testID="community-not-found">
-      <EmptyState emoji="🫥" title={t("notFound.title")} body={t("notFound.body")} />
+    <View className="flex-1 bg-bg">
+      <NotRead query={query} namespace={NS} />
     </View>
   );
 }

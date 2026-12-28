@@ -37,11 +37,11 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -231,21 +231,27 @@ export function RoomScreen({ roomId }: { roomId: string }) {
       : []),
   ];
 
-  if (read.isPending) {
-    return (
-      <SchoolPage back="/school/rooms" title={t("rooms.one")} wide>
-        <Skeleton className="h-80" />
-      </SchoolPage>
-    );
-  }
-  if (readFailed(read) || !room || closed || room.closedAt) {
+  const toList = <Button onClick={leaveToList}>{t("rooms.backToList")}</Button>;
+  if (closed || room?.closedAt) {
     return (
       <SchoolPage back="/school/rooms" title={t("rooms.one")} wide>
         <EmptyState
           emoji="🚪"
-          title={closed || room?.closedAt ? t("rooms.closedTitle") : t("errors:ROOM_NOT_FOUND")}
+          title={t("rooms.closedTitle")}
           body={t("rooms.closedBody")}
-          action={<Button onClick={leaveToList}>{t("rooms.backToList")}</Button>}
+          action={toList}
+        />
+      </SchoolPage>
+    );
+  }
+  if (!room || notRead(read)) {
+    return (
+      <SchoolPage back="/school/rooms" title={t("rooms.one")} wide>
+        <NotRead
+          query={read}
+          namespace="school"
+          gone={toList}
+          loading={<Skeleton className="h-80" />}
         />
       </SchoolPage>
     );

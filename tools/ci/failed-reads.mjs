@@ -51,24 +51,17 @@ const WAITS = new Set(["isPending", "isLoading"]);
 const QUIET = /\bUnread is quiet: \S/;
 /** Areas whose screens are not brought to it yet (#3052). Only ever shorter; gone with the last. */
 const WAITING = [
-  "apps/mobile/src/features/community/manage/sheets.tsx",
   "apps/mobile/src/features/footprints/",
   "apps/mobile/src/features/live/",
   "apps/mobile/src/features/map/",
   "apps/mobile/src/features/miniapps/",
   "apps/mobile/src/features/news/",
   "apps/mobile/src/features/places/",
-  "apps/mobile/src/features/school/room-screen.tsx",
   "apps/mobile/src/features/shorts/",
   "apps/mobile/src/features/spaces/room-screen.tsx",
   "apps/mobile/src/features/stamps/",
-  "apps/mobile/src/features/stories/tray.tsx",
-  "apps/mobile/src/features/stories/viewer-screen.tsx",
   "apps/mobile/src/features/video/",
   "apps/web/src/features/admin/",
-  "apps/web/src/features/chat/info-panel.tsx",
-  "apps/web/src/features/community/discover-screen.tsx",
-  "apps/web/src/features/community/mod-dialogs.tsx",
   "apps/web/src/features/creator-studio/",
   "apps/web/src/features/dev/",
   "apps/web/src/features/emoji/",
@@ -76,21 +69,11 @@ const WAITING = [
   "apps/web/src/features/live/",
   "apps/web/src/features/map/",
   "apps/web/src/features/miniapps/",
-  "apps/web/src/features/moments/today-screen.tsx",
   "apps/web/src/features/news/",
   "apps/web/src/features/notifications/settings/push-card.tsx",
   "apps/web/src/features/places/",
-  "apps/web/src/features/school/room-screen.tsx",
   "apps/web/src/features/shorts/",
-  "apps/web/src/features/spaces/hangout/hangout-screen.tsx",
-  "apps/web/src/features/spaces/room/live-room.tsx",
-  "apps/web/src/features/spaces/room/other-states.tsx",
   "apps/web/src/features/stamps/",
-  "apps/web/src/features/stories/archive-screen.tsx",
-  "apps/web/src/features/stories/highlights.tsx",
-  "apps/web/src/features/stories/story-screen.tsx",
-  "apps/web/src/features/stories/tray.tsx",
-  "apps/web/src/features/stories/viewer.tsx",
   "apps/web/src/features/video/",
 ];
 
@@ -252,8 +235,16 @@ function isQuiet(declaration) {
   return QUIET.test(comments.join(" "));
 }
 
-/** Whether it is asked by `notRead(…)`: also one part of what a hook gives back (`list.paging`). */
-const isAsked = (node) => called(node.parent) === "notRead" && node.parent.arguments.includes(node);
+/** Whether it is asked by `notRead(…)`, or drawn: also one part of what a hook gives back (`list.paging`). */
+const isAsked = (node) =>
+  (called(node.parent) === "notRead" && node.parent.arguments.includes(node)) || isDrawn(node);
+
+/** Whether it is what a `NotRead` draws (`<NotRead query={day.unread} />`). */
+const isDrawn = (node) =>
+  isJsxExpression(node.parent) &&
+  isJsxAttribute(node.parent.parent) &&
+  node.parent.parent.name.getText() === "query" &&
+  node.parent.parent.parent.parent.tagName.getText() === "NotRead";
 
 /** The reads of a file whose failure is neither drawn, handed on nor said to be quiet. */
 function unsaid({ file, name }, hooks) {

@@ -3,6 +3,7 @@ import { common, media, type moments, type notes } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { compactAge } from "@tokuly/core/format";
 import { latenessText } from "@tokuly/core/moments";
+import { unreadBecause } from "@tokuly/core/query";
 import {
   type DayPost,
   type DaySegment,
@@ -46,7 +47,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, NotRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { replyInChat } from "#/features/chat/reply";
 import { recordEmojiUse } from "#/features/emoji/data";
@@ -140,6 +141,8 @@ const captionOf = (segment: DaySegment): string =>
  * taken as they were when it opened, so nothing moves under the viewer.
  */
 export function StoryViewerScreen({ userId }: { userId: string }) {
+  // Unread is quiet: whoever is missing from it has their own stories read below, which says when that
+  // failed.
   const day = useDayRow();
   const start = day.reels.findIndex((reel) => reel.user.id === userId);
   const single = useUserStories(userId, !day.isPending && start < 0);
@@ -152,11 +155,18 @@ export function StoryViewerScreen({ userId }: { userId: string }) {
         start: 0,
       };
   }
-  const missing = !snapshot.current && !day.isPending && !single.isPending;
+  const failed = !snapshot.current && unreadBecause(single) === "failed";
+  const missing = !snapshot.current && !day.isPending && !single.isPending && !failed;
   useEffect(() => {
     // Nothing to play any more (expired, deleted, or no longer a friend's).
     if (missing) router.back();
   }, [missing]);
+  if (failed)
+    return (
+      <View className="flex-1 justify-center bg-bg px-4">
+        <NotRead query={single} namespace="stories" />
+      </View>
+    );
   if (!snapshot.current) return missing ? null : <Spinner />;
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
 }
@@ -208,10 +218,17 @@ export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; 
     if (stories.some((story) => story.id === storyId))
       snapshot.current = [{ user: me.user, posts: storyPosts(stories) }];
   }
-  const missing = !snapshot.current && !archive.isPending;
+  const failed = !snapshot.current && unreadBecause(archive) === "failed";
+  const missing = !snapshot.current && !archive.isPending && !failed;
   useEffect(() => {
     if (missing) router.back();
   }, [missing]);
+  if (failed)
+    return (
+      <View className="flex-1 justify-center bg-bg px-4">
+        <NotRead query={archive} namespace="stories" />
+      </View>
+    );
   if (!snapshot.current) return missing ? null : <Spinner />;
   return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
 }

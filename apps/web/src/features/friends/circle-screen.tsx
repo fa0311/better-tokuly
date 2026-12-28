@@ -14,12 +14,10 @@ import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
@@ -108,14 +106,8 @@ export function CircleScreen({ circleId }: { circleId: string }) {
         )
       }
     >
-      {readFailed(circle) ? (
-        <LoadFailed
-          error={circle.error}
-          retry={() => void circle.refetch()}
-          namespace={NS.namespace}
-        />
-      ) : !current ? (
-        <RowsSkeleton />
+      {!current || notRead(circle) ? (
+        <NotRead query={circle} namespace={NS.namespace} loading={<RowsSkeleton />} />
       ) : (
         <>
           <div className="sticker flex items-center gap-3 rounded-card bg-surface p-4">

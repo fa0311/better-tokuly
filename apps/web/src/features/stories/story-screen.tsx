@@ -1,10 +1,9 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { isNotFound } from "@tokuly/api";
 import { storyPosts } from "@tokuly/core/stories";
 import { useEffect, useRef } from "react";
 import { AdultsRating } from "#/components/adults-rating";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { useStory } from "./api";
 import { closeStoryViewer, openStoryViewer, useStoryViewer } from "./viewer-store";
@@ -43,35 +42,29 @@ export function StoryScreen({ storyId }: { storyId: string }) {
     [],
   );
 
-  if (story.isPending || loaded) {
+  const waiting = <Skeleton className="mx-auto aspect-[9/16] max-h-[70dvh] rounded-[1.75rem]" />;
+  if (!loaded)
     return (
       <Page title={t("page.title")} back="/notes">
-        <AdultsRating on={loaded?.adultsOnly} />
-        <Skeleton className="mx-auto aspect-[9/16] max-h-[70dvh] rounded-[1.75rem]" />
-      </Page>
-    );
-  }
-  if (story.error && !isNotFound(story.error))
-    return (
-      <Page title={t("page.title")} back="/notes">
-        <LoadFailed error={story.error} retry={() => void story.refetch()} namespace="stories" />
+        <NotRead
+          query={story}
+          namespace="stories"
+          loading={waiting}
+          gone={
+            <Link
+              to="/notes"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("page.toNotes")}
+            </Link>
+          }
+        />
       </Page>
     );
   return (
     <Page title={t("page.title")} back="/notes">
-      <EmptyState
-        emoji="🫧"
-        title={t("page.gone")}
-        body={t("page.goneBody")}
-        action={
-          <Link
-            to="/notes"
-            className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-          >
-            {t("page.toNotes")}
-          </Link>
-        }
-      />
+      <AdultsRating on={loaded.adultsOnly} />
+      {waiting}
     </Page>
   );
 }

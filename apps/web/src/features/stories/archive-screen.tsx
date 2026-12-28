@@ -9,6 +9,7 @@ import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { MonthGrid } from "#/components/ui/month-grid";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
@@ -107,12 +108,18 @@ export function StoryArchiveScreen() {
         )}
       </div>
 
-      {archive.isPending ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Skeleton className="aspect-[3/4]" />
-          <Skeleton className="aspect-[3/4]" />
-          <Skeleton className="aspect-[3/4]" />
-        </div>
+      {notRead(archive) ? (
+        <NotRead
+          query={archive}
+          namespace="stories"
+          loading={
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Skeleton className="aspect-[3/4]" />
+              <Skeleton className="aspect-[3/4]" />
+              <Skeleton className="aspect-[3/4]" />
+            </div>
+          }
+        />
       ) : stories.length === 0 ? (
         <Nothing of="stories" />
       ) : (

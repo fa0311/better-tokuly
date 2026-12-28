@@ -15,7 +15,6 @@ import { useDebounce } from "use-debounce";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
@@ -25,7 +24,6 @@ import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { FollowButton } from "./follow-button";
@@ -71,14 +69,8 @@ export function FollowListsScreen({ handle, tab }: { handle: string; tab: Follow
         onChange={(next) => navigate({ to: ROUTES[next], params: { handle }, replace: true })}
         items={tabs.map((value) => ({ value, label: t(`tabs.${value}`) }))}
       />
-      {readFailed(profile) ? (
-        <LoadFailed
-          error={profile.error}
-          retry={() => void profile.refetch()}
-          namespace="follows"
-        />
-      ) : !user ? (
-        <RowsSkeleton />
+      {!user || notRead(profile) ? (
+        <NotRead query={profile} namespace="follows" loading={<RowsSkeleton />} />
       ) : (
         <FollowList key={tab} userId={user.id} tab={tab} isSelf={isSelf} />
       )}

@@ -348,6 +348,9 @@ function LiveRoom({ space }: { space: spaces.Space }) {
             ))}
           </View>
         )}
+        {moderator && notRead(hands.paging) && (
+          <NotRead compact query={hands.paging} namespace="spaces" loading={null} />
+        )}
         {moderator && hands.people.length > 0 && (
           <View testID="space-hands" className="gap-2 pb-4">
             <Text className="text-xs font-black tracking-wider text-ink-soft uppercase">
@@ -404,7 +407,9 @@ function LiveRoom({ space }: { space: spaces.Space }) {
                   count: audience.hiddenCount,
                 })}
               </Text>
-            ) : listeners.length === 0 && !audience.paging.isPending ? (
+            ) : notRead(audience.paging) ? (
+              <NotRead compact query={audience.paging} namespace="spaces" loading={null} />
+            ) : listeners.length === 0 ? (
               <Text className="text-sm text-ink-soft">{t("room.audienceEmpty")}</Text>
             ) : null}
           </>

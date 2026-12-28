@@ -10,6 +10,7 @@ import {
   rememberFlame,
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
+import { unreadBecause } from "@tokuly/core/query";
 import { formatCoins, walletQueries } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -305,6 +306,7 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
   const offerOf = (shown: ask.Flame) => ({ ...hintOnOffer(shown), key: randomUUID() });
   const [{ position, price, key }, setOffer] = useState(() => offerOf(flame));
   const coins = balance.data?.coins;
+  const failed = unreadBecause(balance) === "failed";
   const short = coins === undefined ? 0n : hintShortfall(coins, price);
   const buy = useMutation({
     mutationFn: () =>
@@ -351,17 +353,22 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
       </View>
       <View className="gap-2 rounded-2xl bg-surface-2 p-4">
         {line(`💡 ${t("flames.purchase.price")}`, `🪙${formatCoins(price)}`, "hint-price")}
-        {line(
-          t("flames.purchase.balance"),
-          coins === undefined ? "…" : `🪙${formatCoins(coins)}`,
-          "hint-balance",
-        )}
-        {line(
-          t("flames.purchase.after"),
-          coins === undefined ? "…" : short > 0n ? "－" : `🪙${formatCoins(coins - price)}`,
-          "hint-after",
+        {!failed && (
+          <>
+            {line(
+              t("flames.purchase.balance"),
+              coins === undefined ? "…" : `🪙${formatCoins(coins)}`,
+              "hint-balance",
+            )}
+            {line(
+              t("flames.purchase.after"),
+              coins === undefined ? "…" : short > 0n ? "－" : `🪙${formatCoins(coins - price)}`,
+              "hint-after",
+            )}
+          </>
         )}
       </View>
+      {failed && <NotRead compact query={balance} />}
       <FormError testID="hint-short">
         {short > 0n
           ? t("flames.purchase.short", { count: Number(short) })

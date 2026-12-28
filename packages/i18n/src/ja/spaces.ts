@@ -250,8 +250,6 @@ export default {
     withdraw: "招待をとりけす",
     invitedTitle: "{{name}}がたまり場にさそってくれたよ",
     invitedBody: "メンバーになると、だれかいるときにふらっと入れるよ。",
-    notFound: "このたまり場は見つからないよ",
-    notFoundBody: "なくなったか、メンバーじゃないのかも。",
   },
   hangoutForm: {
     createTitle: "たまり場をつくる",

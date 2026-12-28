@@ -19,7 +19,6 @@ import { UserName, UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -28,7 +27,6 @@ import { Nothing } from "#/features/create/nothing";
 import { TieTags } from "#/features/friends/parts";
 import { api, profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 
@@ -160,14 +158,12 @@ export function PeoplePicker({
               <>
                 {others.length > 0 && <Heading>{t("picker.others")}</Heading>}
                 <ul>{others.map(row)}</ul>
-                {readFailed(found) && (
-                  <LoadFailed error={found.error} retry={() => void found.refetch()} compact />
-                )}
+                {found.isLoadingError && <NotRead query={found} compact />}
               </>
             )}
             {people.length + others.length === 0 &&
               (query
-                ? !(everybody && (found.isFetching || readFailed(found))) && (
+                ? !(everybody && (found.isFetching || notRead(found))) && (
                     <p className="py-8 text-center text-sm font-bold text-ink-faint">
                       {t("search.empty")}
                     </p>

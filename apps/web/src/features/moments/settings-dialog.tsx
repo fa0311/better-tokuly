@@ -6,6 +6,7 @@ import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useChangeSettings, useSettings } from "#/features/settings/data";
@@ -36,7 +37,12 @@ export function MomentSettingsDialog({ open, onClose }: { open: boolean; onClose
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()} title={t("settings.title")}>
       {!value ? (
-        <Skeleton className="h-40" />
+        <NotRead
+          compact
+          query={settings}
+          namespace="moments"
+          loading={<Skeleton className="h-40" />}
+        />
       ) : (
         <div className="flex flex-col gap-4">
           <SwitchRow

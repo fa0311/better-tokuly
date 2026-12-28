@@ -19,7 +19,7 @@ import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -76,10 +76,8 @@ export function FollowListsScreen({ handle, tab }: { handle: string; tab: Follow
           onChange={setCurrent}
         />
       </View>
-      {profile.isLoadingError ? (
-        <EmptyState emoji="🫥" title={errorMessage(profile.error, { namespace: "follows" })} />
-      ) : !user ? (
-        <Spinner />
+      {notRead(profile) || !user ? (
+        <NotRead query={profile} namespace="follows" />
       ) : (
         <TabPages values={tabs} value={current} onChange={setCurrent}>
           {(page) => <FollowList userId={user.id} tab={page} isSelf={isSelf} />}
