@@ -24,7 +24,7 @@ import { IconButton } from "#/components/icon-button";
 import { Slider } from "#/components/slider";
 import { SteadyText } from "#/components/steady-text";
 import { VideoStage } from "#/components/video-stage";
-import { setFullScreenVideo } from "#/lib/app-state";
+import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
 import { type Quality, qualitiesOf, readQualities, sideOf } from "./qualities";
 import { RealtimePicture } from "./realtime-picture";
@@ -49,6 +49,18 @@ const LIVE_EDGE_SECONDS = 4;
 /** How far behind the live edge a low-latency stream aims to play (iOS honours it). */
 const LOW_LATENCY_OFFSET_SECONDS = 2;
 
+interface LivePlayerProps {
+  playback: live.Playback;
+  /** When the stream went on air (epoch milliseconds). */
+  startedAtMs: number;
+  /** The streamer's hint: start with next to no delay. */
+  lowLatency: boolean;
+  poster?: string;
+  /** Starts without sound (the streamer's own monitor, which would echo). */
+  muted?: boolean;
+  onSessionLost(): void;
+}
+
 /**
  * The picture of a stream that is on air, as the web's: over WebRTC where the
  * streamer asked for next to no delay (`RealtimePicture`), else, or where that
@@ -72,24 +84,22 @@ const LOW_LATENCY_OFFSET_SECONDS = 2;
  * picture is live becomes the way back to it, a new session at the live edge. A
  * live picture that was paused is stale: it goes on at the live edge too.
  */
-export function LivePlayer({
+export function LivePlayer(props: LivePlayerProps) {
+  const inFront = useAppInFront();
+  const [fullScreen, setFullScreen] = useState(false);
+  if (!inFront && !fullScreen) return <VideoStage>{null}</VideoStage>;
+  return <Player {...props} onFullScreen={setFullScreen} />;
+}
+
+function Player({
   playback,
   startedAtMs,
   lowLatency,
   poster,
   muted: startMuted = false,
   onSessionLost,
-}: {
-  playback: live.Playback;
-  /** When the stream went on air (epoch milliseconds). */
-  startedAtMs: number;
-  /** The streamer's hint: start with next to no delay. */
-  lowLatency: boolean;
-  poster?: string;
-  /** Starts without sound (the streamer's own monitor, which would echo). */
-  muted?: boolean;
-  onSessionLost(): void;
-}) {
+  onFullScreen,
+}: LivePlayerProps & { onFullScreen(shown: boolean): void }) {
   const { t } = useTranslation("live");
   const { t: videoText } = useTranslation("video");
   // The newest URLs and callback, read when a session opens (not a reason to open one).
@@ -280,12 +290,11 @@ export function LivePlayer({
   useEffect(() => {
     if (!full || overWebrtc) return;
     setFull(false);
-    setFullScreenVideo(true);
+    onFullScreen(true);
     void view.current?.enterFullscreen();
-  }, [full, overWebrtc]);
-  useEffect(() => () => setFullScreenVideo(false), []);
+  }, [full, overWebrtc, onFullScreen]);
   const fullScreenLeft = () => {
-    setFullScreenVideo(false);
+    onFullScreen(false);
     if (wasRealtime.current) setRealtime(true);
     // Its own pause button, or the app was left from it.
     else if (!player.playing) setPaused(true);

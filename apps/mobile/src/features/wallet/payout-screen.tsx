@@ -122,7 +122,9 @@ function Step({ step, coins, last }: { step: PayoutStep; coins: bigint; last: bo
           </Text>
         )}
         {step.returned && (
-          <Text className={small}>{t("payout.steps.returned", { coins: formatCoins(coins) })}</Text>
+          <Text className={small}>
+            {t("payout.steps.returned", { count: Number(coins), coins: formatCoins(coins) })}
+          </Text>
         )}
       </View>
     </View>

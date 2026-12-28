@@ -170,7 +170,9 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                 {anniversary.days}
               </Text>
               <Text className="text-xl font-black" style={{ color: ink }}>
-                {anniversary.countStartDay ? t("plans:anniv.dayNth") : t("plans:anniv.daysUnit")}
+                {t(anniversary.countStartDay ? "plans:anniv.dayNth" : "plans:anniv.daysUnit", {
+                  count: anniversary.days,
+                })}
               </Text>
             </View>
             <Text className="mt-3 font-bold opacity-80" style={{ color: ink }}>

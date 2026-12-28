@@ -68,6 +68,7 @@ export function noticeOf(frame: Pick<ServerFrame, "body">): Notice | undefined {
       about: `gift:${streamId}`,
       title: i18n.t("studio:notices.gift"),
       body: i18n.t("live:overlay.alert.gift", {
+        count: Number(gift.coins),
         name: authorName(event.value),
         coins: formatCount(i18n.language, gift.coins),
       }),
@@ -78,6 +79,7 @@ export function noticeOf(frame: Pick<ServerFrame, "body">): Notice | undefined {
     about: id,
     title: i18n.t("studio:notices.raid"),
     body: i18n.t("live:chat.raidNotice", {
+      count: Number(notice.viewerCount),
       name: notice.channel?.name ?? "",
       formatted: formatCount(i18n.language, notice.viewerCount),
     }),

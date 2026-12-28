@@ -291,7 +291,8 @@ export default {
       INTERNAL: "The import failed",
     },
     reportTitle: "Import result",
-    reportMore: "The other {{count}} entries show once the import is done",
+    reportMore_one: "The other {{count}} entry shows once the import is done",
+    reportMore_other: "The other {{count}} entries show once the import is done",
     reportProgress: "Import progress",
     reportSummary: "Of {{total}}: {{imported}} imported, {{skipped}} skipped, {{failed}} failed",
     entryStatus: {

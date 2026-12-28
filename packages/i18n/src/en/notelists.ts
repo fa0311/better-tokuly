@@ -7,8 +7,10 @@ export default {
     tabs: { mine: "My lists", followed: "Following", containing: "Lists I'm on" },
     create: "Make a list!",
     new: "New",
-    members: "{{count}} people",
-    followers: "{{count}} followers",
+    members_one: "{{count}} person",
+    members_other: "{{count}} people",
+    followers_one: "{{count}} follower",
+    followers_other: "{{count}} followers",
     public: "Public",
     private: "Private",
     by: "{{name}}'s list",
@@ -78,7 +80,9 @@ export default {
   },
   antennas: {
     title: "Antennas",
-    lead: "Save keywords and we'll catch new notes that mention them! Up to {{count}} antennas.",
+    lead_one: "Save keywords and we'll catch new notes that mention them! Up to {{count}} antenna.",
+    lead_other:
+      "Save keywords and we'll catch new notes that mention them! Up to {{count}} antennas.",
     create: "Set up an antenna!",
     new: "New",
     empty: "No antennas yet",

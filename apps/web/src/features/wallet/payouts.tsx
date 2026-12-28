@@ -103,9 +103,15 @@ export function PayoutRequestDialog({
     if (requested || send.isPending) return undefined;
     const reason = reasonOf(amountRule, text);
     if (reason === "PAYOUT_BELOW_MINIMUM")
-      return t("payout.form.belowMinimum", { coins: formatCoins(terms.minCoins) });
+      return t("payout.form.belowMinimum", {
+        count: Number(terms.minCoins),
+        coins: formatCoins(terms.minCoins),
+      });
     if (reason === "INSUFFICIENT_EARNINGS")
-      return t("payout.form.aboveAvailable", { coins: formatCoins(available) });
+      return t("payout.form.aboveAvailable", {
+        count: Number(available),
+        coins: formatCoins(available),
+      });
     return reason && t("payout.form.amountInvalid");
   };
 

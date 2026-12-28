@@ -71,7 +71,8 @@ function AnniversaryCard({ card }: { card: identity.ProfileCard }) {
       </View>
       {card.data.days ? (
         <Text className="font-black text-white">
-          <Text className="text-3xl">{card.data.days}</Text> {t("anniv.daysUnit")}
+          <Text className="text-3xl">{card.data.days}</Text>{" "}
+          {t("anniv.daysUnit", { count: Number(card.data.days) })}
         </Text>
       ) : null}
     </Pressable>
