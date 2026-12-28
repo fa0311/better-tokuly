@@ -893,6 +893,19 @@ the lint (`apps/mobile/lint/no-media-picker.grit`). The cut-out draws on the sam
 the app inside a web view, because the phone's own JavaScript reads no pixels: the page is bundled into the
 app (`apps/mobile/scripts/cutout-page.js`) and has no network, and the controls around it are native.
 
+## Talking by voice
+
+**One voice session per client** (`@tokuly/core/voice`): a person is in one voice room at a time, whichever kind it
+is. The session holds the one connection, the microphone and the sound; a feature that has a voice room gives it a
+`VoiceDoor` (what the room is called, how the server lets somebody in and out, whether the microphone opens by
+itself) and opens no connection of its own. Each app says how it connects and asks in `features/voice`.
+
+- **From one room to another is one step.** Whoever is in a room and enters another, or takes or places a call, is
+  asked once: the question names what they leave and, for a host, what becomes of the room. Yes leaves the one and
+  enters the other; no changes nothing, and a call rings on while the question is open. A feature asks through
+  `voice.mayLeaveFor`, before it asks for a permission or tells the server.
+- **After a call that was taken from a room, a toast offers the way back** into it, in one tap.
+
 ## Permissions and the first run
 
 - **Our explanation comes before the system's prompt**: what is asked, why, and what works without it. The
