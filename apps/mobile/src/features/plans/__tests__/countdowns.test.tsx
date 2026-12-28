@@ -15,10 +15,7 @@ import { CountdownScreen } from "../countdowns/countdown-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
-  Stack: {
-    Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
-      options?.headerRight?.() ?? null,
-  },
+  Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
 }));
 jest.mock("@react-native-community/datetimepicker", () =>

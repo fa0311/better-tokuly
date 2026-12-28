@@ -20,7 +20,10 @@ jest.mock("#/features/session/account", () => ({
   }),
   isActive: () => true,
 }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
+  router: { push: jest.fn() },
+}));
 
 const { ShortStatus } = shorts;
 const short = (id: string, status: shorts.ShortStatus) =>

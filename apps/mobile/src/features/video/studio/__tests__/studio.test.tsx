@@ -28,6 +28,7 @@ jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { id: "me" } }),
 }));
 jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({})),
 }));
