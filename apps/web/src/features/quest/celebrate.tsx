@@ -1,5 +1,12 @@
-import type { quest } from "@tokuly/api";
-import { enqueue, type Loudness, loudness } from "@tokuly/core/quest";
+import {
+  enqueue,
+  type Loudness,
+  loudness,
+  REVEAL_GLYPHS,
+  REVEAL_MS,
+  REVEALS_WAITING,
+} from "@tokuly/core/quest";
+import type { Reveal } from "@tokuly/core/quest/live";
 import { Suspense, useEffect, useState } from "react";
 import { create } from "zustand";
 import { onDemand } from "#/components/on-demand";
@@ -20,13 +27,6 @@ export function motionFactor(): number {
   return dopamineFactor();
 }
 
-/** A moment worth more than a toast. */
-export type Reveal =
-  | { kind: "badge"; badge: quest.Badge }
-  | { kind: "level"; level: number; coins: number }
-  | { kind: "streak"; days: number; friendName: string }
-  | { kind: "claim"; mission: quest.Mission; reward?: quest.Reward; bonus?: quest.Reward };
-
 export interface Shown {
   id: number;
   reveal: Reveal;
@@ -36,16 +36,6 @@ export interface Shown {
 /** Reveals waiting their turn; the first one is on screen. */
 const useReveals = create<{ queue: Shown[] }>(() => ({ queue: [] }));
 let nextId = 0;
-/** More than this many waiting is a backlog nobody wants to sit through. */
-const QUEUE_LIMIT = 6;
-
-const GLYPHS: Record<Reveal["kind"], string[]> = {
-  badge: ["🏅", "✨", "🎉", "⭐"],
-  level: ["⭐", "🎉", "✨", "🆙"],
-  streak: ["🔥", "✨", "🔥", "💜"],
-  claim: ["🪙", "✨", "🎉", "⭐"],
-};
-
 /**
  * Shows a reveal in proportion to the ドパガキ度 and says how it went:
  * `"toast"` means nothing was drawn (the level is low, or motion is off) and
@@ -56,7 +46,7 @@ export function reveal(item: Reveal): Loudness {
   const loud = loudness(motionFactor());
   if (loud === "toast") return loud;
   useReveals.setState(({ queue }) => ({
-    queue: enqueue(queue, { id: ++nextId, reveal: item, loud }, QUEUE_LIMIT),
+    queue: enqueue(queue, { id: ++nextId, reveal: item, loud }, REVEALS_WAITING),
   }));
   return loud;
 }
@@ -71,8 +61,6 @@ export const dismiss = (id: number) =>
 
 const RevealCard = onDemand(() => import("./reveal-card").then((module) => module.RevealCard));
 
-/** How long a reveal stays unless it is tapped away. */
-const SHOW_MS = { card: 4200, full: 5200 } as const;
 /** How often a reveal that waits for the person looks whether they are done. */
 const LOOK_AGAIN_MS = 500;
 
@@ -106,8 +94,8 @@ export function RevealLayer() {
   const kind = current?.reveal.kind;
   useEffect(() => {
     if (id === undefined || !loud || !kind) return;
-    rainGlyphs(GLYPHS[kind]);
-    const timer = setTimeout(() => dismiss(id), SHOW_MS[loud]);
+    rainGlyphs(REVEAL_GLYPHS[kind]);
+    const timer = setTimeout(() => dismiss(id), REVEAL_MS[loud]);
     return () => clearTimeout(timer);
   }, [id, loud, kind]);
 

@@ -8,6 +8,7 @@ import {
   SHOWCASE_SIZE,
   tierKey,
 } from "@tokuly/core/quest";
+import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { router, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -16,6 +17,7 @@ import { Card } from "#/components/card";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead, Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useBadgeChoices } from "./actions";
 import { useBadge, useLocalized, useUserBadges } from "./data";
@@ -35,7 +37,9 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
   const query = useBadge(badgeKey);
   const data = query.data;
   const mine = useUserBadges("");
-  const { showcase, title: wear } = useBadgeChoices();
+  const { showcase, title: wear } = useBadgeChoices((keys) =>
+    say(QUEST_ANSWERS, keys.includes(badgeKey) ? "badge.shown" : "badge.hidden"),
+  );
   const badge = data?.badge;
 
   if (notRead(query) || !badge)

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type geo, toDate } from "@tokuly/api";
 import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
+import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { cellArt } from "@tokuly/core/footprints/hexes";
 import type { TFunction } from "i18next";
 import { Share2, Sparkles } from "lucide-react";
@@ -14,6 +15,7 @@ import { GazetteerCredit } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { accountTimeZone } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { footprintClient, footprintKeys, regionName } from "./api";
@@ -87,7 +89,7 @@ export function RecapDialog({
         title: t("recap.cardTitle"),
         headline: t("recap.cardHeadline", { count }),
         since: sinceText(recap!, i18n.language, t),
-        lines: recapLines(recap!, t, formatDistance),
+        lines: recapLines(recap!, t, i18n.language, formatDistance),
         by: handleOf({ user: me?.user }),
       });
       const file = new File([blob], "tokuly-footprints.png", { type: "image/png" });
@@ -101,7 +103,7 @@ export function RecapDialog({
       link.download = file.name;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      toast.success(t("recap.saved"));
+      say(FOOTPRINT_ANSWERS, "recap.saved");
     },
     onError: (error) => {
       // Closing the share sheet is not a failure.
@@ -159,6 +161,7 @@ function sinceText(recap: geo.GetRecapResponse, language: string, t: Translate):
 function recapLines(
   recap: geo.GetRecapResponse,
   t: Translate,
+  language: string,
   formatDistance: (meters: number) => string,
 ): string[] {
   const lines: string[] = [];
@@ -166,11 +169,11 @@ function recapLines(
     lines.push(`👟 ${t("recap.distance", { distance: formatDistance(recap.distanceMeters) })}`);
   for (const region of recap.newRegions.slice(0, 3))
     lines.push(
-      `${flagEmoji(region.countryCode)} ${t("recap.newRegion", { region: regionName(region) })}`,
+      `${flagEmoji(region.countryCode)} ${t("recap.newRegion", { region: regionName(region, language) })}`,
     );
   for (const stat of recap.regions.slice(0, 2))
     lines.push(
-      `📈 ${t("recap.regionNow", { region: regionName(stat.region), percent: formatPercent(stat.percent) })}`,
+      `📈 ${t("recap.regionNow", { region: regionName(stat.region, language), percent: formatPercent(stat.percent) })}`,
     );
   return lines;
 }
@@ -207,7 +210,7 @@ function RecapCard({ recap }: { recap: geo.GetRecapResponse }) {
         </svg>
       )}
       <ul className="flex flex-col gap-1.5 bg-surface px-5 py-4 text-sm font-bold text-ink">
-        {recapLines(recap, t, formatDistance).map((line) => (
+        {recapLines(recap, t, i18n.language, formatDistance).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>

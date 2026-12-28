@@ -511,6 +511,17 @@ an icon, a description or a third choice.
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
   (what went wrong, in the server's words), on top of the screen, gone by itself, by a swipe
   or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`.
+- **The same action has the same answer in both apps.** What is said after an action (saved, sent, joined, copied),
+  or when something happened by itself (a level reached, a new cell), is a line of the area's table,
+  `packages/core/src/<area>/answers.ts`: the key of its words, how it is meant (done, told, warned, failed) and the
+  step on its button. A screen says it with `say(TABLE, key, values)` of `#/lib/say` and calls no `toast` of its own
+  but `toast.error(errorMessage(error))`. `answers/answers.test.ts` there fails when a line is missing in a language,
+  when only one app says it (a line only one of them can say names the reason, `only`), and when a screen of an area
+  that has a table says something past it. When a pushed event is worth telling is a rule in `packages/core` as well
+  (`quest/live.ts`, `footprints/live.ts`); an app only draws it.
+- **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
+  the page but on its own buttons, waits while the person types or has a sheet open, and with reduced motion is a
+  toast.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
