@@ -1325,6 +1325,7 @@ export default {
       UPLOAD: "Uploaded file",
       WATCH_PARTY: "Watch party",
       GROUP_INVITE: "Group invite",
+      ROOM_INVITE: "Room invite",
       BIRTHDATE_REQUEST: "Change of a date of birth",
       RECEIVED_QUESTION: "Received question",
       DROP: "Drop",

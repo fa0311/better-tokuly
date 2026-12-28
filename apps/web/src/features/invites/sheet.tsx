@@ -90,7 +90,7 @@ export function LinksDialog({ room, open, onOpenChange }: InviteSheetProps) {
 function TheLink({ room, links }: { room: InviteRoom; links: RoomLinks }) {
   const { t } = useTranslation("invites");
   const list = useInfiniteQuery(inviteQueries.links(links));
-  const { make } = useLinkChange(room, links);
+  const { make } = useLinkChange(links);
   const link = workingLink(list.data?.pages.flatMap((page) => page.items));
   if (link) return <LinkCard room={room} url={link.url} link={link} />;
   if (notRead(list))
@@ -98,7 +98,7 @@ function TheLink({ room, links }: { room: InviteRoom; links: RoomLinks }) {
       <NotRead
         query={list}
         loading={<Skeleton className="h-80" />}
-        namespace={room.namespace}
+        namespace={links.namespace}
         compact
       />
     );

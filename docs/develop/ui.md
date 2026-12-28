@@ -752,11 +752,12 @@ component rather than drawing its own; a video's dislike is an entry of its more
 - **An invite link opens one landing page** (`InviteLanding`): what the room is, who invites where the server says it,
   and one button: 参加する！, 参加をリクエスト where somebody lets people in, or the way in for who is a member. Signed out
   the button makes an account (or signs in) and comes back to the page. A room that is not for this person says so there
-  in its own words.
+  in its own words. The page of a hangout, a space and a study room is one (`RoomInviteScreen`, `/join/room/<code>`);
+  a visitor without an account is told the kind of room and who invites, and the rest where the room is open to everyone.
 - In the app an invite of another Tokuly server says whose it is and opens there (`/elsewhere`): the app is on one
   server at a time.
 - The words are the namespace `invites`, the answers `INVITES_ANSWERS`, what a room's links can do `RoomLinks`
-  (`@tokuly/core/invites`). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own. A friend's
+  (`@tokuly/core/invites`; `roomLinks` for a room whose links ask nothing more of who joins). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own. A friend's
   invite to Tokuly itself is no room and has its own card (`features/friends`).
 
 ### Sharing

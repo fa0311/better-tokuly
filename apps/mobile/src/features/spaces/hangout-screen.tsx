@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, spaces } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { router, Stack } from "expo-router";
@@ -31,6 +32,7 @@ import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { roomInviteClient } from "#/features/invites/client";
 import { InviteSheet } from "#/features/invites/sheet";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -463,6 +465,8 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
           name: hangout.name,
           lead: t("hangout.inviteBody"),
           namespace: "spaces",
+          links: roomLinks(roomInviteClient, "hangout", hangout.id),
+          subjectOf: roomInviteSubject,
           friends: {
             taken: hangout.members.flatMap((member) => (member.user ? [member.user.id] : [])),
             invite: async (userIds) => {

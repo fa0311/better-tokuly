@@ -66,6 +66,20 @@ export default {
     invalidBody: "It may have expired or been turned off. Ask whoever invited you.",
     home: "Go to Tokuly",
   },
+  room: {
+    hangout: "Hangout",
+    space: "Audio room",
+    studyRoom: "Study room",
+    members_one: "{{count}} member",
+    members: "{{count}} members",
+    inside_one: "{{count}} person inside",
+    inside: "{{count}} people inside",
+    open: "Open",
+    friendsOnly: "Log in to see whether you can come in",
+  },
+  errors: {
+    TOO_MANY_INVITES: "Too many links. Turn off the ones you don't use",
+  },
   elsewhere: {
     title: "This invite is on {{host}}",
     body: "The app is on {{host}} now.",

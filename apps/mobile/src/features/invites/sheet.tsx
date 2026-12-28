@@ -166,14 +166,14 @@ function TheLink({
   const { t } = useTranslation("invites");
   const { colors } = useTheme();
   const list = useInfiniteQuery(inviteQueries.links(links));
-  const make = useNewLink(room, links);
+  const make = useNewLink(links);
   const link = workingLink(list.data?.pages.flatMap((page) => page.items));
   return (
     <View className="gap-3">
       {link ? (
         <LinkCard room={room} url={link.url} link={link} onShare={() => onShare(link.url, link)} />
       ) : notRead(list) ? (
-        <NotRead query={list} namespace={room.namespace} compact />
+        <NotRead query={list} namespace={links.namespace} compact />
       ) : (
         <View className="items-center gap-3 rounded-card bg-surface-2 px-4 py-6">
           <Text className="text-center text-sm font-bold text-ink">{t("link.emptyBody")}</Text>

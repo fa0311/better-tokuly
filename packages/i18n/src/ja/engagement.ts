@@ -188,6 +188,7 @@ export default {
     vlog: "2秒Vlog",
     watchParty: "ウォッチパーティー",
     groupInvite: "グループへの招待",
+    roomInvite: "部屋への招待",
     drop: "ドロップ",
     other: "コンテンツ",
     untitled: "(タイトルなし)",

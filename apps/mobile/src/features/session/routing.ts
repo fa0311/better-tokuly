@@ -37,12 +37,13 @@ export function routeFor(
   }
 }
 
-export type InvitedTo = "group" | "community" | "party";
+export type InvitedTo = "group" | "community" | "party" | "room";
 
 const INVITE_SCREENS: readonly [RegExp, InvitedTo][] = [
   [/^\/chat\/join\/([^/?#]+)/, "group"],
   [/^\/g\/join\/([^/?#]+)/, "community"],
   [/^\/party\/([^/?#]+)/, "party"],
+  [/^\/room-invite\/([^/?#]+)/, "room"],
 ];
 
 /** The invite to a room a screen's path is of. */

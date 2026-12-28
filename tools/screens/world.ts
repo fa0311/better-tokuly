@@ -84,7 +84,7 @@ export interface World {
   };
   live: { stream: string; clip: string; overlayToken: string };
   shorts: { short: string; shortId: string; tag: string; sound: string };
-  spaces: { space: string; hangout: string };
+  spaces: { space: string; hangout: string; inviteCode: string };
   school: {
     exam: string;
     room: string;

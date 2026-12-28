@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { spaces } from "@tokuly/api";
+import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
@@ -20,6 +21,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { InviteSheet } from "#/features/invites";
+import { roomInviteClient } from "#/features/invites/client";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -132,6 +134,8 @@ export function InvitesDialog({
         name: space.title,
         lead: t("invites.pickBody"),
         namespace: "spaces",
+        links: roomLinks(roomInviteClient, "space", space.id),
+        subjectOf: roomInviteSubject,
         friends: {
           taken: invited.map(({ id }) => id),
           invite: async (userIds) => {

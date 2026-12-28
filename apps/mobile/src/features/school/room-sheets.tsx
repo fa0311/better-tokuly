@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxItems, school } from "@tokuly/api";
+import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { refreshSchool, roomFormOf, schoolKeys, updateRoomRequest } from "@tokuly/core/school";
 import { ROOM_FIELD_OF_REASON } from "@tokuly/core/school/rules";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,7 @@ import { showRefusal, useAppForm } from "#/components/form";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
+import { roomInviteClient } from "#/features/invites/client";
 import { InviteSheet } from "#/features/invites/sheet";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, NS, roomClient } from "./data";
@@ -100,6 +102,8 @@ export function InvitesSheet({
         name: room.title,
         lead: t("rooms.inviteLead"),
         namespace: NS,
+        links: roomLinks(roomInviteClient, "studyRoom", room.id),
+        subjectOf: roomInviteSubject,
         friends: {
           taken: [...room.invitees, ...room.members.flatMap(({ user }) => user ?? [])].map(
             ({ id }) => id,

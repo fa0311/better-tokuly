@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, maxItems, school } from "@tokuly/api";
+import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { journal, pushTo } from "@tokuly/core/query";
 import {
   audienceKey,
@@ -40,6 +41,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { ReportDialog } from "#/features/engagement";
 import { InviteSheet } from "#/features/invites";
+import { roomInviteClient } from "#/features/invites/client";
 import { cn } from "#/lib/cn";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
@@ -562,6 +564,8 @@ function InviteDialog({
         name: room.title,
         lead: t("rooms.inviteLead"),
         namespace: "school",
+        links: roomLinks(roomInviteClient, "studyRoom", room.id),
+        subjectOf: roomInviteSubject,
         friends: {
           taken: [...room.invitees, ...room.members.flatMap(({ user }) => user ?? [])].map(
             ({ id }) => id,

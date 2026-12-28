@@ -22,6 +22,7 @@ const linkOf = (invite: community.Invite): InviteLink => ({
 export function communityLinks(client: Communities, communityId: string): RoomLinks {
   return {
     key: keys.invites(communityId),
+    namespace: "community",
     list: async (cursor) => {
       const { invites, page } = await client().listInvites({ communityId, page: { cursor } });
       return { items: invites.map(linkOf), nextCursor: page?.nextCursor };

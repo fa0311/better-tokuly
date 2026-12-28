@@ -36,11 +36,11 @@ import { sticker, useTheme } from "#/lib/theme";
 import type { InviteRoom } from "./room";
 
 /** Makes a link of a room with what most people want of one. */
-export function useNewLink(room: InviteRoom, links: RoomLinks) {
+export function useNewLink(links: RoomLinks) {
   const queryClient = useQueryClient();
   return useWrite({
     scope: links.key.join(),
-    namespace: room.namespace,
+    namespace: links.namespace,
     once: true,
     send: (_account, terms: InviteTerms) => links.make(terms),
     done: (made) => linksChanged(queryClient, links, { made }),
@@ -135,9 +135,9 @@ export function LinksPanel({
   return (
     <View className="gap-4" testID="invite-links">
       {room.settings && <Section>{room.settings}</Section>}
-      <NewLink room={room} links={links} onMade={onOpen} />
+      <NewLink links={links} onMade={onOpen} />
       {notRead(list) ? (
-        <NotRead query={list} namespace={room.namespace} compact />
+        <NotRead query={list} namespace={links.namespace} compact />
       ) : shown.length === 0 ? (
         <EmptyState emoji="💌" title={t("link.empty")} body={t("link.emptyBody")} />
       ) : (
@@ -162,15 +162,7 @@ export function LinksPanel({
   );
 }
 
-function NewLink({
-  room,
-  links,
-  onMade,
-}: {
-  room: InviteRoom;
-  links: RoomLinks;
-  onMade(link: InviteLink): void;
-}) {
+function NewLink({ links, onMade }: { links: RoomLinks; onMade(link: InviteLink): void }) {
   const { t } = useTranslation("invites");
   const queryClient = useQueryClient();
   const [error, setError] = useState<string>();
@@ -185,7 +177,7 @@ function NewLink({
         formApi.setFieldValue("note", "");
         onMade(made);
       } catch (e) {
-        setError(refuseFields(formApi, e, INVITE_FIELD_OF_REASON, room.namespace));
+        setError(refuseFields(formApi, e, INVITE_FIELD_OF_REASON, links.namespace));
       }
     },
   });
@@ -235,7 +227,7 @@ function NewLink({
           <form.AppField name="note" validators={{ onChange: inviteNoteRule }}>
             {(field) => (
               <field.TextField
-                namespace={room.namespace}
+                namespace={links.namespace}
                 testID="invite-note"
                 label={t("link.note")}
                 hint={t("link.noteHint")}
@@ -274,7 +266,7 @@ export function LinkDetail({
   const { t } = useTranslation("invites");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const change = { scope: links.key.join(), namespace: room.namespace, once: true };
+  const change = { scope: links.key.join(), namespace: links.namespace, once: true };
   const renew = useWrite({
     ...change,
     send: async (_account, ended: InviteLink) => links.renew?.(ended),
@@ -347,18 +339,20 @@ export function LinkDetail({
           />
         </Section>
       )}
-      {links.uses && <LinkUses key={link.id} room={room} uses={links.uses} link={link} />}
+      {links.uses && (
+        <LinkUses key={link.id} namespace={links.namespace} uses={links.uses} link={link} />
+      )}
     </View>
   );
 }
 
 /** Who joined by a link, latest first. */
 function LinkUses({
-  room,
+  namespace,
   uses,
   link,
 }: {
-  room: InviteRoom;
+  namespace: string;
   uses: NonNullable<RoomLinks["uses"]>;
   link: InviteLink;
 }) {
@@ -369,7 +363,7 @@ function LinkUses({
     <View testID="invite-joined">
       <Section title={t("link.joined")}>
         {notRead(query) ? (
-          <NotRead query={query} namespace={room.namespace} compact />
+          <NotRead query={query} namespace={namespace} compact />
         ) : rows.length === 0 ? (
           <Text className="px-4 py-4 text-sm text-ink-soft">{t("link.joinedNone")}</Text>
         ) : (
