@@ -123,10 +123,15 @@ channel and a community.
 - **The primary items are the same in both apps**, in the same order, with the same names and icons. On a
   phone they are one icon-only pill at the bottom, in both apps (each icon carries its name for a screen
   reader); the app floats it over the map, and every other page ends above it.
-- **ノート is the home of notes and of stories**, in both apps. It opens on ともだち; its tabs are ともだち, フォロー中,
-  みんな and メンション, in that order, for everyone (`NOTES_TABS` of `@tokuly/core/notes`). The friends' stories are the
-  row above ともだち and nowhere else: a story is a post of a friend, seen where their other posts are, and answered in
-  words it becomes a message in their chat. What friends did besides posting is ログ's ともだち tab and the map, not a
+- **ノート is the home of notes and of what friends posted today**, in both apps. It opens on ともだち; its tabs are ともだち, フォロー中,
+  みんな and メンション, in that order, for everyone (`NOTES_TABS` of `@tokuly/core/notes`). Above
+  ともだち stands one row of faces, the row of today: whoever posted a story, いまの瞬間 or a 2秒Vlog has one ring, whatever
+  they posted, and a tap plays all of it in the order it was posted, then the next person's. The ring is coloured while
+  something of it was not watched; a moment that is still locked is in it, blurred, and does not colour it. The viewer's
+  own comes first. A new kind of post that is for today joins this row (`dayReels` of `@tokuly/core/stories`) and gets no row
+  of its own; the row over the web's map is the same one, smaller. A story answered in words becomes a message in their
+  chat; a moment and a vlog lead to their page, where their reactions and comments are. いまの瞬間 and 2秒Vlog are pages of
+  ノート, for taking them and for looking back. What friends did besides posting is ログ's ともだち tab and the map, not a
   tab of the notes. A note one has just posted is on top of every tab that holds one's own (ともだち, フォロー中, and
   みんな when it is public), and the list goes there to show it.
 - **An area that belongs to a primary item is a sub-page of it**, reached through that item's section switcher

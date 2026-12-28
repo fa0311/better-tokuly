@@ -1,16 +1,17 @@
 import { type geo, type social, toMillis } from "@tokuly/api";
 import { byDistance, distanceBetween, placeText, placeWords } from "@tokuly/core/map";
-import { router } from "expo-router";
-import { Battery, BatteryCharging, Plus, Search, X } from "lucide-react-native";
+import { Search, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { FreeRow } from "#/features/plans/free/strip";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
+import { BatteryBadge } from "./battery-badge";
 import { useLocations } from "./locations-store";
 import { pinLabel } from "./pin-label";
 
@@ -47,7 +48,6 @@ export function FriendList({
   const { t } = useTranslation("map");
   const formatDistance = useFormatDistance();
   const { t: searchCopy } = useTranslation("search");
-  const { t: plans } = useTranslation("plans");
   const { colors } = useTheme();
   const own = useLocations((locations) => locations.own);
   const [sort, setSort] = useState<"distance" | "recent">("distance");
@@ -83,7 +83,6 @@ export function FriendList({
     const caption = location
       ? [placeText(placeWords(location), t), pinLabel(location, now)].filter(Boolean).join(" · ")
       : null;
-    const BatteryIcon = location?.charging ? BatteryCharging : Battery;
     return (
       <UserRow
         key={userId}
@@ -97,16 +96,7 @@ export function FriendList({
         onPress={() => onPick(userId)}
       >
         {location?.batteryPercent !== undefined && (
-          <View
-            className={`flex-row items-center gap-0.5 rounded-full border border-ink px-1.5 py-0.5 ${location.charging ? "bg-mint" : "bg-surface/85"}`}
-          >
-            <BatteryIcon size={12} color={location.charging ? "#17122b" : colors.ink} />
-            <Text
-              className={`text-[10px] font-black ${location.charging ? "text-[#17122b]" : "text-ink"}`}
-            >
-              {location.batteryPercent}
-            </Text>
-          </View>
+          <BatteryBadge percent={location.batteryPercent} charging={location.charging} />
         )}
         <Text className="min-w-5 text-right text-xs font-bold text-ink-soft">
           {distance == null ? "–" : formatDistance(distance)}
@@ -120,19 +110,10 @@ export function FriendList({
       {includeUnlocated && total > 0 && (
         <View className="mb-2 gap-2">
           {!ofGroup && (
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => router.push("/plans")}
-              className="min-h-11 flex-row items-center gap-2 rounded-full bg-surface/85 px-3 active:opacity-80"
-              style={sticker(colors, "sm")}
-            >
-              <Text className="text-lg">🙌</Text>
-              <Text className="font-black text-ink">{plans("free.strip.set")}</Text>
-              <Text className="flex-1 text-xs font-bold text-ink-soft">
-                {plans("free.strip.setHint")}
-              </Text>
-              <Plus size={18} color={colors["ink-soft"]} />
-            </Pressable>
+            // Who is free right now, and "ひま！" for oneself: it keeps the sheet's margins itself.
+            <View className="-mx-4">
+              <FreeRow />
+            </View>
           )}
           <View className="flex-row items-center gap-2 rounded-control border-2 border-line bg-surface px-3">
             <TextInput

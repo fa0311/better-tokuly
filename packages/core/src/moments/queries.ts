@@ -22,7 +22,7 @@ export const momentQueries = {
   friends: (client: Moments) => ({
     queryKey: momentKeys.friends,
     queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
-      client().listFriendMoments({ page: { cursor: pageParam, limit: 20 } }, { signal }),
+      client().listFriendMoments({ page: { cursor: pageParam, limit: 100 } }, { signal }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
     persister: journal,

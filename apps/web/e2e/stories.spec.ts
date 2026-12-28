@@ -175,11 +175,11 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
   // The friend has the timeline open before anything is posted.
   const theirs = await browserFor(browser, page, baseURL, friend);
   await theirs.goto("/notes?tab=home");
-  await expect(theirs.getByTestId("story-tray")).toContainText("ともだちの記憶がここにならぶよ！");
+  await expect(theirs.getByTestId("day-row")).toContainText("ともだちの今日がここにならぶよ！");
 
   // Post a story: one picture, a caption, a title.
   await page.goto("/notes?tab=home");
-  await page.getByTestId("story-reel-own").click();
+  await page.getByTestId("day-reel-own").click();
   const dialog = page.getByRole("dialog");
   await page.getByTestId("story-files").setInputFiles(picture("umi.png", [79, 195, 255]));
   await keepAsIs(page);
@@ -191,10 +191,10 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
   await dialog.getByPlaceholder("今日はどんな日？").fill(title);
   await dialog.getByRole("button", { name: "のこす", exact: true }).click();
   await expect(page.getByText("記憶をのこしたよ！")).toBeVisible();
-  await expect(page.getByTestId("story-reel-own")).toContainText("あなたの記憶");
+  await expect(page.getByTestId("day-reel-own")).toContainText("あなたの今日");
 
   // It shows up in the friend's tray by itself, unseen.
-  const reel = theirs.getByTestId("story-reel");
+  const reel = theirs.getByTestId("day-reel");
   await expect(reel).toHaveAttribute("data-unseen", "true", { timeout: 30_000 });
   await expect(reel).toContainText(me.displayName);
 
@@ -210,7 +210,7 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
   await expect(viewer).toHaveCount(0);
 
   // The owner sees the view arrive, and who it was.
-  await page.getByTestId("story-reel-own").click();
+  await page.getByTestId("day-reel-own").click();
   const views = page.getByTestId("story-views");
   await expect(views).toContainText("1人が見たよ", { timeout: 30_000 });
   await views.click();
@@ -389,7 +389,7 @@ test("a note is shared to a story, and each friend gets the card they may see", 
   const theirs = await browserFor(browser, page, baseURL, friend);
   await theirs.emulateMedia({ reducedMotion: "reduce" });
   await theirs.goto("/notes?tab=home");
-  await theirs.getByTestId("story-reel").click();
+  await theirs.getByTestId("day-reel").click();
   const hidden = theirs.getByTestId("story-thing").getByTestId("link-card");
   await expect(hidden).toHaveAttribute("data-status", "unavailable");
   await expect(theirs.getByText("これみて！")).toBeVisible();
@@ -403,7 +403,7 @@ test("a note is shared to a story, and each friend gets the card they may see", 
 
   // One who may see it opens the note from the card, and the story closes.
   await page.goto("/notes?tab=home");
-  await page.getByTestId("story-reel-own").click();
+  await page.getByTestId("day-reel-own").click();
   const card = page.getByTestId("story-thing").getByTestId("link-card");
   await expect(card).toContainText(words);
   await card.click();
@@ -500,7 +500,7 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
 
   // The next one opens, on the same page load.
   await page.locator('a[href^="/notes"]:visible').first().click();
-  await page.getByTestId("story-reel").filter({ hasText: friend.displayName }).click();
+  await page.getByTestId("day-reel").filter({ hasText: friend.displayName }).click();
   await expect(viewer.getByText(theirs)).toBeVisible();
 });
 
@@ -578,7 +578,7 @@ test("blocking someone takes their notes and stories off what is already loaded"
   await page.goto("/notes?tab=home");
   const note = page.locator('[data-testid="note"]', { hasText: text });
   await expect(note).toBeVisible();
-  await expect(page.getByTestId("story-reel")).toHaveCount(1);
+  await expect(page.getByTestId("day-reel")).toHaveCount(1);
 
   // To their profile and back without reloading: what was loaded stays loaded.
   await note.getByRole("link", { name: friend.displayName, exact: true }).first().click();
@@ -595,7 +595,7 @@ test("blocking someone takes their notes and stories off what is already loaded"
     .click();
   await expect(page.getByTestId("timeline")).toBeVisible();
   await expect(note).toHaveCount(0);
-  await expect(page.getByTestId("story-reel")).toHaveCount(0);
+  await expect(page.getByTestId("day-reel")).toHaveCount(0);
 });
 
 test("when a friend ends the friendship, their notes and their story leave the open timeline", async ({
@@ -629,13 +629,13 @@ test("when a friend ends the friendship, their notes and their story leave the o
   await page.goto("/notes?tab=home");
   const note = page.locator('[data-testid="note"]', { hasText: text });
   await expect(note).toBeVisible();
-  await page.getByTestId("story-reel").click();
+  await page.getByTestId("day-reel").click();
   await expect(page.getByTestId("story-viewer")).toBeVisible();
 
   // The friend removes the reader: the realtime connection says so.
   await rpc(request, "tokuly.social.v1.FriendService/RemoveFriend", { userId: me.userId }, friend);
   await expect(page.getByTestId("story-viewer")).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId("story-reel")).toHaveCount(0);
+  await expect(page.getByTestId("day-reel")).toHaveCount(0);
   await expect(note).toHaveCount(0);
 });
 
@@ -649,7 +649,7 @@ test("a story deleted while the tray was read again does not come back with that
   const story = await postStory(request, friend, `e2e すぐ消える記憶 ${tag()}`);
   const connection = await droppableConnection(page);
   await page.goto("/notes?tab=home");
-  await expect(page.getByTestId("story-reel")).toBeVisible();
+  await expect(page.getByTestId("day-reel")).toBeVisible();
 
   // The connection drops; the Welcome after it reads the tray again. That read is answered now,
   // while the story is there, and lands only after the story was deleted.
@@ -667,7 +667,7 @@ test("a story deleted while the tray was read again does not come back with that
   });
   await read;
   await rpc(request, `${STORIES}/DeleteStory`, { storyId: story.id }, friend);
-  await expect(page.getByTestId("story-reel")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId("day-reel")).toHaveCount(0, { timeout: 30_000 });
 
   const landed = page.waitForEvent("requestfinished", (finished) =>
     finished.url().endsWith(`${STORIES}/GetStoryTray`),
@@ -675,7 +675,7 @@ test("a story deleted while the tray was read again does not come back with that
   release();
   await landed;
   await page.waitForTimeout(500);
-  await expect(page.getByTestId("story-reel")).toHaveCount(0);
+  await expect(page.getByTestId("day-reel")).toHaveCount(0);
 });
 
 /**
@@ -691,7 +691,7 @@ test("a story video longer than a minute is cut to a minute before it goes up", 
   me: _me,
 }) => {
   await page.goto("/notes?tab=home");
-  await page.getByTestId("story-reel-own").click();
+  await page.getByTestId("day-reel-own").click();
   await page.getByTestId("story-files").setInputFiles(longVideo);
   // The editor says how long it may be and offers no way past the cut.
   const editor = mediaEditor(page);

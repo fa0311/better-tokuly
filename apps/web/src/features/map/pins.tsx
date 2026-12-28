@@ -1,5 +1,12 @@
 import { type common, geo, toMillis } from "@tokuly/api";
-import { circleRing, isBlurred, isMoving, pinState, stayMillis } from "@tokuly/core/map";
+import {
+  ACTIVITY_EMOJI,
+  circleRing,
+  isBlurred,
+  isMoving,
+  pinState,
+  stayMillis,
+} from "@tokuly/core/map";
 import {
   BatteryCharging,
   BatteryFull,
@@ -27,27 +34,6 @@ export const PLACE_ICONS = {
   [geo.PlaceLabel.WORK]: Briefcase,
   [geo.PlaceLabel.SCHOOL]: GraduationCap,
 } as const;
-
-export const ACTIVITY_EMOJI: Record<number, string> = {
-  [geo.Activity.WALKING]: "🚶",
-  [geo.Activity.RUNNING]: "🏃",
-  [geo.Activity.CYCLING]: "🚲",
-  [geo.Activity.DRIVING]: "🚗",
-  [geo.Activity.TRAIN]: "🚃",
-  [geo.Activity.FLYING]: "✈️",
-  [geo.Activity.BOAT]: "⛴️",
-};
-
-export const ACTIVITY_KEYS: Record<number, string> = {
-  [geo.Activity.STILL]: "still",
-  [geo.Activity.WALKING]: "walking",
-  [geo.Activity.RUNNING]: "running",
-  [geo.Activity.CYCLING]: "cycling",
-  [geo.Activity.DRIVING]: "driving",
-  [geo.Activity.TRAIN]: "train",
-  [geo.Activity.FLYING]: "flying",
-  [geo.Activity.BOAT]: "boat",
-};
 
 /** A value read from the map that re-renders only when it changes (zoom thresholds, bearing). */
 export function useMapValue<T>(

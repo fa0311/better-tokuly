@@ -4,7 +4,7 @@ Crate `tokuly-moments`, migrations `2500_moments.sql`,
 `2501_moments_bands.sql`, `2502_moments_sent_by.sql`, API `tokuly.moments.v1`
 (`MomentService`, `MomentReactionService`, `VlogService`, `MomentAdminService`,
 realtime `MomentsEvent`), `2503_moments_vlogs.sql`, `2506_moments_where.sql` to `2509_moments_where_only.sql`,
-`2510_moments_withdrawn_uploads.sql` and `2514_moments_day_videos.sql`. Depends on `identity`,
+`2510_moments_withdrawn_uploads.sql` `2514_moments_day_videos.sql` and `2516_moments_watched.sql`. Depends on `identity`,
 `social` and `stamp`. Pictures are uploads of `ASSET_PURPOSE_MOMENT` (the pair)
 and `ASSET_PURPOSE_REALMOJI` (selfie reactions); a vlog is an upload of
 `ASSET_PURPOSE_VLOG`.
@@ -95,6 +95,11 @@ other than the owner are recorded for reports. Whether the switch starts
 on is the one setting for everything posted
 (`PrivacySettings.share_posts_on_map`).
 
+**Watched**: a friend's moment and a friend's vlog say whether the caller watched them (`viewed`), once they were played
+(`MarkMomentViewed`, `MarkVlogViewed`), for the ring of the row of today
+([ui.md](../develop/ui.md#navigation)). Being in a list is not being watched, a locked moment is not marked, and
+one's own is always `viewed`. It is kept with the delivery (`watched_at`) and goes with it. The owner is not told.
+
 ## The 2-second vlog
 
 Setlog's hourly clip, in the same domain: it shares a moment's uploads,
@@ -142,7 +147,7 @@ added, deleted or taken down, it is not handed out any more and another one is m
 account.
 
 Screens, the same in both apps (`apps/web/src/features/moments/vlog*.tsx`,
-`apps/mobile/src/features/moments/vlog`): 2秒Vlog, a page of the あそぶ section
+`apps/mobile/src/features/moments/vlog`): 2秒Vlog, a page of the ノート section
 (`/vlog`), with friends' clips by the hour, a group chat's the same way and played
 through, and the caller's days, their calendar and
 a day played through or saved as one video; the capture (`/vlog/new`), also in the create sheet; one vlog

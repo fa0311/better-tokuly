@@ -1,7 +1,7 @@
 import type { common, moments } from "@tokuly/api";
 import { momentPicture } from "@tokuly/core/moments";
 import { Lock } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -16,12 +16,15 @@ export function MomentPair({
   moment,
   width = 480,
   locked: lockedContent,
+  onShown,
   className,
 }: {
   moment: Pick<moments.Moment, "back" | "front" | "locked">;
   /** About how wide the pair is drawn, in CSS pixels (to pick a rendition). */
   width?: number;
   locked?: ReactNode;
+  /** The big picture is up, or cannot be: a player starts its time then. */
+  onShown?(): void;
   className?: string;
 }) {
   const { t } = useTranslation("moments");
@@ -42,6 +45,7 @@ export function MomentPair({
         locked={moment.locked}
         width={width}
         label={swapped ? t("card.front") : t("card.back")}
+        onShown={onShown}
         className="absolute inset-0 size-full"
       />
       {moment.locked ? (
@@ -79,15 +83,23 @@ function Picture({
   locked,
   width,
   label,
+  onShown,
   className,
 }: {
   image: common.Image | undefined;
   locked: boolean;
   width: number;
   label: string;
+  onShown?(): void;
   className?: string;
 }) {
   const shown = momentPicture(image, locked);
+  // The stand-in is drawn at once, and so is the ground of a picture that is not there.
+  const drawn = shown?.kind !== "picture";
+  const tell = useEffectEvent(() => onShown?.());
+  useEffect(() => {
+    if (drawn) tell();
+  }, [drawn]);
   if (!shown) return <div className={cn("bg-surface-3", className)} />;
   if (shown.kind === "blur") {
     const url = blurUrl(shown.thumbhash);
@@ -112,6 +124,8 @@ function Picture({
       src={pictureUrl(shown.image, width)}
       alt={label}
       loading="lazy"
+      onLoad={onShown}
+      onError={onShown}
       className={cn("object-cover", className)}
       style={{ background: shown.image.dominantColor || undefined }}
     />

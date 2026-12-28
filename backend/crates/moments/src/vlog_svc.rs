@@ -42,6 +42,20 @@ impl VlogService for Moments {
         .await
     }
 
+    async fn mark_vlog_viewed(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, MarkVlogViewedRequest>,
+    ) -> ServiceResult<MarkVlogViewedResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            Moments::mark_vlog_viewed(self, user_id, parse_id(request.vlog_id)?).await?;
+            ok(MarkVlogViewedResponse::default())
+        })
+        .await
+    }
+
     async fn get_vlog(
         &self,
         ctx: RequestContext,

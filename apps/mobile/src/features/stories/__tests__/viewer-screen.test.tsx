@@ -1,7 +1,17 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, common, create, engagement, notes, social } from "@tokuly/api";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import {
+  Code,
+  ConnectError,
+  common,
+  create,
+  engagement,
+  moments,
+  notes,
+  social,
+} from "@tokuly/api";
 import { mapKeys } from "@tokuly/core/map";
+import { momentKeys, vlogKeys } from "@tokuly/core/moments/keys";
 import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -61,12 +71,23 @@ jest.mock("react-native-gesture-handler", () => {
 
 const markStoryViewed = jest.fn(async () => ({}));
 
+/** The other parts of the row are read, and nobody posted a moment or a vlog. */
+function nothingElse(queryClient: QueryClient) {
+  queryClient.setQueryData(storyKeys.tray, []);
+  queryClient.setQueryData(momentKeys.today, create(moments.GetTodayResponseSchema));
+  queryClient.setQueryData(momentKeys.friends, pages({ moments: [] }));
+  queryClient.setQueryData(vlogKeys.friends, pages({ vlogs: [] }));
+  queryClient.setQueryDefaults(vlogKeys.days, { initialData: [] });
+}
+const pages = <T,>(page: T) => ({ pages: [page], pageParams: [""] });
+
 function setUp() {
   jest.mocked(api).mockReturnValue({ service: () => ({ markStoryViewed }) } as never);
   useSessionStore.setState({
     state: { status: "signedIn", sessionId: "s", me: { user: { id: "me" } } as never },
   });
   const queryClient = testQueryClient();
+  nothingElse(queryClient);
   queryClient.setQueryData(storyKeys.tray, [
     create(notes.StoryReelSchema, {
       user: { id: "friend", displayName: "Aoi" },
@@ -337,5 +358,65 @@ describe("LinkedStoryViewerScreen", () => {
     await open(() => Promise.reject(new ConnectError("no", Code.NotFound)));
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     expect(said).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what a friend posted today", () => {
+  const at = (minute: number) => ({ seconds: BigInt(minute * 60) });
+  const marks = {
+    markStoryViewed: jest.fn(async () => ({})),
+    markMomentViewed: jest.fn(async () => ({})),
+    markVlogViewed: jest.fn(async () => ({})),
+  };
+  const aMoment = (locked: boolean) =>
+    create(moments.MomentSchema, {
+      id: "m1",
+      author: { id: "friend", displayName: "Aoi" },
+      postedAt: at(5),
+      locked,
+      caption: locked ? "" : "放課後",
+      back: {
+        url: locked ? "" : "https://media/back.webp",
+        thumbhash: "3OcRJYB4d3h/iIeHeEh3eIhw+j3A",
+      },
+      front: { url: locked ? "" : "https://media/front.webp" },
+    });
+  const show = async (moment: moments.Moment) => {
+    const queryClient = setUp();
+    jest.mocked(api).mockReturnValue({ service: () => marks } as never);
+    queryClient.setQueryData(momentKeys.friends, pages({ moments: [moment] }));
+    await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+    await fireEvent(screen.getByTestId("story-picture"), "load", { nativeEvent: { source: {} } });
+  };
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.clearAllMocks();
+  });
+
+  it("plays their moment after their story, and leads to its page", async () => {
+    jest.useFakeTimers();
+    await show(aMoment(false));
+    expect(screen.getByText("maestro day")).toBeOnTheScreen();
+    await act(async () => void (await jest.advanceTimersByTimeAsync(5_200)));
+    expect(screen.getByText("放課後")).toBeOnTheScreen();
+    expect(screen.getByTestId("viewer-kind")).toHaveTextContent(/いまの瞬間/);
+    expect(marks.markMomentViewed).not.toHaveBeenCalled();
+    await fireEvent(screen.getByTestId("story-picture"), "load", { nativeEvent: { source: {} } });
+    expect(marks.markMomentViewed).toHaveBeenCalledWith({ momentId: "m1" });
+    await fireEvent.press(screen.getByTestId("viewer-page"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/moments/friends/[momentId]",
+      params: { momentId: "m1" },
+    });
+  });
+
+  it("says how to unlock one that is locked, and does not count it as watched", async () => {
+    jest.useFakeTimers();
+    await show(aMoment(true));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(5_200)));
+    expect(screen.getByTestId("moment-locked")).toBeOnTheScreen();
+    expect(screen.queryByTestId("viewer-page")).toBeNull();
+    expect(screen.queryByTestId("story-menu")).toBeNull();
+    expect(marks.markMomentViewed).not.toHaveBeenCalled();
   });
 });
