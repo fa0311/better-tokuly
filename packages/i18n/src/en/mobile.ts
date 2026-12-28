@@ -360,19 +360,16 @@ export default {
       "Notifications are off, so you won't get the heads-up. Keep the app open while you study! (Left closed for about {{minutes}} minutes, it stops)",
     reminderTurnOn: "Turn on notifications",
     timetableRow: "Timetable",
-    timetableEmptyBody:
-      "Set the term and its times, then just tap the slots! Or copy a classmate's.",
     termTitle: "Term",
     saveTerm: "Save",
     deleteTerm: "Delete this term",
     saveClass: "Save",
-    onWeb: "Opens on the web",
-    free: "Free periods (web)",
     changeHint: "Tap a period to add a change for that day only (cancelled, another room…)",
     dueOn: "When is it due?",
     dueDays: { today: "Today", tomorrow: "Tomorrow", dayAfter: "In 2 days", nextWeek: "In a week" },
     dueHint: "By 23:59 that day",
     actions: "Assignment menu",
+    chooseFriends: "Choose friends",
   },
   history: {
     recordingOff:

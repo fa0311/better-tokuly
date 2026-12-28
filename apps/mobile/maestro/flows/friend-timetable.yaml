@@ -31,7 +31,7 @@ env:
 
 # Copied as a new term: the own timetable now has her classes.
 - tapOn: { id: "school-friend-copy" }
-- tapOn: { text: "(Copy|コピーする)" }
+- tapOn: { id: "copy-save" }
 - extendedWaitUntil:
     visible: { id: "timetable-grid" }
     timeout: 15000

@@ -5,11 +5,11 @@ import { router } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
 import { LoadFailed, Row, Section, Spinner } from "#/components/page";
-import { webScreenHref } from "#/features/web/handoff";
+import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { ChangeSheet } from "./change-sheet";
 import { NS, useAccountNow, useDay, useWeek } from "./data";
@@ -17,9 +17,6 @@ import { DueList } from "./due";
 import { Block, ClassNowCard, DayClasses, SeeAll } from "./parts";
 import { StudyingFriends } from "./studying-friends";
 import { TimerEntry } from "./timer-card";
-
-/** What stays on the web for now: the free periods shared with friends. */
-const ON_WEB = [{ key: "free", path: "/school/friends?tab=free" }] as const;
 
 /**
  * `/school`: the study timer, the class that is on and the next one, the
@@ -29,18 +26,16 @@ const ON_WEB = [{ key: "free", path: "/school/friends?tab=free" }] as const;
 export function SchoolScreen() {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    setRefreshing(true);
-    await queryClient.invalidateQueries({ queryKey: ["school"] });
-    setRefreshing(false);
-  };
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView
         testID="school"
         contentContainerClassName="gap-6 px-4 pt-4 pb-12"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        refreshControl={
+          <PullRefreshControl
+            refresh={() => queryClient.invalidateQueries({ queryKey: ["school"] })}
+          />
+        }
       >
         <TimerEntry />
         <ClassNowCard />
@@ -75,16 +70,11 @@ export function SchoolScreen() {
             label={t("friends.title")}
             onPress={() => router.push("/school/friends")}
           />
-        </Section>
-        <Section lead={t("mobile:school.onWeb")}>
-          {ON_WEB.map((item) => (
-            <Row
-              key={item.key}
-              testID={`school-web-${item.key}`}
-              label={t(`mobile:school.${item.key}`)}
-              onPress={() => router.push(webScreenHref(item.path) as never)}
-            />
-          ))}
+          <Row
+            testID="school-free"
+            label={t("free.title")}
+            onPress={() => router.push({ pathname: "/school/friends", params: { tab: "free" } })}
+          />
         </Section>
       </ScrollView>
     </SafeAreaView>

@@ -220,6 +220,8 @@ These areas have not been compared line by line; the rows are the pages known to
 | web route | app screen | status |
 |---|---|---|
 | `/ask/settings` | `ask/settings` | unchecked |
+| `/school/timetable` | `school/timetable`, `school/term`, `school/subjects`, `school/days-off` (the web's dialogs of the timetable are the last three and sheets: who sees it, a class, a new subject) | same |
+| `/school/friends`, `/school/timetable/$userId` | `school/friends` (the timetables and the free periods), `school/friend` (with copying) | same |
 | `/school/study` | `school/study` (the timer with a last note and who cheered, the goal, the friends who study and their rooms, the ranking, the totals, the calendar, the log) | same |
 | `/school/settings` | `school/settings` (from the settings, and from the goal and the pomodoro on `school/study`) | same |
 | `/school/assignments` | `school/assignments`, `school/new-assignment`; thinner than the web (#1763) | partial |
