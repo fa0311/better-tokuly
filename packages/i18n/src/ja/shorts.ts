@@ -61,7 +61,6 @@ export default {
     chat: "チャットで送る",
     copy: "リンクをコピー",
     other: "ほかのアプリで共有",
-    copied: "リンクをコピーしたよ！",
   },
   menu: {
     notInterested: "興味なし",

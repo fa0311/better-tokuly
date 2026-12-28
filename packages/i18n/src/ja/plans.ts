@@ -24,6 +24,7 @@ export default {
     sent: "{{name}}に「あそぼ！」を送ったよ",
     answerToast: "{{name}}から「あそぼ！」",
     answerToastOpen: "見る",
+    answerToastMessage: "「{{message}}」",
     profile: "{{name}}は今ひま！",
     friendsTitle: "ひまなともだち",
     emptyBody: "だれかがひまになったら、ここに出てくるよ。",

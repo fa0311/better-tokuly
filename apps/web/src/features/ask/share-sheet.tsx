@@ -72,7 +72,7 @@ export function ShareSheet({
     navigator.canShare({ files: [file()!] });
 
   const copy = async () => {
-    await copyAndSay(card.url, t("share.copied"));
+    await copyAndSay(card.url, "engagement:share.copied");
   };
   const save = () => {
     if (!image) return;

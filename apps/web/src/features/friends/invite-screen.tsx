@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { errorReason, identity, social } from "@tokuly/api";
 import { friendInviteHref, friendKeys, friendQueries } from "@tokuly/core/friends";
+import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { toast } from "sonner";
 import { UserHandle, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -13,6 +14,7 @@ import { PaneSpinner } from "#/components/ui/spinner";
 import { OpenInApp } from "#/features/pwa";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { relationChanged } from "#/seams/relation-changed";
 import { useSessionStatus } from "#/stores/session";
@@ -50,8 +52,8 @@ export function InviteScreen({ code }: { code: string }) {
     onSuccess: (response) => {
       if (response.relationship === identity.Relationship.FRIENDS) {
         relationChanged(queryClient);
-        toast.success(t("toast.accepted"), next(invite.data?.inviter));
-      } else toast.success(t("toast.sent"));
+        say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(invite.data?.inviter) });
+      } else say(FRIENDS_ANSWERS, "friends:toast.sent");
       return queryClient.invalidateQueries({ queryKey: friendKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error)),

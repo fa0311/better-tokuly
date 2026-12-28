@@ -11,6 +11,7 @@ import {
   studyTime,
   toLocalInput,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   SCHOOL_MEMO_MAX,
   SESSION_FIELD_OF_REASON,
@@ -31,6 +32,7 @@ import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { Cheers } from "./cheers";
 import { asAccount, NS, studyClient, useAccountTimeZone } from "./data";
@@ -158,7 +160,7 @@ function LogForm({ onDone }: { onDone(): void }) {
         );
         if (!answer) return;
         refreshSchool(queryClient, "study");
-        toast.success(t("log.added"));
+        say(SCHOOL_ANSWERS, "log.added");
         onDone();
       } catch (error) {
         showRefusal(formApi, error, SESSION_FIELD_OF_REASON, NS);
@@ -292,7 +294,7 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
   const remove = useMutation({
     mutationFn: () => asAccount(() => studyClient().deleteStudySession({ sessionId: session.id })),
     onSuccess: (answer) => {
-      if (answer) toast.success(t("log.deleted"));
+      if (answer) say(SCHOOL_ANSWERS, "log.deleted");
       done(answer);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),

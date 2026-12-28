@@ -1,6 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { moments, notes, shorts, video } from "@tokuly/api";
 import { DELETING, type DeletablePost } from "@tokuly/core/actions";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { dropSubject } from "@tokuly/core/happenings";
 import { removeMoment, vlogsChanged } from "@tokuly/core/moments";
 import { removeShortEverywhere } from "@tokuly/core/shorts";
@@ -13,6 +14,7 @@ import { deleteNote } from "#/features/notes/actions";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 
 /** Asks, then deletes one of the viewer's posts wherever it is shown; as the web's `DeletePostDialog`. */
 export function useDeletePost(): (kind: DeletablePost, id: string, title: string) => void {
@@ -33,7 +35,7 @@ export function useDeletePost(): (kind: DeletablePost, id: string, title: string
           });
           if (!done) return;
           dropSubject(queryClient, id);
-          toast.success(t(words.done));
+          say(ENGAGEMENT_ANSWERS, words.done);
         } catch (error) {
           toast.error(errorMessage(error, { namespace: "notes" }));
         }

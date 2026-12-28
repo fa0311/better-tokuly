@@ -145,7 +145,11 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const owner = Boolean(viewer?.owner);
   const [sheet, setSheet] = useState<"menu" | "invite" | "edit" | null>(null);
   const next = useNextStep(AFTER.hangoutMade, { invite: () => setSheet("invite") });
-  useJustMade(hangout.id, t("toast.hangoutCreated"), () => next({ hangout: { id: hangout.id } }));
+  useJustMade(
+    hangout.id,
+    (step) => toast.success(t("toast.hangoutCreated"), step),
+    () => next({ hangout: { id: hangout.id } }),
+  );
   const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
   /** A change that answers with the hangout as it is afterwards. */
   const change = useMutation({

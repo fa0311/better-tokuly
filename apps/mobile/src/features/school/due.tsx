@@ -9,6 +9,7 @@ import {
   refreshSchool,
   urgencyKey,
 } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router } from "expo-router";
 import { BellOff, Check } from "lucide-react-native";
 import { useState } from "react";
@@ -20,6 +21,7 @@ import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import {
   asAccount,
@@ -59,7 +61,7 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
       asAccount(() => assignmentClient().updateAssignment({ assignmentId: assignment.id, done })),
     onSuccess: (answer, done) => {
       if (!answer) return;
-      if (done) toast.success(t("assignments.doneToast"));
+      if (done) say(SCHOOL_ANSWERS, "assignments.doneToast");
       refreshSchool(queryClient, "assignments");
     },
     onError: complain,

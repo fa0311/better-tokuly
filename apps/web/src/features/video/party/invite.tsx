@@ -9,7 +9,7 @@ import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
-import { copyText } from "#/lib/clipboard";
+import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient } from "../api";
@@ -78,11 +78,9 @@ export function InviteDialog({
   });
 
   const copy = async () => {
-    if (await copyText(link)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      toast.success(t("actions.copied"));
-    } else toast.error(t("party.invite.copyFailed"));
+    if (!(await copyAndSay(link))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
   return (
     <Dialog

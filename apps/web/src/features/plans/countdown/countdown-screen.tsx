@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
 import { countdownParts, tintOf } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { profileKeys } from "@tokuly/core/profile";
 import { Pencil, Pin, PinOff, Repeat, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { anniversaryClient, keys } from "../api";
@@ -67,7 +69,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
     onSuccess: (response, pinned) => {
       queryClient.setQueryData(keys.countdown(countdownId), response.countdown ?? null);
       refresh();
-      toast.success(pinned ? t("countdown.pinnedToast") : t("countdown.unpinnedToast"));
+      say(PLANS_ANSWERS, pinned ? "countdown.pinnedToast" : "countdown.unpinnedToast");
     },
     onError,
   });
@@ -76,7 +78,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: keys.countdown(countdownId) });
       refresh();
-      toast(t("countdown.deleted"));
+      say(PLANS_ANSWERS, "countdown.deleted");
       void navigate({ to: "/plans", search: { tab: "moments" } });
     },
     onError,

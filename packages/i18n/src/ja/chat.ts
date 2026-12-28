@@ -101,7 +101,6 @@ export default {
     uses: "{{count}}人が使用",
     usesOf: "{{count}}/{{max}}人が使用",
     copy: "リンクをコピー",
-    copied: "リンクをコピーしたよ！",
     reset: "新しいリンクに変える",
     resetTitle: "新しいリンクに変える？",
     resetBody: "いまのリンクとQRコードは、すぐに使えなくなるよ。",
@@ -892,7 +891,6 @@ export default {
   },
   toast: {
     featureUnknown: "使えるかまだ確認できてないよ。通信を確認して、少し待ってからためしてね",
-    copied: "コピーしたよ！",
     pinned: "ピン留めしたよ！",
     unpinned: "ピン留めを外したよ",
     kept: "トークを上に固定したよ！",

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, notes } from "@tokuly/api";
 import { ANTENNA_SOURCES, charCount, storeAntenna } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   ANTENNA_FIELD_OF_REASON,
   ANTENNA_NAME_MAX,
@@ -27,6 +28,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { antennaClient, useLists } from "./lists-api";
 import { LISTS_NS } from "./lists-editor";
@@ -69,7 +71,10 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
           ? (await antennaClient().updateAntenna({ antennaId: antenna.id, antenna: input })).antenna
           : (await antennaClient().createAntenna({ antenna: input })).antenna;
         if (saved) await storeAntenna(queryClient, saved);
-        toast.success(antenna ? t("toast.antennaSaved") : t("toast.antennaCreated"));
+        say(
+          NOTES_ANSWERS,
+          antenna ? "notelists:toast.antennaSaved" : "notelists:toast.antennaCreated",
+        );
         onDone();
         if (!antenna && saved)
           void navigate({ to: "/notes/antennas/$antennaId", params: { antennaId: saved.id } });

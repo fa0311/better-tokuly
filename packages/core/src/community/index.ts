@@ -76,6 +76,7 @@ export {
 } from "./manage";
 export {
   assignableRoles,
+  attendanceAnswer,
   CATEGORIES,
   can,
   canRead,

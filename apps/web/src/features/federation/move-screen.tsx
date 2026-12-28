@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type federation, toDate } from "@tokuly/api";
 import { typedAccount } from "@tokuly/core/federation";
+import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import {
   ALIAS_FIELD_OF_REASON,
   MOVE_FIELD_OF_REASON,
@@ -24,6 +25,7 @@ import { Skeleton } from "#/components/ui/page";
 import { FormPasswordField } from "#/features/settings/account/password-field";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { AddressRow } from "./address-row";
@@ -128,7 +130,7 @@ function Moved({
         description={t("move.moved.undoBody")}
         submitLabel={t("move.moved.undo")}
         send={(currentPassword) => federationClient().undoAccountMove({ currentPassword })}
-        done={t("move.moved.undone")}
+        onDone={() => say(FEDERATION_ANSWERS, "move.moved.undone")}
       />
     </Group>
   );
@@ -146,7 +148,7 @@ function MoveHere({ settings }: { settings: federation.MoveSettings }) {
           account: typedAccount(value.account),
         });
         formApi.reset();
-        toast.success(t("move.in.added"));
+        say(FEDERATION_ANSWERS, "move.in.added");
         await saved(answer.settings);
       } catch (error) {
         showRefusal(formApi, error, ALIAS_FIELD_OF_REASON, "federation");
@@ -190,7 +192,7 @@ function Aliases({ aliases }: { aliases: federation.AccountAlias[] }) {
   const remove = useMutation({
     mutationFn: (actorUrl: string) => federationClient().removeAccountAlias({ actorUrl }),
     onSuccess: (answer) => {
-      toast.success(t("move.in.removed"));
+      say(FEDERATION_ANSWERS, "move.in.removed");
       return saved(answer.settings);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "federation" })),
@@ -314,7 +316,7 @@ function ConfirmMove({
       send={(currentPassword) =>
         federationClient().moveAccount({ account: target.actorUrl, currentPassword })
       }
-      done={t("move.confirm.done")}
+      onDone={() => say(FEDERATION_ANSWERS, "move.confirm.done")}
     >
       <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
         <RemoteInitial account={target} />
@@ -334,7 +336,7 @@ function ConfirmMove({
 /** A question only the account's owner answers: with the password, when the account has one. */
 function OwnerDialog({
   send,
-  done,
+  onDone,
   children,
   ...dialog
 }: {
@@ -345,8 +347,8 @@ function OwnerDialog({
   submitLabel: string;
   danger?: boolean;
   send(currentPassword: string): Promise<{ settings?: federation.MoveSettings }>;
-  /** Said once the server has done it. */
-  done: string;
+  /** Says it, once the server has done it. */
+  onDone(): void;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("federation");
@@ -358,7 +360,7 @@ function OwnerDialog({
       try {
         const answer = await send(value.password);
         dialog.onOpenChange(false);
-        toast.success(done);
+        onDone();
         await saved(answer.settings);
       } catch (error) {
         showRefusal(formApi, error, MOVE_FIELD_OF_REASON, "federation");

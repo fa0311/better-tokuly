@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,7 @@ import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useAddMembers } from "./actions";
 import { useLists } from "./data";
@@ -98,7 +100,9 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
                         { listId: list.id, users: [user] },
                         {
                           onSuccess: (done) => {
-                            if (done) setAdded((current) => new Set(current).add(list.id));
+                            if (!done) return;
+                            setAdded((current) => new Set(current).add(list.id));
+                            say(NOTES_ANSWERS, "notelists:toast.added", { name: nameOf({ user }) });
                           },
                         },
                       )

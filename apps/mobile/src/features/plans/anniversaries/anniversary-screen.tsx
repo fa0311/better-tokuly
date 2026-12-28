@@ -9,6 +9,7 @@ import {
   planKeys,
   todayYmd,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { ANNIVERSARY_TITLE_MAX } from "@tokuly/core/plans/rules";
 import { profileKeys } from "@tokuly/core/profile";
 import { localized } from "@tokuly/core/quest";
@@ -25,6 +26,7 @@ import { UserFace, useNameOf } from "#/components/identity";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
 import { useAnniversaries, usePlanZone } from "../data";
@@ -100,6 +102,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
       );
       refresh();
       setTitle(null);
+      say(PLANS_ANSWERS, "anniv.saved");
     },
     onError: showPlanError,
   });
@@ -111,7 +114,8 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
     onSuccess: (response, accept) => {
       if (!response) return;
       refresh();
-      if (!accept) leave();
+      if (accept) say(PLANS_ANSWERS, "anniv.accepted");
+      else leave();
     },
     onError: showPlanError,
   });
@@ -124,6 +128,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         list?.filter((item) => item.id !== anniversary.id),
       );
       refresh();
+      say(PLANS_ANSWERS, pending ? "anniv.withdrawn" : "anniv.ended");
       leave();
     },
     onError: showPlanError,

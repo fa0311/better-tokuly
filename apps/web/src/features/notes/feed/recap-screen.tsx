@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { feed } from "@tokuly/api";
 import { kindEmoji } from "@tokuly/core/feed";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { lightFormat } from "date-fns";
 import type { TFunction } from "i18next";
 import { ChevronLeft, ChevronRight, Download, Share2 } from "lucide-react";
@@ -17,6 +18,7 @@ import { dopamineFactor } from "#/lib/appearance";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useRecap } from "./api";
 import { renderRecapImage } from "./recap-image";
@@ -434,7 +436,7 @@ function ShareSlide({ recap }: { recap: feed.Recap }) {
     if (typeof navigator.share === "function") {
       await navigator.share({ title: recap.title, text }).catch(() => {});
     } else {
-      await copyAndSay(text, t("recap.copied"));
+      await copyAndSay(text, "notes:recap.copied");
     }
   };
 
@@ -459,7 +461,7 @@ function ShareSlide({ recap }: { recap: feed.Recap }) {
         link.download = file.name;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
-        toast.success(t("recap.saved"));
+        say(NOTES_ANSWERS, "recap.saved");
       }
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));

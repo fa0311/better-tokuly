@@ -9,6 +9,7 @@ import {
   slotText,
   todayYmd,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   PLACE_NAME_MAX,
   POLL_DESCRIPTION_MAX,
@@ -32,6 +33,7 @@ import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asPollViewer } from "../actions";
 import { usePlanZone } from "../data";
@@ -70,6 +72,7 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
       if (!response) return;
       // The plan it became is new: nothing reads it yet.
       rememberPlan(queryClient, response.plan);
+      say(PLANS_ANSWERS, "poll.finalized");
       onClose();
       if (response.plan) router.push(`/plans/${response.plan.id}`);
     },
@@ -210,7 +213,11 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
           }),
         ),
       ),
-    onSuccess: (response) => response && onClose(),
+    onSuccess: (response) => {
+      if (!response) return;
+      say(PLANS_ANSWERS, "poll.saved");
+      onClose();
+    },
   });
   const form = useAppForm({
     defaultValues: startsWith,

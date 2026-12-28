@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { listKeys } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { listClient, resetListTimeline, storeList, useLists } from "./lists-api";
 import { LISTS_NS, ListEditor } from "./lists-editor";
@@ -51,7 +53,7 @@ function ListChoices({ user }: { user: common.UserSummary }) {
     onSuccess: async (response, listId) => {
       setAdded((current) => new Set(current).add(listId));
       storeList(queryClient, response.list);
-      toast.success(t("toast.added", { name: nameOf({ user }) }));
+      say(NOTES_ANSWERS, "notelists:toast.added", { name: nameOf({ user }) });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: listKeys.members(listId) }),
         resetListTimeline(queryClient, listId),

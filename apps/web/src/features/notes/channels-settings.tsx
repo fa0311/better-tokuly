@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { requiredRule } from "@tokuly/core/text-rules";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
@@ -16,6 +17,7 @@ import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { channelClient, channelKeys, storeChannel, useChannelModerators } from "./channels-api";
@@ -86,7 +88,7 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
           userId: profile!.user!.id,
         });
         formApi.reset();
-        toast.success(t("manage.added"));
+        say(NOTES_ANSWERS, "channels:manage.added");
         void reload();
       } catch (error) {
         showRefusal(formApi, error, HANDLE_REFUSALS, "channels");
@@ -100,9 +102,9 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
     onSuccess: (_, userId) => {
       void reload();
       if (userId === me?.user?.id) {
-        toast.success(t("manage.stepDownDone"));
+        say(NOTES_ANSWERS, "channels:manage.stepDownDone");
         onLeft();
-      } else toast.success(t("manage.removed"));
+      } else say(NOTES_ANSWERS, "channels:manage.removed");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "channels" })),
   });
@@ -193,7 +195,10 @@ function ArchiveSection({ channel, onDone }: { channel: notes.NoteChannel; onDon
       (await channelClient().archiveChannel({ channelId: channel.id, archived })).channel!,
     onSuccess: (updated) => {
       storeChannel(queryClient, updated);
-      toast.success(t(updated.archived ? "manage.archivedDone" : "manage.unarchivedDone"));
+      say(
+        NOTES_ANSWERS,
+        updated.archived ? "channels:manage.archivedDone" : "channels:manage.unarchivedDone",
+      );
       onDone();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "channels" })),

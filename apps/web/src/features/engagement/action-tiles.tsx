@@ -2,11 +2,11 @@ import { Link } from "@tanstack/react-router";
 import type { ActionId, Offers, Slot } from "@tokuly/core/actions";
 import { Ellipsis } from "lucide-react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
-import { toast } from "sonner";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { namespacesOf } from "#/lib/i18n";
+import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { ActionIcon } from "./action-icon";
 import { useOpenPath } from "./open-path";
@@ -45,7 +45,7 @@ export function useSlotMenu(slots: readonly Slot[], runs: ActionRuns): MenuActio
         refused: reason,
         danger: slot.id === "delete",
         onSelect: () => {
-          if (reason) toast(reason);
+          if (reason) explain(reason);
           else if (slot.path) openPath(slot.path);
           else if (typeof run === "function") run();
         },
@@ -94,7 +94,7 @@ export function ActionTiles({
           aria-disabled
           aria-description={reason}
           className={cn(look.className, "opacity-55")}
-          onClick={() => toast(reason)}
+          onClick={() => explain(reason)}
         />
       );
     if (slot.path)
@@ -178,7 +178,7 @@ export function ActionRow({
           type="button"
           aria-disabled
           aria-description={reason}
-          onClick={() => toast(reason)}
+          onClick={() => explain(reason)}
           className={cn(PILL, "opacity-55")}
         >
           {face}

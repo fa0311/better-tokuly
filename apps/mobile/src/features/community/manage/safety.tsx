@@ -9,6 +9,7 @@ import {
   offeredWith,
   SLOW_MODES,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { communityMutedWordRule, MUTED_WORD_FIELD_OF_REASON } from "@tokuly/core/community/rules";
 import { Plus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -17,7 +18,7 @@ import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { NotRead, notRead, Section, Skeleton } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS, useChannels, useSafetySettings } from "../data";
 import { Notice, useDurationLabel } from "../parts";
@@ -45,7 +46,7 @@ export function SafetySection({ community: c }: { community: community.Community
     },
     ({ settings }) => {
       queryClient.setQueryData(communityKeys.safety(c.id), settings);
-      toast.success(t("saved"));
+      say(COMMUNITY_ANSWERS, "saved");
     },
   );
   const slow = useStaffWrite(
@@ -54,7 +55,7 @@ export function SafetySection({ community: c }: { community: community.Community
       account.api.service(community.CommunityModerationService).setSlowMode(asked),
     () => {
       void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
-      toast.success(t("saved"));
+      say(COMMUNITY_ANSWERS, "saved");
     },
   );
 

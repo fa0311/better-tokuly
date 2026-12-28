@@ -23,6 +23,7 @@ import {
   refreshChannel,
   replyAudience,
 } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { randomUUID } from "expo-crypto";
 import { router, useNavigation } from "expo-router";
 import {
@@ -68,6 +69,7 @@ import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { agreeToRules, type NoteContent, postNote, saveDraft } from "./actions";
 import { AudienceSheet } from "./audience-sheet";
@@ -458,9 +460,12 @@ function Composer({
       if (!saved) return;
       forgetUnsent();
       leave();
-      toast.success(t(scheduleAt === undefined ? "toast.draftSaved" : "toast.scheduled"), {
-        action: { label: t("toast.toDrafts"), onClick: () => router.push("/notes/drafts") },
-      });
+      say(
+        NOTES_ANSWERS,
+        scheduleAt === undefined ? "toast.draftSaved" : "toast.scheduled",
+        {},
+        { step: () => router.push("/notes/drafts") },
+      );
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {
@@ -487,7 +492,12 @@ function Composer({
       if (channelId) void refreshChannel(queryClient, channelId);
       forgetUnsent();
       leave();
-      toast.success(t(replyTo ? "toast.replied" : "toast.posted"), next(noteThings(note)));
+      say(
+        NOTES_ANSWERS,
+        replyTo ? "toast.replied" : "toast.posted",
+        {},
+        { ...next(noteThings(note)) },
+      );
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {

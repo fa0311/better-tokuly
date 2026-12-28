@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
 import { isFavorites } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import {
   COLLECTION_DESCRIPTION_MAX,
   COLLECTION_FIELD_OF_REASON,
@@ -13,8 +14,8 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { say } from "#/lib/say";
 import { bookmarkClient, refreshBookmarks } from "./bookmarks";
 
 /**
@@ -55,7 +56,7 @@ export function CollectionDialog({
         );
         if (!answer) return;
         await refreshBookmarks(queryClient);
-        toast.success(collection ? t("bookmarks.changed") : t("bookmarks.created"));
+        say(ENGAGEMENT_ANSWERS, collection ? "bookmarks.changed" : "bookmarks.created");
         if (answer.collection) onSaved?.(answer.collection);
         onClose();
       } catch (error) {

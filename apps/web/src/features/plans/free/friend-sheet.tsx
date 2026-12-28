@@ -2,10 +2,10 @@ import { useNavigate } from "@tanstack/react-router";
 import type { plans } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { draftFromFreeStatus, freeExpiry, freeWhen } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { FREE_ANSWER_MAX, freeAnswerRule } from "@tokuly/core/plans/rules";
 import { BellRing, CalendarPlus, MapPin, MessageCircle, Send } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -15,6 +15,7 @@ import { useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { openDirectChat } from "#/features/chat";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, setPlanDraft } from "../draft";
@@ -146,7 +147,7 @@ function AnswerForm({
       answer.mutateAsync({ status, message: value.message }).then(
         (response) => {
           onSent(response.planDraft);
-          toast.success(t("free.sent", { name: nameOf({ user: status.user }) }));
+          say(PLANS_ANSWERS, "free.sent", { name: nameOf({ user: status.user }) });
         },
         // Said in a toast by the answer itself.
         () => undefined,

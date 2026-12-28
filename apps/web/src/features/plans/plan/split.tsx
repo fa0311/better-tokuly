@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, type plans, toMillis } from "@tokuly/api";
 import { canEditExpense, canWork, formatMoney, myNet, planQueries } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { ArrowRight, ChevronDown, HandCoins, Plus, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { keys, planClient } from "../api";
@@ -68,7 +70,7 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
     onSuccess: () => {
       refresh();
       setSettling(undefined);
-      toast.success(t("split.settled"));
+      say(PLANS_ANSWERS, "split.settled");
     },
     onError: (error) => {
       setSettling(undefined);
@@ -81,7 +83,7 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
     onSuccess: () => {
       refresh();
       setUndoing(undefined);
-      toast(t("split.undone"));
+      say(PLANS_ANSWERS, "split.undone");
     },
     onError: (error) => {
       setUndoing(undefined);

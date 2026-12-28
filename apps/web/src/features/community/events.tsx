@@ -10,6 +10,7 @@ import {
   placesLeft,
   THREAD_TITLE_LENGTH,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
   communityTitleRule,
   EVENT_ADDRESS_MAX,
@@ -28,7 +29,6 @@ import { minuteClock } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { MapPin, Video } from "lucide-react";
 import { Suspense, useState } from "react";
-import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
@@ -46,6 +46,7 @@ import { type MediaRules, useAddMedia } from "#/features/media";
 import { PickPlaceDialog } from "#/features/places/find-place";
 import { useAccountTimeZone, zonedTime } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useEvents } from "./api";
 import { useMakeHere } from "./community-actions";
@@ -304,7 +305,7 @@ export function EventFormDialog({
         void queryClient.invalidateQueries({ queryKey: communityKeys.eventLists(c.id) });
         void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
         onClose();
-        if (event) return void toast.success(t("saved"));
+        if (event) return void say(COMMUNITY_ANSWERS, "saved");
         if (!saved) return;
         noteMade(saved.id);
         void navigate({

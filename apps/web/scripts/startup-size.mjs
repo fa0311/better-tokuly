@@ -146,7 +146,10 @@
  * the first one. The root is at 283.3 kB and its budget 287 kB, about 1.5 % above.
  * A signed-in page had 0.2 kB left on main (215.8 of 216 kB). The one viewer plays moments and vlogs beside
  * stories (#3081), and what turns a day's posts into the pieces it plays is asked before it opens, 0.5 kB; the
- * viewer itself loads when opened. The budget is 219 kB, about 1.5 % above what main had.
+ * viewer itself loads when opened. The budget was 219 kB, about 1.5 % above what main had.
+ * With what is said after an action in one table per area for both apps (`packages/core/src/<area>/answers.ts`, #3066),
+ * the tables of the areas whose background features say something came with them; it is at 219.5 kB, and the budget
+ * is 223 kB, about 1.5 % above that.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -8,6 +8,7 @@ import {
   INVITE_USES,
   inviteHref,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { INVITE_FIELD_OF_REASON, inviteNoteRule } from "@tokuly/core/community/rules";
 import { ownAddress } from "@tokuly/core/hosts";
 import { Copy, QrCode, Trash2 } from "lucide-react";
@@ -27,6 +28,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useInvites } from "../api";
 import { Notice, useDurationLabel, useWhen } from "../parts";
@@ -49,12 +51,12 @@ export function InvitesSection({ community: c, creating, onCreating: setCreating
     onSuccess: () => {
       setRevoking(undefined);
       void queryClient.invalidateQueries({ queryKey: communityKeys.invites(c.id) });
-      toast(t("invite.revoked"));
+      say(COMMUNITY_ANSWERS, "invite.revoked");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const copy = async (invite: community.Invite) => {
-    await copyAndSay(linkOf(invite), t("share.copied"));
+    await copyAndSay(linkOf(invite));
   };
   return (
     <div className="flex flex-col gap-3">
@@ -272,7 +274,7 @@ function InviteQrDialog({
           <Button
             icon={<Copy className="size-4" />}
             onClick={async () => {
-              await copyAndSay(link, t("share.copied"));
+              await copyAndSay(link);
             }}
           >
             {t("invite.copyLink")}

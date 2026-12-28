@@ -61,7 +61,6 @@ export default {
     chat: "Send in chat",
     copy: "Copy link",
     other: "Share to another app",
-    copied: "Link copied!",
   },
   menu: {
     notInterested: "Not interested",

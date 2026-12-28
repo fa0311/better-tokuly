@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create, identity, notify, toMillis } from "@tokuly/api";
 import { minutesToTime, notifyKeys } from "@tokuly/core/notifications";
+import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { getCalendars } from "expo-localization";
 import { router } from "expo-router";
 import { BellOff, Check } from "lucide-react-native";
@@ -15,6 +16,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { useRequestRules } from "#/lib/request-rules";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CallScreenSection } from "./call-screen-row";
 import { quietHoursOf, usePreferenceActions, usePreferences } from "./preferences";
@@ -133,9 +135,12 @@ function PauseSection({ preferences }: { preferences: notify.Preferences }) {
   const until = toMillis(preferences.pushPause?.until);
   // A timed pause ends by itself; the next fetch need not say so first.
   const paused = Boolean(preferences.pushPause?.paused) && (until === 0 || until > now);
-  const run = async (work: Promise<boolean>, done: string) => {
+  const run = async (
+    work: Promise<boolean>,
+    line: "pause.toast.paused" | "pause.toast.resumed",
+  ) => {
     setBusy(true);
-    if (await work) toast.success(done);
+    if (await work) say(NOTIFICATIONS_ANSWERS, line);
     setBusy(false);
   };
   return (
@@ -154,7 +159,7 @@ function PauseSection({ preferences }: { preferences: notify.Preferences }) {
             size="sm"
             variant="lime"
             disabled={busy}
-            onPress={() => void run(actions.resume(), t("pause.toast.resumed"))}
+            onPress={() => void run(actions.resume(), "pause.toast.resumed")}
           >
             {t("pause.resume")}
           </Button>
@@ -167,7 +172,7 @@ function PauseSection({ preferences }: { preferences: notify.Preferences }) {
                 size="sm"
                 variant="secondary"
                 disabled={busy}
-                onPress={() => void run(actions.pause(duration.seconds), t("pause.toast.paused"))}
+                onPress={() => void run(actions.pause(duration.seconds), "pause.toast.paused")}
               >
                 {t(`pause.durations.${duration.key}`)}
               </Button>
@@ -251,7 +256,7 @@ function TimeZone({ accountZone }: { accountZone: string }) {
     },
     onSuccess: (moved) => {
       if (!moved) return;
-      toast.success(t("quiet.zoneChanged", { zone: deviceZone }));
+      say(NOTIFICATIONS_ANSWERS, "quiet.zoneChanged", { zone: deviceZone });
       return query.invalidateQueries({ queryKey: notifyKeys.preferences });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notifications" })),

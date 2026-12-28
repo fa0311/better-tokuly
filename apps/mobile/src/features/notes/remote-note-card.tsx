@@ -1,7 +1,9 @@
 import { engagement, notes, toMillis } from "@tokuly/api";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
 import { remoteFileState } from "@tokuly/core/media";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Image } from "expo-image";
 import { Music, Play } from "lucide-react-native";
 import { memo, useState } from "react";
@@ -10,11 +12,13 @@ import { Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
+import { viewMyReports } from "#/features/engagement/report-sheet";
 import { askToForward } from "#/features/federation/forward";
 import { openRemoteProfile } from "#/features/federation/remote-account";
 import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { noteSubject } from "./actions";
 import { PlayerModal } from "./media";
 import { noteAge } from "./note-card";
@@ -54,7 +58,7 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
       await account.api
         .service(engagement.ReportService)
         .createReport({ subject: noteSubject(note.id), category, text: "", forwardToRemote });
-      if (isActive(account)) toast.success(t("report.sent"));
+      if (isActive(account)) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     }
@@ -234,7 +238,11 @@ function RemoteMediaList({ media }: { media: notes.RemoteMedia[] }) {
   const play = async (item: notes.RemoteMedia) => {
     const state = await remoteFileState(item.url);
     if (state === "shown") setPlaying(item.url);
-    else toast(t(state === "checking" ? "remote.checking" : "remote.unplayable"));
+    else
+      say(
+        NOTES_ANSWERS,
+        state === "checking" ? "federation:remote.checking" : "federation:remote.unplayable",
+      );
   };
   return (
     <View testID="remote-media" className="gap-1.5">

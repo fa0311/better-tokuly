@@ -11,11 +11,13 @@ import {
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
+import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { SentFields, showRefusal, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
+import { say } from "#/lib/say";
 import { CommunityFields, useCommunityArt } from "./community-fields";
 import { NS, useMyCommunities } from "./data";
 import { useStaffWrite } from "./manage/write";
@@ -48,6 +50,7 @@ export function CreateCommunityScreen() {
       if (!made) return;
       storeCommunity(queryClient, made);
       refreshMembership(queryClient);
+      say(COMMUNITY_ANSWERS, "create.done");
       router.replace(`/g/${made.handle}`);
     },
   );

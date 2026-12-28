@@ -113,7 +113,7 @@ export function SecretField({
   const [shown, setShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    if (!(await copyAndSay(value, t("secret.copied", { label })))) return;
+    if (!(await copyAndSay(value, "live:secret.copied", { label }))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -162,7 +162,7 @@ export function CopyField({ label, value }: { label: string; value: string }) {
         <button
           type="button"
           aria-label={t("secret.copy", { label })}
-          onClick={() => void copyAndSay(value, t("secret.copied", { label }))}
+          onClick={() => void copyAndSay(value, "live:secret.copied", { label })}
           className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3 hover:text-ink"
         >
           <Copy className="size-4" />

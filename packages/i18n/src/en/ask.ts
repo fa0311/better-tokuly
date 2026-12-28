@@ -78,7 +78,6 @@ export default {
     answerCardCta: "Ask yours here!",
     qr: "Add a QR code",
     copy: "Copy link",
-    copied: "Link copied!",
     save: "Save image",
     saved: "Image saved!",
     shareImage: "Share image",

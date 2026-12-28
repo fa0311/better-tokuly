@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
 import { addDays, dayLabel, refreshSchool, schoolKeys } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   averageRule,
   DEFAULT_MAX_SCORE,
@@ -23,7 +24,6 @@ import {
 } from "@tokuly/core/school/rules";
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -39,6 +39,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { examClient, toastError, useAssignments, useExams } from "./api";
 import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
@@ -270,7 +271,7 @@ export function ExamScreen({ examId }: { examId: string }) {
   const remove = useMutation({
     mutationFn: () => examClient().deleteExam({ examId }),
     onSuccess: () => {
-      toast.success(t("exams.deleted"));
+      say(SCHOOL_ANSWERS, "exams.deleted");
       refreshSchool(queryClient, "exams");
       void navigate({ to: "/school/exams" });
     },

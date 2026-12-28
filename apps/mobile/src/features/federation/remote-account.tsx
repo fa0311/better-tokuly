@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Api, common, engagement, errorReason, federation } from "@tokuly/api";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { federationKeys, hostOfAddress } from "@tokuly/core/federation";
+import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -13,8 +15,10 @@ import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
+import { viewMyReports } from "#/features/engagement/report-sheet";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { askToForward } from "./forward";
 import { remoteEmojiText } from "./remote-emoji-text";
 
@@ -168,6 +172,15 @@ const RemoteName = ({ account }: { account: RowAccount }) => (
   />
 );
 
+/** What is said once a change of the caller's to such an account went through. */
+type DoneLine =
+  | "account.followed"
+  | "account.unfollowed"
+  | "account.blockedToast"
+  | "account.unblockedToast"
+  | "servers.hidden"
+  | "servers.shown";
+
 /**
  * An account on another server: its name, address and profile text, the
  * caller's follow and block. `compact`: a row of a list that opens the
@@ -191,7 +204,8 @@ export function RemoteAccountView({
   /** Sends one change as the account that pressed; `send` says what changed. */
   const act = async (
     send: (client: ReturnType<typeof service>) => Promise<Partial<federation.RemoteAccount>>,
-    done: string,
+    line: DoneLine,
+    values?: { host: string },
   ) => {
     const signedIn = currentAccount();
     if (!signedIn) return;
@@ -209,7 +223,7 @@ export function RemoteAccountView({
       void query.invalidateQueries({ queryKey: federationKeys.following });
       void query.invalidateQueries({ queryKey: federationKeys.settings });
       void query.invalidateQueries({ queryKey: federationKeys.hiddenServers });
-      toast.success(done);
+      say(FEDERATION_ANSWERS, line, values);
     } catch (error) {
       if (!isActive(signedIn)) return;
       toast.error(errorMessage(error, { namespace: "federation" }));
@@ -232,17 +246,17 @@ export function RemoteAccountView({
     act(async (client) => {
       const answer = await client.followRemoteAccount({ actorUrl });
       return { followState: answer.account?.followState };
-    }, t("account.followed"));
+    }, "account.followed");
   const unfollow = () =>
     act(async (client) => {
       await client.unfollowRemoteAccount({ actorUrl });
       return { followState: none };
-    }, t("account.unfollowed"));
+    }, "account.unfollowed");
   const unblock = () =>
     act(async (client) => {
       await client.unblockRemoteAccount({ actorUrl });
       return { blocked: false };
-    }, t("account.unblockedToast"));
+    }, "account.unblockedToast");
   const host = hostOfAddress(account.address);
   const hideServer = () =>
     void confirm({
@@ -255,7 +269,8 @@ export function RemoteAccountView({
             await client.hideRemoteServer({ host });
             return { serverHidden: true };
           },
-          t("servers.hidden", { host: shownName(host) }),
+          "servers.hidden",
+          { host: shownName(host) },
         ),
     });
   const showServer = () =>
@@ -264,7 +279,8 @@ export function RemoteAccountView({
         await client.unhideRemoteServer({ host });
         return { serverHidden: false };
       },
-      t("servers.shown", { host: shownName(host) }),
+      "servers.shown",
+      { host: shownName(host) },
     );
   const [reporting, setReporting] = useState(false);
   /** Reports the account to the moderation team, as the account that pressed. */
@@ -279,7 +295,7 @@ export function RemoteAccountView({
         text: "",
         forwardToRemote,
       });
-      if (isActive(signedIn)) toast.success(t("report.sent"));
+      if (isActive(signedIn)) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });
     } catch (error) {
       if (isActive(signedIn)) toast.error(errorMessage(error, { namespace: "federation" }));
     }
@@ -294,7 +310,7 @@ export function RemoteAccountView({
         void act(async (client) => {
           await client.blockRemoteAccount({ actorUrl });
           return { blocked: true, followState: none };
-        }, t("account.blockedToast")),
+        }, "account.blockedToast"),
     });
 
   const movedTo = account.movedTo;

@@ -154,7 +154,6 @@ export default {
   },
   report: {
     title: "どうして通報する？",
-    sent: "通報したよ。教えてくれてありがとう！",
     forwardTitle: "相手のサーバーにも知らせる？",
     forwardBody: "あなたの名前は伝わらないよ",
     forward: "知らせる",

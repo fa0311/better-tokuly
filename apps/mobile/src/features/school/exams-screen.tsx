@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { dayLabel, examCountdown, refreshSchool } from "@tokuly/core/school";
+import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router, useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react-native";
@@ -14,6 +15,7 @@ import { EmptyState, NotRead, notRead, Page, Section, Skeleton } from "#/compone
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, examClient, NS, useExam, useExams } from "./data";
 import { DueList } from "./due";
@@ -149,7 +151,7 @@ export function ExamScreen() {
     mutationFn: () => asAccount(() => examClient().deleteExam({ examId })),
     onSuccess: (answer) => {
       if (!answer) return;
-      toast.success(t("exams.deleted"));
+      say(SCHOOL_ANSWERS, "exams.deleted");
       refreshSchool(queryClient, "exams");
       router.back();
     },

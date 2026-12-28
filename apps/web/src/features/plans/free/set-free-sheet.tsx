@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type common, fromDate, plans, toDate } from "@tokuly/api";
 import { FREE_FOR } from "@tokuly/core/audience/plans";
 import { freeClock } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import {
   FREE_AREA_MAX,
   FREE_FIELD_OF_REASON,
@@ -12,7 +13,6 @@ import {
 } from "@tokuly/core/plans/rules";
 import { CalendarClock, ChevronDown, Moon, PartyPopper, Sun, Zap } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
@@ -23,6 +23,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { currentPosition, permissionState } from "#/lib/permissions";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFriends } from "../api";
@@ -102,12 +103,14 @@ export function SetFreeSheet({
         const { status } = await answerFreeStatus(queryClient, request, (answer) => answer.status);
         rememberAudience(myId, audience, chosenUsers);
         void queryClient.invalidateQueries({ queryKey: keys.free });
+        if (value.withArea && !area) say(PLANS_ANSWERS, "places:editor.noPosition");
         const end = toDate(status?.endsAt);
-        toast.success(t("free.published"), {
-          description: end
-            ? t("free.publishedUntil", { time: freeClock(i18n, end, planTimeZone(), Date.now()) })
-            : undefined,
-        });
+        say(
+          PLANS_ANSWERS,
+          "free.published",
+          {},
+          { detail: end ? { time: freeClock(i18n, end, planTimeZone(), Date.now()) } : false },
+        );
         onOpenChange(false);
       } catch (error) {
         showRefusal(formApi, error, FREE_FIELD_OF_REASON, "plans");
