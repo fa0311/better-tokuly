@@ -1,3 +1,4 @@
+import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ChevronRight } from "lucide-react-native";
@@ -11,6 +12,8 @@ import { useOnline } from "#/components/offline-note";
 import { errorMessage, forAdults, notThere } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
+
+export { notRead } from "@tokuly/core/query";
 
 /**
  * A scrolling screen on the app's paper background; pulled down, it reads again (`refresh`).
@@ -167,8 +170,8 @@ export function EmptyState({
  * A read that failed, in place of the content: what went wrong in the person's words
  * (`errorMessage`) and the way to try again; `compact` for a card among others on a page. Without
  * a network it says that, and that the content comes by itself once there is one (`lib/query.ts`). Not
- * for a thing that is not there: that is an `EmptyState` of its own. Shown on `isLoadingError`,
- * never on `isError`: with rows on screen a failed next page is `LoadMore`'s to say, a failed
+ * for a thing that is not there: that is `Gone`. A screen draws it through `NotRead`, which tells the
+ * two apart. Shown on `isLoadingError`, never on `isError`: with rows on screen a failed next page is `LoadMore`'s to say, a failed
  * re-read the query cache's (`lib/query.ts`), and the rows stay.
  */
 export function LoadFailed({
@@ -194,6 +197,7 @@ export function LoadFailed({
   const body = online ? undefined : t("common:state.offlineBody");
   // For adults only: nothing went wrong, and trying again shows nothing else.
   const refused = online && forAdults(error);
+  if (online && notThere(error)) return <Gone compact={compact} />;
   if (compact)
     return (
       <View testID={testID} className="items-center gap-3 rounded-2xl bg-surface-2 px-4 py-5">
@@ -236,38 +240,74 @@ export function LoadFailed({
   );
 }
 
-/** The part of a TanStack query that tells whether it has something to show. */
-export interface FirstRead {
-  isPending: boolean;
-  isLoadingError: boolean;
-  error: unknown;
-  refetch(): unknown;
+/**
+ * What is not there for this person: deleted, taken down, over, or not theirs to see. The server does
+ * not always tell which, so it is said in the same words everywhere. `action` is where to go instead.
+ */
+export function Gone({
+  action,
+  compact,
+  testID = "gone",
+}: {
+  action?: ReactNode;
+  compact?: boolean;
+  testID?: string;
+}) {
+  const { t } = useTranslation("common");
+  if (compact)
+    return (
+      <View testID={testID} className="items-center gap-1 rounded-2xl bg-surface-2 px-4 py-5">
+        <Text className="text-center text-sm font-bold text-ink-soft">{t("state.gone")}</Text>
+        <Text className="text-center text-xs text-ink-soft">{t("state.goneBody")}</Text>
+        {action && <View className="mt-2">{action}</View>}
+      </View>
+    );
+  return (
+    <View testID={testID}>
+      <EmptyState emoji="🫥" title={t("state.gone")} body={t("state.goneBody")} action={action} />
+    </View>
+  );
 }
 
 /**
- * Whether a query has nothing to show yet: it is on its way, or it failed. Not when the server says
- * that the thing is not there (`notThere`): that is an answer, and the screen's own to say.
- */
-export const notRead = (query: FirstRead): boolean =>
-  query.isPending || (query.isLoadingError && !notThere(query.error));
-
-/**
  * In place of the content while `notRead(query)`: `loading` (a spinner, or the screen's own
- * skeleton), then `LoadFailed` with its other try if the read failed.
+ * skeleton) while it is on its way, `Gone` when it is not there for this person, `LoadFailed` with
+ * its other try when the read failed. Every screen draws its reads through it, so that none can say
+ * "nothing here" of what it could not read (`tools/ci/failed-reads.mjs`).
  */
 export function NotRead({
   query,
   loading = <Spinner />,
+  gone,
+  compact,
   ...failed
 }: {
-  query: FirstRead;
+  /** Several, where the content needs them all: another try asks for those that failed. */
+  query: FirstRead | readonly FirstRead[];
   loading?: ReactNode;
+  /** Where to go when it is gone (`Gone`'s `action`). */
+  gone?: ReactNode;
 } & Pick<Parameters<typeof LoadFailed>[0], "namespace" | "compact" | "testID">) {
-  return query.isPending ? (
-    loading
-  ) : (
-    <LoadFailed error={query.error} retry={() => void query.refetch()} {...failed} />
-  );
+  const reads: readonly FirstRead[] = "refetch" in query ? [query] : query;
+  switch (unreadBecause(...reads)) {
+    case "gone":
+      return <Gone action={gone} compact={compact} />;
+    case "failed": {
+      const missing = reads.filter((read) => read.isLoadingError);
+      return (
+        <LoadFailed
+          error={missing[0]?.error}
+          retry={() => {
+            for (const read of missing) void read.refetch();
+          }}
+          compact={compact}
+          {...failed}
+        />
+      );
+    }
+    default:
+      return loading;
+  }
 }
 
 export function Spinner() {

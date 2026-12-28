@@ -141,6 +141,9 @@ export default {
     offline: "You're offline",
     offlineBody: "It loads by itself once you're back online",
     reconnecting: "Reconnecting...",
+    /** What was deleted, taken down, has ended, or is not this person's to see: the server does not tell which. */
+    gone: "This isn't available",
+    goneBody: "It's gone, or only some people can see it. The link may also be wrong.",
     notLoaded: "Couldn't load this. Try again once you're connected.",
     moreFailed: "Couldn't load the rest…",
     rereadFailed: "Couldn't load the latest. Showing what was loaded before.",

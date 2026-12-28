@@ -1,16 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, identity, toMillis } from "@tokuly/api";
+import { common, errorReason, identity, toMillis } from "@tokuly/api";
 import { deviceCodeRule } from "@tokuly/core/session/rules";
 import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FormError, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { SettingsPage } from "../shell/settings-page";
@@ -126,8 +126,8 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
         action={another}
       />
     );
-  if (request.isPending) return <Skeleton className="h-72" />;
-  if (readFailed(request))
+  // No such code: the way on is another one. Anything else (no connection) is tried again.
+  if (errorReason(request.error) === "DEVICE_CODE_INVALID")
     return (
       <EmptyState
         emoji="🤔"
@@ -136,6 +136,8 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
         action={another}
       />
     );
+  if (notRead(request))
+    return <NotRead namespace="settings" query={request} loading={<Skeleton className="h-72" />} />;
 
   const { client, status, expiresAt } = request.data;
   if (status !== identity.DeviceLoginStatus.PENDING) {

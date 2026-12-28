@@ -16,6 +16,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -149,10 +150,8 @@ function FollowList({
   return (
     <div className="flex flex-col gap-2">
       <SearchInput value={filter} onChange={setFilter} placeholder={t("list.filter")} />
-      {list.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(list) ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="follows" />
+      {notRead(list) ? (
+        <NotRead query={list} loading={<RowsSkeleton />} namespace="follows" />
       ) : entries.length === 0 ? (
         isSelf && !query && (tab === "followers" || tab === "following") ? (
           <Nothing of={tab} />

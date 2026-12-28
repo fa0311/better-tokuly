@@ -143,7 +143,7 @@ test("the list opens one, and somebody else's is not there", async () => {
   await fireEvent.press(await screen.findByTestId("decision-d1"));
   expect(router.push).toHaveBeenCalledWith("/decisions/d1");
   await show(<DecisionScreen decisionId="d2" />);
-  expect(await screen.findByText("この判断は見つかりませんでした")).toBeOnTheScreen();
+  expect(await screen.findByText("もう見られないみたい")).toBeOnTheScreen();
   expect(screenFor("/decisions/d1")).toBe("/decisions/d1");
 });
 

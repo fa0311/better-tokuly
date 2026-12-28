@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page } from "#/components/page";
 import { decisionClient, NS } from "./data";
 import { DecisionList } from "./decision-list";
 import { DecisionView } from "./decision-view";
@@ -39,22 +39,19 @@ export function DecisionsScreen() {
 export function DecisionScreen({ decisionId }: { decisionId: string }) {
   const { t } = useTranslation(NS);
   const detail = useQuery(decisionQueries.one(decisionClient, decisionId));
+  const toList = (
+    <Button testID="decision-to-list" onPress={() => router.replace("/decisions")}>
+      {t("toList")}
+    </Button>
+  );
   return (
     <Page testID="decision-screen" refresh={() => detail.refetch()}>
       {detail.data ? (
         <DecisionView decision={detail.data} />
       ) : notRead(detail) ? (
-        <NotRead query={detail} testID="decision-failed" />
+        <NotRead query={detail} testID="decision-failed" gone={toList} />
       ) : (
-        <EmptyState
-          emoji="🧭"
-          title={t("gone")}
-          action={
-            <Button testID="decision-to-list" onPress={() => router.replace("/decisions")}>
-              {t("toList")}
-            </Button>
-          }
-        />
+        <Gone action={toList} />
       )}
     </Page>
   );

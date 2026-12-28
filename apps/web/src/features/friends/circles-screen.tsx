@@ -6,12 +6,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { circleBg, circleClient, circleKeys, isCloseFriends } from "./follow-data";
@@ -121,14 +120,8 @@ export function CirclesScreen() {
       }
     >
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
-      {circles.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(circles) ? (
-        <LoadFailed
-          error={circles.error}
-          retry={() => void circles.refetch()}
-          namespace={NS.namespace}
-        />
+      {notRead(circles) ? (
+        <NotRead query={circles} loading={<RowsSkeleton />} namespace={NS.namespace} />
       ) : (
         <div className="flex flex-col gap-6">
           {closeFriends && (

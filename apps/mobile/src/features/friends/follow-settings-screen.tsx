@@ -21,6 +21,7 @@ export function FollowSettingsScreen() {
     queryKey: followKeys.settings,
     queryFn: () => followClient().getFollowSettings({}),
   });
+  // Unread is quiet: the settings carry a count of their own.
   const waiting = useQuery(followRequestCount(followClient, federationClient));
   const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);

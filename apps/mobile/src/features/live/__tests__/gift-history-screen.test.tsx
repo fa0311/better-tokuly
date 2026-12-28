@@ -44,7 +44,7 @@ function serve({ channels = [channel("c1", "メイン")], down = false } = {}) {
       listSentGifts: async () => {
         if (failing) {
           failing = false;
-          throw new ConnectError("", Code.PermissionDenied);
+          throw new ConnectError("", Code.Internal);
         }
         return { gifts: [SENT], page: {} };
       },

@@ -21,7 +21,7 @@ import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "reac
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useHeldChannel, useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { Gone, NotRead, notRead } from "#/components/page";
 import { VideoStage } from "#/components/video-stage";
 import { CommentsSheet } from "#/features/comments";
 import {
@@ -78,17 +78,14 @@ function openEditor(shortId: string): void {
 export function WatchScreen({ videoId, params }: { videoId: string; params: WatchParams }) {
   const { t } = useTranslation("video");
   const query = useVideo(videoId);
-  if (notRead(query)) return <NotRead query={query} />;
+  const onward = (
+    <Button center onPress={() => router.replace("/watch")}>
+      {t("watch.backToFeeds")}
+    </Button>
+  );
+  if (notRead(query)) return <NotRead query={query} gone={onward} />;
   const item = query.data;
-  if (!item?.summary)
-    return (
-      <View testID="watch-not-found" className="flex-1 items-center justify-center bg-bg">
-        <EmptyState emoji="🫥" title={t("watch.notFound")} body={t("watch.notFoundBody")} />
-        <Button center onPress={() => router.replace("/watch")}>
-          {t("watch.backToFeeds")}
-        </Button>
-      </View>
-    );
+  if (!item?.summary) return <Gone action={onward} />;
   return <Watch key={item.summary.id} videoId={videoId} item={item} params={params} />;
 }
 

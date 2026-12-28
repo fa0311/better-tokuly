@@ -15,6 +15,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
@@ -131,8 +132,8 @@ export function CircleScreen({ circleId }: { circleId: string }) {
           </p>
 
           <div className="mt-5 flex flex-col gap-1">
-            {members.isPending ? (
-              <RowsSkeleton />
+            {notRead(members) ? (
+              <NotRead query={members} loading={<RowsSkeleton />} />
             ) : rows.length === 0 ? (
               <EmptyState
                 emoji="🌟"
@@ -254,14 +255,8 @@ function Candidates({ circleId }: { circleId: string }) {
   return (
     <div className="flex flex-col gap-2">
       <SearchInput value={filter} onChange={setFilter} placeholder={t("searchPlaceholder")} />
-      {candidates.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(candidates) ? (
-        <LoadFailed
-          error={candidates.error}
-          retry={() => void candidates.refetch()}
-          namespace={NS.namespace}
-        />
+      {notRead(candidates) ? (
+        <NotRead query={candidates} loading={<RowsSkeleton />} namespace={NS.namespace} />
       ) : rows.length === 0 ? (
         <EmptyState
           emoji="🔍"
