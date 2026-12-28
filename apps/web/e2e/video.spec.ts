@@ -1183,7 +1183,7 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
 
   // The invite shows the link that works for everyone, and notifies friends.
   await page.getByRole("button", { name: "招待" }).click();
-  await expect(page.getByTestId("party-link")).toHaveText(new RegExp(`/join/party/${code}$`));
+  await expect(page.getByTestId("invite-url")).toHaveText(new RegExp(`/join/party/${code}$`));
   await page
     .getByRole("dialog")
     .getByRole("button", { name: new RegExp(friend.handle) })
@@ -1196,8 +1196,8 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   const friendPage = await secondBrowser(browser, page, baseURL, friend);
   await friendPage.goto(`/join/party/${code}`);
   await expect(friendPage).toHaveURL(new RegExp(`/party/${code}$`));
-  await expect(friendPage.getByTestId("party-preview")).toContainText(video.title);
-  await friendPage.getByRole("button", { name: "参加する" }).click();
+  await expect(friendPage.getByTestId("invitation")).toContainText(video.title);
+  await friendPage.getByRole("button", { name: "参加する！" }).click();
   await expect(friendPage.getByTestId("party-room")).toBeVisible();
   await expect(page.getByTestId("party-count")).toHaveText("2人が参加中");
   // Only the host drives: the friend's player says so.
@@ -1258,7 +1258,7 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   // Someone without an account joins as a guest with just a name.
   const guestPage = await secondBrowser(browser, page, baseURL);
   await guestPage.goto(`/join/party/${code}`);
-  await expect(guestPage.getByTestId("party-preview")).toContainText(nextVideo.title);
+  await expect(guestPage.getByTestId("invitation")).toContainText(nextVideo.title);
   await guestPage.getByLabel("なまえ").fill("とおりすがり");
   await guestPage.getByRole("button", { name: "ゲストで参加する" }).click();
   await expect(guestPage.getByTestId("party-room")).toBeVisible();

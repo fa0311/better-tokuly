@@ -132,7 +132,7 @@ test("create a community, post a thread with a poll; a friend joins by invite co
   await expect(theirs.getByText("meさんからの招待")).toBeVisible();
   await theirs.getByRole("button", { name: "参加する！" }).click();
   await expect(theirs).toHaveURL(new RegExp(`/g/${handle}$`));
-  await expect(theirs.getByText("ようこそ！参加したよ")).toBeVisible();
+  await expect(theirs.getByText("参加したよ！")).toBeVisible();
 
   await theirs.getByRole("link", { name: "次の集まり、いつにする？" }).click();
   await expect(theirs).toHaveURL(new RegExp(`${threadUrl}$`));

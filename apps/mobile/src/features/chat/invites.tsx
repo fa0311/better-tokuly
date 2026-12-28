@@ -34,7 +34,7 @@ export function useGroupInvites(conversation: chat.Conversation) {
   const capabilities = useCapabilities();
   const me = useMe()?.user?.id;
   const [view, setView] = useState<InviteView>();
-  const listed = useMembers(conversation.id, view !== undefined && !isAnonymous(conversation));
+  const listed = useMembers(conversation.id, view === "invite" && !isAnonymous(conversation));
   const links = canInvite(conversation) ? groupLinks(inviteClient, conversation) : undefined;
   const room: InviteRoom = {
     name: conversation.name,

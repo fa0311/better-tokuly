@@ -151,7 +151,7 @@ export interface RoomFriends {
   invite(userIds: string[]): Promise<number>;
 }
 
-/** How many talks a link goes to at once. */
+/** How many talks a link goes to at once: as many as sharing sends a thing to (`share-to-chat`). */
 export const SENT_AT_ONCE = 10;
 
 /** What inviting says (`../answers`). */

@@ -16,7 +16,10 @@ import { NewGroupScreen } from "../new-group-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
-  useSessionStore: { getState: () => ({ generation: 1 }) },
+  useSessionStore: Object.assign(
+    (pick: (state: object) => unknown) => pick({ state: { status: "signedIn" } }),
+    { getState: () => ({ generation: 1 }) },
+  ),
   useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
 }));
 jest.mock("expo-router", () => ({
@@ -112,7 +115,7 @@ it("asks to join with a few words where the group approves", async () => {
   const sent = server({ previewGroupInvite: preview({ joinApproval: true }) });
   await show(<GroupInviteScreen code="abc" />);
   await fireEvent.changeText(await screen.findByTestId("group-invite-message"), " 1年です ");
-  await fireEvent.press(screen.getByTestId("group-invite-join"));
+  await fireEvent.press(screen.getByTestId("invitation-join"));
   await waitFor(() =>
     expect(sent).toEqual([["joinGroupByInvite", { code: "abc", message: "1年です" }]]),
   );

@@ -29,7 +29,7 @@ import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { LinkCard, LinkDetail, LinksPanel, useLinkChange } from "./link";
+import { LinkCard, LinkDetail, LinksPanel, useNewLink } from "./link";
 import type { InviteRoom } from "./room";
 
 /** Which part of the sheet is up: inviting, all the links, or one of them. */
@@ -166,7 +166,7 @@ function TheLink({
   const { t } = useTranslation("invites");
   const { colors } = useTheme();
   const list = useInfiniteQuery(inviteQueries.links(links));
-  const { make } = useLinkChange(room, links);
+  const make = useNewLink(room, links);
   const link = workingLink(list.data?.pages.flatMap((page) => page.items));
   return (
     <View className="gap-3">
@@ -181,7 +181,7 @@ function TheLink({
             testID="invite-make"
             icon={<Plus size={16} color={colors["on-brand"]} />}
             loading={make.isPending}
-            onPress={() => make.mutate()}
+            onPress={() => make.write(USUAL_TERMS)}
           >
             {t("link.create")}
           </Button>

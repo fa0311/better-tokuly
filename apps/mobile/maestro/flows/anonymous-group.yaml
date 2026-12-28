@@ -53,9 +53,9 @@ env:
 - runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: group-invite-join }
+    env: { ID: invitation-join }
 - extendedWaitUntil:
-    visible: { id: "group-invite-requested" }
+    visible: { id: "invitation-asked" }
     timeout: 15000
 - takeScreenshot: anonymous-5-asked
 - runScript: ../scripts/anonymous-group-approve.js

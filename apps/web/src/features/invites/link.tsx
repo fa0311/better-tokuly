@@ -426,7 +426,7 @@ function LinkUses({
   const query = useInfiniteQuery(inviteQueries.uses(uses, link));
   const rows = query.data?.pages.flatMap((page) => page.items) ?? [];
   return (
-    <section data-testid="invite-uses">
+    <section data-testid="invite-joined">
       <h3 className="text-sm font-black text-ink-soft">{t("link.joined")}</h3>
       {notRead(query) ? (
         <NotRead query={query} loading={<RowsSkeleton />} namespace={room.namespace} />

@@ -108,9 +108,11 @@ test("the host of a study room invites, renames, removes someone and closes the 
   await page.getByRole("button", { name: "部屋のメニュー" }).click();
   await page.getByRole("menuitem", { name: "ともだちを招待" }).click();
   await page.getByRole("dialog").getByRole("button", { name: friend.displayName }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "招待する" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "1人に招待を送る" }).click();
   await expect(
-    page.getByRole("dialog").getByRole("button", { name: `${friend.displayName}さんを外す` }),
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: `${friend.displayName}さんの招待を取り消す` }),
   ).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
 

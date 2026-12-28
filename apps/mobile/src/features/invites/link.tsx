@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { INVITE_FIELD_OF_REASON, inviteNoteRule } from "@tokuly/core/community/rules";
 import { ownAddress } from "@tokuly/core/hosts";
 import {
@@ -7,6 +7,7 @@ import {
   INVITE_USES,
   INVITES_ANSWERS,
   type InviteLink,
+  type InviteTerms,
   inviteExpiryKey,
   inviteQueries,
   inviteTermsText,
@@ -22,52 +23,28 @@ import { Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
-import { confirm } from "#/components/confirm";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { FormError } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { useWrite } from "#/features/session/use-write";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
-import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import type { InviteRoom } from "./room";
 
-/** Makes, ends and renews the links of a room, for the account that asked, and says so. */
-export function useLinkChange(room: InviteRoom, links: RoomLinks) {
+/** Makes a link of a room with what most people want of one. */
+export function useNewLink(room: InviteRoom, links: RoomLinks) {
   const queryClient = useQueryClient();
-  const onError = (error: unknown) =>
-    toast.error(errorMessage(error, { namespace: room.namespace }));
-  return {
-    make: useMutation({
-      mutationFn: () => asAccount(() => links.make(USUAL_TERMS)),
-      onSuccess: (made) => {
-        if (made) linksChanged(queryClient, links, { made });
-      },
-      onError,
-    }),
-    end: useMutation({
-      mutationFn: (link: InviteLink) => asAccount(async () => ({ ended: await links.end(link) })),
-      onSuccess: (answer, ended) => {
-        if (!answer) return;
-        linksChanged(queryClient, links, { ended });
-        say(INVITES_ANSWERS, "link.revoked");
-      },
-      onError,
-    }),
-    renew: useMutation({
-      mutationFn: (link: InviteLink) => asAccount(async () => links.renew?.(link)),
-      onSuccess: (made, ended) => {
-        if (!made) return;
-        linksChanged(queryClient, links, { made, ended });
-        say(INVITES_ANSWERS, "link.resetDone");
-      },
-      onError,
-    }),
-  };
+  return useWrite({
+    scope: links.key.join(),
+    namespace: room.namespace,
+    once: true,
+    send: (_account, terms: InviteTerms) => links.make(terms),
+    done: (made) => linksChanged(queryClient, links, { made }),
+  });
 }
 
 /** A link to pass on, as on the web: its QR code, its address, copying and sharing. */
@@ -296,9 +273,29 @@ export function LinkDetail({
 }) {
   const { t } = useTranslation("invites");
   const { colors } = useTheme();
-  const change = useLinkChange(room, links);
+  const queryClient = useQueryClient();
+  const change = { scope: links.key.join(), namespace: room.namespace, once: true };
+  const renew = useWrite({
+    ...change,
+    send: async (_account, ended: InviteLink) => links.renew?.(ended),
+    done: (made, ended) => {
+      linksChanged(queryClient, links, { made, ended });
+      say(INVITES_ANSWERS, "link.resetDone");
+      onRenewed(made);
+    },
+  });
+  const end = useWrite({
+    ...change,
+    send: async (_account, ended: InviteLink) => ({ done: await links.end(ended) }),
+    done: (_, ended) => {
+      linksChanged(queryClient, links, { ended });
+      say(INVITES_ANSWERS, "link.revoked");
+      onEnded();
+    },
+  });
+  // As the list has it now: somebody may have ended it, or used it up. Unread is quiet: it is shown
+  // as it was opened.
   const list = useInfiniteQuery(inviteQueries.links(links));
-  // As the list has it now: somebody may have ended it, or used it up.
   const link =
     list.data?.pages.flatMap((page) => page.items).find(({ id }) => id === opened.id) ?? opened;
   return (
@@ -319,14 +316,15 @@ export function LinkDetail({
               icon={<RefreshCw size={20} color={colors.ink} />}
               label={t("link.reset")}
               onPress={() =>
-                void confirm({
-                  title: t("link.resetTitle"),
-                  description: t("link.resetBody"),
-                  confirmLabel: t("link.reset"),
-                  danger: true,
-                  onConfirm: () =>
-                    change.renew.mutate(link, { onSuccess: (next) => next && onRenewed(next) }),
-                })
+                renew.ask(
+                  {
+                    title: t("link.resetTitle"),
+                    description: t("link.resetBody"),
+                    confirmLabel: t("link.reset"),
+                    danger: true,
+                  },
+                  link,
+                )
               }
             />
           )}
@@ -336,13 +334,15 @@ export function LinkDetail({
             label={t("link.revoke")}
             danger
             onPress={() =>
-              void confirm({
-                title: t("link.revokeTitle"),
-                description: t("link.revokeBody"),
-                confirmLabel: t("link.revokeAction"),
-                danger: true,
-                onConfirm: () => change.end.mutate(link, { onSuccess: onEnded }),
-              })
+              end.ask(
+                {
+                  title: t("link.revokeTitle"),
+                  description: t("link.revokeBody"),
+                  confirmLabel: t("link.revokeAction"),
+                  danger: true,
+                },
+                link,
+              )
             }
           />
         </Section>

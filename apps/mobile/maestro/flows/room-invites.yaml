@@ -1,0 +1,170 @@
+appId: app.tokuly.mobile
+name: Inviting is one sheet for a group, a community, a hangout, a space and a study room, and a link opens one page
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/room-invites.js
+- runFlow: ../subflows/launch.yaml
+
+# Signed out, an invite says what it is to; the account made or signed in to comes back to it.
+- openLink: "tokuly://join/${output.communityCode}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-sign-in" }
+    timeout: 20000
+- assertVisible: "天文部"
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-01-signed-out
+- tapOn: { id: "invitation-sign-in" }
+- tapOn: { id: "sign-in-identifier" }
+- inputText: ${output.me}
+- tapOn: { id: "sign-in-password" }
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- runFlow: ../subflows/save-password-not-now.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-join" }
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-02-community-landing
+- tapOn: { id: "invitation-join" }
+- extendedWaitUntil:
+    visible: { id: "community-joined" }
+    timeout: 15000
+
+- openLink: "tokuly://join/group/${output.groupCode}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "invitation-join" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-03-group-landing
+- tapOn: { id: "invitation-join" }
+- extendedWaitUntil:
+    visible: { id: "conversation-info-open" }
+    timeout: 15000
+
+# A group: friends are in at once, and a link is made, shown and ended.
+- openLink: "tokuly://chat/${output.group}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: "放課後メンバー"
+    timeout: 15000
+- tapOn: { id: "conversation-info-open" }
+- extendedWaitUntil:
+    visible: { id: "action-invite" }
+    timeout: 15000
+- tapOn: { id: "action-invite" }
+- extendedWaitUntil:
+    visible: { id: "invite-make" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-04-group-sheet
+- tapOn: { id: "invite-make" }
+- extendedWaitUntil:
+    visible: { id: "invite-qr" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-05-group-link
+- tapOn: { id: "invite-all" }
+- extendedWaitUntil:
+    visible: { id: "invite-links" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-06-group-links
+- scrollUntilVisible:
+    element: { text: ".*(人が使用|Used by).*" }
+- tapOn: { text: ".*(人が使用|Used by).*" }
+- scrollUntilVisible:
+    element: { id: "invite-revoke" }
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-07-group-link-detail
+- tapOn: { id: "invite-revoke" }
+- tapOn: { id: "confirm-ok" }
+- extendedWaitUntil:
+    visible: ".*(もう使えないよ|No longer works).*"
+    timeout: 15000
+
+# A community: its link is sent to a friend in their talk.
+- openLink: "tokuly://g/${output.community}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "action-invite" }
+    timeout: 15000
+- tapOn: { id: "action-invite" }
+- extendedWaitUntil:
+    visible: { id: "invite-make" }
+    timeout: 15000
+- tapOn: { id: "invite-make" }
+- extendedWaitUntil:
+    visible: { id: "invite-code" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'invite-friend-' + output.friend}" }
+    centerElement: true
+- tapOn: { id: "${'invite-friend-' + output.friend}" }
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-08-community-sheet
+- scrollUntilVisible:
+    element: { id: "invite-send" }
+- tapOn: { id: "invite-send" }
+- extendedWaitUntil:
+    visible: "(1人に招待を送ったよ！|1 invites sent!)"
+    timeout: 15000
+
+# The rooms that ask friends in themselves.
+- openLink: "tokuly://spaces/hangouts/${output.hangout}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "hangout-menu" }
+    timeout: 15000
+- tapOn: { id: "hangout-menu" }
+- tapOn: { id: "sheet-invite" }
+- tapOn: { id: "${'invite-friend-' + output.friend}" }
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-09-hangout
+- tapOn: { id: "invite-send" }
+- extendedWaitUntil:
+    visible: "(1人に招待を送ったよ！|1 invites sent!)"
+    timeout: 15000
+- openLink: "tokuly://spaces/${output.space}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "space-menu" }
+    timeout: 15000
+- tapOn: { id: "space-menu" }
+- tapOn: { id: "sheet-invite" }
+- tapOn: { id: "${'invite-friend-' + output.friend}" }
+- tapOn: { id: "invite-send" }
+- extendedWaitUntil:
+    visible: { id: "${'uninvite-' + output.friend}" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-10-space
+- openLink: "tokuly://school/rooms/${output.room}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "room-menu" }
+    timeout: 15000
+- tapOn: { id: "room-menu" }
+- tapOn: { id: "sheet-invite" }
+- tapOn: { id: "${'invite-friend-' + output.friend}" }
+- tapOn: { id: "invite-send" }
+- extendedWaitUntil:
+    visible: { id: "${'uninvite-' + output.friend}" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-11-study-room
+- tapOn: { id: "${'uninvite-' + output.friend}" }
+- extendedWaitUntil:
+    notVisible: { id: "invited-people" }
+    timeout: 15000
+
+# An invite of another Tokuly server says whose it is.
+- openLink: "tokuly://elsewhere?url=https%3A%2F%2Ftokuly.example%2Fjoin%2FAb12Cd34Ef"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "elsewhere-open" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-invites-12-elsewhere
