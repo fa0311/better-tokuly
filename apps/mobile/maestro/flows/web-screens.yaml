@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: Open a web-only feature from the hub, signed in
+name: Open a web-only page from the settings, signed in
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -12,15 +12,23 @@ env:
       ACCOUNT: ${output.handle}
       PASSWORD: ${PASSWORD}
 
-# The settings open what the app does not have yet on the web, signed in (the hand-off),
-# without asking for the password again.
+# The settings open what the app does not have on the web (the developers' pages, in アプリについて),
+# signed in (the hand-off), without asking for the password again.
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: settings }
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: settings-web }
-# The web's settings show the account's name only to that account, signed in.
+    env: { ID: settings-group-about }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: settings-dev }
+# Signed out, the web would show its sign-in page instead.
 - extendedWaitUntil:
-    visible: ${output.displayName}
+    visible: "(アクセストークン|Access tokens).*"
     timeout: 60000
+- tapOn: "(アクセストークン|Access tokens).*"
+# What the server answers for this account alone.
+- extendedWaitUntil:
+    visible: "(トークンはまだないよ|No tokens yet)"
+    timeout: 30000
