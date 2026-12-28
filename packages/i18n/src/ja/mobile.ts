@@ -359,7 +359,6 @@ export default {
   history: {
     recordingOff: "いまは履歴を記録してないよ。行った場所や通った道はここにのこらないよ",
     openPrivacy: "プライバシー設定をひらく",
-    memoPhotos: "写真 {{count}}枚はそのままのこるよ（写真の追加・削除はWebで）",
   },
   news: {
     opensAt: "{{host}} をブラウザでひらくよ",
