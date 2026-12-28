@@ -14,10 +14,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceChips } from "#/components/choice-chips";
+import { SelectField } from "#/components/form-rows";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { Gone, ListSkeleton, NotRead, notRead } from "#/components/page";
+import { Gone, ListSkeleton, NotRead, notRead, Section } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -120,19 +120,19 @@ function Saved({
       }
       header={
         <>
-          {collections.data && (
-            <ChoiceChips
-              rail
+          {/* A second rail over the kinds would look like the first; the web has a field on a phone too. */}
+          <Section>
+            <SelectField
               testID="bookmarks-collection"
               label={t("bookmarks.collections")}
               value={collectionId}
               onChange={onSelect}
-              options={collections.data.map((each) => ({
+              options={(collections.data ?? []).map((each) => ({
                 value: holdsEverything(each) ? "" : each.id,
                 label: `${collectionName(each)} ${each.itemCount}`,
               }))}
             />
-          )}
+          </Section>
           {selected && !holdsEverything(selected) && (
             <CollectionHeader collection={selected} mine onDeleted={() => onSelect("")} />
           )}

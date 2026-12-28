@@ -187,7 +187,8 @@ channel and a community.
 
   They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
   chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
-  narrowed or over another time is a chip.
+  narrowed or over another time is a chip. Two choices for one list are a field over the chips (`SelectField`), not two
+  rows of chips: the saved things' collection over their kind.
 - **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
   (`SearchFrame` on the web). It is above the chips and the list it searches.

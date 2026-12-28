@@ -118,11 +118,12 @@ describe("bookmarks", () => {
     const sent = serve();
     await show();
     expect(await screen.findByText("朝のノート、全文")).toBeOnTheScreen();
-    expect(await screen.findByText("あとで読む 1")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("bookmark-remove-n1"));
     await waitFor(() => expect(screen.queryByTestId("bookmark-n1")).toBeNull());
     expect(sent).toEqual(["remove n1"]);
     expect(said).toHaveBeenCalledWith("保存をやめたよ");
+    await fireEvent.press(screen.getByTestId("bookmarks-collection"));
+    expect(await screen.findByText("あとで読む 1")).toBeOnTheScreen();
   });
 
   it("filters what was saved by kind, and says when there is none of it", async () => {
@@ -139,10 +140,12 @@ describe("bookmarks", () => {
   it("offers no deleting of お気に入り, which everybody has", async () => {
     serve();
     await show();
+    await fireEvent.press(await screen.findByTestId("bookmarks-collection"));
     await fireEvent.press(await screen.findByTestId("bookmarks-collection-fav"));
     await fireEvent.press(await screen.findByTestId("collection-menu"));
     expect(await screen.findByTestId("sheet-edit")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-delete")).toBeNull();
+    await fireEvent.press(await screen.findByTestId("bookmarks-collection"));
     await fireEvent.press(screen.getByTestId("bookmarks-collection-c1"));
     expect(await screen.findByTestId("sheet-delete")).toBeOnTheScreen();
   });

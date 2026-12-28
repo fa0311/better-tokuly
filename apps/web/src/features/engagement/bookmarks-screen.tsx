@@ -10,6 +10,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -86,16 +87,35 @@ function Saved({
 
   return (
     <div className="grid gap-4 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-6">
-      <nav
-        aria-label={t("bookmarks.collections")}
-        className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-1 md:overflow-visible md:px-0"
-      >
-        {collections.isPending && <Skeleton className="h-10 w-28 shrink-0 md:w-full" />}
+      {/* A phone has no column for them; a second rail over the kinds would look like the first. */}
+      {collections.isLoadingError ? (
+        <Button
+          variant="secondary"
+          onClick={() => void collections.refetch()}
+          className="md:hidden"
+        >
+          {t("common:actions.retry")}
+        </Button>
+      ) : (
+        <SelectField
+          className="md:hidden"
+          label={t("bookmarks.collections")}
+          disabled={collections.isPending}
+          value={collectionId}
+          onChange={onSelect}
+          options={(collections.data ?? []).map((collection) => ({
+            value: holdsEverything(collection) ? "" : collection.id,
+            label: `${collectionName(collection)} ${collection.itemCount}`,
+          }))}
+        />
+      )}
+      <nav aria-label={t("bookmarks.collections")} className="hidden flex-col gap-1 md:flex">
+        {collections.isPending && <Skeleton className="h-11 w-full" />}
         {collections.isLoadingError && (
           <button
             type="button"
             onClick={() => void collections.refetch()}
-            className="flex h-10 w-28 shrink-0 items-center justify-center rounded-full bg-surface text-sm font-black text-ink-soft hover:text-ink md:w-full md:rounded-2xl"
+            className="flex h-11 w-full items-center justify-center rounded-2xl bg-surface text-sm font-black text-ink-soft hover:text-ink"
           >
             {t("common:actions.retry")}
           </button>
@@ -109,15 +129,13 @@ function Saved({
               aria-current={active ? "page" : undefined}
               onClick={() => onSelect(holdsEverything(collection) ? "" : collection.id)}
               className={cn(
-                "flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-black transition-colors md:h-11 md:rounded-2xl",
+                "flex h-11 items-center gap-2 rounded-2xl px-4 text-sm font-black transition-colors",
                 active
                   ? "sticker-sm bg-brand text-on-brand"
-                  : "bg-surface text-ink-soft hover:text-ink md:bg-transparent md:hover:bg-surface-2",
+                  : "text-ink-soft hover:bg-surface-2 hover:text-ink",
               )}
             >
-              <span className="max-w-40 truncate md:max-w-none md:flex-1 md:text-left">
-                {collectionName(collection)}
-              </span>
+              <span className="flex-1 truncate text-left">{collectionName(collection)}</span>
               <span className={cn("tabular-nums", active ? "opacity-80" : "text-ink-faint")}>
                 {collection.itemCount}
               </span>
