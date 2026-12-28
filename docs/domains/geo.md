@@ -552,7 +552,7 @@ were asked is held in memory only: written down, it would be a record of where i
 
 **Footprints are drawn on the live map and nowhere else**, as one layer: one person's cells out of the fog
 (`GetCells`; one's own with what is new since the last look, `GetRecap`, and how much of the region under the middle of
-the map is known, `GetStats` and the reverse geocoder), or everyone's, the turf below. The layer is on for as long as the map's
+the map is known, `GetStats` at that point), or everyone's, the turf below. The layer is on for as long as the map's
 address says so (`footprintsPath` in `@tokuly/core/map`); nothing about it is stored, and a restart opens the plain map.
 `/footprints` and `/map?panel=turf`, its addresses before, lead to it. What the bar says of one person's cells is
 `fogNote` and `fogLine` of `@tokuly/core/footprints`, the same in both apps: a person who keeps their cells is

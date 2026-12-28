@@ -1387,7 +1387,7 @@ function MoreRow({
   return (
     <Pressable
       testID={testID}
-      className={`min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2`}
+      className="min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2"
       accessibilityRole="button"
       onPress={onPress}
     >
