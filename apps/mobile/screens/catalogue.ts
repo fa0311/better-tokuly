@@ -685,6 +685,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/settings/chat-ai-memory.tsx": owner("_app/settings.chat-ai.memory.tsx"),
     "(app)/(pages)/settings/comments.tsx": owner("_app/settings.comments.tsx"),
     "(app)/(pages)/settings/appearance.tsx": owner("_app/settings.appearance.index.tsx"),
+    "(app)/(pages)/settings/theme.tsx": owner("_app/settings.appearance.theme.tsx"),
     "(app)/(pages)/settings/data.tsx": owner("_app/settings.data.tsx"),
     "(app)/(pages)/settings/notes.tsx": owner("_app/settings.notes.tsx"),
     "(app)/(pages)/settings/reactions.tsx": owner("_app/settings.reactions.tsx"),
@@ -696,8 +697,8 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/share.tsx": member("_app/share-in.tsx", {
       note: "opened without anything shared: the chooser the system's share sheet lands on",
     }),
-    "(app)/(pages)/web.tsx": member("_app/settings.appearance.theme.tsx", {
-      search: () => `path=${encodeURIComponent("/settings/appearance/theme")}`,
+    "(app)/(pages)/web.tsx": member("_app/settings.deck.tsx", {
+      search: () => `path=${encodeURIComponent("/settings/deck")}`,
       note: "a page only the web has, in the app's web screen",
     }),
   }),

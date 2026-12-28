@@ -44,6 +44,7 @@ import shorts from "./shorts";
 import spaces from "./spaces";
 import stamps from "./stamps";
 import stories from "./stories";
+import themeEditor from "./themeEditor";
 import video from "./video";
 import wallet from "./wallet";
 
@@ -66,6 +67,7 @@ export default {
   permissions,
   stories,
   shorts,
+  themeEditor,
   video,
   notes,
   notelists,

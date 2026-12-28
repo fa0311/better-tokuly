@@ -271,6 +271,7 @@ describe("the features on the seams", () => {
       "settings/security",
       "settings/security-log",
       "settings/server",
+      "settings/theme",
       "settings/totp",
       "share",
       "share-chat",

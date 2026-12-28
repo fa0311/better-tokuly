@@ -87,8 +87,6 @@ export default {
   },
   appearance: {
     hapticsHint: "ならべかえたりスワイプしたりすると、ブルッとふるえるよ",
-    themeEditor: "テーマエディタ",
-    themeEditorHint: "背景・文字・ボタンの色を自由に変えられるよ。Webでひらくよ",
   },
   settings: {
     webNote: "アプリのアカウントのまま、Webでひらくよ！",
