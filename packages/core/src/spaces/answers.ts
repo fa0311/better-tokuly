@@ -1,4 +1,4 @@
-import { answers, onlyOn } from "../answers";
+import { answers } from "../answers";
 
 /** What spaces says (`../answers`). */
 export const SPACES_ANSWERS = answers("spaces", {
@@ -36,20 +36,4 @@ export const SPACES_ANSWERS = answers("spaces", {
   "common:people.removed": "done",
   "toast.deleted": "done",
   "toast.unbanned": "done",
-  ...onlyOn("web", "there a call puts the room on hold; on a phone it ends it", {
-    "toast.pausedForCall": { tone: "told", icon: "📞" },
-    "toast.resumedAfterCall": { tone: "told", icon: "🎧" },
-    "toast.micDuringCall": { tone: "told", icon: "📞" },
-  }),
-  ...onlyOn(
-    "web",
-    "it sends people to the browser's settings, and has its devices to choose from",
-    {
-      "toast.noMicrophone": "failed",
-      "toast.deviceFailed": "failed",
-    },
-  ),
-  ...onlyOn("app", "it sends people to the phone's settings", {
-    "mobile:spaces.noMicrophone": "failed",
-  }),
 });

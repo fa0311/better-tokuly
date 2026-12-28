@@ -1,20 +1,14 @@
-import { useQueryClient } from "@tanstack/react-query";
+import type { VoiceSession } from "@tokuly/core/voice";
 import { router, usePathname } from "expo-router";
 import { LogOut, Mic, MicOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { sticker, useTheme } from "#/lib/theme";
-import {
-  type ActiveVenue,
-  leaveVenue,
-  toggleMicrophone,
-  useAudioSession,
-  useVoices,
-} from "./session";
 
 /** The screen of a venue: where the full view of what is playing lives. */
-function pathOf(venue: Pick<ActiveVenue, "kind" | "id">): string {
+function pathOf(venue: Pick<VoiceSession, "kind" | "id">): string {
   return venue.kind === "space" ? `/spaces/${venue.id}` : `/spaces/hangouts/${venue.id}`;
 }
 
@@ -27,17 +21,16 @@ const ABOVE_BOTTOM_BARS = 76;
  * The venue's own screen is the full player, so it is not shown there.
  */
 export function MiniPlayer() {
-  const active = useAudioSession((state) => state.active);
+  const active = useVoice((state) => state.active);
   const pathname = usePathname();
   if (!active || pathname.replace(/\/+$/, "") === pathOf(active)) return null;
   return <Pill active={active} />;
 }
 
-function Pill({ active }: { active: ActiveVenue }) {
+function Pill({ active }: { active: VoiceSession }) {
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const queryClient = useQueryClient();
   const voices = useVoices(active.kind, active.id);
   const status = active.micOn
     ? "room.micOn"
@@ -87,7 +80,7 @@ function Pill({ active }: { active: ActiveVenue }) {
           accessibilityLabel={t(active.micOn ? "room.mute" : "room.unmute")}
           accessibilityState={{ selected: active.micOn }}
           disabled={active.phase !== "connected"}
-          onPress={() => void toggleMicrophone(queryClient)}
+          onPress={() => void voice.toggleMicrophone()}
           hitSlop={4}
           className={`size-9 items-center justify-center rounded-full ${active.micOn ? "bg-lime" : "bg-surface"}`}
         >
@@ -102,7 +95,7 @@ function Pill({ active }: { active: ActiveVenue }) {
         testID="spaces-inside-bar-leave"
         accessibilityRole="button"
         accessibilityLabel={t(active.kind === "space" ? "common:people.leave" : "hangout.leave")}
-        onPress={() => void leaveVenue(queryClient)}
+        onPress={() => void voice.leave()}
         hitSlop={4}
         className="size-9 items-center justify-center rounded-full bg-danger"
       >

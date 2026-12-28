@@ -6,9 +6,9 @@ import { PaneSpinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { chooseAudioDevice, listAudioDevices } from "./session";
 
-const DEVICES = ["spaces", "devices"] as const;
+const DEVICES = ["voice", "devices"] as const;
 
-/** Which microphone and which speaker the rooms use, now and from here on. */
+/** Which microphone and which speaker talking uses, now and from here on. */
 export function DevicesDialog({
   open,
   onOpenChange,
@@ -16,7 +16,7 @@ export function DevicesDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
-  const { t } = useTranslation("spaces");
+  const { t } = useTranslation("voice");
   const queryClient = useQueryClient();
   const devices = useQuery({
     queryKey: DEVICES,

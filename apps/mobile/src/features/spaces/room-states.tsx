@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, spaces, toMillis } from "@tokuly/api";
-import { type Exit, isModerator, minutesOf } from "@tokuly/core/spaces";
+import { isModerator, minutesOf } from "@tokuly/core/spaces";
+import type { Exit } from "@tokuly/core/voice";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,12 +14,13 @@ import { EmptyState, NotRead } from "#/components/page";
 import { ContentActions, MoreAction, ShareAction } from "#/features/engagement/content-actions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
+import { voice } from "#/features/voice/session";
 import { useParticipants } from "./data";
 import { MySpaceActions } from "./my-space-actions";
 import { formatWhen } from "./parts";
 import { ReminderButton } from "./reminder-button";
 import { InvitesSheet } from "./room-sheets";
-import { acknowledgeExit, enterHangout, enterSpace } from "./session";
+import { enterHangout, enterSpace } from "./session";
 
 const Role = spaces.SpaceRole;
 
@@ -209,7 +211,7 @@ export function ExitNotice({ exit }: { exit: Exit }) {
     lost: "📶",
   }[exit.reason];
   const enter = () => {
-    acknowledgeExit();
+    voice.acknowledgeExit();
     if (exit.kind === "space") void enterSpace(queryClient, { id: exit.id, title: "" });
     else void enterHangout(queryClient, { id: exit.id, name: "", emoji: "" });
   };
@@ -230,7 +232,7 @@ export function ExitNotice({ exit }: { exit: Exit }) {
               center
               variant="ghost"
               onPress={() => {
-                acknowledgeExit();
+                voice.acknowledgeExit();
                 router.back();
               }}
             >

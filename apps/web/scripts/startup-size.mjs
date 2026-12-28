@@ -154,6 +154,9 @@
  * ふりかえり (#3126) is an entry of the navigation, and the addresses its kinds had read the query of its page before
  * anything else of it is loaded: the root had almost nothing left of its 287 kB and is at 287.1 kB. Its budget is
  * 291 kB, about 1.5 % above.
+ * The one voice session (#3168) is held by every signed-in page, since a call can ring on any of them and the
+ * question between two rooms may be asked there: 0.9 kB over the two sessions it replaces, on 222.5 kB. LiveKit and
+ * the choice of devices load when used. It is at 223.4 kB; its budget is 226 kB, about 1.2 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
