@@ -426,12 +426,20 @@ an icon, a description or a third choice.
   (`FloatingOffer` on the web).
 - An error that belongs to a field, a form or a screen is shown there (`TextField`, `FormError`, `ErrorNote`), not as a
   toast.
-- **A read that failed is not "not found" and not "nothing here".** In place of the content it says what went
-  wrong and offers another try (`LoadFailed`, in both apps); "not found" is only for what the server says is not
-  there, an empty state only for a read that came back empty.
+- **A read that failed is not "not found" and not "nothing here".** Every screen draws a read through `NotRead`
+  while `notRead(query)` (`components/ui/not-read.tsx` on the web, `components/page.tsx` in the app; the rule is
+  `packages/core/src/query/first-read.ts`): the skeleton while it is on its way, `LoadFailed` when it failed, which
+  says what went wrong and offers another try, `Gone` when it is not there. An empty state is only for a read that
+  came back empty. In a sheet, a panel of the map or a card among others it is `compact`.
+  `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a list of it, and says nothing when it
+  fails. A part that is an extra to its page may stay away then, and says so above the read:
+  `// Unread is quiet: <why>`.
+- **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
+  words everywhere, since the server does not always tell which. It takes the way on as its `action`; no screen has
+  a "not found" of its own. A link or a code that was never good (an invite, a sign-in code) says that instead.
 - **What is on screen stays when a later read fails.** The error takes the content's place only when nothing
   was read (`isLoadingError`, never `isError`: that one is also true over loaded rows), or when the server says that
-  the thing is not there any more. The web asks `readFailed(query)`, and `apps/web/lint/no-is-error.grit` fails an
+  the thing is not there any more. `notRead(query)` knows both, and `apps/web/lint/no-is-error.grit` fails an
   `isError`. A next page that failed says so under the rows with another try (`LoadMore`, given the query); a re-read
   that failed leaves the rows and says so once, quietly (the app: one toast from the query cache, `lib/query.ts`).
 - **A thing opened from a list shows at once what the list holds, and that too stays when its own read fails.** Not
@@ -439,7 +447,7 @@ an icon, a description or a third choice.
   `startingFrom` where the row is the whole thing (a conversation), `orHeld` where it is a part of it (a plan).
 - **Offline, the app's reads fail at once and say so**, and are read again by themselves when the network is back:
   what was read before stays on screen, a page that was never read says it is offline and comes back by itself
-  (`NotRead` with `notRead(query)`, for every screen whose content is a query), and a read the network swallowed
+  (`NotRead`), and a read the network swallowed
   gives up after a time. Nothing spins without an end. A composer opens without what it would like to know first:
   the server refuses what is not allowed.
 - **What an account may not do is not offered as the first choice**, by the rule in `packages/core` that mirrors the

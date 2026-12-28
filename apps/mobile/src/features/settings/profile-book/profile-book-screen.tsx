@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { create, identity } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
-import { ListSkeleton, LoadFailed, Page } from "#/components/page";
+import { ListSkeleton, NotRead, notRead, Page } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { adoptMe } from "../data";
@@ -37,14 +37,12 @@ export function ProfileBookScreen() {
   return (
     <Page testID="profile-book">
       <Text className="px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</Text>
-      {fresh.isPending ? (
-        <ListSkeleton rows={6} />
-      ) : fresh.isError ? (
-        <LoadFailed
+      {notRead(fresh) ? (
+        <NotRead
           testID="profile-book-failed"
           namespace={NS}
-          error={fresh.error}
-          retry={() => void fresh.refetch()}
+          query={fresh}
+          loading={<ListSkeleton rows={6} />}
         />
       ) : (
         <>

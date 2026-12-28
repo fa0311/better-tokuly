@@ -72,6 +72,9 @@ jobs:
       - uses: $/.github/actions/setup-js
       - run: pnpm lint:web
       - run: pnpm --filter @tokuly/mobile lint
+      # No screen says "nothing here" of what it could not read.
+      - run: node --test tools/ci/failed-reads-test.mjs
+      - run: tools/ci/failed-reads.mjs
 
   # The strings of both languages have the same keys, and somebody reads each: the last reader may go in
   # a change of any client, so this runs whatever was touched.

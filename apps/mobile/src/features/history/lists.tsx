@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { sticker, useTheme } from "#/lib/theme";
@@ -42,10 +42,8 @@ export function VisitsList() {
         value={period}
         onChange={setPeriod}
       />
-      {query.isPending ? (
-        <Spinner />
-      ) : query.isLoadingError ? (
-        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
+      {notRead(query) ? (
+        <NotRead query={query} loading={<Spinner />} namespace={NS} />
       ) : visits.length === 0 ? (
         period === "all" ? (
           <Nothing of="visits" />
@@ -116,10 +114,8 @@ export function NightsList() {
           onChange={setAwayOnly}
         />
       </Section>
-      {query.isPending ? (
-        <Spinner />
-      ) : query.isLoadingError ? (
-        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
+      {notRead(query) ? (
+        <NotRead query={query} loading={<Spinner />} namespace={NS} />
       ) : nights.length === 0 ? (
         all.length > 0 ? (
           <EmptyState emoji="🏠" title={t("nights.emptyAway")} />

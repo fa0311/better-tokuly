@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
@@ -110,10 +110,8 @@ export function HistoryCalendar() {
           </View>
         ))}
       </Card>
-      {query.isPending ? (
-        <Spinner />
-      ) : query.isLoadingError ? (
-        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
+      {notRead(query) ? (
+        <NotRead query={query} loading={<Spinner />} namespace={NS} />
       ) : active.length === 0 && isCurrent ? (
         <Nothing of="history" />
       ) : active.length === 0 ? (

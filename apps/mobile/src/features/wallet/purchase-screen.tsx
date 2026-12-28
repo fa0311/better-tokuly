@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { usePurchaseActions } from "./actions";
 import { usePurchase } from "./data";
@@ -53,20 +53,17 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
     : "";
   const format = (value: Date | undefined) =>
     value?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
+  const toList = (
+    <Button variant="secondary" onPress={() => router.replace("/wallet/purchases")}>
+      {t("purchases.title")}
+    </Button>
+  );
   return (
     <Page testID="wallet-purchase-screen">
       {notRead(query) ? (
-        <NotRead query={query} />
+        <NotRead query={query} gone={toList} />
       ) : !purchase ? (
-        <EmptyState
-          emoji="🧾"
-          title={t("purchases.notFound")}
-          action={
-            <Button variant="secondary" onPress={() => router.replace("/wallet/purchases")}>
-              {t("purchases.title")}
-            </Button>
-          }
-        />
+        <Gone action={toList} />
       ) : (
         <>
           <View className="rounded-card bg-surface p-5">

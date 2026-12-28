@@ -10,7 +10,7 @@ import { ScrollView, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
@@ -35,12 +35,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   const saveTo = useSaveTo();
   if (notRead(playlist)) return <NotRead query={playlist} />;
   const found = playlist.data;
-  if (!found)
-    return (
-      <View className="flex-1 bg-bg" testID="playlist-not-found">
-        <EmptyState emoji="🫥" title={t("playlist.notFound")} body={t("playlist.notFoundBody")} />
-      </View>
-    );
+  if (!found) return <Gone />;
   const name = playlistTitle(found, t);
   const list = found.shortId || found.id;
   const rows = items.data?.pages.flatMap((page) => page.items.filter((item) => item.video)) ?? [];

@@ -68,6 +68,7 @@ export function TagsPart({ extras }: PartProps) {
     },
   });
   const name = useStore(adder.store, (state) => state.values.name);
+  // Unread is quiet: a tag is typed as well without suggestions.
   const suggestions = useQuery({
     queryKey: ["identity", "tag-suggestions", category, name.trim()],
     queryFn: async () =>

@@ -10,6 +10,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { ListRow, Skeleton } from "#/components/ui/page";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -55,6 +56,7 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
   // Passkeys added before the server moved to an IP address stay listed, so
   // they can still be removed.
   const available = usePasskeysAvailable();
+  // Unread is quiet: only a hint about adding one hangs on it.
   const capabilities = useAuthCapabilities();
   const reading = read.isPending || capabilities.isLoading;
 
@@ -85,10 +87,16 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
 
   return (
     <Group title={t("security.passkeys.title")} lead={t("security.passkeys.lead")} flush>
-      {reading ? (
-        <Held>
-          <Skeleton className="m-1 h-14" />
-        </Held>
+      {notRead(read) || reading ? (
+        <NotRead
+          compact
+          query={read}
+          loading={
+            <Held>
+              <Skeleton className="m-1 h-14" />
+            </Held>
+          }
+        />
       ) : passkeys.length === 0 ? (
         <p className="px-3 py-3 text-sm text-ink-soft">{t("security.passkeys.empty")}</p>
       ) : (

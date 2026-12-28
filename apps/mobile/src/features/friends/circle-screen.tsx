@@ -18,7 +18,7 @@ import { Card, Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -142,15 +142,8 @@ export function CircleScreen({ circleId }: { circleId: string }) {
             <BellOff size={16} color={colors["ink-soft"]} />
             <Text className="flex-1 text-sm font-bold text-ink-soft">{t("silent")}</Text>
           </View>
-          {members.isPending ? (
-            <Spinner />
-          ) : members.isLoadingError ? (
-            <LoadFailed
-              compact
-              error={members.error}
-              namespace={NS.namespace}
-              retry={() => void members.refetch()}
-            />
+          {notRead(members) ? (
+            <NotRead query={members} loading={<Spinner />} compact namespace={NS.namespace} />
           ) : rows.length === 0 ? (
             <EmptyState
               emoji="🌟"
@@ -263,15 +256,8 @@ function Candidates({ circleId }: { circleId: string }) {
         autoCapitalize="none"
       />
       <ScrollView className="max-h-96" keyboardShouldPersistTaps="handled">
-        {candidates.isPending ? (
-          <Spinner />
-        ) : candidates.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={candidates.error}
-            namespace={NS.namespace}
-            retry={() => void candidates.refetch()}
-          />
+        {notRead(candidates) ? (
+          <NotRead query={candidates} loading={<Spinner />} compact namespace={NS.namespace} />
         ) : rows.length === 0 ? (
           <EmptyState
             emoji="🔍"

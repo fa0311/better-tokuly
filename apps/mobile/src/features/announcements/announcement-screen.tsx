@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useAnnouncement } from "./data";
 import { Markdown } from "./markdown";
@@ -20,31 +20,28 @@ export function AnnouncementScreen({ announcementId }: { announcementId: string 
   const detail = useAnnouncement(i18n.language, announcementId);
   const announcement = detail.data?.announcement;
 
-  if (detail.isPending)
-    return (
-      <Page testID="announcement-loading">
-        <Skeleton className="h-48 w-full rounded-card" />
-        <Skeleton className="h-72 w-full rounded-card" />
-      </Page>
-    );
-  if (notRead(detail))
-    return (
-      <Page testID="announcement-failed">
-        <NotRead query={detail} />
-      </Page>
-    );
+  const onward = (
+    <Button testID="announcement-back" onPress={() => router.replace("/announcements")}>
+      {t("backToList")}
+    </Button>
+  );
   if (!announcement)
     return (
-      <Page testID="announcement-gone" refresh={() => detail.refetch()}>
-        <EmptyState
-          emoji="🧭"
-          title={t("errors:ANNOUNCEMENT_NOT_FOUND")}
-          action={
-            <Button testID="announcement-back" onPress={() => router.replace("/announcements")}>
-              {t("backToList")}
-            </Button>
-          }
-        />
+      <Page testID="announcement-unread" refresh={() => detail.refetch()}>
+        {notRead(detail) ? (
+          <NotRead
+            query={detail}
+            loading={
+              <>
+                <Skeleton className="h-48 w-full rounded-card" />
+                <Skeleton className="h-72 w-full rounded-card" />
+              </>
+            }
+            gone={onward}
+          />
+        ) : (
+          <Gone action={onward} />
+        )}
       </Page>
     );
 

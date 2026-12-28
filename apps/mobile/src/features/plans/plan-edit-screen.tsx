@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { showRefusal, useAppForm } from "#/components/form";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { asViewer } from "./actions";
 import { usePlan, usePlanZone } from "./data";
 import { PlanFields } from "./plan-form";
@@ -16,11 +16,10 @@ import { PlanFields } from "./plan-form";
  * time or place tells everyone in the plan.
  */
 export function PlanEditScreen({ planId }: { planId: string }) {
-  const { t } = useTranslation("plans");
   const query = usePlan(planId);
   if (notRead(query)) return <NotRead query={query} />;
   const plan = query.data;
-  if (!plan) return <EmptyState emoji="🫥" title={t("plan.notFound")} />;
+  if (!plan) return <Gone />;
   return <EditForm plan={plan} />;
 }
 

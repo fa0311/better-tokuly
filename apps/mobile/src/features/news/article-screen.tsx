@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { HashtagLink } from "#/components/named-links";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { CommentThread } from "#/features/comments";
 import {
   ContentActions,
@@ -44,23 +44,18 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
     if (loadedId) recordClick(queryClient, { id: loadedId, clicked: alreadyClicked });
   }, [loadedId, queryClient]);
 
+  const toNews = <Button onPress={() => router.replace("/news")}>{t("article.backToNews")}</Button>;
   // An address that names no article is as gone as one that was taken away.
-  if (notRead(detail) && errorReason(detail.error) !== "INVALID_ID")
-    return <NotRead query={detail} namespace={NS} />;
-  if (!article) {
+  if (!article)
     return (
       <Page testID="news-article-gone">
-        <EmptyState
-          emoji="🫥"
-          title={t("article.goneTitle")}
-          body={t("article.goneBody")}
-          action={
-            <Button onPress={() => router.replace("/news")}>{t("article.backToNews")}</Button>
-          }
-        />
+        {notRead(detail) && errorReason(detail.error) !== "INVALID_ID" ? (
+          <NotRead query={detail} namespace={NS} gone={toNews} />
+        ) : (
+          <Gone action={toNews} />
+        )}
       </Page>
     );
-  }
 
   const url = safeArticleUrl(article.url);
   const subject = { type: common.SubjectType.NEWS_ARTICLE, id: article.id };

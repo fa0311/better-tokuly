@@ -8,7 +8,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { sticker, useTheme } from "#/lib/theme";
 import { useMakeHere } from "./community-actions";
@@ -38,7 +38,7 @@ export function EventsScreen({ handle }: { handle: string }) {
   const events = useEvents(c?.id ?? "", past);
   const list = itemsOf(events.data);
   if (notRead(query)) return <NotRead query={query} />;
-  if (!c) return <EmptyState emoji="🫥" title={t("notFound.title")} body={t("notFound.body")} />;
+  if (!c) return <Gone />;
   const tab = (value: boolean, label: string, testID: string) => (
     <Pressable
       testID={testID}

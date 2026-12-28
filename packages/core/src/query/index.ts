@@ -1,6 +1,7 @@
 // Exports only, no code of its own: every feature imports this file, and only the web's entry uses
 // `./writes`. Code here would make what the features share depend on the entry, and a circle there
 // stops the build from putting any shared code in the entry (#2189: 351 files before the first page).
+export { type FirstRead, notRead, unreadBecause } from "./first-read";
 export { orHeld, startingFrom } from "./held";
 export {
   HELD_ONCE_GC_MS,

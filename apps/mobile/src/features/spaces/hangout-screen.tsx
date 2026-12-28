@@ -23,7 +23,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { HeadsetButton } from "#/components/headset-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { FriendPicker } from "#/features/friends/friend-picker";
@@ -47,7 +47,6 @@ const Member = spaces.HangoutMemberState;
 
 /** `/spaces/hangouts/<id>`: a hangout, its voice room and its members. */
 export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
-  const { t } = useTranslation("spaces");
   const query = useHangout(hangoutId);
   const exit = useAudioSession((state) =>
     state.exit?.kind === "hangout" && state.exit.id === hangoutId ? state.exit : null,
@@ -61,7 +60,7 @@ export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
       ) : notRead(query) ? (
         <NotRead query={query} />
       ) : !hangout ? (
-        <EmptyState emoji="🔍" title={t("hangout.notFound")} body={t("hangout.notFoundBody")} />
+        <Gone />
       ) : hangout.viewer?.state === Member.INVITED ? (
         <Invitation hangout={hangout} />
       ) : (
