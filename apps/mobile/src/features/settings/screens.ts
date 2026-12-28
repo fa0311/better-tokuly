@@ -50,6 +50,10 @@ export default [
     options: () => ({ title: i18n.t("settings:security.device.title") }),
   },
   {
+    name: "settings/connected-apps",
+    options: () => ({ title: i18n.t("connectedApps:title") }),
+  },
+  {
     name: "settings/connections",
     options: () => ({ title: i18n.t("settings:sections.connections.title") }),
   },

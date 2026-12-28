@@ -21,10 +21,6 @@ export default {
     copied: "Address copied!",
     share: "Share the address",
   },
-  web: {
-    title: "Followers and key",
-    hint: "Manage your followers on other servers and the signing key on the web",
-  },
   off: {
     title: "Turn federation off?",
     body: "Other servers are told this account is gone. Your followers there are removed and the notes they got disappear.",
@@ -47,6 +43,7 @@ export default {
   followers: {
     title: "Followers on other servers",
     empty: "None yet",
+    actions: "Actions for {{address}}",
     remove: "Remove",
     block: "Block",
     more: "Show more",

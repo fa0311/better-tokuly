@@ -14,6 +14,7 @@ export const NAMESPACES = [
   "comments",
   "common",
   "community",
+  "connectedApps",
   "decisions",
   "emoji",
   "engagement",

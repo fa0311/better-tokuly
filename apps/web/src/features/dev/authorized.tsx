@@ -21,7 +21,7 @@ import { ScopeMeanings } from "./scope-picker";
 /** `/developers/authorized`: the applications that have access to the caller's account. */
 export function AuthorizedAppsScreen() {
   const handleOf = useHandleOf();
-  const { t } = useTranslation("dev");
+  const { t } = useTranslation("connectedApps");
   const queryClient = useQueryClient();
   const [revoking, setRevoking] = useState<dev.AuthorizedApp>();
 
@@ -37,7 +37,7 @@ export function AuthorizedAppsScreen() {
     mutationFn: (appId: string) => authorizationClient().revokeAuthorizedApp({ appId }),
     onSuccess: async () => {
       setRevoking(undefined);
-      toast.success(t("authorized.revoked"));
+      toast.success(t("revoked"));
       await queryClient.invalidateQueries({ queryKey: keys.authorized });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "dev" })),
@@ -45,8 +45,8 @@ export function AuthorizedAppsScreen() {
 
   const rows = apps.data?.pages.flatMap((page) => page.apps) ?? [];
   return (
-    <Page title={t("authorized.title")} back="/developers">
-      <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("authorized.lead")}</p>
+    <Page title={t("title")} back="/developers">
+      <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {apps.isPending ? (
         <Held>
           <Skeleton className="h-48" />
@@ -54,7 +54,7 @@ export function AuthorizedAppsScreen() {
       ) : readFailed(apps) ? (
         <Notice tone="danger">{errorMessage(apps.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (
-        <EmptyState emoji="🔐" title={t("authorized.empty")} body={t("authorized.emptyBody")} />
+        <EmptyState emoji="🔐" title={t("empty")} body={t("emptyBody")} />
       ) : (
         <ul className="flex flex-col gap-3">
           {rows.map((row) => (
@@ -67,22 +67,22 @@ export function AuthorizedAppsScreen() {
                       <EmojiText text={row.app?.name ?? ""} />
                     </p>
                     <p className="truncate text-sm text-ink-soft">
-                      {t("oauth.madeBy")} {handleOf({ user: row.app?.owner })}
+                      {t("madeBy")} {handleOf({ user: row.app?.owner })}
                     </p>
                   </div>
                 </div>
                 <p className="mt-3 text-xs font-bold text-ink-soft">
-                  {t("authorized.since")} <When at={row.authorizedAt} />
+                  {t("since")} <When at={row.authorizedAt} />
                   {row.lastUsedAt && (
                     <>
                       {" · "}
-                      {t("authorized.lastUsed")} <Ago at={row.lastUsedAt} />
+                      {t("lastUsed")} <Ago at={row.lastUsedAt} />
                     </>
                   )}
                 </p>
                 <details className="mt-2">
                   <summary className="cursor-pointer text-sm font-bold text-brand">
-                    {t("authorized.what", { count: row.scopes.length })}
+                    {t("what", { count: row.scopes.length })}
                   </summary>
                   <div className="mt-2">
                     <ScopeMeanings scopes={row.scopes} />
@@ -91,7 +91,7 @@ export function AuthorizedAppsScreen() {
                 <HeldWebhooks webhooks={row.webhooks} />
                 <div className="mt-3 flex justify-end">
                   <Button variant="danger" size="sm" onClick={() => setRevoking(row)}>
-                    {t("authorized.revoke")}
+                    {t("revoke")}
                   </Button>
                 </div>
               </Card>
@@ -103,9 +103,9 @@ export function AuthorizedAppsScreen() {
       <ConfirmDialog
         open={revoking !== undefined}
         onOpenChange={(open) => !open && setRevoking(undefined)}
-        title={t("authorized.revokeTitle", { name: revoking?.app?.name })}
-        description={t("authorized.revokeBody")}
-        confirmLabel={t("authorized.revoke")}
+        title={t("revokeTitle", { name: revoking?.app?.name })}
+        description={t("revokeBody")}
+        confirmLabel={t("revoke")}
         danger
         loading={revoke.isPending}
         onConfirm={() => revoking?.app && revoke.mutate(revoking.app.id)}

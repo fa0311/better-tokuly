@@ -160,7 +160,7 @@ export function ScopeChips({ scopes, className }: { scopes: string[]; className?
 
 /** Whether a webhook sends. */
 export function WebhookStatusChip({ status }: { status: dev.WebhookStatus }) {
-  const { t } = useTranslation("dev");
+  const { t } = useTranslation("connectedApps");
   return (
     <Chip
       className={cn(
@@ -168,7 +168,7 @@ export function WebhookStatusChip({ status }: { status: dev.WebhookStatus }) {
         status === dev.WebhookStatus.DISABLED && "bg-danger/15 text-danger",
       )}
     >
-      {t(`webhooks.status.${status}`)}
+      {t(`webhookStatus.${status}`)}
     </Chip>
   );
 }

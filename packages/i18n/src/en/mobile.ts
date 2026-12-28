@@ -447,7 +447,6 @@ export default {
     consent: {
       title: 'Allow "{{name}}"?',
       lead: "Somebody outside Tokuly made this app. You allow this app only, and only what is listed here.",
-      sensitive: "Sensitive",
       revokeHint: "You can withdraw this any time from the mini app's menu.",
       allow: "Allow",
       deny: "Not now",

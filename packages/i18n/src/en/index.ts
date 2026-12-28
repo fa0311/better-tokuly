@@ -11,6 +11,7 @@ import clips from "./clips";
 import comments from "./comments";
 import common from "./common";
 import community from "./community";
+import connectedApps from "./connectedApps";
 import decisions from "./decisions";
 import emoji from "./emoji";
 import engagement from "./engagement";
@@ -83,6 +84,7 @@ export default {
   quest,
   school,
   stamps,
+  connectedApps,
   decisions,
   emoji,
   engagement,

@@ -7,7 +7,7 @@ import { WebhookStatusChip } from "./parts";
  * under what it may do. Only its maker changes it; it ends with the access. Nothing without one.
  */
 export function HeldWebhooks({ webhooks }: { webhooks: dev.HeldWebhook[] }) {
-  const { t } = useTranslation("dev");
+  const { t } = useTranslation("connectedApps");
   if (webhooks.length === 0) return null;
   return (
     <section className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-3">
