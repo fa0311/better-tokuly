@@ -92,12 +92,6 @@
     {
       "reason": "To be built: #3088.",
       "calls": [
-        "community.CommunityEventService.cancelEvent",
-        "community.CommunityEventService.checkIn",
-        "community.CommunityEventService.checkInAttendee",
-        "community.CommunityEventService.deleteEvent",
-        "community.CommunityEventService.getCheckInCode",
-        "community.CommunityEventService.updateEvent",
         "emoji.EmojiService.clearRecentEmoji",
         "emoji.EmojiService.listNewestEmoji",
         "emoji.EmojiService.listPopularEmoji",
@@ -112,23 +106,8 @@
         "notes.NoteChannelService.unpinChannelNote",
         "notes.NoteChannelService.updateChannel",
         "notes.NoteService.listNoteQuotes",
-        "notify.InboxService.clearNotifications",
-        "notify.PushService.listDevices",
-        "notify.PushService.sendTestPush",
-        "plans.FreeService.getFreeStatus",
-        "plans.PlanService.removePlanParticipant",
-        "plans.PlanService.setPlanRole",
         "quest.StreakService.getStreak",
-        "shorts.ShortFeedService.markNotInterested",
-        "shorts.ShortFeedService.undoNotInterested",
-        "social.FollowService.updateFollowPrefs",
-        "social.FriendService.discoverNearby",
-        "spaces.SpaceService.deleteSpace",
-        "spaces.SpaceService.unbanUser",
-        "video.ChannelService.listRecommendedChannels",
-        "video.ChannelService.listSubscribers",
-        "video.PlaylistService.deletePlaylist",
-        "video.PlaylistService.updatePlaylist"
+        "social.FriendService.discoverNearby"
       ]
     }
   ],

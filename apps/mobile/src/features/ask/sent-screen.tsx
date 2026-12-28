@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
 import { askKeys } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -10,9 +11,9 @@ import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
+import { say } from "#/lib/say";
 import { boxAs, stillActive, useAskedQuestions } from "./data";
 import { Age, Picture, showAskError } from "./parts";
 
@@ -63,7 +64,7 @@ function SentRow({ question }: { question: ask.Question }) {
         const { account, client } = boxAs();
         try {
           await client.withdrawQuestion({ questionId: question.id });
-          if (stillActive(account)) toast.success(t("sent.withdrawn"));
+          if (stillActive(account)) say(ASK_ANSWERS, "sent.withdrawn");
         } catch (error) {
           if (stillActive(account)) showAskError(error);
         }

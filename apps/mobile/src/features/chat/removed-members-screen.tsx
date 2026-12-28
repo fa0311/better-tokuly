@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type groupInvites, toMillis } from "@tokuly/api";
 import { chatKeys, groupInviteQueries, mentionNameOf, personId } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -9,6 +10,7 @@ import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { inviteClient, useWho } from "./data";
 import { dateTime } from "./text";
 
@@ -26,7 +28,7 @@ export function RemovedMembersScreen({ conversationId }: { conversationId: strin
         userId: personId(member.user) ?? "",
       }),
     onSuccess: (_answer, member) =>
-      toast.success(t("invite.allowed", { name: nameOf({ user: who(member.user) }) })),
+      say(CHAT_ANSWERS, "invite.allowed", { name: nameOf({ user: who(member.user) }) }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: chatKeys.removedMembers(conversationId) }),

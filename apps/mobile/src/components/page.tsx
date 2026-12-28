@@ -9,7 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useOnline } from "#/components/offline-note";
-import { errorMessage, forAdults, notThere } from "#/lib/errors";
+import { errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 
@@ -210,7 +210,8 @@ export function LoadFailed({
   const body = online ? undefined : t("common:state.offlineBody");
   // For adults only: nothing went wrong, and trying again shows nothing else.
   const refused = online && forAdults(error);
-  if (online && notThere(error)) return <Gone compact={compact} />;
+  if (online && notThere(error))
+    return <Gone error={error} namespace={namespace} compact={compact} />;
   if (compact)
     return (
       <View testID={testID} className="items-center gap-3 rounded-2xl bg-surface-2 px-4 py-5">
@@ -255,36 +256,49 @@ export function LoadFailed({
 
 /**
  * What is not there for this person: deleted, taken down, over, or not theirs to see. The server does
- * not always tell which, so it is said in the same words everywhere. `action` is where to go instead.
+ * not always tell which, so it is said in the same words everywhere; given the `error` of the read, a
+ * reason the server did tell keeps its own words. `action` is where to go instead.
  */
 export function Gone({
+  error,
+  namespace,
   action,
   compact,
   testID = "gone",
 }: {
+  error?: unknown;
+  /** The namespace that holds the area's refusals. */
+  namespace?: string;
   action?: ReactNode;
   compact?: boolean;
   testID?: string;
 }) {
   const { t } = useTranslation("common");
+  const told = saysWhyNot(error);
+  const title = told ? errorMessage(error, namespace ? { namespace } : undefined) : t("state.gone");
   if (compact)
     return (
       <View testID={testID} className="items-center gap-1 rounded-2xl bg-surface-2 px-4 py-5">
-        <Text className="text-center text-sm font-bold text-ink-soft">{t("state.gone")}</Text>
-        <Text className="text-center text-xs text-ink-soft">{t("state.goneBody")}</Text>
+        <Text className="text-center text-sm font-bold text-ink-soft">{title}</Text>
+        {!told && <Text className="text-center text-xs text-ink-soft">{t("state.goneBody")}</Text>}
         {action && <View className="mt-2">{action}</View>}
       </View>
     );
   return (
     <View testID={testID}>
-      <EmptyState emoji="🫥" title={t("state.gone")} body={t("state.goneBody")} action={action} />
+      <EmptyState
+        emoji={told ? "🔒" : "🫥"}
+        title={title}
+        body={told ? undefined : t("state.goneBody")}
+        action={action}
+      />
     </View>
   );
 }
 
 /**
  * In place of the content while `notRead(query)`: `loading` (a spinner, or the screen's own
- * skeleton) while it is on its way, `Gone` when it is not there for this person, `LoadFailed` with
+ * skeleton) while it is on its way, `Gone` when it is not there for this person (in the server's own reason, if it told one), `LoadFailed` with
  * its other try when the read failed. A read that has come without the thing in it says `Gone` too.
  * Every screen draws its reads through it, so that none can say
  * "nothing here" of what it could not read (`tools/ci/failed-reads.mjs`).
@@ -320,7 +334,14 @@ export function NotRead({
     case "loading":
       return loading;
     default:
-      return <Gone action={gone} compact={compact} />;
+      return (
+        <Gone
+          error={reads.find((read) => notThere(read.error))?.error}
+          namespace={failed.namespace}
+          action={gone}
+          compact={compact}
+        />
+      );
   }
 }
 

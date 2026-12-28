@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type common, fromDate, spaces, toMillis } from "@tokuly/api";
 import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { answerSpace, parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   PLANNED_SPACE_FIELD_OF_REASON,
   SPACE_TAGS_MAX,
@@ -12,7 +13,6 @@ import {
   spaceTagsRule,
   spaceTitleRule,
 } from "@tokuly/core/spaces/rules";
-import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
@@ -21,6 +21,7 @@ import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { accountTimeZone, zonedMoment } from "#/lib/account-time";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useSpacesConfig } from "./api";
 import { adoptSpace, ensureAudioFocus } from "./session";
@@ -109,12 +110,12 @@ function Fields({
         if (!space) rememberSpace(queryClient, saved);
         void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
         onDone();
-        if (space) return void toast.success(t("toast.saved"));
+        if (space) return void say(SPACES_ANSWERS, "toast.saved");
         if ("credentials" in response) {
           void navigate({ to: "/spaces/$spaceId", params: { spaceId: saved.id } });
           await adoptSpace(queryClient, saved, response.credentials);
         } else {
-          toast.success(t("toast.scheduled"));
+          say(SPACES_ANSWERS, "toast.scheduled");
           void navigate({ to: "/spaces/$spaceId", params: { spaceId: saved.id } });
         }
       } catch (error) {

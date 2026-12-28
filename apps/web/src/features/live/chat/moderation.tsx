@@ -8,6 +8,7 @@ import {
   RESTRICT_REASON_LENGTH,
   rereadRestricted,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { RESTRICT_FIELD_OF_REASON, restrictReasonRule } from "@tokuly/core/live/rules";
 import { AtSign, Ban, Flag, Pin, Timer, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -21,6 +22,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient } from "../api";
 
@@ -53,11 +55,9 @@ export function RestrictDialog({
           reason: value.reason.trim(),
           deleteMessages: value.deleteMessages,
         });
-        toast.success(
-          t(value.seconds === 0 ? "moderation.banned" : "moderation.timedOut", {
-            name: nameOf({ user }),
-          }),
-        );
+        say(LIVE_ANSWERS, value.seconds === 0 ? "moderation.banned" : "moderation.timedOut", {
+          name: nameOf({ user }),
+        });
         rereadRestricted(queryClient, channelId);
         onOpenChange(false);
       } catch (error) {
@@ -154,7 +154,7 @@ export function MessageActions({
   const remove = useMutation({
     mutationFn: (messageId: string) => chatClient().deleteChatMessage({ messageId }),
     onSuccess: () => {
-      toast.success(t("chat.deleted"));
+      say(LIVE_ANSWERS, "chat.deleted");
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
@@ -162,7 +162,7 @@ export function MessageActions({
   const pin = useMutation({
     mutationFn: (messageId: string) => chatClient().pinChatMessage({ messageId }),
     onSuccess: () => {
-      toast.success(t("chat.pinned"));
+      say(LIVE_ANSWERS, "chat.pinned");
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),

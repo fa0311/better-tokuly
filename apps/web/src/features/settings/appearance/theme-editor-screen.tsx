@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import {
   type AccountColors,
   accountColors,
@@ -17,7 +18,6 @@ import { themeFile } from "@tokuly/core/theme/file";
 import type { ColorName } from "@tokuly/core/tokens";
 import { CircleCheck, Download, RotateCcw, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -25,6 +25,7 @@ import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { changeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
@@ -116,7 +117,7 @@ function Editor({ appearance }: { appearance: identity.AppearanceSettings }) {
     link.download = "tokuly-theme.json";
     link.click();
     URL.revokeObjectURL(url);
-    toast.success(t("actions.exported"));
+    say(SETTINGS_ANSWERS, "themeEditor:actions.exported");
   };
 
   return (
@@ -204,7 +205,7 @@ function Editor({ appearance }: { appearance: identity.AppearanceSettings }) {
         onConfirm={() => {
           change(NO_CUSTOM_COLORS);
           setResetting(false);
-          toast.success(t("reset.done"));
+          say(SETTINGS_ANSWERS, "themeEditor:reset.done");
         }}
       />
     </div>

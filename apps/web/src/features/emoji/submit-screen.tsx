@@ -3,13 +3,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { emoji as emojiApi } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode } from "@tokuly/core/emoji";
+import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { EMOJI_FIELD_OF_REASON } from "@tokuly/core/emoji/rules";
 import { BadgeCheck, Send } from "lucide-react";
-import { toast } from "sonner";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { showRefusal, useAppForm, useHeld } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient, useEmojiDetail } from "./api";
 import { syncCatalog } from "./catalog";
@@ -55,11 +56,11 @@ export function SubmitScreen() {
       if (sent?.state === emojiApi.EmojiState.APPROVED && sent.emoji) {
         // A trusted submitter's emoji is in the catalogue already: bring this browser's copy along.
         await syncCatalog();
-        toast.success(t("submit.added", { code: shortcode(sent.emoji.name) }));
+        say(EMOJI_ANSWERS, "submit.added", { code: shortcode(sent.emoji.name) });
         const params = { name: emojiPageParam(sent.emoji.name) };
         await guard.leave(() => navigate({ to: "/emoji/$name", params }));
       } else {
-        toast.success(t("submit.sent"));
+        say(EMOJI_ANSWERS, "submit.sent");
         await guard.leave(() => navigate({ to: "/emoji/submissions" }));
       }
     },
@@ -167,7 +168,7 @@ function EditForm({ detail }: { detail: emojiApi.EmojiDetail }) {
       } catch (error) {
         return showRefusal(formApi, error, EMOJI_FIELD_OF_REASON, "emoji");
       }
-      toast.success(t(rejected ? "submissions.resubmitted" : "submissions.saved"));
+      say(EMOJI_ANSWERS, rejected ? "submissions.resubmitted" : "submissions.saved");
       await queryClient.invalidateQueries({ queryKey: emojiKeys.all });
       await navigate({ to: "/emoji/submissions" });
     },

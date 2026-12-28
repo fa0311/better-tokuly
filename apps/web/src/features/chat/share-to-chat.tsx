@@ -1,11 +1,13 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement } from "@tokuly/api";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { api } from "#/lib/api";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { messageClient } from "./api";
 import { errorMessage } from "./errors";
@@ -92,7 +94,7 @@ export function ShareToChat({ open, onOpenChange, share, title, onShared }: Shar
         const { sent, refusal } = await shareInto(queryClient, share, to, value.note.trim());
         if (refusal) toast.error(errorMessage(refusal));
         if (sent.length > 0) {
-          toast.success(t("share.done", { count: sent.length }));
+          say(CHAT_ANSWERS, "share.done", { count: sent.length });
           onShared?.(sent);
           onOpenChange(false);
         }

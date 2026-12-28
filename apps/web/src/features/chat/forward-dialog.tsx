@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, maxItems } from "@tokuly/api";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { CornerUpRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { messageClient } from "./api";
 import { errorMessage } from "./errors";
@@ -43,7 +45,7 @@ export function ForwardDialog({
         clientId: crypto.randomUUID(),
       });
       for (const copy of response.messages) storeCreated(queryClient, copy);
-      toast.success(t("forward.done", { count: conversationIds.length }));
+      say(CHAT_ANSWERS, "forward.done", { count: conversationIds.length });
       onClose();
     } catch (error) {
       toast.error(errorMessage(error));

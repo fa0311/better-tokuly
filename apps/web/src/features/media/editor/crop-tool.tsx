@@ -1,8 +1,9 @@
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
+import { say } from "#/lib/say";
 import "react-easy-crop/react-easy-crop.css";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Segmented } from "#/components/ui/choice-chips";
 import { Slider } from "#/components/ui/slider";
@@ -92,7 +93,7 @@ export function CropTool({
       const name = file.name.replace(/\.[^.]+$/, "") || "picture";
       onApply(new File([blob], `${name}.${transparent ? "webp" : "jpg"}`, { type: blob.type }));
     } catch {
-      toast.error(t("editor.exportFailed"));
+      say(MEDIA_ANSWERS, "editor.exportFailed");
     } finally {
       setBusy(false);
     }

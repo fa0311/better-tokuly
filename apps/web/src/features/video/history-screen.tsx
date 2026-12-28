@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { toMillis, video } from "@tokuly/api";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { History, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -17,6 +18,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playbackClient, videoKeys } from "./api";
 import { VideoCard, VideoCardSkeleton } from "./video-card";
@@ -73,7 +75,7 @@ export function HistoryScreen() {
         ...page,
         items: page.items.filter((item) => item.video?.id !== videoId),
       })),
-    onSuccess: () => toast.success(t("history.removed")),
+    onSuccess: () => say(VIDEO_ANSWERS, "history.removed"),
     onError,
   });
   const clear = useMutation({
@@ -83,7 +85,7 @@ export function HistoryScreen() {
       setPages((page) => ({ ...page, items: [], page: undefined }));
       // Resume positions went with it: cards elsewhere lose their progress bars.
       void queryClient.invalidateQueries({ queryKey: videoKeys.feeds });
-      toast.success(t("history.cleared"));
+      say(VIDEO_ANSWERS, "history.cleared");
     },
     onError: (error) => {
       setClearing(false);
@@ -94,7 +96,7 @@ export function HistoryScreen() {
     mutationFn: (next: boolean) => playbackClient().setWatchHistoryPaused({ paused: next }),
     onMutate: (next) => setPages((page) => ({ ...page, paused: next })),
     onSuccess: ({ paused: now }) =>
-      toast.message(now ? t("history.pausedToast") : t("history.resumedToast")),
+      say(VIDEO_ANSWERS, now ? "history.pausedToast" : "history.resumedToast"),
     onError,
   });
 

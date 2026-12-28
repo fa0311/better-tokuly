@@ -12,10 +12,10 @@ import {
   moveClipRange,
   storeClip,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -24,6 +24,7 @@ import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
 import { attachVideo } from "#/lib/hls";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { clipClient, useStream } from "../api";
 import { useArchiveVideo } from "../archive";
@@ -151,13 +152,12 @@ function ClipForm({
 }
 
 function useCreateClip() {
-  const { t } = useTranslation("live");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: ReturnType<typeof clipRequest>) => clipClient().createClip(request),
     onSuccess: ({ clip }) => {
-      toast.success(t("clip.created"));
+      say(LIVE_ANSWERS, "clip.created");
       if (clip) {
         storeClip(queryClient, clip);
         void navigate({ to: "/clip/$clipId", params: { clipId: clip.shortId } });

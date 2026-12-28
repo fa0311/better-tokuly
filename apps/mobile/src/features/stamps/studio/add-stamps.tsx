@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media, stamp } from "@tokuly/api";
 import { isStampFile, nameFromFile, packChanged, STAMP_ADD_BATCH } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { Image } from "expo-image";
 import { FilePlus2, ImagePlus, Images, Scissors } from "lucide-react-native";
 import { useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { usePictureUpload } from "#/features/media/picture-upload";
 import type { LocalFile } from "#/features/media/upload";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS } from "../data";
 import { useStampMaker } from "../maker";
@@ -61,7 +63,7 @@ export function AddStamps({
         .pack,
     done: (pack) => {
       void packChanged(queryClient, pack, openAs);
-      toast.success(t("toast.stampsAdded", { count: 1 }));
+      say(STAMPS_ANSWERS, "toast.stampsAdded", { count: 1 });
     },
   });
 
@@ -75,7 +77,8 @@ export function AddStamps({
   });
   const add = async (chosen: NewStamp[], account: Account) => {
     const accepted = chosen.slice(0, room);
-    if (accepted.length < chosen.length) toast(t("studio.pack.tooMany", { count: room }));
+    if (accepted.length < chosen.length)
+      say(STAMPS_ANSWERS, "studio.pack.tooMany", { count: room });
     if (accepted.length === 0) return;
     setUpload({ done: 0, total: accepted.length });
     const ready: { assetId: string; name: string }[] = [];
@@ -101,7 +104,7 @@ export function AddStamps({
         if (!isActive(account)) return;
         void packChanged(queryClient, pack, openAs);
       }
-      if (ready.length > 0) toast.success(t("toast.stampsAdded", { count: ready.length }));
+      if (ready.length > 0) say(STAMPS_ANSWERS, "toast.stampsAdded", { count: ready.length });
     } catch (error) {
       if (!isActive(account)) return;
       toast.error(errorMessage(error, { namespace: NS }));
@@ -110,9 +113,12 @@ export function AddStamps({
     }
     const failed = accepted.length - ready.length;
     if (failed > 0)
-      toast.error(t("studio.pack.uploadFailed", { count: failed }), {
-        description: [...refusals.current].join("\n"),
-      });
+      say(
+        STAMPS_ANSWERS,
+        "studio.pack.uploadFailed",
+        { count: failed },
+        { detail: [...refusals.current].join("\n") },
+      );
   };
 
   const photos = useAddMedia({

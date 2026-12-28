@@ -11,6 +11,7 @@ import {
   uploadProblem,
   uploadStage,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { CircleCheck, FileVideo, Plus, RotateCw, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
 import { type OnTheMap, OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { playbackAgain, useVideo } from "../api";
@@ -84,7 +86,7 @@ export function UploadScreen() {
 
   const start = (file: File) => {
     if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(file.name)) {
-      toast.error(t("studio.upload.notVideo"));
+      say(VIDEO_ANSWERS, "studio.upload.notVideo");
       return;
     }
     startUpload(file, channel?.summary?.id ?? "", newUploadDetails(), {

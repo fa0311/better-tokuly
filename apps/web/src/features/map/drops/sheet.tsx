@@ -10,6 +10,7 @@ import {
   whomKey,
 } from "@tokuly/core/drops";
 import { dropPath } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { MapPin, PackageOpen, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ import { StampImage } from "#/features/stamps";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { dropClient, useNow } from "../data";
@@ -41,7 +43,7 @@ import { GiftNote, OwnGift } from "./gift";
  * no longer theirs to see, closes.
  */
 export function DropSheet({ id }: { id: string }) {
-  const { t, i18n } = useTranslation("map");
+  const { t } = useTranslation("map");
   const nameOf = useNameOf();
   const { stack, back, close } = useMapUi();
   const now = useNow(60_000);
@@ -49,9 +51,9 @@ export function DropSheet({ id }: { id: string }) {
   const gone = isNotFound(read.error) || read.data === null;
   useEffect(() => {
     if (!gone) return;
-    toast(i18n.getFixedT(null, "map")("drops.gone"));
+    say(MAP_ANSWERS, "drops.gone");
     close();
-  }, [gone, close, i18n]);
+  }, [gone, close]);
   const drop = gone ? undefined : read.data;
   const author = drop?.author;
   const when = drop && compactAge(toMillis(drop.placedAt), now);
@@ -109,7 +111,7 @@ function Sealed({ drop }: { drop: geo.Drop }) {
   const there = shares && seemsThere(own, drop);
   const open = useMutation({
     mutationFn: () => openDrop(queryClient, dropClient, drop.id, reportFreshFix),
-    onSuccess: () => toast.success(t("drops.opened")),
+    onSuccess: () => say(MAP_ANSWERS, "drops.opened"),
   });
   const refused = open.error && errorMessage(open.error, { namespace: "map" });
   const says = shares ? t(there ? "drops.here" : "drops.goThere") : t("drops.needLocation");
@@ -264,7 +266,7 @@ function DeleteDrop({ drop }: { drop: geo.Drop }) {
   const remove = useMutation({
     mutationFn: () => takeBackDrop(queryClient, dropClient, drop),
     onSuccess: () => {
-      toast.success(t("drops.deleted"));
+      say(MAP_ANSWERS, "drops.deleted");
       useMapUi.getState().close();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),

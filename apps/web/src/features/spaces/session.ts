@@ -18,13 +18,13 @@ import {
   whyOutsideHangout,
   whyOutsideSpace,
 } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import type { DisconnectReason, Room } from "livekit-client";
 import pRetry from "p-retry";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { askPermission } from "#/components/permission";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 import {
   audioSink,
   clearAudioSink,
@@ -33,6 +33,7 @@ import {
   startRoomAudio,
 } from "#/lib/livekit";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import { audioFocusHolder, claimAudioFocus, releaseAudioFocus } from "#/stores/audio-focus";
 import { hangoutClient, spaceClient } from "./api";
 
@@ -77,8 +78,6 @@ export const useAudioSession = create<SessionState>(() => ({ active: null, exit:
 /** The room or hangout this browser is in; `null` in none. */
 export const useCurrentVenue = () => useAudioSession((state) => state.active);
 
-const t = (key: string, options?: Record<string, unknown>) =>
-  i18n.t(key, { ns: "spaces", ...options });
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
 
 let room: Room | null = null;
@@ -433,7 +432,7 @@ export async function adoptSpace(
   } catch {
     if (mine !== generation) return;
     // The room exists and is the person's: they can come back in from its page.
-    toast.error(t("toast.connectFailed"));
+    say(SPACES_ANSWERS, "toast.connectFailed");
     await close();
   }
 }
@@ -576,7 +575,7 @@ function pauseForCall(): void {
       .moveToAudience({ spaceId: active.id, userId: "" })
       .catch(() => {});
   }
-  toast(t("toast.pausedForCall"), { icon: "📞" });
+  say(SPACES_ANSWERS, "toast.pausedForCall");
 }
 
 /** The call ended: the room can be heard again (the microphone stays off until the person turns it on). */
@@ -584,7 +583,7 @@ function resumeAfterCall(): void {
   if (!useAudioSession.getState().active) return;
   update({ paused: false });
   for (const element of sink().querySelectorAll("audio")) element.muted = false;
-  toast(t("toast.resumedAfterCall"), { icon: "🎧" });
+  say(SPACES_ANSWERS, "toast.resumedAfterCall");
 }
 
 interface CallPrompt {
@@ -615,7 +614,7 @@ export function ensureAudioFocus(): Promise<boolean> {
 async function setMicrophone(on: boolean): Promise<void> {
   if (!room) return;
   if (on && useAudioSession.getState().active?.paused) {
-    toast(t("toast.micDuringCall"), { icon: "📞" });
+    say(SPACES_ANSWERS, "toast.micDuringCall");
     return;
   }
   if (on && !(await askPermission("microphone"))) return;
@@ -624,7 +623,7 @@ async function setMicrophone(on: boolean): Promise<void> {
     update({ micOn: room.localParticipant.isMicrophoneEnabled });
   } catch {
     update({ micOn: false });
-    toast.error(t("toast.noMicrophone"));
+    say(SPACES_ANSWERS, "toast.noMicrophone");
   }
 }
 
@@ -675,7 +674,7 @@ export async function chooseAudioDevice(
   try {
     await room?.switchActiveDevice(kind, deviceId);
   } catch {
-    toast.error(t("toast.deviceFailed"));
+    say(SPACES_ANSWERS, "toast.deviceFailed");
   }
 }
 

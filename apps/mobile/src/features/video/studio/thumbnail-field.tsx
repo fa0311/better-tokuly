@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media, type video, video as videoApi } from "@tokuly/api";
 import { storeVideo } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -21,6 +22,7 @@ import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { RECORDED_BUFFER } from "#/lib/playback";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
 
@@ -65,7 +67,7 @@ export function ThumbnailField({
       if (!isActive(account)) return;
       if (updated) storeVideo(queryClient, videoKey, updated);
       setPicking(false);
-      toast.success(image ? t("studio.thumbnail.saved") : t("studio.thumbnail.reset"));
+      say(VIDEO_ANSWERS, image ? "studio.thumbnail.saved" : "studio.thumbnail.reset");
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "video" }));
     } finally {
@@ -178,7 +180,7 @@ function FramePicker({
       const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: JPEG_QUALITY });
       onUse({ uri: saved.uri, name: "thumbnail.jpg", type: "image/jpeg" });
     } catch {
-      toast.error(t("studio.thumbnail.captureFailed"));
+      say(VIDEO_ANSWERS, "studio.thumbnail.captureFailed");
     } finally {
       setCapturing(false);
     }

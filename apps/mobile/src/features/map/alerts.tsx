@@ -10,6 +10,7 @@ import {
   createAlert,
   isLabelled,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import type { FoundPlace } from "@tokuly/core/places";
 import { BellPlus, MapPinned, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -27,6 +28,7 @@ import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { PlaceFinder } from "#/features/places/place-finder";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { safetyClient, useFriendsById, usePlaceAlerts, words } from "./data";
 import { useLocations } from "./locations-store";
@@ -126,7 +128,7 @@ function NewAlert({
         language: i18n.language,
       }),
     onSuccess: ({ pending }) => {
-      toast.success(t(pending ? "safety.createdPending" : "safety.created"));
+      say(MAP_ANSWERS, pending ? "safety.createdPending" : "safety.created");
       onDone();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
@@ -231,7 +233,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
       safetyClient().respondPlaceAlert({ alertId: alert.id, approve }),
     onSuccess: (_, approve) => {
       alertsChanged(queryClient);
-      toast.success(t(approve ? "safety.approved" : "safety.declined"));
+      say(MAP_ANSWERS, approve ? "safety.approved" : "safety.declined");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
@@ -240,7 +242,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
     onSuccess: () => {
       alertsChanged(queryClient);
       setDeleting(false);
-      toast.success(t("safety.deleted"));
+      say(MAP_ANSWERS, "safety.deleted");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });

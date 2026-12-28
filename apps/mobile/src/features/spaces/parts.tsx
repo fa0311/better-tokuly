@@ -5,7 +5,8 @@ import { compactCount } from "@tokuly/core/engagement";
 import { insideOf } from "@tokuly/core/spaces";
 import { lightFormat } from "date-fns";
 import { router } from "expo-router";
-import { Headphones, Radio } from "lucide-react-native";
+import { BellOff, Headphones, Radio } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
@@ -62,7 +63,14 @@ export function Faces({
 }
 
 /** A room on a list: live or planned, who is on stage, which friends are inside. */
-export function SpaceCard({ space, testID }: { space: spaces.Space; testID?: string }) {
+export function SpaceCard({
+  space,
+  action,
+}: {
+  space: spaces.Space;
+  /** Controls under the card's text (remind me, start). */
+  action?: ReactNode;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
@@ -70,7 +78,7 @@ export function SpaceCard({ space, testID }: { space: spaces.Space; testID?: str
   const friend = space.friendsInside[0];
   return (
     <Pressable
-      testID={testID ?? "space-card"}
+      testID="space-card"
       accessibilityRole="button"
       accessibilityLabel={space.title}
       onPress={() => router.push(`/spaces/${space.id}`)}
@@ -80,9 +88,13 @@ export function SpaceCard({ space, testID }: { space: spaces.Space; testID?: str
       <View className="flex-row items-center gap-2">
         {live ? (
           <LiveMark />
-        ) : (
+        ) : space.state === spaces.SpaceState.SCHEDULED ? (
           <Text className="text-xs font-black text-brand">
             {formatWhen(toMillis(space.scheduledAt))}
+          </Text>
+        ) : (
+          <Text className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-black text-ink-soft">
+            {t(space.state === spaces.SpaceState.CANCELLED ? "state.cancelled" : "state.ended")}
           </Text>
         )}
         <Text className="text-xs font-bold text-ink-soft">
@@ -123,6 +135,7 @@ export function SpaceCard({ space, testID }: { space: spaces.Space; testID?: str
             : t("card.friendInside", { name: nameOf({ user: friend }) })}
         </Text>
       )}
+      {action && <View className="flex-row flex-wrap gap-2">{action}</View>}
     </Pressable>
   );
 }
@@ -148,9 +161,18 @@ export function HangoutCard({ hangout }: { hangout: spaces.Hangout }) {
         <Text className="text-3xl">{hangout.emoji || "🏠"}</Text>
       </View>
       <View className="flex-1 gap-1">
-        <Text numberOfLines={1} className="text-base font-black text-ink">
-          {hangout.name}
-        </Text>
+        <View className="flex-row items-center gap-1.5">
+          <Text numberOfLines={1} className="shrink text-base font-black text-ink">
+            {hangout.name}
+          </Text>
+          {hangout.viewer?.muted && (
+            <BellOff
+              size={15}
+              color={colors["ink-soft"]}
+              accessibilityLabel={t("hangout.mutedLabel")}
+            />
+          )}
+        </View>
         <Text className={`text-xs font-bold ${open ? "text-success" : "text-ink-soft"}`}>
           {open
             ? t("hangouts.inside", { count: hangout.insideCount })

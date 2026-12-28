@@ -19,6 +19,7 @@ import {
   seeEachOther,
   sosUserIds,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import type { MapPanelId } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
 import { readStorage } from "@tokuly/core/stored";
@@ -38,7 +39,6 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import * as v from "valibot";
 import { NotificationsBell } from "#/components/notifications-bell";
 import { onDemand } from "#/components/on-demand";
@@ -52,6 +52,7 @@ import { useCreateSubject } from "#/features/create/store";
 import { openQuickSearch } from "#/features/search";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -473,7 +474,6 @@ function StateBar() {
  * itself, and what else opens lies over its bar. The map stays where that wants it.
  */
 function ModesEnd({ asked }: { asked: boolean }) {
-  const { t } = useTranslation("map");
   const replaying = useReplaying();
   const meeting = useMeeting();
   const { data: sos } = useActiveSos();
@@ -482,12 +482,12 @@ function ModesEnd({ asked }: { asked: boolean }) {
   useEffect(() => {
     if (!replaying || !(alarm || live || asked || meeting)) return;
     endReplay();
-    if (alarm) toast(t("replay.sos"));
+    if (alarm) say(MAP_ANSWERS, "replay.sos");
   }, [replaying, alarm, live, asked, meeting]);
   useEffect(() => {
     if (!meeting || !alarm) return;
     endMeet();
-    toast(t("meet.sos"));
+    say(MAP_ANSWERS, "meet.sos");
   }, [meeting, alarm]);
   return null;
 }
@@ -1063,7 +1063,7 @@ function MapButtons() {
             label: t(turf && !calm ? "turf.hide" : "turf.show"),
             icon: <Hexagon />,
             refused: calm ? t("turf.calm") : undefined,
-            onSelect: () => (calm ? toast(t("turf.calm")) : setTurf(!turf)),
+            onSelect: () => (calm ? say(MAP_ANSWERS, "turf.calm") : setTurf(!turf)),
           },
           {
             id: "calm",

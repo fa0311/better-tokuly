@@ -56,11 +56,15 @@ export function ShortTile({
   );
 }
 
-/** Opens a short in the swipe feed of the list it was tapped in. */
-export function watch(context: FeedContext, short: shorts.Short): void {
+/** Opens a short in the swipe feed of the list it was tapped in, in that list's order. */
+export function watch(context: FeedContext, short: shorts.Short, sort?: number): void {
   router.push({
     pathname: "/shorts/watch",
-    params: { ...searchOfContext(context), start: short.shortId || short.id },
+    params: {
+      ...searchOfContext(context),
+      ...(sort ? { sort: String(sort) } : {}),
+      start: short.shortId || short.id,
+    },
   });
 }
 

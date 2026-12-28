@@ -1,13 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { spaces } from "@tokuly/api";
+import { common, spaces } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { router, Stack } from "expo-router";
 import {
   Bell,
   BellOff,
   Crown,
   Ellipsis,
+  Flag,
   LogOut,
   Mic,
   MicOff,
@@ -29,10 +31,12 @@ import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { hangoutClient, useHangout, useSpacesConfig } from "./data";
 import { HangoutForm } from "./hangout-form";
@@ -91,7 +95,7 @@ function Invitation({ hangout }: { hangout: spaces.Hangout }) {
       );
       if (!answered) return;
       if (accept) {
-        toast.success(t("toast.hangoutJoined"));
+        say(SPACES_ANSWERS, "toast.hangoutJoined");
       } else {
         forgetHangout(queryClient, hangout.id);
         router.back();
@@ -144,20 +148,21 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const viewer = hangout.viewer;
   const owner = Boolean(viewer?.owner);
   const [sheet, setSheet] = useState<"menu" | "invite" | "edit" | null>(null);
+  const [reporting, setReporting] = useState(false);
   const next = useNextStep(AFTER.hangoutMade, { invite: () => setSheet("invite") });
   useJustMade(
     hangout.id,
-    (step) => toast.success(t("toast.hangoutCreated"), step),
+    (step) => say(SPACES_ANSWERS, "toast.hangoutCreated", {}, step),
     () => next({ hangout: { id: hangout.id } }),
   );
   const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
   /** A change that answers with the hangout as it is afterwards. */
   const change = useMutation({
-    mutationFn: (run: { call(): Promise<{ hangout?: spaces.Hangout }>; done?: string }) =>
+    mutationFn: (run: { call(): Promise<{ hangout?: spaces.Hangout }>; said?(): void }) =>
       answerHangout(queryClient, hangout.id, run.call()),
     onSuccess: (_response, run) => {
       setSheet(null);
-      if (run.done) toast.success(run.done);
+      run.said?.();
     },
     onError: fail,
   });
@@ -179,7 +184,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
     }
     forgetHangout(queryClient, hangout.id);
     void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
-    toast.success(t(kind === "quit" ? "toast.hangoutQuit" : "toast.hangoutDeleted"));
+    say(SPACES_ANSWERS, kind === "quit" ? "toast.hangoutQuit" : "toast.hangoutDeleted");
     router.back();
   };
   const takeOut = (member: spaces.HangoutMember) =>
@@ -262,9 +267,19 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
         change.mutate({
           call: () =>
             hangoutClient().setHangoutMuted({ hangoutId: hangout.id, muted: !viewer?.muted }),
-          done: t(viewer?.muted ? "toast.noticesOn" : "toast.noticesOff"),
+          said: () => say(SPACES_ANSWERS, viewer?.muted ? "toast.noticesOn" : "toast.noticesOff"),
         }),
     },
+    ...(owner
+      ? []
+      : [
+          {
+            key: "report",
+            label: t("engagement:report.action"),
+            icon: <Flag size={20} color={colors.ink} />,
+            onPress: () => setReporting(true),
+          },
+        ]),
     {
       key: owner ? "delete" : "quit",
       label: t(owner ? "hangout.delete" : "common:people.leave"),
@@ -457,12 +472,16 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
                 hangoutId: hangout.id,
                 userIds: users.map((user) => user.id),
               }),
-            done: t("toast.invited", { count: users.length }),
+            said: () => say(SPACES_ANSWERS, "toast.invited", { count: users.length }),
           });
         }}
         onClose={() => setSheet(null)}
       />
       <HangoutForm visible={sheet === "edit"} hangout={hangout} onClose={() => setSheet(null)} />
+      <ReportSheet
+        subject={reporting ? { type: common.SubjectType.SPACE, id: hangout.id } : null}
+        onClose={() => setReporting(false)}
+      />
     </SafeAreaView>
   );
 }

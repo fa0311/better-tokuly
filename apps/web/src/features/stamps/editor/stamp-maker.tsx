@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media } from "@tokuly/api";
 import { nameFromFile, refreshHoldings, STAMP_META_FIELDS } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { ImagePlus } from "lucide-react";
 import { type DragEvent, useEffect, useState } from "react";
@@ -11,6 +12,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { CutoutEditor, type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useUploadState } from "#/lib/upload-stage";
 import { useTranslation } from "#/lib/use-translation";
@@ -67,7 +69,7 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
   const pick = (picked: File | undefined) => {
     if (!picked) return;
     if (!picked.type.startsWith("image/")) {
-      toast.error(t("editor.notAnImage"));
+      say(STAMPS_ANSWERS, "editor.notAnImage");
       return;
     }
     setFile(picked);
@@ -259,7 +261,7 @@ export function PersonalStampMaker({
       submitLabel={t("editor.personalSubmit")}
       onSubmit={async (made) => {
         await libraryClient().createPersonalStamp(made);
-        toast.success(t("toast.personalCreated"));
+        say(STAMPS_ANSWERS, "toast.personalCreated");
         await refreshHoldings(queryClient);
       }}
     />

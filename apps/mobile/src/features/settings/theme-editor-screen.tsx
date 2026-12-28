@@ -1,4 +1,5 @@
 import type { identity } from "@tokuly/api";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import {
   accountColors,
   type ContrastProblem,
@@ -24,6 +25,7 @@ import { LoadFailed, Page, Section, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { accountThemes, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useChangeSettings, useSettings } from "./data";
 import { LowContrast } from "./low-contrast";
@@ -88,7 +90,7 @@ function Editor({ appearance }: { appearance: identity.AppearanceSettings }) {
     });
     if (!yes) return;
     change(NO_CUSTOM_COLORS);
-    toast.success(t("reset.done"));
+    say(SETTINGS_ANSWERS, "themeEditor:reset.done");
   };
 
   return (

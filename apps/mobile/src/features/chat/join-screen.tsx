@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, groupInvites } from "@tokuly/api";
-import { chatKeys, groupInviteQueries } from "@tokuly/core/chat";
+import { chatKeys, GROUP_INVITE_REFUSALS, groupInviteQueries } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { JOIN_MESSAGE_MAX } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -13,13 +14,11 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { AnonymousNotice } from "./anonymous";
 import { inviteClient } from "./data";
 
 const Standing = groupInvites.GroupInviteStanding;
-
-/** Why an invite lets nobody in, or not this person: said in place of the group. */
-const REFUSALS = ["TOO_MANY_MEMBERS", "TOO_MANY_JOIN_REQUESTS", "REMOVED_FROM_GROUP"];
 
 /**
  * `/join/group/<code>`: what an invite to a group opens, as on the web: the group's name, picture
@@ -45,7 +44,7 @@ export function GroupInviteScreen({ code }: { code: string }) {
     onSuccess: ({ standing, conversation }) => {
       if (standing === Standing.MEMBER && conversation) {
         void queryClient.invalidateQueries({ queryKey: chatKeys.lists });
-        toast.success(t("invite.welcome"));
+        say(CHAT_ANSWERS, "invite.welcome");
         open(conversation.id);
       } else void refresh();
     },
@@ -54,14 +53,14 @@ export function GroupInviteScreen({ code }: { code: string }) {
   const cancel = useMutation({
     mutationFn: () => inviteClient().cancelGroupJoinRequest({ code }),
     onSuccess: () => {
-      toast(t("invite.cancelled"));
+      say(CHAT_ANSWERS, "invite.cancelled");
       void refresh();
     },
     onError: failed,
   });
 
   const refusal = preview.isError ? errorReason(preview.error) : undefined;
-  if (refusal === "INVITE_INVALID" || (refusal && REFUSALS.includes(refusal)))
+  if (refusal && GROUP_INVITE_REFUSALS.includes(refusal))
     return (
       <View className="flex-1 bg-bg" testID="group-invite-invalid">
         <EmptyState

@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ask, type MessageInitShape, toMillis } from "@tokuly/api";
 import { askKeys } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import {
   BOX_PROMPT_FIELD_OF_REASON,
   boxPromptRule,
@@ -10,7 +11,6 @@ import {
   mutedWordsRule,
 } from "@tokuly/core/ask/rules";
 import { Plus, X } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
@@ -21,6 +21,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient, useSenderBlocks, useSettings } from "./api";
 import { BOX_PROMPT_MAX, MUTED_WORD_MAX, MUTED_WORDS_MAX, parseMutedWords } from "./model";
@@ -163,7 +164,7 @@ function PromptField({
     onSubmit: async ({ value, formApi }) => {
       try {
         await onSave(value.prompt.trim());
-        toast.success(t("settings.promptSaved"));
+        say(ASK_ANSWERS, "settings.promptSaved");
       } catch (error) {
         showRefusal(formApi, error, BOX_PROMPT_FIELD_OF_REASON, "ask");
       }
@@ -288,7 +289,7 @@ function SenderBlocks() {
   const blocks = query.data?.pages.flatMap((page) => page.blocks) ?? [];
   const unblock = useMutation({
     mutationFn: (blockId: string) => boxClient().unblockSender({ blockId }),
-    onSuccess: () => toast.success(t("settings.unblocked")),
+    onSuccess: () => say(ASK_ANSWERS, "settings.unblocked"),
     onError: toastError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: askKeys.blocks }),
   });

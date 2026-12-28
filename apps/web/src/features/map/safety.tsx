@@ -8,6 +8,7 @@ import {
   SOS_TIMEOUT_MS,
   sosEnded,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyToUser } from "./camera";
 import { safetyClient, useActiveSos, useNow, usePlaceAlerts, words } from "./data";
@@ -47,7 +49,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
       safetyClient().respondPlaceAlert({ alertId: alert.id, approve }),
     onSuccess: (_response, approve) => {
       refresh();
-      toast.success(approve ? t("safety.approved") : t("safety.declined"));
+      say(MAP_ANSWERS, approve ? "safety.approved" : "safety.declined");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
@@ -56,7 +58,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
     onSuccess: () => {
       refresh();
       setDeleting(false);
-      toast.success(t("safety.deleted"));
+      say(MAP_ANSWERS, "safety.deleted");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
@@ -203,7 +205,6 @@ function SosTrigger() {
 
 /** Resolving my own SOS. */
 function useResolveSos() {
-  const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (sosId: string) =>
@@ -211,7 +212,7 @@ function useResolveSos() {
     onSuccess: (_, sosId) => {
       // The server said it is over: the banner comes down now, not after a second request.
       sosEnded(queryClient, sosId);
-      toast.success(t("sos.resolved"));
+      say(MAP_ANSWERS, "sos.resolved");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });

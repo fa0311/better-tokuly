@@ -2,7 +2,6 @@ import { create } from "@bufbuild/protobuf";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
-import type { TFunction } from "i18next";
 import { describe, expect, it, vi } from "vitest";
 import { applyOwnLiveEvent } from "./frames";
 
@@ -19,11 +18,7 @@ describe("the person's own stream", () => {
     const stop = list.subscribe(() => {});
 
     const onAir = create(live.StreamSummarySchema, { id: "s1", status: live.StreamStatus.LIVE });
-    applyOwnLiveEvent(
-      queryClient,
-      { case: "streamUpdated", value: onAir },
-      { t: ((key: string) => key) as TFunction<"live">, openClip: () => {} },
-    );
+    applyOwnLiveEvent(queryClient, { case: "streamUpdated", value: onAir }, () => {});
     // The first read was answered before the stream went on air.
     answers[0]?.([
       create(live.StreamSummarySchema, { id: "s1", status: live.StreamStatus.UPCOMING }),

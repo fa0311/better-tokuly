@@ -8,6 +8,7 @@ import {
   botHint,
   enableBot,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { shownName } from "@tokuly/core/hosts";
 import { Bot, ChevronRight, MessageCircle, NotebookPen } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -18,6 +19,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings, useAssistSettingsChange } from "./ai-settings";
 import { assistClient, chatKeys, conversationClient } from "./api";
@@ -56,7 +58,7 @@ export function useOpenBot(): () => Promise<chat.Conversation | undefined> {
  * Switches the bot on for the account, asking first who may receive what they ask it
  * (`question`, which the caller draws). `enable` resolves to whether it is on for them.
  */
-export function useEnableBot(done?: string): {
+export function useEnableBot(said?: () => void): {
   enable: () => Promise<boolean>;
   isPending: boolean;
   question: ReactNode;
@@ -89,7 +91,7 @@ export function useEnableBot(done?: string): {
         },
         (request) => assistClient().setBotEnabled(request),
       ),
-    done,
+    said,
   );
   return {
     // A failure was said already (`useAssistSettingsChange`).
@@ -276,7 +278,7 @@ export function BotMemoryLine({ message }: { message: chat.Message }) {
 export function BotOffBanner({ peer }: { peer?: common.UserSummary }) {
   const { t } = useTranslation("chat");
   const settings = useAssistSettings();
-  const { enable, isPending, question } = useEnableBot(t("bot.turnedOn"));
+  const { enable, isPending, question } = useEnableBot(() => say(CHAT_ANSWERS, "bot.turnedOn"));
   const data = settings.data;
   if (!data?.bot || !peer || peer.id !== data.bot.id) return null;
   const off = !data.botEnabled;
@@ -309,7 +311,7 @@ const MENTION_HINTS = {
 export function BotMentionHint({ text, className }: { text: string; className?: string }) {
   const { t } = useTranslation("chat");
   const settings = useAssistSettings();
-  const { enable, isPending, question } = useEnableBot(t("bot.turnedOn"));
+  const { enable, isPending, question } = useEnableBot(() => say(CHAT_ANSWERS, "bot.turnedOn"));
   const hint = botHint(settings.data, text);
   if (!hint) return null;
   return (
@@ -369,7 +371,7 @@ export function InviteBotButton({
             userIds: [bot.id],
           });
           if (response.conversation) putConversation(queryClient, response.conversation);
-          toast.success(t("bot.invited"));
+          say(CHAT_ANSWERS, "bot.invited");
           onAdded();
         } catch (error) {
           toast.error(errorMessage(error));

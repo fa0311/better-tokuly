@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type geo, identity, type social, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { mapKeys, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded, sosTold } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { Siren } from "lucide-react-native";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,8 +24,10 @@ import { ActionMain } from "#/features/engagement/action-tiles";
 import { useFriendActions } from "#/features/friends/actions";
 import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { safetyClient, useActiveSos, useFriendName } from "./data";
+import { useOverSheet } from "./map-sheet";
 import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
 
 /**
@@ -42,19 +45,21 @@ function SosHold() {
     vibrate("medium");
     startCountdown();
   };
-  const hold = Gesture.LongPress()
-    .withTestId("sos-hold")
-    .runOnJS(true)
-    .minDuration(SOS_HOLD_MS)
-    .maxDistance(80)
-    .onBegin(() => {
-      held.value = withTiming(1, { duration: SOS_HOLD_MS, easing: Easing.linear });
-    })
-    .onStart(start)
-    .onFinalize(() => {
-      cancelAnimation(held);
-      held.value = 0;
-    });
+  const hold = useOverSheet(
+    Gesture.LongPress()
+      .withTestId("sos-hold")
+      .runOnJS(true)
+      .minDuration(SOS_HOLD_MS)
+      .maxDistance(80)
+      .onBegin(() => {
+        held.value = withTiming(1, { duration: SOS_HOLD_MS, easing: Easing.linear });
+      })
+      .onStart(start)
+      .onFinalize(() => {
+        cancelAnimation(held);
+        held.value = 0;
+      }),
+  );
   return (
     <GestureDetector gesture={hold}>
       <View
@@ -207,7 +212,7 @@ export function MySos({ sos }: { sos: geo.Sos }) {
     mutationFn: () => safetyClient().resolveSos({ sosId: sos.id }, { timeoutMs: SOS_TIMEOUT_MS }),
     onSuccess: () => {
       sosEnded(queryClient, sos.id);
-      toast.success(t("sos.resolved"));
+      say(MAP_ANSWERS, "sos.resolved");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });

@@ -7,10 +7,10 @@ import {
   totpCodeRule,
   totpOrRecoveryCodeRule,
 } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Copy, Download, ShieldCheck, ShieldOff } from "lucide-react";
 import QRCode from "qrcode";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
@@ -20,6 +20,7 @@ import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { FormPasswordField } from "../account/password-field";
 import { keys, refreshMe } from "../data";
@@ -287,7 +288,7 @@ function TotpDisableDialog({ onClose }: { onClose(): void }) {
       setError(undefined);
       try {
         await accountClient().disableTotp({ code: value.code.trim() });
-        toast.success(t("settings:security.totp.disabled"));
+        say(SETTINGS_ANSWERS, "security.totp.disabled");
         void queryClient.invalidateQueries({ queryKey: keys.securityEvents });
         await refreshMe().catch(() => {});
         onClose();

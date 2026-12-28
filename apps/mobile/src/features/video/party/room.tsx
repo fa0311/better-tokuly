@@ -8,6 +8,7 @@ import {
   syncAction,
   videoKeys,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { useEventListener } from "expo";
 import { router, Stack } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -35,10 +36,10 @@ import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CaptionsButton, useCaptions, useStreams } from "../captions";
 import { alertError, useVideo } from "../data";
@@ -108,7 +109,7 @@ export function PartyRoomView({
   const setGuests = async (allowGuests: boolean) => {
     try {
       await room.client.updateParty({ partyId: party.id, allowGuests });
-      toast.success(allowGuests ? t("party.guestsOn") : t("party.guestsOff"));
+      say(VIDEO_ANSWERS, allowGuests ? "party.guestsOn" : "party.guestsOff");
       void room.reload();
     } catch (error) {
       alertError(error);

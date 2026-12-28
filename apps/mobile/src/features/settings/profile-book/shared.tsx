@@ -7,13 +7,13 @@ import {
   profileKeys,
   saveProfileExtras,
 } from "@tokuly/core/profile";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { type ReactNode, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Keyboard, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useSessionStore } from "#/features/session/store";
+import { say } from "#/lib/say";
 import { adoptMe } from "../data";
 
 export const NS = "profileBook";
@@ -30,7 +30,6 @@ export interface PartProps {
  * what was left alone does not count as changed. A refusal is thrown, for the part's form to place.
  */
 export function usePart({ extras }: PartProps) {
-  const { t } = useTranslation(NS);
   const query = useQueryClient();
   const [base, setBase] = useState(extras);
   const save = async (patch: ExtrasPatch, audiences: Partial<ExtrasAudiences> = {}) => {
@@ -52,7 +51,7 @@ export function usePart({ extras }: PartProps) {
     Keyboard.dismiss();
     setBase(stored);
     void query.invalidateQueries({ queryKey: profileKeys.profiles });
-    toast.success(t("saved"));
+    say(SETTINGS_ANSWERS, "profileBook:saved");
     return stored;
   };
   return { base, save };

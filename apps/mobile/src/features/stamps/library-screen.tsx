@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
 import { contextKey, dropRecent, refreshRecents, usageDays } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { LIBRARY_TABS, type LibraryTab } from "@tokuly/core/stamps/tabs";
 import { X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
@@ -22,6 +23,7 @@ import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import {
   NS,
   reorderInstalled,
@@ -206,7 +208,7 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
     done: () => {
       setTidying(false);
       void refreshRecents(queryClient);
-      toast.success(t("toast.recentsCleared"));
+      say(STAMPS_ANSWERS, "toast.recentsCleared");
     },
     failed,
   });
@@ -314,7 +316,7 @@ function AddBack({ pack }: { pack: stamp.PackSummary }) {
   const add = async () => {
     setBusy(true);
     try {
-      if (await setInstalled(queryClient, pack.id, true)) toast.success(t("toast.installed"));
+      if (await setInstalled(queryClient, pack.id, true)) say(STAMPS_ANSWERS, "toast.installed");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
     } finally {

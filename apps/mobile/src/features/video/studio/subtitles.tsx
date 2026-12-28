@@ -8,6 +8,7 @@ import {
   subtitleLanguageName,
   videoKeys,
 } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   SUBTITLE_FIELD_OF_REASON,
   SUBTITLE_LABEL_MAX,
@@ -31,10 +32,11 @@ import { pickFile } from "#/features/media/files";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { videoClient } from "../data";
 
-const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
+const sayWhy = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
 
 /** The subtitles tab of the editor: the video's tracks, and adding, editing, defaulting and deleting them. */
 export function SubtitlesTab({ videoId }: { videoId: string }) {
@@ -64,11 +66,12 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
       );
       if (!done) return;
       refresh();
-      toast.success(
-        isDefault ? t("studio.subtitles.defaultSet") : t("studio.subtitles.defaultCleared"),
+      say(
+        VIDEO_ANSWERS,
+        isDefault ? "studio.subtitles.defaultSet" : "studio.subtitles.defaultCleared",
       );
     } catch (error) {
-      say(error);
+      sayWhy(error);
     } finally {
       setBusy(null);
     }
@@ -87,9 +90,9 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
           );
           if (!done) return;
           refresh();
-          toast.success(t("studio.subtitles.deleted"));
+          say(VIDEO_ANSWERS, "studio.subtitles.deleted");
         } catch (error) {
-          say(error);
+          sayWhy(error);
         }
       },
     });
@@ -258,7 +261,7 @@ function SubtitleForm({
             : videoClient().addSubtitle({ videoId, ...fields, source }),
         );
         if (!done) return;
-        toast.success(track ? t("studio.subtitles.saved") : t("studio.subtitles.added"));
+        say(VIDEO_ANSWERS, track ? "studio.subtitles.saved" : "studio.subtitles.added");
         onDone();
       } catch (error) {
         showRefusal(formApi, error, SUBTITLE_FIELD_OF_REASON, "video");
@@ -274,12 +277,12 @@ function SubtitleForm({
       });
       if (!file) return;
       if ((file.size ?? 0) > SUBTITLE_FILE_MAX_BYTES) {
-        toast.error(t("errors:SUBTITLE_TOO_LARGE"));
+        say(VIDEO_ANSWERS, "errors:SUBTITLE_TOO_LARGE");
         return;
       }
       form.setFieldValue("content", await (await fetch(file.uri)).text());
     } catch (error) {
-      say(error);
+      sayWhy(error);
     }
   };
 

@@ -11,6 +11,7 @@ import {
   placeEmoji,
   placeKeys,
 } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import {
   CHECK_IN_FIELD_OF_REASON,
   CHECK_IN_MESSAGE_MAX,
@@ -26,9 +27,9 @@ import { showRefusal, useAppForm } from "#/components/form";
 import { LoadFailed, Page, Spinner } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { Field } from "#/components/text-field";
-import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { GazetteerCredit } from "#/features/history/parts";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import type { NamedPoint } from "./check-in-path";
 import { asAccount, isRecent, NS, placeClient, useDevicePosition, usePlace } from "./data";
@@ -108,9 +109,15 @@ function CheckInForm({
       void queryClient.invalidateQueries({ queryKey: mapKeys.happenings });
       void queryClient.invalidateQueries({ queryKey: mapKeys.happeningDays });
       const { place: at, center } = answer.visit ?? {};
-      toast.success(
-        t("checkIn.done"),
-        next(at ? { place: at } : center ? { point: { lat: center.lat, lng: center.lng } } : {}),
+      say(
+        PLACES_ANSWERS,
+        "checkIn.done",
+        {},
+        {
+          ...next(
+            at ? { place: at } : center ? { point: { lat: center.lat, lng: center.lng } } : {},
+          ),
+        },
       );
     },
   });

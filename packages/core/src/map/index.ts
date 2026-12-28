@@ -54,6 +54,7 @@ export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";
 export {
   GHOST_MODES,
+  GHOST_SAID,
   GHOST_SEARCH_FROM,
   GHOST_TIMERS,
   type GhostRow,

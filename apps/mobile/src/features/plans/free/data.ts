@@ -173,12 +173,18 @@ export function useEndFree() {
  */
 export function useAnswerFree() {
   const queryClient = useQueryClient();
-  const mark = (userId: string, answered: boolean) =>
+  const mark = (userId: string, answered: boolean) => {
     patchFreeStatuses(queryClient, (statuses) =>
       statuses.map((status) =>
         status.user?.id === userId ? { ...status, answeredByMe: answered } : status,
       ),
     );
+    // The same status as a profile shows it.
+    queryClient.setQueryData<plans.FreeStatus | null>(
+      planKeys.freeStatus(userId),
+      (status) => status && { ...status, answeredByMe: answered },
+    );
+  };
   return useMutation({
     mutationFn: ({ status, message = "" }: { status: plans.FreeStatus; message?: string }) =>
       asFreeViewer((service) =>
@@ -193,6 +199,7 @@ export function useAnswerFree() {
       showPlanError(error);
       // A status that is gone should leave the strip.
       void queryClient.invalidateQueries({ queryKey: planKeys.freeFriends });
+      void queryClient.invalidateQueries({ queryKey: planKeys.freeStatuses });
     },
   });
 }

@@ -1,5 +1,6 @@
 import { toMillis, video } from "@tokuly/api";
 import { formatAge, formatClock, formatCount } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -11,6 +12,7 @@ import { BeingChecked } from "#/components/being-checked";
 import { type NameOf, UserFace, useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useOwnPicture } from "#/lib/withheld";
 import { useSaveTo } from "./data";
 import { openSaveSheet } from "./save-sheet";
@@ -163,7 +165,8 @@ export function VideoCard({
     {
       key: "watch-later",
       label: t("save.watchLater"),
-      onPress: () => void saveTo("WL", summary, true),
+      onPress: () =>
+        void saveTo("WL", summary, true, () => say(VIDEO_ANSWERS, "save.addedWatchLater")),
     },
     { key: "save", label: t("save.toPlaylist"), onPress: () => openSaveSheet(summary) },
     ...menu,

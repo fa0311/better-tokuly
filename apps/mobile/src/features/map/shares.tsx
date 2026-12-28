@@ -3,6 +3,7 @@ import { type geo, toMillis } from "@tokuly/api";
 import { COPY_ANSWERS } from "@tokuly/core/copy/answers";
 import { compactDuration } from "@tokuly/core/format";
 import { createShare, revokeShare, runningShares, SHARE_DURATIONS } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { SHARE_FIELD_OF_REASON, SHARE_LABEL_MAX, shareLabelRule } from "@tokuly/core/map/rules";
 import { router } from "expo-router";
 import { Copy, Eye, Link2, Send, Trash2 } from "lucide-react-native";
@@ -50,7 +51,7 @@ export function SharesPanel({ now }: { now: number }) {
         const copy = share && canCopy();
         if (copy) await copyText(shareLink(share));
         if (copy) say(COPY_ANSWERS, "map:shares.createdCopied");
-        else toast.success(t("shares.created"));
+        else say(MAP_ANSWERS, "shares.created");
       } catch (error) {
         showRefusal(formApi, error, SHARE_FIELD_OF_REASON, "map");
       }
@@ -61,7 +62,7 @@ export function SharesPanel({ now }: { now: number }) {
     mutationFn: (share: geo.LiveShare) => revokeShare(queryClient, locationClient, share.id),
     onSuccess: () => {
       setRevoking(null);
-      toast.success(t("shares.revoked"));
+      say(MAP_ANSWERS, "shares.revoked");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });

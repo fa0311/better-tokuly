@@ -10,6 +10,7 @@ import {
   tripsOf,
   tripTo,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { Bike, Car, Footprints, Navigation, Plus, TrainFront } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { toast } from "sonner";
@@ -25,6 +26,7 @@ import { PlaceFinder } from "#/features/places/find-place";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -70,7 +72,7 @@ export function StartTripDialog({
   const start = useMutation({
     mutationFn: (to: TripDestination) => startTrip(queryClient, tripClient, { to, mode, notify }),
     onSuccess: () => {
-      toast.success(t("trips.started"));
+      say(MAP_ANSWERS, "trips.started");
       onOpenChange(false);
       setPicked(null);
       onStarted();
@@ -246,7 +248,7 @@ export function TripsPart() {
   const end = useMutation({
     mutationFn: (trip: geo.Trip) => endTrip(queryClient, tripClient, trip),
     onSuccess: () => {
-      toast.success(t("trips.ended"));
+      say(MAP_ANSWERS, "trips.ended");
       setEnding(null);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),

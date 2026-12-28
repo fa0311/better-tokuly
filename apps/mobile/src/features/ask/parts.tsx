@@ -1,6 +1,7 @@
 import { ask, type common, engagement, toMillis } from "@tokuly/api";
 import { charCount, hasEngagement, questionSubject } from "@tokuly/core/ask";
 import type { Subject } from "@tokuly/core/engagement";
+import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { compactAge } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -13,11 +14,13 @@ import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
 import { TextLinkCard } from "#/features/engagement/link-card";
+import { viewMyReports } from "#/features/engagement/report-sheet";
 import { currentAccount, isActive } from "#/features/session/account";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** An API failure in this area's words. */
@@ -218,7 +221,7 @@ export function ReportSheet({
     const mine = () => account !== null && isActive(account);
     try {
       await reports.createReport({ subject, category, text: "" });
-      if (mine()) toast.success(t("ask.report.sent"));
+      if (mine()) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });
     } catch (error) {
       if (mine()) showAskError(error);
     }

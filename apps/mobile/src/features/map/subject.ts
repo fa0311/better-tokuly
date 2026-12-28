@@ -7,12 +7,13 @@ import {
   NO_SUBJECT,
   type PostRef,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import {
   conversationClient,
   dropClient,
@@ -53,7 +54,6 @@ export function useMapSubject({
   /** What the address was about is open, or there is nothing to open. */
   onAnswered(): void;
 }): RefObject<boolean> {
-  const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const navigation = useNavigation();
   const myId = useMe()?.user?.id;
@@ -82,7 +82,7 @@ export function useMapSubject({
       .then(
         (found) => {
           if (asked.current !== subject) return;
-          if (!found) return void toast(t("subject.gone"));
+          if (!found) return void say(MAP_ANSWERS, "subject.gone");
           now.current.onFound(found);
           if (found.kind === "friend") follow([found.userId]);
           if (found.kind === "group") follow(found.userIds);

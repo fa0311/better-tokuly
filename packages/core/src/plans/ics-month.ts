@@ -1,7 +1,10 @@
+import type { QueryClient } from "@tanstack/query-core";
 import { plans, toDate } from "@tokuly/api";
-import { calendarKindOf, entryTitle, planIcsEvent } from "@tokuly/core/plans";
-import { localized } from "../countdown/model";
-import type { IcsEvent } from "../ics";
+import type { ClientSource } from "../query";
+import { localized } from "../quest/text";
+import { calendarKindOf, entryTitle } from "./calendar";
+import { type IcsEvent, planIcsEvent } from "./ics-event";
+import { planQueries } from "./queries";
 
 /**
  * The UID of an entry in a calendar file: one per item, whatever day it is
@@ -23,6 +26,31 @@ export function entryUid(entry: plans.CalendarEntry): string {
     default:
       return `birthday-${entry.user?.id ?? "unknown"}-${entry.date}`;
   }
+}
+
+/**
+ * The plans of a month's entries, by their ID: an entry only knows when a plan starts, the plan
+ * itself has its end, place and notes. One that cannot be read is left out, and written from its
+ * entry.
+ */
+export async function monthPlans(
+  queryClient: QueryClient,
+  client: ClientSource<typeof plans.PlanService>,
+  entries: plans.CalendarEntry[],
+): Promise<Map<string, plans.Plan>> {
+  const ids = new Set(
+    entries
+      .filter((entry) => entry.kind === plans.CalendarEntryKind.PLAN && entry.refId)
+      .map((entry) => entry.refId),
+  );
+  const loaded = await Promise.all(
+    [...ids].map((id) =>
+      queryClient
+        .fetchQuery({ ...planQueries.plan(client, id), staleTime: 30_000 })
+        .catch(() => null),
+    ),
+  );
+  return new Map(loaded.flatMap((plan) => (plan ? [[plan.id, plan] as const] : [])));
 }
 
 /**

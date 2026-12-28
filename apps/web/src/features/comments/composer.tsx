@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement, media } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
@@ -8,25 +8,26 @@ import {
   commentRefusal,
 } from "@tokuly/core/engagement/rules";
 import { beingChecked } from "@tokuly/core/media";
-import { ChevronDown, Clock, ImagePlus, SendHorizontal, Smile, X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Clock, ImagePlus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UploadVeil } from "#/components/being-checked";
-import { UserHandle, UserName, useHandleOf, useNameOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
+import {
+  Attached,
+  type ComposerAdd,
+  MessageComposer,
+  SpeakerChoice,
+  useComposerField,
+  usePeopleSuggestions,
+} from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
-import { Menu } from "#/components/ui/menu";
-import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { type MediaRules, useAddMedia } from "#/features/media";
-import { StampImage, StampPicker } from "#/features/stamps";
-import { profileClient } from "#/lib/api";
-import { cn } from "#/lib/cn";
+import { StampImage } from "#/features/stamps";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
-import { isInputMethodKey } from "#/lib/input-method";
 import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
-import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -36,10 +37,8 @@ import {
   updateThread,
   useCommentIdentities,
 } from "./api";
-
 import { withComment, withReply, withReplyCountMoved } from "./cache";
 import { formatClock } from "./clock";
-import { completeMention, mentionAtCaret } from "./text";
 import { useThread } from "./thread-context";
 
 const IMAGE: MediaRules = {
@@ -90,7 +89,6 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   const thread = useThread();
   const queryClient = useQueryClient();
   const me = useMe();
-  const field = useRef<HTMLTextAreaElement>(null);
   const fileInput = useAddMedia({
     rules: IMAGE,
     onAdd: ([file]) => void attachImage(file),
@@ -98,37 +96,26 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   });
 
   // Answering a reply starts with its author's handle, the way people expect a thread to read.
-  const [text, setText] = useState(() =>
-    replyTo?.parentId && replyTo.author?.user ? `@${replyTo.author.user.handle} ` : "",
-  );
-  const [active, setActive] = useState(Boolean(autoFocus));
-  const [focused, setFocused] = useState(false);
+  const field = useComposerField({
+    initial: () =>
+      replyTo?.parentId && replyTo.author?.user ? `@${replyTo.author.user.handle} ` : "",
+    completes: { mentions: "handles" },
+  });
+  const { text, input } = field;
+  const suggestions = usePeopleSuggestions(field);
+  // Opened on purpose by a tap on "reply".
+  useEffect(() => {
+    if (autoFocus) focusOnOpen(input.current);
+  }, [autoFocus, input]);
   const [stamp, setStamp] = useState<common.StampRef | null>(null);
   const [image, setImage] = useState<ImageDraft | null>(null);
   const [moment, setMoment] = useState<number | null>(null);
-  const [caret, setCaret] = useState(0);
-  const [mentionIndex, setMentionIndex] = useState(0);
-  const [mentionsDismissed, setMentionsDismissed] = useState(false);
 
   // Unread is quiet: the comment is written as oneself without the channels.
   const identities = useCommentIdentities(Boolean(me));
   const [chosenChannel, setChosenChannel] = useState<string | null>(null);
   const preferred = chosenChannel ?? thread.defaultChannelId ?? storedIdentity();
   const channel = identities.data?.find((candidate) => candidate.id === preferred);
-
-  const mention = mentionsDismissed ? null : mentionAtCaret(text, caret);
-  const mentionQuery = mention?.query ?? "";
-  // Unread is quiet: a name can be typed without the list that offers it.
-  const suggestions = useQuery({
-    queryKey: ["identity", "search", "mention", mentionQuery],
-    queryFn: async () =>
-      (
-        await profileClient().searchUsers({ query: mentionQuery, page: { limit: 6 } })
-      ).results.flatMap((result) => (result.user ? [result.user] : [])),
-    enabled: mentionQuery.length > 0,
-    staleTime: 60_000,
-  });
-  const suggested = mention && mentionQuery ? (suggestions.data ?? []) : [];
 
   // When the draft goes away its upload is called off, and its preview, a blob URL of this page, released.
   const previewUrl = image?.previewUrl;
@@ -171,11 +158,10 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
         updateThread(queryClient, thread.subject, (data) => withComment(data, comment, true));
       }
       if (!published) say(COMMENTS_ANSWERS, "composer.held");
-      setText("");
+      field.put("");
       setStamp(null);
       setImage(null);
       setMoment(null);
-      setActive(false);
       onPosted?.(comment);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "comments" })),
@@ -215,112 +201,88 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
     }
   };
 
-  const pickMention = (user: common.UserSummary) => {
-    if (!mention) return;
-    const next = completeMention(text, mention.start, caret, user.handle);
-    setText(next.text);
-    setCaret(next.caret);
-    setMentionIndex(0);
-    requestAnimationFrame(() => {
-      field.current?.focus({ preventScroll: true });
-      field.current?.setSelectionRange(next.caret, next.caret);
-    });
-  };
-
-  // What is being written here is not taken away by the next video starting.
-  useAttention(focused || text.trim() !== "" || stamp !== null || image !== null);
-
   const uploading = Boolean(image && !image.assetId);
   // The server's rule: words, or a stamp or image with them; at most 1000 characters as stored.
   const refusal = commentRefusal(text, stamp !== null || Boolean(image?.assetId));
-  const length = commentLength(text);
-  const canPost = !uploading && !post.isPending && refusal === undefined;
-  const submit = () => {
-    if (canPost) post.mutate();
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isInputMethodKey(event)) return;
-    if (suggested.length > 0) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setMentionIndex(
-          (index) =>
-            (index + (event.key === "ArrowDown" ? 1 : suggested.length - 1)) % suggested.length,
-        );
-        return;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        event.preventDefault();
-        pickMention(suggested[Math.min(mentionIndex, suggested.length - 1)]!);
-        return;
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMentionsDismissed(true);
-        return;
-      }
-    }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      submit();
-    } else if (event.key === "Escape" && onCancel && !text.trim()) {
-      onCancel();
-    }
-  };
+  const canPost = !uploading && refusal === undefined;
 
   if (!me?.user) return null;
-  const expanded = active || text.length > 0 || stamp !== null || image !== null;
-  const nowAt = thread.video ? Math.floor(thread.video.currentTime()) : 0;
+  const { video } = thread;
+  const adds: ComposerAdd[] = [
+    {
+      key: "photo",
+      label: t("composer.image"),
+      icon: <ImagePlus />,
+      disabled: Boolean(stamp),
+      onSelect: fileInput.open,
+    },
+  ];
+  // Chosen again it is the moment it is now: the choice stays where it was.
+  if (video)
+    adds.push({
+      key: "time",
+      label: t("composer.addTime"),
+      icon: <Clock />,
+      onSelect: () => setMoment(Math.floor(video.currentTime())),
+    });
+  const channels = identities.data ?? [];
 
   return (
-    <form
-      method="post"
-      className="flex items-start gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
+    <div className="flex items-start gap-3">
       <Avatar channel={channel} user={me.user} size={replyTo ? "xs" : "sm"} className="mt-1" />
-      <div className="relative min-w-0 flex-1">
-        <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
-          <textarea
-            ref={(node) => {
-              field.current = node;
-              // Opened on purpose by tapping "reply" or "edit".
-              if (autoFocus) focusOnOpen(node);
-            }}
-            value={text}
-            rows={1}
-            maxLength={COMMENT_INPUT_MAX}
-            placeholder={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
-            aria-label={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
-            className="field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-4 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-ink-faint"
-            onFocus={() => {
-              setActive(true);
-              setFocused(true);
-            }}
-            onBlur={() => setFocused(false)}
-            onChange={(event) => {
-              setText(event.target.value);
-              setCaret(event.target.selectionStart);
-              setMentionsDismissed(false);
-              setMentionIndex(0);
-            }}
-            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-            onKeyDown={onKeyDown}
-          />
-
-          {(stamp || image || moment !== null) && (
-            <div className="flex flex-wrap items-end gap-2 px-3 pb-2">
+      <MessageComposer
+        look="box"
+        className="flex-1"
+        testId="comment-composer"
+        field={field}
+        label={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
+        sendLabel={replyTo ? t("composer.reply") : t("composer.post")}
+        max={COMMENT_MAX}
+        length={commentLength(text)}
+        inputMax={COMMENT_INPUT_MAX}
+        suggestions={suggestions}
+        adds={adds}
+        stamp={{
+          onPick: (picked) => {
+            setImage(null);
+            setStamp(picked);
+          },
+          disabled: Boolean(image),
+        }}
+        about={
+          replyTo &&
+          onCancel && {
+            kind: "reply",
+            title: t("composer.replyingTo", { name: nameOf({ author: replyTo.author }) }),
+            onCancel,
+          }
+        }
+        above={
+          channels.length > 0 && (
+            <SpeakerChoice
+              title={t("composer.identity")}
+              value={channel?.id ?? ""}
+              onChange={chooseIdentity}
+              speakers={[
+                { id: "", user: me.user },
+                ...channels.map((each) => ({ id: each.id, channel: each })),
+              ].map((speaker) => ({
+                ...speaker,
+                label: `${nameOf(speaker)} (${handleOf(speaker)})`,
+              }))}
+            />
+          )
+        }
+        attached={
+          (stamp || image || moment !== null) && (
+            <div className="flex flex-wrap items-end gap-3 px-3 pt-2 pb-1">
               {stamp && (
-                <Attachment label={t("composer.removeStamp")} onRemove={() => setStamp(null)}>
+                <Attached label={t("composer.removeStamp")} onRemove={() => setStamp(null)}>
                   <StampImage stamp={stamp} size={72} />
-                </Attachment>
+                </Attached>
               )}
               {image && (
-                <Attachment label={t("composer.removeImage")} onRemove={() => setImage(null)}>
+                <Attached label={t("composer.removeImage")} onRemove={() => setImage(null)}>
                   <img
                     src={image.previewUrl}
                     alt=""
@@ -339,7 +301,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                       className="rounded-xl"
                     />
                   )}
-                </Attachment>
+                </Attached>
               )}
               {moment !== null && (
                 <span className="inline-flex h-8 items-center gap-1 rounded-full bg-brand-soft pr-1 pl-3 text-sm font-black text-brand-strong">
@@ -356,159 +318,14 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                 </span>
               )}
             </div>
-          )}
-
-          {expanded && (
-            <div className="flex flex-wrap items-center gap-1 border-t-2 border-line px-2 py-1.5">
-              <StampPicker
-                trigger={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("composer.stamp")}
-                    disabled={Boolean(image)}
-                  >
-                    <Smile className="size-5" />
-                  </Button>
-                }
-                onPick={(picked) => {
-                  setImage(null);
-                  setStamp(picked);
-                }}
-              />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("composer.image")}
-                disabled={Boolean(stamp)}
-                onClick={fileInput.open}
-              >
-                <ImagePlus className="size-5" />
-              </Button>
-              {fileInput.node}
-              {thread.video && moment === null && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="px-2.5"
-                  icon={<Clock className="size-4" />}
-                  onClick={() => setMoment(nowAt)}
-                  aria-label={t("composer.addTime", { time: formatClock(nowAt) })}
-                >
-                  {formatClock(nowAt)}
-                </Button>
-              )}
-              {(identities.data?.length ?? 0) > 0 && (
-                <Menu
-                  title={t("composer.identity")}
-                  align="start"
-                  trigger={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="max-w-40 px-2.5"
-                      aria-label={t("composer.identity")}
-                    >
-                      <span className="truncate">
-                        {channel ? nameOf({ channel }) : t("composer.asMyself")}
-                      </span>
-                      <ChevronDown className="size-4 shrink-0" />
-                    </Button>
-                  }
-                  actions={[
-                    {
-                      label: `${nameOf({ user: me.user })} (${handleOf({ user: me.user })})`,
-                      icon: <Avatar user={me.user} size="xs" />,
-                      onSelect: () => chooseIdentity(""),
-                    },
-                    ...(identities.data ?? []).map((candidate) => ({
-                      label: `${nameOf({ channel: candidate })} (${handleOf({ channel: candidate })})`,
-                      icon: <Avatar channel={candidate} size="xs" />,
-                      onSelect: () => chooseIdentity(candidate.id),
-                    })),
-                  ]}
-                />
-              )}
-              {/* Kept together and to the right, also when the row wraps on a narrow phone. */}
-              <div className="ml-auto flex items-center gap-1">
-                {length > COMMENT_MAX - 100 && (
-                  <span
-                    className={cn(
-                      "px-1 text-xs font-bold tabular-nums",
-                      length > COMMENT_MAX ? "text-danger" : "text-ink-faint",
-                    )}
-                  >
-                    {length}/{COMMENT_MAX}
-                  </span>
-                )}
-                {onCancel && (
-                  <Button variant="ghost" size="sm" onClick={onCancel}>
-                    {t("composer.cancel")}
-                  </Button>
-                )}
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!canPost}
-                  loading={post.isPending}
-                  icon={<SendHorizontal className="size-4" />}
-                >
-                  {replyTo ? t("composer.reply") : t("composer.post")}
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* `:` autocomplete: custom and Unicode emoji by name. */}
-        <EmojiSuggestBar
-          text={text}
-          caret={caret}
-          className="mt-1.5"
-          onComplete={(next) => {
-            setText(next.text);
-            setCaret(next.caret);
-            requestAnimationFrame(() => {
-              field.current?.focus({ preventScroll: true });
-              field.current?.setSelectionRange(next.caret, next.caret);
-            });
-          }}
-        />
-
-        {suggested.length > 0 && (
-          <div
-            role="listbox"
-            aria-label={t("composer.mentions")}
-            className="sticker absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-2xl bg-surface p-1.5"
-          >
-            {suggested.map((user, index) => (
-              <div
-                key={user.id}
-                role="option"
-                tabIndex={-1}
-                aria-selected={index === mentionIndex}
-                className={cn(
-                  "flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2",
-                  index === mentionIndex && "bg-surface-2",
-                )}
-                // Keep the caret in the field: a mouse press would otherwise blur it first.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => pickMention(user)}
-                onMouseEnter={() => setMentionIndex(index)}
-              >
-                <Avatar user={user} size="sm" />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-black">
-                    <UserName user={user} link={false} />
-                  </span>
-                  <UserHandle user={user} className="block text-xs text-ink-soft" />
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </form>
+          )
+        }
+        canSend={canPost}
+        sending={post.isPending}
+        onSend={() => post.mutate()}
+      />
+      {fileInput.node}
+    </div>
   );
 
   function chooseIdentity(channelId: string) {
@@ -519,28 +336,4 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
       // Private mode: the choice lasts for this page only.
     }
   }
-}
-
-function Attachment({
-  label,
-  onRemove,
-  children,
-}: {
-  label: string;
-  onRemove(): void;
-  children: ReactNode;
-}) {
-  return (
-    <span className="relative inline-block">
-      {children}
-      <button
-        type="button"
-        aria-label={label}
-        className="sticker-sm absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-surface"
-        onClick={onRemove}
-      >
-        <X className="size-3.5" />
-      </button>
-    </span>
-  );
 }

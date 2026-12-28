@@ -73,6 +73,7 @@ env:
       ACCOUNT: ${output.me}
       PASSWORD: ${PASSWORD}
 - tapOn: { id: "tab-shorts" }
+- tapOn: { id: "section-shorts" }
 - extendedWaitUntil:
     visible: { id: "shorts-feed" }
     timeout: 20000
@@ -101,14 +102,14 @@ env:
 - extendedWaitUntil:
     visible: { id: "comments-sheet" }
     timeout: 10000
-- tapOn: { id: "comment-input" }
+- tapOn: { id: "composer-input" }
 - inputText: "nice!"
 - tapOn:
-    id: "comment-send"
+    id: "composer-send"
     retryTapIfNoChange: false
 # Sent: the field is empty again and the comment is listed.
 - extendedWaitUntil:
-    notVisible: { id: "comment-input", text: "nice!" }
+    notVisible: { id: "composer-input", text: "nice!" }
     timeout: 15000
 - assertVisible: "nice!"
 # A tap above the sheet closes it.

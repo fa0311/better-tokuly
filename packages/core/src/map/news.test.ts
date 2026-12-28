@@ -27,7 +27,7 @@ describe("what is said of a pushed event", () => {
     expect(told({ case: "tripUpdated", value: trip("aoi", ACTIVE) })).toBeUndefined();
     expect(told({ case: "tripUpdated", value: trip("aoi", CANCELLED) })).toBeUndefined();
     expect(told({ case: "tripUpdated", value: trip("aoi", ARRIVED) })).toMatchObject({
-      tone: "success",
+      tone: "done",
       text: "trips.arrivedFriend Aoi",
       arrivedAt: { lat: 35, lng: 139 },
     });
@@ -58,8 +58,12 @@ describe("what is said of a pushed event", () => {
           resolvedAt: over ? timestampFromMs(1) : undefined,
         }),
       });
-    expect(sos("aoi")).toEqual({ tone: "alarm", text: "sos.friendTriggered Aoi" });
-    expect(sos("aoi", true)).toMatchObject({ tone: "plain", text: "sos.friendResolved Aoi" });
+    expect(sos("aoi")).toEqual({
+      tone: "failed",
+      staysMs: 15_000,
+      text: "sos.friendTriggered Aoi",
+    });
+    expect(sos("aoi", true)).toMatchObject({ tone: "told", text: "sos.friendResolved Aoi" });
     expect(sos("me")).toBeUndefined();
   });
 

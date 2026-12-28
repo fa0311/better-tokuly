@@ -3,6 +3,7 @@ import { geo } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
 import {
   GHOST_MODES,
+  GHOST_SAID,
   GHOST_SEARCH_FROM,
   GHOST_TIMERS,
   type GhostRow,
@@ -12,6 +13,7 @@ import {
   ghostSummary,
   mapKeys,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,6 +23,7 @@ import { UserRow } from "#/components/identity";
 import { SearchField } from "#/components/search-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import {
   locationClient,
@@ -37,8 +40,10 @@ export function useSetGhost() {
   return useMutation({
     mutationFn: (input: { userIds: string[]; mode: geo.GhostMode; durationSeconds: number }) =>
       locationClient().setGhostMode(input),
-    onSuccess: (response) =>
-      response.settings && queryClient.setQueryData(mapKeys.ghost, response.settings),
+    onSuccess: (response, { mode }) => {
+      if (response.settings) queryClient.setQueryData(mapKeys.ghost, response.settings);
+      say(MAP_ANSWERS, GHOST_SAID[ghostModeKey(mode)], {}, { id: "ghost-set" });
+    },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "map" }));
       void queryClient.invalidateQueries({ queryKey: mapKeys.ghost });

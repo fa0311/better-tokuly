@@ -71,6 +71,7 @@ export {
   canInvite,
   GROUP_INVITE_EXPIRIES,
   GROUP_INVITE_EXPIRY_DEFAULT,
+  GROUP_INVITE_REFUSALS,
   GROUP_INVITE_USES,
   groupInviteExpiryKey,
   groupInviteHref,

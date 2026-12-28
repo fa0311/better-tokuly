@@ -1,9 +1,10 @@
 import { durationLimit } from "@tokuly/core/errors";
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { Camera, Images, Paperclip } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
 import { Dialog } from "#/components/ui/dialog";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { acceptOf, admits, aspectShape, type MediaRules, toolsFor } from "./rules";
 
@@ -55,7 +56,6 @@ export function useAddMedia({
   testId = "media-library",
   label,
 }: AddMediaOptions): AddMedia {
-  const { t } = useTranslation("media");
   const [sheet, setSheet] = useState(false);
   const [camera, setCamera] = useState(false);
   /** What waits for the editor, in order. */
@@ -68,10 +68,10 @@ export function useAddMedia({
     const picked = [...incoming];
     if (picked.length === 0) return;
     const usable = picked.filter((file) => admits(rules, file));
-    if (usable.length < picked.length) toast.error(t("add.wrongKind"));
+    if (usable.length < picked.length) say(MEDIA_ANSWERS, "add.wrongKind");
     if (usable.length === 0) return;
     const room = Math.max(0, rules.max);
-    if (usable.length > room) toast.error(t("add.tooMany", { count: room }));
+    if (usable.length > room) say(MEDIA_ANSWERS, "add.tooMany", { count: room });
     const kept = usable.slice(0, room);
     if (!isFilled(kept)) return;
     if (kept.some((file) => toolsFor(given, file).length > 0))

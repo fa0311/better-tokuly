@@ -52,7 +52,8 @@ export function FreeScreen() {
     );
   return (
     <Page title={t("free.title")} back="/plans" wide>
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {/* On a phone the alerts come last: their list is read apart, and its length moves nothing. */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[auto_1fr]">
         <div className="flex flex-col gap-6">
           {notRead(board.paging) ? (
             <NotRead
@@ -70,10 +71,16 @@ export function FreeScreen() {
             <MyStatus status={mine} now={now} onEdit={() => setSetting(true)} />
           )}
           {mine && <Answers />}
-          <Alerts />
         </div>
-        <section>
-          <SectionTitle>{t("free.friendsTitle")}</SectionTitle>
+        <section className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <SectionTitle>
+            {/* Its place is known with the person's own status above it, of the same read. */}
+            {notRead(board.paging) ? (
+              <Skeleton>{t("free.friendsTitle")}</Skeleton>
+            ) : (
+              t("free.friendsTitle")
+            )}
+          </SectionTitle>
           {notRead(board.paging) ? (
             <NotRead
               query={board.paging}
@@ -95,6 +102,10 @@ export function FreeScreen() {
             </>
           )}
         </section>
+        {/* Their place is known with the length of what is above them. */}
+        <div className={board.paging.isPending ? "invisible" : undefined}>
+          <Alerts />
+        </div>
       </div>
       <SetFreeSheet open={setting} onOpenChange={setSetting} current={mine} />
     </Page>

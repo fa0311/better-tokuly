@@ -12,6 +12,7 @@ import {
   type StatusDuration,
   statusSeconds,
 } from "@tokuly/core/profile/status";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -26,6 +27,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useSessionStore } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { adoptMe } from "./data";
 
 /** ひとこと, as the web's `StatusCard`: what stands beside the name now, and its editor. */
@@ -92,7 +94,7 @@ function StatusSheet({
     });
     if (!done) return;
     void query.invalidateQueries({ queryKey: profileKeys.profiles });
-    toast.success(emoji || text ? t("profile.status.saved") : t("profile.status.cleared"));
+    say(SETTINGS_ANSWERS, emoji || text ? "profile.status.saved" : "profile.status.cleared");
     onClose();
   };
   const clear = useMutation({

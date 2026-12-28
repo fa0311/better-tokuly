@@ -8,6 +8,7 @@ import {
   resetDay,
   usedShare,
 } from "@tokuly/core/wallet";
+import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -16,6 +17,7 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { useSetSpendingLimit } from "./actions";
 import { useSpendingLimit } from "./data";
@@ -94,11 +96,9 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   const { t, i18n } = useTranslation("wallet");
   const save = useSetSpendingLimit((limitYen) => {
     form.reset();
-    toast.success(
-      limitYen === null
-        ? t("limit.cleared")
-        : t("limit.saved", { amount: yen(limitYen, i18n.language) }),
-    );
+    say(WALLET_ANSWERS, limitYen === null ? "limit.cleared" : "limit.saved", {
+      amount: limitYen === null ? undefined : yen(limitYen, i18n.language),
+    });
   });
   /** A limit chosen with one press. */
   const choose = (limitYen: bigint | null) =>

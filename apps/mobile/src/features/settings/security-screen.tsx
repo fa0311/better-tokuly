@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, identity, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { TOTP_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { router } from "expo-router";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
@@ -19,6 +20,7 @@ import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { adoptTotp } from "./data";
 import { PasskeysSection } from "./passkeys-section";
@@ -116,7 +118,7 @@ function DisableTotp({ onClose }: { onClose(): void }) {
         });
         if (!done) return;
         onClose();
-        toast(t("settings:security.totp.disabled"));
+        say(SETTINGS_ANSWERS, "security.totp.disabled");
       } catch (error) {
         setRefused(refuseFields(formApi, error, TOTP_FIELD_OF_REASON, "settings"));
       }
@@ -190,10 +192,9 @@ function SessionsSection() {
       if (failed?.status === "rejected") throw failed.reason;
     },
     onSuccess: (_, sessions) =>
-      toast(
-        sessions.length === 1
-          ? t("settings:security.sessions.revoked")
-          : t("settings:security.sessions.revokedOthers"),
+      say(
+        SETTINGS_ANSWERS,
+        sessions.length === 1 ? "security.sessions.revoked" : "security.sessions.revokedOthers",
       ),
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
     onSettled: () => query.invalidateQueries({ queryKey: securityKeys.sessions }),

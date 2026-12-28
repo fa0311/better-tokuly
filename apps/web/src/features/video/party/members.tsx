@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { partyMemberPowers, partyPerson, partyRole } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Crown, ShieldMinus, ShieldPlus, UserX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { RoleChip, UserRow } from "#/components/identity";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient } from "../api";
 import type { PartyRoom } from "./use-party";
@@ -44,7 +46,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       partyClient().removePartyMember({ partyId: party.id, memberId: member.id }),
     onSuccess: (_response, member) => {
       setConfirming(null);
-      toast.success(t("common:people.removed", { name: member.name }));
+      say(VIDEO_ANSWERS, "common:people.removed", { name: member.name });
       void room.reload();
     },
     onError,

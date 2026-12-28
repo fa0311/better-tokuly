@@ -1,0 +1,41 @@
+import { answers, onlyOn } from "../answers";
+
+/** What live says (`../answers`). */
+export const LIVE_ANSWERS = answers("live", {
+  "moderation.banned": "done",
+  "moderation.timedOut": "done",
+  "chat.deleted": "done",
+  "chat.pinned": "done",
+  "clip.created": "done",
+  "clip.renamed": "done",
+  "clip.deleted": "done",
+  "gift.otherSent": "done",
+  "gift.sent": "done",
+  "poll.created": "done",
+  "ingest.rotated": "done",
+  "moderation.added": "done",
+  "moderation.removed": "done",
+  "moderation.lifted": "done",
+  "raid.saved": "done",
+  "overlays.goalReset": "done",
+  "overlays.saved": "done",
+  "overlays.rotated": "done",
+  "overlays.deleted": "done",
+  "overlays.testSent": "done",
+  "overlays.created": "done",
+  "raid.done": "done",
+  "form.saved": "done",
+  "control.deleted": "done",
+  "form.created": "done",
+  "upcoming.reminderOn": "done",
+  "upcoming.reminderOff": "done",
+  "clip.readyToast": { tone: "done", step: "clip.open" },
+  "clip.failedToast": "failed",
+  ...onlyOn(
+    "web",
+    "the app keeps the chat's settings with the rest of the stream's (`form.saved`)",
+    {
+      "chatSettings.saved": "done",
+    },
+  ),
+});

@@ -20,6 +20,7 @@ import {
   skippedSuffices,
   withReport,
 } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState } from "react-native";
@@ -32,6 +33,7 @@ import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 import {
   currentPosition,
   type LocationAccess,
@@ -212,7 +214,7 @@ export async function refreshAccess(): Promise<void> {
 
 /** The account says yes: the OS asks for "while using the app" first, if it has not yet. */
 export async function turnOn(queryClient: QueryClient): Promise<void> {
-  const { userId } = useSharing.getState();
+  const { userId, choice } = useSharing.getState();
   if (!userId) return;
   const account = api();
   // The sharing card that called this is our explanation: the system's prompt comes from its tap.
@@ -230,6 +232,8 @@ export async function turnOn(queryClient: QueryClient): Promise<void> {
   if (api() !== account) return;
   try {
     await liftSharingDefault(account.service(geo.LocationService), queryClient);
+    // Refused by the system, nothing is shared yet: the card says how to go on.
+    if (choice !== "on" && access.foreground === "granted") say(MAP_ANSWERS, "sharing.turnedOn");
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "map" }));
   }
@@ -250,13 +254,16 @@ export async function stopSharing(): Promise<void> {
   await oweStop(userId);
   await stopBackground();
   useLocations.getState().setOwn(null);
-  await tellOwedStop(userId, account);
+  if ((await tellOwedStop(userId, account)) && api() === account)
+    say(MAP_ANSWERS, "sharing.stoppedToast");
 }
 
-/** Tries the owed stop again (the retry button, the app coming back to the screen). */
+/** Tries the owed stop again (the retry button). */
 export async function confirmStop(): Promise<void> {
   const { userId } = useSharing.getState();
-  if (userId) await tellOwedStop(userId, api());
+  const account = api();
+  if (userId && (await tellOwedStop(userId, account)) && api() === account)
+    say(MAP_ANSWERS, "sharing.stoppedToast");
 }
 
 async function stopBackground(): Promise<void> {
@@ -507,7 +514,8 @@ export function useOwnLocationSharing(): void {
       if (state !== "active") return;
       void refreshAccess();
       const sharing = useSharing.getState();
-      if (sharing.stopOwed && !sharesNow(sharing)) void confirmStop();
+      if (sharing.userId && sharing.stopOwed && !sharesNow(sharing))
+        void tellOwedStop(sharing.userId, api());
     });
     return () => {
       current = false;

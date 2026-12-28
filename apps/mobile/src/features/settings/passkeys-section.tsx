@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import * as WebBrowser from "expo-web-browser";
 import { Fingerprint, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -21,6 +22,7 @@ import { api } from "#/lib/api";
 import { useOnAppActive } from "#/lib/app-state";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { deviceModel } from "#/platform/device";
 import { makePasskey } from "#/platform/passkeys";
@@ -53,7 +55,7 @@ export function PasskeysSection() {
       }),
     onSuccess: (done) => {
       if (!done) return;
-      toast.success(t("settings:security.passkeys.removed"));
+      say(SETTINGS_ANSWERS, "security.passkeys.removed");
       changed();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
@@ -163,10 +165,10 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
           });
           const made = await makePasskey(begun.optionsJson);
           if ("why" in made) {
-            if (made.why === "exists") toast.error(t("errors:PASSKEY_EXISTS"));
-            else if (made.why === "expired") toast.error(t("errors:PASSKEY_EXPIRED"));
-            else if (made.why === "noPlace") toast.error(t("mobile:passkeys.noPlace"));
-            else if (made.why === "failed") toast.error(t("errors:PASSKEY_INVALID"));
+            if (made.why === "exists") say(SETTINGS_ANSWERS, "errors:PASSKEY_EXISTS");
+            else if (made.why === "expired") say(SETTINGS_ANSWERS, "errors:PASSKEY_EXPIRED");
+            else if (made.why === "noPlace") say(SETTINGS_ANSWERS, "mobile:passkeys.noPlace");
+            else if (made.why === "failed") say(SETTINGS_ANSWERS, "errors:PASSKEY_INVALID");
             return false;
           }
           await auth.finishPasskeyRegistration({
@@ -177,7 +179,7 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
           return true;
         });
         if (!done) return;
-        toast.success(t("settings:security.passkeys.addedToast"));
+        say(SETTINGS_ANSWERS, "security.passkeys.addedToast");
         onAdded();
         onClose();
       } catch (error) {

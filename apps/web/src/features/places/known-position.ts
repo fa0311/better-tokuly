@@ -1,9 +1,9 @@
 import type { LatLng } from "@tokuly/core/places";
+import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { askPermission } from "#/components/permission";
 import { currentPosition, permissionState } from "#/lib/permissions";
-import { useTranslation } from "#/lib/use-translation";
+import { say } from "#/lib/say";
 import { useLocations } from "#/stores/locations";
 
 export interface KnownPosition {
@@ -23,7 +23,6 @@ export interface KnownPosition {
  * they press what needs it (`locate`, with `reason` in the explanation).
  */
 export function useKnownPosition(enabled: boolean, reason?: string): KnownPosition {
-  const { t } = useTranslation("places");
   const tracked = useLocations((state) => state.own);
   const [read, setRead] = useState<LatLng | null>(null);
   const [reading, setReading] = useState(true);
@@ -63,7 +62,7 @@ export function useKnownPosition(enabled: boolean, reason?: string): KnownPositi
     reading: reading && !position,
     locate: () =>
       void askPermission("location", { reason }).then(async (granted) => {
-        if (granted && !(await ask(() => true))) toast.error(t("editor.noPosition"));
+        if (granted && !(await ask(() => true))) say(PLACES_ANSWERS, "editor.noPosition");
       }),
   };
 }

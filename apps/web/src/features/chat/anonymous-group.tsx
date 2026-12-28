@@ -7,6 +7,7 @@ import {
   SILENCE_TIMES,
   SLOW_MODE_TIMES,
 } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import {
   PERSONA_FIELD_OF_REASON,
   PERSONA_NAME_MAX,
@@ -27,6 +28,7 @@ import { ListRow } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { conversationClient } from "./api";
@@ -173,7 +175,7 @@ function PersonaDialog({
             color: value.color,
           }),
         );
-        toast.success(t("anonymous.personaSaved"));
+        say(CHAT_ANSWERS, "anonymous.personaSaved");
         onOpenChange(false);
       } catch (refusal) {
         const error = refuseFields(formApi, refusal, PERSONA_FIELD_OF_REASON, "chat");

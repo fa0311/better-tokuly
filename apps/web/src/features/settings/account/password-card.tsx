@@ -6,10 +6,12 @@ import {
   currentPasswordRule,
   PASSWORD_FIELD_OF_REASON,
 } from "@tokuly/core/session/rules";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { toast } from "sonner";
 import { NewPasswordHint } from "#/components/new-password-hint";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { accountClient } from "#/lib/api";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { keys, refreshMe } from "../data";
 import { Group } from "../shell/settings-page";
@@ -30,7 +32,10 @@ export function PasswordCard({ me }: { me: identity.Me }) {
           newPassword: value.next,
         });
         formApi.reset();
-        toast.success(hadPassword ? t("account.password.changed") : t("account.password.created"));
+        say(
+          SETTINGS_ANSWERS,
+          hadPassword ? "account.password.changed" : "account.password.created",
+        );
         // The server signed every other device out.
         void queryClient.invalidateQueries({ queryKey: keys.sessions });
         await refreshMe().catch(() => {});

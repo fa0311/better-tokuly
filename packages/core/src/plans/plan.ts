@@ -397,6 +397,29 @@ export function canInvite(plan: plans.Plan): boolean {
   );
 }
 
+export type ParticipantAction = "makeCoHost" | "makeGuest" | "handOver" | "remove";
+
+/**
+ * What the viewer can do about someone in the plan: the host gives and takes co-hosts and hands the
+ * plan over; the hosts take people out, a co-host only guests.
+ */
+export function participantActions(
+  plan: plans.Plan,
+  participant: plans.PlanParticipant,
+  viewerId: string | undefined,
+): ParticipantAction[] {
+  const { HOST, CO_HOST, GUEST } = plans.PlanRole;
+  if (
+    plan.status !== plans.PlanStatus.ACTIVE ||
+    participant.user?.id === viewerId ||
+    participant.role === HOST
+  )
+    return [];
+  if (plan.myRole === HOST)
+    return [participant.role === CO_HOST ? "makeGuest" : "makeCoHost", "handOver", "remove"];
+  return plan.myRole === CO_HOST && participant.role === GUEST ? ["remove"] : [];
+}
+
 /** The key of the short label for an answer under `rsvp.short` ("行く", "たぶん", ...). */
 export function rsvpKey(
   rsvp: plans.Rsvp,

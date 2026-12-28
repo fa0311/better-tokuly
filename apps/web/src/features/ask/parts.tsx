@@ -1,5 +1,6 @@
 import { ask, type common, media } from "@tokuly/api";
 import { charCount } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { beingChecked } from "@tokuly/core/media";
 import { ImagePlus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -204,7 +206,6 @@ export interface ImageAttachment {
  * else (the same upload on two anonymous items would link them).
  */
 export function useImageAttachment(): ImageAttachment {
-  const { t } = useTranslation("ask");
   const [state, setState] = useState<{
     previewUrl: string;
     assetId?: string;
@@ -225,7 +226,7 @@ export function useImageAttachment(): ImageAttachment {
 
   const pick = (file: File) => {
     if (!file.type.startsWith("image/")) {
-      toast.error(t("askForm.imageOnly"));
+      say(ASK_ANSWERS, "askForm.imageOnly");
       return;
     }
     clear();

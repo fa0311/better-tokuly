@@ -14,6 +14,7 @@ import {
   moveClipRange,
   storeClip,
 } from "@tokuly/core/live";
+import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -25,11 +26,11 @@ import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
 import { mediaUrl } from "#/lib/config";
 import { RECORDED_BUFFER } from "#/lib/playback";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { ClipRangePicker } from "./clip-range";
 import { useStream } from "./data";
@@ -269,7 +270,7 @@ function Publish({
       const clip = answer?.clip;
       if (!clip) return;
       storeClip(queryClient, clip);
-      toast.success(t("clip.created"));
+      say(LIVE_ANSWERS, "clip.created");
       router.replace(`/clip/${clip.shortId}`);
     },
   });

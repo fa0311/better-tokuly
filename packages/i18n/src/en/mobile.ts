@@ -93,8 +93,6 @@ export default {
     webNote: "Opens on the web, signed in as this account!",
     signOut: "Sign out",
     signOutAll: "Sign out everywhere",
-    signOutAllPending:
-      "You were offline: your other devices are signed out as soon as this phone is back online.",
     signOutDevice: "Sign every account out of this device",
     signOutDeviceConfirm:
       "Sign every account out of this device? Accounts you switch between are signed out too. Your other devices stay signed in.",
@@ -185,6 +183,7 @@ export default {
     },
     enable: "Turn on",
     disable: "Turn off on this device",
+    thisPhone: "this device",
     failed: "Couldn't register for push notifications. Try again in a little while",
     channels: {
       social: "Friends",
@@ -241,8 +240,6 @@ export default {
     posting: "Almost done…",
     paused: "Paused because you switched accounts. It picks up where it left off when you're back!",
     interrupted: "It stopped halfway. It'll pick up where it left off once you're online",
-    doneStory: "Story posted!",
-    doneShort: "Uploaded! It goes live once it's processed ⚡",
     videoFile: "Video replacement",
     doneVideoFile: "Uploaded! It swaps in by itself once it's processed 🔁",
     retry: "Try again",
@@ -311,7 +308,6 @@ export default {
     keepsAttachment: "The picture or stamp on it stays as it is",
     report: {
       title: "Why are you reporting this?",
-      sent: "Reported. Thanks for letting us know!",
       categories: {
         SPAM: "Spam or advertising",
         HARASSMENT: "Harassment or bullying",
@@ -366,6 +362,7 @@ export default {
   places: {
     noRecentPosition: "We can't find you. Turn location on, then try again",
     pinHint: "Move the map to put the pin on the spot",
+    tapPinHint: "Tap the map to put the pin there",
   },
   footprints: {
     recapSeen: "Got it!",
@@ -404,7 +401,6 @@ export default {
       remove: "Remove",
       removeTitle: "Remove “{{name}}”?",
       removeLead: "It leaves your recently used, and what you allowed it is taken back.",
-      removed: "Removed",
     },
     store: {
       mine: "Recently used",
@@ -422,7 +418,6 @@ export default {
       open: "Menu",
       reload: "Reload",
       revoke: "Withdraw permissions",
-      revoked: "Permissions withdrawn",
       report: "Report",
     },
     consent: {

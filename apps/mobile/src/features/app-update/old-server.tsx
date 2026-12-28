@@ -4,10 +4,10 @@ import { ownName } from "@tokuly/core/hosts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
-import { toast } from "#/components/toast";
 import { api, versionGate } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 import { realtime } from "#/lib/realtime";
+import { explain } from "#/lib/say";
 import { Blocked } from "./blocked";
 
 /**
@@ -24,7 +24,7 @@ export function OldServer({ otherServer }: { otherServer: React.ReactNode }) {
     const check = await checkServer(SERVER_URL);
     setAsking(false);
     if (check !== "ok") {
-      toast(
+      explain(
         t(check === "unreachable" || check === "notTokuly" ? "errors:network" : `errors:${check}`),
       );
       // It went past the app meanwhile: now it is the app that has to be updated.

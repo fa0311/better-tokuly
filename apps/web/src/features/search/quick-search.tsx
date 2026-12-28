@@ -5,9 +5,9 @@ import { ArrowDown, ArrowUp, CornerDownLeft, Search, X } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Modal } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
+import { useHasKeyboard } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 import { submitSearch } from "./api";
-import { useHasKeyboard } from "./hooks";
 import { closeQuickSearch, usePalette } from "./palette";
 import {
   SuggestionInput,

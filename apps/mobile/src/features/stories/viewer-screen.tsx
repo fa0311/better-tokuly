@@ -18,6 +18,7 @@ import {
   storyPosts,
   storyReply,
 } from "@tokuly/core/stories";
+import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -68,6 +69,7 @@ import i18n from "#/lib/i18n";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { StoryGround } from "./cover";
 import { storyClient, useArchivedStories, useHighlight, useStory, useUserStories } from "./data";
@@ -177,7 +179,7 @@ export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
   const missing = !snapshot.current && query.isFetchedAfterMount && !query.isFetching && !failed;
   useEffect(() => {
     if (!missing) return;
-    toast(t("page.gone"));
+    say(STORIES_ANSWERS, "page.gone");
     leave();
   }, [missing, t]);
   if (snapshot.current)
@@ -235,7 +237,7 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
   useEffect(() => {
     // Nothing to play (deleted, or nothing of it is the viewer's to see): say so and leave.
     if (missing && !failed) {
-      toast(t("page.gone"));
+      say(STORIES_ANSWERS, "page.gone");
       router.back();
     }
   }, [missing, failed, t]);
@@ -459,7 +461,7 @@ function Player({
     try {
       const { id } = reel.user;
       await asAccount(() => replyInChat(queryClient, id, storyReply(story, text)));
-      toast(t("viewer.replied"));
+      say(STORIES_ANSWERS, "viewer.replied");
     } catch (error) {
       // Back in the field, unless something else is being written by now.
       setReply((current) => (current.text ? current : { storyId: story.id, text }));
@@ -472,7 +474,7 @@ function Player({
       if (!(await asAccount(() => storyClient().deleteStory({ storyId: story.id })))) return;
       setRemoved(new Set(removed).add(story.id));
       removeStory(queryClient, story.id);
-      toast(t("viewer.deleted"));
+      say(STORIES_ANSWERS, "viewer.deleted");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "stories" }));
     }

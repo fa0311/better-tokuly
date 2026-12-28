@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import { packChanged, STAMP_META_FIELDS, stampTextChanges } from "@tokuly/core/stamps";
+import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { Crown, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS } from "../data";
 import { StampMetaFields } from "../meta-form";
@@ -68,7 +70,7 @@ export function StampEditor({
         if (!saved) return;
         // The answer carries only the stamp: its pack is read again.
         void packChanged(queryClient, undefined);
-        toast.success(t("toast.renamed"));
+        say(STAMPS_ANSWERS, "toast.renamed");
       } catch (error) {
         showRefusal(formApi, error, STAMP_META_FIELDS, NS);
       }
@@ -79,25 +81,27 @@ export function StampEditor({
     form.store,
     (state) => Object.keys(stampTextChanges(opened, state.values)).length > 0,
   );
-  const changed = (said: string, close: boolean) => (answer: { pack?: stamp.Pack } | undefined) => {
-    if (close) onClose();
-    if (!answer) return;
-    void packChanged(queryClient, answer.pack, openAs);
-    toast.success(said);
-  };
+  const changed =
+    (said: "toast.coverSet" | "toast.stampRemoved", close: boolean) =>
+    (answer: { pack?: stamp.Pack } | undefined) => {
+      if (close) onClose();
+      if (!answer) return;
+      void packChanged(queryClient, answer.pack, openAs);
+      say(STAMPS_ANSWERS, said);
+    };
   const cover = useMutation({
     mutationFn: () =>
       write((account) =>
         account.api.service(stamp.StampStudioService).updatePack({ packId, coverStampId: stampId }),
       ),
     // What was typed is still to be saved.
-    onSuccess: changed(t("toast.coverSet"), !typed),
+    onSuccess: changed("toast.coverSet", !typed),
     onError: failed,
   });
   const remove = useMutation({
     mutationFn: () =>
       write((account) => account.api.service(stamp.StampStudioService).removeStamp({ stampId })),
-    onSuccess: changed(t("toast.stampRemoved"), true),
+    onSuccess: changed("toast.stampRemoved", true),
     onError: failed,
   });
   const askRemove = () =>

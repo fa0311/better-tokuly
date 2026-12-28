@@ -25,6 +25,7 @@ import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
+import { RecommendedChannels } from "./channel-row";
 import { alertError, feedClient, useFeed, videoClient } from "./data";
 import { VideoCard } from "./video-card";
 
@@ -210,7 +211,12 @@ function FeedEmpty({
       <EmptyState emoji="🔍" title={t("feeds.emptyCategory")} body={t("feeds.emptyCategoryBody")} />
     );
   if (feed === "subscriptions")
-    return <Nothing of="subscribedVideos" runs={{ findVideos: onHome }} />;
+    return (
+      <>
+        <Nothing of="subscribedVideos" runs={{ findVideos: onHome }} />
+        <RecommendedChannels />
+      </>
+    );
   if (feed === "trending") return <EmptyState emoji="📈" title={t("feeds.emptyTrending")} />;
   return <HomeEmpty />;
 }

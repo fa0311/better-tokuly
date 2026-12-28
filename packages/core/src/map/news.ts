@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { type common, geo, type social } from "@tokuly/api";
+import type { Words } from "../answers";
 import { alertPlace, alertsChanged, PLACE_LABEL_KEYS } from "./alerts";
 import { gatheringEnded, gatheringTold } from "./gatherings";
 import { mapKeys } from "./keys";
@@ -13,10 +14,7 @@ export interface MapWords {
 }
 
 /** A line said over whatever is open. */
-export interface MapNews {
-  text: string;
-  tone: "success" | "plain" | "alarm";
-  icon?: string;
+export interface MapNews extends Words {
   /** Where a trip just arrived. */
   arrivedAt?: common.LatLng;
 }
@@ -54,7 +52,7 @@ export function geoEventTold(
       tripTold(queryClient, trip);
       if (trip.status !== geo.TripStatus.ARRIVED) return;
       return {
-        tone: "success",
+        tone: "done",
         text:
           trip.user?.id === viewerId
             ? t("trips.arrivedMine", { place: tripDestinationName(trip, words) })
@@ -74,7 +72,7 @@ export function geoEventTold(
       if (!alert) return;
       const left = alert.trigger === geo.AlertTrigger.LEAVE;
       return {
-        tone: "plain",
+        tone: "told",
         icon: "📍",
         text: t(left ? "safety.firedLeft" : "safety.firedArrived", {
           name: nameOf(alert.subject),
@@ -87,8 +85,8 @@ export function geoEventTold(
       if (!sosTold(queryClient, sos, viewerId) || sos.user?.id === viewerId) return;
       const name = nameOf(sos.user);
       return sos.resolvedAt
-        ? { tone: "plain", icon: "💚", text: t("sos.friendResolved", { name }) }
-        : { tone: "alarm", text: t("sos.friendTriggered", { name }) };
+        ? { tone: "told", icon: "💚", text: t("sos.friendResolved", { name }) }
+        : { tone: "failed", staysMs: 15_000, text: t("sos.friendTriggered", { name }) };
     }
     case "visit": {
       const { userId, placeLabel, placeName, arrived } = event.value;
@@ -99,7 +97,7 @@ export function geoEventTold(
       const place = placeLabel ? t(`place.${PLACE_LABEL_KEYS[placeLabel] ?? "custom"}`) : placeName;
       if (!name || !place) return;
       return {
-        tone: "plain",
+        tone: "told",
         icon: arrived ? "🏁" : "👋",
         text: t(arrived ? "visit.arrived" : "visit.left", { name, place }),
       };

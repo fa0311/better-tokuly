@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, errorReason } from "@tokuly/api";
 import { isGroup } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import {
   BOT_INSTRUCTIONS_FIELD_OF_REASON,
   BOT_INSTRUCTIONS_MAX,
@@ -8,12 +9,12 @@ import {
 } from "@tokuly/core/chat/rules";
 import { Bot, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import * as v from "valibot";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Skeleton } from "#/components/ui/page";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import { useAssistSettings } from "./ai-settings";
@@ -78,7 +79,7 @@ function InstructionsDialog({
       try {
         const text = v.parse(botInstructionsRule, value.text);
         await assistClient().setBotInstructions({ conversationId, text, revision });
-        toast.success(t("bot.instructions.saved"));
+        say(CHAT_ANSWERS, "bot.instructions.saved");
         onClose();
       } catch (refusal) {
         if (errorReason(refusal) === "BOT_INSTRUCTIONS_CHANGED") {

@@ -1,12 +1,13 @@
 import { useStore } from "@tanstack/react-form";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import type { ThemeColors } from "@tokuly/core/theme";
 import { parseThemeFile } from "@tokuly/core/theme/file";
 import { FileUp } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { useFilePicker } from "#/features/media";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 
 /** Takes a theme file in, pasted or chosen; its colours replace the editor's. */
@@ -27,9 +28,12 @@ export function ImportThemeDialog({
       if ("error" in result) return;
       onImport(result.colors);
       onOpenChange(false);
-      toast.success(t("import.done"), {
-        description: result.skipped ? t("import.skipped", { count: result.skipped }) : undefined,
-      });
+      say(
+        SETTINGS_ANSWERS,
+        "themeEditor:import.done",
+        { count: result.skipped },
+        { detail: Boolean(result.skipped) },
+      );
     },
   });
   const pasted = useStore(form.store, (state) => state.values.json.trim() !== "");

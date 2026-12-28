@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { errorReason, groupInvites } from "@tokuly/api";
-import { groupInviteHref, groupInviteQueries } from "@tokuly/core/chat";
+import { GROUP_INVITE_REFUSALS, groupInviteHref, groupInviteQueries } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { JOIN_MESSAGE_MAX } from "@tokuly/core/chat/rules";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { OpenInApp } from "#/features/pwa";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { AnonymousNotice } from "./anonymous";
@@ -50,10 +52,10 @@ export function GroupInviteScreen({ code }: { code: string }) {
     onSuccess: ({ standing, conversation }) => {
       if (standing === Standing.MEMBER && conversation) {
         void queryClient.invalidateQueries({ queryKey: chatKeys.lists });
-        toast.success(t("invite.welcome"), { icon: "🎉" });
+        say(CHAT_ANSWERS, "invite.welcome");
         open(conversation.id);
       } else {
-        toast.success(t("invite.requested"));
+        say(CHAT_ANSWERS, "invite.requested");
         void refresh();
       }
     },
@@ -65,13 +67,14 @@ export function GroupInviteScreen({ code }: { code: string }) {
   const cancel = useMutation({
     mutationFn: () => inviteClient().cancelGroupJoinRequest({ code }),
     onSuccess: () => {
-      toast(t("invite.cancelled"));
+      say(CHAT_ANSWERS, "invite.cancelled");
       void refresh();
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
 
   const group = preview.data;
+  const refusal = errorReason(preview.error);
   return (
     <main className="min-h-dvh bg-bg">
       <header className="mx-auto flex h-16 max-w-md items-center px-4">
@@ -80,10 +83,10 @@ export function GroupInviteScreen({ code }: { code: string }) {
         </Link>
       </header>
       <div className="mx-auto max-w-md px-4 pb-16">
-        {errorReason(preview.error) === "INVITE_INVALID" ? (
+        {refusal && GROUP_INVITE_REFUSALS.includes(refusal) ? (
           <EmptyState
             emoji="💔"
-            title={t("invite.invalid")}
+            title={refusal === "INVITE_INVALID" ? t("invite.invalid") : errorMessage(preview.error)}
             body={t("invite.invalidBody")}
             action={
               <Link to="/">

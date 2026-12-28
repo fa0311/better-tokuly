@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { type common, toMillis } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { compactAge } from "@tokuly/core/format";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,6 +20,7 @@ import { AppIcon, Sensitive } from "#/features/miniapps/parts";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 
 const connectedAppsKey = ["dev", "authorized"] as const;
@@ -63,7 +65,7 @@ function ConnectedApp({ row, app }: { row: dev.AuthorizedApp; app: dev.PublicApp
       ),
     onSuccess: async (done) => {
       if (!done) return;
-      toast.success(t("revoked"));
+      say(SETTINGS_ANSWERS, "connectedApps:revoked");
       await queryClient.invalidateQueries({ queryKey: connectedAppsKey });
     },
     onError: (error) => toast.error(errorMessage(error)),

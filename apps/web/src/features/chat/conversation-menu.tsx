@@ -15,8 +15,8 @@ import {
   MessageSquareDot,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import type { MenuAction } from "#/components/ui/menu";
+import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversationActions } from "./actions";
@@ -125,7 +125,7 @@ export function useConversationMenu(
       label: t("secret.start"),
       icon: <Lock />,
       refused: notYet,
-      onSelect: () => (notYet ? void toast(notYet) : void startSecretTalk(peer.id)),
+      onSelect: () => (notYet ? void explain(notYet) : void startSecretTalk(peer.id)),
     });
   }
   if (isGroup(conversation))

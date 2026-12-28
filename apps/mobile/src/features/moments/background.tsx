@@ -1,14 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { applyMomentsEvent, momentKeys, vlogKeys } from "@tokuly/core/moments";
+import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { rereadOnWelcome } from "@tokuly/core/query";
-import { useEffect } from "react";
+import { router, usePathname } from "expo-router";
+import { useEffect, useRef } from "react";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
+import { say } from "#/lib/say";
 
-/** Keeps the Moments cache current while the signed-in account is connected. */
+/** Keeps the Moments cache current while the signed-in account is connected, and says when it is time for one. */
 export function useMomentsSync(): void {
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";
+  const page = useRef("");
+  page.current = usePathname();
 
   useEffect(() => {
     if (!myId) return;
@@ -18,7 +23,15 @@ export function useMomentsSync(): void {
     const off = client.onFrame((frame) => {
       if (frame.topic) return;
       if (frame.body.case === "moments") {
-        applyMomentsEvent(queryClient, frame.body.value.event);
+        const { event } = frame.body.value;
+        applyMomentsEvent(queryClient, event);
+        if (event.case === "prompt" && page.current !== "/moments")
+          say(
+            MOMENTS_ANSWERS,
+            "today.openTitle",
+            {},
+            { id: "moments-prompt", step: () => router.push("/moments") },
+          );
       }
     });
     client.start();

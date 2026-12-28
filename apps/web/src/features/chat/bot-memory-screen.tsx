@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { chat, toMillis } from "@tokuly/api";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { BOT_MEMORY_FIELD_OF_REASON, BOT_MEMORY_MAX, botMemoryRule } from "@tokuly/core/chat/rules";
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -13,6 +14,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings } from "./ai-settings";
 import { assistClient, chatKeys } from "./api";
@@ -49,7 +51,7 @@ export function BotMemoryScreen() {
       await read();
     },
     onSuccess: () => {
-      toast.success(t("bot.memory.deleted"));
+      say(CHAT_ANSWERS, "bot.memory.deleted");
       setDeleting((current) => ({ ...current, open: false }));
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -216,7 +218,7 @@ function NoteDialog({
         if (note) await assistClient().editBotMemory({ memoryId: note.id, text });
         else await assistClient().addBotMemory({ text });
         await onSaved();
-        toast.success(t("bot.memory.saved"));
+        say(CHAT_ANSWERS, "bot.memory.saved");
         onClose();
       } catch (refusal) {
         showRefusal(formApi, refusal, BOT_MEMORY_FIELD_OF_REASON, "chat");

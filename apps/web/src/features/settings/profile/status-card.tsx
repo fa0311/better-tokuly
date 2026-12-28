@@ -11,6 +11,7 @@ import {
   type StatusDuration,
   statusSeconds,
 } from "@tokuly/core/profile/status";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -21,6 +22,7 @@ import { accountClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe } from "../data";
 import { Group } from "../shell/settings-page";
@@ -83,9 +85,7 @@ function StatusDialog({
     const response = await accountClient().setStatus({ emoji, text, expiresInSeconds });
     adoptMe({ ...me, status: response.status });
     void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
-    toast.success(
-      emoji || text ? t("settings:profile.status.saved") : t("settings:profile.status.cleared"),
-    );
+    say(SETTINGS_ANSWERS, emoji || text ? "profile.status.saved" : "profile.status.cleared");
     onClose();
   };
   const clear = useMutation({

@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ask, errorReason, toMillis } from "@tokuly/api";
 import { askKeys, hintOnOffer, knownFlame } from "@tokuly/core/ask";
+import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -22,6 +22,7 @@ import { Nothing } from "#/features/create/nothing";
 import { BalancePill, useBalance } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -190,7 +191,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
     mutationFn: () => boxClient().blockSender({ target: { case: "flameId", value: flame.id } }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
-      toast.success(t("inbox.toast.blocked"));
+      say(ASK_ANSWERS, "inbox.toast.blocked");
       setDialog(null);
     },
     onError: toastError,
@@ -316,10 +317,10 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
       if (response.flame) rememberFlame(queryClient, response.flame);
       void balance.refresh();
       // What was actually charged, from the server: nothing when this purchase had already gone through.
-      toast.success(
-        response.coinsSpent > 0n
-          ? t("flames.purchase.boughtFor", { count: Number(response.coinsSpent) })
-          : t("flames.purchase.bought"),
+      say(
+        ASK_ANSWERS,
+        response.coinsSpent > 0n ? "flames.purchase.boughtFor" : "flames.purchase.bought",
+        { count: Number(response.coinsSpent) },
       );
       onClose();
     },

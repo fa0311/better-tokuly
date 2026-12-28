@@ -6,6 +6,7 @@ import {
   highlightTitleRule,
 } from "@tokuly/core/notes/rules";
 import { storyPosts } from "@tokuly/core/stories";
+import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { Check, GripVertical, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import { charCount } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { storyClient, storyCover, storyKeys, useArchivedStories, useHighlights } from "./api";
@@ -43,13 +45,12 @@ function refreshHighlights(queryClient: ReturnType<typeof useQueryClient>): Prom
 
 /** Removes a highlight from the profile (its stories stay in the archive). Resolves to whether it worked. */
 export function useDeleteHighlight(): (highlight: notes.Highlight) => Promise<boolean> {
-  const { t } = useTranslation("stories");
   const queryClient = useQueryClient();
   return async (highlight) => {
     try {
       await storyClient().deleteHighlight({ highlightId: highlight.id });
       await refreshHighlights(queryClient);
-      toast(t("highlights.deleted"));
+      say(STORIES_ANSWERS, "highlights.deleted");
       return true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "stories" }));
@@ -196,7 +197,7 @@ export function HighlightEditor({
           await storyClient().updateHighlight({ highlightId: highlight.id, ...request });
         else await storyClient().createHighlight(request);
         await refreshHighlights(queryClient);
-        toast.success(highlight ? t("highlights.saved") : t("highlights.created"));
+        say(STORIES_ANSWERS, highlight ? "highlights.saved" : "highlights.created");
         onSaved?.();
         onClose();
       } catch (error) {
@@ -328,7 +329,7 @@ export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose
     },
     onSuccess: async (added) => {
       await refreshHighlights(queryClient);
-      toast.success(added ? t("highlights.added") : t("highlights.alreadyIn"));
+      say(STORIES_ANSWERS, added ? "highlights.added" : "highlights.alreadyIn");
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "stories" })),

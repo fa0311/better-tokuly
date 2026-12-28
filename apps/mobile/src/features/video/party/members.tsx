@@ -1,5 +1,6 @@
 import { video } from "@tokuly/api";
 import { partyMemberPowers, partyPerson, partyRole } from "@tokuly/core/video";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Crown, ShieldMinus, ShieldPlus, UserX } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +8,7 @@ import { FlatList, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { RoleChip, UserRow } from "#/components/identity";
-import { toast } from "#/components/toast";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
 import type { PartyRoom } from "./data";
@@ -41,7 +42,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
     setBusy(true);
     try {
       await room.client.removePartyMember({ partyId: party.id, memberId: member.id });
-      toast.success(t("common:people.removed", { name: member.name }));
+      say(VIDEO_ANSWERS, "common:people.removed", { name: member.name });
       void room.reload();
     } catch (error) {
       alertError(error);

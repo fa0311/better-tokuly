@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, spaces } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   Bell,
   BellOff,
@@ -36,6 +37,7 @@ import { useSubjectMenu } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { hangoutClient, useHangout } from "../api";
@@ -130,7 +132,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
   const next = useNextStep(AFTER.hangoutMade, { invite: () => setSheet("invite") });
   useJustMade(
     hangoutId,
-    (step) => toast.success(t("toast.hangoutCreated"), step),
+    (step) => say(SPACES_ANSWERS, "toast.hangoutCreated", {}, step),
     () => next({ hangout: { id: hangoutId } }),
   );
 
@@ -142,12 +144,12 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
 
   /** A change that answers with the hangout as it is afterwards. */
   const change = useMutation({
-    mutationFn: (run: { call(): Promise<{ hangout?: spaces.Hangout }>; done?: string }) =>
+    mutationFn: (run: { call(): Promise<{ hangout?: spaces.Hangout }>; said?(): void }) =>
       answerHangout(queryClient, hangout.id, run.call()),
     onSuccess: (_response, run) => {
       setSheet(null);
       setConfirm(null);
-      if (run.done) toast.success(run.done);
+      run.said?.();
     },
     onError: fail,
   });
@@ -161,7 +163,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
     onSuccess: (_result, kind) => {
       forgetHangout(queryClient, hangoutId);
       void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
-      toast.success(t(kind === "quit" ? "toast.hangoutQuit" : "toast.hangoutDeleted"));
+      say(SPACES_ANSWERS, kind === "quit" ? "toast.hangoutQuit" : "toast.hangoutDeleted");
       toList();
     },
     onError: fail,
@@ -184,7 +186,8 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
           onSelect: () =>
             change.mutate({
               call: () => hangoutClient().setHangoutMuted({ hangoutId, muted: !viewer?.muted }),
-              done: t(viewer?.muted ? "toast.noticesOn" : "toast.noticesOff"),
+              said: () =>
+                say(SPACES_ANSWERS, viewer?.muted ? "toast.noticesOn" : "toast.noticesOff"),
             }),
         },
         ...(active
@@ -476,7 +479,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                 hangoutId,
                 userIds: users.map((user) => user.id),
               }),
-            done: t("toast.invited", { count: users.length }),
+            said: () => say(SPACES_ANSWERS, "toast.invited", { count: users.length }),
           });
         }}
       />

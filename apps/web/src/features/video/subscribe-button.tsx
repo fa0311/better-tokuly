@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, video } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
+import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Bell, BellOff, BellRing, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { RelationButton, type RelationButtonProps } from "#/components/relation-button";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, videoKeys } from "./api";
 
@@ -77,7 +79,7 @@ export function SubscribeButton({
       return { first };
     },
     onSuccess: (_response, _next, context) => {
-      if (context?.first) toast.success(t("subscribe.done", { name: nameOf({ channel }) }));
+      if (context?.first) say(VIDEO_ANSWERS, "subscribe.done", { name: nameOf({ channel }) });
       refresh();
     },
     onError,
@@ -86,7 +88,7 @@ export function SubscribeButton({
     mutationFn: () => channelClient().unsubscribe({ channelId: channel.id }),
     onMutate: () => setLocal({ subscribed: false, level: NotificationLevel.PERSONALIZED, basis }),
     onSuccess: () => {
-      toast.message(t("subscribe.undone", { name: nameOf({ channel }) }));
+      say(VIDEO_ANSWERS, "subscribe.undone", { name: nameOf({ channel }) });
       refresh();
     },
     onError,

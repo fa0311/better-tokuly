@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { chatKeys } from "@tokuly/core/chat";
+import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { BOT_MEMORY_FIELD_OF_REASON, botMemoryRule } from "@tokuly/core/chat/rules";
 import { Pencil, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -17,6 +18,7 @@ import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { assistClient, useAssistSettings } from "./ai-settings";
 import { useOpenAtMessage } from "./jump";
@@ -74,7 +76,7 @@ export function BotMemoryScreen() {
       );
       if (!answer) return;
       await read();
-      toast.success(t("bot.memory.deleted"));
+      say(CHAT_ANSWERS, "bot.memory.deleted");
       setDeleting((current) => ({ ...current, open: false }));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
@@ -245,7 +247,7 @@ function NoteForm({
         );
         if (!answer) return;
         await onSaved();
-        toast.success(t("bot.memory.saved"));
+        say(CHAT_ANSWERS, "bot.memory.saved");
         onDone();
       } catch (refusal) {
         showRefusal(formApi, refusal, BOT_MEMORY_FIELD_OF_REASON, "chat");

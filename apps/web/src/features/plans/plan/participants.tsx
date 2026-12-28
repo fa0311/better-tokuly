@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
-import { canInvite, rsvpKey } from "@tokuly/core/plans";
+import { canInvite, type ParticipantAction, participantActions, rsvpKey } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { Crown, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
@@ -75,43 +75,32 @@ export function Participants({ plan }: { plan: plans.Plan }) {
     onError,
   });
 
-  const active = plan.status === plans.PlanStatus.ACTIVE;
-  const iAmHost = plan.myRole === plans.PlanRole.HOST;
-  const iAmCoHost = plan.myRole === plans.PlanRole.CO_HOST;
   const actionsFor = (participant: plans.PlanParticipant): MenuAction[] => {
     const userId = participant.user?.id ?? "";
-    if (!active || userId === me?.user?.id || participant.role === plans.PlanRole.HOST) return [];
-    const actions: MenuAction[] = [];
-    if (iAmHost) {
-      actions.push(
-        participant.role === plans.PlanRole.CO_HOST
-          ? {
-              label: t("people.makeGuest"),
-              icon: <ShieldMinus />,
-              onSelect: () => setRole.mutate({ userId, role: plans.PlanRole.GUEST }),
-            }
-          : {
-              label: t("people.makeCoHost"),
-              icon: <ShieldCheck />,
-              onSelect: () => setRole.mutate({ userId, role: plans.PlanRole.CO_HOST }),
-            },
-        {
-          label: t("people.handOver"),
-          icon: <Crown />,
-          onSelect: () => setConfirming({ kind: "handOver", participant }),
-        },
-      );
-    }
-    // Only the host takes a co-host out.
-    if (iAmHost || (iAmCoHost && participant.role === plans.PlanRole.GUEST)) {
-      actions.push({
+    const entries: Record<ParticipantAction, MenuAction> = {
+      makeGuest: {
+        label: t("people.makeGuest"),
+        icon: <ShieldMinus />,
+        onSelect: () => setRole.mutate({ userId, role: plans.PlanRole.GUEST }),
+      },
+      makeCoHost: {
+        label: t("people.makeCoHost"),
+        icon: <ShieldCheck />,
+        onSelect: () => setRole.mutate({ userId, role: plans.PlanRole.CO_HOST }),
+      },
+      handOver: {
+        label: t("people.handOver"),
+        icon: <Crown />,
+        onSelect: () => setConfirming({ kind: "handOver", participant }),
+      },
+      remove: {
         label: t("people.remove"),
         icon: <UserMinus />,
         danger: true,
         onSelect: () => setConfirming({ kind: "remove", participant }),
-      });
-    }
-    return actions;
+      },
+    };
+    return participantActions(plan, participant, me?.user?.id).map((action) => entries[action]);
   };
 
   const groups = ORDER.map((rsvp) => ({

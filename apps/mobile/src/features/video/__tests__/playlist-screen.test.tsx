@@ -1,9 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, video } from "@tokuly/api";
+import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PlaylistScreen } from "../playlist-screen";
 
@@ -14,7 +16,7 @@ jest.mock("#/features/session/account", () => ({
 }));
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({}),
-  router: { push: jest.fn() },
+  router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
 }));
 
@@ -26,6 +28,7 @@ function playlist(
   kind: video.PlaylistKind,
   isOwner: boolean,
   visibility = common.Visibility.PRIVATE,
+  methods: Record<string, unknown> = {},
 ) {
   const moves: Record<string, string>[] = [];
   const services = {
@@ -48,6 +51,9 @@ function playlist(
       moves.push(request);
       return {};
     },
+    listMyChannels: async () => ({ channels: [] }),
+    batchGetEngagement: async () => ({ engagements: [] }),
+    ...methods,
   };
   const object = { service: () => services };
   jest.mocked(api).mockReturnValue(object as never);
@@ -123,5 +129,40 @@ describe("PlaylistScreen order", () => {
     playlist(video.PlaylistKind.CUSTOM, false);
     await show();
     expect(screen.queryByTestId("comment-thread")).toBeNull();
+  });
+});
+
+describe("PlaylistScreen of its owner", () => {
+  it("sends what the form says, with its audience and channel as they were", async () => {
+    const updatePlaylist = jest.fn(async () => ({}));
+    playlist(video.PlaylistKind.CUSTOM, true, common.Visibility.UNLISTED, { updatePlaylist });
+    await show();
+    await fireEvent.press(screen.getByTestId("playlist-edit"));
+    await fireEvent.changeText(await screen.findByTestId("playlist-form-title"), " よる ");
+    await fireEvent.press(screen.getByTestId("playlist-form-save"));
+    await waitFor(() =>
+      expect(updatePlaylist).toHaveBeenCalledWith({
+        playlistId: "pl1",
+        title: "よる",
+        description: "",
+        visibility: common.Visibility.UNLISTED,
+        channelId: "",
+      }),
+    );
+  });
+
+  it("deletes it once that is confirmed, and offers neither on someone else's", async () => {
+    const deletePlaylist = jest.fn(async () => ({}));
+    playlist(video.PlaylistKind.CUSTOM, true, common.Visibility.PRIVATE, { deletePlaylist });
+    await show();
+    await fireEvent.press(screen.getByTestId("playlist-delete"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/watch/library"));
+    expect(deletePlaylist).toHaveBeenCalledWith({ playlistId: "pl1" });
+    screen.unmount();
+    playlist(video.PlaylistKind.CUSTOM, false);
+    await show();
+    expect(screen.queryByTestId("playlist-edit")).toBeNull();
+    expect(screen.queryByTestId("playlist-delete")).toBeNull();
   });
 });
