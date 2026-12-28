@@ -3,6 +3,7 @@ import { chat, errorReason } from "@tokuly/api";
 import { patchConversation, readConversation } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import {
+  type LocalTrack,
   type LocalVideoTrack,
   type Room,
   RoomEvent,
@@ -11,6 +12,7 @@ import {
   type VideoCaptureOptions,
   VideoPresets,
 } from "livekit-client";
+import { Platform } from "react-native";
 import { create } from "zustand";
 import { askPermission } from "#/components/permission";
 import { toast } from "#/components/toast";
@@ -43,6 +45,8 @@ export interface ActiveCall {
   cameraOn: boolean;
   /** The camera in use faces the person. */
   frontCamera: boolean;
+  /** The others see this phone's screen. */
+  screenOn: boolean;
   /** Somebody else has been in the connection: until then nobody can be heard, answered or not. */
   met: boolean;
   /** Bumped whenever participants or tracks of the connection change. */
@@ -109,6 +113,7 @@ async function close(): Promise<void> {
   room = null;
   owner = null;
   useCallSession.setState({ active: null });
+  stopScreen();
   if (leaving) await closeRoom(leaving);
 }
 
@@ -131,12 +136,16 @@ async function connect(
     RoomEvent.TrackUnsubscribed,
     RoomEvent.TrackMuted,
     RoomEvent.TrackUnmuted,
-    RoomEvent.LocalTrackPublished,
-    RoomEvent.LocalTrackUnpublished,
     RoomEvent.ActiveSpeakersChanged,
   ] as const) {
     session.on(event, () => mine() && touch());
   }
+  // Sharing also ends outside the app, on the system's own notice of it.
+  for (const event of [RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished] as const)
+    session.on(
+      event,
+      () => mine() && update({ screenOn: session.localParticipant.isScreenShareEnabled }),
+    );
   session.on(RoomEvent.Reconnecting, () => mine() && update({ phase: "reconnecting" }));
   session.on(RoomEvent.Reconnected, () => mine() && update({ phase: "connected" }));
   session.on(RoomEvent.Disconnected, () => {
@@ -216,6 +225,7 @@ function begin(
       micOn: false,
       cameraOn: false,
       frontCamera: true,
+      screenOn: false,
       met: false,
       revision: 0,
     },
@@ -366,6 +376,47 @@ export async function toggleCamera(): Promise<void> {
   } catch {
     say(CHAT_ANSWERS, "mobile:chat.call.noCamera");
   }
+}
+
+/**
+ * Android captures the screen while a service of the app runs (`app.config.ts`). iOS would need an
+ * extension of its own beside the app, which there is none of yet.
+ */
+export const canShareScreen = (): boolean => Platform.OS === "android";
+
+/** The person is being asked, or the answer is on its way: one question at a time. */
+let askingForScreen = false;
+/** What records the screen now, from the person's yes until sharing or the call ends. */
+let screen: LocalTrack[] = [];
+
+function stopScreen(): void {
+  for (const track of screen) track.stop();
+  screen = [];
+}
+
+/** Shows the phone's screen to the others, once the person said yes to the system; or stops. */
+export async function toggleScreenShare(): Promise<void> {
+  const session = room;
+  if (!session || askingForScreen) return;
+  const me = session.localParticipant;
+  askingForScreen = true;
+  try {
+    if (me.isScreenShareEnabled) await me.setScreenShareEnabled(false);
+    else {
+      screen = await me.createScreenTracks();
+      // The call may have ended behind the system's question: then nobody is there to see it.
+      if (room === session) await Promise.all(screen.map((track) => me.publishTrack(track)));
+      else stopScreen();
+    }
+  } catch (error) {
+    stopScreen();
+    // The person said no to the system's question, or the call is over: nothing to tell them.
+    const no = `${(error as Error).name} ${(error as Error).message}`.includes("NotAllowedError");
+    if (!no && room === session) say(CHAT_ANSWERS, "mobile:chat.call.noScreen");
+  } finally {
+    askingForScreen = false;
+  }
+  if (room === session) update({ screenOn: me.isScreenShareEnabled });
 }
 
 /** The front camera or the back one. */

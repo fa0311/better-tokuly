@@ -88,11 +88,6 @@
         "social.InteractionService.ackMapReactions",
         "social.InteractionService.listPendingMapReactions"
       ]
-    },
-    {
-      "reason": "To be built: #3088.",
-      "calls": [
-      ]
     }
   ],
   "the web": [
