@@ -42,7 +42,7 @@ function QuestStatus({ profile, user, isSelf }: ProfileSectionProps) {
           className="sticker-sm inline-flex h-7 items-center gap-1 rounded-full bg-surface px-2.5 text-xs font-black"
         >
           <span aria-hidden>{expiring ? "⌛" : "🔥"}</span>
-          {t(expiring ? "profile.streakExpiring" : "profile.streak", { count: days })}
+          {t(expiring ? "profile.streakExpiring" : "common:streak.days", { count: days })}
         </Link>
       )}
     </div>

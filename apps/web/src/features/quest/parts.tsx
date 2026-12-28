@@ -1,12 +1,5 @@
 import type { quest } from "@tokuly/api";
-import {
-  isHiddenSecret,
-  type RarityKey,
-  type Remaining,
-  rarityKey,
-  remaining,
-  tierKey,
-} from "@tokuly/core/quest";
+import { isHiddenSecret, type RarityKey, rarityKey, tierKey } from "@tokuly/core/quest";
 import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Chip } from "#/components/ui/card";
@@ -14,48 +7,6 @@ import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized } from "./api";
-
-/** A filled bar for progress towards something; the fill glides to its new width. */
-export function ProgressBar({
-  value,
-  label,
-  valueText,
-  tone = "brand",
-  className,
-}: {
-  /** 0–1. */
-  value: number;
-  /** What the bar measures, for screen readers. */
-  label: string;
-  /** The progress in words ("30 / 100 XP"). */
-  valueText?: string;
-  tone?: "brand" | "lime" | "sun";
-  className?: string;
-}) {
-  const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      aria-valuetext={valueText}
-      className={cn(
-        "h-3.5 overflow-hidden rounded-full border-2 border-ink bg-surface-2",
-        className,
-      )}
-    >
-      <div
-        className={cn(
-          "h-full rounded-full transition-[width] ease-out-soft",
-          tone === "brand" ? "bg-brand" : tone === "lime" ? "bg-lime" : "bg-sun",
-        )}
-        style={{ width: `${percent}%`, transitionDuration: "calc(700ms * var(--dopa))" }}
-      />
-    </div>
-  );
-}
 
 const MEDAL_SIZES = {
   sm: { box: "size-10 text-xl", ribbon: "text-[9px] px-1", lock: "" },
@@ -190,19 +141,6 @@ export function RewardLine({
       )}
     </span>
   );
-}
-
-/** "あと5時間" until a moment. */
-export function useRemainingText(): (untilMs: number, nowMs: number) => string {
-  const { t } = useTranslation("quest");
-  return (untilMs, nowMs) => remainingText(remaining(untilMs, nowMs), t);
-}
-
-function remainingText(
-  left: Remaining,
-  t: (key: string, options: { count: number }) => string,
-): string {
-  return t(`remaining.${left.unit}`, { count: left.count });
 }
 
 /** A level as a small filled pill: "Lv.12". */

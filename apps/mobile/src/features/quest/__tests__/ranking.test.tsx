@@ -98,7 +98,7 @@ describe("the ranking", () => {
     expect(screen.getByText("いまバッジ圏内！このままキープしよう！")).toBeTruthy();
     expect(await screen.findByText("あおい")).toBeTruthy();
     expect(screen.getByText("🥇")).toBeTruthy();
-    expect(screen.getByText("じぶん")).toBeTruthy();
+    expect(screen.getByText("（あなた）")).toBeTruthy();
     expect(asked).toEqual([{ board: "xp", period: WEEK }]);
   });
 

@@ -11,10 +11,11 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { NotRead, notRead, Page } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { Sortable } from "#/components/sortable";
 import { useBadgeChoices } from "./actions";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./data";
-import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, RarityChip, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/badges`: the whole collection by family, with what the caller

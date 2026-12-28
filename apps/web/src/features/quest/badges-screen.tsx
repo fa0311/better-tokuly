@@ -4,10 +4,11 @@ import { badgeLines, fraction, isHiddenSecret, nextInLine } from "@tokuly/core/q
 import { Sparkles } from "lucide-react";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./api";
-import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, RarityChip, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/badges`: the whole collection by family. Tiers of one achievement

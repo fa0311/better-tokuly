@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import {
   footprintKeys,
@@ -30,7 +30,10 @@ export function useFootprintStats(userId = "") {
 }
 
 export function useLeaderboard(regionId: string, scope: geo.LeaderboardScope) {
-  return useQuery(footprintQueries.leaderboard(footprintClient, regionId, scope));
+  return useQuery({
+    ...footprintQueries.leaderboard(footprintClient, regionId, scope),
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useRecap(enabled = true) {

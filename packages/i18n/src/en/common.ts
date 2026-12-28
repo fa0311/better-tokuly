@@ -91,6 +91,32 @@ export default {
   choose: { order: "Sort by", show: "Filter", period: "Period" },
   /** The spans numbers are read over, in the same words wherever there are numbers (docs/develop/ui.md). */
   span: { "7d": "7 days", "30d": "30 days", "90d": "90 days", "12m": "12 months", all: "All time" },
+  /** How long is left until something ends. */
+  remaining: { days: "{{count}} d left", hours: "{{count}} h left", minutes: "{{count}} min left" },
+  /** Rankings of people, in the same words wherever there is one (docs/develop/ui.md). */
+  ranking: {
+    among: "Among",
+    circles: { friends: "Friends", everyone: "Everyone" },
+    periods: { week: "This week", season: "Season", allTime: "All time" },
+    dates: "{{from}} – {{to}}",
+    datesOf: "{{period}} ({{dates}})",
+    earlier: "Earlier",
+    later: "Later",
+    place: "#{{rank}}",
+    all: "Show every place",
+    addFriends: "Add friends",
+  },
+  /** Days in a row, in the same words wherever they are counted (docs/develop/ui.md). */
+  streak: {
+    days: "{{count}}-day streak",
+    daysUnit_one: "day",
+    daysUnit_other: "days",
+    best_one: "Best: {{count}} day",
+    best_other: "Best: {{count}} days",
+    done: "Done for today!",
+    ends: "Ends: {{left}}",
+    endsSoon: "About to end! {{left}}",
+  },
   /** Writing a message, in the same words in every kind of room (docs/develop/ui.md). */
   composer: {
     add: "Add",

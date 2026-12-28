@@ -120,7 +120,8 @@ export function UserRow({
       />
       <span className="flex min-w-0 flex-1 flex-col">
         {badges || you || personRole ? (
-          <span className="flex min-w-0 items-center gap-1.5">
+          // One's own mark goes under a name it has no room beside, so that the name is not cut for it.
+          <span className={cn("flex min-w-0 items-center gap-x-1.5", you && "flex-wrap")}>
             {name}
             {you && (
               <span className="shrink-0 text-xs font-bold text-ink-faint">{t("people.you")}</span>
