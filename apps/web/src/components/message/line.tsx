@@ -267,6 +267,8 @@ export function MessageLine({
               {name}
               {badges}
               {when}
+              {/* A mouse has it over the bubble. */}
+              {when && !hover && <LineMenu {...menu} className="size-7 text-ink-faint" />}
             </span>
           )}
           <div

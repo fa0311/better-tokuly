@@ -666,8 +666,9 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - **One menu, one order, one word for each action.** `LINE_ACTIONS` in `@tokuly/core/message` is the order, the
   `message` namespace the words. An action a room does not have is not passed; it is absent, never greyed out. The
   head of a thread has the same menu (`LineMenu` on the web, `LineMenuButton` in the app).
-- **How the menu opens**: 「…」 on the line. A long press opens it on every line of the app, and a right click or a long
-  press on a bubble of the web. A talk's bubble in the app has the long press alone.
+- **How the menu opens**: 「…」 on the line, beside its time where it is a bubble (over the bubble with a mouse). A long press
+  opens it on every line of the app and on a bubble of the web, where a right click does too. A talk's bubble has no
+  time over it: by touch it has the long press alone.
 - **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
 - What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
 - Sending, drafts and the room's rules stay with the room. A secret talk seals what it sends itself; only what a
