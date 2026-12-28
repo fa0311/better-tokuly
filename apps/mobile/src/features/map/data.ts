@@ -37,7 +37,7 @@ export const placeClient = () => api().service(geo.PlaceService);
 export const conversationClient = () => api().service(chat.ConversationService);
 export const friendClient = () => api().service(social.FriendService);
 export const mapStoryClient = () => api().service(feed.MapStoryService);
-const interactionClient = () => api().service(social.InteractionService);
+export const interactionClient = () => api().service(social.InteractionService);
 
 /** What core needs to put the map's things into words. */
 export const words: MapWords = {

@@ -42,11 +42,13 @@ export {
 } from "./alerts";
 export {
   askForBump,
+  bumpsQuery,
   type ClaimProblem,
   claimProblem,
   PRECISE_ENOUGH_METERS,
 } from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
+export { ACTIVITY_EMOJI, type FriendFact, friendFacts, LOW_BATTERY } from "./friend-facts";
 export { friendPinTold, mapFriendsQuery, readFriends } from "./friends";
 export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";

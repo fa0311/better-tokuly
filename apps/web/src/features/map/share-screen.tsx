@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type geo, isNotFound, toMillis } from "@tokuly/api";
-import { MOVING_SPEED_MPS, STALE_AFTER_MS } from "@tokuly/core/map";
+import { ACTIVITY_EMOJI, MOVING_SPEED_MPS, STALE_AFTER_MS } from "@tokuly/core/map";
 import { useEffect, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -14,7 +14,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { locationClient, useNow } from "./data";
 import { MapPin, MapView, useMap } from "./map-view";
-import { ACTIVITY_EMOJI } from "./pins";
 
 /** Keeps the shared pin in view as it moves. */
 function Follow({ lat, lng }: { lat: number; lng: number }) {
