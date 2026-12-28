@@ -12,19 +12,15 @@ const paramsOf = (pattern: string) =>
 
 describe("backFallback", () => {
   it("gives the top-level destinations no back", () => {
-    for (const path of [
-      "/map",
-      "/chat",
-      "/notes",
-      "/watch",
-      "/search",
-      "/notifications",
-      "/deck",
-      "/me",
-    ]) {
+    for (const path of ["/map", "/chat", "/notes", "/watch", "/me"]) {
       expect(isTopLevel(path)).toBe(true);
       expect(backFallback(path, {}, isRoute)).toBeUndefined();
     }
+  });
+
+  it("leads what only the rail has an item for back to the hub, for a phone", () => {
+    for (const path of ["/search", "/notifications/", "/deck"])
+      expect(backFallback(path, {}, isRoute), path).toBe("/me");
   });
 
   it("leads a page back to the closest page above it", () => {
