@@ -1448,7 +1448,12 @@ message UpdatePlansSettingsResponse {
 service CalendarService {
   // Everything dated for the caller in a month, in one list sorted by day and
   // time: plans, poll deadlines, countdowns, anniversary milestones and
-  // birthdays. Errors: MONTH_INVALID, TIME_ZONE_INVALID.
+  // birthdays; the community events the caller goes to; their exams and the
+  // assignments they have not done; and the audio rooms and live streams
+  // planned for a time that they host or asked to be reminded of. Only what
+  // the caller may open now. With an API token, events, school, rooms and
+  // streams are there only when it also has `community:read`, `school:read`,
+  // `spaces:read` and `live:read`. Errors: MONTH_INVALID, TIME_ZONE_INVALID.
   rpc GetCalendar(GetCalendarRequest) returns (GetCalendarResponse);
 }
 
@@ -1459,22 +1464,33 @@ enum CalendarEntryKind {
   CALENDAR_ENTRY_KIND_COUNTDOWN = 3;
   CALENDAR_ENTRY_KIND_ANNIVERSARY = 4;
   CALENDAR_ENTRY_KIND_BIRTHDAY = 5;
+  // An event of a community.
+  CALENDAR_ENTRY_KIND_EVENT = 6;
+  CALENDAR_ENTRY_KIND_EXAM = 7;
+  // When it is due.
+  CALENDAR_ENTRY_KIND_ASSIGNMENT = 8;
+  // An audio room.
+  CALENDAR_ENTRY_KIND_ROOM = 9;
+  // A live stream.
+  CALENDAR_ENTRY_KIND_STREAM = 10;
 }
 
 message CalendarEntry {
   CalendarEntryKind kind = 1;
-  // The day it is on, in the requested time zone.
+  // The day it is on, in the requested time zone; the first of several
+  // (`end_date`), which may lie before the month.
   string date = 2;
-  // Set for entries with a time (plans with a start time, poll deadlines);
+  // Set for entries with a time (plans with a start time, deadlines, events);
   // unset entries are all-day and sort first within their day.
   google.protobuf.Timestamp start_at = 3;
-  // User-written title: the plan, poll or countdown title, or the name of an
-  // anniversary. Empty for birthdays.
+  // User-written title: the plan, poll or countdown title, the name of an
+  // anniversary, what an event, exam, assignment, room or stream is called.
+  // Empty for birthdays.
   string title = 4;
   // Server-written description: "100日記念日", "〇〇の誕生日", "回答しめきり".
   tokuly.common.v1.LocalizedText label = 5;
   string emoji = 6;
-  // ID of the plan, poll, countdown or anniversary; empty for birthdays.
+  // ID of the thing the entry stands for; empty for birthdays.
   string ref_id = 7;
   // Whose birthday, the partner of an anniversary, or the owner of a
   // countdown shared with the caller.
@@ -1483,6 +1499,11 @@ message CalendarEntry {
   string path = 9;
   // Plans only: the caller's answer.
   Rsvp rsvp = 10;
+  // The last day of an entry that is on several days in a row (a trip, an
+  // event that lasts a weekend, an exam period); empty when it is on one.
+  string end_date = 11;
+  // When it is over, for a plan or an event with a start time that says so.
+  google.protobuf.Timestamp end_at = 12;
 }
 
 message GetCalendarRequest {

@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, isNotFound, stamp } from "@tokuly/api";
+import { type common, stamp } from "@tokuly/api";
 import {
   patchStamp,
   refreshHoldings,
@@ -16,12 +16,12 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
-import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
+import { Gone, LoadFailed, NotRead, notRead, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { useWrite } from "#/features/session/use-write";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, setFavorite, storeClient } from "./data";
@@ -66,11 +66,18 @@ export function StampSheet({
     <Sheet visible onClose={onClose} dismissible={!busy} testID="stamp-sheet">
       {item && isOwn(item) ? (
         <PersonalStamp item={item} onBusy={setBusy} onClose={onClose} />
-      ) : !item && !ref.packId && read.isPending ? (
-        <View className="items-center gap-4 px-2 pt-1 pb-2">
-          <Skeleton className="size-48 rounded-card" />
-          <Skeleton className="h-11 w-56 rounded-full" />
-        </View>
+      ) : !item && !ref.packId && notRead(read) ? (
+        <NotRead
+          compact
+          query={read}
+          namespace={NS}
+          loading={
+            <View className="items-center gap-4 px-2 pt-1 pb-2">
+              <Skeleton className="size-48 rounded-card" />
+              <Skeleton className="h-11 w-56 rounded-full" />
+            </View>
+          }
+        />
       ) : (
         <OthersStamp
           stamp={ref}
@@ -197,8 +204,7 @@ function OthersStamp({
     openPack(to);
   };
   useBusy(save.isPending, onBusy);
-  if (read.isLoadingError && isNotFound(read.error))
-    return <EmptyState emoji="🫥" title={t("stamp.gone")} body={t("stamp.goneBody")} />;
+  if (read.isLoadingError && notThere(read.error)) return <Gone compact />;
   return (
     <ScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
       <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">

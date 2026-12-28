@@ -3,7 +3,14 @@
 use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{jobs::Turns, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
+use tokuly_core::{
+    dated::{Dated, DatedSource, Days, Kind, When},
+    jobs::Turns,
+    keys::Keys,
+    outbound, pages,
+    prelude::*,
+    wheres::NamedPlace,
+};
 use tokuly_media::{
     assets::{self, image_from_json},
     text_links,
@@ -42,6 +49,18 @@ const CHECK_IN_CLOSES_AFTER: chrono::Duration = chrono::Duration::hours(6);
 const CODE_KEY_LABEL: &str = "community/check-in/v1";
 /// Longest calendar range one request may ask for.
 const MAX_RANGE: chrono::Duration = chrono::Duration::days(92);
+
+/// SQL: the events `e` that `$1` answered and may still see, as `a`: in
+/// communities `c` that are there and that they are still a member of.
+macro_rules! answered_events {
+    () => {
+        "community_event_attendees a
+         JOIN community_events e ON e.id = a.event_id
+         JOIN communities c ON c.id = e.community_id AND c.deleted_at IS NULL
+         JOIN community_members m ON m.community_id = e.community_id AND m.user_id = a.user_id
+         WHERE a.user_id = $1 AND e.deleted_at IS NULL"
+    };
+}
 
 pub fn event_not_found() -> AppError {
     AppError::not_found("EVENT_NOT_FOUND", "event not found")
@@ -163,6 +182,35 @@ pub(crate) struct EventEdit {
     /// `Some(None)` removes the cover.
     pub cover_asset_id: Option<Option<Uuid>>,
     pub capacity: Option<i32>,
+}
+
+/// The events somebody goes to, on every day they last; a cancelled one is off.
+#[async_trait::async_trait]
+impl DatedSource for Community {
+    fn scope(&self) -> &'static str {
+        "community:read"
+    }
+
+    async fn dated(&self, user_id: Uuid, days: &Days) -> AppResult<Vec<Dated>> {
+        let events: Vec<(Uuid, String, Time, Time, String)> = sqlx::query_as(concat!(
+            "SELECT e.id, e.title, e.starts_at, e.ends_at, c.handle::text FROM ",
+            answered_events!(),
+            " AND a.status = 1 AND e.cancelled_at IS NULL AND e.ends_at > $2 AND e.starts_at < $3"
+        ))
+        .bind(user_id)
+        .bind(days.from)
+        .bind(days.until)
+        .fetch_all(&self.core.db)
+        .await?;
+        let entry = |(id, title, starts_at, ends_at, handle): (Uuid, String, Time, Time, String)| Dated {
+            kind: Kind::Event,
+            id,
+            when: When::Between(starts_at, ends_at),
+            title,
+            path: pages::community::event(handle, id),
+        };
+        Ok(events.into_iter().map(entry).collect())
+    }
 }
 
 impl Community {
@@ -677,11 +725,9 @@ impl Community {
         let mut rows: Vec<EventRow> = sqlx::query_as(concat!(
             "SELECT ",
             event_columns!(),
-            " FROM community_event_attendees a
-              JOIN community_events e ON e.id = a.event_id
-              JOIN communities c ON c.id = e.community_id AND c.deleted_at IS NULL
-              JOIN community_members m ON m.community_id = e.community_id AND m.user_id = a.user_id
-              WHERE a.user_id = $1 AND a.status IN (1, 2, 3) AND e.deleted_at IS NULL AND e.ends_at > now()
+            " FROM ",
+            answered_events!(),
+            " AND a.status IN (1, 2, 3) AND e.ends_at > now()
                 AND ($2::timestamptz IS NULL OR (e.starts_at, e.id) > ($2, $3))
               ORDER BY e.starts_at, e.id LIMIT $4"
         ))

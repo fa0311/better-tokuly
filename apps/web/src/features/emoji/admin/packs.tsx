@@ -13,6 +13,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { useFilePicker } from "#/features/media";
@@ -226,7 +227,8 @@ function ImportReport({ importId }: { importId: string }) {
     enabled: Boolean(firstCursor) && !running,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  if (!head.data) return head.isPending ? <Skeleton className="h-40" /> : null;
+  if (!head.data)
+    return <NotRead query={head} namespace="emoji" loading={<Skeleton className="h-40" />} />;
   const pack = head.data.import;
   if (!pack) return null;
   const entries = [
@@ -319,6 +321,10 @@ function ImportReport({ importId }: { importId: string }) {
             <li className="px-3 py-2 text-xs text-ink-faint">
               {t("admin.reportMore", { count: pack.totalCount - entries.length })}
             </li>
+          ) : rest.isLoadingError ? (
+            <li>
+              <NotRead compact query={rest} namespace="emoji" />
+            </li>
           ) : (
             <LoadMore query={rest} />
           )}
@@ -346,6 +352,7 @@ function ImportHistory({
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
   const imports = list.data?.pages.flatMap((page) => page.imports) ?? [];
+  if (notRead(list)) return <NotRead compact query={list} namespace="emoji" loading={null} />;
   if (imports.length === 0) return null;
   return (
     <section
@@ -487,8 +494,8 @@ function Exports() {
           <form.SubmitButton>{t("admin.exportStart")}</form.SubmitButton>
         </form.Form>
       </form.AppForm>
-      {list.isPending ? (
-        <Skeleton className="mt-4 h-20" />
+      {notRead(list) ? (
+        <NotRead query={list} namespace="emoji" loading={<Skeleton className="mt-4 h-20" />} />
       ) : exports.length === 0 ? (
         <p className="mt-4 rounded-xl bg-surface-2 px-4 py-5 text-center text-sm text-ink-soft">
           {t("admin.exportsEmpty")}

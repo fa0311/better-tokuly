@@ -59,12 +59,10 @@ const WAITING = [
   "apps/mobile/src/features/places/",
   "apps/mobile/src/features/shorts/",
   "apps/mobile/src/features/spaces/room-screen.tsx",
-  "apps/mobile/src/features/stamps/",
   "apps/mobile/src/features/video/",
   "apps/web/src/features/admin/",
   "apps/web/src/features/creator-studio/",
   "apps/web/src/features/dev/",
-  "apps/web/src/features/emoji/",
   "apps/web/src/features/footprints/",
   "apps/web/src/features/live/",
   "apps/web/src/features/map/",
@@ -73,7 +71,6 @@ const WAITING = [
   "apps/web/src/features/notifications/settings/push-card.tsx",
   "apps/web/src/features/places/",
   "apps/web/src/features/shorts/",
-  "apps/web/src/features/stamps/",
   "apps/web/src/features/video/",
 ];
 

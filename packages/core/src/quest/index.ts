@@ -8,6 +8,7 @@
 export {
   applyQuestEvent,
   badgesChanged,
+  rerollLine,
   SHOWCASE_SIZE,
   showClaim,
   showcaseAfter,

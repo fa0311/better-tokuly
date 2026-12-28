@@ -6,6 +6,7 @@ import { stampKeys, stampQueries } from "@tokuly/core/stamps";
 import { Clock, Heart, Plus, Scissors, Store } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { onDemand } from "#/components/on-demand";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Popover } from "#/components/ui/popover";
 import { SearchField } from "#/components/ui/search-field";
@@ -159,12 +160,19 @@ function PickerPanel({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
         {query ? (
           <SearchShelf query={query} onPick={onPick} onDetail={setDetail} />
-        ) : library.isPending ? (
-          <TileGrid>
-            {Array.from({ length: 12 }, (_, index) => (
-              <Skeleton key={index} className="aspect-square" />
-            ))}
-          </TileGrid>
+        ) : notRead(library) ? (
+          <NotRead
+            compact
+            query={library}
+            namespace="stamps"
+            loading={
+              <TileGrid>
+                {Array.from({ length: 12 }, (_, index) => (
+                  <Skeleton key={index} className="aspect-square" />
+                ))}
+              </TileGrid>
+            }
+          />
         ) : shelf === "recents" ? (
           <Tiles
             stamps={library.data?.recents ?? []}
@@ -398,6 +406,7 @@ function PagedShelf({
   );
   return (
     <>
+      {rest.isLoadingError && <NotRead compact query={rest} namespace="stamps" />}
       <Tiles
         stamps={stamps}
         onPick={onPick}
@@ -444,16 +453,23 @@ function PackShelf({
   onDetail(stampId: string): void;
 }) {
   const { t } = useTranslation("stamps");
-  const { data: pack, isPending } = usePack(packId);
-  if (isPending) {
+  const query = usePack(packId);
+  const pack = query.data;
+  if (notRead(query))
     return (
-      <TileGrid>
-        {Array.from({ length: 8 }, (_, index) => (
-          <Skeleton key={index} className="aspect-square" />
-        ))}
-      </TileGrid>
+      <NotRead
+        compact
+        query={query}
+        namespace="stamps"
+        loading={
+          <TileGrid>
+            {Array.from({ length: 8 }, (_, index) => (
+              <Skeleton key={index} className="aspect-square" />
+            ))}
+          </TileGrid>
+        }
+      />
     );
-  }
   return (
     <>
       {pack?.summary && (
@@ -479,8 +495,9 @@ function SearchShelf({
   onDetail(stampId: string): void;
 }) {
   const { t } = useTranslation("stamps");
-  const { data, isPending } = useQuery(stampQueries.librarySearch(libraryClient, query));
-  if (isPending) return null;
+  const read = useQuery(stampQueries.librarySearch(libraryClient, query));
+  const data = read.data;
+  if (notRead(read)) return <NotRead compact query={read} namespace="stamps" loading={null} />;
   return (
     <Tiles
       stamps={data?.stamps ?? []}

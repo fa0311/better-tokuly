@@ -64,7 +64,7 @@ export function Sensitive() {
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
 export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
   const newest = useNewest();
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   return (
     <>
       <AppIcon icon={miniApp.icon} name={miniApp.name} />
@@ -77,7 +77,7 @@ export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
         </View>
         <Text numberOfLines={1} className="text-xs text-ink-soft">
           {miniApp.description ||
-            t("miniApps.byline", {
+            t("byline", {
               handle: newest({ user: miniApp.developer }).user?.handle ?? "",
             })}
         </Text>

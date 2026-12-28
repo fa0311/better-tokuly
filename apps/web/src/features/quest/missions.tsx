@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { quest, toMillis } from "@tokuly/api";
-import { difficultyKey, fraction, showClaim, showReroll } from "@tokuly/core/quest";
+import { difficultyKey, fraction, rerollLine, showClaim, showReroll } from "@tokuly/core/quest";
 import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { ArrowRight, Check, Gift, Shuffle } from "lucide-react";
 import { useState } from "react";
@@ -101,7 +101,6 @@ export function Missions() {
     );
 
   const bonus = data.dailyBonus;
-  const canReroll = data.rerollsLeft > 0;
   const card = (mission: quest.Mission) => (
     <MissionCard
       key={mission.id}
@@ -109,7 +108,7 @@ export function Missions() {
       now={now}
       claiming={claim.isPending && claim.variables?.id === mission.id}
       onClaim={() => claim.mutate(mission)}
-      onReroll={canReroll ? () => setRerolling(mission) : undefined}
+      onReroll={mission.rerollable ? () => setRerolling(mission) : undefined}
     />
   );
 
@@ -159,7 +158,7 @@ export function Missions() {
 
         <p className="mt-3 flex items-center gap-1.5 text-sm font-bold text-ink-soft">
           <Shuffle className="size-4 shrink-0" />
-          {canReroll ? t("missions.rerollLeft") : t("missions.rerollUsed")}
+          {t(`missions.${rerollLine(data)}`)}
         </p>
       </section>
 

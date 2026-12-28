@@ -16,7 +16,7 @@ type Line = { key: string; heading: string } | { key: string; miniApp: dev.MiniA
 
 /** The mini apps the person uses, then every approved one, newest first, searched by name. */
 export function StoreScreen({ query: initial = "" }: { query?: string }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   const [text, setText] = useState(initial);
   const [query] = useDebounce(text.trim(), 300);
   const mine = useInfiniteQuery(miniAppQueries.mine(miniAppClient));
@@ -24,9 +24,9 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
   const own = query ? [] : (mine.data?.pages.flatMap((page) => page.miniApps) ?? []);
   const all = store.data?.pages.flatMap((page) => page.miniApps) ?? [];
   const lines: Line[] = [
-    ...(own.length > 0 ? [{ key: "mine", heading: t("miniApps.store.mine") }] : []),
+    ...(own.length > 0 ? [{ key: "mine", heading: t("store.mine") }] : []),
     ...own.map((miniApp) => ({ key: `mine:${miniApp.appId}`, miniApp })),
-    { key: "all", heading: t("miniApps.store.all") },
+    { key: "all", heading: t("store.all") },
     ...all.map((miniApp) => ({ key: miniApp.appId, miniApp })),
   ];
   return (
@@ -36,7 +36,7 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
           testID="mini-app-search"
           value={text}
           onChange={setText}
-          placeholder={t("miniApps.store.search")}
+          placeholder={t("store.search")}
         />
       </View>
       {/* The person's own stand above the store: it waits until both are known. */}
@@ -52,10 +52,7 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
           onEndReached={() => loadMore(store)}
           ListFooterComponent={
             all.length === 0 ? (
-              <EmptyState
-                emoji="✨"
-                title={query ? t("miniApps.store.noMatch") : t("miniApps.store.empty")}
-              />
+              <EmptyState emoji="✨" title={query ? t("store.noMatch") : t("store.empty")} />
             ) : (
               <LoadMore query={store} />
             )

@@ -64,6 +64,18 @@ export function useThread(noteId: string) {
   });
 }
 
+/** The notes that quote a note, newest first. */
+export function useQuotes(noteId: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: notesKeys.quotes(noteId),
+    queryFn: ({ pageParam }) =>
+      noteClient().listNoteQuotes({ noteId, page: { cursor: pageParam, limit: PAGE_SIZE } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled,
+  });
+}
+
 /** One note; `null` when it is gone or hidden. Kept current by the same live updates as timelines. */
 export function useNote(noteId: string | undefined) {
   return useQuery({

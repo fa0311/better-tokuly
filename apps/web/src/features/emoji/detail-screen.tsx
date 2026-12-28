@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, emoji as emojiApi, errorReason, toDate } from "@tokuly/api";
+import { common, emoji as emojiApi, toDate } from "@tokuly/api";
 import {
   completeShortcode,
   DECK_MAX,
@@ -30,13 +30,13 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea } from "#/components/ui/field";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { ReportButton } from "#/features/engagement";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient, useDeck, useEmojiDetail } from "./api";
@@ -57,28 +57,20 @@ export function DetailScreen({ name }: { name: string }) {
   // A sensitive emoji is blurred here too, until this visitor asks to see it.
   const [shown, setShown] = useState(false);
 
-  if (detail.isPending) {
+  const data = detail.data;
+  if (notRead(detail) || !data?.emoji) {
     return (
       <Page title={shortcode(name.replace(/:/g, ""))} back="/emoji">
-        <Skeleton className="h-56" />
-        <Skeleton className="mt-4 h-40" />
-      </Page>
-    );
-  }
-  const data = detail.data;
-  if (readFailed(detail) || !data?.emoji) {
-    const missing = !detail.isLoadingError || errorReason(detail.error) === "EMOJI_NOT_FOUND";
-    return (
-      <Page title={t("title")} back="/emoji">
-        <EmptyState
-          emoji={missing ? "🫥" : "😵‍💫"}
-          title={t(missing ? "detail.notFound" : "browse.error")}
-          body={
-            missing
-              ? t("detail.notFoundBody", { code: shortcode(name.replace(/:/g, "")) })
-              : errorMessage(detail.error, { namespace: "emoji" })
+        <NotRead
+          query={detail}
+          namespace="emoji"
+          loading={
+            <>
+              <Skeleton className="h-56" />
+              <Skeleton className="mt-4 h-40" />
+            </>
           }
-          action={
+          gone={
             <Link
               to="/emoji"
               className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
@@ -273,6 +265,7 @@ function CopyCode({ code }: { code: string }) {
 /** Pins the emoji to the person's reaction deck, or takes it off. */
 function DeckButton({ code }: { code: string }) {
   const { t } = useTranslation("emoji");
+  // Unread is quiet: the button stays off: the deck as it is must be known before one is added.
   const deck = useDeck();
   const save = useSaveDeck();
   const items = deck.data?.items.map((item) => item.emoji) ?? [];

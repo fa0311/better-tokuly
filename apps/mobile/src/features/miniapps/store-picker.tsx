@@ -26,7 +26,7 @@ export function MiniAppPicker({
   onPick(miniApp: dev.MiniApp): void;
   onClose(): void;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("miniapps");
   const { height } = useWindowDimensions();
   const [text, setText] = useState("");
   const [query] = useDebounce(text.trim(), 300);
@@ -50,19 +50,19 @@ export function MiniAppPicker({
   return (
     <Sheet visible={visible} onClose={onClose} testID="mini-app-picker">
       <View className="flex-shrink gap-3 px-2 pt-1" style={{ height: Math.round(height * 0.6) }}>
-        <Text className="text-lg font-black text-ink">{t("miniApps.store.title")}</Text>
-        <Text className="text-sm text-ink-soft">{t("miniApps.store.lead")}</Text>
+        <Text className="text-lg font-black text-ink">{t("store.title")}</Text>
+        <Text className="text-sm text-ink-soft">{t("store.lead")}</Text>
         <SearchField
           testID="mini-app-search"
           value={text}
           onChange={setText}
-          placeholder={t("miniApps.store.search")}
+          placeholder={t("store.search")}
           maxLength={50}
         />
         {results.isPending ? (
           <Spinner />
         ) : results.isLoadingError ? (
-          <Text className="py-8 text-center text-sm text-danger">{t("miniApps.store.failed")}</Text>
+          <Text className="py-8 text-center text-sm text-danger">{t("store.failed")}</Text>
         ) : (
           <FlashList
             data={miniApps}
@@ -71,7 +71,7 @@ export function MiniAppPicker({
             onEndReached={() => loadMore(results)}
             ListEmptyComponent={
               <Text className="py-8 text-center text-sm font-bold text-ink-soft">
-                {query ? t("miniApps.store.noMatch") : t("miniApps.store.empty")}
+                {query ? t("store.noMatch") : t("store.empty")}
               </Text>
             }
             ListFooterComponent={<LoadMore query={results} />}

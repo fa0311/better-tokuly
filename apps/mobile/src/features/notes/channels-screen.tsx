@@ -1,28 +1,16 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
-import {
-  CHANNEL_COLORS,
-  CHANNEL_DESCRIPTION_MAX,
-  CHANNEL_NAME_MAX,
-  type ChannelTab,
-  channelQueries,
-  refreshChannel,
-  storeChannel,
-} from "@tokuly/core/notes";
+import { type ChannelTab, channelQueries, refreshChannel, storeChannel } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
-import {
-  channelDescriptionRule,
-  channelNameRule,
-  NAMED_FIELD_OF_REASON,
-} from "@tokuly/core/notes/rules";
-import { router } from "expo-router";
+import { Image } from "expo-image";
+import { router, Stack } from "expo-router";
+import { Settings } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
-import { ColorSwatches } from "#/components/color-swatches";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { IconButton } from "#/components/icon-button";
 import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
@@ -36,9 +24,12 @@ import { useCreateSubject } from "#/features/create/store";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { ChannelForm } from "./channel-form";
+import { ChannelNoteTools } from "./channel-note-tools";
 import { asAccount } from "./data";
 import { NoteList } from "./note-list";
 
@@ -156,9 +147,9 @@ export function ChannelsScreen() {
 }
 
 /**
- * `/notes/channels/<id>`: a channel — its name, colour, description and
+ * `/notes/channels/<id>`: a channel — its banner, name, colour, description and
  * counts, following it, posting into it — and its notes, the pinned ones
- * first. Its settings and moderation stay on the web.
+ * first. Who runs it also has its settings, and pins and takes out notes.
  */
 export function ChannelScreen({ channelId }: { channelId: string }) {
   const handleOf = useHandleOf();
@@ -192,15 +183,44 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   if (notRead(channel)) return <NotRead query={channel} namespace="channels" />;
   const data = channel.data;
   if (!data) return <Gone />;
+  const manager = data.isOwner || data.isModerator;
   const pages = timeline.data?.pages ?? [];
   const pinned = pages[0]?.pinned ?? [];
+  const pinnedIds = new Set([...data.pinnedNoteIds, ...pinned.map((note) => note.id)]);
   const list = [
     ...pinned,
     ...pages.flatMap((page) => page.entries.flatMap((entry) => (entry.note ? [entry.note] : []))),
   ].filter((note, index, all) => all.findIndex((other) => other.id === note.id) === index);
   return (
     <View className="flex-1 bg-bg" testID="channel-screen">
+      {manager && (
+        <Stack.Screen
+          options={{
+            headerRight: () => (
+              <IconButton
+                testID="channel-settings-open"
+                look="bar"
+                label={t("settings")}
+                icon={<Settings size={20} color={colors.ink} />}
+                onPress={() => router.push(`/notes/channel-settings/${channelId}`)}
+              />
+            ),
+          }}
+        />
+      )}
       <NoteList
+        markOf={(note) => (pinnedIds.has(note.id) ? t("pinned") : undefined)}
+        toolsOf={
+          manager
+            ? (note) => (
+                <ChannelNoteTools
+                  channelId={channelId}
+                  note={note}
+                  pinned={pinnedIds.has(note.id)}
+                />
+              )
+            : undefined
+        }
         notes={list}
         query={timeline}
         empty={
@@ -215,6 +235,14 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
         onEndReached={() => loadMore(timeline)}
         header={
           <View className="gap-3 px-4 pt-4 pb-3">
+            {data.banner && (
+              <Image
+                testID="channel-banner"
+                source={pictureUrl(data.banner, 960)}
+                contentFit="cover"
+                style={{ width: "100%", aspectRatio: 3, borderRadius: 20 }}
+              />
+            )}
             <View
               className="gap-2 rounded-card p-4"
               style={[{ backgroundColor: data.color || colors.brand }, sticker(colors)]}
@@ -275,85 +303,11 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   );
 }
 
-/** `/notes/new-channel`: a channel's name, description and colour; it opens once made. */
+/** `/notes/new-channel`: a channel's fields; it opens once made. */
 export function NewChannelScreen() {
-  const { t } = useTranslation(NS);
-  const queryClient = useQueryClient();
-  const form = useAppForm({
-    defaultValues: { name: "", description: "", color: "" },
-    onSubmit: async ({ value, formApi }) => {
-      const client = channelClient();
-      try {
-        const channel = await asAccount(
-          async () =>
-            (
-              await client.createChannel({
-                name: value.name.trim(),
-                description: value.description.trim(),
-                color: value.color,
-                bannerAssetId: "",
-              })
-            ).channel!,
-        );
-        if (!channel) return;
-        storeChannel(queryClient, channel);
-        say(NOTES_ANSWERS, "channels:form.created");
-        router.replace(`/notes/channels/${channel.id}`);
-      } catch (error) {
-        showRefusal(formApi, error, NAMED_FIELD_OF_REASON, NS);
-      }
-    },
-  });
-  const { submitting } = useSubmitting(form);
   return (
     <Page testID="new-channel">
-      <SentFields sending={submitting}>
-        <form.AppField name="name" validators={{ onChange: channelNameRule }}>
-          {(field) => (
-            <field.TextField
-              namespace={NS}
-              testID="channel-name"
-              label={t("form.name")}
-              placeholder={t("form.namePlaceholder")}
-              maxLength={CHANNEL_NAME_MAX}
-              autoFocus
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="description" validators={{ onChange: channelDescriptionRule }}>
-          {(field) => (
-            <field.TextField
-              namespace={NS}
-              testID="channel-description"
-              label={t("form.description")}
-              placeholder={t("form.descriptionPlaceholder")}
-              maxLength={CHANNEL_DESCRIPTION_MAX}
-              multiline
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="color">
-          {(field) => (
-            <field.Field label={t("form.color")}>
-              {(color: string, change) => (
-                <ColorSwatches
-                  testID="channel-color"
-                  colors={CHANNEL_COLORS}
-                  value={color}
-                  onChange={change}
-                  label={(value) => t("form.colorLabel", { color: value })}
-                  defaultLabel={t("form.colorDefault")}
-                />
-              )}
-            </field.Field>
-          )}
-        </form.AppField>
-      </SentFields>
-      <form.AppForm>
-        <form.SubmitButton testID="channel-create" block size="lg">
-          {t("form.create")}
-        </form.SubmitButton>
-      </form.AppForm>
+      <ChannelForm onSaved={(channel) => router.replace(`/notes/channels/${channel.id}`)} />
     </Page>
   );
 }

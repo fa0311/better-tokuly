@@ -54,7 +54,6 @@ export default {
     profile: "プロフィールを見る",
     profileLink: "スタンプ",
     empty: "公開中のパックはまだないよ",
-    notFound: "クリエイターが見つからないよ",
   },
   pack: {
     stamps: "スタンプ",
@@ -71,8 +70,6 @@ export default {
     editInStudio: "スタジオで編集する",
     moreByCreator: "このクリエイターのスタンプ",
     noStamps: "まだスタンプが入ってないよ",
-    notFound: "このパックは見つからないよ",
-    notFoundBody: "公開が終わったか、リンクがまちがっているかも",
     toStore: "ストアへ",
   },
   purchase: {
@@ -97,8 +94,6 @@ export default {
     edit: "なまえを編集",
     deleteTitle: "このスタンプを削除する？",
     deleteBody: "送ったメッセージからも画像が消えるよ。もとには戻せないよ",
-    gone: "このスタンプはもう見られないよ",
-    goneBody: "削除されたか、公開が終わったみたい",
     personalMine: "あなたがつくったスタンプ",
     personalOfOther: "ともだちがつくったスタンプ。保存すると自分でも使えるよ！",
   },

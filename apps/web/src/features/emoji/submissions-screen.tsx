@@ -13,11 +13,11 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient } from "./api";
@@ -53,7 +53,11 @@ export function SubmissionsScreen() {
 
   return (
     <StudioPage actions={<NewLink to="/emoji/new-emoji">{t("submit.action")}</NewLink>}>
-      {profile.isLoading && <Held />}
+      {notRead(profile) && (
+        <div className="mb-4">
+          <NotRead compact query={profile} namespace="emoji" loading={<Held />} />
+        </div>
+      )}
       {limits && (
         <div className="mb-4 grid grid-cols-2 gap-2 text-center">
           <div className="rounded-2xl bg-surface px-3 py-3">
@@ -91,16 +95,16 @@ export function SubmissionsScreen() {
         }))}
       />
       <div className="mt-4 flex flex-col gap-3">
-        {list.isPending ? (
-          <Held>
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-          </Held>
-        ) : readFailed(list) ? (
-          <EmptyState
-            emoji="😵‍💫"
-            title={t("browse.error")}
-            body={errorMessage(list.error, { namespace: "emoji" })}
+        {notRead(list) ? (
+          <NotRead
+            query={list}
+            namespace="emoji"
+            loading={
+              <Held>
+                <Skeleton className="h-24" />
+                <Skeleton className="h-24" />
+              </Held>
+            }
           />
         ) : items.length === 0 ? (
           filter !== "all" ? (

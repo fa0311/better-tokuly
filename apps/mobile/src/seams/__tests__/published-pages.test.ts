@@ -148,6 +148,7 @@ describe("every address the server publishes", () => {
        "/quest/u/{handle}": "screen",
        "/recap/{period}": "screen",
        "/school/assignments": "screen",
+       "/school/assignments{?assignment}": "screen",
        "/school/exams/{id}": "screen",
        "/school/rooms/{id}": "screen",
        "/school/study": "screen",

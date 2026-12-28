@@ -14,7 +14,14 @@ export default [
   { path: /^\/school\/study\/?$/, screen: () => "/school/study" },
   { path: /^\/school\/settings\/?$/, screen: () => "/school/settings" },
   { path: /^\/school\/friends\/?$/, screen: () => "/school/friends" },
-  { path: /^\/school\/assignments\/?$/, screen: () => "/school/assignments" },
+  {
+    path: /^\/school\/assignments\/?$/,
+    screen: (_match, link) => {
+      // `?assignment=<id>`: one of them, which has a screen of its own here.
+      const id = /[?&]assignment=([^&#]+)/.exec(link)?.[1];
+      return id ? `/school/edit-assignment?assignmentId=${id}` : "/school/assignments";
+    },
+  },
   { path: /^\/school\/exams\/?$/, screen: () => "/school/exams" },
   { path: /^\/school\/exams\/([^/?#]+)\/?$/, screen: (match) => `/school/exam?examId=${match[1]}` },
   { path: /^\/school\/timetable\/?$/, screen: () => "/school/timetable" },

@@ -39,6 +39,7 @@ function server(start: quest.MissionState = M.COMPLETED) {
       progress: 5n,
       target: 5n,
       state,
+      rerollable: state === M.ACTIVE,
       reward: { coins: 10, xp: 20 },
       endsAt: later,
     });

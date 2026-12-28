@@ -3,8 +3,7 @@ import { FlatList } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
-import { notThere } from "#/lib/errors";
+import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { NS, useCreatorPacks } from "./data";
 import { PackRow } from "./parts";
 
@@ -13,17 +12,9 @@ export function CreatorScreen({ userId }: { userId: string }) {
   const { t } = useTranslation(NS);
   const query = useCreatorPacks(userId);
   const creator = query.data?.pages[0]?.creator;
-  if (query.isPending && userId !== "") return <Spinner />;
-  if (query.isLoadingError && !notThere(query.error))
-    return (
-      <LoadFailed
-        testID="stamp-creator-error"
-        error={query.error}
-        retry={() => void query.refetch()}
-        namespace={NS}
-      />
-    );
-  if (!creator) return <EmptyState emoji="🧭" title={t("creator.notFound")} />;
+  if (userId === "") return <Gone />;
+  if (!creator || notRead(query))
+    return <NotRead query={query} testID="stamp-creator-error" namespace={NS} />;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <FlatList

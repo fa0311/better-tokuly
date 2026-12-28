@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { errorReason, type stamp } from "@tokuly/api";
+import { unreadBecause } from "@tokuly/core/query";
 import { patchPack, refreshHoldings, stampKeys, stampQueries } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { FormError } from "#/components/ui/form";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useBalance } from "#/features/wallet";
 import { errorMessage } from "#/lib/errors";
@@ -35,7 +37,8 @@ export function PurchaseDialog({
   const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
   // Kept current by the wallet: coins bought in another tab show up here on their own.
-  const { coins, refresh: refreshBalance } = useBalance();
+  const { coins, read: balance, refresh: refreshBalance } = useBalance();
+  const balanceFailed = unreadBecause(balance) === "failed";
   const navigate = useNavigate();
   // The price this confirmation is for, whatever the store says since.
   const [offered, setOffered] = useState(pack.price);
@@ -107,25 +110,34 @@ export function PurchaseDialog({
             <Coins amount={price} />
           </dd>
         </div>
-        <div className="flex items-center justify-between">
-          <dt className="text-ink-soft">{t("purchase.balance")}</dt>
-          <dd data-testid="purchase-balance" className="flex h-6.5 items-center">
-            {coins === undefined ? <Skeleton className="h-6.5 w-16" /> : <Coins amount={coins} />}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between border-t-2 border-line pt-2.5">
-          <dt className="text-ink-soft">{t("purchase.after")}</dt>
-          <dd data-testid="purchase-after" className="flex h-6.5 items-center">
-            {coins === undefined ? (
-              <Skeleton className="h-6.5 w-16" />
-            ) : short > 0n ? (
-              "－"
-            ) : (
-              <Coins amount={coins - price} />
-            )}
-          </dd>
-        </div>
+        {!balanceFailed && (
+          <>
+            <div className="flex items-center justify-between">
+              <dt className="text-ink-soft">{t("purchase.balance")}</dt>
+              <dd data-testid="purchase-balance" className="flex h-6.5 items-center">
+                {coins === undefined ? (
+                  <Skeleton className="h-6.5 w-16" />
+                ) : (
+                  <Coins amount={coins} />
+                )}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between border-t-2 border-line pt-2.5">
+              <dt className="text-ink-soft">{t("purchase.after")}</dt>
+              <dd data-testid="purchase-after" className="flex h-6.5 items-center">
+                {coins === undefined ? (
+                  <Skeleton className="h-6.5 w-16" />
+                ) : short > 0n ? (
+                  "－"
+                ) : (
+                  <Coins amount={coins - price} />
+                )}
+              </dd>
+            </div>
+          </>
+        )}
       </dl>
+      {balanceFailed && <NotRead compact query={balance} />}
 
       <div className="mt-4">
         <FormError data-testid="purchase-wrong" error={wrong} />

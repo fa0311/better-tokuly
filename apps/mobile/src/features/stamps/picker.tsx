@@ -9,7 +9,7 @@ import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-nati
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { mediaUrl } from "#/lib/config";
@@ -108,10 +108,8 @@ function Picker({ visible, onPick, onClose }: StampPickerProps) {
           </View>
           {query ? (
             <SearchShelf query={query} grid={grid} />
-          ) : library.isPending ? (
-            <GridSkeleton />
           ) : !data ? (
-            <LoadFailed error={library.error} retry={() => void library.refetch()} namespace={NS} />
+            <NotRead compact query={library} namespace={NS} loading={<GridSkeleton />} />
           ) : (
             <>
               <ShelfTabs packs={data.installed} shelf={shelf} onChange={setChosen} />
@@ -332,9 +330,7 @@ function PersonalShelf({
 function PackShelf({ packId, grid }: { packId: string; grid: GridActions }) {
   const { t } = useTranslation(NS);
   const pack = usePack(packId);
-  if (pack.isPending) return <GridSkeleton />;
-  if (pack.isLoadingError)
-    return <LoadFailed error={pack.error} retry={() => void pack.refetch()} namespace={NS} />;
+  if (notRead(pack)) return <NotRead query={pack} namespace={NS} loading={<GridSkeleton />} />;
   return (
     <StampGrid
       {...grid}
@@ -347,9 +343,7 @@ function PackShelf({ packId, grid }: { packId: string; grid: GridActions }) {
 function SearchShelf({ query, grid }: { query: string; grid: GridActions }) {
   const { t } = useTranslation(NS);
   const found = useLibrarySearch(query);
-  if (found.isPending) return <GridSkeleton />;
-  if (found.isLoadingError)
-    return <LoadFailed error={found.error} retry={() => void found.refetch()} namespace={NS} />;
+  if (notRead(found)) return <NotRead query={found} namespace={NS} loading={<GridSkeleton />} />;
   return (
     <StampGrid
       {...grid}

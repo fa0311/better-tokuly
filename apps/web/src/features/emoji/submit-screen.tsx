@@ -9,6 +9,7 @@ import { BadgeCheck, Send } from "lucide-react";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { showRefusal, useAppForm, useHeld } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -29,6 +30,7 @@ export function SubmitScreen() {
   const { t } = useTranslation("emoji");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Unread is quiet: the numbers above the form are left out, and the server still says what it takes.
   const profile = useSubmitterProfile();
   const limits = profile.data;
   const full = limits ? !limits.trusted && limits.pendingCount >= limits.maxPending : false;
@@ -123,10 +125,10 @@ export function EditSubmissionScreen({ emojiId }: { emojiId: string }) {
   const { t } = useTranslation("emoji");
   const detail = useEmojiDetail(emojiId);
   const data = detail.data;
-  if (detail.isPending) {
+  if (notRead(detail)) {
     return (
       <Page title={t("submissions.editTitle")} back="/emoji/submissions">
-        <Skeleton className="h-96" />
+        <NotRead query={detail} namespace="emoji" loading={<Skeleton className="h-96" />} />
       </Page>
     );
   }

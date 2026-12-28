@@ -179,6 +179,7 @@ describe("the features on the seams", () => {
       "notes/[id]",
       "notes/antenna/[id]",
       "notes/antennas/index",
+      "notes/channel-settings/[id]",
       "notes/channels/[id]",
       "notes/channels/index",
       "notes/compose",
