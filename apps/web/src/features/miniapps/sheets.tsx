@@ -3,7 +3,7 @@ import { shownAddress } from "@tokuly/core/hosts";
 import { reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useNewest } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
@@ -202,6 +202,7 @@ export function ShareSheet({
   miniApp,
   card,
   to,
+  unread,
   busy,
   onShare,
   onCancel,
@@ -211,6 +212,8 @@ export function ShareSheet({
   card: Card | undefined;
   /** The conversation's name: where the card goes. */
   to: string;
+  /** Said when the name could not be read, with another try. */
+  unread: ReactNode;
   /** The card is on its way. */
   busy: boolean;
   onShare(): void;
@@ -256,6 +259,7 @@ export function ShareSheet({
           </p>
         </div>
       )}
+      {unread}
     </Dialog>
   );
 }
