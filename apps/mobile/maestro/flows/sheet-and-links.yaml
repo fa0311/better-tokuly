@@ -39,7 +39,7 @@ env:
     timeout: 10000
 - openLink: "tokuly://settings"
 - runFlow: ../subflows/confirm-open-link.yaml
-- tapOn: { id: "settings-privacy" }
+- tapOn: { id: "settings-group-privacy" }
 - extendedWaitUntil:
     notVisible: { id: "settings-screen" }
     timeout: 10000

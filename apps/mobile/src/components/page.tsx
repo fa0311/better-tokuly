@@ -1,6 +1,6 @@
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { ChevronRight } from "lucide-react-native";
+import { ChevronRight, ExternalLink } from "lucide-react-native";
 import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Animated, Pressable, Text, View, type ViewProps } from "react-native";
@@ -81,6 +81,8 @@ export function Row({
   hint,
   badge,
   danger,
+  attention,
+  onWeb,
   onPress,
   testID,
 }: {
@@ -89,16 +91,21 @@ export function Row({
   hint?: string;
   badge?: number;
   danger?: boolean;
+  /** The hint says what waits behind the row for an answer: it stands out, with a dot. */
+  attention?: boolean;
+  /** It opens a page of the web, inside the app. */
+  onWeb?: boolean;
   onPress?(): void;
   testID?: string;
 }) {
   const { colors } = useTheme();
-  const { i18n } = useTranslation("common");
+  const { t, i18n } = useTranslation(["common", "mobile"]);
   const direction = languageDirection(normalizeLanguage(i18n.language));
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityHint={onWeb ? t("mobile:settings.webNote") : undefined}
       onPress={onPress}
       className="min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
     >
@@ -110,10 +117,16 @@ export function Row({
         >
           {label}
         </Text>
-        {hint && <Text className="text-xs text-ink-soft">{hint}</Text>}
+        {hint && (
+          <Text className={`text-xs ${attention ? "font-bold text-danger" : "text-ink-soft"}`}>
+            {hint}
+          </Text>
+        )}
       </View>
       {badge ? <CountBadge count={badge} /> : null}
-      {!danger && (
+      {attention && <View className="size-2.5 rounded-full bg-pink" />}
+      {onWeb && <ExternalLink size={18} color={colors["ink-faint"]} />}
+      {!danger && !onWeb && (
         <ChevronRight
           style={{ transform: [{ scaleX: direction === "rtl" ? -1 : 1 }] }}
           size={18}

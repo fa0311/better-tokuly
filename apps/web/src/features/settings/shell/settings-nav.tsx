@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { SETTINGS_GROUPS, type SettingsGroupId } from "@tokuly/core/navigation";
+import { SETTINGS_GROUPS, type SettingsGroup, type SettingsGroupId } from "@tokuly/core/navigation";
 import { ChevronRight, LogOut } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
@@ -9,7 +9,13 @@ import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useViewer } from "#/lib/viewer";
-import { groupPath, rowsOf, SETTINGS_NAMESPACES, type SettingsRow } from "#/seams/settings";
+import {
+  groupPath,
+  rowsOf,
+  SETTINGS_NAMESPACES,
+  type SettingsRow,
+  useGroupAttention,
+} from "#/seams/settings";
 import { signOut as signOutOfApp, useMe } from "#/stores/session";
 
 /** Who is signed in, leading to their public profile (to check how an edit looks). */
@@ -49,7 +55,6 @@ export function SettingsNav({
 }) {
   const { t } = useTranslation("settings");
   const viewer = useViewer();
-  const { t: name } = useTranslation(["common", ...SETTINGS_NAMESPACES], { useSuspense: false });
   return (
     <nav aria-label={t("title")}>
       <ul className="flex flex-col gap-1">
@@ -58,13 +63,9 @@ export function SettingsNav({
           const rows = rowsOf(group.id, viewer);
           return (
             <li key={group.id}>
-              <RowLink
-                to={groupPath(group.id)}
+              <GroupLink
+                group={group}
                 active={open && (rows.length === 1 || activeRow === undefined)}
-                icon={<NavIcon name={group.icon} className="size-5" />}
-                tint={`${TINT_CLASS[group.tint]} text-[#17122b]`}
-                title={name(group.label)}
-                hint={name(group.hint)}
               />
               {open && rows.length > 1 && (
                 <ul className="mt-1 ml-6 flex flex-col gap-1 border-l-2 border-line pl-2">
@@ -78,6 +79,23 @@ export function SettingsNav({
         })}
       </ul>
     </nav>
+  );
+}
+
+/** One group; what waits in one of its pages is said here too, so nobody has to open it to know. */
+function GroupLink({ group, active }: { group: SettingsGroup; active: boolean }) {
+  const { t } = useTranslation("common");
+  const note = useGroupAttention(group.id);
+  return (
+    <RowLink
+      to={groupPath(group.id)}
+      active={active}
+      icon={<NavIcon name={group.icon} className="size-5" />}
+      tint={`${TINT_CLASS[group.tint]} text-[#17122b]`}
+      title={t(group.label)}
+      hint={note ?? t(group.hint)}
+      attention={Boolean(note)}
+    />
   );
 }
 
