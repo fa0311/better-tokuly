@@ -87,8 +87,6 @@ export default {
   },
   appearance: {
     hapticsHint: "ならべかえたりスワイプしたりすると、ブルッとふるえるよ",
-    themeEditor: "テーマエディタ",
-    themeEditorHint: "背景・文字・ボタンの色を自由に変えられるよ。Webでひらくよ",
   },
   settings: {
     webNote: "アプリのアカウントのまま、Webでひらくよ！",
@@ -142,6 +140,7 @@ export default {
     browser: "ブラウザで追加",
     noPlace:
       "この端末には、パスキーをしまっておく場所がないよ。端末の設定で、パスワードの保存先をえらんでね",
+    noneHere: "この端末には、このサーバーのパスキーがないよ。パスワードでログインしてね",
   },
   web: {
     loading: "ひらいてるよ…",
@@ -302,7 +301,6 @@ export default {
     commentCount: "{{count}}件",
     commentsNone: "まだないよ。ひとこと書いてみよう！",
     itemMenu: "この項目でできること",
-    openInMaps: "地図アプリでひらく",
     choose: "えらぶ",
     noDeadline: "しめきりなし",
     clearDay: "日にちを消す",

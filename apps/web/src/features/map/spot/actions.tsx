@@ -66,7 +66,7 @@ export function usePlaceActions(
       drop: () => setDropping(true),
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
-      directions: () => openInMaps(center),
+      directions: () => openInMaps({ location: center }),
       save: () => save.mutate(!place.saved),
       share: share.actions,
     },
@@ -104,7 +104,7 @@ export function usePointActions(
       drop: () => setDropping(true),
       note: writeNote({ ...point, name: title }),
       wayThere: wayThere.open,
-      directions: () => openInMaps(point),
+      directions: () => openInMaps({ location: point }),
       share: share.actions,
     },
     dialogs: (

@@ -50,6 +50,8 @@ export default {
     live: "Live",
   },
   pick: "Pick the colour of {{name}}",
+  // The app's own colour picker (the web has the browser's).
+  picker: { hue: "Hue", saturation: "Saturation", brightness: "Brightness" },
   hex: "Colour code of {{name}}",
   changed: "Changed",
   resetToken: "Reset {{name}}",

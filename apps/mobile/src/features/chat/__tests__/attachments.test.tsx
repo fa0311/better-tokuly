@@ -152,5 +152,5 @@ test("a place shows its name and opens on the map, with a way to a maps app", as
   await fireEvent.press(screen.getByTestId("message-place"));
   expect(await screen.findByTestId("chat-place-map")).toBeOnTheScreen();
   await fireEvent.press(screen.getByTestId("chat-place-directions"));
-  expect(open).toHaveBeenCalledWith(expect.stringContaining("query=35.1,139.2"));
+  expect(open).toHaveBeenCalledWith(expect.stringContaining("35.1,139.2"));
 });

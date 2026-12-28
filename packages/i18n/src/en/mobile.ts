@@ -88,8 +88,6 @@ export default {
   },
   appearance: {
     hapticsHint: "A little buzz when you move or swipe something",
-    themeEditor: "Theme editor",
-    themeEditorHint: "Change the colours of backgrounds, text and buttons. Opens on the web",
   },
   settings: {
     webNote: "Opens on the web, signed in as this account!",
@@ -142,6 +140,7 @@ export default {
     browser: "Add in the browser",
     noPlace:
       "This device has nowhere to keep passkeys. Choose where passwords are saved in the device's settings",
+    noneHere: "This device has no passkey for this server. Sign in with your password",
   },
   web: {
     loading: "Opening…",
@@ -302,7 +301,6 @@ export default {
     commentCount: "{{count}}",
     commentsNone: "Nothing yet. Say something!",
     itemMenu: "What you can do with this item",
-    openInMaps: "Open in Maps",
     choose: "Choose",
     noDeadline: "No deadline",
     clearDay: "Clear the day",

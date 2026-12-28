@@ -51,6 +51,8 @@ export default {
     live: "ライブ",
   },
   pick: "{{name}}の色を選ぶ",
+  // The app's own colour picker (the web has the browser's).
+  picker: { hue: "色あい", saturation: "あざやかさ", brightness: "明るさ" },
   hex: "{{name}}のカラーコード",
   changed: "変更済み",
   resetToken: "{{name}}を元に戻す",
@@ -58,7 +60,8 @@ export default {
   contrast: {
     title: "読みやすさチェック",
     ok: "チェックした組み合わせは、ぜんぶ読みやすいよ！（WCAG AA）",
-    problems: "読みにくい組み合わせが{{count}}つあるよ",
+    problems_one: "読みにくい組み合わせが{{count}}つあるよ",
+    problems_other: "読みにくい組み合わせが{{count}}つあるよ",
     problem: "「{{text}}」と「{{on}}」: {{ratio}}:1（{{min}}:1 以上がおすすめ）",
     low: "コントラスト低め",
   },

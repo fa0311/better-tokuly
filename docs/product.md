@@ -116,5 +116,5 @@ Every feature, in every app and every domain, follows these.
 
 ### Web-only
 
-The list is short and fixed: the deck, the command palette, the theme editor, the API explorer, and the admin and
+The list is short and fixed: the deck, the command palette, the API explorer, and the admin and
 developer pages. Nothing else stays web-only.
