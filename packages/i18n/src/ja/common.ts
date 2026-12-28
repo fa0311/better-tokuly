@@ -87,6 +87,15 @@ export default {
   },
   /** What a row of chips chooses, for assistive technology. */
   choose: { order: "並び順", show: "しぼりこみ", period: "期間" },
+  /** Writing a message, in the same words in every kind of room (docs/develop/ui.md). */
+  composer: {
+    add: "追加する",
+    stamp: "スタンプ",
+    emoji: "絵文字",
+    suggestions: "候補",
+    cancelReply: "返信をやめる",
+    cancelEdit: "編集をやめる",
+  },
   hub: {
     search: "ひと、タグ、機能をさがす",
     sections: { connect: "つながる", fun: "たのしむ", create: "クリエイト", account: "アカウント" },

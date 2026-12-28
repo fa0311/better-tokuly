@@ -74,11 +74,18 @@ jest.mock("expo-video", () => ({
     currentOffsetFromLive: null,
   }),
 }));
-const mockScreen = { inFront: true, look: () => {} };
+const mockScreen = { inFront: true, looking: new Set<() => void>() };
 jest.mock("#/lib/screen-in-front", () => ({
   useScreenInFront: () => {
-    const [inFront, setInFront] = require("react").useState(mockScreen.inFront);
-    mockScreen.look = () => setInFront(mockScreen.inFront);
+    const { useEffect, useState } = require("react");
+    const [inFront, setInFront] = useState(mockScreen.inFront);
+    useEffect(() => {
+      const look = () => setInFront(mockScreen.inFront);
+      mockScreen.looking.add(look);
+      return () => {
+        mockScreen.looking.delete(look);
+      };
+    }, []);
     return inFront;
   },
 }));
@@ -86,7 +93,7 @@ jest.mock("#/lib/screen-in-front", () => ({
 const inFront = (now: boolean) =>
   act(async () => {
     mockScreen.inFront = now;
-    mockScreen.look();
+    for (const look of mockScreen.looking) look();
   });
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({

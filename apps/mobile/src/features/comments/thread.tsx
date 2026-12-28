@@ -1,12 +1,11 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import { COMMENT_INPUT_MAX, commentRefusal } from "@tokuly/core/engagement/rules";
 import { compactAge } from "@tokuly/core/format";
-import { Heart, MessageCircle, MoreHorizontal, Send, X } from "lucide-react-native";
+import { Heart, MessageCircle, MoreHorizontal } from "lucide-react-native";
 import { type ReactNode, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, type ScrollViewInstance, Text, TextInput, View } from "react-native";
+import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
@@ -14,14 +13,13 @@ import { UserByline, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
-import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { useTheme } from "#/lib/theme";
-import { useAttention } from "#/lib/use-attention";
+import { CommentComposer, type CommentVideo } from "./composer";
 import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
 import { CommentPicture } from "./picture";
 
@@ -29,6 +27,10 @@ export interface ThreadProps {
   subject: Subject;
   /** How a comment's text is drawn: a video makes its times jump the player. */
   renderText?(text: string): ReactNode;
+  /** The player of the video the comments are about: a comment can carry a moment of it. */
+  playing?: CommentVideo;
+  /** The channel new comments are from unless another is chosen. */
+  defaultChannelId?: string;
   /** Runs before a profile opens from the thread: the sheet it is in closes first. */
   onLeave?(): void;
   /** Something the thread changed that its page counts too (a plan's row). */
@@ -68,6 +70,8 @@ export function Thread({
   layout = "page",
   closedNotice,
   linked,
+  playing,
+  defaultChannelId,
 }: ThreadProps) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
@@ -143,11 +147,14 @@ export function Thread({
         {closedNotice ?? t("disabled")}
       </Text>
     ) : signedIn ? (
-      <Composer
+      <CommentComposer
+        look={layout === "sheet" ? "line" : "box"}
         replyTo={replyTo}
+        playing={playing}
+        defaultChannelId={defaultChannelId}
         onCancelReply={() => setReplyTo(undefined)}
-        onSend={async (text) => {
-          const written = await actions.write(text, replyTo?.parentId || replyTo?.id);
+        onSend={async (draft) => {
+          const written = await actions.write(draft);
           if (!written) return false;
           setReplyTo(undefined);
           // Held for the owner's review: it shows once approved.
@@ -241,7 +248,7 @@ export function Thread({
             ListFooterComponent={<LoadMore query={thread} />}
           />
         </Reveal>
-        <View className="border-line border-t px-4 pt-2">{composer}</View>
+        {composer}
         {sheets}
       </View>
     );
@@ -257,81 +264,6 @@ export function Thread({
         </View>
       )}
       {sheets}
-    </View>
-  );
-}
-
-function Composer({
-  replyTo,
-  onCancelReply,
-  onSend,
-}: {
-  replyTo?: engagement.Comment;
-  onCancelReply(): void;
-  /** Sends the text; true once it was written (the field empties). */
-  onSend(text: string): Promise<boolean>;
-}) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("comments");
-  const { colors } = useTheme();
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [focused, setFocused] = useState(false);
-  useAttention(focused || text.trim() !== "");
-  // The server's rule, checked here as it counts (code points of the cleaned text).
-  const refusal = commentRefusal(text, false);
-  const send = async () => {
-    const body = text.trim();
-    if (refusal || sending) return;
-    setSending(true);
-    if (await onSend(body)) setText("");
-    setSending(false);
-  };
-  return (
-    <View className="gap-1.5">
-      {replyTo && (
-        <View className="flex-row items-center gap-2">
-          <Text className="flex-1 text-xs font-bold text-ink-soft" numberOfLines={1}>
-            {t("composer.replyingTo", { name: nameOf(replyTo) })}
-          </Text>
-          <Pressable
-            testID="comment-reply-cancel"
-            accessibilityRole="button"
-            accessibilityLabel={t("composer.cancelReply")}
-            onPress={onCancelReply}
-            className="min-h-[44px] min-w-[44px] items-center justify-center"
-          >
-            <X size={18} color={colors["ink-soft"]} />
-          </Pressable>
-        </View>
-      )}
-      <FieldRow
-        className="flex-row items-center gap-2"
-        error={refusal === "COMMENT_TOO_LONG" ? t("errors.COMMENT_TOO_LONG") : undefined}
-      >
-        <TextInput
-          testID="comment-input"
-          value={text}
-          maxLength={COMMENT_INPUT_MAX}
-          multiline
-          onChangeText={setText}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          placeholder={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
-          placeholderTextColor={colors["ink-faint"]}
-          className="max-h-28 flex-1 rounded-3xl bg-surface-2 px-4 py-2.5 text-base text-ink"
-        />
-        <Pressable
-          testID="comment-send"
-          accessibilityRole="button"
-          accessibilityLabel={replyTo ? t("composer.reply") : t("composer.post")}
-          disabled={Boolean(refusal) || sending}
-          onPress={() => void send()}
-          className="min-h-[44px] min-w-[44px] items-center justify-center"
-        >
-          <Send color={colors.brand} size={24} />
-        </Pressable>
-      </FieldRow>
     </View>
   );
 }

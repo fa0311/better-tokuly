@@ -119,10 +119,10 @@ describe("CommentThread", () => {
 
     await act(() => fireEvent.press(screen.getByTestId("comment-reply-c1")));
     expect(screen.getByText(/ゆいさんに返信/)).toBeOnTheScreen();
-    await act(() => fireEvent.changeText(screen.getByTestId("comment-input"), "どういたしまして"));
+    await act(() => fireEvent.changeText(screen.getByTestId("composer-input"), "どういたしまして"));
     // What is being written holds the next video back, until it is sent.
     expect(attentionHeld()).toBe(true);
-    await act(() => fireEvent.press(screen.getByTestId("comment-send")));
+    await act(() => fireEvent.press(screen.getByTestId("composer-send")));
     expect(attentionHeld()).toBe(false);
     expect(sent[1]).toEqual({
       method: "createComment",
@@ -189,11 +189,11 @@ describe("CommentThread", () => {
     await show(<CommentThread subject={SUBJECT} />);
     // 1000 emoji are 2000 UTF-16 units and still fit; one more does not.
     await act(async () =>
-      fireEvent.changeText(await screen.findByTestId("comment-input"), "😀".repeat(1000)),
+      fireEvent.changeText(await screen.findByTestId("composer-input"), "😀".repeat(1000)),
     );
-    expect(screen.getByTestId("comment-send")).toBeEnabled();
-    await act(() => fireEvent.changeText(screen.getByTestId("comment-input"), "😀".repeat(1001)));
-    expect(screen.getByTestId("comment-send")).toBeDisabled();
+    expect(screen.getByTestId("composer-send")).toBeEnabled();
+    await act(() => fireEvent.changeText(screen.getByTestId("composer-input"), "😀".repeat(1001)));
+    expect(screen.getByTestId("composer-send")).toBeDisabled();
     expect(screen.getByText("コメントは1000文字までだよ")).toBeOnTheScreen();
     expect(sent).toEqual([]);
   });
@@ -217,7 +217,7 @@ describe("CommentThread", () => {
     server({ enabled: false });
     await show(<CommentThread subject={SUBJECT} />);
     expect(await screen.findByTestId("comments-off")).toBeOnTheScreen();
-    expect(screen.queryByTestId("comment-input")).toBeNull();
+    expect(screen.queryByTestId("composer-input")).toBeNull();
   });
 
   it("keeps a note's earlier comments readable, with the page's word and no way to answer", async () => {
@@ -225,7 +225,7 @@ describe("CommentThread", () => {
     await show(<CommentThread subject={SUBJECT} closedNotice="前のコメントはここで読めるよ" />);
     expect(await screen.findByText("かわいい！")).toBeOnTheScreen();
     expect(screen.getByTestId("comments-off")).toHaveTextContent("前のコメントはここで読めるよ");
-    expect(screen.queryByTestId("comment-input")).toBeNull();
+    expect(screen.queryByTestId("composer-input")).toBeNull();
     expect(screen.queryByTestId("comment-reply-c1")).toBeNull();
   });
 });
