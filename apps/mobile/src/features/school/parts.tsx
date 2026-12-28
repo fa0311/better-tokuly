@@ -15,7 +15,7 @@ import { CalendarDays } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useClassNow } from "./data";
 
@@ -77,11 +77,10 @@ export function SubjectPill({
 export function ClassNowCard() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
-  const { data, error, isPending, refetch } = useClassNow();
+  const read = useClassNow();
+  const { data } = read;
   const { ms: now, date: today } = useAccountNow(15_000);
-  if (isPending) return <Spinner />;
-  if (error && !data)
-    return <LoadFailed compact error={error} namespace={NS} retry={() => void refetch()} />;
+  if (notRead(read)) return <NotRead query={read} namespace={NS} compact />;
   const current = currentClass(data, now);
   const next = data?.next;
   const fill = current ? classColor(current) : colors.surface;

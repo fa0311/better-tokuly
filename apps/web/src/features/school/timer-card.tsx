@@ -14,6 +14,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -395,10 +396,17 @@ export function CheersDialog({ sessionId, onClose }: { sessionId: string; onClos
   });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("study.cheersTitle")}>
-      {cheers.isPending ? (
-        <Held>
-          <Skeleton className="h-14" />
-        </Held>
+      {notRead(cheers) ? (
+        <NotRead
+          query={cheers}
+          namespace="school"
+          loading={
+            <Held>
+              <Skeleton className="h-14" />
+            </Held>
+          }
+          compact
+        />
       ) : (cheers.data ?? []).length === 0 ? (
         <p className="text-sm text-ink-soft">{t("study.noCheers")}</p>
       ) : (

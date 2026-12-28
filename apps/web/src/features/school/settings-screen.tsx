@@ -6,10 +6,11 @@ import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { Panel } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, toastError, useSchoolSettings } from "./api";
-import { Block, LoadFailed, RowsSkeleton, SchoolPage } from "./parts";
+import { Block, RowsSkeleton, SchoolPage } from "./parts";
 
 type Patch = MessageInitShape<typeof school.UpdateSchoolSettingsRequestSchema>;
 
@@ -40,10 +41,8 @@ export function SchoolSettingsScreen() {
 
   return (
     <SchoolPage back="/school" title={t("settings.title")}>
-      {settings.isPending ? (
-        <RowsSkeleton rows={5} />
-      ) : !data ? (
-        <LoadFailed />
+      {notRead(settings) || !data ? (
+        <NotRead query={settings} namespace="school" loading={<RowsSkeleton rows={5} />} />
       ) : (
         <>
           <Block title={t("settings.study")}>

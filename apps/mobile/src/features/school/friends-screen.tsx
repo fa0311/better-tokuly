@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { UserFace, UserName } from "#/components/identity";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -47,30 +47,23 @@ function FriendTimetables() {
   const { colors } = useTheme();
   const timetables = useFriendTimetables();
   const { ms: now, date: today } = useAccountNow(30_000);
-  if (timetables.isPending) return <Spinner />;
+  if (notRead(timetables))
+    return (
+      <View className="px-4 pt-4">
+        <NotRead query={timetables} namespace={NS} testID="school-friends-failed" />
+      </View>
+    );
   return (
     <FlatList
       testID="school-friends"
-      data={timetables.data ?? []}
+      data={timetables.data}
       refreshControl={<PullRefreshControl refresh={() => timetables.refetch()} />}
       keyExtractor={(item) => item.user?.id ?? ""}
       contentContainerClassName="gap-2 px-4 pt-4 pb-12"
       ListHeaderComponent={
         <Text className="px-1 pb-2 text-sm text-ink-soft">{t("friends.lead")}</Text>
       }
-      ListEmptyComponent={
-        timetables.isLoadingError ? (
-          <LoadFailed
-            compact
-            namespace={NS}
-            testID="school-friends-failed"
-            error={timetables.error}
-            retry={() => void timetables.refetch()}
-          />
-        ) : (
-          <Nothing of="friendsTimetables" />
-        )
-      }
+      ListEmptyComponent={<Nothing of="friendsTimetables" />}
       renderItem={({ item }) => {
         const shown = friendNow(item.now, now, today);
         return (

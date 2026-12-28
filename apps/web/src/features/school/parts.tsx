@@ -1,8 +1,7 @@
 import type { school } from "@tokuly/api";
 import { inkOn } from "@tokuly/core/school";
 import { type ReactNode, useEffect, useState } from "react";
-import { Button } from "#/components/ui/button";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -135,23 +134,6 @@ export function RowsSkeleton({
         <Skeleton key={index} className={className} />
       ))}
     </div>
-  );
-}
-
-export function LoadFailed({ onRetry }: { onRetry?: () => void }) {
-  const { t } = useTranslation("school");
-  return (
-    <EmptyState
-      emoji="🫠"
-      title={t("loadFailed")}
-      action={
-        onRetry && (
-          <Button variant="secondary" onClick={onRetry}>
-            {t("common:actions.retry")}
-          </Button>
-        )
-      }
-    />
   );
 }
 

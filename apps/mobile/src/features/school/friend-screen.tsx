@@ -9,7 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { CopyTermSheet } from "./copy-sheet";
@@ -43,11 +43,17 @@ export function FriendScreen() {
   const classNow = currentClass(useFriendNow(userId).data, now);
   const [copying, setCopying] = useState(false);
 
-  if (timetable.isPending) return <Spinner />;
   const refresh = () => Promise.all([timetable.refetch(), day.refetch()]);
   const term = timetable.data?.term;
+  // Kept to themselves, or no timetable yet: words of its own.
   const hidden =
-    !term && (!timetable.error || errorReason(timetable.error) === "TIMETABLE_NOT_SHARED");
+    errorReason(timetable.error) === "TIMETABLE_NOT_SHARED" || (timetable.data && !term);
+  if (!hidden && notRead(timetable))
+    return (
+      <View className="flex-1 bg-bg px-4 pt-4">
+        <NotRead query={timetable} namespace={NS} testID="school-friend-failed" />
+      </View>
+    );
   const terms = term
     ? [term, ...(timetable.data?.otherTerms ?? []).filter((other) => other.id !== term.id)]
     : [];
@@ -59,21 +65,11 @@ export function FriendScreen() {
         refreshControl={<PullRefreshControl refresh={refresh} />}
       >
         {!term ? (
-          hidden ? (
-            <EmptyState
-              emoji="🙈"
-              title={t("errors:TIMETABLE_NOT_SHARED")}
-              body={t("friends.notSharedBody")}
-            />
-          ) : (
-            <LoadFailed
-              compact
-              namespace={NS}
-              testID="school-friend-failed"
-              error={timetable.error}
-              retry={() => void timetable.refetch()}
-            />
-          )
+          <EmptyState
+            emoji="🙈"
+            title={t("errors:TIMETABLE_NOT_SHARED")}
+            body={t("friends.notSharedBody")}
+          />
         ) : (
           <>
             <View className="flex-row items-center gap-3">
@@ -125,18 +121,10 @@ export function FriendScreen() {
               term={term}
             />
             <Block title={t("friends.todayOf", { date: dayLabel(today, i18n.language) })}>
-              {day.isPending ? (
-                <Spinner />
-              ) : day.data ? (
-                <DayClasses day={day.data} nowMs={now} />
+              {notRead(day) || !day.data ? (
+                <NotRead query={day} namespace={NS} testID="school-friend-day-failed" compact />
               ) : (
-                <LoadFailed
-                  compact
-                  namespace={NS}
-                  testID="school-friend-day-failed"
-                  error={day.error}
-                  retry={() => void day.refetch()}
-                />
+                <DayClasses day={day.data} nowMs={now} />
               )}
             </Block>
           </>

@@ -9,7 +9,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { EmptyState, LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -88,13 +88,17 @@ export function ExamsScreen() {
           </Button>
         }
       >
-        {exams.isPending ? (
-          <>
-            <Skeleton className="h-20 w-full" />
-            <Skeleton className="h-20 w-full" />
-          </>
-        ) : exams.isLoadingError ? (
-          <LoadFailed error={exams.error} namespace={NS} retry={() => void exams.refetch()} />
+        {notRead(exams) ? (
+          <NotRead
+            query={exams}
+            namespace={NS}
+            loading={
+              <>
+                <Skeleton className="h-20 w-full" />
+                <Skeleton className="h-20 w-full" />
+              </>
+            }
+          />
         ) : list.length === 0 ? (
           <Nothing of="exams" runs={{ exam: () => router.push("/school/exam-form") }} />
         ) : (
@@ -168,22 +172,10 @@ export function ExamScreen() {
     onError: complain,
   });
 
-  if (query.isPending)
+  if (notRead(query) || !exam)
     return (
       <Page testID="exam">
-        <Spinner />
-      </Page>
-    );
-  if (query.isLoadingError)
-    return (
-      <Page testID="exam">
-        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
-      </Page>
-    );
-  if (!exam)
-    return (
-      <Page testID="exam">
-        <EmptyState emoji="🫥" title={t("errors:EXAM_NOT_FOUND")} />
+        <NotRead query={query} namespace={NS} />
       </Page>
     );
   const ongoing = exam.status === school.ExamStatus.ONGOING;

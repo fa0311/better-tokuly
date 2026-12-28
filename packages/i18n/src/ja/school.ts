@@ -1,6 +1,5 @@
 export default {
   title: "スクール",
-  loadFailed: "読み込めなかったよ。もう一度ためしてね",
   sections: {
     today: "きょう",
     timetable: "時間割",

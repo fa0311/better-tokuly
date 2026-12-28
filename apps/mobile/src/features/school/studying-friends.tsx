@@ -9,7 +9,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -28,12 +28,10 @@ export function StudyingFriends() {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
-  const { data, error, isPending, dataUpdatedAt, refetch } = useStudyingFriends();
+  const read = useStudyingFriends();
   const { ms: now } = useAccountNow(30_000);
-  if (isPending) return <Spinner />;
-  if (error && !data)
-    return <LoadFailed compact error={error} namespace={NS} retry={() => void refetch()} />;
-  const friends = data ?? [];
+  if (notRead(read)) return <NotRead query={read} namespace={NS} compact />;
+  const friends = read.data;
   if (friends.length === 0)
     return (
       <Text
@@ -50,7 +48,7 @@ export function StudyingFriends() {
         // Counted on this phone's clock from when the list arrived: the phone's offset from the server does not matter.
         const seconds =
           friend.studiedSeconds +
-          (running ? Math.max(0, Math.floor((now - dataUpdatedAt) / 1000)) : 0);
+          (running ? Math.max(0, Math.floor((now - read.dataUpdatedAt) / 1000)) : 0);
         const name = nameOf({ user: friend.user });
         return (
           <View

@@ -17,6 +17,8 @@ import { Block } from "./parts";
 /** 空きコマ: the caller's free periods of the coming week, each with the friends who are free then too. */
 export function FreePeriods() {
   const { t, i18n } = useTranslation(NS);
+  // Unread is quiet: who to compare with is a choice over the periods, which are read for everybody without
+  // it.
   const sharing = useFriendTimetables();
   const [only, setOnly] = useState<string[]>([]);
   const { date: start } = useAccountNow(60_000);

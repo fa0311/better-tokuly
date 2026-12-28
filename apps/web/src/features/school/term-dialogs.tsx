@@ -42,6 +42,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead } from "#/components/ui/not-read";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountToday } from "#/lib/account-time";
@@ -156,6 +157,8 @@ export function TermDialog({
             )
           }
         >
+          {/* A new term takes its periods from them. */}
+          {presets.isLoadingError && <NotRead query={presets} namespace="school" compact />}
           <form.AppField name="name" validators={{ onChange: termNameRule }}>
             {(field) => (
               <field.TextField

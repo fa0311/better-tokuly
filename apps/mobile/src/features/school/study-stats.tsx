@@ -13,7 +13,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, studyClient, useAccountNow } from "./data";
@@ -31,7 +31,8 @@ export function Summary() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const [tab, setTab] = useState<PeriodTab>("week");
-  const { data, isPending } = useQuery(schoolQueries.summary(studyClient, PERIODS[tab]));
+  const summary = useQuery(schoolQueries.summary(studyClient, PERIODS[tab]));
+  const { data } = summary;
   const { date: today } = useAccountNow(60_000);
   const difference = data ? data.totalSeconds - data.previousTotalSeconds : 0;
 
@@ -48,8 +49,8 @@ export function Summary() {
           { value: "month", label: t("study.period.month") },
         ]}
       />
-      {isPending || !data ? (
-        <Spinner />
+      {notRead(summary) || !data ? (
+        <NotRead query={summary} namespace={NS} compact />
       ) : (
         <>
           <View className="flex-row items-end gap-3">
@@ -141,15 +142,13 @@ const LEVELS = ["bg-surface-3", "bg-brand/25", "bg-brand/50", "bg-brand/75", "bg
  */
 export function Heatmap({ userId = "" }: { userId?: string }) {
   const { t, i18n } = useTranslation(NS);
-  const { data, isPending, isError, error, refetch, isLoadingError } = useQuery(
-    schoolQueries.heatmap(studyClient, userId),
-  );
+  const read = useQuery(schoolQueries.heatmap(studyClient, userId));
+  const { data } = read;
   const scroller = useRef<ScrollViewInstance>(null);
-  if (isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed compact error={error} namespace={NS} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !data)
+  // What its owner keeps to themselves is told apart from what could not be read.
+  if (notRead(read) && !notThere(read.error))
+    return <NotRead query={read} namespace={NS} compact />;
+  if (!data)
     return (
       <Text className="rounded-card bg-surface-2 px-4 py-5 text-center text-sm font-bold text-ink-soft">
         {t("heatmap.notShared")}

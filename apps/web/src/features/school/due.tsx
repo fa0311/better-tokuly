@@ -27,6 +27,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -144,11 +145,19 @@ export function DueList({ limit }: { limit?: number }) {
   const assignments = useAssignments(school.AssignmentFilter.OPEN);
   const countdown = useExamCountdown();
   const zone = useAccountTimeZone();
-  if (exams.isPending || assignments.isPending)
+  // Half a list, or none, is not "nothing is due".
+  if (notRead(exams) || notRead(assignments))
     return (
-      <Held>
-        <RowsSkeleton rows={2} />
-      </Held>
+      <NotRead
+        query={[exams, assignments]}
+        namespace="school"
+        loading={
+          <Held>
+            <RowsSkeleton rows={2} />
+          </Held>
+        }
+        compact
+      />
     );
 
   const items = dueItems(exams.data ?? [], assignments.data?.assignments ?? [], zone);

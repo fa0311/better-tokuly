@@ -3,8 +3,7 @@ import { school } from "@tokuly/api";
 import type { AssignmentPage } from "@tokuly/core/school";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
-import { useTranslation } from "react-i18next";
-import { EmptyState, NotRead, notRead, Page, Spinner } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { AssignmentForm } from "./assignment-form";
 import { NS, useAssignments } from "./data";
 
@@ -34,7 +33,6 @@ function useAssignment(id: string) {
 export function EditAssignmentScreen() {
   const { assignmentId = "" } = useLocalSearchParams<{ assignmentId: string }>();
   const { assignment, reading } = useAssignment(assignmentId);
-  const { t } = useTranslation(NS);
   if (assignment === undefined)
     return (
       <Page testID="edit-assignment">
@@ -44,7 +42,7 @@ export function EditAssignmentScreen() {
   if (assignment === null)
     return (
       <Page testID="edit-assignment">
-        <EmptyState emoji="🔍" title={t("errors:NOT_FOUND")} />
+        <Gone />
       </Page>
     );
   return <AssignmentForm key={assignment.id} assignment={assignment} />;
