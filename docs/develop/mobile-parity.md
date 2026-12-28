@@ -28,17 +28,17 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | web route | app screen | status |
 |---|---|---|
 | `/settings` (home: the eight groups) | `settings/index`, and `settings/group/[id]` for a group's pages (school's settings and the connected apps open as web screens) | partial |
-| `/settings/profile` | `settings/profile` | partial |
+| `/settings/profile` | `settings/profile` (the ひとこと too) | same |
 | `/settings/profile-book` | `settings/profile-book` (a screen of its own, opened from `settings/profile`) | same |
 | `/settings/birthdate` | `settings/birthdate` (opened from `settings/profile`; also from the notice of an account that is too young) | same |
 | `/settings/accounts` | `accounts` | same |
 | `/settings/account` | `settings/account` | same |
-| `/settings/security` | `settings/security`, `settings/totp` | partial |
+| `/settings/security` | `settings/security` (a passkey is made in the app where the server names it, `TOKULY_ANDROID_CERT_SHA256` and `TOKULY_IOS_APP_ID`; else the browser opens for it), `settings/totp` | same |
 | `/settings/security/log` | `settings/security-log` | same |
 | `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
 | `/settings/privacy/blocked` | `settings/blocked` | same |
-| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, autoplay, the theme editor as a web screen; not the ドパガキ度 (the app has no animations it would govern yet) | partial |
+| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, autoplay, ドパガキ度, the theme editor as a web screen | partial |
 | `/settings/appearance/theme` | — | web only |
 | `/settings/connections` | `settings/connections` | same |
 | `/settings/connections/callback/$provider` | `settings/connection-callback` | same |
@@ -47,6 +47,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/chat-ai/memory` | `settings/chat-ai-memory` | same |
 | `/settings/comments` | `settings/comments`; a comment opens what it is on, not the thread at that comment (no thread of the app goes to one yet) | partial |
 | `/settings/deck` | — | web only |
+| `/developers/authorized` (連携アプリ) | `settings/connected-apps` | same |
 | `/settings/federation` | `settings/federation` | same |
 | `/settings/move` | `settings/move` | same |
 | `/settings/follows` | `settings/follows` | same |
@@ -110,8 +111,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/decisions`, `/decisions/$decisionId` (and a suspended account's sign-in, `/login`) | `decisions/index`, `decisions/[decisionId]`; the sign-in screen shows the same in place of its form | same |
 | `/announcements`, `/announcements/$announcementId` | `announcements/index` (categories, pinned first, paging), `announcements/[announcementId]` (the Markdown body), from the news header | same |
 | `/fediverse/$address` | `fediverse/[address]` | same |
-| the federation settings | `settings/federation` | partial |
-| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up does not follow a ドパガキ度, which the app has no setting for) | same |
+| the federation settings | `settings/federation` | same |
+| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up follows the ドパガキ度) | same |
 
 ## Videos, studio, playlists, watch parties
 
@@ -194,7 +195,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | the story composer | `stories/new` | partial |
 | `/stories/archive` | `stories/archive` (calendar, one day or all, のこす), from ログ's shortcuts | same |
 | highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |
-| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up does not follow a ドパガキ度, which the app has no setting for) | same |
+| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up follows the ドパガキ度) | same |
 | `/recap/$period` | `recap/index` with that period | same |
 
 ## Moments
@@ -219,6 +220,8 @@ These areas have not been compared line by line; the rows are the pages known to
 | web route | app screen | status |
 |---|---|---|
 | `/ask/settings` | `ask/settings` | unchecked |
+| `/school/study` | `school/study` (the timer with a last note and who cheered, the goal, the friends who study and their rooms, the ranking, the totals, the calendar, the log) | same |
+| `/school/settings` | `school/settings` (from the settings, and from the goal and the pomodoro on `school/study`) | same |
 | `/school/assignments` | `school/assignments`, `school/new-assignment`; thinner than the web (#1763) | partial |
 | `/school/exams`, `/school/exams/$examId` | `school/exams`, `school/exam` | unchecked |
 | `/plans/$planId` (the plan's menu) | `plans/[id]` (edit, add to the calendar: the web's `.ics` file through the share sheet, report, leave, cancel) | same |

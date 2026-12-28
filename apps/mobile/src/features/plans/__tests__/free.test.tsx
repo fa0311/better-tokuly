@@ -163,7 +163,7 @@ describe("ひま", () => {
     await strip(<FreeScreen />);
     const edit = await screen.findByTestId("free-edit");
     await act(() => fireEvent.press(edit));
-    expect(await screen.findByTestId("free-choose")).toBeOnTheScreen();
+    expect(await screen.findByTestId("plan-friend-chip-aoi")).toBeOnTheScreen();
     await act(() => fireEvent.press(screen.getByTestId("free-window-today")));
     expect(calls).toEqual([`set:${plans.FreeWindow.TODAY}:${plans.FreeAudience.CHOSEN}:aoi`]);
   });
@@ -186,7 +186,8 @@ describe("ひま", () => {
     server();
     await strip();
     await act(() => fireEvent.press(screen.getByTestId("free-set")));
-    const best = await screen.findByTestId(`free-audience-${plans.FreeAudience.BEST_FRIENDS}`);
+    await act(async () => fireEvent.press(await screen.findByTestId("free-audience")));
+    const best = await screen.findByTestId("free-audience-bestFriends");
     await act(() => fireEvent.press(best));
     await act(() => fireEvent.press(screen.getByTestId("free-window-now")));
     expect([...mockKept.values()].at(-1)).toContain(String(plans.FreeAudience.BEST_FRIENDS));

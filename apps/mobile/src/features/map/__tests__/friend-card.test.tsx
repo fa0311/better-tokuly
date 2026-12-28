@@ -294,6 +294,6 @@ describe("FriendCard", () => {
   it("opens a new hangout with them invited", async () => {
     await renderCard();
     await press("hangout");
-    expect(screen.getByTestId("hangout-invitee-aoi")).toBeOnTheScreen();
+    expect(screen.getByTestId("hangout-friend-chip-aoi")).toBeOnTheScreen();
   });
 });

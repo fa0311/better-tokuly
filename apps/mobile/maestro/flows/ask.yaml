@@ -41,8 +41,9 @@ env:
 - tapOn: { id: "ask-answer" }
 - tapOn: { id: "ask-answer-input" }
 - inputText: "e2e answer"
-- tapOn: { id: "ask-audience-friends" }
 - runFlow: ../subflows/done-writing.yaml
+- tapOn: { id: "ask-audience" }
+- tapOn: { id: "ask-audience-friends" }
 - tapOn: { id: "ask-answer-submit" }
 - tapOn: { id: "ask-inbox-tab-answered" }
 - extendedWaitUntil:

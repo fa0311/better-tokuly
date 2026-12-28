@@ -113,7 +113,7 @@ export default {
     },
     share: "ともだちにも見せる",
     shareHint:
-      "オンにすると、とりこんだマスも「行ったことがある場所」として、あしあとの公開範囲どおりにともだちのマップに出るよ。オフなら見えるのはあなただけ。あとから変えられるよ",
+      "オンにすると、とりこんだマスも「行ったことがある場所」として、あしあとを見られる人どおりにともだちのマップに出るよ。オフなら見えるのはあなただけ。あとから変えられるよ",
     choose: "ファイルをえらぶ",
     chooseHint: "ZIP・JSON・GPX(GPX は 16MB まで、ほかは 512MB まで)",
     uploading: "アップロード中… {{percent}}%",
@@ -144,7 +144,7 @@ export default {
     summary: "新しく {{cells}} マス・{{countries}}か国・{{regions}}都道府県を解放！",
     nothingNew: "新しいマスはなかったよ(もう行ったことのある場所ばかり)",
     span: "{{from}} 〜 {{to}} の記録",
-    shareSaved: "公開範囲を変えたよ",
+    shareSaved: "見られる人を変えたよ",
     cancel: "中止する",
     cancelTitle: "読みこみを中止する？",
     cancelBody:

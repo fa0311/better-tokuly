@@ -4,7 +4,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { type Api, create, notify } from "@tokuly/api";
+import { type Api, type common, create, notify } from "@tokuly/api";
+import { inParts } from "@tokuly/core/friends";
 import { notifyKeys } from "@tokuly/core/notifications";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -28,23 +29,33 @@ export function useMutedUsers() {
 }
 
 /**
- * Lets one person's notifications reach the caller again, as the account
- * signed in now: once another took over, its answer (or refusal) is not
- * shown (`false`).
+ * One change to whose notifications arrive, as the account signed in now: once another took over, its
+ * answer (or refusal) is not shown (`false`).
  */
-export async function unmuteUser(query: QueryClient, userId: string): Promise<boolean> {
+async function changeMuted(
+  query: QueryClient,
+  send: (service: ReturnType<typeof preferencesService>) => Promise<unknown>,
+): Promise<boolean> {
   const account = currentAccount();
   if (!account) return false;
   try {
-    await preferencesService(account.api).unmuteUser({ userId });
+    await send(preferencesService(account.api));
   } catch (error) {
     if (isActive(account)) throw error;
     return false;
+  } finally {
+    if (isActive(account)) await query.invalidateQueries({ queryKey: notifyKeys.muted });
   }
-  if (!isActive(account)) return false;
-  await query.invalidateQueries({ queryKey: notifyKeys.muted });
-  return true;
+  return isActive(account);
 }
+
+/** Lets one person's notifications reach the caller again. */
+export const unmuteUser = (query: QueryClient, userId: string): Promise<boolean> =>
+  changeMuted(query, (service) => service.unmuteUser({ userId }));
+
+/** Keeps the notifications of these people from the caller. */
+export const muteUsers = (query: QueryClient, users: common.UserSummary[]): Promise<boolean> =>
+  changeMuted(query, (service) => inParts(users, 1, ([userId]) => service.muteUser({ userId })));
 
 /** The account's notification preferences: categories, quiet hours, the pause, what pushes show. */
 export function usePreferences() {

@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
+import { TIMETABLE_FOR } from "@tokuly/core/audience/school";
 import {
   clockInput,
   dayLabel,
@@ -32,8 +33,9 @@ import {
 import { Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { InlineFriendPicker } from "#/components/friend-picker";
+import { AudienceField } from "#/components/audience-field";
 import { useNameOf } from "#/components/identity";
+import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -402,7 +404,7 @@ export function ShareDialog({
   const form = useAppForm({
     defaultValues: {
       audience: (term.audience || school.TimetableAudience.NOBODY) as school.TimetableAudience,
-      chosen: term.sharedWith.map((user) => user.id),
+      chosen: term.sharedWith,
     },
     onSubmit: async ({ value, formApi }) => {
       try {
@@ -410,7 +412,10 @@ export function ShareDialog({
           termId: term.id,
           audience: value.audience,
           sharedWith: {
-            userIds: value.audience === school.TimetableAudience.CHOSEN ? value.chosen : [],
+            userIds:
+              value.audience === school.TimetableAudience.CHOSEN
+                ? value.chosen.map((user) => user.id)
+                : [],
           },
         });
         toast.success(
@@ -438,31 +443,23 @@ export function ShareDialog({
           disabled: audience === school.TimetableAudience.CHOSEN && chosen.length === 0,
         }}
       >
-        <Segmented
-          label={t("share.audience")}
-          className="w-full"
+        <AudienceField
+          offer={TIMETABLE_FOR}
           value={audience}
-          onChange={(next: school.TimetableAudience) => form.setFieldValue("audience", next)}
-          options={[
-            { value: school.TimetableAudience.NOBODY, label: t("share.nobody") },
-            { value: school.TimetableAudience.CHOSEN, label: t("share.chosen") },
-            { value: school.TimetableAudience.FRIENDS, label: t("share.friends") },
-          ]}
+          onChange={(next) => form.setFieldValue("audience", next)}
+          note={t(
+            audience === school.TimetableAudience.NOBODY
+              ? "share.nobodyHint"
+              : "share.freeTogether",
+          )}
+          people={
+            <PeoplePicker
+              picked={chosen}
+              onChange={(people) => form.setFieldValue("chosen", people)}
+              className="max-h-64 overflow-y-auto"
+            />
+          }
         />
-        <p className="px-1 text-sm text-ink-soft">
-          {audience === school.TimetableAudience.NOBODY
-            ? t("share.nobodyHint")
-            : audience === school.TimetableAudience.CHOSEN
-              ? t("share.chosenHint")
-              : t("share.friendsHint")}
-        </p>
-        {audience === school.TimetableAudience.CHOSEN && (
-          <InlineFriendPicker
-            selected={chosen}
-            onChange={(users) => form.setFieldValue("chosen", users)}
-            empty={t("friends.none")}
-          />
-        )}
       </FormDialog>
     </form.AppForm>
   );

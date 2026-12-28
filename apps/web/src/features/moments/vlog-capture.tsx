@@ -1,13 +1,12 @@
 import { useStore } from "@tanstack/react-form";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { media } from "@tokuly/api";
 import { AFTER, vlogThings } from "@tokuly/core/actions";
-import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import { VLOG_FOR } from "@tokuly/core/audience";
 import {
   cleanVlogCaption,
   PLAIN_LOOK,
-  VLOG_AUDIENCE_CHOICES,
   VLOG_CAPTION_MAX,
   VLOG_SECONDS,
   type VlogAudienceChoice,
@@ -20,12 +19,12 @@ import { Film, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
 import { useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { useNextStep } from "#/features/engagement/next-step";
-import { circleClient } from "#/features/friends/follow-data";
 import { useAddMedia } from "#/features/media";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { errorMessage } from "#/lib/errors";
@@ -159,14 +158,8 @@ function Review({
       }
     },
   });
-  const audience = useStore(form.store, (state) => state.values.audience);
+  const { audience, circleId } = useStore(form.store, (state) => state.values);
   const sending = useStore(form.store, (state) => state.isSubmitting);
-  const circles = useQuery({
-    queryKey: circleKeys.list,
-    queryFn: async ({ signal }) => (await circleClient().listCircles({}, { signal })).circles,
-    enabled: audience === "circle",
-  });
-  const own = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
   const groups = useVlogGroups(audience === "group");
 
   return (
@@ -183,79 +176,50 @@ function Review({
             />
           )}
         </form.AppField>
-        <SelectField<VlogAudienceChoice>
-          label={t("vlog.review.audience")}
+        <AudienceField
+          offer={VLOG_FOR}
           value={audience}
           onChange={(choice) => form.setFieldValue("audience", choice)}
           disabled={sending}
-          options={VLOG_AUDIENCE_CHOICES.map(({ value, label }) => ({ value, label: t(label) }))}
+          circle={{ id: circleId, onChange: (id) => form.setFieldValue("circleId", id) }}
+          group={
+            groups.data?.length === 0 ? (
+              <p className="px-1 text-sm text-ink-soft">{t("vlog.review.groupNone")}</p>
+            ) : groups.isLoadingError ? (
+              <p className="px-1 text-sm text-ink-soft">{errorMessage(groups.error)}</p>
+            ) : (
+              <form.AppField
+                name="conversationId"
+                validators={{
+                  onChange: ({ value }) =>
+                    groups.data?.some((one) => one.conversationId === value)
+                      ? undefined
+                      : t("vlog.review.groupMissing"),
+                }}
+              >
+                {(field) => (
+                  <div>
+                    <SelectField
+                      label={t("vlog.review.group")}
+                      value={
+                        groups.data?.some((one) => one.conversationId === field.state.value)
+                          ? field.state.value
+                          : ""
+                      }
+                      onChange={field.handleChange}
+                      disabled={sending || !groups.data}
+                      options={(groups.data ?? []).map((one) => ({
+                        value: one.conversationId,
+                        label: one.name,
+                      }))}
+                    />
+                    <field.Errors />
+                  </div>
+                )}
+              </form.AppField>
+            )
+          }
         />
-        {audience === "circle" &&
-          (circles.data && own.length === 0 ? (
-            <p className="px-1 text-sm text-ink-soft">{t("vlog.review.circleNone")}</p>
-          ) : circles.isLoadingError ? (
-            <p className="px-1 text-sm text-ink-soft">{errorMessage(circles.error)}</p>
-          ) : (
-            <form.AppField
-              name="circleId"
-              validators={{
-                onChange: ({ value }) =>
-                  own.some(({ id }) => id === value) ? undefined : t("vlog.review.circleMissing"),
-              }}
-            >
-              {(field) => (
-                <div>
-                  <SelectField
-                    label={t("vlog.review.circle")}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    disabled={sending || !circles.data}
-                    options={own.map(({ id, emoji, name }) => ({
-                      value: id,
-                      label: `${emoji} ${name}`,
-                    }))}
-                  />
-                  <field.Errors />
-                </div>
-              )}
-            </form.AppField>
-          ))}
-        {audience === "group" &&
-          (groups.data?.length === 0 ? (
-            <p className="px-1 text-sm text-ink-soft">{t("vlog.review.groupNone")}</p>
-          ) : groups.isLoadingError ? (
-            <p className="px-1 text-sm text-ink-soft">{errorMessage(groups.error)}</p>
-          ) : (
-            <form.AppField
-              name="conversationId"
-              validators={{
-                onChange: ({ value }) =>
-                  groups.data?.some((one) => one.conversationId === value)
-                    ? undefined
-                    : t("vlog.review.groupMissing"),
-              }}
-            >
-              {(field) => (
-                <div>
-                  <SelectField
-                    label={t("vlog.review.group")}
-                    value={
-                      groups.data?.some((one) => one.conversationId === field.state.value)
-                        ? field.state.value
-                        : ""
-                    }
-                    onChange={field.handleChange}
-                    disabled={sending || !groups.data}
-                    options={(groups.data ?? []).map((one) => ({
-                      value: one.conversationId,
-                      label: one.name,
-                    }))}
-                  />
-                  <field.Errors />
-                </div>
-              )}
-            </form.AppField>
-          ))}
         <OnTheMapSwitch place={map} />
         <form.AppField name="adultsOnly">
           {(field) => (
@@ -272,8 +236,7 @@ function Review({
           variant="lime"
           icon={<Send className="size-5" />}
           disabled={
-            (audience === "circle" && own.length === 0) ||
-            (audience === "group" && !groups.data?.length)
+            (audience === "circle" && !circleId) || (audience === "group" && !groups.data?.length)
           }
         >
           {sending

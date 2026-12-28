@@ -7,11 +7,9 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserRow, useNewest } from "#/components/identity";
-import { NotRead, notRead } from "#/components/page";
+import { useNewest } from "#/components/identity";
+import { PeoplePicker } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
-import { useFriends } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized } from "./api";
 import { useArmed } from "./armed";
@@ -178,28 +176,10 @@ export function FriendsSheet({
   onCancel(): void;
 }) {
   const { t } = useTranslation("mobile");
-  const { colors } = useTheme();
-  const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<common.UserSummary[]>([]);
   useEffect(() => {
-    if (visible) {
-      setPicked([]);
-      setQuery("");
-    }
+    if (visible) setPicked([]);
   }, [visible]);
-  const friends = useFriends(query.trim());
-  const people = (friends.data?.friends ?? []).flatMap((friend) =>
-    friend.user ? [friend.user] : [],
-  );
-  const full = picked.length >= max;
-  const toggle = (user: common.UserSummary) =>
-    setPicked(
-      picked.some((other) => other.id === user.id)
-        ? picked.filter((other) => other.id !== user.id)
-        : full
-          ? picked
-          : [...picked, user],
-    );
   return (
     <MiniAppSheet
       visible={visible}
@@ -217,41 +197,14 @@ export function FriendsSheet({
         </ArmedButton>
       }
     >
-      <TextField
-        passing
-        testID="mini-app-friend-search"
-        label={t("miniApps.friends.search")}
-        value={query}
-        onChangeText={setQuery}
-        autoCapitalize="none"
+      <PeoplePicker
+        testID="mini-app-friend"
+        picked={picked}
+        onChange={setPicked}
+        limit={max}
+        empty="groupPeople"
+        className="h-72"
       />
-      <ScrollView className="max-h-72" keyboardShouldPersistTaps="handled">
-        {notRead(friends) ? (
-          <NotRead query={friends} compact />
-        ) : people.length === 0 ? (
-          <Text className="py-6 text-center text-sm text-ink-soft">
-            {query ? t("miniApps.friends.noMatch") : t("miniApps.friends.none")}
-          </Text>
-        ) : (
-          people.map((user) => {
-            const selected = picked.some((other) => other.id === user.id);
-            return (
-              <UserRow
-                key={user.id}
-                testID={`mini-app-friend-${user.handle}`}
-                user={user}
-                size="sm"
-                choice="checkbox"
-                selected={selected}
-                disabled={!selected && full}
-                onPress={() => toggle(user)}
-              >
-                {selected && <Check size={20} color={colors.brand} />}
-              </UserRow>
-            );
-          })
-        )}
-      </ScrollView>
     </MiniAppSheet>
   );
 }

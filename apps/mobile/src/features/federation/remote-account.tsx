@@ -41,18 +41,25 @@ const REPORT_CATEGORIES = [
 export const openRemoteProfile = (address: string) =>
   router.push(`/fediverse/${encodeURIComponent(address)}`);
 
+/** What a row says of an account elsewhere; a follower's record holds no more than its first four. */
+type RowAccount = Pick<
+  federation.RemoteAccount,
+  "actorUrl" | "address" | "displayName" | "emojis"
+> &
+  Partial<Pick<federation.RemoteAccount, "avatar" | "bot" | "moved" | "movedTo">>;
+
 /**
  * What an account elsewhere looks like next to ours: its avatar as this
  * server serves it (the image proxy, never loaded from the other server),
  * or its initial when it has none.
  */
-const asUser = (account: federation.RemoteAccount) => ({
+const asUser = (account: RowAccount) => ({
   id: account.actorUrl,
   handle: account.address.replace(/^@/, ""),
   // biome-ignore lint/plugin: the remote account's name, shown by the identity components below.
   displayName: account.displayName || shownAccount(account.address),
   deleted: false,
-  bot: account.bot,
+  bot: account.bot ?? false,
   avatar: account.avatar,
 });
 
@@ -91,7 +98,7 @@ export function MovedToRow({
 }
 
 /** That an account elsewhere moved: a link to the new one, or only that this one is no longer used. */
-function MovedLine({ account: { moved, movedTo } }: { account: federation.RemoteAccount }) {
+function MovedLine({ account: { moved, movedTo } }: { account: RowAccount }) {
   const { t } = useTranslation("federation");
   if (!moved) return null;
   if (!movedTo)
@@ -115,7 +122,7 @@ export function RemoteAccountRow({
   testID,
   children,
 }: {
-  account: federation.RemoteAccount;
+  account: RowAccount;
   suspended: boolean;
   testID: string;
   children: ReactNode;
@@ -153,7 +160,7 @@ export function RemoteAccountRow({
   );
 }
 
-const RemoteName = ({ account }: { account: federation.RemoteAccount }) => (
+const RemoteName = ({ account }: { account: RowAccount }) => (
   <UserName
     user={asUser(account)}
     drawName={(text, size) => remoteEmojiText(text, account.emojis, size)}

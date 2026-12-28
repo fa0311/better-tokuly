@@ -1,12 +1,11 @@
 import { useStore } from "@tanstack/react-form";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { media, moments, social } from "@tokuly/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { media, moments } from "@tokuly/api";
 import { AFTER, vlogThings } from "@tokuly/core/actions";
-import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import { VLOG_FOR } from "@tokuly/core/audience";
 import {
   cleanVlogCaption,
   PLAIN_LOOK,
-  VLOG_AUDIENCE_CHOICES,
   VLOG_CAPTION_MAX,
   VLOG_SECONDS,
   type VlogAudienceChoice,
@@ -22,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { FullScreenModal } from "#/components/full-screen-modal";
@@ -33,14 +33,11 @@ import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useVlogGroups } from "./data";
 import { LookEditor } from "./look-editor";
-
-const circleClient = () => api().service(social.CircleService);
 
 /**
  * Film two seconds and post them: the camera first, then the clip on a loop
@@ -79,7 +76,7 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
     onSubmit: ({ value }) => post(value),
   });
   const { submitting: busy } = useSubmitting(form);
-  const audience = useStore(form.store, (state) => state.values.audience);
+  const { audience, circleId } = useStore(form.store, (state) => state.values);
 
   useEffect(
     () => () => {
@@ -88,13 +85,6 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
     },
     [draftId],
   );
-
-  const circles = useQuery({
-    queryKey: circleKeys.list,
-    queryFn: async () => (await circleClient().listCircles({})).circles,
-    enabled: audience === "circle",
-  });
-  const custom = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
 
   const groups = useVlogGroups(audience === "group");
 
@@ -206,76 +196,45 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
                   />
                 )}
               </form.AppField>
-              <form.AppField name="audience">
-                {(field) => (
-                  <field.Select<VlogAudienceChoice>
-                    testID="vlog-audience"
-                    label={t("vlog.review.audience")}
-                    options={VLOG_AUDIENCE_CHOICES.map(({ value, label }) => ({
-                      value,
-                      label: t(label),
-                    }))}
-                  />
-                )}
-              </form.AppField>
-              {audience === "circle" &&
-                (circles.isPending ? (
-                  <Spinner />
-                ) : custom.length === 0 ? (
-                  <Text testID="vlog-circle-none" className="text-sm text-ink-soft">
-                    {circles.isError ? errorMessage(circles.error) : t("vlog.review.circleNone")}
-                  </Text>
-                ) : (
-                  <form.AppField
-                    name="circleId"
-                    validators={{
-                      onChange: ({ value }) =>
-                        custom.some(({ id }) => id === value)
-                          ? undefined
-                          : t("vlog.review.circleMissing"),
-                    }}
-                  >
-                    {(field) => (
-                      <field.Select
-                        testID="vlog-circle"
-                        label={t("vlog.review.circle")}
-                        options={custom.map((circle) => ({
-                          value: circle.id,
-                          label: `${circle.emoji} ${circle.name}`,
-                        }))}
-                      />
-                    )}
-                  </form.AppField>
-                ))}
-              {audience === "group" &&
-                (groups.isPending ? (
-                  <Spinner />
-                ) : !groups.data?.length ? (
-                  <Text testID="vlog-group-none" className="text-sm text-ink-soft">
-                    {groups.isError ? errorMessage(groups.error) : t("vlog.review.groupNone")}
-                  </Text>
-                ) : (
-                  <form.AppField
-                    name="conversationId"
-                    validators={{
-                      onChange: ({ value }) =>
-                        groups.data?.some((one) => one.conversationId === value)
-                          ? undefined
-                          : t("vlog.review.groupMissing"),
-                    }}
-                  >
-                    {(field) => (
-                      <field.Select
-                        testID="vlog-group"
-                        label={t("vlog.review.group")}
-                        options={groups.data.map((one) => ({
-                          value: one.conversationId,
-                          label: one.name,
-                        }))}
-                      />
-                    )}
-                  </form.AppField>
-                ))}
+              <View className="overflow-hidden rounded-card bg-surface">
+                <AudienceField<VlogAudienceChoice>
+                  testID="vlog-audience"
+                  offer={VLOG_FOR}
+                  value={audience}
+                  onChange={(next) => form.setFieldValue("audience", next)}
+                  circle={{ id: circleId, onChange: (id) => form.setFieldValue("circleId", id) }}
+                  group={
+                    groups.isPending ? (
+                      <Spinner />
+                    ) : !groups.data?.length ? (
+                      <Text testID="vlog-group-none" className="text-sm text-ink-soft">
+                        {groups.isError ? errorMessage(groups.error) : t("vlog.review.groupNone")}
+                      </Text>
+                    ) : (
+                      <form.AppField
+                        name="conversationId"
+                        validators={{
+                          onChange: ({ value }) =>
+                            groups.data?.some((one) => one.conversationId === value)
+                              ? undefined
+                              : t("vlog.review.groupMissing"),
+                        }}
+                      >
+                        {(field) => (
+                          <field.Select
+                            testID="vlog-group"
+                            label={t("vlog.review.group")}
+                            options={groups.data.map((one) => ({
+                              value: one.conversationId,
+                              label: one.name,
+                            }))}
+                          />
+                        )}
+                      </form.AppField>
+                    )
+                  }
+                />
+              </View>
               <form.AppField name="adultsOnly">
                 {(field) => (
                   <field.Control>
@@ -292,7 +251,7 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
                 testID="vlog-post"
                 block
                 disabled={
-                  (audience === "circle" && custom.length === 0) ||
+                  (audience === "circle" && !circleId) ||
                   (audience === "group" && !groups.data?.length)
                 }
               >

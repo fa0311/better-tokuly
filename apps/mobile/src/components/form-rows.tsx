@@ -59,6 +59,8 @@ export interface SelectOption<T extends string> {
 export function SelectField<T extends string>(given: {
   label: string;
   hint?: string;
+  /** Every other hint it may carry, where the choice changes it: the row keeps its height. */
+  otherHints?: readonly string[];
   /**
    * What is wrong with the choice (what was chosen is gone), in its place. A select given it,
    * `undefined` while nothing is wrong, has room for two lines there from the start.
@@ -71,7 +73,7 @@ export function SelectField<T extends string>(given: {
   /** The row, for a form that brings it into view. */
   frame?: Ref<Part>;
 }) {
-  const { label, hint, error, value, options, onChange, testID, frame } = given;
+  const { label, hint, otherHints = [], error, value, options, onChange, testID, frame } = given;
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const current = options.find((choice) => choice.value === value);
@@ -91,7 +93,11 @@ export function SelectField<T extends string>(given: {
       >
         <View className="flex-1">
           <Text className="text-base font-bold text-ink">{label}</Text>
-          {hint && <Text className="text-xs text-ink-soft">{hint}</Text>}
+          {hint && (
+            <SteadyText others={otherHints} className="text-xs text-ink-soft">
+              {hint}
+            </SteadyText>
+          )}
           <SteadyText
             others={"error" in given ? ["\n"] : []}
             accessibilityRole={error ? "alert" : undefined}

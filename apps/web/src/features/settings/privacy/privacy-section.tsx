@@ -1,8 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { common, identity } from "@tokuly/api";
+import { type AudienceOffer, NOTES_START_FOR } from "@tokuly/core/audience";
+import { BIRTHDAY_FOR, PROFILE_FOR } from "@tokuly/core/audience/identity";
 import type { SettingsChange } from "@tokuly/core/settings";
 import { Ban, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { AudienceField } from "#/components/audience-field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -16,12 +19,12 @@ import { useChangeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
 
 type AudienceName = "EVERYONE" | "FRIENDS_OF_FRIENDS" | "FRIENDS" | "NOBODY";
-type AudienceField =
+/** Who may see something: `AudienceField` asks it. The others are who may do something. */
+type SeenField = "birthdayVisibleTo" | "friendListVisibleTo" | "footprintsVisibleTo";
+type DoneByField =
   | "friendRequestsFrom"
   | "followsFrom"
   | "discoverableTo"
-  | "friendListVisibleTo"
-  | "footprintsVisibleTo"
   | "directMessagesFrom"
   | "callsFrom"
   | "groupJoinsFrom"
@@ -46,12 +49,6 @@ const DISCOVERY_AUDIENCES = REQUEST_AUDIENCES;
 const GROUP_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS"];
 /** Whoever is in a chat already is in it: either they may, or only the person themselves. */
 const ANYONE_OR_NOBODY: AudienceName[] = ["EVERYONE", "NOBODY"];
-
-type VisibilityName = "PUBLIC" | "FOLLOWERS" | "FRIENDS" | "PRIVATE";
-const NOTE_VISIBILITIES: VisibilityName[] = ["PUBLIC", "FOLLOWERS", "FRIENDS", "PRIVATE"];
-
-/** Who may see the birthday: friends of friends is not offered for it. */
-const BIRTHDAY_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS", "NOBODY"];
 
 /** How long raw location history is kept, in days; 0 keeps it forever. */
 const HISTORY_DAYS = [0, 7, 30, 90, 365];
@@ -84,7 +81,7 @@ export function PrivacySection() {
     value: SettingsChange<"privacy">[K],
   ) => change("privacy", { [field]: value });
 
-  const audience = (field: AudienceField, offered: AudienceName[] = EVERY_AUDIENCE) => {
+  const audience = (field: DoneByField, offered: AudienceName[] = EVERY_AUDIENCE) => {
     const current = identity.Audience[privacy[field]] as AudienceName;
     // A value set elsewhere that is not offered here still has to be shown.
     const names =
@@ -106,6 +103,16 @@ export function PrivacySection() {
       />
     );
   };
+  const seenBy = (field: SeenField, offer: AudienceOffer<identity.Audience>) => (
+    <AudienceField
+      className="px-3 py-3"
+      what={t(`privacy.${field}.what`)}
+      offer={offer}
+      value={privacy[field]}
+      onChange={(next) => set(field, next)}
+      note={t(`privacy.${field}.hint`)}
+    />
+  );
   const toggle = (field: SwitchField) => (
     <SwitchRow
       label={t(`privacy.${field}.label`)}
@@ -118,9 +125,6 @@ export function PrivacySection() {
   const historyDays = HISTORY_DAYS.includes(privacy.locationHistoryDays)
     ? HISTORY_DAYS
     : [...HISTORY_DAYS, privacy.locationHistoryDays].sort((a, b) => a - b);
-  const noteVisibility = common.Visibility[privacy.defaultNoteVisibility] as VisibilityName;
-  const storedBirthday = identity.Audience[privacy.birthdayVisibleTo] as AudienceName;
-  const birthdayAudience = BIRTHDAY_AUDIENCES.includes(storedBirthday) ? storedBirthday : "NOBODY";
 
   return (
     <SettingsPage title={t("sections.privacy.title")}>
@@ -133,7 +137,7 @@ export function PrivacySection() {
         {audience("followsFrom")}
         {audience("discoverableTo", DISCOVERY_AUDIENCES)}
         {toggle("nearbyDiscoverable")}
-        {audience("friendListVisibleTo")}
+        {seenBy("friendListVisibleTo", PROFILE_FOR)}
       </Group>
 
       <Group title={t("privacy.groups.talk.title")} flush>
@@ -178,7 +182,7 @@ export function PrivacySection() {
                 : t("privacy.locationHistoryDays.days", { count: days }),
           }))}
         />
-        {audience("footprintsVisibleTo")}
+        {seenBy("footprintsVisibleTo", PROFILE_FOR)}
       </Group>
 
       <Group
@@ -186,40 +190,20 @@ export function PrivacySection() {
         lead={t("privacy.groups.birthday.lead")}
         flush
       >
-        <SelectField<AudienceName>
-          className="px-3 py-3"
-          label={t("privacy.birthdayVisibleTo.label")}
-          hint={t("privacy.birthdayVisibleTo.hint")}
-          value={birthdayAudience}
-          onChange={(next) => set("birthdayVisibleTo", identity.Audience[next])}
-          options={BIRTHDAY_AUDIENCES.map((name) => ({
-            value: name,
-            label: t(`privacy.audience.${name}`),
-            hint: t(`privacy.birthdayVisibleTo.options.${name}`),
-          }))}
-        />
+        {seenBy("birthdayVisibleTo", BIRTHDAY_FOR)}
       </Group>
 
       <Group title={t("privacy.groups.other.title")} flush>
         {toggle("shareViews")}
-        <SelectField<VisibilityName>
+        <AudienceField
           className="px-3 py-3"
-          label={t("privacy.defaultNoteVisibility.label")}
-          hint={t("privacy.defaultNoteVisibility.hint")}
-          value={
-            NOTE_VISIBILITIES.includes(noteVisibility)
-              ? noteVisibility
-              : // Unset is the server's default (followers); an audience this client does not know reads as private.
-                privacy.defaultNoteVisibility === common.Visibility.UNSPECIFIED
-                ? "FOLLOWERS"
-                : "PRIVATE"
-          }
-          onChange={(next) => set("defaultNoteVisibility", common.Visibility[next])}
-          options={NOTE_VISIBILITIES.map((name) => ({
-            value: name,
-            label: t(`privacy.visibility.${name}.label`),
-            hint: t(`privacy.visibility.${name}.hint`),
-          }))}
+          what={t("privacy.defaultNoteVisibility.what")}
+          offer={NOTES_START_FOR}
+          // Unset is the server's default.
+          value={privacy.defaultNoteVisibility || common.Visibility.FOLLOWERS}
+          onChange={(next) => set("defaultNoteVisibility", next)}
+          locks
+          note={t("privacy.defaultNoteVisibility.hint")}
         />
         {/* This browser's own choice: off, nothing about its errors is sent. */}
         <SwitchRow

@@ -127,9 +127,7 @@ describe("day counters and birthdays", () => {
     await show(<CountersSection />);
     await act(async () => fireEvent.press(await screen.findByTestId("counters-new")));
     await act(() => fireEvent.press(screen.getByTestId("counter-friend")));
-    await act(async () => fireEvent.press(await screen.findByTestId("counter-friend-picker-yui")));
-    await act(() => fireEvent.press(screen.getByTestId("counter-friend-picker-aoi")));
-    await act(() => fireEvent.press(screen.getByTestId("counter-friend-picker-confirm")));
+    await act(async () => fireEvent.press(await screen.findByTestId("counter-friend-picker-aoi")));
     await act(() => fireEvent.press(screen.getByTestId("counter-start")));
     expect(sent).toEqual([
       { method: "startFriendshipCounter", request: { userId: "aoi", startDate: "" } },

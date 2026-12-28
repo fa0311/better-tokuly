@@ -23,11 +23,12 @@ describe("the paths the app claims", () => {
     expect(() => firstSegments(/chat/)).toThrow();
   });
 
-  it("claims nothing for a target that opens the web view", () => {
+  it("claims nothing for a target that opens the web view, or is marked so", () => {
     expect(
       claimedSegments([
         { path: /^\/chat\/x$/, screen: () => "/chat/x" },
         { path: /^\/studio\/.+$/, takesLink: true, screen: () => "/web" },
+        { path: /^\/developers\/x$/, unclaimed: true, screen: () => "/x" },
       ]),
     ).toEqual(["chat"]);
   });

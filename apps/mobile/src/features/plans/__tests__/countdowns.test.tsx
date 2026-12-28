@@ -134,7 +134,8 @@ describe("countdowns", () => {
     const { sent } = server();
     await show(<CountdownList />);
     await act(() => fireEvent.press(screen.getByTestId("countdowns-new")));
-    await act(() => fireEvent.press(screen.getByTestId("countdown-sharing-chosen")));
+    await act(() => fireEvent.press(screen.getByTestId("countdown-sharing")));
+    await act(async () => fireEvent.press(await screen.findByTestId("countdown-sharing-chosen")));
     await act(() => fireEvent.press(screen.getByTestId("countdown-save")));
     expect(sent).toEqual([]);
     expect(screen.getByText("タイトルを書いてね")).toBeOnTheScreen();

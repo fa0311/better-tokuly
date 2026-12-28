@@ -44,6 +44,17 @@ two versions drift apart and the difference is what people notice.
   accounts elsewhere say why in a `biome-ignore lint/plugin` comment); `lint/no-channel-name.grit` of both fails a
   channel's `name` read off a row; and `apps/web/lint/no-profile-link.grit` one that links to `/u/$handle` or
   `/c/$handle` itself. Admin screens keep their own cells but show `VerifiedMark`.
+- **People are picked one way**, by `components/people-picker.tsx` of each app: a search by name or handle, who is
+  picked as chips on one line (a tap lets them go), and rows with a tick. `PeoplePicker` stands in a page or a
+  sheet of its own make, `PeoplePickerDialog` (the app: `PeoplePickerSheet`) is its sheet, and `PeopleField` a
+  field with the chips and the button that opens the sheet. `from` says whose rows: `friends` (as given),
+  `everybody` (friends first, others as a name is typed) or a `PeopleSource` of `@tokuly/core/friends`.
+  Several are ticked and then confirmed together; with `single` the tap is the choice. Who is in already
+  (`taken`) stays in the list, ticked and named 追加ずみ, and never disappears from it; a tap past `limit` says how many
+  may be picked. No row moves when somebody is picked. A place where people are also picked otherwise (the
+  map's pins, to meet halfway) shows them as `PersonChip`. Only what is no choice of people by name has its own:
+  the staff's search of accounts by mail or ID, the choice of a conversation to send to, and names completed
+  while typing (`@`).
 - **One button for every tie**: becoming friends, following (a person, a note channel, an account
   elsewhere), subscribing to a channel and joining a community are `RelationButton`
   (`components/relation-button.tsx`), with one set of states and words wherever it appears (a profile, a
@@ -181,6 +192,17 @@ profile and their conversation alike, and never asks again who is meant.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see.
+- **A day is looked back at in one way.** The replay on the map and the day in りれき use one player, `DayPlayer` of
+  `features/map` in either app: play, one slider over the day, the time, the speed. Each leads to the other, for the
+  same day. A new screen that plays a day uses it too.
+- **A place is found one way everywhere.** Wherever a place is asked for (the places page, a trip, a check-in, an
+  alert, a note, an event, a plan, a place sent into a talk) it is `PlaceFinder` of `features/places` in either app,
+  or `PickPlaceDialog` / `PickPlaceSheet` around it; what it reads and in which order is `placeFinderQuery`,
+  `foundPlaces` and `placesAtRest` of `@tokuly/core/places`. One field searches while it is typed into; without
+  words it lists one's own places, then those around once the position is known (a button asks for it, opening the
+  finder never does). A row is the same for a place and for an area, and a second button on it shows it on the map
+  before it is chosen. What others will read passes `forOthers`: another person's place that only friends see is not
+  offered there. A form that takes words of one's own (a plan's 「おうち」) keeps its field and has the finder beside it.
 - **Buttons that wait for an answer keep their room**, unseen, until it is there: nothing beside them moves.
 - **What a server may do without** (calls, AI, secret talks) is asked with `useFeature` of `features/chat` in either
   app: nothing where it has none, unseen room on the first read, dimmed with the reason while nobody knows. What a
@@ -239,6 +261,26 @@ place holds more than a name (a conversation, a mini app), draws `ScreenHeader` 
 to its `fallback` when nothing is under the screen (it was opened by a link or a notification), and their
 controls are `IconButton`s with `look="bar"`. `apps/mobile/lint/no-hand-rolled-back.grit` fails a way back
 written in a screen.
+
+## Who sees a thing
+
+- **Every post, room, status and part of a profile asks who sees it through one field**, `AudienceField` of
+  `components/audience-field.tsx` in both apps: one title (見られる人, or 「…を見られる人」 on a page that asks it of
+  several things), one order from the widest to the narrowest, one explanation per choice. A screen draws no list,
+  tabs or chips of its own for it, and writes no words of its own: they are the `audience` strings.
+- **A place says what it offers**, as an `AudienceOffer` of `@tokuly/core/audience` (`offers.ts`): each choice it
+  has with its own value for it. A choice that is new to every place joins `AUDIENCES`, in its order, and the
+  strings. A value a place does not offer is shown as its narrowest choice, never as a wider one.
+- **What differs in a place stands under the field**, as its `note`: that the invited come into a room too, that an
+  answer goes on the Q&A page. The explanation of the choice stays the same.
+- **親しいともだち is the list kept in ともだち**, everywhere. One's other lists are リスト, and which one is asked
+  under the field; people named for one thing are えらんだともだち, and their picker is the field's `people`.
+- **Where a thing says who it is for**, on a card, a chip or a button, it uses the same name and icon
+  (`audienceOf`, `AUDIENCE_ICONS`).
+- `open` shows every choice at once, for a sheet or a section that is about nothing else; elsewhere the field is a
+  select. `locks` says what a locked account makes of the wide choices.
+- Who may *do* something (send a message, ask a question, join a community) is another question, with words of
+  its own.
 
 ## Wide windows
 
@@ -712,3 +754,9 @@ empty state), so a
 screen can be carried over by reading it. In the app, a sticker-outlined block is a `Card` (a quiet one a
 `Panel`), a label over a control is a `Field` (`TextField` is one), a number in a range is a `Slider`, and the
 end of a paged list is `LoadMore` (`loadMore(query)` for a list's `onEndReached`).
+
+**An app screen has everything its web page has**: every action, every entry of its menus, every fact it states,
+and its loading, empty, failed and offline states. What the web says in a dialog the app may say in a sheet or a
+screen of its own, but no row of the app names the web as the place where a thing is done. What stays on the web
+is the short list of [`product.md`](../product.md#web-only). A page that gains something gains it in both apps in the
+same change.

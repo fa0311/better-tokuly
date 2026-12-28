@@ -1,40 +1,34 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import {
   type AlertSpot,
   alertPlaceName,
-  alertPlacesQuery,
   alertRow,
   alertSpots,
   alertsChanged,
   createAlert,
-  GHOST_SEARCH_FROM,
   isLabelled,
 } from "@tokuly/core/map";
-import { BellPlus, Trash2 } from "lucide-react-native";
+import type { FoundPlace } from "@tokuly/core/places";
+import { BellPlus, MapPinned, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
+import { PeoplePicker } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { PlaceFinder } from "#/features/places/place-finder";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import {
-  placeClient,
-  safetyClient,
-  useFriendName,
-  useFriendsById,
-  usePlaceAlerts,
-  words,
-} from "./data";
+import { safetyClient, useFriendsById, usePlaceAlerts, words } from "./data";
 import { useLocations } from "./locations-store";
 import { PanelEmpty, PanelLoading, PanelSection } from "./panel-parts";
 import { SosPanel } from "./sos";
@@ -74,60 +68,26 @@ function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; on
 }
 
 function WhoseAlert({ onPick }: { onPick(friend: { id: string; name: string }): void }) {
-  const friendName = useFriendName();
+  const nameOf = useNameOf();
+  const friends = useFriendsById();
   const { t } = useTranslation("map");
-  const friends = Object.values(useFriendsById());
-  const [search, setSearch] = useState("");
-  const needle = search.trim().toLowerCase();
-  const found = friends
-    .flatMap((friend) =>
-      friend.user ? [{ id: friend.user.id, user: friend.user, name: friendName(friend) }] : [],
-    )
-    .filter(({ name, user }) =>
-      [name, user.handle].some((word) => word.toLowerCase().includes(needle)),
-    )
-    .sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <View className="gap-3 px-3 pt-1 pb-2">
+    <View className="flex-shrink gap-3 px-3 pt-1 pb-2">
       <View className="gap-1">
         <Text accessibilityRole="header" className="text-xl font-black text-ink">
           {t("safety.createTitle")}
         </Text>
         <Text className="text-sm text-ink-soft">{t("safety.createLead")}</Text>
       </View>
-      {friends.length >= GHOST_SEARCH_FROM && (
-        <TextField
-          testID="alert-friend-search"
-          label={t("safety.who")}
-          placeholder={t("list.search")}
-          value={search}
-          onChangeText={setSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          passing
-        />
-      )}
-      <ScrollView className="h-64" keyboardShouldPersistTaps="handled">
-        {found.length === 0 && (
-          <Text className="py-6 text-center text-sm text-ink-soft">
-            {t(friends.length ? "list.noMatch" : "ghost.noFriends")}
-          </Text>
-        )}
-        {found.map(({ id, user, name }) => (
-          <Pressable
-            key={id}
-            testID={`alert-friend-${user.handle}`}
-            accessibilityRole="button"
-            onPress={() => onPick({ id, name })}
-            className="min-h-14 flex-row items-center gap-3 rounded-2xl px-2 active:bg-surface-2"
-          >
-            <UserFace link={false} user={user} size="sm" />
-            <Text numberOfLines={1} className="min-w-0 flex-1 font-bold text-ink">
-              {name}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <PeoplePicker
+        testID="alert-friend"
+        single
+        className="h-64"
+        picked={[]}
+        onChange={([user]) =>
+          user && onPick({ id: user.id, name: friends[user.id]?.nickname || nameOf({ user }) })
+        }
+      />
     </View>
   );
 }
@@ -142,14 +102,16 @@ function NewAlert({
   onChange?(): void;
   onDone(): void;
 }) {
-  const { t } = useTranslation("map");
+  const { t } = useTranslation(["map", "places"]);
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const own = useLocations((state) => state.own);
   const theirs = useLocations((state) => state.friends[subject.id]);
   const [spot, setSpot] = useState<AlertSpot>("home");
   const [trigger, setTrigger] = useState<"arrive" | "leave">("arrive");
   const [recurring, setRecurring] = useState(false);
-  const places = useQuery(alertPlacesQuery(placeClient));
+  const [found, setFound] = useState<FoundPlace>();
+  const [finding, setFinding] = useState(false);
   const create = useMutation({
     mutationFn: () =>
       createAlert(queryClient, safetyClient, {
@@ -157,6 +119,7 @@ function NewAlert({
         own,
         subjectId: subject.id,
         spot,
+        found,
         trigger,
         recurring,
         names: { thisSpot: t("safety.thisSpot"), mySpot: t("safety.mySpotName") },
@@ -167,6 +130,25 @@ function NewAlert({
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
+  if (finding)
+    return (
+      <View className="gap-3 px-3 pt-1 pb-2">
+        <Text accessibilityRole="header" className="text-xl font-black text-ink">
+          {t("places:pick.title")}
+        </Text>
+        <PlaceFinder
+          forOthers
+          onPick={(place) => {
+            setFound(place);
+            setSpot("found");
+            setFinding(false);
+          }}
+        />
+        <Button testID="alert-find-back" variant="ghost" block onPress={() => setFinding(false)}>
+          {t("common:actions.back")}
+        </Button>
+      </View>
+    );
   return (
     <ScrollView className="shrink" contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       <View className="gap-1">
@@ -183,10 +165,22 @@ function NewAlert({
           label={t("safety.whereLabel")}
           value={spot}
           onChange={setSpot}
-          options={alertSpots({ theirs, own }, places.data, Date.now()).map(
-            ({ value, key, name }) => ({ value, label: key ? words.t(key) : (name ?? "") }),
-          )}
+          options={alertSpots({ theirs, own }, found, Date.now()).map(({ value, key, name }) => ({
+            value,
+            label: key ? words.t(key) : (name ?? ""),
+          }))}
         />
+        <View className="items-start">
+          <Button
+            testID="alert-find"
+            size="sm"
+            variant="secondary"
+            icon={<MapPinned size={16} color={colors.ink} />}
+            onPress={() => setFinding(true)}
+          >
+            {t("places:pick.other")}
+          </Button>
+        </View>
       </Field>
       <Field label={t("safety.when")}>
         <ChoiceChips<"arrive" | "leave">

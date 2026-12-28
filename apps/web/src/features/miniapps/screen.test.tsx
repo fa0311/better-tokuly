@@ -31,7 +31,6 @@ vi.mock("#/stores/session", async (original) => ({
   useSessionStatus: () => "signedIn",
   useGuest: () => false,
 }));
-vi.mock("#/features/chat", () => ({ FriendPicker: () => null }));
 vi.mock("#/features/engagement", () => ({ ReportDialog: () => null }));
 
 const ORIGIN = "https://warikan.example";

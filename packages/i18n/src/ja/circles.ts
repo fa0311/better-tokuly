@@ -14,7 +14,6 @@ export default {
   delete: "{{name}}を削除",
   edit: "リストを編集",
   add: "メンバーを追加",
-  addOne: "追加",
   added: "追加済み",
   addLead: "ともだちとフォロワーから追加できるよ。メンバーには通知されないよ！",
   removeMember: "{{name}}さんをリストから外す",
@@ -28,11 +27,6 @@ export default {
   noMembers: {
     title: "まだだれもいないよ",
     body: "ともだちやフォロワーを追加してみよう！",
-  },
-  noCandidates: {
-    title: "追加できる人がいないよ",
-    body: "ともだちかフォロワーになった人を追加できるよ",
-    match: "見つからなかったよ",
   },
   deleteConfirm: {
     title: "「{{name}}」を削除する？",
@@ -61,6 +55,7 @@ export default {
     coral: "コーラル",
   },
   toast: {
+    added: "{{count}}人を追加したよ！",
     created: "リストをつくったよ！",
     saved: "保存したよ！",
     deleted: "「{{name}}」を削除したよ",

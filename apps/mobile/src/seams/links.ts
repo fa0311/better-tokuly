@@ -36,6 +36,12 @@ export interface LinkTarget {
    * are: a `#` in it is theirs, not the start of a fragment, which this screen has no use for.
    */
   takesWords?: true;
+  /**
+   * A single native page of an area that is otherwise the browser's (`/developers`): the app opens it
+   * from its own links, and the phone is not told to bring the area's links here, since it is told
+   * whole areas and no single page.
+   */
+  unclaimed?: true;
 }
 
 const TARGETS: LinkTarget[] = links.flat();

@@ -1,7 +1,7 @@
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { notes } from "@tokuly/api";
-import { isNotFound } from "@tokuly/api";
+import { type common, isNotFound, maxItems, notes } from "@tokuly/api";
+import { inParts } from "@tokuly/core/friends";
 import { listKeys } from "@tokuly/core/notes";
 import {
   Globe,
@@ -16,13 +16,11 @@ import {
 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useDebounce } from "use-debounce";
 import { UserLink, UserRow, useNameOf } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -42,11 +40,12 @@ import {
   useListMembers,
   useLists,
   useListsContainingMe,
-  useUserSearch,
 } from "./lists-api";
 import { LISTS_NS, ListEditor } from "./lists-editor";
 import { NotesPage, useNotesFrom } from "./shell";
 import { Timeline, type TimelineHandle } from "./timeline";
+
+const ADDED_AT_ONCE = maxItems(notes.AddListMembersRequestSchema, "userIds") ?? 1;
 
 type ListsTab = "mine" | "followed" | "containing";
 
@@ -465,7 +464,14 @@ function Members({ list, own }: { list: notes.NoteList; own: boolean }) {
           <LoadMore query={members} />
         </>
       )}
-      {own && <AddMembers list={list} open={adding} onOpenChange={setAdding} />}
+      {own && (
+        <AddMembers
+          list={list}
+          taken={rows.map(({ id }) => id)}
+          open={adding}
+          onOpenChange={setAdding}
+        />
+      )}
     </div>
   );
 }
@@ -473,80 +479,45 @@ function Members({ list, own }: { list: notes.NoteList; own: boolean }) {
 /** The sheet for finding people by name and putting them on the list. */
 function AddMembers({
   list,
+  taken,
   open,
   onOpenChange,
 }: {
   list: notes.NoteList;
+  taken: string[];
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
   const { t } = useTranslation("notelists");
+  const queryClient = useQueryClient();
+  const add = useMutation({
+    mutationFn: (users: common.UserSummary[]) =>
+      inParts(users, ADDED_AT_ONCE, (userIds) =>
+        listClient().addListMembers({ listId: list.id, userIds }),
+      ),
+    onSuccess: (response, users) => {
+      storeList(queryClient, response?.list);
+      toast.success(t("toast.addedPeople", { count: users.length }));
+      onOpenChange(false);
+    },
+    onError: (error) => toast.error(errorMessage(error, LISTS_NS)),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: listKeys.members(list.id) }),
+        resetListTimeline(queryClient, list.id),
+      ]),
+  });
   return (
-    <Dialog
+    <PeoplePickerDialog
       open={open}
       onOpenChange={onOpenChange}
       title={t("add.title")}
       description={t("add.lead")}
-    >
-      {open && <UserSearchAdd list={list} />}
-    </Dialog>
-  );
-}
-
-function UserSearchAdd({ list }: { list: notes.NoteList }) {
-  const { t } = useTranslation("notelists");
-  const queryClient = useQueryClient();
-  const [text, setText] = useState("");
-  const [query] = useDebounce(text.trim(), 300);
-  const results = useUserSearch(query);
-  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
-  const add = useMutation({
-    mutationFn: (userId: string) =>
-      listClient().addListMembers({ listId: list.id, userIds: [userId] }),
-    onSuccess: async (response, userId) => {
-      setAdded((current) => new Set(current).add(userId));
-      storeList(queryClient, response.list);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: listKeys.members(list.id) }),
-        resetListTimeline(queryClient, list.id),
-      ]);
-    },
-    onError: (error) => toast.error(errorMessage(error, LISTS_NS)),
-  });
-  const rows = results.data ?? [];
-  return (
-    <div className="flex flex-col gap-2">
-      <TextField
-        aria-label={t("add.search")}
-        placeholder={t("add.search")}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        autoFocus
-      />
-      {query && results.isSuccess && rows.length === 0 && (
-        <EmptyState emoji="🔍" title={t("add.noResults")} />
-      )}
-      {rows.map(
-        (result) =>
-          result.user && (
-            <UserRow key={result.user.id} user={result.user} link={false} className="px-3 py-2.5">
-              {added.has(result.user.id) ? (
-                <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
-                  {t("add.added")}
-                </span>
-              ) : (
-                <Button
-                  size="sm"
-                  icon={<Plus className="size-4" />}
-                  disabled={add.isPending}
-                  onClick={() => add.mutate(result.user!.id)}
-                >
-                  {t("add.add")}
-                </Button>
-              )}
-            </UserRow>
-          ),
-      )}
-    </div>
+      from="everybody"
+      withMe
+      taken={taken}
+      loading={add.isPending}
+      onConfirm={(users) => (users.length > 0 ? add.mutate(users) : onOpenChange(false))}
+    />
   );
 }

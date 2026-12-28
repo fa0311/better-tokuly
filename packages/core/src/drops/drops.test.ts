@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { mapKeys } from "../map/keys";
 import { walletKeys } from "../wallet/keys";
 import { giftAmounts, giftLine } from "./gift";
-import { type DropDraft, dropAttempt, dropRequest, leaveDrop, mayLeave, whomLabel } from "./leave";
+import { type DropDraft, dropAttempt, dropRequest, leaveDrop, mayLeave, whomKey } from "./leave";
 import { openDrop, seemsThere } from "./open";
 
 const SPOT = { lat: 35, lng: 139 };
@@ -145,7 +145,7 @@ describe("leaving one", () => {
 
   it("says whom one's own is for", () => {
     const drop = create(geo.DropSchema, { audience: geo.DropAudience.CIRCLE });
-    expect(whomLabel(drop)).toBe("map:drops.whom.circle");
+    expect(whomKey(drop)).toBe("circle");
   });
 });
 

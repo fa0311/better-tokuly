@@ -1,7 +1,8 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { school } from "@tokuly/api";
+import { type common, school } from "@tokuly/api";
+import { STUDY_ROOM_FOR } from "@tokuly/core/audience/school";
 import {
   audienceKey,
   createRoomRequest,
@@ -24,8 +25,9 @@ import {
 } from "@tokuly/core/school/rules";
 import { Globe, Lock, Plus, Users } from "lucide-react";
 import { useState } from "react";
-import { InlineFriendPicker } from "#/components/friend-picker";
+import { AudienceField } from "#/components/audience-field";
 import { UserName } from "#/components/identity";
+import { PeoplePicker } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -132,7 +134,7 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
               </span>
               <AudienceIcon
                 className="size-3.5 shrink-0"
-                aria-label={t(`rooms.audience.${audience}`)}
+                aria-label={t(`audience:who.${audience}.label`)}
               />
             </span>
           </span>
@@ -184,7 +186,7 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
     defaultValues: {
       ...(room ? roomFormOf(room) : newRoomForm()),
       subjectId: "",
-      invitees: [] as string[],
+      invitees: [] as common.UserSummary[],
     },
     onSubmit: async ({ value, formApi }) => {
       try {
@@ -195,7 +197,11 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
           return;
         }
         const response = await roomClient().createStudyRoom(
-          createRoomRequest(value, value.subjectId, value.invitees),
+          createRoomRequest(
+            value,
+            value.subjectId,
+            value.invitees.map((user) => user.id),
+          ),
         );
         setActiveSession(response.session, response.heartbeatIntervalSeconds);
         refreshSchool(queryClient, "rooms", "study");
@@ -228,23 +234,12 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
           )}
         </form.AppField>
 
-        <div>
-          <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("rooms.audienceLabel")}</p>
-          <Segmented
-            label={t("rooms.audienceLabel")}
-            className="w-full"
-            value={audience}
-            onChange={(next) => form.setFieldValue("audience", next)}
-            options={[
-              { value: school.RoomAudience.FRIENDS, label: t("rooms.audience.friends") },
-              { value: school.RoomAudience.PUBLIC, label: t("rooms.audience.public") },
-              { value: school.RoomAudience.INVITED, label: t("rooms.audience.invited") },
-            ]}
-          />
-          <p className="px-1 pt-1.5 text-xs text-ink-faint">
-            {t(`rooms.audienceHint.${audienceKey(audience)}`)}
-          </p>
-        </div>
+        <AudienceField
+          offer={STUDY_ROOM_FOR}
+          value={audience}
+          onChange={(next) => form.setFieldValue("audience", next)}
+          note={t("rooms.audienceNote")}
+        />
         <div>
           <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("timer.mode")}</p>
           <Segmented
@@ -296,11 +291,11 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
               <form.AppField name="invitees">
                 {(field) => (
                   <field.Control>
-                    {(value: string[], change) => (
-                      <InlineFriendPicker
-                        selected={value}
+                    {(value: common.UserSummary[], change) => (
+                      <PeoplePicker
+                        picked={value}
                         onChange={change}
-                        empty={t("friends.none")}
+                        className="max-h-64 overflow-y-auto"
                       />
                     )}
                   </field.Control>

@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, fromDate, plans, toDate } from "@tokuly/api";
+import { FREE_FOR } from "@tokuly/core/audience/plans";
 import { freeClock } from "@tokuly/core/plans";
 import {
   FREE_AREA_MAX,
@@ -12,9 +13,10 @@ import {
 import { CalendarClock, ChevronDown, Moon, PartyPopper, Sun, Zap } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AudienceField } from "#/components/audience-field";
+import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
-import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldMessage, FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -25,7 +27,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFriends } from "../api";
 import { fromDateTimeInput, planTimeZone, toDateTimeInput } from "../dates";
-import { FriendChips } from "../friend-chips";
 import { rememberAudience, rememberedAudience } from "./model";
 
 /** A `datetime-local` value as the API's timestamp, read on the account's clock. */
@@ -174,32 +175,24 @@ export function SetFreeSheet({
             )}
           </form.AppField>
 
-          <div className="flex flex-col gap-2">
-            <p className="px-1 text-sm font-bold text-ink-soft">{t("free.sheet.audience")}</p>
-            <ChoiceChips<plans.FreeAudience>
-              label={t("free.sheet.audience")}
-              value={audience}
-              onChange={(next) => form.setFieldValue("audience", next)}
-              options={[
-                { value: plans.FreeAudience.FRIENDS, label: t("free.audience.friends") },
-                { value: plans.FreeAudience.BEST_FRIENDS, label: t("free.audience.best") },
-                { value: plans.FreeAudience.CHOSEN, label: t("free.audience.chosen") },
-              ]}
-            />
-            {audience === plans.FreeAudience.CHOSEN && (
+          <AudienceField
+            offer={FREE_FOR}
+            value={audience}
+            onChange={(next) => form.setFieldValue("audience", next)}
+            people={
               <div>
-                <FriendChips
-                  users={chosenUsers}
+                <PeopleField
+                  picked={chosenUsers}
                   onChange={(users) => form.setFieldValue("chosen", users)}
                   addLabel={t("free.sheet.choose")}
-                  pickerTitle={t("free.sheet.chooseTitle")}
+                  title={t("free.sheet.chooseTitle")}
                 />
                 <div className="mt-1.5">
                   <FieldMessage error={needsPeople ? t("free.sheet.needPeople") : undefined} />
                 </div>
               </div>
-            )}
-          </div>
+            }
+          />
 
           <div>
             <button

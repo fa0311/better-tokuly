@@ -1,18 +1,18 @@
 import { common, live, type video } from "@tokuly/api";
+import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import {
   editedForm,
   editStage,
   STREAM_CATEGORIES,
-  STREAM_VISIBILITIES,
   type StageEdits,
   type StreamForm,
 } from "@tokuly/core/live";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
-import { Check } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Row } from "#/components/page";
@@ -21,9 +21,7 @@ import { Sheet } from "#/components/sheet";
 import { UnsentChoices } from "#/components/sheet-text";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { CircleField, LockedNote } from "#/features/video/audience";
 import { errorMessage } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
 import { ChatSettingsFields } from "../chat-settings";
 import { thumbnailOf } from "../parts";
 import { StreamThumbnail } from "./stream-thumbnail";
@@ -85,7 +83,6 @@ function SheetTitle({ title, lead }: { title: string; lead?: string }) {
 /** Who may watch: every choice with what it means, and the circle where one is needed. */
 export function AudienceSheet(props: StageSheetProps) {
   const { t } = useTranslation("live");
-  const { colors } = useTheme();
   const { changed, draft, set, busy, done } = useSheetEdits(props);
   const circle = draft.visibility === common.Visibility.CIRCLE;
   return (
@@ -96,33 +93,17 @@ export function AudienceSheet(props: StageSheetProps) {
       dismissible={!busy}
     >
       <UnsentChoices changed={changed} />
-      <SheetTitle title={t("form.visibility")} lead={t("form.audienceLead")} />
+      <SheetTitle title={t("audience:title")} lead={t("form.audienceLead")} />
       <ScrollView className="shrink">
-        {STREAM_VISIBILITIES.map(({ value, key }) => {
-          const selected = draft.visibility === value;
-          return (
-            <Pressable
-              key={key}
-              testID={`audience-${value}`}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              onPress={() => set({ visibility: value })}
-              className={`min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-2 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`}
-            >
-              <View className="flex-1">
-                <Text className="text-base font-black text-ink">{t(`visibility.${key}`)}</Text>
-                <Text className="text-xs text-ink-soft">{t(`visibility.${key}Hint`)}</Text>
-              </View>
-              <View className={selected ? "" : "opacity-0"}>
-                <Check size={20} color={colors.brand} />
-              </View>
-            </Pressable>
-          );
-        })}
-        {circle && (
-          <CircleField value={draft.circleId} onChange={(circleId) => set({ circleId })} />
-        )}
-        <LockedNote text={t("visibility.lockedNote")} />
+        <AudienceField
+          testID="audience"
+          open
+          offer={PUBLISHED_FOR}
+          value={draft.visibility}
+          onChange={(visibility) => set({ visibility })}
+          circle={{ id: draft.circleId, onChange: (circleId) => set({ circleId }) }}
+          locks
+        />
       </ScrollView>
       <View className="px-3 pt-3">
         <Button

@@ -2,13 +2,14 @@ import type { common } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import type { Happening } from "./model";
 import type { Replay } from "./replay";
-import { NO_REPLAY, replayOpened } from "./replay-open";
+import { dayToPlay, NO_REPLAY, replayOpened } from "./replay-open";
 import {
   ownWay,
   replayLoaded,
   replayMoved,
   replayNote,
   replayPlayed,
+  replayRested,
   replayToggled,
   showsDay,
 } from "./replay-state";
@@ -38,6 +39,24 @@ const opened = replayOpened({ ...NO_REPLAY, speed: 2 }, "2026-05-01", 5);
 describe("a replay", () => {
   it("opens with nothing on the map, at the speed the last one had", () => {
     expect(opened).toMatchObject({ date: "2026-05-01", openedAt: 5, moment: null, speed: 2 });
+  });
+
+  it("opens on the day that was asked for, and on today without one that has begun", () => {
+    expect(dayToPlay("2020-02-29", "2026-05-01")).toBe("2020-02-29");
+    for (const asked of [undefined, "2026-05-02", "2026-02-31"])
+      expect(dayToPlay(asked, "2026-05-01")).toBe("2026-05-01");
+  });
+
+  it("rests at its end on the day's own page, and stays where it is when the day is read again", () => {
+    const rested = replayRested(NO_REPLAY, "2026-05-01", full);
+    expect(rested).toMatchObject({ date: "2026-05-01", playing: false, at: 24 * HOUR });
+    expect(replayToggled(rested)).toMatchObject({ playing: true, at: 8.75 * HOUR });
+    const noon = replayMoved(rested, 12 * HOUR);
+    expect(replayRested(noon, "2026-05-01", dayOf())).toMatchObject({ at: 12 * HOUR });
+    // Another day, and a day that went on meanwhile.
+    expect(replayRested(noon, "2026-05-02", full)).toMatchObject({ at: 24 * HOUR });
+    const longer = { ...full, span: { from: 0, to: 25 * HOUR } };
+    expect(replayRested(rested, "2026-05-01", longer)).toMatchObject({ at: 25 * HOUR });
   });
 
   it("plays by itself once it is read, and not without motion or without anything in it", () => {

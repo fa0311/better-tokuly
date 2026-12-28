@@ -66,8 +66,8 @@ it("invites friends from the hangout's menu", async () => {
   expect(screen.getByText("たまり場をなくす")).toBeTruthy();
   await fireEvent.press(screen.getByText("ともだちをさそう"));
   await fireEvent.press(await screen.findByTestId("hangout-invite-aoi"));
-  // A member already in is not offered.
-  expect(screen.queryByTestId("hangout-invite-me")).toBeNull();
+  // A member already in is not to be picked again.
+  expect(screen.getByTestId("hangout-invite-me")).toBeDisabled();
   await fireEvent.press(screen.getByTestId("hangout-invite-confirm"));
 
   await waitFor(() => expect(sent).toEqual([{ hangoutId: "h1", userIds: ["aoi"] }]));

@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { geo, toMillis } from "@tokuly/api";
+import type { FoundPlace } from "../places/finder";
 import {
   type ClientSource,
   journal,
@@ -216,32 +217,12 @@ export function planTripWord(
   return tripArrival(trip, now)?.left ?? { key: "trips.underWay" };
 }
 
-/** Where a trip may lead: places and addresses by their name, those around `near` first. */
-export const tripPlacesQuery = (
-  client: ClientSource<typeof geo.PlaceService>,
-  query: string,
-  near: { lat: number; lng: number } | null,
-) => ({
-  queryKey: ["geo", "placeSearch", query, near?.lat.toFixed(2) ?? "", near?.lng.toFixed(2) ?? ""],
-  queryFn: async ({ signal }: { signal: AbortSignal }) =>
-    (
-      await client().searchPlaces(
-        { query, near: near ? { lat: near.lat, lng: near.lng } : undefined, limit: 8 },
-        { signal },
-      )
-    ).results,
-  enabled: query.length > 0,
-  staleTime: 60_000,
-});
-
 /** What was found, as a destination. */
-export const tripTo = ({ place, position, name }: geo.PlaceSearchResult): TripDestination =>
-  place
-    ? { target: { case: "placeId", value: place.id }, name: place.name }
-    : {
-        target: {
-          case: "position",
-          value: { lat: position?.lat ?? 0, lng: position?.lng ?? 0 },
-        },
-        name,
-      };
+export const tripTo = ({
+  placeId,
+  name,
+  location,
+}: Pick<FoundPlace, "placeId" | "name" | "location">): TripDestination => ({
+  target: placeId ? { case: "placeId", value: placeId } : { case: "position", value: location },
+  name,
+});

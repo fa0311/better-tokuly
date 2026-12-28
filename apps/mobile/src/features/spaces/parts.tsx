@@ -1,4 +1,6 @@
 import { spaces, toMillis } from "@tokuly/api";
+import { audienceOf } from "@tokuly/core/audience";
+import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { compactCount } from "@tokuly/core/engagement";
 import { insideOf } from "@tokuly/core/spaces";
 import { lightFormat } from "date-fns";
@@ -84,9 +86,7 @@ export function SpaceCard({ space, testID }: { space: spaces.Space; testID?: str
           </Text>
         )}
         <Text className="text-xs font-bold text-ink-soft">
-          {t(
-            `audience.${space.audience === spaces.SpaceAudience.PUBLIC ? "public" : space.audience === spaces.SpaceAudience.INVITED ? "invited" : "friends"}`,
-          )}
+          {t(`audience:who.${audienceOf(SPACE_FOR, space.audience)}.label`)}
         </Text>
       </View>
       <Text numberOfLines={2} className="text-lg leading-6 font-black text-ink">

@@ -4,7 +4,6 @@ import { distanceMeters } from "../format";
 import { draftFromStart, formFromDraft, planStart, toCreateRequest } from "../plans";
 import {
   fairMiddle,
-  inPlace,
   MEET_MOST,
   meetNote,
   meetPlanPath,
@@ -96,10 +95,6 @@ describe("who is picked", () => {
       ["far", "coarse", "near", "nowhere", "pinless"].map((id) => [id, friend(id)]),
     );
     expect(pickable(pins, friends, SHIBUYA)).toEqual(["near", "far", "coarse"]);
-  });
-
-  it("keeps the order somebody looks at", () => {
-    expect(inPlace(["a", "b", "c"], ["c", "d", "a"])).toEqual(["a", "c", "d"]);
   });
 
   it("is switched on and off, a stack at once, up to the most there may be", () => {

@@ -315,13 +315,8 @@ export default {
 
   privacy: {
     birthdayVisibleTo: {
-      label: "誕生日を見せる相手",
+      what: "誕生日",
       hint: "プロフィールと、ともだちのカレンダーに出るよ",
-      options: {
-        EVERYONE: "プロフィールを見た人みんな",
-        FRIENDS: "ともだちだけ",
-        NOBODY: "だれにも見せない",
-      },
     },
     audience: {
       EVERYONE: "だれでも",
@@ -364,24 +359,12 @@ export default {
       },
     },
     friendListVisibleTo: {
-      label: "ともだちリストを見られる人",
+      what: "ともだちリスト",
       hint: "あなたのともだちがだれかを見られる範囲だよ",
-      options: {
-        EVERYONE: "プロフィールを見た人みんなに見えるよ",
-        FRIENDS_OF_FRIENDS: "ともだちと、そのともだちに見えるよ",
-        FRIENDS: "ともだちにだけ見えるよ",
-        NOBODY: "じぶんだけが見られるよ",
-      },
     },
     footprintsVisibleTo: {
-      label: "あしあとマップを見られる人",
+      what: "あしあとマップ",
       hint: "ほかの人には「何%まわったか」だけ表示されるよ",
-      options: {
-        EVERYONE: "だれでも、行った場所のマップを見られるよ",
-        FRIENDS_OF_FRIENDS: "ともだちと、そのともだちが見られるよ",
-        FRIENDS: "ともだちだけがマップを見られるよ",
-        NOBODY: "じぶんだけ。ほかの人には%だけ",
-      },
     },
     directMessagesFrom: {
       label: "メッセージを送れる人",
@@ -467,18 +450,12 @@ export default {
       hint: "プロフィールや位置を見たとき、相手の「見た人」に表示されるよ",
     },
     defaultNoteVisibility: {
-      label: "ノートのはじめの公開範囲",
+      what: "新しいノート",
       hint: "投稿するときに、毎回変えることもできるよ",
     },
     errorReports: {
       label: "アプリの不具合を運営に知らせる",
       hint: "エラーが起きたとき、その種類・起きた画面・アプリのバージョン・OSだけを送るよ。名前や書いた内容、位置は送らないよ",
-    },
-    visibility: {
-      PUBLIC: { label: "みんなに公開", hint: "だれでも見られて、フィードや検索にも出るよ" },
-      FOLLOWERS: { label: "フォロワーだけ", hint: "フォロワーとともだちに表示されるよ" },
-      FRIENDS: { label: "ともだちだけ", hint: "ともだちにだけ表示されるよ" },
-      PRIVATE: { label: "じぶんだけ", hint: "あなた以外には見えないよ" },
     },
     blocked: {
       title: "ブロックした人",

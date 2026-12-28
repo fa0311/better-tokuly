@@ -15,6 +15,7 @@ import { CircleCheck, FileVideo, Plus, RotateCw, UploadCloud, X } from "lucide-r
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { useAccountLocked } from "#/components/audience-field";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -29,7 +30,6 @@ import { errorMessage } from "#/lib/errors";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { playbackAgain, useVideo } from "../api";
-import { useAccountLocked } from "../audience";
 import { AudienceFields } from "./audience-fields";
 import { FormSection } from "./shared";
 import { ThumbnailField } from "./thumbnail-field";

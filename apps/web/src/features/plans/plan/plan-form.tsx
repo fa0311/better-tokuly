@@ -17,18 +17,20 @@ import {
   planDescriptionRule,
   planTitleRule,
 } from "@tokuly/core/plans/rules";
-import { ChevronDown, SmilePlus } from "lucide-react";
+import { ChevronDown, MapPinned, SmilePlus } from "lucide-react";
 import { useState } from "react";
+import { PeopleField } from "#/components/people-picker";
+import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { withForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
+import { PickPlaceDialog } from "#/features/places/find-place";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
-import { FriendChips } from "../friend-chips";
 
 const QUICK_EMOJI = ["🎤", "🍜", "🎬", "🛍️", "⚽", "📚", "🎡", "☕", "🎮", "🎂"];
 
@@ -45,8 +47,9 @@ export const PlanFields = withForm({
   defaultValues: EMPTY_FORM,
   props: { withInvitees: false },
   render: function PlanFieldsRender({ form, withInvitees }) {
-    const { t } = useTranslation("plans");
+    const { t } = useTranslation(["plans", "places"]);
     const [more, setMore] = useState(false);
+    const [finding, setFinding] = useState(false);
     const [when, hasEnd, date, placeName, remindMinutesBefore, currency] = useStore(
       form.store,
       (state) =>
@@ -221,6 +224,26 @@ export const PlanFields = withForm({
               />
             )}
           </form.AppField>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="self-start"
+            icon={<MapPinned className="size-4" />}
+            onClick={() => setFinding(true)}
+          >
+            {t("places:search.label")}
+          </Button>
+          {finding && (
+            <PickPlaceDialog
+              forOthers
+              onClose={() => setFinding(false)}
+              onPick={({ placeId, name, address, location }) => {
+                form.setFieldValue("placeName", name);
+                form.setFieldValue("address", address);
+                form.setFieldValue("placeExtra", { name, placeId, location });
+              }}
+            />
+          )}
           {placeName.trim() && (
             <form.AppField name="address" validators={{ onChange: placeAddressRule }}>
               {(field) => (
@@ -241,12 +264,12 @@ export const PlanFields = withForm({
             {(field) => (
               <field.Control>
                 {(invitees: common.UserSummary[], change) => (
-                  <FriendChips
+                  <PeopleField
                     label={t("plan.form.invitees")}
-                    users={invitees}
+                    picked={invitees}
                     onChange={change}
                     addLabel={t("plan.form.addInvitees")}
-                    pickerTitle={t("plan.form.inviteesTitle")}
+                    title={t("plan.form.inviteesTitle")}
                   />
                 )}
               </field.Control>

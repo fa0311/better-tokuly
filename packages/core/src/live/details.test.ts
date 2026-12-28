@@ -1,12 +1,12 @@
 import { common, create, live, video } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { offeredAudiences, PUBLISHED_FOR } from "../audience";
 import { imageUrl } from "../media";
 import {
   channelStreamOrder,
   isOpenStreamVisibility,
   parseStreamTags,
   STREAM_CATEGORIES,
-  STREAM_VISIBILITIES,
   streamCategoryOf,
 } from "./details";
 
@@ -28,13 +28,9 @@ describe("stream details", () => {
     expect(streamCategoryOf(video.VideoCategory.GAMING)?.key).toBe("gaming");
   });
 
-  it("list who may watch from widest to narrowest, and call the three open ones open", () => {
-    expect(STREAM_VISIBILITIES[0]?.value).toBe(common.Visibility.PUBLIC);
-    expect(STREAM_VISIBILITIES.at(-1)?.value).toBe(common.Visibility.PRIVATE);
+  it("call the three open audiences open", () => {
     expect(
-      STREAM_VISIBILITIES.filter((entry) => isOpenStreamVisibility(entry.value)).map(
-        (entry) => entry.key,
-      ),
+      offeredAudiences(PUBLISHED_FOR).filter((key) => isOpenStreamVisibility(PUBLISHED_FOR[key])),
     ).toEqual(["public", "noFeed", "unlisted"]);
   });
 

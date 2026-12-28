@@ -231,10 +231,13 @@ export function MapScreen({
   subject,
   onSubjectTaken,
   panel,
+  day,
 }: {
   subject: MapSubject | null;
   onSubjectTaken(): Promise<void>;
   panel?: MapPanelId;
+  /** The day the replay opens on. */
+  day?: string;
 }) {
   useMapSync();
   useGhostExpiryRefetch();
@@ -280,7 +283,7 @@ export function MapScreen({
             onTaken={onSubjectTaken}
             onFound={() => setSeeking(false)}
           />
-          {panel && <OpenPanel panel={panel} />}
+          {panel && <OpenPanel panel={panel} day={day} />}
         </MapView>
       </MapFrame>
     </div>
@@ -428,7 +431,7 @@ function CreateHere() {
         ? { here: { lat: center.lat, lng: center.lng, name, placeId: id } }
         : {};
     }
-    if (top?.kind === "point") return { here: top.point };
+    if (top?.kind === "point") return { here: { ...top.point, name: top.name } };
     if (top) return {};
     return { here: hereOnMap(map.getCenter(), map.getZoom()) };
   });
@@ -775,7 +778,7 @@ function OwnMarker() {
 }
 
 /** Opens the panel the address names, once: closed again, a reload does not bring it back. */
-function OpenPanel({ panel }: { panel: MapPanelId }) {
+function OpenPanel({ panel, day }: { panel: MapPanelId; day?: string }) {
   const navigate = useNavigate({ from: "/map" });
   const map = useMap();
   useEffect(() => {
@@ -783,14 +786,14 @@ function OpenPanel({ panel }: { panel: MapPanelId }) {
     useMapUi.getState().close();
     void navigate({
       to: "/map",
-      search: ({ panel: _opened, ...rest }) => rest,
+      search: ({ panel: _opened, day: _played, ...rest }) => rest,
       replace: true,
     }).then(() => {
-      if (panel === "replay") startReplay(map);
+      if (panel === "replay") startReplay(map, day);
       else if (panel === "meet") startMeet();
       else useMapUi.getState().open({ kind: panel });
     });
-  }, [navigate, panel]);
+  }, [navigate, panel, day]);
   return null;
 }
 
@@ -1297,7 +1300,13 @@ function PanelHost() {
     case "place":
       return <PlaceSheet key={panel.place.id} place={panel.place} />;
     case "point":
-      return <PointSheet key={`${panel.point.lat},${panel.point.lng}`} point={panel.point} />;
+      return (
+        <PointSheet
+          key={`${panel.point.lat},${panel.point.lng}`}
+          point={panel.point}
+          called={panel.name}
+        />
+      );
     case "post":
       return <PostCard key={panel.post.id} thing={panel.thing} post={panel.post} />;
     case "drop":

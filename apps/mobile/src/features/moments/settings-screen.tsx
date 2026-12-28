@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
+import { MOMENT_FOR } from "@tokuly/core/audience/moments";
 import { momentKeys, momentQueries } from "@tokuly/core/moments";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SelectField, SwitchRow } from "#/components/form-rows";
+import { AudienceField } from "#/components/audience-field";
+import { SwitchRow } from "#/components/form-rows";
 import { LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -11,7 +13,6 @@ import { useChangeSettings, useSettings } from "#/features/settings/data";
 import { errorMessage } from "#/lib/errors";
 import { momentClient } from "./data";
 
-type Audience = "friends" | "close";
 type Change = { prompts?: boolean; audience?: moments.MomentAudience };
 
 /**
@@ -82,22 +83,12 @@ export function MomentSettingsScreen() {
           disabled={!privacy}
           onChange={(sharePostsOnMap) => change("privacy", { sharePostsOnMap })}
         />
-        <SelectField<Audience>
+        <AudienceField
           testID="moment-settings-audience"
-          label={t("settings.audience")}
-          value={value.audience === moments.MomentAudience.CLOSE_FRIENDS ? "close" : "friends"}
-          options={[
-            { value: "friends", label: t("camera.friends") },
-            { value: "close", label: t("camera.closeFriends") },
-          ]}
-          onChange={(next) =>
-            void save({
-              audience:
-                next === "close"
-                  ? moments.MomentAudience.CLOSE_FRIENDS
-                  : moments.MomentAudience.FRIENDS,
-            })
-          }
+          what={t("settings.audienceOf")}
+          offer={MOMENT_FOR}
+          value={value.audience || moments.MomentAudience.FRIENDS}
+          onChange={(audience) => void save({ audience })}
         />
       </Section>
     </Page>

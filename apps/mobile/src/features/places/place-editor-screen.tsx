@@ -7,7 +7,8 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { useStore } from "@tanstack/react-form";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { media } from "@tokuly/api";
+import { common, media } from "@tokuly/api";
+import { PLACE_FOR } from "@tokuly/core/audience";
 import { circleRing } from "@tokuly/core/map";
 import {
   CATEGORIES,
@@ -25,8 +26,6 @@ import {
   placeKeys,
   placeRequest,
   RADIUS,
-  VISIBILITIES,
-  visibilityKey,
   withLabel,
   zoomForRadius,
 } from "@tokuly/core/places";
@@ -37,6 +36,7 @@ import { ImagePlus, LocateFixed } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
@@ -271,31 +271,19 @@ function PlaceEditor({
 
       <Section>
         {isFixedPrivate ? (
-          <View
+          <AudienceField
             testID="place-visibility"
-            className="min-h-14 gap-0.5 border-b border-line px-4 py-3"
-          >
-            <Text className="text-base font-bold text-ink">
-              {t("editor.visibility")} · {t("visibility.private")}
-            </Text>
-            <Text className="text-xs text-ink-soft">{t("editor.visibilityFixed")}</Text>
-          </View>
+            offer={{ private: common.Visibility.PRIVATE }}
+            value={common.Visibility.PRIVATE}
+            onChange={() => {}}
+            note={t("editor.visibilityFixed")}
+          />
         ) : (
-          <SelectField
+          <AudienceField
             testID="place-visibility"
-            label={t("editor.visibility")}
-            value={visibilityKey(form.visibility)}
-            options={VISIBILITIES.map((entry) => ({
-              value: entry.key,
-              label: t(`visibility.${entry.key}`),
-              hint: t(`visibility.${entry.key}Hint`),
-            }))}
-            onChange={(key) =>
-              set({
-                visibility:
-                  VISIBILITIES.find((entry) => entry.key === key)?.value ?? form.visibility,
-              })
-            }
+            offer={PLACE_FOR}
+            value={form.visibility}
+            onChange={(visibility) => set({ visibility })}
           />
         )}
         <SelectField

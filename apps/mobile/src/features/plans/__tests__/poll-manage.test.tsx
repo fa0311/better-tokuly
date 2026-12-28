@@ -125,7 +125,7 @@ describe("making a date poll", () => {
     expect(sent).toEqual([]);
 
     await act(() => fireEvent.changeText(screen.getByTestId("poll-form-title"), "打ち上げ"));
-    await act(() => fireEvent.press(screen.getByTestId("poll-form-invite")));
+    await act(() => fireEvent.press(screen.getByTestId("poll-friend-open")));
     await act(async () => fireEvent.press(await screen.findByTestId("poll-friend-yui")));
     await act(() => fireEvent.press(screen.getByTestId("poll-friend-confirm")));
     await act(() => fireEvent.press(screen.getByTestId("poll-create")));

@@ -20,7 +20,7 @@ export type Panel =
   /** A place, as the server showed it when it was opened. */
   | { kind: "place"; place: geo.Place }
   /** A point of the map somebody pressed, or a link led to. */
-  | { kind: "point"; point: MapPoint }
+  | { kind: "point"; point: MapPoint; name?: string }
   /** A post where the map has it. */
   | { kind: "post"; thing: Happening; post: PostRef; point?: MapPoint }
   /** Something left at a place for friends: sealed, opened, or the viewer's own. */

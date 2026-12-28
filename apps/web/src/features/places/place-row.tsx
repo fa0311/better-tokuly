@@ -29,17 +29,15 @@ export function PlaceBubble({
   );
 }
 
-/** One place in a list, leading to its page; with `onMap`, to its sheet on the map. */
+/** One of the viewer's own or saved places in a list, leading to its page. */
 export function PlaceRow({
   place,
   subtitle,
   trailing,
-  onMap = false,
 }: {
   place: geo.Place;
   subtitle?: ReactNode;
   trailing?: ReactNode;
-  onMap?: boolean;
 }) {
   const { t } = useTranslation("places");
   const lastVisit = toMillis(place.myLastVisitAt);
@@ -49,9 +47,8 @@ export function PlaceRow({
   ].filter(Boolean);
   return (
     <Link
-      {...(onMap
-        ? { to: "/map", search: { place: place.id } }
-        : { to: "/places/$placeId", params: { placeId: place.id } })}
+      to="/places/$placeId"
+      params={{ placeId: place.id }}
       className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
     >
       <PlaceBubble place={place} />

@@ -6,9 +6,9 @@ import { shiftDay, type TrackPoint } from "../history";
 import { mapKeys } from "../map/keys";
 import { applyFeedEvent, DAY_PAGES, dayQuery, drop, type HappeningDay } from "./listing";
 import {
-  firstReplayDay,
   markIndex,
   nextMark,
+  ownReplay,
   playedFor,
   playsFrom,
   popsBetween,
@@ -79,7 +79,6 @@ describe("the day", () => {
     expect(replaySpan(DAY, ZONE, at("12:00"))?.to).toBe(at("12:00"));
     expect(replaySpan("2026-05-09", ZONE, NOW)).toBeNull();
     expect(replaySpan("nonsense", ZONE, NOW)).toBeNull();
-    expect(firstReplayDay("2026-05-31")).toBe("2026-05-01");
   });
 
   it.each([
@@ -102,6 +101,17 @@ describe("the day", () => {
       from: turn - hours * 3_600_000,
       to: turn,
     });
+  });
+});
+
+describe("the viewer's own day by itself", () => {
+  it("is their way as one, and stands still where they came to a place", () => {
+    const user = { id: "me" } as common.UserSummary;
+    const track = [point("09:00", { lat: 1, lng: 1 }), point("15:00", { lat: 2, lng: 2 })];
+    const day = ownReplay({ span, user, track, arrivals: [at("12:00"), at("00:00") - 1] });
+    expect(day.routes.map((route) => route.track)).toEqual([track]);
+    expect(day.marks).toEqual([span.from, at("09:00"), at("12:00"), at("15:00"), span.to]);
+    expect(ownReplay({ span, user, track: track.slice(1), arrivals: [] }).routes).toEqual([]);
   });
 });
 

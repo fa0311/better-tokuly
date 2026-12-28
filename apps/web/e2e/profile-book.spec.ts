@@ -19,9 +19,9 @@ test("the プロフ帳 is filled in and each part reaches its own audience", asy
 
   // About me: MBTI for friends only.
   await page.getByLabel("MBTI", { exact: true }).fill("enfp");
-  const audiences = page.getByRole("combobox", { name: "見せる相手" });
+  const audiences = page.getByRole("combobox", { name: /を見られる人$/ });
   await audiences.first().click();
-  await page.getByRole("option", { name: "ともだち", exact: true }).click();
+  await page.getByRole("option", { name: /^ともだち.*みんな/ }).click();
   await page.locator("#profile-book").getByRole("button", { name: "保存する" }).first().click();
   await expect(
     page.locator("[data-sonner-toast]").filter({ hasText: "プロフ帳を保存したよ" }).first(),
@@ -163,9 +163,9 @@ test("a birthday shared with friends shows on a friend's view of the profile", a
   request,
 }) => {
   await page.goto("/settings/privacy");
-  await page.getByRole("combobox", { name: "誕生日を見せる相手" }).click();
-  await page.getByRole("option", { name: /ともだちだけ/ }).click();
-  await expect(page.getByRole("combobox", { name: "誕生日を見せる相手" })).toContainText(
+  await page.getByRole("combobox", { name: "誕生日を見られる人" }).click();
+  await page.getByRole("option", { name: /^ともだち.*みんな/ }).click();
+  await expect(page.getByRole("combobox", { name: "誕生日を見られる人" })).toContainText(
     "ともだち",
   );
   // Saved on the server (the screen saves on change).

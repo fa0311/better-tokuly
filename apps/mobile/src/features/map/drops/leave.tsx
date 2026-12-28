@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, geo, media } from "@tokuly/api";
+import { DROP_FOR } from "@tokuly/core/audience";
 import {
   DROP_FIELD_OF_REASON,
   DROP_PEOPLE_MAX,
@@ -13,32 +14,28 @@ import {
   dropTextRule,
   leaveDrop,
   mayLeave,
-  WHOM,
   type Whom,
 } from "@tokuly/core/drops";
-import { isCloseFriends } from "@tokuly/core/friends";
 import { dropPath } from "@tokuly/core/map";
 import { formatCoins } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { type Href, router } from "expo-router";
-import { ImagePlus, Smile, UserPlus, X } from "lucide-react-native";
+import { ImagePlus, Smile, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { UserFace, UserName } from "#/components/identity";
+import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
-import { useCircles } from "#/features/friends/circles";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { asAccount } from "#/features/session/as-account";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { GiftFields, useGiftChoice } from "./gift";
 
@@ -80,7 +77,7 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [where] = useState(spot);
-  const [picking, setPicking] = useState<"stamp" | "people">();
+  const [picking, setPicking] = useState<"stamp">();
   const photos = usePhotoUploads(DROP_PICTURES_MAX, { purpose: media.AssetPurpose.DROP });
 
   const draftOf = ({ stamp, people, ...value }: typeof EMPTY): DropDraft => ({
@@ -183,54 +180,29 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
             </>
           }
         />
-        <form.AppField name="whom">
-          {(field) => (
-            <field.Select<Whom>
-              testID="leave-drop-whom"
-              label={t("drops.form.whom")}
-              options={WHOM.map(({ value, label }) => ({ value, label: t(label) }))}
-            />
-          )}
-        </form.AppField>
-        {whom === "circle" && (
-          <CirclePick>
-            {(options) => (
-              <form.AppField name="circleId">
-                {(field) => (
-                  <field.Select
-                    testID="leave-drop-circle"
-                    label={t("drops.form.circle")}
-                    options={options}
-                  />
-                )}
-              </form.AppField>
-            )}
-          </CirclePick>
-        )}
-        {whom === "people" && (
-          <View className="flex-row flex-wrap items-center gap-2">
-            {people.map((user) => (
-              <View
-                key={user.id}
-                className="flex-row items-center gap-1.5 rounded-full bg-brand-soft py-1 pr-3 pl-1"
-              >
-                <UserFace link={false} user={user} size="xs" />
-                <View className="max-w-28">
-                  <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
-                </View>
-              </View>
-            ))}
-            <Button
-              testID="leave-drop-people"
-              size="sm"
-              variant="secondary"
-              icon={<UserPlus size={16} color={colors.ink} />}
-              onPress={() => setPicking("people")}
-            >
-              {t("drops.form.choose")}
-            </Button>
-          </View>
-        )}
+        <View className="overflow-hidden rounded-2xl bg-surface-2">
+          <AudienceField<Whom>
+            testID="leave-drop-whom"
+            offer={DROP_FOR}
+            value={whom}
+            onChange={(next) => form.setFieldValue("whom", next)}
+            note={t("drops.form.opens")}
+            circle={{
+              id: values.circleId,
+              onChange: (id) => form.setFieldValue("circleId", id),
+            }}
+            people={
+              <PeopleField
+                testID="leave-drop-friend"
+                addLabel={t("drops.form.choose")}
+                title={t("drops.form.chooseTitle")}
+                limit={DROP_PEOPLE_MAX}
+                picked={people}
+                onChange={(users) => form.setFieldValue("people", users)}
+              />
+            }
+          />
+        </View>
         <GiftFields
           coins={giftCoins}
           shares={giftShares}
@@ -273,19 +245,6 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
         onPick={(picked) => form.setFieldValue("stamp", picked)}
         onClose={() => setPicking(undefined)}
       />
-      <FriendPicker
-        testID="leave-drop-friend"
-        visible={picking === "people"}
-        title={t("drops.form.chooseTitle")}
-        initial={people}
-        limit={DROP_PEOPLE_MAX}
-        confirmLabel={t("common:actions.done")}
-        onConfirm={(chosen) => {
-          form.setFieldValue("people", chosen);
-          setPicking(undefined);
-        }}
-        onClose={() => setPicking(undefined)}
-      />
     </FormScrollView>
   );
 }
@@ -311,27 +270,5 @@ function AddTile({
     >
       {icon}
     </Pressable>
-  );
-}
-
-/** One of the person's circles; how to make one, to who has none. */
-function CirclePick({
-  children,
-}: {
-  children(options: { value: string; label: string }[]): ReactNode;
-}) {
-  const { t } = useTranslation("map");
-  const circles = useCircles();
-  const own = circles.data?.filter((circle) => !isCloseFriends(circle));
-  if (circles.isLoadingError)
-    return <Text className="px-1 text-sm text-ink-soft">{errorMessage(circles.error)}</Text>;
-  if (own?.length === 0)
-    return (
-      <Text testID="leave-drop-circle-none" className="px-1 text-sm text-ink-soft">
-        {t("drops.form.circleNone")}
-      </Text>
-    );
-  return children(
-    (own ?? []).map(({ id, emoji, name }) => ({ value: id, label: `${emoji} ${name}` })),
   );
 }

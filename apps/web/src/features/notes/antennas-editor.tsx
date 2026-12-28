@@ -19,20 +19,16 @@ import {
   keywordGroupRule,
 } from "@tokuly/core/notes/rules";
 import { Plus, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { toast } from "sonner";
-import { useDebounce } from "use-debounce";
-import { UserName, useHandleOf, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
-import { ListRow } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { antennaClient, useLists, useUserSearch } from "./lists-api";
+import { antennaClient, useLists } from "./lists-api";
 import { LISTS_NS } from "./lists-editor";
 
 /** Creating an antenna (`antenna` absent) or changing one. */
@@ -180,7 +176,15 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
               <div className="flex flex-col gap-1.5">
                 <field.Control>
                   {(users: common.UserSummary[], change) => (
-                    <UsersPicker users={users} onChange={change} />
+                    <PeopleField
+                      label={`${t("antennaEditor.users")} · ${t("antennaEditor.usersHint", { count: users.length, max: ANTENNA_USERS_MAX })}`}
+                      title={t("antennaEditor.users")}
+                      from="everybody"
+                      withMe
+                      limit={ANTENNA_USERS_MAX}
+                      picked={users}
+                      onChange={change}
+                    />
                   )}
                 </field.Control>
                 <field.Errors namespace={LISTS_NS.namespace} />
@@ -291,81 +295,5 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
         </form.SubmitButton>
       </form.Form>
     </form.AppForm>
-  );
-}
-
-/** The accounts of a USERS antenna: chips of the chosen ones, and a search to add more. */
-function UsersPicker({
-  users,
-  onChange,
-}: {
-  users: common.UserSummary[];
-  onChange(users: common.UserSummary[]): void;
-}) {
-  const handleOf = useHandleOf();
-  const nameOf = useNameOf();
-  const { t } = useTranslation("notelists");
-  const [text, setText] = useState("");
-  const [query] = useDebounce(text.trim(), 300);
-  const results = useUserSearch(query);
-  const chosen = new Set(users.map((user) => user.id));
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="px-1 text-sm font-bold text-ink-soft">
-        {t("antennaEditor.users")} ·{" "}
-        {t("antennaEditor.usersHint", { count: users.length, max: ANTENNA_USERS_MAX })}
-      </p>
-      {users.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {users.map((user) => (
-            <span
-              key={user.id}
-              className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pr-1 pl-1.5 text-sm font-bold"
-            >
-              <Avatar user={user} size="xs" />
-              <UserName user={user} link={false} />
-              <button
-                type="button"
-                aria-label={`${t("list.removeMember", { name: nameOf({ user }) })}`}
-                className="grid size-6 place-items-center rounded-full hover:bg-surface-3"
-                onClick={() => onChange(users.filter((item) => item.id !== user.id))}
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      <TextField
-        aria-label={t("add.search")}
-        placeholder={t("add.search")}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      {(results.data ?? [])
-        .filter((result) => result.user && !chosen.has(result.user.id))
-        .slice(0, 5)
-        .map((result) => (
-          <ListRow
-            key={result.user!.id}
-            leading={<Avatar user={result.user} size="sm" />}
-            title={nameOf({ user: result.user! })}
-            subtitle={handleOf({ user: result.user })}
-            trailing={
-              <Button
-                type="button"
-                size="sm"
-                disabled={users.length >= ANTENNA_USERS_MAX}
-                onClick={() => {
-                  onChange([...users, result.user!]);
-                  setText("");
-                }}
-              >
-                {t("add.add")}
-              </Button>
-            }
-          />
-        ))}
-    </div>
   );
 }

@@ -9,7 +9,6 @@ import { ChevronLeft, ChevronRight, Download, Share2 } from "lucide-react-native
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Share, Text, View } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
@@ -17,6 +16,7 @@ import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { openPath } from "#/features/history/open";
+import { useLiveliness } from "#/features/settings/preferences";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useLayout } from "#/lib/layout";
@@ -326,22 +326,22 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
  * time follows its ドパガキ度, a setting the app does not have yet.)
  */
 function useCountUp(value: number, active: boolean): number {
-  const still = useReducedMotion();
+  const duration = 900 * useLiveliness();
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (!active) return;
-    if (still || value <= 0) {
+    if (duration <= 0 || value <= 0) {
       setShown(value);
       return;
     }
     const started = Date.now();
     let frame = requestAnimationFrame(function step() {
-      const progress = Math.min(1, (Date.now() - started) / 900);
+      const progress = Math.min(1, (Date.now() - started) / duration);
       setShown(Math.round(value * (1 - (1 - progress) ** 3)));
       if (progress < 1) frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
-  }, [value, active, still]);
+  }, [value, active, duration]);
   return shown;
 }
 

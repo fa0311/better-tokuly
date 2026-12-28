@@ -25,17 +25,17 @@ import {
   planDescriptionRule,
   planTitleRule,
 } from "@tokuly/core/plans/rules";
-import { UserPlus, X } from "lucide-react-native";
+import { MapPinned } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { withForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
+import { PeopleField } from "#/components/people-picker";
 import { Field } from "#/components/text-field";
-import { FriendPicker } from "#/features/friends/friend-picker";
+import { PickPlaceSheet } from "#/features/places/place-finder";
 import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "./data";
 import { DaySheet, TimeSheet } from "./when-sheets";
@@ -47,7 +47,7 @@ const WHEN: WhenKind[] = ["tbd", "date", "time"];
 /** The fields the time's check reads: a change of any of them checks the time again. */
 const TIME_FIELDS = ["when", "time", "hasEnd", "endDate", "endTime"] as const;
 
-type Picking = "date" | "time" | "endDate" | "endTime" | "invitees" | null;
+type Picking = "date" | "time" | "endDate" | "endTime" | null;
 
 /**
  * The fields of a plan, for a new one (`withInvitees`) and for an edit: what,
@@ -59,12 +59,12 @@ export const PlanFields = withForm({
   defaultValues: EMPTY_FORM,
   props: { withInvitees: false },
   render: function PlanFieldsRender({ form, withInvitees }) {
-    const nameOf = useNameOf();
     const { t, i18n } = useTranslation(["plans", "mobile"]);
     const { colors } = useTheme();
     const zone = usePlanZone();
     const today = todayYmd(zone);
     const startRange = planStartRange(today);
+    const [finding, setFinding] = useState(false);
     const [picking, setPicking] = useState<Picking>(null);
     const value = useStore(form.store, (state) => state.values);
     const set = (patch: Partial<PlanFormValue>) => {
@@ -230,6 +230,27 @@ export const PlanFields = withForm({
             />
           )}
         </form.AppField>
+        <View className="items-start">
+          <Button
+            testID="plan-form-find-place"
+            size="sm"
+            variant="secondary"
+            icon={<MapPinned size={16} color={colors.ink} />}
+            onPress={() => setFinding(true)}
+          >
+            {t("places:search.label")}
+          </Button>
+        </View>
+        <PickPlaceSheet
+          forOthers
+          visible={finding}
+          onClose={() => setFinding(false)}
+          onPick={({ placeId, name, address, location }) => {
+            form.setFieldValue("placeName", name);
+            form.setFieldValue("address", address);
+            form.setFieldValue("placeExtra", { name, placeId, location });
+          }}
+        />
         {value.placeName.trim() !== "" && (
           <form.AppField name="address" validators={{ onChange: placeAddressRule }}>
             {(field) => (
@@ -246,41 +267,14 @@ export const PlanFields = withForm({
         )}
 
         {withInvitees && (
-          <View className="gap-2">
-            <Text
-              testID="plan-form-invitees-label"
-              className="px-1 text-sm font-bold text-ink-soft"
-            >
-              {t("plans:plan.form.invitees")}
-            </Text>
-            {value.invitees.map((user) => (
-              <View
-                key={user.id}
-                className="flex-row items-center gap-3 rounded-2xl bg-surface px-3 py-2"
-              >
-                <UserFace link={false} user={user} size="sm" />
-                <UserName link={false} user={user} size="md" className="font-black text-ink" />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("plans:picker.remove", { name: nameOf({ user: user }) })}
-                  onPress={() =>
-                    set({ invitees: value.invitees.filter((other) => other.id !== user.id) })
-                  }
-                  className="size-9 items-center justify-center rounded-full active:bg-surface-2"
-                >
-                  <X size={18} color={colors["ink-soft"]} />
-                </Pressable>
-              </View>
-            ))}
-            <Button
-              testID="plan-form-invite"
-              variant="secondary"
-              icon={<UserPlus size={18} color={colors.ink} />}
-              onPress={() => setPicking("invitees")}
-            >
-              {t("plans:plan.form.addInvitees")}
-            </Button>
-          </View>
+          <PeopleField
+            testID="plan-friend"
+            label={t("plans:plan.form.invitees")}
+            addLabel={t("plans:plan.form.addInvitees")}
+            title={t("plans:plan.form.inviteesTitle")}
+            picked={value.invitees}
+            onChange={(invitees) => set({ invitees })}
+          />
         )}
 
         <form.AppField name="description" validators={{ onChange: planDescriptionRule }}>
@@ -381,20 +375,6 @@ export const PlanFields = withForm({
           }}
           onClose={() => setPicking(null)}
         />
-        {withInvitees && (
-          <FriendPicker
-            testID="plan-friend"
-            visible={picking === "invitees"}
-            title={t("plans:plan.form.inviteesTitle")}
-            initial={value.invitees}
-            confirmLabel={t("plans:picker.confirm")}
-            onConfirm={(invitees) => {
-              set({ invitees });
-              setPicking(null);
-            }}
-            onClose={() => setPicking(null)}
-          />
-        )}
       </View>
     );
   },

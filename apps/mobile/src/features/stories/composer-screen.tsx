@@ -1,23 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
 import { common, maxItems, media, notes } from "@tokuly/api";
+import { STORY_FOR } from "@tokuly/core/audience";
 import { durationLimit } from "@tokuly/core/errors";
-import { friendQueries } from "@tokuly/core/friends";
 import { clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Camera, Check, Images, Trash2 } from "lucide-react-native";
+import { Camera, Images, Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
-import { UserRow } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
+import { PeoplePicker } from "#/components/people-picker";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { LinkCard } from "#/features/engagement/link-card";
-import { friendClient } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
@@ -74,14 +73,10 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
   }, []);
   const [title, setTitle] = useState("");
   const [audience, setAudience] = useState<common.Visibility>(common.Visibility.FRIENDS);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<common.UserSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
-  const friends = useQuery({
-    ...friendQueries.list(friendClient, ""),
-    enabled: audience === common.Visibility.CHOSEN,
-  });
 
   // The camera, the library, the editor and the trimmer (a video over the limit is cut first).
   const adder = useAddMedia({
@@ -112,7 +107,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
               ...("thingUrl" in content && content),
             })),
             visibility: audience,
-            chosenUserIds: picked,
+            chosenUserIds: picked.map(({ id }) => id),
             adultsOnly,
             onMap: map.onMap,
           },
@@ -215,73 +210,27 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
           />
         </View>
         <View className="gap-2">
-          <Text className="px-1 text-xs font-black text-ink-soft">{t("create.audience")}</Text>
-          <View className="flex-row gap-2">
-            {[
-              {
-                value: common.Visibility.FRIENDS,
-                label: t("create.everyFriend"),
-                id: "story-audience-friends",
-              },
-              {
-                value: common.Visibility.CHOSEN,
-                label: picked.length
-                  ? t("create.chosenCount", { count: picked.length })
-                  : t("create.chosen"),
-                id: "story-audience-chosen",
-              },
-            ].map((option) => (
-              <Pressable
-                key={option.id}
-                testID={option.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: audience === option.value }}
-                onPress={() => setAudience(option.value)}
-                className={`rounded-full px-4 py-2 ${audience === option.value ? "bg-ink" : "bg-surface"}`}
-              >
-                <Text
-                  className={`font-black ${audience === option.value ? "text-surface" : "text-ink"}`}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            ))}
+          <View className="overflow-hidden rounded-card bg-surface">
+            <AudienceField<common.Visibility>
+              testID="story-audience"
+              offer={STORY_FOR}
+              value={audience}
+              onChange={setAudience}
+              people={
+                <PeoplePicker
+                  testID="story-friend"
+                  picked={picked}
+                  onChange={setPicked}
+                  limit={MAX_AUDIENCE}
+                  className="h-56"
+                />
+              }
+            />
           </View>
           {items.some(({ content }) => "thingUrl" in content) && (
             <Text testID="story-thing-audience" className="px-1 text-xs text-ink-soft">
               {t("create.thingAudience")}
             </Text>
-          )}
-          {forChosen && (
-            <View className="overflow-hidden rounded-card bg-surface">
-              {(friends.data?.friends ?? []).map((friend) => {
-                const id = friend.user?.id ?? "";
-                const on = picked.includes(id);
-                return (
-                  <UserRow
-                    key={id}
-                    user={friend.user}
-                    size="sm"
-                    choice="checkbox"
-                    selected={on}
-                    onPress={() =>
-                      setPicked((held) =>
-                        on
-                          ? held.filter((other) => other !== id)
-                          : held.length < MAX_AUDIENCE
-                            ? [...held, id]
-                            : held,
-                      )
-                    }
-                  >
-                    {on && <Check color={colors.brand} size={20} />}
-                  </UserRow>
-                );
-              })}
-              {friends.data?.friends.length === 0 && (
-                <Text className="px-4 py-3 text-sm text-ink-soft">{t("create.noFriends")}</Text>
-              )}
-            </View>
           )}
         </View>
         <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={busy} />

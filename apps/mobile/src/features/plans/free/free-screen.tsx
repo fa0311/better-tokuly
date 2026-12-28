@@ -27,8 +27,8 @@ import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { LoadFailed, Page, Skeleton } from "#/components/page";
+import { PeoplePickerSheet } from "#/components/people-picker";
 import { Nothing } from "#/features/create/nothing";
-import { FriendPicker } from "#/features/friends/friend-picker";
 import { messageFriend } from "#/features/friends/message";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
@@ -137,10 +137,10 @@ function MyStatus({
   const chosen = status.audience === plans.FreeAudience.CHOSEN;
   const audience =
     status.audience === plans.FreeAudience.BEST_FRIENDS
-      ? t("free.audience.best")
+      ? t("audience:who.bestFriends.label")
       : chosen
         ? t("free.audience.chosenCount", { count: status.chosen.length })
-        : t("free.audience.friends");
+        : t("audience:who.friends.label");
   return (
     <Card testID="my-free-status" tone="lime" className="gap-3 p-4">
       <View className="flex-row items-center gap-4">
@@ -400,15 +400,14 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
           ))}
         </Card>
       )}
-      <FriendPicker
+      <PeoplePickerSheet
         testID="free-alert-pick"
         visible={picking}
         title={t("free.alerts.pickTitle")}
-        lead={t("free.alerts.pickLead")}
-        initial={[]}
+        description={t("free.alerts.pickLead")}
         taken={alerts.users.map((user) => user.id)}
         confirmLabel={t("free.alerts.add")}
-        busy={alerts.set.isPending}
+        loading={alerts.set.isPending}
         onConfirm={(users) => {
           if (users.length === 0) return setPicking(false);
           alerts.set.mutate(

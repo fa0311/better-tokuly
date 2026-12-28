@@ -43,6 +43,10 @@ export default [
     },
     onPress: () => router.push("/settings/data"),
   },
+  {
+    id: "dev-authorized",
+    onPress: () => router.push("/settings/connected-apps"),
+  },
   // The operator's documents: their pages open in the in-app browser.
   {
     id: "terms",

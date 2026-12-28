@@ -13,17 +13,13 @@ export default {
     title: "What reaches other servers",
     goes: "Your profile as anyone sees it (name, handle, pictures, bio, links) and the notes you share with everyone after turning this on, with their pictures and videos. Someone on another server you name (@name@server) is sent that note",
     stays:
-      "Notes for friends, followers, close friends, circles or nobody, stories, chat and location never do. Neither do the notes of a locked account",
+      "Notes for friends, followers, close friends, lists or nobody, stories, chat and location never do. Neither do the notes of a locked account",
   },
   address: {
     label: "Your address",
     copy: "Copy",
     copied: "Address copied!",
     share: "Share the address",
-  },
-  web: {
-    title: "Followers and key",
-    hint: "Manage your followers on other servers and the signing key on the web",
   },
   off: {
     title: "Turn federation off?",
@@ -47,6 +43,7 @@ export default {
   followers: {
     title: "Followers on other servers",
     empty: "None yet",
+    actions: "Actions for {{address}}",
     remove: "Remove",
     block: "Block",
     more: "Show more",

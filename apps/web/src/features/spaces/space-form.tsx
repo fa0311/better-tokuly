@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, fromDate, spaces, toMillis } from "@tokuly/api";
+import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { answerSpace, parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
 import {
   PLANNED_SPACE_FIELD_OF_REASON,
@@ -11,30 +12,19 @@ import {
   spaceTagsRule,
   spaceTitleRule,
 } from "@tokuly/core/spaces/rules";
-import { Plus, X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
-import { FriendPicker } from "#/components/friend-picker";
-import { UserName, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { AudienceField } from "#/components/audience-field";
+import { PeopleField } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { accountTimeZone, zonedMoment } from "#/lib/account-time";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useSpacesConfig } from "./api";
-import { AudienceLabel } from "./parts";
 import { adoptSpace, ensureAudioFocus } from "./session";
 import { inputsOf, minuteOf, suggestedStart } from "./when";
-
-const AUDIENCES = [
-  spaces.SpaceAudience.FRIENDS,
-  spaces.SpaceAudience.PUBLIC,
-  spaces.SpaceAudience.INVITED,
-] as const;
 
 type Language = "none" | "ja" | "en";
 
@@ -79,7 +69,6 @@ function Fields({
   schedule?: boolean;
   onDone(): void;
 }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -97,7 +86,6 @@ function Fields({
     const minute = minuteOf(clock);
     return date && minute !== null ? zonedMoment(date, minute, zone) : undefined;
   };
-  const [picking, setPicking] = useState(false);
 
   const form = useAppForm({
     defaultValues: {
@@ -206,53 +194,12 @@ function Fields({
             {(field) => (
               <field.Control>
                 {(audience: spaces.SpaceAudience, change) => (
-                  <fieldset className="flex flex-col gap-1.5">
-                    <legend className="mb-1.5 px-1 text-sm font-bold text-ink-soft">
-                      {t("form.audience")}
-                    </legend>
-                    {AUDIENCES.map((option) => {
-                      const chosen = audience === option;
-                      return (
-                        <label
-                          key={option}
-                          className={cn(
-                            "flex cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-3 transition-colors",
-                            chosen
-                              ? "border-ink bg-brand-soft"
-                              : "border-line hover:border-ink-faint",
-                          )}
-                        >
-                          <input
-                            type="radio"
-                            name="audience"
-                            className="sr-only"
-                            checked={chosen}
-                            onChange={() => change(option)}
-                          />
-                          <span className="min-w-0 flex-1">
-                            <AudienceLabel audience={option} className="text-sm text-ink" />
-                            <span className="block text-xs text-ink-soft">
-                              {t(
-                                `form.audienceHint.${
-                                  option === spaces.SpaceAudience.PUBLIC
-                                    ? "public"
-                                    : option === spaces.SpaceAudience.INVITED
-                                      ? "invited"
-                                      : "friends"
-                                }`,
-                              )}
-                            </span>
-                          </span>
-                          <span
-                            className={cn(
-                              "size-5 shrink-0 rounded-full border-2",
-                              chosen ? "border-ink bg-lime" : "border-line",
-                            )}
-                          />
-                        </label>
-                      );
-                    })}
-                  </fieldset>
+                  <AudienceField
+                    offer={SPACE_FOR}
+                    value={audience}
+                    onChange={change}
+                    note={t("form.audienceNote")}
+                  />
                 )}
               </field.Control>
             )}
@@ -341,51 +288,13 @@ function Fields({
         {!space && (
           <form.AppField name="invitees">
             {(field) => (
-              <div className="flex flex-col gap-1.5">
-                <p className="px-1 text-sm font-bold text-ink-soft">{t("form.invitees")}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {invitees.map((user) => (
-                    <span
-                      key={user.id}
-                      className="inline-flex h-10 max-w-full items-center gap-2 rounded-full border-2 border-line bg-surface pr-1 pl-1.5"
-                    >
-                      <Avatar user={user} size="xs" />
-                      <span className="truncate text-sm font-bold">
-                        <UserName user={user} link={false} />
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={t("picker.remove", { name: nameOf({ user }) })}
-                        onClick={() =>
-                          field.handleChange(invitees.filter((other) => other.id !== user.id))
-                        }
-                        className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-ink"
-                      >
-                        <X className="size-4" />
-                      </button>
-                    </span>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setPicking(true)}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border-2 border-dashed border-ink-faint px-4 text-sm font-bold text-ink-soft hover:border-ink hover:text-ink"
-                  >
-                    <Plus className="size-4" />
-                    {t("form.addInvitees")}
-                  </button>
-                </div>
-                <FriendPicker
-                  open={picking}
-                  onOpenChange={setPicking}
-                  title={t("form.pickInvitees")}
-                  initial={invitees.map((user) => user.id)}
-                  confirmLabel={t("picker.confirm")}
-                  onConfirm={(users) => {
-                    field.handleChange(users);
-                    setPicking(false);
-                  }}
-                />
-              </div>
+              <PeopleField
+                label={t("form.invitees")}
+                picked={invitees}
+                onChange={field.handleChange}
+                addLabel={t("form.addInvitees")}
+                title={t("form.pickInvitees")}
+              />
             )}
           </form.AppField>
         )}

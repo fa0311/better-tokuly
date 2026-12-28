@@ -327,23 +327,26 @@ async fn an_address_is_not_changed_to_a_blocked_domain_and_no_mail_goes_out() {
     assert!(!at_free);
 }
 
-/// A security key in software: one P-256 key for `http://localhost:8080`.
+/// A security key in software: one P-256 key for `localhost`, asked by the page or the app at `origin`.
 struct Authenticator {
+    origin: String,
     key: EcdsaKeyPair,
     id: [u8; 16],
 }
 
 impl Authenticator {
-    fn new() -> Self {
-        Self { key: EcdsaKeyPair::generate(&ECDSA_P256_SHA256_ASN1_SIGNING).unwrap(), id: *Uuid::new_v4().as_bytes() }
+    fn new(origin: &str) -> Self {
+        Self {
+            origin: origin.to_owned(),
+            key: EcdsaKeyPair::generate(&ECDSA_P256_SHA256_ASN1_SIGNING).unwrap(),
+            id: *Uuid::new_v4().as_bytes(),
+        }
     }
 
     /// `clientDataJSON` for the challenge in the server's options.
-    fn client_data(kind: &str, options: &str) -> Vec<u8> {
+    fn client_data(&self, kind: &str, options: &str) -> Vec<u8> {
         let options: serde_json::Value = serde_json::from_str(options).unwrap();
-        json!({ "type": kind, "challenge": options["challenge"], "origin": "http://localhost:8080" })
-            .to_string()
-            .into_bytes()
+        json!({ "type": kind, "challenge": options["challenge"], "origin": self.origin }).to_string().into_bytes()
     }
 
     /// The relying party, `flags` (user present and verified, and what follows) and a counter of zero.
@@ -373,7 +376,7 @@ impl Authenticator {
             "id": URL_SAFE_NO_PAD.encode(self.id), "rawId": URL_SAFE_NO_PAD.encode(self.id), "type": "public-key",
             "response": {
                 "attestationObject": URL_SAFE_NO_PAD.encode(attestation),
-                "clientDataJSON": URL_SAFE_NO_PAD.encode(Self::client_data("webauthn.create", options)),
+                "clientDataJSON": URL_SAFE_NO_PAD.encode(self.client_data("webauthn.create", options)),
             },
             "extensions": {},
         })
@@ -381,7 +384,7 @@ impl Authenticator {
     }
 
     fn sign_in(&self, options: &str, user: Uuid) -> String {
-        let client_data = Self::client_data("webauthn.get", options);
+        let client_data = self.client_data("webauthn.get", options);
         let data = Self::data(0x05);
         let signed = [data.as_slice(), &Sha256::digest(&client_data)].concat();
         let signature = self.key.sign(&SystemRandom::new(), &signed).unwrap();
@@ -403,7 +406,7 @@ impl Authenticator {
 async fn a_blocked_passkey_says_that_it_is() {
     let app = start(IdentityConfig::default()).await.app;
     let (_, user) = member(&app, &own_domain()).await;
-    let device = Authenticator::new();
+    let device = Authenticator::new("http://localhost:8080");
     let begin = BeginPasskeyRegistrationRequest { current_password: PASSWORD.into(), ..Default::default() };
     let begun: BeginPasskeyRegistrationResponse =
         app.call(&format!("{AUTH}/BeginPasskeyRegistration"), Some(&user), &begin).await.unwrap();
@@ -431,4 +434,36 @@ async fn a_blocked_passkey_says_that_it_is() {
     let refused = sign_in(&device).await;
     assert_eq!((refused.0, refused.2.contains("from this network")), (403, true), "{}", refused.2);
     assert_eq!(stopped(&app, made.id).await, (0, 1, 0));
+}
+
+/// The app signs with its own key, not with the server's address: the server takes the app it names
+/// and no other, or anybody's app could make and use passkeys of its people.
+#[tokio::test]
+async fn a_passkey_of_the_android_app_the_server_names_is_taken_and_no_others() {
+    let hash = |byte: u8| format!("android:apk-key-hash:{}", URL_SAFE_NO_PAD.encode([byte; 32]));
+    let named = [vec!["AB"; 32].join(":"), "not a fingerprint".into(), vec!["cd"; 32].join(":")].join(" , ");
+    let app = start(IdentityConfig { android_cert_sha256: named, ..Default::default() }).await.app;
+    let unnamed = start(IdentityConfig::default()).await.app;
+    for (app, origin, taken) in
+        [(&app, hash(0xab), true), (&app, hash(0xcd), true), (&app, hash(0xef), false), (&unnamed, hash(0xab), false)]
+    {
+        let (_, user) = member(app, &own_domain()).await;
+        let device = Authenticator::new(&origin);
+        let begin = BeginPasskeyRegistrationRequest { current_password: PASSWORD.into(), ..Default::default() };
+        let begun: BeginPasskeyRegistrationResponse =
+            app.call(&format!("{AUTH}/BeginPasskeyRegistration"), Some(&user), &begin).await.unwrap();
+        let finish = FinishPasskeyRegistrationRequest {
+            challenge_id: begun.challenge_id.clone(),
+            credential_json: device.register(&begun.options_json),
+            ..Default::default()
+        };
+        let made = app
+            .call::<_, FinishPasskeyRegistrationResponse>(
+                &format!("{AUTH}/FinishPasskeyRegistration"),
+                Some(&user),
+                &finish,
+            )
+            .await;
+        assert_eq!(made.map(|_| ()).map_err(|e| e.reason), if taken { Ok(()) } else { Err("PASSKEY_FAILED".into()) });
+    }
 }

@@ -26,13 +26,12 @@ import {
   SkipForward,
   UserMinus,
   UserPlus,
-  X,
   XCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { InlineFriendPicker } from "#/components/friend-picker";
 import { UserName, useNameOf } from "#/components/identity";
+import { PeoplePicker, PersonChip } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -295,7 +294,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
           className="sticker relative flex flex-col gap-4 overflow-hidden rounded-card bg-surface p-5"
         >
           <p className="flex flex-wrap items-center justify-center gap-1.5">
-            <Chip>{t(`rooms.audience.${audience}`)}</Chip>
+            <Chip>{t(`audience:who.${audience}.label`)}</Chip>
             <Chip>{t("rooms.memberCount", { count: room.memberCount, cap: room.memberCap })}</Chip>
             {!room.hostPresent && <Chip>{t("rooms.hostAway")}</Chip>}
           </p>
@@ -567,13 +566,16 @@ export function RoomScreen({ roomId }: { roomId: string }) {
 
 /** Host: invites friends and takes invitations back. */
 function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): void }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<common.UserSummary[]>([]);
   const done = () => void queryClient.invalidateQueries({ queryKey: schoolKeys.room(room.id) });
   const invite = useMutation({
-    mutationFn: () => roomClient().inviteToStudyRoom({ roomId: room.id, userIds: chosen }),
+    mutationFn: () =>
+      roomClient().inviteToStudyRoom({
+        roomId: room.id,
+        userIds: chosen.map((user) => user.id),
+      }),
     onSuccess: () => {
       toast.success(t("rooms.invitedToast", { count: chosen.length }));
       setChosen([]);
@@ -609,24 +611,19 @@ function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): vo
             <ul className="flex flex-wrap gap-1.5">
               {room.invitees.map((user) => (
                 <li key={user.id}>
-                  <button
-                    type="button"
-                    onClick={() => uninvite.mutate(user.id)}
-                    aria-label={t("rooms.uninvite", { name: nameOf({ user }) })}
-                    className="flex h-8 items-center gap-1.5 rounded-full bg-brand-soft pr-2 pl-1 text-sm font-bold"
-                  >
-                    <Avatar user={user} size="xs" />
-                    <span className="max-w-28 truncate">
-                      <UserName user={user} link={false} />
-                    </span>
-                    <X className="size-3.5 text-ink-soft" />
-                  </button>
+                  <PersonChip user={user} onRemove={() => uninvite.mutate(user.id)} />
                 </li>
               ))}
             </ul>
           </div>
         )}
-        <InlineFriendPicker selected={chosen} onChange={setChosen} empty={t("friends.none")} />
+        <PeoplePicker
+          picked={chosen}
+          onChange={setChosen}
+          taken={[...room.invitees, ...room.members.flatMap(({ user }) => user ?? [])].map(
+            (user) => user.id,
+          )}
+        />
       </div>
     </Dialog>
   );

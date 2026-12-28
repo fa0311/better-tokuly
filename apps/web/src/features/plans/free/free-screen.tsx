@@ -6,8 +6,8 @@ import { freeBadge, freeExpiry, freeWhen, hasFreeEnded, isFreeRunning } from "@t
 import { BellPlus, BellRing, CalendarPlus, MapPin, MessageCircle, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { FriendPicker } from "#/components/friend-picker";
 import { UserName, useNameOf } from "#/components/identity";
+import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -119,10 +119,10 @@ function MyStatus({
 
   const audience =
     status.audience === plans.FreeAudience.BEST_FRIENDS
-      ? t("free.audience.best")
+      ? t("audience:who.bestFriends.label")
       : status.audience === plans.FreeAudience.CHOSEN
         ? t("free.audience.chosenCount", { count: status.chosen.length })
-        : t("free.audience.friends");
+        : t("audience:who.friends.label");
   return (
     <Card className="bg-lime text-[#17122b]" data-testid="my-free-status">
       <div className="flex items-center gap-4">
@@ -352,12 +352,12 @@ function Alerts() {
           ))}
         </ul>
       )}
-      <FriendPicker
+      <PeoplePickerDialog
         open={picking}
         onOpenChange={setPicking}
         title={t("free.alerts.pickTitle")}
         description={t("free.alerts.pickLead")}
-        exclude={alerts.users.map((user) => user.id)}
+        taken={alerts.users.map((user) => user.id)}
         loading={alerts.set.isPending}
         onConfirm={(users) => {
           if (users.length === 0) return setPicking(false);

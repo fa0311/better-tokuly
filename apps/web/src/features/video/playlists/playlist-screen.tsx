@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, toMillis, video } from "@tokuly/api";
+import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
 import { playlistTitle } from "@tokuly/core/video";
 import { GripVertical, ListVideo, ListX, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -26,7 +27,6 @@ import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playlistClient, videoKeys } from "../api";
 import { formatAge } from "../format";
-import { visibilityOption } from "../labels";
 import { announceTrafficSource } from "../playback-session";
 import { imageUrl, VideoCard, VideoCardSkeleton, VisibilityChip } from "../video-card";
 import { movedItem } from "./order";
@@ -245,19 +245,18 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
                 </Button>
               </>
             )}
-            {custom &&
-              visibilityOption(playlist.visibility).value !== common.Visibility.PRIVATE && (
-                <ContentActions>
-                  <ShareAction subject={playlistSubject} title={name} />
-                  <SaveAction subject={playlistSubject} />
-                  <MoreAction
-                    subject={playlistSubject}
-                    title={name}
-                    label={name}
-                    report={!playlist.isOwner}
-                  />
-                </ContentActions>
-              )}
+            {custom && audienceOf(PLAYLIST_FOR, playlist.visibility) !== "private" && (
+              <ContentActions>
+                <ShareAction subject={playlistSubject} title={name} />
+                <SaveAction subject={playlistSubject} />
+                <MoreAction
+                  subject={playlistSubject}
+                  title={name}
+                  label={name}
+                  report={!playlist.isOwner}
+                />
+              </ContentActions>
+            )}
           </div>
         </div>
       </header>
@@ -341,7 +340,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
         )}
       </div>
 
-      {custom && visibilityOption(playlist.visibility).value !== common.Visibility.PRIVATE && (
+      {custom && audienceOf(PLAYLIST_FOR, playlist.visibility) !== "private" && (
         <CommentThread subject={playlistSubject} className="mt-8" />
       )}
 

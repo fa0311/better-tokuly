@@ -3,6 +3,7 @@
 import accounts from "./accounts";
 import announcements from "./announcements";
 import ask from "./ask";
+import audience from "./audience";
 import auth from "./auth";
 import channels from "./channels";
 import chat from "./chat";
@@ -11,6 +12,7 @@ import clips from "./clips";
 import comments from "./comments";
 import common from "./common";
 import community from "./community";
+import connectedApps from "./connectedApps";
 import decisions from "./decisions";
 import emoji from "./emoji";
 import engagement from "./engagement";
@@ -49,6 +51,7 @@ export default {
   common,
   errors,
   auth,
+  audience,
   accounts,
   announcements,
   map,
@@ -83,6 +86,7 @@ export default {
   quest,
   school,
   stamps,
+  connectedApps,
   decisions,
   emoji,
   engagement,
