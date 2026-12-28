@@ -209,12 +209,12 @@ test("a profile that failed to load says so and loads when tried again; a handle
   const failed = page.getByTestId("profile-failed");
   // The read is tried again by itself a few times before it gives up.
   await expect(failed).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("ユーザーが見つからないよ")).toHaveCount(0);
+  await expect(page.getByTestId("gone")).toHaveCount(0);
   failing = false;
   await failed.getByRole("button", { name: "もう一度" }).click();
   await expect(page.getByRole("heading", { name: someone.displayName })).toBeVisible();
 
   await page.goto("/u/nobody-has-this-handle");
-  await expect(page.getByText("ユーザーが見つからないよ")).toBeVisible();
+  await expect(page.getByTestId("gone")).toBeVisible();
   await expect(page.getByTestId("profile-failed")).toHaveCount(0);
 });

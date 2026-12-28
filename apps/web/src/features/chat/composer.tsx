@@ -219,6 +219,7 @@ export function Composer({
 
   // ── Mentions ──
   const mention = group && !mentionsOff ? mentionAt(text, caret, isAnonymous(conversation)) : null;
+  // Unread is quiet: a name can be typed without the list that offers it.
   const members = useMembers(conversation.id, mention !== null);
   const choices: MentionChoice[] = mention
     ? [

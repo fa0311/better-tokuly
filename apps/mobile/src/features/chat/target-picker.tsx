@@ -73,7 +73,7 @@ export function TargetPicker({
 
   return (
     <View className="flex-1">
-      <View className="flex-row px-4 pb-2">
+      <View className="px-4 pb-2">
         <SearchField
           testID={`${testID}-search`}
           value={query}
@@ -83,7 +83,9 @@ export function TargetPicker({
       </View>
       {notRead(list) ? (
         <NotRead query={list} namespace="chat" />
-      ) : conversations.length === 0 && others.length === 0 ? (
+      ) : conversations.length + others.length === 0 && notRead(friends) ? (
+        <NotRead query={friends} />
+      ) : conversations.length + others.length === 0 ? (
         <EmptyState emoji="🫥" title={t("share.empty")} />
       ) : (
         <ScrollView
@@ -137,6 +139,7 @@ export function TargetPicker({
               </UserRow>
             );
           })}
+          {friends.isLoadingError && <NotRead query={friends} compact />}
           {!query && <LoadMore query={list} />}
         </ScrollView>
       )}

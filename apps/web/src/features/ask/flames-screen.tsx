@@ -16,6 +16,7 @@ import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { BalancePill, useBalance } from "#/features/wallet";
@@ -43,7 +44,6 @@ export function FlamesScreen() {
   const summaryRead = useFlameSummary();
   const summary = summaryRead.data;
   const topRead = useTopFlames();
-  const top = topRead.data;
   const list = flames.data?.pages.flatMap((page) => page.flames) ?? [];
 
   // Opening the inbox is seeing the flames: the badge clears, the NEW marks stay for this visit.
@@ -67,50 +67,60 @@ export function FlamesScreen() {
     <Page title={t("flames.title")} back="/ask" wide actions={<BalancePill />}>
       <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <section className="lg:order-2">
-          <Card className="bg-sun text-[#17122b]" data-testid="flame-summary">
-            <div className="grid grid-cols-2 text-center">
-              <div>
-                <p className="text-xs font-black opacity-70">{t("flames.total")}</p>
-                <p className="text-4xl font-black tabular-nums" data-testid="flame-total">
-                  🔥{summary?.total ?? 0}
-                </p>
+          {summaryRead.isLoadingError ? (
+            <NotRead query={summaryRead} compact />
+          ) : (
+            <Card className="bg-sun text-[#17122b]" data-testid="flame-summary">
+              <div className="grid grid-cols-2 text-center">
+                <div>
+                  <p className="text-xs font-black opacity-70">{t("flames.total")}</p>
+                  <p className="text-4xl font-black tabular-nums" data-testid="flame-total">
+                    🔥{summary?.total ?? 0}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-black opacity-70">{t("flames.thisWeek")}</p>
+                  <p className="text-4xl font-black tabular-nums">{summary?.thisWeek ?? 0}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-black opacity-70">{t("flames.thisWeek")}</p>
-                <p className="text-4xl font-black tabular-nums">{summary?.thisWeek ?? 0}</p>
-              </div>
-            </div>
-            {summaryRead.isLoading && <Held />}
-            {summary && summary.topQuestions.length > 0 && (
-              <div className="mt-4 border-t-2 border-ink/20 pt-3">
-                <p className="text-xs font-black opacity-70">{t("flames.top")}</p>
-                <ul className="mt-2 flex flex-col gap-1.5">
-                  {summary.topQuestions.slice(0, 3).map((entry) => (
-                    <li
-                      key={entry.question?.id}
-                      className="flex items-center gap-2 text-sm font-black"
-                    >
-                      <span aria-hidden>{entry.question?.emoji}</span>
-                      <span className="min-w-0 flex-1 truncate">
-                        {localized(entry.question?.text, i18n.language)}
-                      </span>
-                      <span className="tabular-nums opacity-70">
-                        {t("flames.times", { count: entry.count })}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </Card>
+              {summaryRead.isLoading && <Held />}
+              {summary && summary.topQuestions.length > 0 && (
+                <div className="mt-4 border-t-2 border-ink/20 pt-3">
+                  <p className="text-xs font-black opacity-70">{t("flames.top")}</p>
+                  <ul className="mt-2 flex flex-col gap-1.5">
+                    {summary.topQuestions.slice(0, 3).map((entry) => (
+                      <li
+                        key={entry.question?.id}
+                        className="flex items-center gap-2 text-sm font-black"
+                      >
+                        <span aria-hidden>{entry.question?.emoji}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {localized(entry.question?.text, i18n.language)}
+                        </span>
+                        <span className="tabular-nums opacity-70">
+                          {t("flames.times", { count: entry.count })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </Card>
+          )}
 
           <SectionTitle>{t("flames.ranking")}</SectionTitle>
           <p className="-mt-2 mb-3 px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</p>
-          {!top ? (
-            <Held>
-              <Skeleton className="h-24" />
-            </Held>
-          ) : top.entries.length === 0 ? (
+          {notRead(topRead) ? (
+            <NotRead
+              query={topRead}
+              compact
+              loading={
+                <Held>
+                  <Skeleton className="h-24" />
+                </Held>
+              }
+            />
+          ) : topRead.data.entries.length === 0 ? (
             <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
               🏆 {t("flames.rankingEmpty")}
             </p>
@@ -119,7 +129,7 @@ export function FlamesScreen() {
               className="flex flex-col gap-1 rounded-card bg-surface p-2"
               data-testid="flame-ranking"
             >
-              {top.entries.map((entry) => {
+              {topRead.data.entries.map((entry) => {
                 const isMe = entry.user?.id === me?.user?.id;
                 return (
                   <li
@@ -146,11 +156,16 @@ export function FlamesScreen() {
 
         <section className="beside-lg lg:order-1">
           <SectionTitle className="lg:mt-0">{t("flames.list")}</SectionTitle>
-          {flames.isPending ? (
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-            </div>
+          {notRead(flames) ? (
+            <NotRead
+              query={flames}
+              loading={
+                <div className="flex flex-col gap-3">
+                  <Skeleton className="h-24" />
+                  <Skeleton className="h-24" />
+                </div>
+              }
+            />
           ) : list.length === 0 ? (
             <Nothing of="flames" />
           ) : (

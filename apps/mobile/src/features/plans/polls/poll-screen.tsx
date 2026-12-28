@@ -12,17 +12,17 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { notRead, Page } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { webLink } from "#/lib/config";
-import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asPollViewer, showPlanError } from "../actions";
 import { usePlanZone, usePoll } from "../data";
+import { PlanMissing } from "../parts";
 import { AnswerPanel } from "./answer-panel";
 import { EditPollSheet, FinalizeSheet } from "./manage";
 import { PollStatusChip } from "./poll-card";
@@ -35,25 +35,9 @@ import { ResultsGrid } from "./results-grid";
  * takes people out.
  */
 export function PollScreen({ pollId }: { pollId: string }) {
-  const { t } = useTranslation("plans");
-  const { data: poll, isPending, isError, error, refetch, isLoadingError } = usePoll(pollId);
-
-  if (isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !poll) {
-    return (
-      <Page testID="poll-missing">
-        <EmptyState
-          emoji="🫥"
-          title={t("poll.notFound")}
-          body={t("poll.notFoundBody")}
-          action={<Button onPress={() => router.replace("/plans")}>{t("plan.backToPlans")}</Button>}
-        />
-      </Page>
-    );
-  }
+  const query = usePoll(pollId);
+  const poll = query.data;
+  if (notRead(query) || !poll) return <PlanMissing query={query} />;
   return <LoadedPoll poll={poll} />;
 }
 

@@ -3,7 +3,6 @@ export default {
   box: {
     label: "Search",
     placeholder: "Search for anything!",
-    clear: "Clear the field",
   },
   suggest: {
     label: "Suggestions",

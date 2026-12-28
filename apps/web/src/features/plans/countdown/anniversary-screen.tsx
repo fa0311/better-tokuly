@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { isNotFound, plans } from "@tokuly/api";
+import { plans } from "@tokuly/api";
 import { anniversaryEmoji, anniversaryTitle, inDaysText, milestoneEmoji } from "@tokuly/core/plans";
 import {
   ANNIVERSARY_TITLE_MAX,
@@ -20,8 +20,8 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -40,41 +40,25 @@ export function AnniversaryScreen({ anniversaryId }: { anniversaryId: string }) 
   const anniversaries = useAnniversaries();
   const anniversary = anniversaries.data?.find((item) => item.id === anniversaryId);
 
-  if (anniversaries.isPending) {
+  if (notRead(anniversaries) || !anniversary)
     return (
       <Page title={t("anniv.title")} back="/plans">
-        <Skeleton className="h-72 rounded-card" />
+        <NotRead
+          query={anniversaries}
+          namespace="plans"
+          loading={<Skeleton className="h-72 rounded-card" />}
+          gone={
+            <Link
+              to="/plans"
+              search={{ tab: "moments" }}
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("plan.backToPlans")}
+            </Link>
+          }
+        />
       </Page>
     );
-  }
-  if (!anniversary) {
-    return (
-      <Page title={t("anniv.title")} back="/plans">
-        {anniversaries.error && !isNotFound(anniversaries.error) ? (
-          <LoadFailed
-            error={anniversaries.error}
-            retry={() => void anniversaries.refetch()}
-            namespace="plans"
-          />
-        ) : (
-          <EmptyState
-            emoji="🍂"
-            title={t("anniv.notFound")}
-            body={t("anniv.notFoundBody")}
-            action={
-              <Link
-                to="/plans"
-                search={{ tab: "moments" }}
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                {t("plan.backToPlans")}
-              </Link>
-            }
-          />
-        )}
-      </Page>
-    );
-  }
   return <LoadedAnniversary key={anniversary.id} anniversary={anniversary} />;
 }
 

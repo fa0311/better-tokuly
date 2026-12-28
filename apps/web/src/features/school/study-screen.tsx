@@ -13,6 +13,7 @@ import { Flame, Target } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -29,7 +30,7 @@ import { TimerCard } from "./timer-card";
 export function StudyScreen() {
   const { t } = useTranslation("school");
   return (
-    <SchoolPage section="study" wide>
+    <SchoolPage section="study">
       <div className="grid gap-x-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-start">
         <div className="min-w-0">
           <TimerCard />
@@ -59,14 +60,22 @@ export function StudyScreen() {
 export function ProgressCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("school");
   const progress = useProgress();
-  const { data, isPending } = progress;
-  if (isPending)
+  const { data } = progress;
+  if (notRead(progress) || !data)
     return (
-      <Held>
-        <Skeleton className={cn("mt-4 h-32", className)} />
-      </Held>
+      <div className={cn("mt-4", className)}>
+        <NotRead
+          query={progress}
+          namespace="school"
+          loading={
+            <Held>
+              <Skeleton className="h-32" />
+            </Held>
+          }
+          compact
+        />
+      </div>
     );
-  if (!data) return null;
   const goalSeconds = data.goalMinutes * 60;
   const fraction = goalSeconds > 0 ? Math.min(1, data.todaySeconds / goalSeconds) : 0;
   return (
@@ -152,7 +161,7 @@ function Summary() {
   const { t, i18n } = useTranslation("school");
   const [tab, setTab] = useState<PeriodTab>("week");
   const summary = useQuery(schoolQueries.summary(studyClient, PERIODS[tab]));
-  const { data, isPending } = summary;
+  const { data } = summary;
   const difference = data ? data.totalSeconds - data.previousTotalSeconds : 0;
   const today = useAccountToday();
 
@@ -168,10 +177,19 @@ function Summary() {
           { value: "month", label: t("study.period.month") },
         ]}
       />
-      {isPending || !data ? (
-        <Held>
-          <Skeleton className="mt-4 h-40" />
-        </Held>
+      {notRead(summary) || !data ? (
+        <div className="mt-4">
+          <NotRead
+            query={summary}
+            namespace="school"
+            loading={
+              <Held>
+                <Skeleton className="h-40" />
+              </Held>
+            }
+            compact
+          />
+        </div>
       ) : (
         <>
           <div className="mt-4 flex items-end gap-3">

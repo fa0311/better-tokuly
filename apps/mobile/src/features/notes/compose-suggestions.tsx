@@ -38,8 +38,11 @@ export function ComposeSuggestions({
   const completion = completionAt(text, caret);
   const [query] = useDebounce(completion?.query ?? "", 180);
   const tagging = completion?.kind === "hashtag";
+  // Unread is quiet: a help while writing, which goes on without it.
   const found = useHashtagSearch(query, tagging && query !== "");
+  // Unread is quiet: a help while writing, which goes on without it.
   const trending = useTrendingHashtags(tagging && query === "");
+  // Unread is quiet: a help while writing, which goes on without it.
   const people = useMentionSearch(query, completion?.kind === "mention");
   if (!completion) return null;
 

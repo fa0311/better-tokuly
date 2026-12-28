@@ -3,6 +3,7 @@ import { isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
 import { ChevronRight } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -29,14 +30,18 @@ export function ReportsList() {
   const open = useOpenPath();
   const reports = query.data?.pages.flatMap((page) => page.reports) ?? [];
 
-  if (query.isPending) {
+  if (notRead(query))
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-24" />
-        <Skeleton className="h-24" />
-      </div>
+      <NotRead
+        query={query}
+        loading={
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+          </div>
+        }
+      />
     );
-  }
   if (reports.length === 0)
     return (
       <EmptyState emoji="🕊️" title={t("report.mine.empty")} body={t("report.mine.emptyBody")} />

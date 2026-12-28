@@ -390,6 +390,7 @@ function PovBanner({ onOpen }: { onOpen(messageId: string): void }) {
 /** The most recently pinned message; opens the list of pins. */
 function PinnedBar({ onOpen }: { onOpen(): void }) {
   const { conversation, who, reader } = useConversationContext();
+  // Unread is quiet: the bar is a shortcut to the list of pins, which says it.
   const pinned = useInfiniteQuery({
     queryKey: chatKeys.pinned(conversation.id),
     queryFn: ({ pageParam }) =>

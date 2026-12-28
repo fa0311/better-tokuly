@@ -20,8 +20,8 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useScroller } from "#/components/ui/scroller";
 import { errorMessage } from "#/lib/errors";
@@ -211,10 +211,8 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
     drawn.current = entries.map(entryKey);
   });
 
-  if (query.isPending) return <TimelineSkeleton />;
-  if (query.isLoadingError) {
-    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="notes" />;
-  }
+  if (notRead(query))
+    return <NotRead query={query} loading={<TimelineSkeleton />} namespace="notes" />;
 
   const showPill = fresh !== null;
   return (

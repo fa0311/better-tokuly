@@ -1,16 +1,16 @@
 import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { isNotFound } from "@tokuly/api";
 import { PAGE_SIZE, QUESTION_MAX } from "@tokuly/core/ask";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Logo } from "#/components/ui/logo";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { OpenInApp } from "#/features/pwa";
 import { useTranslation } from "#/lib/use-translation";
@@ -55,6 +55,7 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
     enabled: guest,
   });
   // A shared answer (`?a=<id>`) is shown first.
+  // Unread is quiet: a shared answer that is gone leaves the box and its other answers.
   const shared = useQuery({
     queryKey: ["ask", "guest", "question", answerId],
     queryFn: async () =>
@@ -99,14 +100,12 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
       </header>
 
       <div className="mx-auto max-w-5xl px-4 pb-16">
-        {status === "unknown" || box.isPending ? (
+        {status === "unknown" ? (
           <BoxSkeleton />
+        ) : notRead(box) ? (
+          <NotRead query={box} loading={<BoxSkeleton />} namespace="ask" />
         ) : !box.data || !owner ? (
-          box.error && !isNotFound(box.error) ? (
-            <LoadFailed error={box.error} retry={() => void box.refetch()} namespace="ask" />
-          ) : (
-            <EmptyState emoji="📪" title={t("box.notFound")} body={t("box.notFoundBody")} />
-          )
+          <Gone />
         ) : (
           <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <div className="lg:sticky lg:top-6">
@@ -161,10 +160,15 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
               >
                 {t("box.answers")}
               </SectionTitle>
-              {answers.isPending || shared.isLoading ? (
-                <Held>
-                  <Skeleton className="h-40" />
-                </Held>
+              {shared.isLoading || (notRead(answers) && !sharedQuestion) ? (
+                <NotRead
+                  query={answers}
+                  loading={
+                    <Held>
+                      <Skeleton className="h-40" />
+                    </Held>
+                  }
+                />
               ) : questions.length === 0 && !sharedQuestion ? (
                 <EmptyState
                   emoji="🫧"

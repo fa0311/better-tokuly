@@ -33,9 +33,9 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -267,10 +267,8 @@ function InvitesDialog({
           >
             {t("invite.create")}
           </Button>
-          {invites.isPending ? (
-            <RowsSkeleton />
-          ) : invites.isLoadingError ? (
-            <LoadFailed error={invites.error} retry={() => void invites.refetch()} />
+          {notRead(invites) ? (
+            <NotRead query={invites} loading={<RowsSkeleton />} />
           ) : invites.data?.length ? (
             <ul className="-mx-3 flex flex-col" data-testid="group-invites">
               {invites.data.map((invite) => (
@@ -474,10 +472,8 @@ function InviteUses({ inviteId, open }: { inviteId: string; open: boolean }) {
   return (
     <section data-testid="invite-uses">
       <SectionTitle className="px-0">{t("invite.joined")}</SectionTitle>
-      {uses.isPending ? (
-        <RowsSkeleton />
-      ) : uses.isLoadingError ? (
-        <LoadFailed error={uses.error} retry={() => void uses.refetch()} />
+      {notRead(uses) ? (
+        <NotRead query={uses} loading={<RowsSkeleton />} />
       ) : rows.length === 0 ? (
         <p className="py-3 text-sm text-ink-soft">{t("invite.joinedNone")}</p>
       ) : (
@@ -544,10 +540,8 @@ function RequestsDialog({
       description={t("invite.requestsLead")}
       className={TALL}
     >
-      {requests.isPending ? (
-        <RowsSkeleton />
-      ) : requests.isLoadingError ? (
-        <LoadFailed error={requests.error} retry={() => void requests.refetch()} />
+      {notRead(requests) ? (
+        <NotRead query={requests} loading={<RowsSkeleton />} />
       ) : requests.data?.length ? (
         <ul className="flex flex-col gap-3" data-testid="join-requests">
           {requests.data.map((request) => {
@@ -634,10 +628,8 @@ function RemovedDialog({
       description={t("invite.removedLead")}
       className={TALL}
     >
-      {removed.isPending ? (
-        <RowsSkeleton />
-      ) : removed.isLoadingError ? (
-        <LoadFailed error={removed.error} retry={() => void removed.refetch()} />
+      {notRead(removed) ? (
+        <NotRead query={removed} loading={<RowsSkeleton />} />
       ) : rows.length === 0 ? (
         <EmptyState emoji="🕊️" title={t("invite.removedNone")} />
       ) : (

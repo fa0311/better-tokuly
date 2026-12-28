@@ -21,7 +21,7 @@ export default {
     map: "マップ",
     unknown: "どこか",
   },
-  search: { placeholder: "スタンプをさがす", clear: "入力を消す" },
+  search: { placeholder: "スタンプをさがす" },
   shortcuts: {
     library: "マイスタンプ",
     libraryHint: "持ってるスタンプ",

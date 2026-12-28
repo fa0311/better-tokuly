@@ -32,7 +32,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
-import { LoadFailed, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -260,9 +260,7 @@ export function TimetableScreen() {
       });
   };
 
-  if (terms.isPending) return <Spinner />;
-  if (terms.isLoadingError)
-    return <LoadFailed error={terms.error} namespace={NS} retry={() => void terms.refetch()} />;
+  if (notRead(terms)) return <NotRead query={terms} namespace={NS} />;
   if (!term)
     return (
       <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
@@ -336,6 +334,7 @@ export function TimetableScreen() {
             </Text>
           ))}
         </View>
+        {editing && subjects.isLoadingError && <NotRead query={subjects} namespace={NS} compact />}
         {editing && (
           <Brushes
             subjects={subjectList}

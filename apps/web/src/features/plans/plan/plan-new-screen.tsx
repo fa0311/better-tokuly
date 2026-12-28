@@ -41,6 +41,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   const queryClient = useQueryClient();
   const me = useMe();
   const [draft] = useState<PlanDraft | null>(takePlanDraft);
+  // Unread is quiet: the form opens with nobody chosen, and its picker reads the friends itself.
   const friends = useFriends();
   const place = useQuery({
     ...placeQueries.place(() => api().service(geo.PlaceService), start.placeId ?? ""),

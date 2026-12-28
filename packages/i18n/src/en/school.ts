@@ -1,6 +1,5 @@
 export default {
   title: "School",
-  loadFailed: "Couldn't load this. Try again",
   sections: {
     today: "Today",
     timetable: "Timetable",

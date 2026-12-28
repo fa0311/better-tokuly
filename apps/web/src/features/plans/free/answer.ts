@@ -57,5 +57,5 @@ export function useFreeAlerts() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.freeAlerts }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });
-  return { users: query.data ?? [], isPending: query.isPending, set };
+  return { users: query.data ?? [], query, set };
 }

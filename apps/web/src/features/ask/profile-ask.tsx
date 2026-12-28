@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import { ProfileLink } from "#/components/profile";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
@@ -24,6 +25,7 @@ export function ProfileAskLink({
   isSelf: boolean;
 }) {
   const { t } = useTranslation("ask");
+  // Unread is quiet: a line of the profile that is there only for an open box, which this read tells.
   const read = useBox(isSelf ? undefined : user.id);
   const box = read.data;
   if (isSelf)
@@ -58,7 +60,7 @@ export function ProfileAnswers({
   const { t } = useTranslation("ask");
   const answers = useAnswers(user.id);
   const questions = answers.data?.pages[0]?.questions ?? [];
-  if (answers.isPending) return <Skeleton className="h-32" />;
+  if (notRead(answers)) return <NotRead query={answers} loading={<Skeleton className="h-32" />} />;
   if (questions.length === 0)
     return isSelf ? <Nothing of="answers" /> : <EmptyState emoji="💌" title={t("profile.empty")} />;
   const more = questions.length > PREVIEW || Boolean(answers.hasNextPage);

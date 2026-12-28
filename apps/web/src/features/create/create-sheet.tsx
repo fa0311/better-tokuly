@@ -84,6 +84,7 @@ function NewHangout({
   friend,
   onClose,
 }: Pick<PageSubject, "group" | "friend"> & { onClose(): void }) {
+  // Unread is quiet: the form opens with nobody chosen, and its picker reads the friends itself.
   const people = useQuery(startPeople(api, { group }, useMe()?.user?.id));
   if (group && people.isPending) return null;
   return (

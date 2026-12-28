@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { errorReason, isNotFound, type notes } from "@tokuly/api";
+import { errorReason, type notes } from "@tokuly/api";
 import { charCount, NOTE_MAX_CHARS, notesKeys } from "@tokuly/core/notes";
 import { ImagePlus, SendHorizontal } from "lucide-react";
 import { type KeyboardEvent, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -10,8 +10,9 @@ import { useNewest } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { BotMentionHint } from "#/features/chat/bot";
@@ -68,35 +69,22 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const leave = () =>
     router.history.canGoBack() ? router.history.back() : void navigate({ to: "/notes" });
 
-  if (thread.isPending) {
-    return (
-      <NotesPage title={t("thread.title")} back="/notes">
-        <TimelineSkeleton />
-      </NotesPage>
-    );
-  }
-  if (!note && !gone && thread.error && !isNotFound(thread.error))
-    return (
-      <NotesPage title={t("thread.title")} back="/notes">
-        <LoadFailed error={thread.error} retry={() => void thread.refetch()} namespace="notes" />
-      </NotesPage>
-    );
   if (!note || gone) {
+    const onward = (
+      <Link
+        to="/notes"
+        className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+      >
+        {t("thread.toTimeline")}
+      </Link>
+    );
     return (
       <NotesPage title={t("thread.title")} back="/notes">
-        <EmptyState
-          emoji="🫥"
-          title={t("thread.notFound")}
-          body={t("thread.notFoundBody")}
-          action={
-            <Link
-              to="/notes"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("thread.toTimeline")}
-            </Link>
-          }
-        />
+        {notRead(thread) && !gone ? (
+          <NotRead query={thread} loading={<TimelineSkeleton />} gone={onward} namespace="notes" />
+        ) : (
+          <Gone action={onward} />
+        )}
       </NotesPage>
     );
   }
@@ -146,6 +134,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
       {tab === "replies" ? (
         replies.length === 0 ? (
           !engagement.isLoading &&
+          !engagement.isLoadingError &&
           earlierComments === 0 && (
             <EmptyState emoji="💭" title={t("thread.noReplies")} body={t("thread.noRepliesBody")} />
           )
@@ -159,6 +148,11 @@ export function NoteScreen({ noteId }: { noteId: string }) {
         )
       ) : (
         <Quotes noteId={note.id} />
+      )}
+      {tab === "replies" && engagement.isLoadingError && (
+        <div className="mt-3">
+          <NotRead query={engagement} compact />
+        </div>
       )}
       {/* A note's comments are its replies; those written before stay readable here until none are left. */}
       {tab === "replies" && earlierComments > 0 && (
@@ -340,7 +334,7 @@ function Quotes({ noteId }: { noteId: string }) {
   const quotes = (query.data?.pages.flatMap((page) => page.notes) ?? []).filter(
     (quote) => !deleted.has(quote.id),
   );
-  if (query.isPending) return <TimelineSkeleton count={2} />;
+  if (notRead(query)) return <NotRead query={query} loading={<TimelineSkeleton count={2} />} />;
   if (quotes.length === 0)
     return <EmptyState emoji="🗯️" title={t("thread.noQuotes")} body={t("thread.noQuotesBody")} />;
   return (

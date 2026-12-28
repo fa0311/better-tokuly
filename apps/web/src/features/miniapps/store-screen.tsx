@@ -6,9 +6,10 @@ import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, miniAppClient, NS } from "./api";
-import { RowContent, SearchBox } from "./parts";
+import { RowContent } from "./parts";
 
 /** `/miniapps`: the mini apps the person uses, then every approved one, newest first, searched by name. */
 export function StoreScreen({ query = "" }: { query?: string }) {
@@ -40,7 +41,13 @@ export function StoreScreen({ query = "" }: { query?: string }) {
   return (
     <Page title={t("nav.miniApps")} back="/chat">
       <div className="flex flex-col gap-5">
-        <SearchBox value={text} onChange={setText} />
+        <SearchField
+          value={text}
+          onChange={setText}
+          maxLength={50}
+          placeholder={t("store.search")}
+          data-testid="mini-app-search"
+        />
         {!query && <Mine />}
         <All query={query} />
       </div>

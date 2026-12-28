@@ -5,11 +5,12 @@ import { stampQueries } from "@tokuly/core/stamps";
 import { BadgeCheck, ChevronRight, LibraryBig, Palette } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
-import { PackCard, PackRow, SearchField, SectionHeading, TagPill } from "./parts";
+import { PackCard, PackRow, SectionHeading, TagPill } from "./parts";
 
 type BrowseSection = "featured" | "popular" | "new" | "official";
 
@@ -22,7 +23,7 @@ export function StoreScreen() {
   const empty = data && data.featured.length + data.popular.length + data.newest.length === 0;
 
   return (
-    <Page title={t("common:nav.stampsAndEmoji")} section="stamps" wide actions={<BalancePill />}>
+    <Page title={t("common:nav.stampsAndEmoji")} section="stamps" actions={<BalancePill />}>
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchField

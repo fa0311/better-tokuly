@@ -190,7 +190,6 @@ export default {
       oceania: "New Zealand, Fiji, Tonga",
     },
   },
-  notFound: "You can't see this moment",
   friends: {
     open: "See friends' Moments",
     someone: "A friend",
@@ -278,8 +277,6 @@ export default {
     detail: {
       title: "{{name}}'s vlog",
       mineTitle: "Your vlog",
-      gone: "This vlog can't be seen",
-      goneBody: "24 hours have passed, or it was deleted.",
       unavailable: "This clip is still being prepared",
       play: "Play",
       pause: "Pause",

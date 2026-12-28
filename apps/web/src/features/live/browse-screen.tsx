@@ -1,11 +1,11 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
-import { Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
@@ -132,37 +132,17 @@ function LiveNow() {
       />
       <h2 className="mb-2 text-lg font-black">{t("browse.liveNow")}</h2>
       <CategoryChips value={category} onChange={setCategory} />
-      <form
-        method="post"
-        className="mt-3 mb-4 flex h-11 items-center gap-2 rounded-full border-2 border-line bg-surface pr-1.5 pl-4 focus-within:border-brand"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setGame(gameText.trim());
+      <SearchField
+        className="mt-3 mb-4"
+        value={gameText}
+        onChange={(next) => {
+          setGameText(next);
+          if (next === "") setGame("");
         }}
-      >
-        <Search className="size-4 shrink-0 text-ink-faint" />
-        <input
-          value={gameText}
-          onChange={(event) => setGameText(event.target.value)}
-          placeholder={t("browse.gamePlaceholder")}
-          aria-label={t("browse.gameLabel")}
-          enterKeyHint="search"
-          className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-faint"
-        />
-        {(game || gameText) && (
-          <button
-            type="button"
-            aria-label={t("browse.gameClear")}
-            onClick={() => {
-              setGame("");
-              setGameText("");
-            }}
-            className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-          >
-            <X className="size-4" />
-          </button>
-        )}
-      </form>
+        onSubmit={() => setGame(gameText.trim())}
+        placeholder={t("browse.gamePlaceholder")}
+        label={t("browse.gameLabel")}
+      />
       <StreamResults
         query={query}
         empty={

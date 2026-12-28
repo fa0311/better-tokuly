@@ -4,8 +4,8 @@ import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { useTranslation } from "#/lib/use-translation";
 import { decisionClient } from "./api";
 import { DecisionRow } from "./decision-row";
@@ -35,10 +35,8 @@ export function SuspendedAccount({ appealToken, onBack }: { appealToken: string;
       <div data-testid="suspended-account" className="flex flex-col gap-6">
         {open ? (
           <DecisionView key={open.id} decision={open} appealToken={appealToken} />
-        ) : list.isLoadingError ? (
-          <LoadFailed namespace="decisions" error={list.error} retry={() => void list.refetch()} />
-        ) : list.isPending ? (
-          <Held />
+        ) : notRead(list) ? (
+          <NotRead query={list} loading={<Held />} namespace="decisions" />
         ) : (
           <p className="text-sm leading-relaxed">{t("suspended.none")}</p>
         )}

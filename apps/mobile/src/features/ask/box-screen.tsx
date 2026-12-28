@@ -6,10 +6,9 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
-import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { AskForm } from "./ask-form";
 import { useAnswers, useBox } from "./data";
@@ -21,14 +20,11 @@ export function BoxScreen({ handle }: { handle: string }) {
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const me = useMe();
-  const { data: box, isPending, isError, error, refetch, isLoadingError } = useBox(handle);
+  const boxRead = useBox(handle);
+  const box = boxRead.data;
   const answers = useAnswers(box?.owner?.id ?? "");
-  if (isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !box?.owner)
-    return <EmptyState emoji="📪" title={t("box.notFound")} body={t("box.notFoundBody")} />;
+  if (notRead(boxRead)) return <NotRead query={boxRead} />;
+  if (!box?.owner) return <Gone />;
 
   const owner = box.owner;
   const isSelf = owner.id === me?.user?.id;
@@ -95,8 +91,8 @@ export function BoxScreen({ handle }: { handle: string }) {
           {t("box.answersCount", { count: box.answerCount })}
         </Text>
       </View>
-      {answers.isPending ? (
-        <Spinner />
+      {notRead(answers) ? (
+        <NotRead query={answers} compact />
       ) : questions.length === 0 ? (
         isSelf ? (
           <Nothing of="answers" />

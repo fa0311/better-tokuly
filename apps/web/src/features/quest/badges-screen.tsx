@@ -21,7 +21,7 @@ export function BadgesScreen() {
   const mine = useUserBadges("");
 
   return (
-    <Page title={t("title")} wide section="quest">
+    <Page title={t("title")} section="quest">
       {isPending ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Skeleton className="h-56" />

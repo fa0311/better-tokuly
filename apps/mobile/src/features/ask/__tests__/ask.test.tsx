@@ -201,7 +201,7 @@ describe("answering", () => {
   it("shows anyone else that there is nothing to see", async () => {
     server([question("u1")]);
     await show(<AnswerScreen questionId="q1" />);
-    expect(await screen.findByText("この質問は見られないよ")).toBeTruthy();
+    expect(await screen.findByText("もう見られないみたい")).toBeTruthy();
     expect(screen.queryByTestId("ask-answer-screen")).toBeNull();
   });
 });

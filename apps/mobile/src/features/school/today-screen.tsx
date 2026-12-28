@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
-import { LoadFailed, Row, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Row, Section } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { ChangeSheet } from "./change-sheet";
@@ -158,9 +158,9 @@ function Classes() {
           onPress={() => setDate(addDays(date, 7))}
         />
       </View>
-      {day.isPending ? (
-        <Spinner />
-      ) : day.data ? (
+      {notRead(day) || !day.data ? (
+        <NotRead query={day} namespace={NS} compact />
+      ) : (
         <>
           <DayClasses
             day={day.data}
@@ -169,8 +169,6 @@ function Classes() {
           />
           <ChangeSheet day={day.data} period={changing} onClose={() => setChanging(undefined)} />
         </>
-      ) : (
-        <LoadFailed error={day.error} namespace={NS} retry={() => void day.refetch()} />
       )}
       {day.data?.kind === school.DayKind.OUT_OF_TERM && (
         <Pressable testID="school-setup-timetable" onPress={() => router.push("/school/timetable")}>

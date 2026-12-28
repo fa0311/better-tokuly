@@ -45,15 +45,15 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError, useSubjects, useTerm, useTerms } from "./api";
 import { TimetableGrid } from "./grid";
-import { LoadFailed, SchoolPage, Segmented, SubjectPill } from "./parts";
+import { SchoolPage, Segmented, SubjectPill } from "./parts";
 import { SubjectsDialog } from "./subjects-dialog";
 import { DayOverridesDialog, ShareDialog, TermDialog } from "./term-dialogs";
 
@@ -305,20 +305,12 @@ export function TimetableScreen({
     });
   };
 
-  if (terms.isPending) {
-    return (
-      <SchoolPage section="timetable" wide>
-        <Skeleton className="h-96" />
-      </SchoolPage>
-    );
-  }
-  if (readFailed(terms)) {
+  if (notRead(terms))
     return (
       <SchoolPage section="timetable">
-        <LoadFailed />
+        <NotRead query={terms} namespace="school" loading={<Skeleton className="h-96" />} />
       </SchoolPage>
     );
-  }
 
   if (!term) {
     return (
@@ -343,7 +335,6 @@ export function TimetableScreen({
   return (
     <SchoolPage
       section="timetable"
-      wide
       actions={
         <>
           <Button
@@ -420,6 +411,7 @@ export function TimetableScreen({
           {editing && (
             <div className="sticker mb-3 flex flex-col gap-3 rounded-card bg-surface p-3">
               <p className="px-1 text-sm font-bold text-ink-soft">{t("timetable.editHint")}</p>
+              {subjects.isLoadingError && <NotRead query={subjects} namespace="school" compact />}
               <ChoiceGroup
                 label={t("timetable.brush")}
                 value={activeBrush}
@@ -467,10 +459,17 @@ export function TimetableScreen({
             </div>
           )}
 
-          {detail.isPending ? (
-            <Held>
-              <Skeleton className="h-96" />
-            </Held>
+          {notRead(detail) ? (
+            <NotRead
+              query={detail}
+              namespace="school"
+              loading={
+                <Held>
+                  <Skeleton className="h-96" />
+                </Held>
+              }
+              compact
+            />
           ) : (
             <TimetableGrid
               layout={term.layout}
@@ -480,7 +479,7 @@ export function TimetableScreen({
               highlightToday={term.current}
             />
           )}
-          {!editing && entries.length === 0 && !detail.isPending && (
+          {!editing && entries.length === 0 && !notRead(detail) && (
             <p className="mt-3 text-center text-sm font-bold text-ink-soft">
               {t("timetable.emptyGrid")}
             </p>

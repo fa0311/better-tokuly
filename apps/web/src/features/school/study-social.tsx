@@ -17,6 +17,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -76,15 +77,21 @@ export function StudyingFriends() {
     queryKey: schoolKeys.studying,
     queryFn: async () => (await studyClient().listStudyingFriends({})).friends,
   });
-  const { data, isPending } = read;
   const now = useNow(30_000);
-  if (isPending)
+  if (notRead(read))
     return (
-      <Held>
-        <RowsSkeleton rows={2} />
-      </Held>
+      <NotRead
+        query={read}
+        namespace="school"
+        loading={
+          <Held>
+            <RowsSkeleton rows={2} />
+          </Held>
+        }
+        compact
+      />
     );
-  const friends = data ?? [];
+  const friends = read.data;
   if (friends.length === 0)
     return (
       <p className="rounded-card bg-surface-2 px-4 py-5 text-center text-sm font-bold text-ink-soft">
@@ -162,7 +169,7 @@ export function Ranking() {
     queryKey: schoolKeys.ranking(anchor),
     queryFn: () => studyClient().getStudyRanking({ anchorDate: anchor }),
   });
-  const { data, isPending } = week;
+  const { data } = week;
   const join = useMutation({
     mutationFn: () => settingsClient().updateSchoolSettings({ joinRanking: true }),
     onSuccess: () => {
@@ -171,11 +178,18 @@ export function Ranking() {
     },
     onError: toastError,
   });
-  if (isPending || !data)
+  if (notRead(week) || !data)
     return (
-      <Held>
-        <Skeleton className="h-32" />
-      </Held>
+      <NotRead
+        query={week}
+        namespace="school"
+        loading={
+          <Held>
+            <Skeleton className="h-32" />
+          </Held>
+        }
+        compact
+      />
     );
 
   if (!data.joined) {

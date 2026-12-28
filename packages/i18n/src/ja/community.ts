@@ -63,7 +63,6 @@ export default {
     find: "さがす",
     findOne: "コミュニティをさがす",
     search: "なまえ、キーワードでさがす",
-    clear: "検索をクリア",
     enterCode: "招待コードで参加",
     enterCodeBody: "もらったコードか招待リンクを入れてね。",
     openInvite: "招待をひらく",
@@ -238,8 +237,6 @@ export default {
     deleteBody: "返信もいっしょに見えなくなるよ。",
     deleteOtherBody: "理由は記録に残って、書いた人にも伝わるよ。",
     deleted: "スレッドを削除したよ",
-    gone: "このスレッドは見つからないよ",
-    goneBody: "削除されたか、確認待ちになっているかも。",
   },
   post: {
     mine: "あなた",

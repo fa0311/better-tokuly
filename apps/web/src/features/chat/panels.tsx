@@ -7,10 +7,11 @@ import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { useMediaQuery } from "#/lib/media-query";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
 import { useConversationContext } from "./conversation-context";
@@ -19,7 +20,6 @@ import { Lightbox, type LightboxItem } from "./lightbox";
 import { FileRow, VisualTile, VoicePlayer } from "./media-parts";
 import { MessageSummary } from "./message-result";
 import { useMessageActions } from "./messages";
-import { SearchField } from "./parts";
 import { dateTime } from "./text";
 
 /**
@@ -150,10 +150,8 @@ export function SearchPanel({
       />
       {!debounced ? (
         <EmptyState emoji="🔎" title={t("search.start")} />
-      ) : results.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(results) ? (
-        <p className="px-2 text-sm text-danger">{errorMessage(results.error)}</p>
+      ) : notRead(results) ? (
+        <NotRead query={results} namespace="chat" loading={<RowsSkeleton />} compact />
       ) : messages.length === 0 ? (
         <EmptyState emoji="🫥" title={t("search.empty")} />
       ) : (
@@ -185,7 +183,7 @@ export function PinnedPanel({ onOpen }: { onOpen(messageId: string): void }) {
   });
   const messages = pinned.data?.pages.flatMap((page) => page.messages) ?? [];
 
-  if (pinned.isPending) return <RowsSkeleton />;
+  if (notRead(pinned)) return <NotRead query={pinned} loading={<RowsSkeleton />} />;
   if (messages.length === 0)
     return <EmptyState emoji="📌" title={t("pins.empty")} body={t("pins.emptyBody")} />;
   return (
@@ -275,8 +273,8 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
           { value: "files", label: t("media.tabs.files") },
         ]}
       />
-      {shared.isPending ? (
-        <RowsSkeleton />
+      {notRead(shared) ? (
+        <NotRead query={shared} loading={<RowsSkeleton />} />
       ) : items.length === 0 ? (
         <EmptyState
           emoji={tab === "visual" ? "🖼️" : tab === "audio" ? "🎤" : "📁"}

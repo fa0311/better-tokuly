@@ -7,9 +7,9 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { submitSearch, useHistoryActions, useRecentSearches, useTrending } from "./api";
 import { ageLabel } from "./format";
@@ -155,7 +155,8 @@ export function TrendingPanel({ limit = 10, className }: { limit?: number; class
   const queryClient = useQueryClient();
   const trending = useTrending(limit);
   const queries = trending.data?.queries ?? [];
-  if (readFailed(trending)) return null;
+  // What people search for is an extra: the page is whole without it.
+  if (trending.isLoadingError) return null;
   return (
     <section aria-label={t("trending.title")} className={className}>
       <header className="mb-2 flex items-center gap-2 px-1">
@@ -164,12 +165,17 @@ export function TrendingPanel({ limit = 10, className }: { limit?: number; class
           <span className="truncate">{t("trending.title")}</span>
         </h2>
       </header>
-      {trending.isPending ? (
-        <div className="flex flex-col gap-2" aria-busy>
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-        </div>
+      {notRead(trending) ? (
+        <NotRead
+          query={trending}
+          loading={
+            <div className="flex flex-col gap-2" aria-busy>
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+            </div>
+          }
+        />
       ) : queries.length === 0 ? (
         <p className="px-1 py-2 text-sm leading-relaxed text-ink-soft">{t("trending.empty")}</p>
       ) : (

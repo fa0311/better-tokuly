@@ -71,7 +71,7 @@ test("an open dialog keeps its form and what was typed across the phone width, a
   await page.goto("/settings/account");
   const dialog = await openTimeZoneDialog(page);
   await expect(grabber(dialog)).toBeVisible();
-  const search = dialog.getByRole("textbox", { name: /都市名でさがす/ });
+  const search = dialog.getByRole("searchbox", { name: /都市名でさがす/ });
   await search.fill("Tok");
   const element = await search.elementHandle();
 

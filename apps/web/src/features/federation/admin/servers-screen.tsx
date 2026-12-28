@@ -5,18 +5,19 @@ import { policyKey } from "@tokuly/core/federation";
 import { POLICY_REASON_MAX, policyReasonRule, serverHostRule } from "@tokuly/core/federation/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { nextCursor } from "@tokuly/core/query";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { TextField } from "#/components/ui/field";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -102,13 +103,11 @@ function Servers() {
           onChange={setFilter}
           options={FILTERS.map((name) => ({ value: name, label: t(`staff.filters.${name}`) }))}
         />
-        <TextField
+        <SearchField
           className="min-w-48 flex-1"
-          aria-label={t("staff.search")}
           placeholder={t("staff.search")}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          trailing={<Search className="size-4 text-ink-faint" aria-hidden />}
+          onChange={setQuery}
         />
         <Button
           variant="secondary"
@@ -120,10 +119,15 @@ function Servers() {
       </div>
 
       <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
-        {instances.isPending ? (
-          <Held>
-            <Skeleton className="h-40" />
-          </Held>
+        {notRead(instances) ? (
+          <NotRead
+            query={instances}
+            loading={
+              <Held>
+                <Skeleton className="h-40" />
+              </Held>
+            }
+          />
         ) : rows.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-ink-soft">{t("staff.empty")}</p>
         ) : (
@@ -191,10 +195,15 @@ function Decisions() {
   return (
     <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
       <h2 className="border-b-2 border-line px-4 py-2 text-sm font-black">{t("staff.log")}</h2>
-      {actions.isPending ? (
-        <Held>
-          <Skeleton className="h-24" />
-        </Held>
+      {notRead(actions) ? (
+        <NotRead
+          query={actions}
+          loading={
+            <Held>
+              <Skeleton className="h-24" />
+            </Held>
+          }
+        />
       ) : rows.length === 0 ? (
         <p className="px-4 py-4 text-sm text-ink-soft">{t("staff.logEmpty")}</p>
       ) : (

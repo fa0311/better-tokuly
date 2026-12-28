@@ -831,7 +831,7 @@ test.describe("staff", () => {
     await page.goto("/admin/wallet");
     await page.getByRole("tab", { name: "ユーザー" }).click();
 
-    await page.getByRole("textbox", { name: "ユーザーを検索" }).fill(user.handle);
+    await page.getByRole("searchbox", { name: "ユーザーを検索" }).fill(user.handle);
     await page.getByRole("button", { name: new RegExp(`@${user.handle}`) }).click();
     await expect(page.getByText("購入したコイン（累計）")).toBeVisible();
     await expect(page.getByRole("button", { name: /ログインボーナス/ })).toBeVisible();

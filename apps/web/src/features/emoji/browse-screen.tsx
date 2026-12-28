@@ -7,6 +7,7 @@ import { PersonFilter } from "#/components/profile";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { readFailed } from "#/lib/read-failed";
@@ -14,7 +15,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { emojiClient } from "./api";
 import { type BrowseSearch, SORTS, type Sort, validateBrowseSearch } from "./browse-search";
 import { useCatalog } from "./catalog";
-import { EmojiTile, SearchBox, TileGrid, TileSkeletons, useGrowingCount } from "./parts";
+import { EmojiTile, TileGrid, TileSkeletons, useGrowingCount } from "./parts";
 import { setShowSensitive, useShowSensitive } from "./prefs";
 
 /** The catalogue: every approved emoji, to browse by category, popularity and age, and to search. */
@@ -52,7 +53,6 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
     <Page
       title={t("common:nav.stampsAndEmoji")}
       section="stamps"
-      wide
       actions={
         <>
           <HeaderLink to="/emoji/my-deck" label={t("deck.title")}>
@@ -80,7 +80,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
         />
       ) : (
         <>
-          <SearchBox value={typed} onChange={setTyped} placeholder={t("browse.search")} />
+          <SearchField value={typed} onChange={setTyped} placeholder={t("browse.search")} />
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
             {!query && (
               <Tabs<Sort>

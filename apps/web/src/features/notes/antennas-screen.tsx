@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { isNotFound, type notes, toMillis } from "@tokuly/api";
+import { type notes, toMillis } from "@tokuly/api";
 import { ANTENNAS_MAX, antennaSourceKey, antennaWords, dropAntenna } from "@tokuly/core/notes";
 import { MoreHorizontal, Pencil, Plus, Radio, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -8,12 +8,11 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { NotRead, notRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { AntennaEditor } from "./antennas-editor";
 import { antennaClient, useAntenna, useAntennas } from "./lists-api";
@@ -61,18 +60,18 @@ export function AntennasScreen() {
       <p className="mb-3 px-1 text-sm text-ink-soft">
         {t("antennas.lead", { count: ANTENNAS_MAX })}
       </p>
-      {antennas.isPending ? (
-        <Held>
-          <div className="flex flex-col gap-2" aria-busy>
-            {[0, 1].map((index) => (
-              <Skeleton key={index} className="h-[4.5rem] rounded-card" />
-            ))}
-          </div>
-        </Held>
-      ) : readFailed(antennas) ? (
-        <LoadFailed
-          error={antennas.error}
-          retry={() => void antennas.refetch()}
+      {notRead(antennas) ? (
+        <NotRead
+          query={antennas}
+          loading={
+            <Held>
+              <div className="flex flex-col gap-2" aria-busy>
+                {[0, 1].map((index) => (
+                  <Skeleton key={index} className="h-[4.5rem] rounded-card" />
+                ))}
+              </div>
+            </Held>
+          }
           namespace={LISTS_NS.namespace}
         />
       ) : antennas.data.length === 0 ? (
@@ -115,21 +114,10 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
   const query = useAntenna(antennaId);
   const summary = useAntennaSummary();
   const antenna = query.data;
-  if (query.error && !isNotFound(query.error) && !antenna) {
+  if (antenna === null || query.isLoadingError) {
     return (
       <NotesPage title={t("antennas.title")} back="/notes/antennas">
-        <LoadFailed
-          error={query.error}
-          retry={() => void query.refetch()}
-          namespace={LISTS_NS.namespace}
-        />
-      </NotesPage>
-    );
-  }
-  if (antenna === null || (query.error && !antenna)) {
-    return (
-      <NotesPage title={t("antennas.notFound")} back="/notes/antennas">
-        <EmptyState emoji="📡" title={t("antennas.notFound")} />
+        <NotRead query={query} namespace={LISTS_NS.namespace} />
       </NotesPage>
     );
   }

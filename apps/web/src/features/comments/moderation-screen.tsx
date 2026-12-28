@@ -5,31 +5,21 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { common, engagement } from "@tokuly/api";
-import {
-  Ban,
-  Check,
-  EyeOff,
-  Flag,
-  MoreVertical,
-  Search,
-  Trash2,
-  UserSearch,
-  X,
-} from "lucide-react";
+import { Ban, Check, EyeOff, Flag, MoreVertical, Trash2, UserSearch, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -241,17 +231,12 @@ function Received({ queue }: { queue?: boolean }) {
       </p>
       {!queue && (
         <>
-          <label className="flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand">
-            <Search className="size-5 shrink-0 text-ink-faint" />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              maxLength={100}
-              placeholder={t("moderation.searchPlaceholder")}
-              aria-label={t("moderation.searchPlaceholder")}
-              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
-            />
-          </label>
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder={t("moderation.searchPlaceholder")}
+            maxLength={100}
+          />
           <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
             <legend className="sr-only">{t("moderation.filter.label")}</legend>
             {STATUS_FILTERS.map((option) => (
@@ -280,10 +265,8 @@ function Received({ queue }: { queue?: boolean }) {
         </p>
       )}
 
-      {list.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(list) ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
+      {notRead(list) ? (
+        <NotRead query={list} loading={<RowsSkeleton />} namespace="comments" />
       ) : entries.length === 0 ? (
         filtered ? (
           <EmptyState emoji="🔍" title={t("moderation.emptyFiltered")} />
@@ -460,10 +443,8 @@ function MyComments() {
   return (
     <div className="flex flex-col gap-3">
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("moderation.mineLead")}</p>
-      {list.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(list) ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
+      {notRead(list) ? (
+        <NotRead query={list} loading={<RowsSkeleton />} namespace="comments" />
       ) : entries.length === 0 ? (
         <EmptyState
           emoji="✍️"

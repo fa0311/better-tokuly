@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
-import { isNotFound } from "@tokuly/api";
 import { Archive, Pin, PinOff, Settings, Trash2, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -10,13 +9,12 @@ import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useCreateSubject } from "#/features/create/store";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -68,18 +66,10 @@ export function ChannelPage({ channelId }: { channelId: string }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "channels" })),
   });
 
-  if (readFailed(channel)) {
+  if (notRead(channel) && !channel.isPending) {
     return (
       <Page title={t("title")} back="/notes/channels">
-        {channel.error && !isNotFound(channel.error) ? (
-          <LoadFailed
-            error={channel.error}
-            retry={() => void channel.refetch()}
-            namespace="channels"
-          />
-        ) : (
-          <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />
-        )}
+        <NotRead query={channel} namespace="channels" />
       </Page>
     );
   }
@@ -189,11 +179,16 @@ export function ChannelPage({ channelId }: { channelId: string }) {
       )}
 
       <div className="mt-5 flex flex-col gap-2.5" data-testid="channel-timeline">
-        {timeline.isPending &&
-          Array.from({ length: 3 }, (_, index) => (
-            <Skeleton key={index} className="h-28 rounded-[1.25rem]" />
-          ))}
-        {!timeline.isPending && entries.length === 0 && (
+        {notRead(timeline) && (
+          <NotRead
+            query={timeline}
+            compact
+            loading={Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-28 rounded-[1.25rem]" />
+            ))}
+          />
+        )}
+        {timeline.isSuccess && entries.length === 0 && (
           <EmptyState
             emoji="🌱"
             title={t("timelineEmpty")}

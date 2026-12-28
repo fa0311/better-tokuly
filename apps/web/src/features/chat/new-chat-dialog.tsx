@@ -9,7 +9,8 @@ import {
   secretGroupNameRule,
 } from "@tokuly/core/chat/rules";
 import { ChevronRight, Lock, type LucideIcon, UsersRound, VenetianMask } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import * as v from "valibot";
 import { PeoplePicker } from "#/components/people-picker";
@@ -53,6 +54,8 @@ export function NewChatDialog({
 }) {
   const { t } = useTranslation("chat");
   const [mode, setMode] = useState<"direct" | GroupKind>("direct");
+  /** The foot of the dialog, below what scrolls: a group's form puts its button there. */
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   // Each opening starts from the friend list again.
   useEffect(() => {
     if (open) setMode("direct");
@@ -76,12 +79,13 @@ export function NewChatDialog({
           t("new.title")
         )
       }
+      footer={mode !== "direct" && <div ref={setFoot} className="flex-1 pt-2" />}
       className="h-[85dvh] sm:h-[min(42rem,calc(100dvh-4rem))]"
     >
       {mode === "direct" ? (
         <StartDirect onGroup={setMode} onDone={done} />
       ) : (
-        <CreateGroup kind={mode} onDone={done} />
+        <CreateGroup kind={mode} foot={foot} onDone={done} />
       )}
     </Dialog>
   );
@@ -204,7 +208,16 @@ function KindButton({
  * anonymous one nobody is put: whoever comes joins by its link. A secret one has no icon, which the
  * server would read; its name, if it is given one, this browser gives it once its keys are there.
  */
-function CreateGroup({ kind, onDone }: { kind: GroupKind; onDone(conversationId: string): void }) {
+function CreateGroup({
+  kind,
+  foot,
+  onDone,
+}: {
+  kind: GroupKind;
+  foot: HTMLElement | null;
+  onDone(conversationId: string): void;
+}) {
+  const formId = useId();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
@@ -247,7 +260,7 @@ function CreateGroup({ kind, onDone }: { kind: GroupKind; onDone(conversationId:
 
   return (
     <form.AppForm>
-      <form.Form className="flex flex-col gap-4">
+      <form.Form id={formId} className="flex flex-col gap-4">
         {kind === "secret" ? (
           <>
             <p className="flex items-start gap-2.5 rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
@@ -317,12 +330,14 @@ function CreateGroup({ kind, onDone }: { kind: GroupKind; onDone(conversationId:
           </form.AppField>
         )}
         <FormError error={error} />
-        <div className="sticky bottom-0 -mx-6 -mb-5 bg-surface px-6 pt-2 pb-5">
-          <form.SubmitButton block>
-            {t(kind === "group" ? "group.create" : TITLE[kind])}
-          </form.SubmitButton>
-        </div>
       </form.Form>
+      {foot &&
+        createPortal(
+          <form.SubmitButton block form={formId}>
+            {t(kind === "group" ? "group.create" : TITLE[kind])}
+          </form.SubmitButton>,
+          foot,
+        )}
     </form.AppForm>
   );
 }

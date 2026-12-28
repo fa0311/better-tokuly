@@ -1,6 +1,7 @@
 import { notes, toMillis } from "@tokuly/api";
 import { groupByDay } from "@tokuly/core/format";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
@@ -79,14 +80,18 @@ function ProfileActivity({ userId }: { userId: string }) {
   const query = useUserActivity(userId);
   const activities = query.data?.pages.flatMap((page) => page.activities) ?? [];
 
-  if (query.isPending) {
+  if (notRead(query))
     return (
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-16" />
-        <Skeleton className="h-16" />
-      </div>
+      <NotRead
+        query={query}
+        loading={
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-16" />
+            <Skeleton className="h-16" />
+          </div>
+        }
+      />
     );
-  }
   if (activities.length === 0) return <EmptyState emoji="🐾" title={t("profile.empty.activity")} />;
   return (
     <div className="flex flex-col gap-4">

@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -83,11 +83,9 @@ function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
   const { t } = useTranslation(NS);
   const list = useAssignments(FILTERS[tab]);
   const assignments = list.data?.assignments ?? [];
-  return list.isPending ? (
-    <Spinner />
-  ) : list.error && !list.data ? (
+  return notRead(list) ? (
     <View className="px-4">
-      <LoadFailed error={list.error} namespace={NS} retry={() => void list.refetch()} />
+      <NotRead query={list} namespace={NS} />
     </View>
   ) : (
     <FlashList

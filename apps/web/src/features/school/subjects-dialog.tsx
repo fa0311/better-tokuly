@@ -19,6 +19,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -237,8 +238,13 @@ export function SubjectsDialog({
               </form.AppField>
             </FieldRow>
           </form.Form>
-        ) : subjects.isPending ? (
-          <RowsSkeleton className="h-12" />
+        ) : notRead(subjects) ? (
+          <NotRead
+            query={subjects}
+            namespace="school"
+            loading={<RowsSkeleton className="h-12" />}
+            compact
+          />
         ) : list.length === 0 ? (
           <EmptyState emoji="📚" title={t("subjects.empty")} body={t("subjects.emptyBody")} />
         ) : (

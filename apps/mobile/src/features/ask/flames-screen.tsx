@@ -22,7 +22,7 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -48,8 +48,9 @@ export function FlamesScreen() {
   const queryClient = useQueryClient();
   const me = useMe();
   const flames = useInfiniteQuery(flameQueries.flames(complimentClient));
-  const summary = useQuery(flameQueries.summary(complimentClient)).data;
-  const top = useQuery(flameQueries.top(complimentClient)).data;
+  const summaryRead = useQuery(flameQueries.summary(complimentClient));
+  const summary = summaryRead.data;
+  const top = useQuery(flameQueries.top(complimentClient));
   const list = flames.data?.pages.flatMap((page) => page.flames) ?? [];
 
   const unseen = summary?.unseen ?? 0;
@@ -72,61 +73,71 @@ export function FlamesScreen() {
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView testID="ask-flames" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
-        <Card testID="flame-summary" tone="sun" className="gap-3 p-4">
-          <View className="flex-row">
-            {[
-              [t("flames.total"), `🔥${summary?.total ?? 0}`],
-              [t("flames.thisWeek"), String(summary?.thisWeek ?? 0)],
-            ].map(([label, value]) => (
-              <View key={label} className="flex-1 items-center">
-                <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}>
-                  {label}
-                </Text>
-                <Text className="text-4xl font-black" style={{ color: INK_ON_BRIGHT }}>
-                  {value}
-                </Text>
-              </View>
-            ))}
-          </View>
-          {summary && summary.topQuestions.length > 0 && (
-            <View className="gap-1.5 border-t-2 pt-3" style={{ borderColor: "rgba(23,18,43,0.2)" }}>
-              <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}>
-                {t("flames.top")}
-              </Text>
-              {summary.topQuestions.slice(0, 3).map((entry) => (
-                <View key={entry.question?.id} className="flex-row items-center gap-2">
-                  <Text>{entry.question?.emoji}</Text>
+        {summaryRead.isLoadingError ? (
+          <NotRead query={summaryRead} compact />
+        ) : (
+          <Card testID="flame-summary" tone="sun" className="gap-3 p-4">
+            <View className="flex-row">
+              {[
+                [t("flames.total"), `🔥${summary?.total ?? 0}`],
+                [t("flames.thisWeek"), String(summary?.thisWeek ?? 0)],
+              ].map(([label, value]) => (
+                <View key={label} className="flex-1 items-center">
                   <Text
-                    numberOfLines={1}
-                    className="flex-1 text-sm font-black"
-                    style={{ color: INK_ON_BRIGHT }}
-                  >
-                    {localized(entry.question?.text, i18n.language)}
-                  </Text>
-                  <Text
-                    className="text-sm font-black"
+                    className="text-xs font-black"
                     style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}
                   >
-                    {t("flames.times", { count: entry.count })}
+                    {label}
+                  </Text>
+                  <Text className="text-4xl font-black" style={{ color: INK_ON_BRIGHT }}>
+                    {value}
                   </Text>
                 </View>
               ))}
             </View>
-          )}
-        </Card>
+            {summary && summary.topQuestions.length > 0 && (
+              <View
+                className="gap-1.5 border-t-2 pt-3"
+                style={{ borderColor: "rgba(23,18,43,0.2)" }}
+              >
+                <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}>
+                  {t("flames.top")}
+                </Text>
+                {summary.topQuestions.slice(0, 3).map((entry) => (
+                  <View key={entry.question?.id} className="flex-row items-center gap-2">
+                    <Text>{entry.question?.emoji}</Text>
+                    <Text
+                      numberOfLines={1}
+                      className="flex-1 text-sm font-black"
+                      style={{ color: INK_ON_BRIGHT }}
+                    >
+                      {localized(entry.question?.text, i18n.language)}
+                    </Text>
+                    <Text
+                      className="text-sm font-black"
+                      style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}
+                    >
+                      {t("flames.times", { count: entry.count })}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </Card>
+        )}
 
         <View className="gap-2">
           <Text className="px-1 text-lg font-black text-ink">{t("flames.ranking")}</Text>
           <Text className="px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</Text>
-          {!top ? (
-            <Spinner />
-          ) : top.entries.length === 0 ? (
+          {notRead(top) ? (
+            <NotRead query={top} compact />
+          ) : top.data.entries.length === 0 ? (
             <Text className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
               {`🏆 ${t("flames.rankingEmpty")}`}
             </Text>
           ) : (
             <View testID="flame-ranking" className="gap-1 rounded-card bg-surface p-2">
-              {top.entries.map((entry) => {
+              {top.data.entries.map((entry) => {
                 const isMe = entry.user?.id === me?.user?.id;
                 return (
                   <View

@@ -322,8 +322,6 @@ export default {
     },
   },
   gone: {
-    title: "This chat can't be opened",
-    body: "You left it, or it no longer exists.",
     back: "Back to chats",
   },
   empty: {

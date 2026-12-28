@@ -11,10 +11,9 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
-import { notThere } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { useList } from "../data";
@@ -33,14 +32,8 @@ export function ListScreen({ listId }: { listId: string }) {
   const [tab, setTab] = useState<ListTab>("timeline");
   const query = useList(listId);
   const list = query.data;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (query.isLoadingError && !notThere(query.error))
-    return (
-      <LoadFailed error={query.error} namespace="notelists" retry={() => void query.refetch()} />
-    );
-  if (notThere(query.error) || list === null)
-    return <EmptyState emoji="🫥" title={t("list.notFound")} />;
-  if (!list) return <Spinner />;
+  if (notRead(query)) return <NotRead query={query} namespace="notelists" />;
+  if (!list) return <Gone />;
   const own = Boolean(myId && list.owner?.id === myId);
   const header = <ListHeader list={list} own={own} tab={tab} onTab={setTab} />;
   return (
@@ -247,8 +240,8 @@ function Members({
           </UserRow>
         )}
         ListEmptyComponent={
-          members.isPending ? (
-            <Spinner />
+          notRead(members) ? (
+            <NotRead query={members} loading={<Spinner />} />
           ) : (
             <EmptyState
               emoji="🌱"

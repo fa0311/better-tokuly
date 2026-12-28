@@ -18,7 +18,7 @@ import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
@@ -26,15 +26,16 @@ import { ColorSwatches } from "#/components/color-swatches";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
+import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount } from "./data";
@@ -76,14 +77,11 @@ export function ChannelsScreen() {
         <Text className="px-1 text-sm font-bold text-ink-soft">{t("lead")}</Text>
         <View className="flex-row items-center gap-2">
           <View className="flex-1">
-            <TextInput
+            <SearchField
               testID="channels-search"
-              accessibilityLabel={t("search")}
-              placeholder={t("search")}
-              placeholderTextColor={colors["ink-faint"]}
               value={typed}
-              onChangeText={setTyped}
-              className="h-11 rounded-full border-2 border-line bg-surface px-4 text-base text-ink"
+              onChange={setTyped}
+              placeholder={t("search")}
             />
           </View>
           {signedIn && (
@@ -105,8 +103,8 @@ export function ChannelsScreen() {
             onChange={setTab}
           />
         )}
-        {list.isPending ? (
-          <Spinner />
+        {notRead(list) ? (
+          <NotRead query={list} loading={<Spinner />} />
         ) : rows.length === 0 ? (
           query ? (
             <EmptyState emoji="📺" title={t("empty.search", { query })} />
@@ -199,13 +197,9 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   useCreateSubject(() =>
     signedIn && channel.data && !channel.data.archived ? { note: { channel: channelId } } : {},
   );
-  if (channel.isPending) return <Spinner />;
+  if (notRead(channel)) return <NotRead query={channel} namespace="channels" />;
   const data = channel.data;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (channel.isLoadingError && !notThere(channel.error))
-    return <LoadFailed error={channel.error} retry={() => void channel.refetch()} />;
-  if (notThere(channel.error) || !data)
-    return <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />;
+  if (!data) return <Gone />;
   const pages = timeline.data?.pages ?? [];
   const pinned = pages[0]?.pinned ?? [];
   const list = [

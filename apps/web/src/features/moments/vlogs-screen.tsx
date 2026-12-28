@@ -54,7 +54,7 @@ export function VlogsScreen({
 }) {
   const { t } = useTranslation("moments");
   return (
-    <Page title={t("common:nav.notes")} section="notes">
+    <Page title={t("common:nav.notes")} section="notes" oneColumn>
       <Link
         to="/vlog/new"
         search={tab === "groups" && group ? { group } : {}}

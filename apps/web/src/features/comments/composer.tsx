@@ -108,6 +108,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionsDismissed, setMentionsDismissed] = useState(false);
 
+  // Unread is quiet: the comment is written as oneself without the channels.
   const identities = useCommentIdentities(Boolean(me));
   const [chosenChannel, setChosenChannel] = useState<string | null>(null);
   const preferred = chosenChannel ?? thread.defaultChannelId ?? storedIdentity();
@@ -115,6 +116,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
 
   const mention = mentionsDismissed ? null : mentionAtCaret(text, caret);
   const mentionQuery = mention?.query ?? "";
+  // Unread is quiet: a name can be typed without the list that offers it.
   const suggestions = useQuery({
     queryKey: ["identity", "search", "mention", mentionQuery],
     queryFn: async () =>

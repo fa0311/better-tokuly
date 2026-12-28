@@ -19,6 +19,7 @@ import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { SteadyText } from "#/components/ui/steady-text";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -36,7 +37,7 @@ import { FollowSuggestions } from "./follow-suggestions";
 import { FriendButton } from "./friend-button";
 import { InviteCard } from "./invite-card";
 import { useNewFriend } from "./new-friend";
-import { RowsSkeleton, SearchInput, SectionTitle } from "./parts";
+import { RowsSkeleton, SectionTitle } from "./parts";
 import { ScanDialog } from "./scan-dialog";
 import type { FriendsTab } from "./tabs";
 
@@ -101,7 +102,7 @@ function FriendList({ onFind }: { onFind(name: string): void }) {
       {view === "loading" && !filter ? (
         <Skeleton className="h-12" />
       ) : (
-        <SearchInput value={filter} onChange={setFilter} placeholder={t("list.filter")} />
+        <SearchField value={filter} onChange={setFilter} placeholder={t("list.filter")} />
       )}
       {isLoadingError ? (
         <LoadFailed error={error} retry={() => void refetch()} />
@@ -281,7 +282,7 @@ function Find({
 
   return (
     <div className="flex flex-col gap-4">
-      <SearchInput value={query} onChange={onQuery} placeholder={t("search.placeholder")} />
+      <SearchField value={query} onChange={onQuery} placeholder={t("search.placeholder")} />
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"

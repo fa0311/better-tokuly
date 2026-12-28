@@ -46,6 +46,7 @@ function SignUp() {
   const rules = signUpRules(format(new Date(), "yyyy-MM-dd"));
   // By invitation only: the code is asked for (the one of an invite link is already in).
   const registration = useRegistration();
+  // Unread is quiet: the form is whole without what this server also offers.
   const capabilities = useAuthCapabilities();
   const invited = registration === identity.Registration.INVITE_ONLY;
 

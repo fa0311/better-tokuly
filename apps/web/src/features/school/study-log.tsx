@@ -26,6 +26,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
@@ -58,10 +59,17 @@ export function StudyLog() {
         </Button>
       }
     >
-      {query.isPending ? (
-        <Held>
-          <RowsSkeleton />
-        </Held>
+      {notRead(query) ? (
+        <NotRead
+          query={query}
+          namespace="school"
+          loading={
+            <Held>
+              <RowsSkeleton />
+            </Held>
+          }
+          compact
+        />
       ) : sessions.length === 0 ? (
         <Nothing of="studyLog" runs={{ studyLog: () => setLogging(true) }} />
       ) : (

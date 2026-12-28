@@ -634,6 +634,7 @@ const FOLD_LINES = 6;
 /** The comment's words, with mentions, links and — on videos — clock times made tappable. */
 function CommentText({ comment }: { comment: Comment }) {
   const { t } = useTranslation("comments");
+  // Unread is quiet: it is what the thread knows of its page, not a read.
   const thread = useThread();
   const [expanded, setExpanded] = useState(false);
   const handles = new Set(comment.mentions.map((user) => user.handle.toLowerCase()));

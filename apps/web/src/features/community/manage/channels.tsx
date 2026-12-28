@@ -20,7 +20,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { SwitchRow } from "#/components/ui/switch";
@@ -68,11 +68,8 @@ export function ChannelsSection({ community: c }: { community: community.Communi
     onError,
   });
 
-  if (channels.isPending) return <Skeleton className="h-40" />;
-  if (channels.isLoadingError)
-    return (
-      <LoadFailed error={channels.error} retry={() => void channels.refetch()} namespace={NS} />
-    );
+  if (notRead(channels))
+    return <NotRead query={channels} loading={<Skeleton className="h-40" />} namespace={NS} />;
   const list = channels.data ?? [];
   return (
     <div className="flex flex-col gap-3">

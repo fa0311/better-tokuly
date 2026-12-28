@@ -4,7 +4,7 @@ import { type ComponentType, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { ProfileRows, useProfileEnd } from "#/components/profile";
 import { Nothing } from "#/features/create/nothing";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -58,11 +58,8 @@ function ProfileNotes({
   const gone = [...deleted].join(",");
   // `gone` stands for `deleted`.
   const rows = useMemo(() => (pages ? timelineRows(pages, deleted) : []), [pages, gone]);
-  if (timeline.isPending) return <Spinner />;
-  if (timeline.isLoadingError)
-    return (
-      <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
-    );
+  if (notRead(timeline))
+    return <NotRead query={timeline} loading={<Spinner />} namespace="notes" />;
   if (rows.length === 0)
     return isSelf ? (
       <Nothing of={OWN[tab]} />
@@ -91,9 +88,7 @@ function ProfileActivity({ user }: ProfileSectionProps) {
     () => (pages ? activityRows(pages.flatMap((page) => page.activities)) : []),
     [pages],
   );
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
-    return <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />;
+  if (notRead(query)) return <NotRead query={query} loading={<Spinner />} namespace="notes" />;
   if (rows.length === 0) return <EmptyState emoji="🐾" title={t("profile.empty.activity")} />;
   return (
     <View testID="profile-activity">

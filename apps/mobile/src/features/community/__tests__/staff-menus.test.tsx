@@ -298,6 +298,6 @@ describe("the menu of a thread and its replies", () => {
       },
     });
     await show("thread");
-    expect(await screen.findByTestId("thread-not-found")).toHaveTextContent(/見つからない/);
+    expect(await screen.findByTestId("gone")).toBeOnTheScreen();
   });
 });

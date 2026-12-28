@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
-import { EmptyState, Page } from "#/components/page";
+import { NotRead, Page } from "#/components/page";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 
 const RSVP_TONE: Record<number, { box: string; ink?: string }> = {
@@ -55,16 +55,15 @@ export function AvatarStack({ users, total }: { users: common.UserSummary[]; tot
   );
 }
 
-/** A plan that is gone, or that the viewer is not in (any more), and the way back to the plans. */
-export function PlanMissing() {
+/** A plan that is not on screen (yet): on its way, not read, or gone, with the way back to the plans. */
+export function PlanMissing({ query }: Pick<Parameters<typeof NotRead>[0], "query">) {
   const { t } = useTranslation("plans");
   return (
     <Page testID="plan-missing">
-      <EmptyState
-        emoji="🫥"
-        title={t("plan.notFound")}
-        body={t("plan.notFoundBody")}
-        action={<Button onPress={() => router.replace("/plans")}>{t("plan.backToPlans")}</Button>}
+      <NotRead
+        query={query}
+        namespace="plans"
+        gone={<Button onPress={() => router.replace("/plans")}>{t("plan.backToPlans")}</Button>}
       />
     </Page>
   );

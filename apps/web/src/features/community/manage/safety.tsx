@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
@@ -57,14 +57,18 @@ export function SafetySection({ community: c }: { community: community.Community
     onError,
   });
 
-  if (safety.isPending)
+  if (notRead(safety))
     return (
-      <Held>
-        <Skeleton className="h-48" />
-      </Held>
+      <NotRead
+        query={safety}
+        loading={
+          <Held>
+            <Skeleton className="h-48" />
+          </Held>
+        }
+        namespace={NS}
+      />
     );
-  if (safety.isLoadingError)
-    return <LoadFailed error={safety.error} retry={() => void safety.refetch()} namespace={NS} />;
   const words = safety.data?.mutedWords ?? [];
   return (
     <div>
@@ -114,7 +118,9 @@ export function SafetySection({ community: c }: { community: community.Community
       <SectionTitle>{t("manage.safety.slow")}</SectionTitle>
       <p className="px-1 text-sm text-ink-soft">{t("manage.safety.slowHint")}</p>
       <div className="mt-2 flex flex-col gap-2">
-        {channels.isLoading && <Held />}
+        {notRead(channels) && (
+          <NotRead query={channels} namespace={NS} loading={<Held />} compact />
+        )}
         {channels.data?.map((channel) => (
           <div key={channel.id} className="flex items-center gap-3 rounded-card bg-surface p-3">
             <p className="min-w-0 flex-1 truncate font-bold">

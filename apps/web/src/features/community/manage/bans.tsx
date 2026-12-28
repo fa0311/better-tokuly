@@ -4,8 +4,8 @@ import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -27,9 +27,8 @@ export function BansSection({ community: c }: { community: community.Community }
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
-  if (bans.isPending) return <Skeleton className="h-24" />;
-  if (bans.isLoadingError)
-    return <LoadFailed error={bans.error} retry={() => void bans.refetch()} namespace={NS} />;
+  if (notRead(bans))
+    return <NotRead query={bans} loading={<Skeleton className="h-24" />} namespace={NS} />;
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("manage.bans.hint")}</Notice>

@@ -15,6 +15,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Logo } from "#/components/ui/logo";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
@@ -67,18 +68,23 @@ export function InviteScreen({ code }: { code: string }) {
         </Link>
       </header>
       <div className="mx-auto max-w-md px-4 pb-16">
-        {status === "unknown" || preview.isPending ? (
-          <PaneSpinner />
-        ) : !c ? (
+        {errorReason(preview.error) === "INVITE_INVALID" ? (
           <EmptyState
             emoji="💔"
-            title={
-              errorReason(preview.error) === "INVITE_INVALID"
-                ? t("invite.invalid")
-                : errorMessage(preview.error, { namespace: NS })
-            }
+            title={t("invite.invalid")}
             body={t("invite.invalidBody")}
             action={
+              <Link to="/">
+                <Button variant="secondary">{t("invite.home")}</Button>
+              </Link>
+            }
+          />
+        ) : notRead(preview) || !c ? (
+          <NotRead
+            query={preview}
+            namespace={NS}
+            loading={<PaneSpinner />}
+            gone={
               <Link to="/">
                 <Button variant="secondary">{t("invite.home")}</Button>
               </Link>

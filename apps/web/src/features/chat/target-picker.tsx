@@ -7,14 +7,16 @@ import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SearchField } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { conversationClient } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
 import { putConversation, useConversationList } from "./conversations";
-import { SearchField, SectionTitle } from "./parts";
+import { SectionTitle } from "./parts";
 import { matchesQuery, useFriends, useTitleOf } from "./people";
 
 /** Somewhere a message can be sent: a conversation, or a friend there is no conversation with yet. */
@@ -107,12 +109,19 @@ export function TargetPicker({
   return (
     <div className="flex flex-col gap-3">
       <SearchField value={query} onChange={setQuery} placeholder={t("share.search")} />
-      {list.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index} className="h-14" />
-          ))}
-        </div>
+      {notRead(list) ? (
+        <NotRead
+          query={list}
+          loading={
+            <div className="flex flex-col gap-2">
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} className="h-14" />
+              ))}
+            </div>
+          }
+        />
+      ) : targets.length === 0 && notRead(friends) ? (
+        <NotRead query={friends} />
       ) : targets.length === 0 ? (
         <EmptyState emoji="🫥" title={t("share.empty")} />
       ) : (
@@ -126,6 +135,7 @@ export function TargetPicker({
               <ul>{targets.filter((target) => target.friend).map(row)}</ul>
             </>
           )}
+          {friends.isLoadingError && <NotRead query={friends} compact />}
           {!query && <LoadMore query={list} />}
         </div>
       )}

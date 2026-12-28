@@ -12,6 +12,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { ListRow, Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
 import { Nothing } from "#/features/create/nothing";
@@ -40,18 +41,29 @@ export function FreeScreen() {
     (status) => status.user && !hasFreeEnded(status, now),
   );
 
+  // Both columns are of this one read: it is said once.
+  if (board.paging.isLoadingError)
+    return (
+      <Page title={t("free.title")} back="/plans" wide>
+        <NotRead query={board.paging} namespace="plans" />
+      </Page>
+    );
   return (
     <Page title={t("free.title")} back="/plans" wide>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="flex flex-col gap-6">
-          {board.isPending ? (
-            // The card of someone who has not said they are free, which is what most come to.
-            <Card className="flex flex-col items-center gap-3 py-8 text-center" aria-busy>
-              <Skeleton className="size-[3.75rem]" />
-              <Skeleton className="text-xl font-black">{t("free.cta.title")}</Skeleton>
-              <Skeleton className="max-w-xs text-sm font-bold">{t("free.cta.body")}</Skeleton>
-              <Skeleton className="h-14 w-40 rounded-full" />
-            </Card>
+          {notRead(board.paging) ? (
+            <NotRead
+              query={board.paging}
+              loading={
+                <Card className="flex flex-col items-center gap-3 py-8 text-center" aria-busy>
+                  <Skeleton className="size-[3.75rem]" />
+                  <Skeleton className="text-xl font-black">{t("free.cta.title")}</Skeleton>
+                  <Skeleton className="max-w-xs text-sm font-bold">{t("free.cta.body")}</Skeleton>
+                  <Skeleton className="h-14 w-40 rounded-full" />
+                </Card>
+              }
+            />
           ) : (
             <MyStatus status={mine} now={now} onEdit={() => setSetting(true)} />
           )}
@@ -60,11 +72,16 @@ export function FreeScreen() {
         </div>
         <section>
           <SectionTitle>{t("free.friendsTitle")}</SectionTitle>
-          {board.isPending ? (
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-24 rounded-card" />
-              <Skeleton className="h-24 rounded-card" />
-            </div>
+          {notRead(board.paging) ? (
+            <NotRead
+              query={board.paging}
+              loading={
+                <div className="flex flex-col gap-3">
+                  <Skeleton className="h-24 rounded-card" />
+                  <Skeleton className="h-24 rounded-card" />
+                </div>
+              }
+            />
           ) : statuses.length === 0 ? (
             <Card className="p-0">
               <Nothing of="freeFriends" />
@@ -182,8 +199,8 @@ function Answers() {
   return (
     <section>
       <SectionTitle>{t("free.answers.title")}</SectionTitle>
-      {answers.isPending ? (
-        <Skeleton className="h-16" />
+      {notRead(answers.paging) ? (
+        <NotRead query={answers.paging} loading={<Skeleton className="h-16" />} />
       ) : answers.data?.length ? (
         <ul className="flex flex-col gap-2">
           {answers.data.map((answer) => (
@@ -317,6 +334,7 @@ function Alerts() {
             variant="ghost"
             size="sm"
             icon={<BellPlus className="size-4" />}
+            disabled={!alerts.query.data}
             onClick={() => setPicking(true)}
           >
             {t("free.alerts.add")}
@@ -328,7 +346,14 @@ function Alerts() {
           {t("free.alerts.title")}
         </span>
       </SectionTitle>
-      {alerts.users.length === 0 ? (
+      {notRead(alerts.query) ? (
+        <NotRead
+          query={alerts.query}
+          namespace="plans"
+          loading={<Skeleton className="h-14" />}
+          compact
+        />
+      ) : alerts.users.length === 0 ? (
         <p className="px-1 text-sm text-ink-soft">{t("free.alerts.empty")}</p>
       ) : (
         <ul className="rounded-card bg-surface p-1.5">
