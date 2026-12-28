@@ -43,6 +43,13 @@ export const NO_SUBJECT: Readonly<Record<MapSubject["kind"], undefined>> = {
   at: undefined,
 };
 
+/** The map playing this day of the account's calendar (`YYYY-MM-DD`). */
+export const replayPath = (date: string): string => `/map?panel=replay&day=${date}`;
+
+/** The day an address of the replay names, as it is written there (`dayToPlay` says whether it is one). */
+export const replayDayOf = ({ day }: Readonly<Record<string, unknown>>): string | undefined =>
+  typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined;
+
 /** The map at a drop. */
 export const dropPath = (dropId: string): string => `/map?drop=${encodeURIComponent(dropId)}`;
 

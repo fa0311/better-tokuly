@@ -16,6 +16,7 @@ import {
   type MapPoint,
   type PostRef,
   pressedPoint,
+  replayDayOf,
   sosUserIds,
 } from "@tokuly/core/map";
 import type { Middle } from "@tokuly/core/meet";
@@ -104,7 +105,7 @@ import { FriendCarousel, MapTitle } from "./map-hud";
 import { MePanel, type MyPanel } from "./me-panel";
 import { MeetBar, MeetLayer, MeetPanel } from "./meet";
 import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
-import { endReplay, isReplaying, replayToday, useReplay, useReplaying } from "./replay-store";
+import { endReplay, isReplaying, openReplay, useReplay, useReplaying } from "./replay-store";
 import { SharesPanel } from "./shares";
 import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
 import { SharingCard } from "./sharing-card";
@@ -299,13 +300,13 @@ export function MapScreen() {
   const [barHeight, setBarHeight] = useState(BAR_HEIGHT);
   /** The map as it was before the replay: where it looked, and what was open. */
   const beforeReplay = useRef<{ view: typeof mapView; stack: readonly Panel[] } | null>(null);
-  const startReplay = () => {
+  const startReplay = (day?: string) => {
     Keyboard.dismiss();
     endMeet();
     if (!isReplaying()) {
       beforeReplay.current = { view: mapView, stack: stack.filter(({ kind }) => kind !== "more") };
-      replayToday(zone);
     }
+    openReplay(zone, day);
     setStack([]);
   };
   const leaveReplay = () => {
@@ -385,15 +386,15 @@ export function MapScreen() {
   );
 
   // An address can open a panel (`/map?panel=ghost`, as on the web), once.
-  const { panel: asked } = useLocalSearchParams<{ panel?: string }>();
+  const { panel: asked, day } = useLocalSearchParams<{ panel?: string; day?: string }>();
   useEffect(() => {
     const kind = mapPanel(asked);
     if (!kind) return;
-    if (kind === "replay") startReplay();
+    if (kind === "replay") startReplay(replayDayOf({ day }));
     else if (kind === "meet") meet();
     else setStack([{ kind }]);
-    router.setParams({ panel: undefined });
-  }, [asked]);
+    router.setParams({ panel: undefined, day: undefined });
+  }, [asked, day]);
 
   const mapStyle = useMapStyle();
   // Who is where now: a replay has its own pins, and nothing of now moves under them.
@@ -1298,7 +1299,7 @@ export function MapScreen() {
                   <MoreRow testID="map-me" onPress={() => setPanel({ kind: "me" })}>
                     {t("me.menu")}
                   </MoreRow>
-                  <MoreRow testID="map-replay" onPress={startReplay}>
+                  <MoreRow testID="map-replay" onPress={() => startReplay()}>
                     {t("replay.open")}
                   </MoreRow>
                   <MoreRow testID="map-meet" onPress={() => meet()}>

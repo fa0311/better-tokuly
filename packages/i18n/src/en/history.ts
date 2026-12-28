@@ -22,6 +22,8 @@ export default {
     somewhere: "Out and about",
   },
   day: {
+    onMap: "See it on the map",
+    player: "Player of the day",
     invalid: "That date was not found",
     failed: "Could not load. Try again",
     previous: "Previous day",
@@ -59,9 +61,6 @@ export default {
     moving: "Moved",
   },
   replay: {
-    play: "Replay the route",
-    pause: "Pause",
-    scrub: "Replay position",
     pathOnly: "The way you went that day",
   },
   memo: {

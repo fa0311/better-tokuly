@@ -171,6 +171,7 @@ export default {
     next: "次の日",
     speed: "再生の速さ {{speed}}倍",
     close: "いまのマップにもどる",
+    page: "{{day}}のりれきを見る",
     onTheWay: "{{name}}が移動中",
     note: {
       loading: "読みこみ中...",

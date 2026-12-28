@@ -5,6 +5,7 @@ import { create, fromDate, geo, toDate } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { openHref } from "#/features/navigation/tabs-under";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
@@ -18,7 +19,10 @@ jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isAc
 let mockTimeZone = "Asia/Tokyo";
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
-  useMe: () => ({ timeZone: mockTimeZone }),
+  useMe: () => ({
+    timeZone: mockTimeZone,
+    user: { id: "u1", handle: "aoi", displayName: "あおい" },
+  }),
 }));
 let mockRecordHistory = true;
 jest.mock("#/features/settings/data", () => ({
@@ -33,6 +37,7 @@ jest.mock("expo-router", () => ({
   useNavigation: () => ({ isFocused: () => mockInFront }),
   Stack: { Screen: () => null },
 }));
+jest.mock("#/features/navigation/tabs-under", () => ({ openHref: jest.fn() }));
 // The map is the device's.
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = require("react-native");
@@ -72,7 +77,12 @@ interface Deletion {
  * One account's history service. `switchOnWrite` answers every write only
  * after the person switched to another account. What was written is listed.
  */
-function historyOf({ switchOnWrite = false, emptyDays = false, holdWrites = false } = {}) {
+function historyOf({
+  switchOnWrite = false,
+  emptyDays = false,
+  holdWrites = false,
+  points = [] as geo.RoutePoint[],
+} = {}) {
   let switched = false;
   const written: { name: string; request: unknown; answer(): void }[] = [];
   const write = <T,>(name: string, request: unknown, answer: T) =>
@@ -110,7 +120,7 @@ function historyOf({ switchOnWrite = false, emptyDays = false, holdWrites = fals
         ),
       getRoute: async (request: { from?: Timestamp; to?: Timestamp }) => {
         routes.push(request);
-        return { points: [] };
+        return { points };
       },
       listVisits: async () => ({ visits: [cafe], page: { nextCursor: "" } }),
       listNights: async () => ({ nights: [], page: { nextCursor: "" } }),
@@ -206,6 +216,28 @@ describe("a day", () => {
     expect(screen.getByText(/08:00–09:30/)).toBeTruthy();
     expect(screen.getByText(/10:00–11:00/)).toBeTruthy();
     expect(screen.getByText("1人のともだちと会ったよ！")).toBeTruthy();
+  });
+
+  it("plays the day from its page as on the map, and leads to that day there", async () => {
+    const points = [at("2026-11-22T00:30:00Z"), at("2026-11-22T01:00:00Z")].map((recordedAt, n) =>
+      create(geo.RoutePointSchema, {
+        position: { lat: 35.68 + n / 100, lng: 139.72 },
+        recordedAt,
+      }),
+    );
+    historyOf({ points });
+    await show(<DayScreen date="2026-11-22" />);
+    const time = await screen.findByTestId("replay-time");
+    // All of today so far, at rest.
+    expect(time).toHaveTextContent(/11:59|12:00/);
+    expect(screen.getByLabelText("再生")).toBeTruthy();
+    await fireEvent(screen.getByTestId("replay-slider"), "valueChange", 9 * 60 + 45);
+    expect(time).toHaveTextContent("09:45");
+    expect(screen.getByTestId("history-day-me")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("再生"));
+    expect(screen.getByLabelText("一時停止")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("history-day-on-map"));
+    expect(jest.mocked(openHref)).toHaveBeenCalledWith("/map?panel=replay&day=2026-11-22");
   });
 
   it("saves the memo as the account, keeping its photos", async () => {

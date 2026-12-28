@@ -1,42 +1,34 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { feed, geo } from "@tokuly/api";
 import {
   dayQuery,
-  firstReplayDay,
   type HappeningDay,
-  isEmptyDay,
-  markIndex,
   type OwnWay,
   ownWay,
-  REPLAY_SPEEDS,
   type ReplaySpan,
   replayLoaded,
-  replayMoved,
   replayNote,
   replayOf,
-  replayPlayed,
   replaySpan,
-  replayToggled,
-  STEP_MS,
   showsDay,
   type Traveller,
 } from "@tokuly/core/happenings";
 import { historyQueries, shiftDay, toTrack } from "@tokuly/core/history";
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { BookOpen, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { OfflineInstead } from "#/components/ui/offline-line";
-import { Slider } from "#/components/ui/slider";
 import { accountToday, useAccountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useBackToClose } from "#/lib/overlay-history";
-import { usePlayback } from "#/lib/playback";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useNow } from "../clock";
 import { useFriendsById } from "../data";
+import { clockAt, DayPlayer, PlayerButton } from "../day-player";
 import { useMotion } from "../effects";
 import { fitMapToPoints, MapPin, RouteLine, useMap } from "../map-view";
 import { leaveReplay, replayDay, useReplay } from "../replay-store";
@@ -48,9 +40,6 @@ const happeningClient = () => api().service(feed.HappeningService);
 const historyClient = () => api().service(geo.HistoryService);
 
 const MINUTE = 60_000;
-/** What an arrow key moves the slider by, and Page Up and Down. */
-const STEP_MINUTES = 5;
-const LARGE_STEP_MINUTES = 60;
 
 /**
  * A day played on the map (`@tokuly/core/happenings`, `replay`): what is on it stands on the
@@ -104,14 +93,14 @@ function Played({
 
   return (
     <>
-      <ReplayClock still={still} />
+      <PauseToRead />
       <ShowDay date={date} />
       <Travellers />
       <ReplayBar
         date={date}
         zone={zone}
         span={span}
-        day={day.data}
+        listed={day.data}
         failed={day.isLoadingError}
         own={way}
         still={still}
@@ -121,18 +110,8 @@ function Played({
   );
 }
 
-/** Lets the day go on while it plays. */
-function ReplayClock({ still }: { still: boolean }) {
-  const playing = useReplay((state) => state.playing);
-  const speed = useReplay((state) => state.speed);
-  const pause = () => useReplay.setState({ playing: false });
-  usePlayback({
-    playing,
-    stepMs: still ? STEP_MS / speed : undefined,
-    advance: (elapsed) => useReplay.setState((state) => replayPlayed(state, elapsed, still)),
-    pause,
-  });
-  // What was opened from it is read; and a map that is left does not play on.
+/** What was opened from it is read; and a map that is left does not play on. */
+function PauseToRead() {
   const reading = useMapUi((state) => state.stack.length > 0);
   useEffect(() => {
     if (reading) pause();
@@ -140,6 +119,7 @@ function ReplayClock({ still }: { still: boolean }) {
   useEffect(() => pause, []);
   return null;
 }
+const pause = () => useReplay.setState({ playing: false });
 
 /** The map goes where the day was, once it was read, unless it shows it already. */
 function ShowDay({ date }: { date: string }) {
@@ -203,48 +183,15 @@ function TravellerPin({ traveller: { user, route, lat, lng } }: { traveller: Tra
   );
 }
 
-function BarButton({
-  label,
-  onClick,
-  disabled,
-  className,
-  children,
-  testId,
-}: {
-  label: string;
-  onClick(): void;
-  disabled?: boolean;
-  className?: string;
-  children: ReactNode;
-  testId?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-      data-testid={testId}
-      className={cn(
-        "grid h-10 min-w-10 shrink-0 place-items-center rounded-full font-black hover:bg-surface-2 disabled:opacity-40",
-        className,
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
 /**
- * The one control of a replay, in the place of the friends' row: it is there whole from the start,
- * and says in one line what is to be said of the day.
+ * The day's player in the place of the friends' row: it is there whole from the start, leads to
+ * the day's page, and says in one line what is to be said of the day.
  */
 function ReplayBar({
   date,
   zone,
   span,
-  day,
+  listed,
   failed,
   own,
   still,
@@ -253,7 +200,7 @@ function ReplayBar({
   date: string;
   zone: string;
   span: ReplaySpan;
-  day: HappeningDay | undefined;
+  listed: HappeningDay | undefined;
   failed: boolean;
   own: OwnWay;
   still: boolean;
@@ -265,32 +212,18 @@ function ReplayBar({
   // By the clock the day is cut with (`openedAt`): one that has not begun there cannot be played.
   const today = accountToday(useNow(MINUTE));
   const state = useReplay();
-  const { replay, at, playing, speed } = state;
-  const note = replayNote({ state, day, failed, own });
+  const note = replayNote({ state, day: listed, failed, own });
   const covered = !useMapUi((state) => state.stack.length === 0) && !wide;
   const ref = useCoveredInset<HTMLElement>("bottom", !covered);
   const close = () => leaveReplay(map);
   useBackToClose(true, close);
+  const day = new Date(span.from).toLocaleDateString(i18n.language, {
+    timeZone: zone,
+    month: "short",
+    day: "numeric",
+    weekday: "short",
+  });
 
-  const clock = (ms: number) =>
-    new Date(ms).toLocaleTimeString(i18n.language, {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  // The end of a day is its last minute, not the next day's first.
-  const time = clock(replay ? Math.min(at, span.to - 1) : span.from);
-  const ready = replay !== null && !isEmptyDay(replay);
-  const minutes = Math.ceil((span.to - span.from) / MINUTE / STEP_MINUTES) * STEP_MINUTES;
-  const move = (value: number) =>
-    useReplay.setState((state) =>
-      replayMoved(
-        state,
-        still && replay
-          ? (replay.marks[value] ?? span.to)
-          : Math.min(span.to, span.from + value * MINUTE),
-      ),
-    );
   return (
     <section
       ref={ref}
@@ -305,87 +238,49 @@ function ReplayBar({
         covered && "invisible",
       )}
     >
-      <div className="flex items-center gap-2 pr-2">
-        <button
-          type="button"
-          aria-label={t(failed ? "replay.retry" : playing ? "replay.pause" : "replay.play")}
-          data-testid="replay-play"
-          disabled={!ready && !failed}
-          onClick={failed ? onRetry : () => useReplay.setState(replayToggled)}
-          className={cn(
-            "pressable grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink disabled:opacity-50",
-            playing ? "bg-surface" : "bg-lime text-[#17122b]",
-          )}
-        >
-          {failed ? (
-            <RotateCcw className="size-5" />
-          ) : playing ? (
-            <Pause className="size-5" />
-          ) : (
-            <Play className="size-5" />
-          )}
-        </button>
-        <Slider
-          className="min-w-0 flex-1"
-          label={t("replay.scrub")}
-          valueText={time}
-          disabled={!ready}
-          value={
-            !replay ? 0 : still ? markIndex(replay, at) : Math.max(0, (at - span.from) / MINUTE)
-          }
-          max={still && replay ? replay.marks.length - 1 : minutes}
-          step={still ? 1 : STEP_MINUTES}
-          largeStep={still ? 5 : LARGE_STEP_MINUTES}
-          onChange={move}
-        />
-        <span
-          data-testid="replay-time"
-          className="w-17 shrink-0 text-right text-sm font-black tabular-nums"
-        >
-          {time}
-        </span>
-      </div>
-      <div className="flex items-center">
-        <BarButton
-          label={t("replay.previous")}
-          testId="replay-previous"
-          disabled={date <= firstReplayDay(today)}
-          onClick={() => replayDay(shiftDay(date, -1))}
-        >
-          <ChevronLeft className="size-5" />
-        </BarButton>
-        <span data-testid="replay-date" className="w-28 truncate text-center text-sm font-black">
-          {new Date(span.from).toLocaleDateString(i18n.language, {
-            timeZone: zone,
-            month: "short",
-            day: "numeric",
-            weekday: "short",
-          })}
-        </span>
-        <BarButton
-          label={t("replay.next")}
-          testId="replay-next"
-          disabled={date >= today}
-          onClick={() => replayDay(shiftDay(date, 1))}
-        >
-          <ChevronRight className="size-5" />
-        </BarButton>
-        <span className="flex-1" />
-        <BarButton
-          label={t("replay.speed", { speed })}
-          testId="replay-speed"
-          className="w-14 text-sm tabular-nums"
-          onClick={() => {
-            const next = (REPLAY_SPEEDS.indexOf(speed) + 1) % REPLAY_SPEEDS.length;
-            useReplay.setState({ speed: REPLAY_SPEEDS[next] ?? 1 });
-          }}
-        >
-          {speed}×
-        </BarButton>
-        <BarButton label={t("replay.close")} testId="replay-close" onClick={close}>
-          <X className="size-5" />
-        </BarButton>
-      </div>
+      <DayPlayer
+        state={state}
+        onState={(next) => useReplay.setState(next)}
+        span={span}
+        zone={zone}
+        still={still}
+        onRetry={failed ? onRetry : undefined}
+        start={
+          <>
+            <PlayerButton
+              label={t("replay.previous")}
+              testId="replay-previous"
+              onClick={() => replayDay(shiftDay(date, -1))}
+            >
+              <ChevronLeft className="size-5" />
+            </PlayerButton>
+            <Link
+              to="/history/$date"
+              params={{ date }}
+              data-testid="replay-date"
+              aria-label={t("replay.page", { day })}
+              title={t("replay.page", { day })}
+              className="pressable flex h-10 w-32 min-w-0 items-center justify-center gap-1.5 rounded-full bg-surface-2 px-2 text-sm font-black"
+            >
+              <BookOpen className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{day}</span>
+            </Link>
+            <PlayerButton
+              label={t("replay.next")}
+              testId="replay-next"
+              disabled={date >= today}
+              onClick={() => replayDay(shiftDay(date, 1))}
+            >
+              <ChevronRight className="size-5" />
+            </PlayerButton>
+          </>
+        }
+        end={
+          <PlayerButton label={t("replay.close")} testId="replay-close" onClick={close}>
+            <X className="size-5" />
+          </PlayerButton>
+        }
+      />
       <OfflineInstead className="px-3 text-xs">
         <p
           role="status"
@@ -395,7 +290,10 @@ function ReplayBar({
             failed ? "text-danger" : "text-ink-soft",
           )}
         >
-          {note && t(`replay.note.${note}`, { time: clock(day?.since ?? span.from) })}
+          {note &&
+            t(`replay.note.${note}`, {
+              time: clockAt(listed?.since ?? span.from, zone, i18n.language),
+            })}
         </p>
       </OfflineInstead>
     </section>

@@ -179,10 +179,10 @@ test("a day with two visits shows both in order, the way between them and the ro
 
   // Scrubbing back to the start shows an earlier time than the end of the day.
   const end = await page.getByTestId("replay-time").textContent();
-  await page.getByRole("slider", { name: "再生位置" }).focus();
+  await page.getByRole("slider", { name: "時刻" }).focus();
   await page.keyboard.press("Home");
   await expect(page.getByTestId("replay-time")).not.toHaveText(end ?? "");
-  await page.getByRole("button", { name: "ルートを再生" }).click();
+  await page.getByRole("button", { name: "再生", exact: true }).click();
   await expect(page.getByRole("button", { name: "一時停止" })).toBeVisible();
 });
 

@@ -1,3 +1,4 @@
+import { parseDay } from "../format/days";
 import type { Happening } from "./model";
 import type { Replay, ReplayMoment, ReplaySpeed } from "./replay";
 
@@ -33,6 +34,10 @@ export const NO_REPLAY: ReplayState = {
   speed: 1,
   passed: [],
 };
+
+/** The day the replay opens on: the one asked for, or today without one that has begun. */
+export const dayToPlay = (asked: string | undefined, today: string): string =>
+  asked !== undefined && asked <= today && parseDay(asked) ? asked : today;
 
 /** Another day, or the first; how fast it plays stays. */
 export const replayOpened = ({ speed }: ReplayState, date: string, now: number): ReplayState => ({

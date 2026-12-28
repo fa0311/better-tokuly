@@ -2,7 +2,7 @@ import type { common, feed } from "@tokuly/api";
 import { toMillis } from "@tokuly/api";
 import { nearestPointOnLine } from "@turf/nearest-point-on-line";
 import { distanceMeters } from "../format";
-import { dayRange, positionAt, shiftDay, type TrackPoint } from "../history";
+import { dayRange, positionAt, type TrackPoint } from "../history";
 import { AROUND_METERS } from "./here";
 import type { Listing } from "./listing";
 import { byUrgency, type Happening, type Point } from "./model";
@@ -15,9 +15,6 @@ import { entryHappening, listedHappenings, type Standing } from "./sources";
  * from the first to the last moment of a route the server gave, and at no
  * other time: where they were between two things is not known, and not drawn.
  */
-
-/** So many days can be played, today included: the server lists what happened for a month. */
-export const REPLAY_DAYS = 31;
 
 /** How long a whole day takes at normal speed. */
 const DAY_PLAYS_MS = 60_000;
@@ -45,9 +42,6 @@ export function replaySpan(date: string, zone: string, now: number): ReplaySpan 
   if (!range || range.from.getTime() >= now) return null;
   return { from: range.from.getTime(), to: Math.min(range.to.getTime(), now) };
 }
-
-/** The first day that can be played, as of `today`. */
-export const firstReplayDay = (today: string): string => shiftDay(today, 1 - REPLAY_DAYS);
 
 type Fix = Pick<TrackPoint, "lat" | "lng" | "at">;
 
@@ -103,7 +97,35 @@ export function replayOf({ span, now, listing, standing, friendIds, own }: Repla
   const routes = [...mine, ...given].filter(
     ({ track }) => startOf(track) < span.to && endOf(track) > span.from,
   );
+  return dayOf(span, things, routes);
+}
+
+/**
+ * The viewer's own day by itself, as its page plays it: the way they went, whole, and the moments
+ * they came to a place (`arrivals`), at which a play without motion stands still.
+ */
+export function ownReplay({
+  span,
+  user,
+  track,
+  arrivals,
+}: {
+  span: ReplaySpan;
+  user: common.UserSummary;
+  track: readonly TrackPoint[];
+  arrivals: readonly number[];
+}): Replay {
+  return dayOf(span, [], track.length > 1 ? [{ id: "own", user, track }] : [], arrivals);
+}
+
+function dayOf(
+  span: ReplaySpan,
+  things: readonly Happening[],
+  routes: readonly ReplayRoute[],
+  arrivals: readonly number[] = [],
+): Replay {
   const moments = [
+    ...arrivals,
     ...things.map(({ startedAt }) => startedAt),
     ...routes.flatMap(({ track }) => [startOf(track), endOf(track)]),
   ].filter((at) => at > span.from && at < span.to);

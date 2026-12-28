@@ -1,7 +1,8 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { errorReason, type geo } from "@tokuly/api";
+import { errorReason, type geo, toMillis } from "@tokuly/api";
 import { compactDuration, kmh } from "@tokuly/core/format";
+import { ownReplay, replaySpan } from "@tokuly/core/happenings";
 import {
   activityMeta,
   buildTimeline,
@@ -13,9 +14,12 @@ import {
   visitEmoji,
 } from "@tokuly/core/history";
 import { DAY_MEMO_FIELD_OF_REASON, DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
+import { replayPath } from "@tokuly/core/map";
 import { toLatLng } from "@tokuly/core/places";
+import { serverNow } from "@tokuly/core/server/clock";
 import { router, Stack } from "expo-router";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Map as MapIcon } from "lucide-react-native";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -24,9 +28,19 @@ import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
+import { openHref } from "#/features/navigation/tabs-under";
+import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
-import { asAccount, historyClient, NS, useAccountToday, useDay, useRoute } from "./data";
+import {
+  asAccount,
+  historyClient,
+  NS,
+  useAccountTimeZone,
+  useAccountToday,
+  useDay,
+  useRoute,
+} from "./data";
 import { DayMap, type DayStop } from "./day-map";
 import { dayTitle, Faces, Fact, GazetteerCredit, VisitCard, VisitEmoji } from "./parts";
 import { RecordingOff, useRecordingOff } from "./recording-off";
@@ -37,11 +51,38 @@ export function DayScreen({ date }: { date: string }) {
   const formatDistance = useFormatDistance();
   const { colors } = useTheme();
   const today = useAccountToday();
+  const zone = useAccountTimeZone();
   const day = useDay(date);
   const route = useRoute(date);
   const recordingOff = useRecordingOff();
   const valid = parseDay(date) !== null;
   const title = valid ? dayTitle(date, i18n.language) : t("title");
+
+  const track = useMemo(() => toTrack(route.data?.points ?? []), [route.data]);
+  const visits = useMemo(() => day.data?.visits ?? [], [day.data]);
+  // Visits are numbered in the order of the day, the same on the map and in the list.
+  const { timeline, orderOf, stops } = useMemo(() => {
+    const timeline = buildTimeline(visits, track);
+    const orderOf = new Map(
+      timeline
+        .flatMap((item) => (item.kind === "visit" ? [item.visit.id] : []))
+        .map((id, index) => [id, index + 1]),
+    );
+    const stops: DayStop[] = visits.flatMap((visit) => {
+      const position = toLatLng(visit.center);
+      return position
+        ? [{ id: visit.id, position, order: orderOf.get(visit.id) ?? 0, emoji: visitEmoji(visit) }]
+        : [];
+    });
+    return { timeline, orderOf, stops };
+  }, [visits, track]);
+  const me = useMe()?.user;
+  // How far today has come is asked again with every reading of it.
+  const replay = useMemo(() => {
+    const span = me && replaySpan(date, zone, serverNow());
+    const arrivals = visits.map((visit) => toMillis(visit.arrivedAt));
+    return span && ownReplay({ span, user: me, track, arrivals });
+  }, [date, zone, me, track, visits]);
 
   const header = (
     <>
@@ -53,6 +94,17 @@ export function DayScreen({ date }: { date: string }) {
           icon={<ChevronLeft size={20} color={colors.ink} />}
           onPress={() => router.replace(`/history/${shiftDay(date, -1)}`)}
         />
+        {date <= today && (
+          <Button
+            testID="history-day-on-map"
+            variant="ghost"
+            size="sm"
+            icon={<MapIcon size={18} color={colors.ink} />}
+            onPress={() => openHref(replayPath(date))}
+          >
+            {t("day.onMap")}
+          </Button>
+        )}
         <View className={date < today ? "" : "opacity-30"}>
           <IconButton
             testID="history-day-next"
@@ -91,25 +143,8 @@ export function DayScreen({ date }: { date: string }) {
   }
 
   const summary = day.data.summary;
-  const visits = day.data.visits;
-  const track = toTrack(route.data?.points ?? []);
-  const encoded = decodePolyline(day.data.pathPolyline);
-  // The replay points draw the finer line; the server's simplified path stands in without them.
-  const path = track.length > 1 ? track.map(({ lat, lng }) => ({ lat, lng })) : encoded;
-  const timeline = buildTimeline(visits, track);
-  // Visits are numbered in the order of the day, the same on the map and in the list.
-  const orderOf = new Map(
-    timeline
-      .flatMap((item) => (item.kind === "visit" ? [item.visit.id] : []))
-      .map((id, index) => [id, index + 1]),
-  );
-  const stops: DayStop[] = visits.flatMap((visit) => {
-    const position = toLatLng(visit.center);
-    return position
-      ? [{ id: visit.id, position, order: orderOf.get(visit.id) ?? 0, emoji: visitEmoji(visit) }]
-      : [];
-  });
-  const hasRoute = path.length > 1;
+  const path = decodePolyline(day.data.pathPolyline);
+  const hasRoute = track.length > 1 || path.length > 1;
   const empty = visits.length === 0 && !hasRoute && (summary?.distanceMeters ?? 0) < 1;
   const routeMissing =
     !hasRoute && errorReason(route.error) === "HISTORY_UNAVAILABLE" && visits.length > 0;
@@ -130,7 +165,7 @@ export function DayScreen({ date }: { date: string }) {
         )
       ) : (
         <>
-          <DayMap path={path} stops={stops} />
+          {replay && <DayMap date={date} replay={replay} path={path} stops={stops} />}
           {routeMissing && (
             <Text className="px-1 text-sm font-bold text-ink-soft">{t("day.routeMissing")}</Text>
           )}

@@ -1,21 +1,24 @@
-import { positionAt, type TrackPoint } from "@tokuly/core/history";
-import { Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { NO_REPLAY, type Replay, replayRested } from "@tokuly/core/happenings";
+import { positionAt } from "@tokuly/core/history";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
-import { Slider } from "#/components/ui/slider";
-import { cameraMs, FitTo, GeoLayer, MapFrame, Pin, useIsDark, useMap } from "#/features/map";
+import {
+  cameraMs,
+  DayPlayer,
+  FitTo,
+  GeoLayer,
+  MapFrame,
+  Pin,
+  useIsDark,
+  useMap,
+} from "#/features/map";
 import { DEFAULT_CENTER, type LatLng } from "#/features/places";
-import { accountTimeZone } from "#/lib/account-time";
+import { useAccountTimeZone } from "#/lib/account-time";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
 import { useMediaQuery } from "#/lib/media-query";
-import { usePlayback } from "#/lib/playback";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-
-/** How long a whole day takes to replay at normal speed. */
-const REPLAY_MS = 12_000;
-const SCRUB_STEPS = 1000;
 
 /** A stop of the day to mark on the map. */
 export interface DayStop {
@@ -28,7 +31,7 @@ export interface DayStop {
 }
 
 /** A line through the points as GeoJSON; nothing at all for fewer than two. */
-const line = (points: LatLng[]) => ({
+const line = (points: readonly LatLng[]) => ({
   type: "FeatureCollection" as const,
   features:
     points.length < 2
@@ -46,13 +49,13 @@ const line = (points: LatLng[]) => ({
 });
 
 /**
- * The map of a day: the route, the stops in order, and — when the route
- * carries times (`track`) — a replay with a scrubber. Without times
- * (`path` only) the line is simply drawn; without either, the stops alone.
+ * The map of a day: the way that was gone and the stops in order, with the day's player under it.
+ * All of the day is there at first; played, or gone to a time, it is drawn as far as that time. A
+ * way without times (`path` only) is simply drawn; without either, the stops stand alone.
  */
 export function DayMap({
   date,
-  track,
+  replay,
   path,
   stops,
   focus,
@@ -60,7 +63,8 @@ export function DayMap({
   className,
 }: {
   date: string;
-  track: TrackPoint[];
+  /** The day as it is played; without the way when its points have no times. */
+  replay: Replay;
   path: LatLng[];
   stops: DayStop[];
   /** The stop to bring into view (picked in the timeline). */
@@ -68,35 +72,79 @@ export function DayMap({
   onStop(id: string): void;
   className?: string;
 }) {
-  const points: LatLng[] = track.length > 1 ? track : path;
-  const all = [...points, ...stops.map((stop) => stop.position)];
-  const start = all[0] ?? DEFAULT_CENTER;
+  const { t } = useTranslation("history");
+  const zone = useAccountTimeZone();
+  const still = useMediaQuery("(prefers-reduced-motion: reduce)") || dopamineFactor() <= 0;
+  const [state, setState] = useState(() => replayRested(NO_REPLAY, date, replay));
+  // Before the frame is drawn: the day before is not shown on this one's map.
+  useLayoutEffect(() => {
+    setState((state) => replayRested(state, date, replay));
+  }, [date, replay]);
+  const track = replay.routes[0]?.track;
+  const whole: readonly LatLng[] = track ?? path;
+  const reached = track ? positionAt(track, state.at) : null;
+  const done = track && reached ? [...track.slice(0, reached.index + 1), reached] : whole;
+  const all = [...whole, ...stops.map((stop) => stop.position)];
   return (
-    <MapFrame center={start} zoom={14} className={className}>
-      <FitTo points={all} fitKey={`${date}:${all.length}`} padding={64} />
-      <Route track={track} path={path} />
-      {stops.map((stop) => (
-        <Pin key={stop.id} position={stop.position} zIndex={3}>
-          <button
-            type="button"
-            onClick={() => onStop(stop.id)}
-            aria-label={`${stop.order}. ${stop.name}`}
-            className="group flex flex-col items-center outline-none"
-          >
-            <span className="sticker relative grid size-11 place-items-center rounded-2xl bg-surface text-xl transition-transform duration-200 ease-bounce group-hover:scale-110">
-              {stop.emoji}
-              <span className="absolute -top-2 -right-2 grid size-5 place-items-center rounded-full border-2 border-ink bg-lime text-[10px] font-black text-[#17122b]">
-                {stop.order}
-              </span>
-            </span>
-            <span className="h-2 w-[3px] bg-ink" aria-hidden />
-          </button>
-        </Pin>
-      ))}
-      <Focus stops={stops} focus={focus} />
-    </MapFrame>
+    <div className={cn("flex flex-col overflow-hidden bg-surface", className)}>
+      <MapFrame center={all[0] ?? DEFAULT_CENTER} zoom={14} className="min-h-0 flex-1">
+        <FitTo points={all} fitKey={`${date}:${all.length}`} padding={64} />
+        <Way whole={whole} done={done} reached={reached} />
+        <Stops stops={stops} onStop={onStop} />
+        <Focus stops={stops} focus={focus} />
+      </MapFrame>
+      {whole.length > 1 && (
+        <section
+          aria-label={t("day.player")}
+          className="border-t-[2.5px] border-ink px-2 pt-1.5 pb-2"
+          data-testid="day-route"
+          data-points={whole.length}
+          data-timed={track !== undefined}
+        >
+          <DayPlayer
+            state={state}
+            onState={setState}
+            span={replay.span}
+            zone={zone}
+            still={still}
+            start={
+              <p className="truncate px-2 text-xs font-bold text-ink-soft">
+                {!track && t("replay.pathOnly")}
+              </p>
+            }
+          />
+        </section>
+      )}
+    </div>
   );
 }
+
+const Stops = memo(function Stops({
+  stops,
+  onStop,
+}: {
+  stops: DayStop[];
+  onStop(id: string): void;
+}) {
+  return stops.map((stop) => (
+    <Pin key={stop.id} position={stop.position} zIndex={3}>
+      <button
+        type="button"
+        onClick={() => onStop(stop.id)}
+        aria-label={`${stop.order}. ${stop.name}`}
+        className="group flex flex-col items-center outline-none"
+      >
+        <span className="sticker relative grid size-11 place-items-center rounded-2xl bg-surface text-xl transition-transform duration-200 ease-bounce group-hover:scale-110">
+          {stop.emoji}
+          <span className="absolute -top-2 -right-2 grid size-5 place-items-center rounded-full border-2 border-ink bg-lime text-[10px] font-black text-[#17122b]">
+            {stop.order}
+          </span>
+        </span>
+        <span className="h-2 w-[3px] bg-ink" aria-hidden />
+      </button>
+    </Pin>
+  ));
+});
 
 function Focus({
   stops,
@@ -120,43 +168,27 @@ function Focus({
   return null;
 }
 
-/** The route line and, when it has times, the replay controls. */
-function Route({ track, path }: { track: TrackPoint[]; path: LatLng[] }) {
-  const { t, i18n } = useTranslation("history");
+/** The way that was gone, how far of it the day has come, and who went it. */
+function Way({
+  whole,
+  done,
+  reached,
+}: {
+  whole: readonly LatLng[];
+  done: readonly LatLng[];
+  reached: LatLng | null;
+}) {
   const dark = useIsDark();
   const me = useMe();
-  const timed = track.length > 1;
-  const [progress, setProgress] = useState(SCRUB_STEPS);
-  const [playing, setPlaying] = useState(false);
-  const first = track[0]?.at ?? 0;
-  const last = track.at(-1)?.at ?? 0;
-  const at = first + ((last - first) * progress) / SCRUB_STEPS;
-  const reached = timed ? positionAt(track, at) : null;
-
-  // Motion turned off: the replay still runs, in a handful of jumps instead of a glide.
-  const still = useMediaQuery("(prefers-reduced-motion: reduce)") || dopamineFactor() <= 0;
-  usePlayback({
-    playing,
-    stepMs: still ? 1000 : undefined,
-    advance: (elapsed) => {
-      const next = Math.min(SCRUB_STEPS, progress + (elapsed / REPLAY_MS) * SCRUB_STEPS);
-      setProgress(next);
-      if (next >= SCRUB_STEPS) setPlaying(false);
-    },
-    pause: () => setPlaying(false),
-  });
-
   const colour = dark
     ? { rest: "#6d6594", done: "#c6f24e", casing: "#0d0b14" }
     : { rest: "#b3a7dc", done: "#7c5cff", casing: "#ffffff" };
-  const whole: LatLng[] = timed ? track : path;
-  const done: LatLng[] = timed && reached ? [...track.slice(0, reached.index + 1), reached] : whole;
-
+  const rest = useMemo(() => line(whole), [whole]);
   return (
     <>
       <GeoLayer
         id="day-route"
-        data={line(whole)}
+        data={rest}
         layers={[
           {
             id: "day-route-casing",
@@ -190,60 +222,6 @@ function Route({ track, path }: { track: TrackPoint[]; path: LatLng[] }) {
             <Avatar user={me.user} size="sm" className="block" />
           </span>
         </Pin>
-      )}
-      {whole.length > 1 && (
-        <div
-          className="glass sticker-sm absolute inset-x-3 bottom-3 z-10 flex items-center gap-2 rounded-full py-1 pr-4 pl-1.5"
-          data-testid="day-route"
-          data-points={whole.length}
-          data-timed={timed}
-        >
-          {timed ? (
-            <>
-              <button
-                type="button"
-                aria-label={playing ? t("replay.pause") : t("replay.play")}
-                onClick={() => {
-                  if (!playing && progress >= SCRUB_STEPS) setProgress(0);
-                  setPlaying(!playing);
-                }}
-                className={cn(
-                  "pressable grid size-9 shrink-0 place-items-center rounded-full border-2 border-ink",
-                  playing ? "bg-surface" : "bg-lime text-[#17122b]",
-                )}
-              >
-                {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
-              </button>
-              <Slider
-                className="min-w-0 flex-1"
-                value={progress}
-                max={SCRUB_STEPS}
-                label={t("replay.scrub")}
-                valueText={new Date(at).toLocaleTimeString(i18n.language, {
-                  timeZone: accountTimeZone(),
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                onChange={(value) => {
-                  setPlaying(false);
-                  setProgress(value);
-                }}
-              />
-              <span
-                className="w-12 shrink-0 text-right text-sm font-black tabular-nums"
-                data-testid="replay-time"
-              >
-                {new Date(at).toLocaleTimeString(i18n.language, {
-                  timeZone: accountTimeZone(),
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
-            </>
-          ) : (
-            <p className="py-1.5 pl-3 text-xs font-bold text-ink-soft">{t("replay.pathOnly")}</p>
-          )}
-        </div>
       )}
     </>
   );

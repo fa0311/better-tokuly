@@ -22,6 +22,8 @@ export default {
     somewhere: "おでかけ",
   },
   day: {
+    onMap: "マップで見る",
+    player: "この日の再生",
     invalid: "この日付は見つからなかったよ",
     failed: "読み込めなかったよ。もう一度ためしてね",
     previous: "前の日",
@@ -58,9 +60,6 @@ export default {
     moving: "移動",
   },
   replay: {
-    play: "ルートを再生",
-    pause: "一時停止",
-    scrub: "再生位置",
     pathOnly: "この日に通った道",
   },
   memo: {

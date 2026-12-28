@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { errorReason } from "@tokuly/api";
+import { errorReason, toMillis } from "@tokuly/api";
+import { ownReplay, replaySpan } from "@tokuly/core/happenings";
 import {
   activityMeta,
   buildTimeline,
@@ -13,8 +14,9 @@ import {
   visitEmoji,
   visitName,
 } from "@tokuly/core/history";
-import { ChevronLeft, ChevronRight, EllipsisVertical, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { serverNow } from "@tokuly/core/server/clock";
+import { ChevronLeft, ChevronRight, EllipsisVertical, Map as MapIcon, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -29,6 +31,7 @@ import { cn } from "#/lib/cn";
 import { compactDuration, kmh } from "#/lib/format";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { historyClient } from "./api";
 import { DayMap, type DayStop } from "./day-map";
 import { DeleteHistoryDialog } from "./delete-history";
@@ -54,6 +57,16 @@ export function DayScreen({ date }: { date: string }) {
   // that keeps them cannot be reached, the day is shown without it.
   const route = useQuery(historyQueries.route(historyClient, date, timeZone));
 
+  const track = useMemo(() => toTrack(route.data?.points ?? []), [route.data]);
+  const visits = useMemo(() => day.data?.visits ?? [], [day.data]);
+  const me = useMe()?.user;
+  // How far today has come is asked again with every reading of it.
+  const replay = useMemo(() => {
+    const span = me && replaySpan(date, timeZone, serverNow());
+    const arrivals = visits.map((visit) => toMillis(visit.arrivedAt));
+    return span && ownReplay({ span, user: me, track, arrivals });
+  }, [date, timeZone, me, track, visits]);
+
   if (!range) {
     return (
       <Page title={t("title")} back="/history">
@@ -68,8 +81,6 @@ export function DayScreen({ date }: { date: string }) {
     weekday: "short",
   });
   const summary = day.data?.summary;
-  const visits = day.data?.visits ?? [];
-  const track = toTrack(route.data?.points ?? []);
   const path = decodePolyline(day.data?.pathPolyline ?? "");
   const timeline = buildTimeline(visits, track);
   // Visits are numbered in the order of the day, the same on the map and in the list.
@@ -105,6 +116,19 @@ export function DayScreen({ date }: { date: string }) {
       wide
       actions={
         <div className="flex items-center gap-1">
+          {date <= today && (
+            <Link
+              to="/map"
+              search={{ panel: "replay", day: date }}
+              aria-label={t("day.onMap")}
+              title={t("day.onMap")}
+              data-testid="day-on-map"
+              className="flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-black hover:bg-surface-2"
+            >
+              <MapIcon className="size-5" aria-hidden />
+              <span className="hidden sm:inline">{t("day.onMap")}</span>
+            </Link>
+          )}
           <Link
             to="/history/$date"
             params={{ date: shiftDay(date, -1) }}
@@ -150,7 +174,7 @@ export function DayScreen({ date }: { date: string }) {
       {loading ? (
         <Held>
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
-            <Skeleton className="h-72 lg:h-[calc(100dvh-9rem)]" />
+            <Skeleton className="h-[26rem] lg:h-[calc(100dvh-9rem)]" />
             <div className="flex flex-col gap-3">
               <Skeleton className="h-24" />
               <Skeleton className="h-24" />
@@ -161,11 +185,11 @@ export function DayScreen({ date }: { date: string }) {
         <EmptyState emoji="🌀" title={t("day.failed")} />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
-          {!empty && (
+          {!empty && replay && (
             <div className="lg:sticky lg:top-20">
               <DayMap
                 date={date}
-                track={track}
+                replay={replay}
                 path={path}
                 stops={stops}
                 focus={focus}
@@ -174,7 +198,7 @@ export function DayScreen({ date }: { date: string }) {
                     .getElementById(`visit-${id}`)
                     ?.scrollIntoView({ block: "center", behavior: "smooth" })
                 }
-                className="sticker h-80 rounded-card lg:h-[calc(100dvh-9rem)]"
+                className="sticker h-[26rem] rounded-card lg:h-[calc(100dvh-9rem)]"
               />
               {routeMissing && (
                 <p className="mt-2 px-1 text-sm font-bold text-ink-soft">{t("day.routeMissing")}</p>
