@@ -2,16 +2,8 @@ import { NO_REPLAY, type Replay, replayRested } from "@tokuly/core/happenings";
 import { positionAt } from "@tokuly/core/history";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
-import {
-  cameraMs,
-  DayPlayer,
-  FitTo,
-  GeoLayer,
-  MapFrame,
-  Pin,
-  useIsDark,
-  useMap,
-} from "#/features/map";
+import { cameraMs, FitTo, GeoLayer, MapFrame, Pin, useIsDark, useMap } from "#/features/map";
+import { DayPlayer } from "#/features/map/day-player";
 import { DEFAULT_CENTER, type LatLng } from "#/features/places";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { dopamineFactor } from "#/lib/appearance";

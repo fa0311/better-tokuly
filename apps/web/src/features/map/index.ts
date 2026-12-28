@@ -62,7 +62,6 @@
  */
 
 export { decodePolyline } from "@tokuly/core/map";
-export { DayPlayer } from "./day-player";
 export {
   boundsOf,
   cameraMs,
