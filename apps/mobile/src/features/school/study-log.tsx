@@ -24,7 +24,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -62,10 +62,8 @@ export function StudyLog() {
         </Button>
       }
     >
-      {query.isPending ? (
-        <Spinner />
-      ) : query.error && !query.data ? (
-        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
+      {notRead(query) ? (
+        <NotRead query={query} namespace={NS} compact />
       ) : sessions.length === 0 ? (
         <Nothing of="studyLog" runs={{ studyLog: () => setLogging(true) }} />
       ) : (

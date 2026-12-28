@@ -17,7 +17,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { LoadMore } from "#/components/load-more";
-import { LoadFailed, Skeleton } from "#/components/page";
+import { NotRead, notRead, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -176,25 +176,19 @@ export function DueList({ limit }: { limit?: number }) {
   const zone = useAccountTimeZone();
   const exams = useExams();
   const assignments = useAssignments(school.AssignmentFilter.OPEN);
-  if (exams.isPending || assignments.isPending)
-    return (
-      <View className="gap-1.5">
-        <Skeleton className="h-14 w-full" />
-        <Skeleton className="h-14 w-full" />
-      </View>
-    );
   // Half a list, or none, is not "nothing is due".
-  const failed = (exams.error && !exams.data) || (assignments.error && !assignments.data);
-  if (failed)
+  if (notRead(exams) || notRead(assignments))
     return (
-      <LoadFailed
-        compact
-        error={failed}
+      <NotRead
+        query={[exams, assignments]}
         namespace={NS}
-        retry={() => {
-          void exams.refetch();
-          void assignments.refetch();
-        }}
+        compact
+        loading={
+          <View className="gap-1.5">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </View>
+        }
       />
     );
   const items = dueItems(exams.data ?? [], assignments.data?.assignments ?? [], zone);

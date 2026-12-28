@@ -34,6 +34,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -91,8 +92,12 @@ export function RoomsScreen() {
           />
         }
       >
-        {rooms.isPending || mine.isLoading ? (
-          <RowsSkeleton rows={2} className="h-28" />
+        {notRead(rooms) || notRead(mine) ? (
+          <NotRead
+            query={[rooms, mine]}
+            namespace="school"
+            loading={<RowsSkeleton rows={2} className="h-28" />}
+          />
         ) : others.length === 0 ? (
           <Nothing
             of={tab === "friends" ? "studyRooms" : "studyRoomsPublic"}
