@@ -6,9 +6,9 @@ import {
   Marker,
 } from "@maplibre/maplibre-react-native";
 import { NO_REPLAY, type Replay, replayRested } from "@tokuly/core/happenings";
-import { positionAt } from "@tokuly/core/history";
+import { positionAt, wayShare } from "@tokuly/core/history";
 import type { LatLng } from "@tokuly/core/places";
-import { memo, useEffect, useLayoutEffect, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
@@ -66,11 +66,12 @@ export function DayMap({
   }, [watched]);
 
   const track = replay.routes[0]?.track;
+  const share = useMemo(() => track && wayShare(track), [track]);
   const whole: readonly LatLng[] = track ?? path;
   const points = [...whole, ...stops.map((stop) => stop.position)];
   if (points.length === 0) return null;
   const reached = track ? positionAt(track, state.at) : null;
-  const done = track && reached ? [...track.slice(0, reached.index + 1), reached] : whole;
+  const done = share && reached ? share(reached) : 1;
   const lats = points.map((point) => point.lat);
   const lngs = points.map((point) => point.lng);
   // A single spot gets a little room around it instead of the closest zoom.
@@ -141,45 +142,49 @@ const lineOf = (points: readonly LatLng[]) => ({
 
 const ROUND = { "line-cap": "round", "line-join": "round" } as const;
 
-/** The way that was gone, and over it how far of it the day has come. */
-function Way({ whole, done }: { whole: readonly LatLng[]; done: readonly LatLng[] }) {
+/**
+ * The way that was gone, and over it how far of it the day has come: the whole line again, coloured up
+ * to there. The engine takes a new colour at once, but a new line only once nothing changes any more.
+ */
+function Way({ whole, done }: { whole: readonly LatLng[]; done: number }) {
   const { dark } = useTheme();
+  const line = useMemo(() => lineOf(whole), [whole]);
+  if (whole.length < 2) return null;
   return (
     <>
-      <WholeWay points={whole} />
-      {done.length > 1 && (
-        <GeoJSONSource id="history-day-done" data={lineOf(done)}>
-          <Layer
-            id="history-day-done-line"
-            type="line"
-            layout={ROUND}
-            paint={{ "line-color": dark ? "#9a82ff" : "#7c5cff", "line-width": 4 }}
-          />
-        </GeoJSONSource>
-      )}
+      <GeoJSONSource id="history-day-path" data={line}>
+        <Layer
+          id="history-day-path-line"
+          type="line"
+          layout={ROUND}
+          paint={{
+            "line-color": dark ? "#6d6594" : "#b3a7dc",
+            "line-width": 4,
+            "line-dasharray": [1, 1.6],
+          }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource id="history-day-done" data={line} lineMetrics>
+        <Layer
+          id="history-day-done-line"
+          type="line"
+          layout={ROUND}
+          paint={{
+            "line-width": 4,
+            "line-gradient": [
+              "step",
+              ["line-progress"],
+              dark ? "#9a82ff" : "#7c5cff",
+              // The end of the line is 1: all of it is behind.
+              done < 1 ? done : 2,
+              "rgba(0, 0, 0, 0)",
+            ],
+          }}
+        />
+      </GeoJSONSource>
     </>
   );
 }
-
-/** Given to the engine again only when it is another day's. */
-const WholeWay = memo(function WholeWay({ points }: { points: readonly LatLng[] }) {
-  const { dark } = useTheme();
-  if (points.length < 2) return null;
-  return (
-    <GeoJSONSource id="history-day-path" data={lineOf(points)}>
-      <Layer
-        id="history-day-path-line"
-        type="line"
-        layout={ROUND}
-        paint={{
-          "line-color": dark ? "#6d6594" : "#b3a7dc",
-          "line-width": 4,
-          "line-dasharray": [1, 1.6],
-        }}
-      />
-    </GeoJSONSource>
-  );
-});
 
 /** Where the person was at the moment the day is at. */
 function OwnPin({ at }: { at: LatLng }) {
