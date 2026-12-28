@@ -150,7 +150,7 @@ await fetch(`https://shop.example/orders/${order.id}/paid`, { method: "POST", bo
   answer.
 
 Hand over once per payment `id`: both can tell you of the same one. What reaches your earnings is the amount minus the
-platform's fee. The payments of an application are listed on its page under `/developers/apps`, where you also give one
+platform's fee, rounded down. The payments of an application are listed on its page under `/developers/apps`, where you also give one
 back, whole; `app_payment.refunded` tells your server. A payment names the payer by their ID for your mini app. How the
 server keeps all this: [payments](../domains/dev.md#payments).
 
