@@ -49,6 +49,7 @@ const Loading = () => <Skeleton className="h-9 w-24 shrink-0 rounded-full" />;
 
 /** Follows the new account when it is one of this server's. */
 function FollowHere({ handle }: { handle: string }) {
+  // Unread is quiet: the row's name leads to the account, where it can be followed.
   const { data, isPending } = useQuery(profileQuery(profileClient, handle));
   if (isPending) return <Loading />;
   const profile = data?.profile;
@@ -60,6 +61,7 @@ function FollowHere({ handle }: { handle: string }) {
 /** Follows it on its own server. Who does not federate is led to its page, which says how. */
 function FollowElsewhere({ actorUrl, address }: { actorUrl: string; address: string }) {
   const { t } = useTranslation("federation");
+  // Unread is quiet: the button then leads to the account, where it can be followed.
   const { data, isPending } = useQuery(federationQueries.account(federationClient, actorUrl));
   if (isPending) return <Loading />;
   return data?.account ? (

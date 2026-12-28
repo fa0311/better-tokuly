@@ -331,6 +331,10 @@ phone, an unfolded phone is not. Only whether the app may be turned goes by the 
   `Page`. In the app the navigator puts every screen in its column (`width` of `ScreenEntry` and `TabEntry`,
   `narrow` when it says nothing), so no screen caps its own width; `own` is for a page that has the whole window and
   arranges it itself (the map, the chat).
+- **A section has one width.** The pages its switcher goes between have the same column, so the title, the controls
+  beside it and the switcher stand still from page to page. On the web it is `SECTION_WIDTH` of
+  `components/ui/page.tsx`, and a page of a section says no width; one that is read in a single column
+  (`oneColumn`) starts where the title does. In the app a test holds the screens of a section to one `width`.
 - **The app has Android's three width classes**: `compact` below 600 dp, `medium` below 840, `expanded` from there
   on. `useLayout()` of `lib/layout.tsx` is the one place that reads the window: it gives the class, the fold, and
   the width the caller has, which in a column, a pane or a sheet is that one's. A window's width read anywhere else

@@ -10,11 +10,10 @@ import {
   toLinkCard,
 } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
-import { reread } from "@tokuly/core/query";
+import { notRead, reread } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
-import { readFailed } from "#/lib/read-failed";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { engagementClient } from "./api";
@@ -36,8 +35,8 @@ export function useLinkTarget(url: string | undefined) {
 
 /** The card of a read link, as the viewer may see it; `undefined` while it is on its way. */
 export function linkCardOf(query: ReturnType<typeof useLinkTarget>): LinkCard | undefined {
-  if (readFailed(query)) return { status: "plain" };
-  return query.isSuccess ? toLinkCard(query.data) : undefined;
+  if (query.isPending) return undefined;
+  return notRead(query) ? { status: "plain" } : toLinkCard(query.data);
 }
 
 /**

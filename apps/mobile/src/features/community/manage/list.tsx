@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { LoadMore, type PagedQuery } from "#/components/load-more";
-import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
 import { itemsOf, NS } from "../data";
 
 /** A staff page's list: on its way, not read, empty, or its rows and the button for more. */
@@ -21,14 +21,13 @@ export function StaffList<T>({
   testID: string;
   children(item: T): ReactNode;
 }) {
-  if (query.isPending) return <Skeleton className="h-32 w-full" />;
-  if (query.isLoadingError)
+  if (notRead(query))
     return (
-      <LoadFailed
+      <NotRead
+        query={query}
+        loading={<Skeleton className="h-32 w-full" />}
         testID={`${testID}-error`}
-        error={query.error}
         namespace={NS}
-        retry={() => void query.refetch()}
       />
     );
   const items = itemsOf(query.data);

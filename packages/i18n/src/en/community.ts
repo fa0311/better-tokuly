@@ -237,8 +237,6 @@ export default {
     deleteBody: "Its replies disappear with it.",
     deleteOtherBody: "The reason goes into the log and is told to the author.",
     deleted: "Thread deleted",
-    gone: "We can't find that thread",
-    goneBody: "It may have been deleted or be waiting for review.",
   },
   post: {
     mine: "You",

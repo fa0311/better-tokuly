@@ -13,7 +13,7 @@ export function StudioPage({
 }: Omit<ComponentProps<typeof Page>, "wide" | "title" | "back" | "section">) {
   const { t } = useTranslation("common");
   return (
-    <Page {...props} title={t("nav.create")} section="create" wide>
+    <Page {...props} title={t("nav.create")} section="create">
       {children}
     </Page>
   );

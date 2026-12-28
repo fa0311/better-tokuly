@@ -26,7 +26,10 @@ vi.mock("./api", async () => ({
   }),
 }));
 vi.mock("#/lib/api", () => ({ api: vi.fn() }));
-vi.mock("#/lib/i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("#/lib/i18n", () => ({
+  default: { t: (key: string) => key },
+  namespacesOf: () => [],
+}));
 vi.mock("#/components/ui/dialog", () => ({
   Dialog: (props: { open: boolean; children: ReactNode; footer: ReactNode }) =>
     props.open && (

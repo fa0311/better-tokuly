@@ -22,14 +22,13 @@ import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
-import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -280,10 +279,8 @@ function Received({ queue }: { queue?: boolean }) {
         </p>
       )}
 
-      {list.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(list) ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
+      {notRead(list) ? (
+        <NotRead query={list} loading={<RowsSkeleton />} namespace="comments" />
       ) : entries.length === 0 ? (
         filtered ? (
           <EmptyState emoji="🔍" title={t("moderation.emptyFiltered")} />
@@ -460,10 +457,8 @@ function MyComments() {
   return (
     <div className="flex flex-col gap-3">
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("moderation.mineLead")}</p>
-      {list.isPending ? (
-        <RowsSkeleton />
-      ) : readFailed(list) ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
+      {notRead(list) ? (
+        <NotRead query={list} loading={<RowsSkeleton />} namespace="comments" />
       ) : entries.length === 0 ? (
         <EmptyState
           emoji="✍️"

@@ -7,6 +7,7 @@ import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -83,6 +84,7 @@ function useFreeNow() {
 export function FreeRow({ className }: { className?: string }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
+  // Unread is quiet: the row then offers to say ひま oneself, as it does while nobody is free.
   const { now, statuses, mine, say, open, asobo, sheets } = useFreeNow();
   const quiet = !mine && statuses.length === 0;
   return (
@@ -242,12 +244,20 @@ export function FreeFriendsStrip() {
             <LoadMore query={board.paging} />
           </li>
         )}
-        {!board.isPending && statuses.length === 0 && !board.paging.hasNextPage && (
-          <li className="flex h-44 w-56 shrink-0 flex-col justify-center rounded-card border-2 border-dashed border-line px-4 text-sm font-bold text-ink-soft">
-            <span className="text-2xl">🦗</span>
-            <span className="mt-1">{t("free.strip.empty")}</span>
-            <span className="text-xs text-ink-faint">{t("free.strip.emptyBody")}</span>
+        {board.paging.isLoadingError ? (
+          <li className="flex h-44 w-64 shrink-0 flex-col justify-center">
+            <NotRead query={board.paging} namespace="plans" compact />
           </li>
+        ) : (
+          !board.isPending &&
+          statuses.length === 0 &&
+          !board.paging.hasNextPage && (
+            <li className="flex h-44 w-56 shrink-0 flex-col justify-center rounded-card border-2 border-dashed border-line px-4 text-sm font-bold text-ink-soft">
+              <span className="text-2xl">🦗</span>
+              <span className="mt-1">{t("free.strip.empty")}</span>
+              <span className="text-xs text-ink-faint">{t("free.strip.emptyBody")}</span>
+            </li>
+          )
         )}
       </ul>
 

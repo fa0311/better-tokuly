@@ -189,14 +189,18 @@ export function BirthdaysSection() {
           <Text className="px-3 py-4 text-sm font-bold text-ink-soft">{t("birthday.empty")}</Text>
         )}
         <View className="mt-1 border-t-2 border-line">
-          <SwitchRow
-            testID="birthday-share"
-            label={t("birthday.share")}
-            hint={t("birthday.shareHint")}
-            value={settings.data?.shareBirthday ?? false}
-            disabled={settings.isPending}
-            onChange={(checked) => share.mutate(checked)}
-          />
+          {settings.isLoadingError ? (
+            <NotRead query={settings} compact />
+          ) : (
+            <SwitchRow
+              testID="birthday-share"
+              label={t("birthday.share")}
+              hint={t("birthday.shareHint")}
+              value={settings.data?.shareBirthday ?? false}
+              disabled={!settings.data}
+              onChange={(checked) => share.mutate(checked)}
+            />
+          )}
         </View>
       </View>
     </View>

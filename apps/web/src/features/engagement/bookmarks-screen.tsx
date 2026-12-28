@@ -36,7 +36,7 @@ export function BookmarksScreen({
   const { t } = useTranslation("engagement");
   const tab = search.tab ?? "saved";
   return (
-    <Page title={t("common:nav.notes")} section="notes">
+    <Page title={t("common:nav.notes")} section="notes" oneColumn>
       <Tabs<BookmarksTab>
         className="mb-4"
         value={tab}

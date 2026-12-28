@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
-import { LoadFailed, Section, Skeleton } from "#/components/page";
+import { NotRead, notRead, Section, Skeleton } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useTheme } from "#/lib/theme";
@@ -58,14 +58,13 @@ export function SafetySection({ community: c }: { community: community.Community
     },
   );
 
-  if (safety.isPending) return <Skeleton className="h-48 w-full" />;
-  if (safety.isLoadingError)
+  if (notRead(safety))
     return (
-      <LoadFailed
+      <NotRead
+        query={safety}
+        loading={<Skeleton className="h-48 w-full" />}
         testID="safety-error"
-        error={safety.error}
         namespace={NS}
-        retry={() => void safety.refetch()}
       />
     );
   const words = safety.data?.mutedWords ?? [];
@@ -122,15 +121,13 @@ export function SafetySection({ community: c }: { community: community.Community
         />
       </Section>
       <Section title={t("manage.safety.slow")} lead={t("manage.safety.slowHint")}>
-        {channels.isPending ? (
-          <Skeleton className="h-24 w-full" />
-        ) : channels.isLoadingError ? (
-          <LoadFailed
+        {notRead(channels) ? (
+          <NotRead
+            query={channels}
+            loading={<Skeleton className="h-24 w-full" />}
             compact
             testID="slow-error"
-            error={channels.error}
             namespace={NS}
-            retry={() => void channels.refetch()}
           />
         ) : (
           channels.data?.map((channel) => (

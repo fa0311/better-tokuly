@@ -50,7 +50,10 @@ vi.mock("./api", () => ({
     },
   }),
 }));
-vi.mock("#/lib/i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("#/lib/i18n", () => ({
+  default: { t: (key: string) => key },
+  namespacesOf: () => [],
+}));
 vi.mock("#/lib/use-translation", () => ({
   useTranslation: () => ({
     t: (key: string, values?: { recipient?: string }) => values?.recipient ?? key,

@@ -10,7 +10,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { PersonFilter } from "#/components/profile";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -143,14 +143,15 @@ function Mine({ onFind }: { onFind(): void }) {
   const { t } = useTranslation(NS);
   const mine = useMyCommunities();
   // What stands under the communities is there with them, not a moment later.
+  // Unread is quiet: `MyEvents` says it in its place.
   const events = useMyEvents();
-  if (mine.isPending || events.isLoading) return <Spinner />;
-  if (mine.error && !mine.communities)
+  if (notRead(mine))
     return (
       <View className="px-4">
-        <LoadFailed error={mine.error} namespace={NS} retry={() => void mine.refetch()} />
+        <NotRead query={mine} namespace={NS} />
       </View>
     );
+  if (events.isLoading) return <Spinner />;
   return (
     <FlatList
       testID="my-communities"
@@ -189,6 +190,12 @@ function MyEvents({ communities }: { communities: community.Community[] }) {
   const { t } = useTranslation(NS);
   const events = useMyEvents();
   const items = itemsOf(events.data);
+  if (events.isLoadingError)
+    return (
+      <View className="px-4">
+        <NotRead query={events} namespace={NS} compact />
+      </View>
+    );
   if (items.length === 0) return null;
   return (
     <View testID="my-events" className="gap-3 px-4">
@@ -323,7 +330,13 @@ function Find() {
           </Text>
         </View>
       }
-      ListEmptyComponent={directory.isPending ? <Spinner /> : <Nothing of="communitiesFound" />}
+      ListEmptyComponent={
+        notRead(directory) ? (
+          <NotRead query={directory} loading={<Spinner />} />
+        ) : (
+          <Nothing of="communitiesFound" />
+        )
+      }
       ListFooterComponent={
         <View className="pb-12">{directory.isFetchingNextPage && <Spinner />}</View>
       }

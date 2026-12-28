@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { NAV_ICONS, TINT_CLASS } from "#/features/navigation/nav-icon";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -315,8 +315,8 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
           )}
         </View>
       </Heading>
-      {recent.isPending ? (
-        <Spinner />
+      {notRead(recent) ? (
+        <NotRead query={recent} loading={<Spinner />} />
       ) : recents.length ? (
         recents.map((item) => (
           <SuggestionLine key={item.id} item={item} onSearch={onSearch} onForget={history.forget} />
@@ -327,8 +327,8 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
         </Text>
       )}
       <Heading title={t("trending.title")} />
-      {trending.isPending ? (
-        <Spinner />
+      {notRead(trending) ? (
+        <NotRead query={trending} loading={<Spinner />} />
       ) : trends.length ? (
         trends.map((item) => (
           <SuggestionLine key={item.id} item={item} onSearch={onSearch} onForget={history.forget} />
@@ -411,6 +411,7 @@ function Results({
 }) {
   const { t } = useTranslation("search");
   // The counts come with the first page of every kind; a tab keeps the ones it was chosen from.
+  // Unread is quiet: the tab's own results say it; only the other tabs are missing.
   const all = useResults(asked, undefined);
   const inTab = useResults(asked, kind, kind !== undefined);
   const results = kind === undefined ? all : inTab;
@@ -506,20 +507,16 @@ function Results({
             if (kind !== undefined) loadMore(results);
           }}
           ListFooterComponent={
-            results.isPending ? (
-              <Spinner />
-            ) : results.isLoadingError ? (
-              <LoadFailed
-                error={results.error}
-                namespace="search"
-                retry={() => void results.refetch()}
-              />
+            notRead(results) ? (
+              <NotRead query={results} loading={<Spinner />} namespace="search" />
             ) : kind !== undefined ? (
               <LoadMore query={results} />
             ) : null
           }
           ListEmptyComponent={
-            results.isPending ? null : (
+            notRead(results) ? (
+              <NotRead query={results} loading={null} />
+            ) : (
               <EmptyState
                 emoji="🔍"
                 title={t("empty.title", { query: asked.query })}

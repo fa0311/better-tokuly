@@ -9,9 +9,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
-import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { useExpenses, usePlan, useSplit } from "./data";
@@ -25,12 +24,9 @@ import { PlanMissing } from "./parts";
  * only they can take it back.
  */
 export function PlanSplitScreen({ planId }: { planId: string }) {
-  const { data: plan, isPending, isError, error, refetch, isLoadingError } = usePlan(planId);
-  if (isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !plan) return <PlanMissing />;
+  const query = usePlan(planId);
+  const plan = query.data;
+  if (notRead(query) || !plan) return <PlanMissing query={query} />;
   return <CostSplit plan={plan} />;
 }
 
@@ -129,8 +125,8 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
         </Button>
       )}
 
-      {expenses.isPending || split.isPending ? (
-        <Spinner />
+      {notRead(expenses) || notRead(split) ? (
+        <NotRead query={[expenses, split]} namespace="plans" />
       ) : list.length === 0 && settlements.length === 0 ? (
         <View testID="split-empty" className="items-center gap-1 rounded-card bg-surface px-4 py-8">
           <Text className="text-4xl leading-[52px]">🧾</Text>

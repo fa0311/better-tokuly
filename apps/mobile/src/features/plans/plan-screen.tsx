@@ -33,7 +33,7 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
-import { LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
+import { notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentsSheet } from "#/features/comments";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -42,7 +42,7 @@ import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { PlaceMap } from "#/features/map/place-map";
 import { SERVER_URL } from "#/lib/config";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { sharePlanCalendar } from "./calendar-file";
@@ -57,13 +57,9 @@ import { RsvpCard } from "./rsvp-card";
  * and everyone else's, and rows to the checklist, the cost split and the comments.
  */
 export function PlanScreen({ planId }: { planId: string }) {
-  const { data: plan, isPending, isError, error, refetch, isLoadingError } = usePlan(planId);
-
-  if (isPending) return <Spinner />;
-  // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
-  if ((isError && notThere(error)) || !plan) return <PlanMissing />;
+  const query = usePlan(planId);
+  const plan = query.data;
+  if (notRead(query) || !plan) return <PlanMissing query={query} />;
   return <LoadedPlan plan={plan} />;
 }
 

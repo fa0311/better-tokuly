@@ -113,7 +113,6 @@ function MyFootprints() {
     <Page
       title={t("common:nav.map")}
       section="map"
-      wide
       actions={
         <Button
           variant="secondary"

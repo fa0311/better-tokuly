@@ -365,6 +365,7 @@ export function Composer({
   // ── Mentions ──
   const mention = group ? mentionAt(text, Math.min(caret, text.length), anonymous) : null;
   const who = useWho(conversationId);
+  // Unread is quiet: a name can be typed without the list that offers it.
   const members = useMembers(conversationId, mention !== null);
   const asked = mention?.query.toLowerCase() ?? "";
   const choices: MentionChoice[] = mention

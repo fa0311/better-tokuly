@@ -54,7 +54,7 @@ export function ExamsScreen() {
   const list = exams.data ?? [];
 
   return (
-    <SchoolPage section="exams">
+    <SchoolPage section="exams" oneColumn>
       <Block
         title={t("due.title")}
         action={

@@ -11,6 +11,7 @@ import {
 import { ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -47,8 +48,8 @@ export function AiAdminScreen() {
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {!access.admin ? (
           <EmptyState emoji="🔐" title={t("aiAdmin.gate")} />
-        ) : !data ? (
-          <Skeleton className="h-96" />
+        ) : notRead(instance) || !data ? (
+          <NotRead query={instance} namespace="chat" loading={<Skeleton className="h-96" />} />
         ) : (
           <>
             <p className="text-sm text-ink-soft">{t("aiAdmin.lead")}</p>
