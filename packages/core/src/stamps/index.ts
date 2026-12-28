@@ -14,7 +14,15 @@ export {
 } from "./cache";
 export { stampKeys } from "./keys";
 export { contextKey, statusKey, usageDays } from "./model";
-export { type ShelfFilter, stampQueries } from "./queries";
+export { PRICE_VALUE, SECTION_VALUE, type ShelfFilter, stampQueries } from "./queries";
+export {
+  type BrowseSearch,
+  PRICES,
+  type Price,
+  SECTIONS,
+  type Section,
+  validateBrowseSearch,
+} from "./shelves";
 export {
   carryPackEdits,
   isStampFile,
