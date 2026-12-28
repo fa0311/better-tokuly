@@ -1,9 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import enAnnouncements from "@tokuly/i18n/en/announcements";
 import jaAnnouncements from "@tokuly/i18n/ja/announcements";
 import { describe, expect, it } from "vitest";
-import enAdmin from "#/i18n/en/admin";
 import jaAdmin from "#/i18n/ja/admin";
 
 type Strings = { [key: string]: string | Strings };
@@ -51,11 +49,6 @@ function usedKeys(directory: string, namespace: string, strings: Strings): strin
 }
 
 describe("admin and announcements strings", () => {
-  it("have the same keys in Japanese and English", () => {
-    expect(keysOf(enAdmin).sort()).toEqual(keysOf(jaAdmin).sort());
-    expect(keysOf(enAnnouncements).sort()).toEqual(keysOf(jaAnnouncements).sort());
-  });
-
   it("define every key the admin console asks for", () => {
     const defined = new Set(keysOf(jaAdmin));
     // The console also reads a few shared strings; those are not this namespace's to define.

@@ -1,27 +1,19 @@
-import { catalogProblems } from "@tokuly/i18n/catalog-check";
+import { catalogProblems, pairProblems } from "@tokuly/i18n/catalog-check";
+import { countsWithoutSingular } from "@tokuly/i18n/counts";
 import { SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
 import { describe, expect, it } from "vitest";
 
 const ja = import.meta.glob<{ default: object }>("./ja/*.ts", { eager: true });
 const en = import.meta.glob<{ default: object }>("./en/*.ts", { eager: true });
 
-/** Every leaf key, plural suffixes folded (the languages pluralize differently). */
-function keys(strings: object, prefix = ""): string[] {
-  return Object.entries(strings).flatMap(([key, value]) =>
-    value && typeof value === "object"
-      ? keys(value, `${prefix}${key}.`)
-      : [`${prefix}${key}`.replace(/_(zero|one|two|few|many|other)$/, "")],
-  );
-}
-
 // The browser loads one language and no fallback (`#/lib/i18n`): a key only Japanese has would show as the key itself.
-describe.each(Object.keys(ja))("%s", (file) => {
-  it("has every Japanese key in English", () => {
-    const japanese = keys(ja[file]?.default ?? {});
-    const english = new Set(keys(en[file.replace("./ja/", "./en/")]?.default ?? {}));
-    const missing = japanese.filter((key) => !english.has(key));
-    expect(missing).toEqual([]);
-  });
+it.each(Object.keys(ja))("%s has the same keys and placeholders in English", (file) => {
+  const english = en[file.replace("./ja/", "./en/")]?.default ?? {};
+  expect(pairProblems(ja[file]?.default ?? {}, english)).toEqual([]);
+});
+
+it.each(Object.keys(en))("%s has a singular for every count", (file) => {
+  expect(countsWithoutSingular(en[file]?.default ?? {})).toEqual([]);
 });
 
 const all = import.meta.glob<{ default: object }>("./*/*.ts", { eager: true });

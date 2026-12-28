@@ -35,6 +35,7 @@ export function ShortTile({
       testID={`short-tile-${short.shortId || short.id}`}
       accessibilityRole="button"
       accessibilityLabel={t("tile.label", {
+        count: Number(short.viewCount),
         caption: short.caption,
         views: compactCount(Number(short.viewCount), i18n.language),
       })}

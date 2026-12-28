@@ -10,7 +10,8 @@ export default {
   },
   calendar: {
     legendMemo: "メモあり",
-    totals: "{{days}}日おでかけ・{{distance}}・{{visits}}か所",
+    totals: "{{days}}・{{distance}}・{{visits}}",
+    daysOut: "{{count}}日おでかけ",
     totalsCells: "✨ 新しく {{count}} マス！",
   },
   day: {

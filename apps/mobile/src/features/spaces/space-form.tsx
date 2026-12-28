@@ -261,7 +261,7 @@ function Fields({
                 live
                 namespace="spaces"
                 label={`${t("form.date")} / ${t("form.time")}`}
-                hint={t("form.laterHint", { days: maxDays })}
+                hint={t("form.laterHint", { count: maxDays, days: maxDays })}
               >
                 {(day: string) => (
                   <View className="flex-row gap-2">

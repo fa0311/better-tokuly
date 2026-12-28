@@ -71,8 +71,12 @@ export function PovRequestDialog({
         title={t("pov.requestTitle")}
         description={
           isGroup(conversation)
-            ? t("pov.requestLeadGroup", { hours: Math.round(capabilities.povAnswerSeconds / 3600) })
+            ? t("pov.requestLeadGroup", {
+                count: Math.round(capabilities.povAnswerSeconds / 3600),
+                hours: Math.round(capabilities.povAnswerSeconds / 3600),
+              })
             : t("pov.requestLead", {
+                count: Math.round(capabilities.povAnswerSeconds / 3600),
                 name: nameOf({ user: peer }),
                 hours: Math.round(capabilities.povAnswerSeconds / 3600),
               })

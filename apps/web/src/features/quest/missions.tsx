@@ -59,7 +59,12 @@ export function Missions() {
       if (shown === "toast") {
         const coins = (response.reward?.coins ?? 0) + (response.bonus?.coins ?? 0);
         const xp = (response.reward?.xp ?? 0) + (response.bonus?.xp ?? 0);
-        say(QUEST_ANSWERS, "missions.claimed", { coins, xp }, { detail: Boolean(response.bonus) });
+        say(
+          QUEST_ANSWERS,
+          "missions.claimed",
+          { count: coins, coins, xp },
+          { detail: Boolean(response.bonus) },
+        );
       }
     },
     onError: (error) => {

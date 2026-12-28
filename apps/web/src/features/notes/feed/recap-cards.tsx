@@ -124,7 +124,11 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
             {recap.startDate.replaceAll("-", "/")} – {recap.endDate.replaceAll("-", "/")}
           </p>
           <h2 className="mt-1 text-[1.6rem] font-black leading-tight">{recap.title}</h2>
-          <BigNumber value={recap.activityCount} active={active} caption={t("recap.activities")} />
+          <BigNumber
+            value={recap.activityCount}
+            active={active}
+            caption={t("recap.activities", { count: recap.activityCount })}
+          />
           <p className="text-lg font-black">
             {t("recap.activeDays", { count: recap.activeDayCount })}
           </p>
@@ -204,7 +208,11 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
             </div>
           )}
           {recap.bumpCount > 0 && (
-            <BigNumber value={recap.bumpCount} active={active} caption={t("recap.bumps")} />
+            <BigNumber
+              value={recap.bumpCount}
+              active={active}
+              caption={t("recap.bumps", { count: recap.bumpCount })}
+            />
           )}
           {recap.newFriendCount > 0 && (
             <div className="mt-2">
@@ -232,7 +240,11 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
           <BigNumber
             value={recap.placeCount || recap.areaCount}
             active={active}
-            caption={recap.placeCount ? t("recap.places") : t("recap.areas")}
+            caption={
+              recap.placeCount
+                ? t("recap.places", { count: recap.placeCount })
+                : t("recap.areas", { count: recap.areaCount })
+            }
           />
           <div className="mt-1 flex flex-wrap justify-center gap-1.5">
             {[...recap.regionNames, ...recap.placeNames].slice(0, 10).map((name) => (
@@ -371,10 +383,10 @@ function ShareSlide({ recap }: { recap: feed.Recap }) {
     setRendering(true);
     try {
       const blob = await renderRecapImage(recap, {
-        activities: t("recap.activities"),
-        activeDays: t("recap.activeDaysShort"),
-        bumps: t("recap.bumps"),
-        newFriends: t("recap.newFriendsShort"),
+        activities: t("recap.activities", { count: recap.activityCount }),
+        activeDays: t("recap.activeDaysShort", { count: recap.activeDayCount }),
+        bumps: t("recap.bumps", { count: recap.bumpCount }),
+        newFriends: t("recap.newFriendsShort", { count: recap.newFriendCount }),
       });
       const file = new File([blob], `tokuly-recap-${recap.startDate.slice(0, 7)}.png`, {
         type: "image/png",

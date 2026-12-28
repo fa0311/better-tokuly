@@ -50,6 +50,7 @@ export function ReceivedGifts({
               </Text>
               <Text className="text-sm font-bold text-ink-soft">
                 {t("giftHistory.totalNet", {
+                  count: Number(first.totalNetCoins),
                   coins: first.totalNetCoins.toLocaleString(i18n.language),
                 })}
               </Text>
@@ -142,7 +143,7 @@ function GiftRow({
           className="rounded-full border-2 border-ink px-2.5 py-0.5"
           style={{ backgroundColor: colors.background }}
           accessible
-          accessibilityLabel={`${t("gift.coinsLabel", { coins })}, ${t("giftHistory.tier", { level: gift.tier })}`}
+          accessibilityLabel={`${t("gift.coinsLabel", { count: Number(gift.coins), coins })}, ${t("giftHistory.tier", { level: gift.tier })}`}
         >
           <Text className="text-sm font-black" style={{ color: colors.text }}>
             🪙 {coins}

@@ -106,7 +106,10 @@ export function CommunityProfile({
       }
       counts={
         <ProfileCounts>
-          <ProfileCount value={c.memberCount} label={t("profile.members")} />
+          <ProfileCount
+            value={c.memberCount}
+            label={t("profile.members", { count: Number(c.memberCount) })}
+          />
         </ProfileCounts>
       }
       primary={membership.primary}

@@ -121,6 +121,7 @@ export function PollCard({
         });
       default:
         return t(`facts.${fact.key}`, {
+          count: "count" in fact ? fact.count : undefined,
           formatted: "count" in fact ? formatted(fact.count) : undefined,
         });
     }

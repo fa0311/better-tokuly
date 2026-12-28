@@ -291,6 +291,7 @@ function StartForm() {
           <p className="px-1 text-sm text-ink-soft">
             {mode === school.StudyMode.POMODORO
               ? t("timer.pomodoroHint", {
+                  count: pomodoro?.rounds || 4,
                   work: pomodoro?.workMinutes || 25,
                   rest: pomodoro?.breakMinutes || 5,
                   rounds: pomodoro?.rounds || 4,

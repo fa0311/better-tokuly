@@ -15,8 +15,7 @@ export default {
   delete: "削除する",
   unread: "未読あり",
   joined: "参加中",
-  memberCount_one: "{{formatted}}人",
-  memberCount_other: "{{formatted}}人",
+  memberCount: "{{formatted}}人",
   category: {
     school: "学校・クラス",
     club: "部活・サークル",

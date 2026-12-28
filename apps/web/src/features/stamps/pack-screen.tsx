@@ -263,7 +263,10 @@ function PackActions({ summary }: { summary: stamp.PackSummary }) {
           onClick={() => setBuying(({ times }) => ({ open: true, times: times + 1 }))}
           icon={<CoinIcon className="size-5 text-[11px]" />}
         >
-          {t("pack.buy", { price: summary.price.toLocaleString("en-US") })}
+          {t("pack.buy", {
+            count: Number(summary.price),
+            price: summary.price.toLocaleString("en-US"),
+          })}
         </Button>
       )}
       {viewer?.installed && (
