@@ -617,7 +617,8 @@ test("the hub is reachable from じぶん and lists what needs an answer", async
   await expect(page.getByText("行く？ 返事してね！")).toBeVisible();
   await page.getByRole("radio", { name: /行けない/ }).click();
   await expect(page.getByText("「行けない」で返事したよ")).toBeVisible();
-  // On a phone the toast lies over the header for a moment.
+  // On a phone the toast lies over the header for a moment. A mouse that rests where toasts come holds them.
+  await page.mouse.move(1, page.viewportSize()!.height / 2);
   await expect(page.getByText("「行けない」で返事したよ")).toBeHidden({ timeout: 15_000 });
 
   // Leaving is for good, and says so first.

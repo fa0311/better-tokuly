@@ -270,7 +270,9 @@ impl Community {
         };
         match restored.subject_type {
             THREAD => {
-                let Some(thread) = self.undelete_thread(&mut tx, restored.subject_id).await? else { return Ok(()) };
+                let Some(thread) = self.undelete_thread(&mut tx, restored.subject_id).await? else {
+                    return Ok(tx.commit().await?);
+                };
                 let entry = entry(thread.community_id)
                     .thread(thread.id)
                     .channel(thread.channel_id)
@@ -283,7 +285,9 @@ impl Community {
                 }
             }
             REPLY => {
-                let Some(reply) = self.undelete_reply(&mut tx, restored.subject_id).await? else { return Ok(()) };
+                let Some(reply) = self.undelete_reply(&mut tx, restored.subject_id).await? else {
+                    return Ok(tx.commit().await?);
+                };
                 let entry = entry(reply.community_id)
                     .reply(reply.thread_id, reply.id)
                     .channel(reply.channel_id)
