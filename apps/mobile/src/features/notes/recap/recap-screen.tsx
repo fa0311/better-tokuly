@@ -14,6 +14,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { type PictureHandle, pictureFile } from "#/components/picture-file";
 import { toast } from "#/components/toast";
 import { openPath } from "#/features/history/open";
 import { useLiveliness } from "#/features/settings/preferences";
@@ -30,7 +31,7 @@ import {
   shift,
   toKind,
 } from "./period";
-import { type PictureHandle, pictureFile, RecapPicture } from "./picture";
+import { RECAP_SIZE, RecapPicture } from "./picture";
 
 /** The recap of the month or the year that starts on `anchor` (`YYYY-MM-DD`). */
 function useRecap(period: feed.RecapPeriod, anchor: string) {
@@ -461,6 +462,7 @@ function ShareSlide({ recap, color }: { recap: feed.Recap; color: string }) {
       const uri = await pictureFile(
         picture.current,
         `tokuly-recap-${recap.startDate.slice(0, recap.period === feed.RecapPeriod.YEAR ? 4 : 7)}.png`,
+        RECAP_SIZE,
       );
       await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: recap.title });
     } catch (error) {
