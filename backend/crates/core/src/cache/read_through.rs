@@ -24,14 +24,15 @@
 //! (`tokuly.cache.invalidations.missed`) and tried again in the background.
 use std::{sync::LazyLock, time::Duration};
 
-use chrono::Utc;
-use dashmap::DashMap;
 use opentelemetry::{KeyValue, metrics::Counter};
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use super::Cache;
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    once_a_minute::OnceAMinute,
+};
 
 /// The longest a value is kept; [`Loaded::keep`] is cut to it.
 pub const LONGEST_KEEP: Duration = Duration::from_secs(3600);
@@ -237,7 +238,8 @@ impl ReadThrough {
             Ok(Err(e)) => e.to_string(),
             Err(_) => "no answer in time".to_owned(),
         };
-        if first_this_minute(self.what) {
+        static LOGGED: OnceAMinute = OnceAMinute::new();
+        if LOGGED.is_due(self.what) {
             tracing::warn!(
                 what = self.what,
                 error,
@@ -262,16 +264,4 @@ fn count_missed(what: &'static str) {
 
 fn generation_key(key: &str) -> String {
     format!("gen:{key}")
-}
-
-/// Whether nothing was logged about `what` in the last minute, by this process.
-fn first_this_minute(what: &'static str) -> bool {
-    static LOGGED_AT: LazyLock<DashMap<&'static str, i64>> = LazyLock::new(DashMap::new);
-    let now = Utc::now().timestamp();
-    let mut last = LOGGED_AT.entry(what).or_insert(0);
-    let first = now - *last >= 60;
-    if first {
-        *last = now;
-    }
-    first
 }

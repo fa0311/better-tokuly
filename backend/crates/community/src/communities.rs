@@ -182,7 +182,7 @@ impl Community {
         };
         let settings = req.settings.into_option().unwrap_or_default();
 
-        self.limit("create", user_id, 5, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_CREATE, user_id, 5, Duration::from_secs(3600)).await?;
         let icon_id = parse_opt_id(&req.icon_asset_id)?;
         let banner_id = parse_opt_id(&req.banner_asset_id)?;
         let icon = match icon_id {
@@ -322,10 +322,10 @@ impl Community {
         );
         let visibility_changed = edit.visibility.is_some_and(|v| v != current.visibility);
         let rules = edit.rules.as_ref().map(to_json).transpose()?;
-        self.limit("community-edit", actor, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_COMMUNITY_EDIT, actor, 30, Duration::from_secs(3600)).await?;
         if visibility_changed {
             // Every change walks all the threads of the community (search).
-            self.limit("visibility", current.id, 4, Duration::from_secs(24 * 3600)).await?;
+            self.limit(limits::COMMUNITY_VISIBILITY, current.id, 4, Duration::from_secs(24 * 3600)).await?;
         }
 
         let art: Vec<Uuid> = [&icon, &banner].into_iter().flatten().filter_map(|(id, _)| *id).collect();
@@ -556,7 +556,7 @@ impl Community {
         let community = &access.community;
         let actor = access.user_id.ok_or_else(permission_denied)?;
         ensure!(new_owner != actor, invalid, "CANNOT_TARGET_SELF", "you already own this community");
-        self.limit("transfer", actor, 10, Duration::from_secs(24 * 3600)).await?;
+        self.limit(limits::COMMUNITY_TRANSFER, actor, 10, Duration::from_secs(24 * 3600)).await?;
 
         let mut tx = self.core.db.begin().await?;
         lock(&mut tx, &format!("community:user:{new_owner}")).await?;

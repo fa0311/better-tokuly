@@ -3,12 +3,14 @@
 //! database of its own. Identity's services are registered next to this domain's, so
 //! tokens are exercised against RPCs of another domain through the real
 //! auth middleware.
+mod access_ends;
 mod apps;
 mod bot_owner_migration;
 mod bots;
 mod cleanup;
 mod common;
 mod concurrency;
+mod developer_scripts;
 mod hardening;
 mod mini_app_and_website;
 mod mini_app_authorization;

@@ -197,7 +197,8 @@ impl Admin {
         self.core
             .cache
             .rate_limit(
-                &format!("admin-sanction:{}", staff.id),
+                limits::ADMIN_SANCTION,
+                staff.id,
                 self.cfg.moderator_sanctions_per_hour,
                 std::time::Duration::from_secs(3600),
             )

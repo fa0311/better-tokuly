@@ -17,7 +17,7 @@ use tokuly_proto::{
 use tokuly_social::lock_copies::Hold;
 
 use crate::{
-    Notes, authors, content, copy, counts, drafts,
+    Notes, answers, authors, content, copy, counts, drafts,
     events::RemovalReason,
     hashtags, links,
     model::{NOTE_COLUMNS, NoteRow, note_topic, to_json},
@@ -64,7 +64,7 @@ impl Notes {
     /// Edits one of `user_id`'s notes and returns it as it is now.
     pub(crate) async fn edit_note(&self, user_id: Uuid, note_id: Uuid, edit: Edit) -> AppResult<NoteRow> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("notes:edit:{user_id}"), EDITS_PER_MINUTE, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::NOTES_EDIT, user_id, EDITS_PER_MINUTE, Duration::from_secs(60)).await?;
         let note = self.own_note(user_id, note_id).await?;
         ensure!(
             Utc::now() < note.created_at + chrono::Duration::minutes(EDIT_WINDOW_MINUTES),
@@ -87,6 +87,7 @@ impl Notes {
         // Everything from elsewhere before the transaction: who is mentioned now.
         let author = Viewer::load(core, Some(user_id)).await?;
         let mentioned = self.resolve_mentions(&author, &said.facts.handles).await?;
+        let asked = self.asked_bot(user_id, &mentioned).await?;
         let before: Vec<Uuid> = note.mentions().iter().filter_map(|m| Uuid::parse_str(&m.user_id).ok()).collect();
         let mut newly: Vec<Uuid> = mentioned.iter().map(|person| person.user_id).collect();
         newly.retain(|person| *person != user_id && !before.contains(person));
@@ -169,6 +170,9 @@ impl Notes {
         hashtags::link(&mut tx, current.id, &added, current.listed, updated.adults_only).await?;
         sqlx::query("DELETE FROM note_mentions WHERE note_id = $1").bind(current.id).execute(&mut *tx).await?;
         save_mentions(&mut tx, current.id, &mentioned).await?;
+        if updated.text != current.text {
+            answers::edited(&mut tx, &updated, asked).await?;
+        }
         if updated.is_listed() {
             outbound::index(&mut *tx, search_doc(&updated, &actor)).await?;
         }

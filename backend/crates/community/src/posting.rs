@@ -247,10 +247,19 @@ impl Community {
         let hour = Duration::from_secs(3600);
         let mut allowed = Vec::with_capacity(recipients.len());
         for recipient in recipients {
-            let pair = format!("community:mention:{author}:{recipient}");
-            let all = format!("community:mentions:{author}");
-            if self.core.cache.rate_limit(&pair, MENTIONS_PER_PAIR_PER_HOUR, hour).await.is_ok()
-                && self.core.cache.rate_limit(&all, MENTIONS_PER_AUTHOR_PER_HOUR, hour).await.is_ok()
+            let pair = format!("{author}:{recipient}");
+            if self
+                .core
+                .cache
+                .rate_limit(limits::COMMUNITY_MENTION, pair, MENTIONS_PER_PAIR_PER_HOUR, hour)
+                .await
+                .is_ok()
+                && self
+                    .core
+                    .cache
+                    .rate_limit(limits::COMMUNITY_MENTIONS, author, MENTIONS_PER_AUTHOR_PER_HOUR, hour)
+                    .await
+                    .is_ok()
             {
                 allowed.push(recipient);
             }
@@ -264,8 +273,8 @@ impl Community {
     pub(crate) async fn admit_post(&self, access: &Access, channel: &ChannelRow) -> AppResult<Slot> {
         let member = access.require_member()?;
         let user_id = member.user_id;
-        self.limit("post", user_id, self.cfg.posts_per_minute, Duration::from_secs(60)).await?;
-        self.limit("post-hour", user_id, self.cfg.posts_per_hour, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_POST, user_id, self.cfg.posts_per_minute, Duration::from_secs(60)).await?;
+        self.limit(limits::COMMUNITY_POST_HOUR, user_id, self.cfg.posts_per_hour, Duration::from_secs(3600)).await?;
         if channel.slow_mode_seconds <= 0 || staff_exempt(access, channel.anonymous) {
             return Ok(Slot(None));
         }

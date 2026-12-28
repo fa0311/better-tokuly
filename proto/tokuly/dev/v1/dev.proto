@@ -11,12 +11,15 @@ syntax = "proto3";
 // - a webhook: Tokuly calls your server when something happens to you.
 //
 // Every token is sent as `Authorization: Bearer <token>` and limited to its
-// scopes. A scope is `<domain>:read` or `<domain>:write` (writing includes
-// reading), where the domain is the package of the RPC (`tokuly.geo.v1` →
-// `geo`). What each RPC needs is written down per RPC and listed by
+// scopes. A scope is `<domain>:<power>`, where the domain is the package of
+// the RPC (`tokuly.geo.v1` → `geo`) and the power is `read`, `write` (which
+// includes `read`) or a name of its own for what writing leaves out
+// (`live:broadcast`), which includes nothing and nothing includes. What each
+// RPC needs is written down per RPC and listed by
 // `ReferenceService`: usually reading or writing its own domain, sometimes
 // a second scope as well (what carries location also needs `geo:read`, the
-// notification inbox also `chat:read` and `geo:read`). An RPC that has not
+// notification inbox also `chat:read` and `geo:read`), or either of two
+// (leaving an audio room: `spaces:write` or `spaces:join`). An RPC that has not
 // been given scopes cannot be called with a token at all
 // (TOKEN_NOT_ALLOWED). A token without a scope gets `permission_denied`
 // with reason INSUFFICIENT_SCOPE (and the scope in `x-tokuly-scope`).
@@ -73,18 +76,27 @@ service TokenService {
 
 // One scope, as shown on the token form and the consent screen.
 message ScopeInfo {
-  // `<domain>:read` or `<domain>:write`; for mini apps also `profile`,
-  // `friends` and `account`, which open no API.
+  reserved 3;
+  reserved "write";
+  // `<domain>:<power>`; for mini apps also `profile`, `friends` and
+  // `account`, which open no API.
   string scope = 1;
   // Empty for those three.
   string domain = 2;
-  // True for `:write` (which includes `:read`).
-  bool write = 3;
+  // What it allows in the domain: `read`, `write`, or a power with a name of
+  // its own (`broadcast`). Empty for those three.
+  string power = 6;
+  // The other scopes it includes (`<domain>:read` for `<domain>:write`).
+  // Asking for one of them beside it is asking for nothing more.
+  repeated string includes = 7;
   // What the scope lets a program do, in plain words.
   tokuly.common.v1.LocalizedText description = 4;
   // Scopes over location, private messages, money and the account itself;
   // clients set them apart on the consent screen.
   bool sensitive = 5;
+  // A bot's token may hold it (`BotService.CreateBotToken` refuses others
+  // with SCOPE_NOT_FOR_BOTS).
+  bool for_bots = 8;
 }
 
 message ListScopesRequest {}
@@ -186,7 +198,10 @@ message GetCurrentTokenResponse {
 
 // ───────────────────────────── OAuth applications ─────────────────────────────
 
-// Registering OAuth 2.1 applications (the developer's side). Session only.
+// Registering OAuth 2.1 applications (the developer's side). Session only,
+// except `GetApp` and `ListApps`, which the owner's own token may call with
+// `dev:apps` (another application's gets OWN_TOKEN_REQUIRED), and
+// `ProveAppWebhookHost`.
 service AppService {
   // Registers an application. A confidential client gets its client secret
   // in the response, once. Errors: APP_NAME_INVALID, DESCRIPTION_TOO_LONG,
@@ -602,7 +617,9 @@ message RevokeAuthorizedAppResponse {}
 // ───────────────────────────── bots ─────────────────────────────
 
 // Bots: accounts of their own that act through the API, each owned by the
-// person who created it. Session only. Every RPC that names a bot fails
+// person who created it. Session only, except `GetBot`, `ListBots`,
+// `UpdateBot` and `SetBotDisabled`, which the owner's own token may call with
+// `dev:apps`. Every RPC that names a bot fails
 // with BOT_NOT_FOUND unless the caller owns it.
 service BotService {
   // Creates a bot account. Errors: HANDLE_INVALID, HANDLE_RESERVED,
@@ -624,7 +641,7 @@ service BotService {
   rpc DeleteBot(DeleteBotRequest) returns (DeleteBotResponse);
   // Creates a token that acts as the bot (`tkl_bot_…`, shown once). A bot
   // token holds no wallet scope and cannot write `geo`, `school` or
-  // `federation`; it writes everywhere else a person does. The bot answers
+  // `federation`; it holds every other scope (`ScopeInfo.for_bots`). The bot answers
   // to its owner: whoever is in a block with the owner is in one with the bot.
   // Errors: as `TokenService.CreateToken`, SCOPE_NOT_FOR_BOTS.
   rpc CreateBotToken(CreateBotTokenRequest) returns (CreateBotTokenResponse);
@@ -1183,6 +1200,8 @@ enum ApiAccess {
   // Needs the scope in `ApiMethod.scope`, in a token the person made for
   // themselves or their bot: not in one of an application they allowed.
   API_ACCESS_OWN_TOKEN = 4;
+  // Needs one of the scopes in `ApiMethod.scope`, whichever.
+  API_ACCESS_ANY_SCOPE = 5;
 }
 
 message ApiMethod {
@@ -1199,8 +1218,9 @@ message ApiMethod {
   bool client_streaming = 7;
   bool server_streaming = 8;
   ApiAccess access = 9;
-  // The scopes needed when `access` is SCOPE or OWN_TOKEN, space separated: usually one
-  // (`<domain>:read` or `<domain>:write`), more where an RPC of one domain
+  // The scopes needed when `access` is SCOPE or OWN_TOKEN, those of which one
+  // is enough when it is ANY_SCOPE, space separated: usually one
+  // (`<domain>:<power>`, see `ScopeInfo`), more where an RPC of one domain
   // carries another's data (`feed:read geo:read`).
   string scope = 10;
   // JSON Schema (2020-12) of the request and response in their JSON form,
@@ -1305,7 +1325,9 @@ message GetUsageResponse {
 // scope shows any application.
 //
 // Session only, except `ListMiniAppScopes`, `GetMiniApp` and `ListMiniApps`,
-// which any token may call. The latter two answer every token the same, whoever
+// which any token may call, and `GetMiniAppReview`, `SetMiniAppManifest` and
+// `SubmitMiniApp`, which the owner's own token may call with `dev:apps`. `GetMiniApp` and
+// `ListMiniApps` answer every token the same, whoever
 // it acts for: approved mini apps that are not for adults only, and nothing of
 // what the person allowed or opened.
 service MiniAppService {
@@ -1838,9 +1860,7 @@ message AppPayment {
 message RequestAppPaymentRequest {
   // The application. With an OAuth token: empty, or the token's own.
   string app_id = 1;
-  // At most what the server takes for one payment (`max_app_payment`), and at
-  // least so many that a coin is left for the owner after the fee, which is
-  // rounded up (2, at a fee of 30 %).
+  // At most what the server takes for one payment (`max_app_payment`).
   int64 amount = 2 [
     (buf.validate.field).int64 = {
       gte: 1

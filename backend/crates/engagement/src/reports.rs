@@ -151,11 +151,7 @@ impl Engagement {
         );
         self.core
             .cache
-            .rate_limit(
-                &format!("engagement:report:{reporter_id}"),
-                self.cfg.reports_per_hour,
-                Duration::from_secs(3600),
-            )
+            .rate_limit(limits::ENGAGEMENT_REPORT, reporter_id, self.cfg.reports_per_hour, Duration::from_secs(3600))
             .await?;
 
         for asset_id in evidence {

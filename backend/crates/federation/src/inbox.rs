@@ -15,7 +15,7 @@
 //! - `Follow` of an account that federates (accepted, or kept for the owner of
 //!   a locked account to answer, as [`tokuly_social::admission`] says; rejected
 //!   when that account blocked the follower or has as many followers as
-//!   allowed), and `Undo` of it;
+//!   allowed, or the follow was taken back before it arrived), and `Undo` of it;
 //! - `Accept` and `Reject` of a Follow sent from here (`following`);
 //! - `Create` and `Update` of a public post (a `Note` or a poll) by the
 //!   signer itself, taken only while someone here has an accepted follow of
@@ -36,6 +36,7 @@ use std::time::Duration;
 
 use axum::http::{HeaderMap, Method, StatusCode};
 use serde_json::Value;
+use sqlx::PgConnection;
 use tokuly_core::prelude::*;
 use tokuly_social::admission::{self, Outcome};
 
@@ -54,6 +55,7 @@ use crate::{
     polls,
     remote::{self, FetchError, RemoteActor, authority},
     signatures::{MAX_SKEW, SignedRequest, Verified},
+    taken_back::{follow_was_taken_back, hold, usable_id, was_taken_back},
 };
 
 /// The largest activity accepted.
@@ -179,6 +181,15 @@ fn allowed_while_suspended(signer: &RemoteActor, activity: &Value) -> bool {
 /// The longest content-warning line kept.
 const MAX_WARNING_CHARS: usize = 100;
 
+/// Whether `actor_uri` blocks `user_id`.
+async fn blocks(tx: &mut PgConnection, actor_uri: &str, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2)")
+        .bind(user_id)
+        .bind(actor_uri)
+        .fetch_one(tx)
+        .await?)
+}
+
 impl Federation {
     /// Handles one posted activity; the status (and a word for logs) to answer with.
     pub(crate) async fn receive(&self, request: Delivered<'_>) -> Answer {
@@ -194,7 +205,7 @@ impl Federation {
         if let Some(ip) = &request.client_ip {
             self.core
                 .cache
-                .rate_limit(&format!("federation:inbox:ip:{ip}"), POSTS_PER_ADDRESS_PER_MINUTE, Duration::from_secs(60))
+                .rate_limit(limits::FEDERATION_INBOX_IP, ip, POSTS_PER_ADDRESS_PER_MINUTE, Duration::from_secs(60))
                 .await
                 .map_err(|_| (StatusCode::TOO_MANY_REQUESTS, "slow down"))?;
         }
@@ -261,7 +272,8 @@ impl Federation {
         self.core
             .cache
             .rate_limit(
-                &format!("federation:inbox:host:{host}"),
+                limits::FEDERATION_INBOX_HOST,
+                host,
                 self.cfg.inbox_per_host_per_minute,
                 Duration::from_secs(60),
             )
@@ -333,18 +345,17 @@ impl Federation {
         };
         let object = &activity["object"];
         let undone = as2::type_among(object, &["Block", "Like", "Announce", "Follow"]);
+        let only_named = object.is_string() || (undone.is_some() && object["object"].is_null());
         match as2::type_among(activity, ACTIVITIES) {
             Some("Follow") => self.followed(inbox_of, signer, activity).await,
-            Some("Undo") if undone == Some("Block") => self.blocked_by(signer, id_of(&object["object"]), false).await,
+            Some("Undo") if only_named => self.undone_by_id(signer, activity).await,
+            Some("Undo") if undone == Some("Block") => {
+                self.blocked_by(signer, id_of(&object["object"]), object["id"].as_str(), false).await
+            }
             Some("Undo") if matches!(undone, Some("Like" | "Announce")) => self.undone(signer, object).await,
             Some("Undo") if undone == Some("Follow") => self.unfollowed(signer, activity).await,
-            // Only an ID: a follow, or a like or boost, of this actor's.
-            Some("Undo") if object.is_string() => match self.unfollowed(signer, activity).await? {
-                (_, "ignored") => self.undone(signer, object).await,
-                answer => Ok(answer),
-            },
             Some(kind @ ("Like" | "Announce")) => {
-                let Some(note_id) = id_of(object).and_then(|object| self.our_note(object)) else {
+                let Some(note) = id_of(object).and_then(|object| self.our_note(object)) else {
                     // A boost of someone else's post: a later step.
                     return Ok((StatusCode::ACCEPTED, "ignored"));
                 };
@@ -357,7 +368,7 @@ impl Federation {
                 let incoming = Incoming {
                     kind: if kind == "Like" { Kind::Like } else { Kind::Announce },
                     activity_id,
-                    note_id: Some(note_id),
+                    note: Some(note),
                     user_id: None,
                     url: "",
                     text: "",
@@ -369,7 +380,7 @@ impl Federation {
             }
             Some("Accept") => self.follow_answered(signer, activity, true).await,
             Some("Reject") => self.follow_answered(signer, activity, false).await,
-            Some("Block") => self.blocked_by(signer, id_of(object), true).await,
+            Some("Block") => self.blocked_by(signer, id_of(object), activity["id"].as_str(), true).await,
             Some("Create") => self.posted(signer, activity, false).await,
             Some("Update") if as2::type_among(object, ACTORS).is_none() => self.posted(signer, activity, true).await,
             // The account itself reads otherwise now. Nobody writes another's.
@@ -406,12 +417,7 @@ impl Federation {
             }
             Some("Delete") => {
                 let Some(uri) = id_of(object) else { return Ok((StatusCode::BAD_REQUEST, "no object")) };
-                // Whoever deletes a post deletes only their own.
-                let mut tx = self.core.db.begin().await?;
-                self.timeline().delete(&mut tx, &signer.uri, uri).await?;
-                tx.commit().await?;
-                // A reply or mention it was goes too.
-                self.post_withdrawn(signer, uri).await?;
+                self.post_gone(signer, uri).await?;
                 Ok((StatusCode::ACCEPTED, "deleted"))
             }
             _ => Ok((StatusCode::ACCEPTED, "ignored")),
@@ -438,9 +444,9 @@ impl Federation {
         // A vote is addressed to the poll's author alone, and is never a reply. It is final: no edit of one is taken.
         // What names itself and answers no note of ours (a picture with a title, say) is a post like any other.
         if let Some(choice) = polls::vote_of(object)
-            && let Some(note_id) = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent))
+            && let Some(note) = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent))
         {
-            if !edit && self.voted(signer, note_id, choice).await? == polls::Voted::TooOften {
+            if !edit && self.voted(signer, note, choice).await? == polls::Voted::TooOften {
                 return Ok((StatusCode::TOO_MANY_REQUESTS, "slow down"));
             }
             // The same whether it counts or not: why it does not (a block, say) is not told.
@@ -449,15 +455,12 @@ impl Federation {
         // Followers-only and direct posts are not public: nothing of them is
         // taken. One narrowed afterwards (its Update) goes as its Delete
         // would: out of the timelines, and as a reply or mention it no
-        // longer counts.
+        // longer counts. Its Create may still be on its way.
         if !is_public(object) {
             if !edit {
                 return Ok((StatusCode::ACCEPTED, "ignored"));
             }
-            let mut tx = self.core.db.begin().await?;
-            self.timeline().delete(&mut tx, &signer.uri, uri).await?;
-            tx.commit().await?;
-            self.post_withdrawn(signer, uri).await?;
+            self.post_gone(signer, uri).await?;
             return Ok((StatusCode::ACCEPTED, "narrowed"));
         }
         // A reply to a note of ours, mentions of accounts here: told to
@@ -488,6 +491,9 @@ impl Federation {
         }
         let post = self.post_of(signer, uri, object, said);
         let mut tx = self.core.db.begin().await?;
+        if !edit && was_taken_back(&mut tx, &signer.uri, uri).await? {
+            return Ok((StatusCode::ACCEPTED, "taken back"));
+        }
         // Only what is really stored counts towards the account's cap: a
         // repeat (one delivery per inbox), an older version, or an edit of a post never taken, does not. Nor do a poll's
         // new counts, which Misskey sends with every vote: they are no post of its author's.
@@ -519,11 +525,11 @@ impl Federation {
         let url = self.original_url(signer, uri, object);
         let reply_to = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent));
         let mut told = Vec::new();
-        if let Some(note_id) = reply_to {
+        if let Some(note) = reply_to {
             let incoming = Incoming {
                 kind: Kind::Reply,
                 activity_id: uri,
-                note_id: Some(note_id),
+                note: Some(note),
                 user_id: None,
                 url: &url,
                 text: &text,
@@ -533,7 +539,7 @@ impl Federation {
             };
             self.interacted(signer, incoming).await?;
             let author: Option<Uuid> = sqlx::query_scalar("SELECT author_id FROM federation_notes WHERE note_id = $1")
-                .bind(note_id)
+                .bind(note.note_id)
                 .fetch_optional(&self.core.db)
                 .await?;
             told.extend(author);
@@ -559,7 +565,7 @@ impl Federation {
             let incoming = Incoming {
                 kind: Kind::Mention,
                 activity_id: uri,
-                note_id: None,
+                note: None,
                 user_id: Some(user_id),
                 url: &url,
                 text: &text,
@@ -592,7 +598,8 @@ impl Federation {
             ("minute", self.cfg.posts_per_actor_per_minute, Duration::from_secs(60)),
             ("day", self.cfg.posts_per_actor_per_day, Duration::from_secs(24 * 3600)),
         ] {
-            match self.core.cache.rate_limit(&format!("federation:posts:{cap}:{actor_uri}"), max, window).await {
+            match self.core.cache.rate_limit(limits::FEDERATION_POSTS, format!("{cap}:{actor_uri}"), max, window).await
+            {
                 Ok(()) => {}
                 Err(e) if e.reason == "RATE_LIMITED" => return Ok(Some(cap)),
                 Err(e) => return Err(e),
@@ -684,8 +691,10 @@ impl Federation {
         // What becomes of the follow is the same question as for one of this server.
         let admitted = admission::admit_from_elsewhere(&self.core, user_id).await?;
         let mut tx = self.core.db.begin().await?;
+        hold(&mut tx, &signer.uri, follow_id).await?;
         // Follows of one account are counted and stored one at a time.
         hold_followers(&mut tx, user_id).await?;
+        let taken_back = follow_was_taken_back(&mut tx, &signer.uri, user_id, follow_id).await?;
         // Blocked either way: no follow.
         let (blocked, already, waiting): (bool, bool, i64) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $2)
@@ -700,7 +709,7 @@ impl Federation {
         // Nobody newly follows an account here that moved (FEP-7628), or asks to.
         // Who waits counts too, so that approving one can never go over.
         let full = follow_counts(&mut *tx, user_id).await?.followers + waiting >= self.cfg.max_followers;
-        let outcome = if blocked || policy.refuses_follows() || moved {
+        let outcome = if blocked || policy.refuses_follows() || moved || taken_back {
             None
         } else if already {
             Some(Outcome::Follows)
@@ -745,7 +754,7 @@ impl Federation {
             .bind(follow_id)
             .execute(&mut *tx)
             .await?;
-        } else if moved {
+        } else if moved || taken_back {
             // Its server is told that it does not follow: nor does it here.
             end(&mut tx, user_id, &signer.uri, None).await?;
         }
@@ -767,39 +776,90 @@ impl Federation {
     /// `Undo` of a `Follow`, one that stands or one that still waits.
     async fn unfollowed(&self, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
         let object = &activity["object"];
-        // Only the Follow's ID: it must be one this actor sent.
-        let follow_id = object.as_str();
-        let user_id: Option<Uuid> = match follow_id {
-            Some(follow_id) => {
-                sqlx::query_scalar(
-                    "SELECT user_id FROM federation_followers WHERE actor_uri = $1 AND follow_id = $2
-                     UNION ALL SELECT user_id FROM federation_follow_requests WHERE actor_uri = $1 AND follow_id = $2
-                     LIMIT 1",
-                )
-                .bind(&signer.uri)
-                .bind(follow_id)
-                .fetch_optional(&self.core.db)
-                .await?
-            }
-            None => {
-                if object["actor"].as_str().is_some_and(|actor| actor != signer.uri) {
-                    return Ok((StatusCode::BAD_REQUEST, "someone else's follow"));
-                }
-                match id_of(&object["object"]).and_then(|target| self.urls.actor_id(target)) {
-                    Some(actor_id) => self.account_of_actor(actor_id).await?,
-                    None => None,
-                }
-            }
+        if object["actor"].as_str().is_some_and(|actor| actor != signer.uri) {
+            return Ok((StatusCode::BAD_REQUEST, "someone else's follow"));
+        }
+        let Some(user_id) = (match id_of(&object["object"]).and_then(|target| self.urls.actor_id(target)) {
+            Some(actor_id) => self.account_of_actor(actor_id).await?,
+            None => None,
+        }) else {
+            return Ok((StatusCode::ACCEPTED, "ignored"));
         };
-        let Some(user_id) = user_id else { return Ok((StatusCode::ACCEPTED, "ignored")) };
         let mut tx = self.core.db.begin().await?;
+        if let Some(follow_id) = usable_id(object["id"].as_str())
+            && self.undone_before(&mut tx, signer, activity, follow_id).await?
+        {
+            return Ok((StatusCode::ACCEPTED, "ignored"));
+        }
         hold_followers(&mut tx, user_id).await?;
-        let ended = end(&mut tx, user_id, &signer.uri, follow_id).await?;
+        let ended = end(&mut tx, user_id, &signer.uri, None).await?;
+        // It may be on its way, unless a `Block` ended it (Misskey sends both): while that stands every follow is
+        // refused, and one that comes after it is new.
+        if ended.is_none() && !blocks(&mut tx, &signer.uri, user_id).await? {
+            self.remember_follow_taken_back(&mut tx, signer, user_id).await?;
+        }
         tx.commit().await?;
         if ended.as_ref().is_some_and(|ended| ended.asked) {
             admission::elsewhere_changed(&self.core, user_id).await;
         }
         Ok((StatusCode::ACCEPTED, if ended.is_some() { "unfollowed" } else { "ignored" }))
+    }
+
+    /// `Undo` of something named by its ID alone, or without saying of what: a follow, a block, a like or a boost of this
+    /// actor's, or what has not arrived yet.
+    async fn undone_by_id(&self, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
+        let Some(id) = usable_id(id_of(&activity["object"])) else { return Ok((StatusCode::ACCEPTED, "ignored")) };
+        let mut tx = self.core.db.begin().await?;
+        if self.undone_before(&mut tx, signer, activity, id).await? {
+            return Ok((StatusCode::ACCEPTED, "ignored"));
+        }
+        hold(&mut tx, &signer.uri, id).await?;
+        let followed: Option<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM federation_followers WHERE actor_uri = $1 AND follow_id = $2
+             UNION ALL SELECT user_id FROM federation_follow_requests WHERE actor_uri = $1 AND follow_id = $2
+             LIMIT 1",
+        )
+        .bind(&signer.uri)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(user_id) = followed {
+            hold_followers(&mut tx, user_id).await?;
+            let ended = end(&mut tx, user_id, &signer.uri, Some(id)).await?;
+            tx.commit().await?;
+            if ended.is_some_and(|ended| ended.asked) {
+                admission::elsewhere_changed(&self.core, user_id).await;
+            }
+            return Ok((StatusCode::ACCEPTED, "unfollowed"));
+        }
+        let unblocked = sqlx::query("DELETE FROM federation_blocked_by WHERE actor_uri = $1 AND activity_id = $2")
+            .bind(&signer.uri)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        let withdrawn = self.withdraw_interactions(&mut tx, signer, id, &["like", "announce"]).await?;
+        self.remember_taken_back(&mut tx, signer, id).await?;
+        tx.commit().await?;
+        let answer = match (unblocked, withdrawn) {
+            (1.., _) => "unblocked",
+            (_, true) => "withdrawn",
+            _ => "ignored",
+        };
+        Ok((StatusCode::ACCEPTED, answer))
+    }
+
+    /// The signer deleted its post `uri`, or it is no longer public: it is in no timeline, and the reply or mention it
+    /// was no longer counts. Whoever deletes a post deletes only their own.
+    async fn post_gone(&self, signer: &RemoteActor, uri: &str) -> AppResult<()> {
+        let Some(uri) = usable_id(Some(uri)) else { return Ok(()) };
+        let mut tx = self.core.db.begin().await?;
+        hold(&mut tx, &signer.uri, uri).await?;
+        self.timeline().delete(&mut tx, &signer.uri, uri).await?;
+        self.withdraw_interactions(&mut tx, signer, uri, &["reply", "mention"]).await?;
+        self.remember_taken_back(&mut tx, signer, uri).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Removes a follower (`block`: for good) and tells their server.

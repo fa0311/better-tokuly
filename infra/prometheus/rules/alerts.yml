@@ -32,7 +32,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "Valkey does not answer"
-          description: "The exporter cannot reach Valkey: sign-in checks, rate limits and presence fail."
+          description: "The exporter cannot reach Valkey: nobody can sign in, sign up or pay, and presence is missing. Other rate limits are not applied until it is back."
       - alert: ContainerRestarting
         expr: changes(container_start_time_seconds{service!=""}[15m]) >= 3
         labels: { severity: warning }
@@ -173,7 +173,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Valkey uses {{ $value | humanizePercentage }} of its memory"
-          description: "At `maxmemory` Valkey refuses writes (it never evicts): rate limits and sign-outs fail. Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env`."
+          description: "At `maxmemory` Valkey refuses writes (it never evicts): signing in, paying and signing out fail, and other rate limits are not applied. Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env`."
       - alert: ValkeyAtMaxMemory
         expr: redis_memory_used_bytes / (redis_memory_max_bytes > 0) > 0.97
         for: 2m
@@ -181,6 +181,14 @@ groups:
         annotations:
           summary: "Valkey is full and refuses writes"
           description: "Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env` and run `docker compose up -d`."
+      # A few happen on a busy machine; every request to the API is counted, so an outage passes this at once.
+      - alert: LimitsNotCounted
+        expr: sum(increase(tokuly_limits_uncounted_total[5m])) > 20
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanize }} calls in five minutes could not be counted against their rate limits"
+          description: "Valkey does not answer the backend in time. Limits in front of accounts, money and other people's servers refuse (`refused`), so signing in and paying fail; the others let everything through (`let_through`). See ValkeyDown and ValkeyAtMaxMemory; if neither fires, Valkey is overloaded or cut off from the backend. The backend's log names the limits (`a rate limit could not count`)."
 
   - name: host
     rules:

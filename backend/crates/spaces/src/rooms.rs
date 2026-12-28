@@ -393,90 +393,95 @@ impl Spaces {
 
     // ───────────────────────────── creating ─────────────────────────────
 
-    /// Creates a room: scheduled, or live at once with the host inside.
+    /// Creates a room that is live at once, with the host inside.
     pub(crate) async fn create_space(
         &self,
         user_id: Uuid,
         request: pb::CreateSpaceRequest,
-    ) -> AppResult<(SpaceRow, Option<pb::AudioCredentials>)> {
+    ) -> AppResult<(SpaceRow, pb::AudioCredentials)> {
         let core = &self.core;
         let title = rules::title(&request.title)?;
         let tags = rules::tags(&request.tags)?;
         let language = rules::language(&request.language)?;
         let audience = audience_of(request.audience)?;
-        let scheduled_at = match request.scheduled_at.as_option() {
-            Some(at) => Some(rules::schedule(from_ts(at), now(), self.cfg.max_schedule_days)?),
-            None => None,
-        };
         let invitees = self.invitable(user_id, user_id, &request.invitee_ids).await?;
-        if scheduled_at.is_none() {
-            self.require_audio()?;
-            ensure!(
-                !self.is_hosting(user_id).await?,
-                precondition,
-                "ALREADY_HOSTING",
-                "a host runs one live room at a time"
-            );
+        self.require_audio()?;
+        if self.is_hosting(user_id).await? {
+            return Err(already_hosting());
         }
         self.limit(Limit::CreateRoom, user_id).await?;
+        // The host is told off if they do this all the time, and the audio
+        // must be there before anyone is told.
+        self.limit(Limit::GoLive, user_id).await?;
         let host = tokuly_identity::summary(core, user_id).await?;
         let space_id = new_id();
         let venue = Venue::Space(space_id);
-
-        let Some(scheduled_at) = scheduled_at else {
-            // Live at once: the host is told off if they do this all the
-            // time, and the audio must be there before anyone is told.
-            self.limit(Limit::GoLive, user_id).await?;
-            self.open_room(venue).await?;
-            let enter = || async {
-                let mut tx = core.db.begin().await?;
-                lock_presence(&mut tx, user_id).await?;
-                // Settled before anything is given up for the new room: a
-                // second request racing this one must not take the host out
-                // of the room the first one opened.
-                let hosting: bool =
-                    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM spaces WHERE host_id = $1 AND state = $2)")
-                        .bind(user_id)
-                        .bind(state::LIVE)
-                        .fetch_one(&mut *tx)
-                        .await?;
-                if hosting {
-                    return Err(already_hosting());
-                }
-                ensure_nowhere_else(&mut tx, user_id, venue).await?;
-                sqlx::query(
-                    "INSERT INTO spaces (id, host_id, title, tags, language, audience, state, room, started_at)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())",
-                )
-                .bind(space_id)
-                .bind(user_id)
-                .bind(&title)
-                .bind(&tags)
-                .bind(&language)
-                .bind(audience)
-                .bind(state::LIVE)
-                .bind(venue.room())
-                .execute(&mut *tx)
-                .await?;
-                let space = self.go_live(&mut tx, space_id, user_id, false).await?;
-                let invited = self.invite_in_tx(&mut tx, &space, user_id, &host, &invitees).await?;
-                tx.commit().await?;
-                Ok((space, invited))
-            };
-            let created: AppResult<(SpaceRow, Invited)> = self.entering(user_id, venue, enter).await;
-            let (space, invited) = match created {
-                Ok(created) => created,
-                Err(e) => {
-                    // Nobody will ever enter the room that was prepared.
-                    self.close_room(venue).await;
-                    // The index on live rooms caught a second one racing in.
-                    return Err(if e.is_already_exists() { already_hosting() } else { e });
-                }
-            };
-            self.announce_invitations(&space, &host, &invited.announced).await;
-            let credentials = self.credentials(venue, user_id, &notices::name_of(&host), role::HOST)?;
-            return Ok((space, Some(credentials)));
+        self.open_room(venue).await?;
+        let enter = || async {
+            let mut tx = core.db.begin().await?;
+            lock_presence(&mut tx, user_id).await?;
+            // Settled before anything is given up for the new room: a
+            // second request racing this one must not take the host out
+            // of the room the first one opened.
+            let hosting: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM spaces WHERE host_id = $1 AND state = $2)")
+                    .bind(user_id)
+                    .bind(state::LIVE)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if hosting {
+                return Err(already_hosting());
+            }
+            ensure_nowhere_else(&mut tx, user_id, venue).await?;
+            sqlx::query(
+                "INSERT INTO spaces (id, host_id, title, tags, language, audience, state, room, started_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())",
+            )
+            .bind(space_id)
+            .bind(user_id)
+            .bind(&title)
+            .bind(&tags)
+            .bind(&language)
+            .bind(audience)
+            .bind(state::LIVE)
+            .bind(venue.room())
+            .execute(&mut *tx)
+            .await?;
+            let space = self.go_live(&mut tx, space_id, user_id, false).await?;
+            let invited = self.invite_in_tx(&mut tx, &space, user_id, &host, &invitees).await?;
+            tx.commit().await?;
+            Ok((space, invited))
         };
+        let created: AppResult<(SpaceRow, Invited)> = self.entering(user_id, venue, enter).await;
+        let (space, invited) = match created {
+            Ok(created) => created,
+            Err(e) => {
+                // Nobody will ever enter the room that was prepared.
+                self.close_room(venue).await;
+                // The index on live rooms caught a second one racing in.
+                return Err(if e.is_already_exists() { already_hosting() } else { e });
+            }
+        };
+        self.announce_invitations(&space, &host, &invited.announced).await;
+        let credentials = self.credentials(venue, user_id, &notices::name_of(&host), role::HOST)?;
+        Ok((space, credentials))
+    }
+
+    /// Plans a room that waits for its host to start it.
+    pub(crate) async fn schedule_space(&self, user_id: Uuid, request: pb::ScheduleSpaceRequest) -> AppResult<SpaceRow> {
+        let core = &self.core;
+        let title = rules::title(&request.title)?;
+        let tags = rules::tags(&request.tags)?;
+        let language = rules::language(&request.language)?;
+        let audience = audience_of(request.audience)?;
+        let Some(at) = request.scheduled_at.as_option() else {
+            bail!(invalid, "INVALID_SCHEDULE", "a planned room has a planned start");
+        };
+        let scheduled_at = rules::schedule(from_ts(at), now(), self.cfg.max_schedule_days)?;
+        let invitees = self.invitable(user_id, user_id, &request.invitee_ids).await?;
+        self.limit(Limit::CreateRoom, user_id).await?;
+        let host = tokuly_identity::summary(core, user_id).await?;
+        let space_id = new_id();
 
         let mut tx = core.db.begin().await?;
         // Serializes one host's scheduling, so the limit holds.
@@ -508,7 +513,7 @@ impl Spaces {
         .bind(&language)
         .bind(audience)
         .bind(state::SCHEDULED)
-        .bind(venue.room())
+        .bind(Venue::Space(space_id).room())
         .bind(scheduled_at)
         .fetch_one(&mut *tx)
         .await?;
@@ -518,7 +523,7 @@ impl Spaces {
         let invited = self.invite_in_tx(&mut tx, &space, user_id, &host, &invitees).await?;
         tx.commit().await?;
         self.announce_invitations(&space, &host, &invited.announced).await;
-        Ok((space, None))
+        Ok(space)
     }
 
     /// Changes a room's title, tags and language, and — while it is still

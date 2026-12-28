@@ -4,7 +4,7 @@
 //! - `GET /ap/users/<id>` — the actor; `/outbox` (`?page=true[&before=<note>]`),
 //!   `/followers` and `/following` (counts only), `POST /inbox`
 //! - `POST /ap/inbox` — the shared inbox
-//! - `GET /ap/notes/<id>` — a published note, or a Tombstone (410)
+//! - `GET /ap/notes/<id>`, and `/<n>` for its `n`-th publication after the first — a published note, or a Tombstone (410)
 //! - `GET /ap/actor` — the server's actor, whose key signs fetches
 //! - `GET /.well-known/nodeinfo`, `GET /nodeinfo/2.1` — NodeInfo (`nodeinfo`)
 //!
@@ -13,7 +13,7 @@
 //! for an account that does not exist. Of a suspended account WebFinger and the
 //! actor answer, and the actor says that it is suspended; the rest is refused
 //! (403), which tells nobody that anything is gone.
-use std::time::Duration;
+use std::{cmp::Ordering, time::Duration};
 
 use axum::{
     Extension, Router,
@@ -31,7 +31,7 @@ use webfinger_rs::WebFingerRequest;
 use crate::{
     Federation,
     accounts::follow_counts,
-    documents::{self, OUTBOX_PAGE},
+    documents::{self, OUTBOX_PAGE, Published},
     inbox::{Delivered, MAX_ACTIVITY_BYTES},
 };
 
@@ -50,7 +50,7 @@ pub(crate) fn routes(federation: Federation) -> Router {
         .route("/ap/users/{id}/following", get(following))
         .route("/ap/users/{id}/inbox", post(personal_inbox))
         .route("/ap/inbox", post(shared_inbox))
-        .route("/ap/notes/{id}", get(note))
+        .route("/ap/notes/{*publication}", get(note))
         .layer(DefaultBodyLimit::max(MAX_ACTIVITY_BYTES))
         .with_state(federation)
 }
@@ -82,7 +82,7 @@ async fn admit(federation: &Federation, client: &Option<Extension<ClientMeta>>) 
         let limited = federation
             .core
             .cache
-            .rate_limit(&format!("federation:read:{ip}"), READS_PER_ADDRESS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::FEDERATION_READ, ip, READS_PER_ADDRESS_PER_MINUTE, Duration::from_secs(60))
             .await;
         if limited.is_err() {
             return Err(StatusCode::TOO_MANY_REQUESTS.into_response());
@@ -316,14 +316,15 @@ async fn following(
 async fn note(
     State(federation): State<Federation>,
     client: Option<Extension<ClientMeta>>,
-    Path(id): Path<String>,
+    Path(publication): Path<String>,
 ) -> Response {
     if let Err(response) = admit(&federation, &client).await {
         return response;
     }
-    let Ok(note_id) = id.parse::<Uuid>() else { return not_found() };
-    let state: Result<Option<(Uuid, String)>, _> =
-        sqlx::query_as("SELECT author_id, state FROM federation_notes WHERE note_id = $1")
+    let Some(asked) = Published::parse(&publication) else { return not_found() };
+    let note_id = asked.note_id;
+    let state: Result<Option<(i32, String)>, _> =
+        sqlx::query_as("SELECT generation, state FROM federation_notes WHERE note_id = $1")
             .bind(note_id)
             .fetch_optional(&federation.core.db)
             .await;
@@ -335,6 +336,17 @@ async fn note(
         Ok(state) => state,
         Err(e) => return failed(e.into()),
     };
+    let gone = || {
+        let tombstone = documents::tombstone(&federation.urls, asked);
+        document(StatusCode::GONE, "application/activity+json; charset=utf-8", &tombstone)
+    };
+    // Of a note that was never sent there is the first.
+    let latest = state.as_ref().map_or(1, |(generation, _)| *generation);
+    match asked.generation.cmp(&latest) {
+        Ordering::Less => return gone(),
+        Ordering::Greater => return not_found(),
+        Ordering::Equal => {}
+    }
     if public.is_none() && state.as_ref().is_none_or(|(_, state)| state == "published") {
         // Hidden by its author's suspension alone: it comes back.
         match federation.suspended_author_of(note_id).await {
@@ -347,13 +359,7 @@ async fn note(
         (Some((_, state)), Some(public)) if state == "published" => public,
         (None, Some(public)) => public,
         // Withdrawn here, or no longer everyone's: gone, as other servers were told.
-        (Some(_), _) => {
-            return document(
-                StatusCode::GONE,
-                "application/activity+json; charset=utf-8",
-                &documents::tombstone(&federation.urls, note_id),
-            );
-        }
+        (Some(_), _) => return gone(),
         (None, None) => return not_found(),
     };
     // Everyone may see it: served while its author federates.
@@ -365,7 +371,7 @@ async fn note(
     match federation.mentioned_in([&public]).await {
         Ok(mut mentioned) => {
             let mentioned = mentioned.remove(&public.id).unwrap_or_default();
-            activity_json(&documents::note(&federation.urls, account.actor_id, &public, &mentioned))
+            activity_json(&documents::note(&federation.urls, account.actor_id, &public, &mentioned, asked.generation))
         }
         Err(e) => failed(e),
     }

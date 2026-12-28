@@ -388,11 +388,7 @@ impl Feed {
         // the database busy recomputing.
         self.core
             .cache
-            .rate_limit(
-                &format!("feed:recap-compute:{user_id}"),
-                RECAP_COMPUTATIONS_PER_MINUTE,
-                Duration::from_secs(60),
-            )
+            .rate_limit(limits::FEED_RECAP_COMPUTE, user_id, RECAP_COMPUTATIONS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let (from, to) = period.bounds(tz);
         let mut rows: Vec<RecapRow> = sqlx::query_as(

@@ -26,7 +26,8 @@ use crate::{
     Federation,
     as2::{self, time_of},
     delivery::{self, Wanted},
-    documents, known_to,
+    documents::{self, NamedNote},
+    known_to,
     notes::{Polled, PublicNote, RemoteChoice, RemoteEmoji, RemotePoll, RemoteVote, TallyChange},
     publishing::{self, Lock, Publication},
     remote::{self, RemoteActor},
@@ -215,8 +216,8 @@ impl Federation {
     }
 
     /// A vote of `signer`'s for `choice` in the poll of a note here, which counts or does not. Nobody is told who voted.
-    pub(crate) async fn voted(&self, signer: &RemoteActor, note_id: Uuid, choice: &str) -> AppResult<Voted> {
-        let Some(author_id) = self.published_author(note_id).await? else { return Ok(Voted::Taken) };
+    pub(crate) async fn voted(&self, signer: &RemoteActor, note: NamedNote, choice: &str) -> AppResult<Voted> {
+        let Some(author_id) = self.published_author(note).await? else { return Ok(Voted::Taken) };
         // A limited server's accounts do nothing new here, as with a follow.
         if self.federating(author_id).await?.is_none()
             || self.blocked_either(author_id, &signer.uri).await?
@@ -225,12 +226,16 @@ impl Federation {
             return Ok(Voted::Taken);
         }
         // Not dropped like a post over its cap: whoever voted would believe that it counts. Their server tries again.
-        let key = format!("federation:votes:{}", signer.uri);
-        match self.core.cache.rate_limit(&key, VOTES_PER_MINUTE, Duration::from_secs(60)).await {
+        match self
+            .core
+            .cache
+            .rate_limit(limits::FEDERATION_VOTES, &signer.uri, VOTES_PER_MINUTE, Duration::from_secs(60))
+            .await
+        {
             Err(e) if e.reason == "RATE_LIMITED" => return Ok(Voted::TooOften),
             limit => limit?,
         }
-        self.notes().vote(note_id, &signer.uri, choice).await?;
+        self.notes().vote(note.note_id, &signer.uri, choice).await?;
         Ok(Voted::Taken)
     }
 
@@ -253,15 +258,7 @@ impl Federation {
         let Some((author_id, due)) = published else { return Ok(()) };
         if let Some(voter) = &change.voter {
             // Who votes has the note: their server hears of its results, and of its deletion.
-            sqlx::query(
-                "INSERT INTO federation_note_inboxes (note_id, inbox, by_vote)
-                 SELECT $1, COALESCE(shared_inbox, inbox), true FROM federation_remote_actors WHERE uri = $2
-                 ON CONFLICT DO NOTHING",
-            )
-            .bind(change.note_id)
-            .bind(voter)
-            .execute(&mut **tx)
-            .await?;
+            delivery::has_note(tx, change.note_id, voter).await?;
             // And it read the author's actor for that.
             known_to::heard_from_uri(tx, author_id, voter).await?;
         }

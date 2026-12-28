@@ -529,8 +529,9 @@ service PromptService {
   // Errors: PROMPT_NOT_FOUND, INVALID_CURSOR.
   rpc ListPublishedResponses(ListPublishedResponsesRequest) returns (ListPublishedResponsesResponse);
   // Publishes a response on the prompt's page, or takes it back. A response
-  // the word filter held has to be released first.
-  // Errors: RESPONSE_NOT_FOUND.
+  // the word filter held has to be released first; one that a moderator took
+  // off the page stays off it.
+  // Errors: RESPONSE_NOT_FOUND, RESPONSE_KEPT_OFF_PAGE.
   rpc SetResponsePublished(SetResponsePublishedRequest) returns (SetResponsePublishedResponse);
   // Releases a response the word filter held.
   // Errors: RESPONSE_NOT_FOUND.
@@ -589,6 +590,9 @@ message PromptResponse {
   bool sent_by_me = 11;
   // Set when the responder attached one.
   tokuly.common.v1.Image image = 12;
+  // For the owner only: a moderator took it off the prompt's page, and it
+  // cannot be published again.
+  bool kept_off_page = 13;
 }
 
 message CreatePromptRequest {
@@ -752,16 +756,22 @@ service ComplimentService {
   rpc GetFlameSummary(GetFlameSummaryRequest) returns (GetFlameSummaryResponse);
   // Marks flames as seen: the listed ones, or all when `all` is set.
   rpc MarkFlamesSeen(MarkFlamesSeenRequest) returns (MarkFlamesSeenResponse);
-  // Buys the next hint about who sent a flame. The first hint is the first
+  // Buys the hint at `position` about who sent a flame. The first hint is the first
   // letter of their name, the second their school or how long the two have
   // been friends; there is no third, and never a name (someone whose name
   // is a single character gives the first letter of their handle instead).
   // What a flame sells was fixed when the vote was cast and does not follow
-  // the sender's account afterwards. Repeating the call with the same
-  // `idempotency_key` charges once.
+  // the sender's account afterwards.
+  // Only the hint asked for is sold: one the caller has already is given
+  // again and charges nothing, whichever request bought it; the next one is
+  // charged, at the price the buyer agreed to or not at all; any other is
+  // refused (HINT_NOT_NEXT).
   // Errors: FLAME_NOT_FOUND, HINTS_UNAVAILABLE (this flame sells no hints:
   // its sender had them switched off when they voted), NO_MORE_HINTS,
-  // INSUFFICIENT_COINS, IDEMPOTENCY_KEY_INVALID, RATE_LIMITED.
+  // HINT_NOT_NEXT, PRICE_CHANGED (`expected_price` is stale),
+  // INSUFFICIENT_COINS, IDEMPOTENCY_KEY_INVALID,
+  // IDEMPOTENCY_KEY_REUSED (the key bought another hint of this flame),
+  // RATE_LIMITED.
   rpc BuyHint(BuyHintRequest) returns (BuyHintResponse);
   // This week's flame counts among the caller and their friends, most first.
   rpc GetTopFlames(GetTopFlamesRequest) returns (GetTopFlamesResponse);
@@ -921,15 +931,21 @@ message MarkFlamesSeenResponse {
 
 message BuyHintRequest {
   string flame_id = 1;
-  // Chosen by the client; makes a retried purchase charge once (8-128 chars).
+  // Chosen by the client, one for each purchase; the same one again names the
+  // same purchase (8-128 chars).
   string idempotency_key = 2;
+  // Which hint the buyer was shown, 1-based: the one after `Flame.hints`, at
+  // `Flame.next_hint_price`.
+  int32 position = 3;
+  // The price the buyer was shown and agreed to.
+  int64 expected_price = 4;
 }
 
 message BuyHintResponse {
   Flame flame = 1;
-  // The hint this call bought (or bought earlier under the same key).
+  // The hint at the position asked for.
   Hint hint = 2;
-  // Coins charged by this call; 0 when it repeated an earlier one.
+  // Coins charged by this call; 0 when the caller had the hint already.
   int64 coins_spent = 3;
 }
 
@@ -1005,6 +1021,8 @@ message InspectQuestionResponse {
   Answer answer = 5;
   // Set when the question was deleted, withdrawn or taken down.
   google.protobuf.Timestamp removed_at = 6;
+  // `answer` is taken down, and can still be given back.
+  bool answer_taken_down = 7;
 }
 
 message InspectPromptResponseRequest {

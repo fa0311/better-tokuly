@@ -468,6 +468,12 @@
     "atComment": null
   },
   {
+    "template": "/studio/live/{id}",
+    "example": "/studio/live/aB3-x_9",
+    "webOnly": false,
+    "atComment": null
+  },
+  {
     "template": "/stamps/studio/{id}",
     "example": "/stamps/studio/aB3-x_9",
     "webOnly": false,

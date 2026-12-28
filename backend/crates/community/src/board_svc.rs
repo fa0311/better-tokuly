@@ -402,7 +402,7 @@ impl CommunityBoardService for Domain {
             let option_ids = parse_ids(&req.option_ids)
                 .map_err(|_| AppError::not_found("OPTION_NOT_FOUND", "this poll has no such option"))?;
             // Every vote is pushed to everyone reading the thread.
-            self.limit("vote", member.user_id, 60, Duration::from_secs(60)).await?;
+            self.limit(limits::COMMUNITY_VOTE, member.user_id, 60, Duration::from_secs(60)).await?;
             self.vote(thread.id, member.user_id, &option_ids).await?;
             let poll = self.load_polls(&[thread.id], Some(member.user_id)).await?.remove(&thread.id);
             let poll = poll.ok_or_else(|| AppError::not_found("POLL_NOT_FOUND", "this thread has no poll"))?;
@@ -427,7 +427,7 @@ impl CommunityBoardService for Domain {
             if !own && !access.moderates() {
                 return Err(permission_denied());
             }
-            self.limit("vote", user_id, 60, Duration::from_secs(60)).await?;
+            self.limit(limits::COMMUNITY_VOTE, user_id, 60, Duration::from_secs(60)).await?;
             self.close_poll(thread.id).await?;
             let poll = self.load_polls(&[thread.id], Some(user_id)).await?.remove(&thread.id);
             let poll = poll.ok_or_else(|| AppError::not_found("POLL_NOT_FOUND", "this thread has no poll"))?;

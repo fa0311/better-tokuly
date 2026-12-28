@@ -76,7 +76,9 @@ of `data`, including events folded into it while unread.
 
 - Deleted or taken down: every entry referring to the ID leaves every inbox (`NotifyEvent.removed`); a grouped entry
   standing for other events stays with one event less. The ID is remembered, so a late request or queued push about
-  it is dropped.
+  it is dropped. An answer that was taken down is the exception: its question waits again under the same ID, so the
+  recipient's entries about what they were sent stay, and nothing is remembered. A prompt is not: the entries about
+  responses to it go.
 - A request taken back (`data.request_id`): the same, except that the requests of one person share an entry, of which only
   the newest can be waiting: it goes whole when that one is taken back.
 - Hidden (a video back to draft): withdrawn from everyone but the owner; not remembered, since it can come back.
@@ -196,7 +198,8 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
   removes the blocker's non-system entries the blocked person caused.
 - `admin.content.removed` — withdraws the subject ID for any subject type except `SUBJECT_TYPE_USER` (a profile
   takedown keeps what the person did in other inboxes).
-- `admin.content.restored` — what comes later about the content is delivered again; withdrawn entries stay away.
+- `admin.content.restored` — what comes later about the content, and about what comes back `with` it, is delivered again;
+  withdrawn entries stay away.
 - Deleted: `chat.message.deleted`, `engagement.comment.deleted`, `notes.note.deleted`, `notes.story.deleted`,
   `community.thread.deleted`, `video.playlist.deleted`, `video.video.deleted`, `shorts.short.deleted`,
   `live.stream.deleted` — withdraw that ID. `ask.answer.deleted` withdraws what was told about the answer until then:

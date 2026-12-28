@@ -32,7 +32,7 @@ use tokuly_social::{InteractionKind, graph, lock_copies::Hold, reach};
 use tokuly_stamp::SendContext;
 
 use crate::{
-    Notes, authors, channels, content, copy,
+    Notes, answers, authors, channels, content, copy,
     events::{
         NOTE_CREATED, NOTE_DELETED, NOTE_VISIBILITY_CHANGED, NoteCreated, NoteDeleted, NoteVisibilityChanged,
         RemovalReason,
@@ -502,11 +502,11 @@ impl Notes {
         rules::ensure_agreed(&self.core, author).await?;
         self.core
             .cache
-            .rate_limit(&format!("notes:post:{author}"), self.cfg.posts_per_minute, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_POST, author, self.cfg.posts_per_minute, Duration::from_secs(60))
             .await?;
         self.core
             .cache
-            .rate_limit(&format!("notes:post-day:{author}"), MAX_POSTS_PER_DAY, Duration::from_secs(24 * 3600))
+            .rate_limit(limits::NOTES_POST_DAY, author, MAX_POSTS_PER_DAY, Duration::from_secs(24 * 3600))
             .await
     }
 
@@ -625,6 +625,7 @@ impl Notes {
         let parsed = &said.facts;
         let mentioned = self.resolve_mentions(&viewer, &parsed.handles).await?;
         let mentions: Vec<Mention> = mentioned.iter().map(Mentioned::to_proto).collect();
+        let asked = self.asked_bot(author, &mentioned).await?;
         let link_url = parsed
             .first_url
             .as_deref()
@@ -732,6 +733,9 @@ impl Notes {
             assets::attach(&mut *tx, *asset_id, &note_holder(note.id), shown).await?;
         }
         save_mentions(&mut tx, note.id, &mentioned).await?;
+        if let Some(bot) = asked {
+            answers::ask(&mut tx, &note, bot).await?;
+        }
         hashtags::link(&mut tx, note.id, &note.hashtags, note.is_listed(), note.adults_only).await?;
         if let Some(channel_id) = channel_id {
             channels::admit_new_note(&mut tx, channel_id).await?;
@@ -1021,7 +1025,7 @@ impl Notes {
         // copies (feed entries, inboxes): not something to repeat in a loop.
         self.core
             .cache
-            .rate_limit(&format!("notes:visibility:{user_id}"), VISIBILITY_CHANGES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_VISIBILITY, user_id, VISIBILITY_CHANGES_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let note = self.own_note(user_id, note_id).await?;
         let actor = tokuly_identity::summary(&self.core, user_id).await?;
@@ -1053,7 +1057,8 @@ impl Notes {
         // have come to this note yet, and asking for public again lists it.
         let public = applied.visibility == visibility::PUBLIC;
         let listed = public && state.lists();
-        if Audience::of_note(&note) == applied && note.listed == listed {
+        let same_audience = Audience::of_note(&note) == applied;
+        if same_audience && note.listed == listed {
             return Ok(note);
         }
         // Taken with the lock held, so consumers can order racing changes
@@ -1104,6 +1109,8 @@ impl Notes {
                     updated.visibility
                 },
                 visible_to: (!updated.is_listed()).then_some(members),
+                // What is left then is what `sync_author` had not come to yet.
+                by_lock: same_audience,
                 changed_at,
             },
         )

@@ -164,8 +164,10 @@ impl Federation {
         if !goes_along && !follows {
             return Ok((StatusCode::ACCEPTED, "ignored"));
         }
-        let limit = format!("federation:move:{}", signer.uri);
-        self.core.cache.rate_limit(&limit, MOVES_PER_DAY, Duration::from_secs(24 * 3600)).await?;
+        self.core
+            .cache
+            .rate_limit(limits::FEDERATION_MOVE, &signer.uri, MOVES_PER_DAY, Duration::from_secs(24 * 3600))
+            .await?;
         // Its server does not answer just now: the sender tries again.
         let later = Ok((StatusCode::SERVICE_UNAVAILABLE, "try again"));
         // The old account's own document says whether it is still active, which is kept

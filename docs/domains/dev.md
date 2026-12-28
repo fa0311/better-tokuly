@@ -20,22 +20,39 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - Secrets are `tkl_<kind>_<body><checksum>`: `pat` personal access token, `bot` bot token, `cs` client secret; OAuth
   credentials (`oat`, `ort`, `oac`, `odc`) carry the `oauth-as` credential. Only a keyed hash is stored (OAuth records
   sealed). A webhook's signing secret has the standard's form (`whsec_…`) and is stored encrypted.
-- **Scopes** are `<domain>:read` / `<domain>:write`. What each RPC needs is listed RPC by RPC in
+- **Scopes** are `<domain>:<power>`. The powers are `read`, `write` (which includes `read`), and one with a name of its
+  own where writing leaves something out (`live:broadcast`, `live:manage`, `dev:apps`), which includes nothing and is included in nothing: an
+  application asks for each beside the others. What each RPC needs is listed RPC by RPC in
   `tokuly_core::api_access`; an RPC not listed cannot be called with a token (`TOKEN_NOT_ALLOWED`), and a test walks
   the descriptor set and fails for any RPC without a line. The catalogue with the wording shown to people is
-  `tokuly_dev::scopes`; it offers exactly the scopes some listed RPC needs.
+  `tokuly_dev::scopes`; it offers exactly the scopes some listed RPC needs, and says of each whether a bot's token may
+  hold it.
+- **A scope's words are a promise.** They are never widened, neither to take back something they exclude nor to add what
+  they do not cover: an RPC opens under a scope only when that scope's words already say what it does, and otherwise
+  under a new scope, asked for like any other. Consents name scopes, not a version of their words, so a wider scope would
+  give every application that holds it something nobody was asked about.
 - **Second scopes.** What carries location (map stories, the activity feed, `GetProfile`, nearby discovery) also needs
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
+- **Either scope.** Leaving a space or a hangout takes `spaces:write` or `spaces:join`: whoever may enter may leave. The
+  reference says that one is enough.
 - **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
-  personal or bot token with the scope can: having the host of a webhook proved.
+  personal or bot token with the scope can: having the host of a webhook proved, and what the next point says.
+- **A developer's own scripts** take `dev:apps`, one scope for all of it, which no bot's token holds. It reads their
+  applications, their bots and the review of their mini apps, changes a bot's profile, switches a bot off and on, and
+  changes and submits a manifest ([example](../develop/miniapps.md#from-a-script)). A changed manifest reaches other
+  people only through the review. Nothing stands between a changed redirect URI and the codes of everybody who uses the
+  application, so that stays with the session, as do creating, deleting and handing over, whatever answers with a secret,
+  and who uses an application (`ListAppUsers`).
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
-  obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
-  or hangout; a call's is handed to a token with `chat:write`), raids and appointing a stream's moderators, consent (to
-  an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, a mission's
-  reward ([below](#coins-a-token-brings-in)), SOS, secret talks, location history from before Tokuly,
-  running applications and bots (webhooks a token sets up for itself, [below](#webhooks)), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
+  obtaining or minting a credential (signing in, passwords, devices; the audio of a call is handed to a token with
+  `chat:write`, that of a space or hangout to one with `spaces:join`, a stream key to one with `live:broadcast`, the
+  address of an overlay to one with `live:manage`), consent (to an application, an AI, training), the account itself (its
+  age, export, deletion, move), money in or out, a mission's reward ([below](#coins-a-token-brings-in)), SOS, secret
+  talks, showing friends [imported location history](geo.md), credentials and ownership of applications and bots (webhooks a token sets up for
+  itself, [below](#webhooks)), revealing
+  an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
   reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
 - **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
   public card, the scope catalogues, the reference. It also reads the mini app store, which takes an account and is
@@ -43,6 +60,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   opened, or their age.
 - No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
   marked sensitive.
+- **What was handed out ends with the access**: a stream key, the address of an overlay, a webhook ([where an access ends](#where-an-access-ends)).
+- **What an application asks for bounds what its tokens hold.** A scope it stops asking for, at its registration or in its
+  mini app's manifest, is held by none of its tokens from then on, those issued before included; the consent keeps it.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
   revocation, bans and password changes noticed through events, bot switches and application takedowns have it
   forgotten, so they apply to the next request. While Valkey does not answer, tokens are judged against the database.
@@ -118,7 +138,7 @@ A webhook belongs to its **holder** (`dev_webhook_holders`), which is whoever ma
   tokens, in one transaction (the page of a public mini app holds a token of no family: with that token). The consent stays: with a new token the application sets them up again. A token the
   application itself gives back (`/oauth/revoke`) leaves them.
 - **A webhook is made while its credential is held** (the application, the consent and the access token, or the
-  token; `Dev::hold_webhooks`): whatever ends or narrows it at the same moment finds the webhook, or the request is
+  token; `core.api_tokens.hold`): whatever ends or narrows it at the same moment finds the webhook, or the request is
   refused.
 - **The person sees** an application's webhooks under the application in `/developers/authorized`, and a token's or
   bot token's on its card: the host, what is sent, whether it runs (`HeldWebhook`). The full address is the maker's: it
@@ -164,6 +184,7 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
 - What finds a budget used up is not sent and not lost: the attempt is in the log with its reason
   (`DeliveryAttempt.over_budget`), counts towards the attempts a delivery gets and is followed by the usual pause, but
   says nothing against the endpoint (no `consecutive_failures`, never disabled for it). A ping is one try, and fails.
+  While Valkey cannot count, nothing is sent, and the job of the delivery tries again.
 - **A host proves that it wants webhooks** by the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
   of Standard Webhooks: a signed `POST` with a random `webhook-challenge`, answered 2xx with a
@@ -186,6 +207,8 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
   change of the URL): where the paths of a host belong to different people, one of them speaks for all, for that
   application or person only. Every webhook has a destination (`NOT NULL`). It goes, and its proof with it, in the hourly
   housekeeping after the last webhook to the host is gone, but not within a day of the last one that was pointed there.
+  A proof does not end when the host changes hands: a server its name comes to point at, without a certificate for that
+  name, gets TLS connections that fail and no request.
 - An account's own webhooks receive nothing while it is suspended, under the minimum age or held until it confirms its
   address, nor do a bot's while it is switched off or its owner is any of these. The fan-out keeps the set of subscribed
   event types in memory, so an event nobody subscribes to costs no query.
@@ -195,8 +218,8 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
 and the deletion. Who owns it is the account's `users.bot_owner_id`, the only record of it, which this domain reads in
 joins and changes only through identity; every change of owner holds the bot's `dev_bots` row lock. A bot answers to its owner: a block
 between the owner and someone else stands between the bot and them wherever blocks are checked
-([social](social.md#blocks-and-bots)). A bot token writes where a person writes except location, school and federation (`geo`, `school`,
-`federation`), and holds no wallet scope (`SCOPE_NOT_FOR_BOTS`; also at verification). A bot earns and spends nothing:
+([social](social.md#blocks-and-bots)). A bot token holds every scope a person's does except
+writing location, school and federation (`geo`, `school`, `federation`), and holds no wallet scope (`SCOPE_NOT_FOR_BOTS`; also at verification). A bot earns and spends nothing:
 the ledger refuses its account ([wallet](wallet.md)). The bots of demo operators (`TOKULY_DEV_DEMO_OPERATORS`, who also
 know `TOKULY_DEV_DEMO_PASSWORD`) write everywhere but the wallet. What a bot sent stays with its recipients, who can
 still report it, so the `dev_bots` row of a deleted bot is kept, marked deleted, and the account keeps its owner for the
@@ -230,12 +253,31 @@ or declines (`CancelBotTransfer`, which also withdraws an offer).
 **Analytics** `dev.api.request`: one per request made with an API token (subject token, app or bot; `value` the
 milliseconds; `props = { procedure, error }`; no owner). `UsageService.GetUsage` reads it.
 
+### Where an access ends
+
+What a domain hands out to a credential and works without it afterwards (a stream key, the address of an
+overlay, a webhook's address) would outlive the access. So every way an access ends passes one place, `core.api_tokens.end_access`, in the transaction that ends it:
+each domain that hands something out registers a `HandedOut` there (`when_access_ends`) and ends what it gave. No event
+and no timer is involved. It is told the credentials (`ApiToken::id`), what is left to them (nothing, nothing while
+suspended, or fewer scopes) and who did it, which decides only whether the person has to be told.
+
+| What ends | How |
+|---|---|
+| a personal or bot token | revoked, a changed password, a suspended or deleted account, the bot switched off (`Suspended`), deleted or handed over, `sessions revoke-all`, found past its time by the housekeeping |
+| an authorization | withdrawn, the application deleted, the person suspended or deleted, a mini app's consents narrowed |
+| what was given to one that stands | the application taken down or its owner suspended (`Suspended`); a scope no longer asked for; a refresh token or a code used twice, since it is in two hands and nobody can tell whose (RFC 9700, 4.14.2; RFC 6749, 4.1.2); `sessions revoke-all` |
+
+`tests/dev/access_ends.rs` goes through them; a way that does not pass is a bug. To hand something out, a domain holds the
+credential in its transaction first (`core.api_tokens.hold`), so that an end at the same moment finds it. What stops
+giving a scope without anything happening (a token past its time) it asks when what it handed out is used
+(`core.api_tokens.gives`).
+
 ## Payments
 
 A person pays an application's owner in coins (`AppPaymentService`, `payments.rs`, `dev_app_payments`).
 
 - **What is sold is the developer's business.** A payment is a title the person reads (1 to 80 characters), an
-  amount (the least of which a coin is left after the fee, 2 at 30 %, to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
+  amount (1 to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
   record of what was bought. This is the shape of
   [Telegram's payments for digital goods](https://core.telegram.org/bots/payments-stars) (an invoice with a
   payload, delivered on `successful_payment`), not a catalogue of products with entitlements as
@@ -313,7 +355,7 @@ Worker bodies (`fan_out`, `on_account_event`, `deliver`) are public for tests. A
 event-type catalogue). No event is emitted in identity's name: a bot is not announced as `identity.user.created`.
 
 HTTP routes (`Dev::http_routes()`): `POST /oauth/token` (RFC 6749: `authorization_code` with PKCE `S256` required,
-`refresh_token` with rotation, reuse revokes the family and [the consent's webhooks](#webhooks), and the device-code grant; a grant of a suspended account is
+`refresh_token` with rotation, reuse revokes the family and [what the consent was given](#where-an-access-ends), and the device-code grant; a grant of a suspended account is
 `invalid_grant`), `POST /oauth/revoke` (RFC 7009), `POST /oauth/introspect` (RFC 7662, for a mini app's server to learn
 who signed in: it answers only for the client's own tokens with the scope `account`, with a per-app subject, never Tokuly's ID, and
 `active: false` while the person is suspended or held for their age or address),
@@ -337,7 +379,7 @@ Emitted:
 - `subject.deleted` — an application was deleted (`SUBJECT_TYPE_APP`).
 
 Why a token was revoked stays with it (`dev_tokens.revoked_reason`: `owner`, `password_changed`, `banned`,
-`bot_deleted`, `bot_transferred`, or `operator` for `tokuly sessions revoke-all`).
+`bot_deleted`, `bot_transferred`, `account_deleted`, or `operator` for `tokuly sessions revoke-all`).
 
 Consumed:
 

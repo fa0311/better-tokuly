@@ -30,9 +30,11 @@ async fn the_scope_catalogue_is_public_and_worded_for_people() {
     let listed: ListScopesResponse =
         ctx.app.call(&format!("{TOKEN_SERVICE}/ListScopes"), None, &ListScopesRequest::default()).await.unwrap();
     let geo = listed.scopes.iter().find(|s| s.scope == "geo:read").expect("location has a scope of its own");
-    assert!(geo.sensitive && !geo.write);
+    assert!(geo.sensitive && geo.power == "read" && geo.includes.is_empty() && geo.for_bots);
     assert!(geo.description.as_option().unwrap().en.contains("live location"));
-    assert!(listed.scopes.iter().any(|s| s.scope == "chat:write" && s.write));
+    assert!(listed.scopes.iter().any(|s| s.scope == "chat:write" && s.includes == ["chat:read"]));
+    let broadcast = listed.scopes.iter().find(|s| s.scope == "live:broadcast").expect("a power with a name of its own");
+    assert!(broadcast.sensitive && broadcast.power == "broadcast" && broadcast.includes.is_empty());
     assert!(!listed.scopes.iter().any(|s| s.domain == "admin"));
 }
 
@@ -417,4 +419,54 @@ async fn usage_is_reported_per_token_by_day_and_method() {
         .await
         .unwrap_err();
     assert_eq!(nothing.reason, "USAGE_SUBJECT_REQUIRED");
+}
+
+#[tokio::test]
+async fn a_credential_gives_what_its_requests_would_be_allowed() {
+    let ctx = start().await;
+    let (alice, dana) = (ctx.app.user("alice").await, ctx.app.user("dana").await);
+    let gives = async |id: Uuid, scope: &str| ctx.app.core.api_tokens.gives(id, scope).await.unwrap();
+    let token = async |scopes: &[&str]| personal_token(&ctx, &alice, scopes).await.0.id.parse::<Uuid>().unwrap();
+    assert!(!gives(Uuid::now_v7(), "live:broadcast").await, "one that never was");
+
+    let personal = token(&["live:broadcast", "chat:write"]).await;
+    assert!(gives(personal, "live:broadcast").await && gives(personal, "chat:read").await);
+    assert!(!gives(personal, "live:write").await);
+    for end in ["expires_at = now() - interval '1 second'", "revoked_at = now()", "password_mark = 'another'"] {
+        let token = token(&["live:broadcast"]).await;
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE dev_tokens SET {end} WHERE id = $1")))
+            .bind(token)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert!(!gives(token, "live:broadcast").await, "{end}");
+    }
+
+    // An authorization, whether or not an access token of it lives.
+    let confidential = AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL;
+    let app = create_app(&ctx, &dana, &["live:broadcast", "live:write"], confidential).await;
+    let (access, _) = obtain_tokens(&ctx, &alice, &app, "live:broadcast live:write").await;
+    let authorization = ctx.app.core.api_tokens.verify(&access).await.unwrap().id;
+    assert!(gives(authorization, "live:broadcast").await && !gives(authorization, "chat:read").await);
+
+    // What the application asks for bounds what its tokens hold, those it has already included.
+    let less = app_request("Less", &["live:read"], confidential);
+    let less = UpdateAppRequest {
+        app_id: app.id.clone(),
+        name: less.name,
+        redirect_uris: less.redirect_uris,
+        scopes: less.scopes,
+        ..Default::default()
+    };
+    let _: UpdateAppResponse = ctx.app.call(&format!("{APP_SERVICE}/UpdateApp"), Some(&dana), &less).await.unwrap();
+    let held = ctx.app.core.api_tokens.verify(&access).await.unwrap().scopes;
+    assert_eq!(held.as_slice(), ["live:read"], "at once, and of writing what is still asked for");
+    assert!(!gives(authorization, "live:broadcast").await && gives(authorization, "live:read").await);
+    assert_eq!(ctx.form("/oauth/revoke", app.basic(), &[("token", &access)]).await.status, 200);
+    assert!(gives(authorization, "live:read").await);
+    // Not while the application's owner is suspended, and again afterwards: its tokens work again too.
+    ctx.app.identity.set_banned(dana.id, Some("spam")).await.unwrap();
+    assert!(!gives(authorization, "live:read").await);
+    ctx.app.identity.set_banned(dana.id, None).await.unwrap();
+    assert!(gives(authorization, "live:read").await);
 }

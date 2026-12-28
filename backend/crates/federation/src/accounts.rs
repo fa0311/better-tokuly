@@ -277,7 +277,7 @@ impl Federation {
     pub(crate) async fn set_enabled(&self, user_id: Uuid, enabled: bool) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("federation:setting:{user_id}"), SETTING_CHANGES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::FEDERATION_SETTING, user_id, SETTING_CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         if !enabled {
             let mut tx = self.core.db.begin().await?;
@@ -320,7 +320,8 @@ impl Federation {
         let mut tx = self.core.db.begin().await?;
         let key = handover::lock(&mut tx, user_id).await?;
         let turned = sqlx::query(
-            "UPDATE federation_accounts SET enabled = true, disabled_at = NULL WHERE user_id = $1 AND NOT enabled",
+            "UPDATE federation_accounts SET enabled = true, enabled_since = now(), disabled_at = NULL
+             WHERE user_id = $1 AND NOT enabled",
         )
         .bind(user_id)
         .execute(&mut *tx)
@@ -388,11 +389,15 @@ impl Federation {
         for vote in standing::drop_held(tx, user_id).await? {
             self.vote_failed(tx, &vote).await?;
         }
-        // The notes went with the actor; turned on again, they are not sent again.
-        sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE author_id = $1 AND state = 'published'")
-            .bind(user_id)
-            .execute(&mut **tx)
-            .await?;
+        // The notes went with the actor; turned on again, they are not sent again. A server that does not take the farewell
+        // still has them, and is told what becomes of them. No `Update` from before is the newest any more.
+        sqlx::query(
+            "UPDATE federation_notes SET state = 'left', newest_update = NULL
+             WHERE author_id = $1 AND state = 'published'",
+        )
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
         Ok(())
     }
 
@@ -403,7 +408,7 @@ impl Federation {
         self.require_federating(user_id).await?;
         self.core
             .cache
-            .rate_limit(&format!("federation:rotate:{user_id}"), ROTATIONS_PER_DAY, Duration::from_secs(24 * 3600))
+            .rate_limit(limits::FEDERATION_ROTATE, user_id, ROTATIONS_PER_DAY, Duration::from_secs(24 * 3600))
             .await?;
         let key = generate_key().await?;
         let pem = key.public_key_pem().map_err(AppError::internal)?;

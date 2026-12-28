@@ -74,6 +74,12 @@ their ghost rule.
   (`ListPlaceSuggestions`; `CreatePlace` or `DismissPlaceSuggestion` retire one; someone else's is
   `SUGGESTION_NOT_FOUND`). One import queued or reading per account; limits on points, cells, visits and suggestions
   fail with `IMPORT_TOO_LARGE`. `DeleteHistory` with footprints also deletes imported cells first reached in range.
+  A token brings history in with `geo:import`, a scope of its own that no bot holds (the upload itself takes
+  `media:write`). `geo_imports.access_id` is the access that started an import: a token lists, follows, cancels and
+  undoes only its own access's (`IMPORT_NOT_FOUND` otherwise), and the same file from another access is an import of its
+  own. The person, in a session, has them all and sees what brought each in (`Import.brought_in_by`); an import stays
+  when the access that started it ends. Only the person shows one to friends (`SetImportShared`, and `shared` in
+  `StartImport`: `SESSION_REQUIRED`). The limits are the account's, whatever starts the import.
 
 ### Ghost mode: what a viewer may learn
 
@@ -473,7 +479,7 @@ those friends asked along (`@tokuly/core/meet`; the apps draw it). Nothing exist
 frozen ones too, and their own position where the device knows it. No request names people and is answered with a point,
 so a pin that is not the truth stays exactly as untrue as it was: the proposals say nothing the map did not. A friend
 without a pin cannot be picked, and the sheet closes when somebody in it loses theirs. The server is asked for the places
-near a point (`SearchPlaces`, with its rate limit), and hears of nobody.
+near a point (`SearchPlaces`), and hears of nobody.
 
 **Fair is the shortest way for whoever comes from furthest**: the centre of the smallest circle around everybody. The
 point with the least way in all would leave two neighbours at home and send the third all the way. Places come nearest to
@@ -628,10 +634,10 @@ not taken off the map (`DROP_IS_ITS_PLACE`), it is deleted. There are no reactio
 
 Coins for the first who open it (`Gift` in `drops.rs`), beside what else is in the drop and never instead, so that who is late opens something
 too. It is a gift as a live one is: coins of one person that become the earnings of another, less the platform's fee. Its author
-chooses how many coins (50, the smallest the form offers, to `drop_gift_max_coins`; at a platform fee above 80 % the least is as much more as leaves every finder a coin) and among how many of the first they are split: 1, 3, 5 or 10. The split is
+chooses how many coins (50, the smallest the form offers, to `drop_gift_max_coins`) and among how many of the first they are split: 1, 3, 5 or 10. The split is
 even, and what does not divide goes one coin each to the first ones.
 
-**The fee is that of the whole gift**, as a live gift of as many coins carries it (rounded up), so splitting never changes it. It is worked out
+**The fee is that of the whole gift**, as a live gift of as many coins carries it (rounded down), so splitting never changes it. It is worked out
 when the drop is made and spread over the shares (`Gift::fees`: largest remainder, of equal ones the last found), and each share keeps
 its own (`gift_fees`). A finder gets the share less that; what nobody found goes back whole.
 
@@ -894,7 +900,7 @@ Search documents: kind `place` for public places.
 ## Settings
 
 Groups: geocoder, routing and weather endpoints (`TOKULY_GEOCODER_URL`, `TOKULY_ROUTING_URL`, `TOKULY_WEATHER_URL`;
-empty falls back to the bundled gazetteer, a great-circle estimate and no weather), stay and gathering thresholds,
+empty falls back to the bundled gazetteer, a great-circle estimate and no weather; only what the outside geocoder is asked counts against a limit), stay and gathering thresholds,
 upload cadence, backlog age, alert and SOS lifetimes, how long drops last, how many a person may leave and the most coins in one, pipeline lanes, import concurrency. Keys and defaults are in
 `tokuly.example.toml`. Data sources and attribution of the bundled boundaries and gazetteer:
 `backend/crates/geo/data/README.md`.

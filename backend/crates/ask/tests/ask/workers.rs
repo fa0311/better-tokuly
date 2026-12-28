@@ -120,7 +120,7 @@ async fn a_deleted_account_takes_its_box_along_and_leaves_what_it_sent_anonymous
 }
 
 #[tokio::test]
-async fn a_takedown_removes_a_question_for_everyone() {
+async fn a_question_taken_down_is_gone_for_everyone() {
     let ctx = start().await;
     let (owner, asker, reader) = (ctx.user("Owner").await, ctx.user("Asker").await, ctx.user("Reader").await);
     let moderator = ctx.app.user_with_roles("Moderator", &["moderator"]).await;
@@ -131,7 +131,7 @@ async fn a_takedown_removes_a_question_for_everyone() {
         ctx.answer(&owner, &question.id, "こたえ", AnswerAudience::ANSWER_AUDIENCE_PUBLIC).await;
     }
     let removed = |subject_type: i32, id: &str| serde_json::json!({ "subject_type": subject_type, "subject_id": id, "reason": "harassment", "moderator_id": moderator.id });
-    let question_type = SubjectType::SUBJECT_TYPE_QUESTION as i32;
+    let question_type = SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION as i32;
     ctx.new_events().await;
 
     // Another kind of subject with the same ID is none of our business; an
@@ -140,6 +140,7 @@ async fn a_takedown_removes_a_question_for_everyone() {
     ctx.announce("admin.content.removed", removed(question_type, &Uuid::now_v7().to_string())).await;
     for _ in 0..2 {
         ctx.announce("admin.content.removed", removed(question_type, &taken.id)).await;
+        ctx.announce("admin.content.removed", removed(SubjectType::SUBJECT_TYPE_QUESTION as i32, &taken.id)).await;
     }
 
     let page: ListAnswersResponse = ctx
@@ -176,10 +177,7 @@ async fn a_takedown_removes_a_question_for_everyone() {
         1
     );
     assert_eq!(
-        events
-            .iter()
-            .filter(|e| e.topic == "ask.answer.deleted" && e.data["question_id"] == serde_json::json!(taken.id))
-            .count(),
+        events.iter().filter(|e| e.topic == "notify.requested" && e.data["kind"] == "ask.question_removed").count(),
         1,
         "the second delivery found nothing to do"
     );

@@ -34,7 +34,7 @@ impl Admin {
 
     /// The update log is public, so reads are limited per client address.
     async fn limit_public_reads(&self, ctx: &RequestContext) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("announcements:{}", ctx.client().ip), 240, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::ANNOUNCEMENTS, ctx.client().ip, 240, Duration::from_secs(60)).await
     }
 }
 

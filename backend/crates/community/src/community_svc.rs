@@ -115,7 +115,7 @@ impl CommunityService for Domain {
     ) -> ServiceResult<CheckHandleResponse> {
         handle(async {
             let limiter = ctx.maybe_user_id()?.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-            self.core.cache.rate_limit(&format!("community:handle:{limiter}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::COMMUNITY_HANDLE, limiter, 60, Duration::from_secs(60)).await?;
             let (available, reason, normalized) = self.check_handle(request.handle).await?;
             ok(CheckHandleResponse { available, reason: reason.to_owned(), normalized, ..Default::default() })
         })
@@ -221,10 +221,7 @@ impl CommunityService for Domain {
             let caller = Caller::of(&ctx)?;
             // Codes are guessable only by trying: keep the tries few.
             let limiter = caller.user_id.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-            self.core
-                .cache
-                .rate_limit(&format!("community:invite-preview:{limiter}"), 30, Duration::from_secs(60))
-                .await?;
+            self.core.cache.rate_limit(limits::COMMUNITY_INVITE_PREVIEW, limiter, 30, Duration::from_secs(60)).await?;
             let (community, inviter) = self.preview_invite(&caller, request.invite_code).await?;
             ok(PreviewInviteResponse { community: community.into(), inviter: inviter.into(), ..Default::default() })
         })

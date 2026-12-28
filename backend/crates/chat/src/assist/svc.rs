@@ -132,7 +132,7 @@ impl AssistService for Chat {
             let key = settings::check_api_key(request.api_key)?;
             self.core
                 .cache
-                .rate_limit(&format!("chat-ai-key:{user_id}"), OWN_KEYS_PER_HOUR, Duration::from_secs(3600))
+                .rate_limit(limits::CHAT_AI_KEY, user_id, OWN_KEYS_PER_HOUR, Duration::from_secs(3600))
                 .await?;
             self.save_own_key(user_id, provider, &key).await?;
             let settings = self.ai_settings_view(user_id).await?;

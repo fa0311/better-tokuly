@@ -352,6 +352,7 @@ impl TestApp {
             let who = postgres::who_connects(&e.to_string());
             panic!("testkit: cannot connect to the dev infrastructure ({e}). Run tools/dev/infra.sh up{who}")
         });
+        core.cache.wait_for_counts();
         let identity = Identity::new(core.clone(), IdentityConfig::default()).expect("identity");
         let connect = register(&core, &identity, connectrpc::Router::new());
         // Where the audit log of the admin domain is not among the parts under test.
@@ -795,6 +796,11 @@ impl TestApp {
         self.refuse("UPDATE", table, column, account).await;
     }
 
+    /// Like [`Self::refuse_changes`], for a new row with that value.
+    pub async fn refuse_insertion(&self, table: &str, column: &str, value: Uuid) {
+        self.refuse("INSERT", table, column, value).await;
+    }
+
     /// Like [`Self::refuse_changes`], for the deletion of the row.
     pub async fn refuse_deletion(&self, table: &str, column: &str, id: Uuid) {
         self.refuse("DELETE", table, column, id).await;
@@ -802,11 +808,12 @@ impl TestApp {
 
     async fn refuse(&self, change: &str, table: &str, column: &str, value: Uuid) {
         let name = format!("refuse_{}", Uuid::now_v7().simple());
+        let row = if change == "INSERT" { "NEW" } else { "OLD" };
         let sql = format!(
             "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS
                  $$ BEGIN RAISE EXCEPTION 'testkit: refused'; END $$;
              CREATE TRIGGER {name} BEFORE {change} ON {table}
-                 FOR EACH ROW WHEN (OLD.{column} = '{value}') EXECUTE FUNCTION {name}()"
+                 FOR EACH ROW WHEN ({row}.{column} = '{value}') EXECUTE FUNCTION {name}()"
         );
         sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&self.core.db).await.expect("testkit: refuse changes");
     }
@@ -841,27 +848,44 @@ impl TestApp {
         let (action_id, subject_id) = (Uuid::now_v7(), id.parse::<Uuid>().expect("testkit: a subject ID"));
         let mut tx = self.core.db.begin().await.expect("testkit: begin");
         let subject = (subject_type as i32, subject_id);
-        let holders = tokuly_core::takedown::keep(&self.core.takedowns, &mut tx, action_id, subject, None)
+        let taken = tokuly_core::takedown::keep(&self.core.takedowns, &mut tx, action_id, subject, None)
             .await
-            .expect("testkit: keep what a takedown takes")
-            .expect("testkit: content of this type that is there");
+            .expect("testkit: keep what a takedown takes");
         tx.commit().await.expect("testkit: commit");
-        Takedown {
-            action_id,
-            holders,
+        let mut taken = taken.into_iter().map(|taken| Takedown {
+            action_id: taken.id,
+            holders: taken.holders,
+            handed_over: taken.handed_over,
             removed: serde_json::json!({
-                "subject_type": subject.0, "subject_id": subject_id, "reason": "spam", "moderator_id": null,
+                "subject_type": taken.subject.0, "subject_id": subject_id, "reason": "spam", "moderator_id": null,
+                "part": taken.subject.0 != subject.0,
             }),
             restored: serde_json::json!({
-                "action_id": action_id, "subject_type": subject.0, "subject_id": subject_id,
+                "action_id": taken.id, "subject_type": taken.subject.0, "subject_id": subject_id,
+                "part": taken.subject.0 != subject.0,
             }),
-        }
+            parts: Vec::new(),
+        });
+        let mut itself = taken.next().expect("testkit: content of this type that is there");
+        itself.parts = taken.collect();
+        itself
     }
 
     /// Reverses the takedown, as answering an appeal does.
     pub async fn reverse_takedown(&self, takedown: &Takedown) {
-        let mut conn = self.core.db.acquire().await.expect("testkit: a connection");
-        assert!(tokuly_core::takedown::reverse(&mut conn, takedown.action_id).await.expect("testkit: reverse"));
+        let reversal = self.end_takedown(takedown).await;
+        assert_eq!(reversal.itself(), tokuly_core::takedown::Return::Now, "testkit: the content comes back");
+    }
+
+    /// Reverses the takedown and says what that comes to, which may be nothing,
+    /// or that the content waits for what it hangs on.
+    pub async fn end_takedown(&self, takedown: &Takedown) -> tokuly_core::takedown::Reversal {
+        let mut tx = self.core.db.begin().await.expect("testkit: begin");
+        let reversal = tokuly_core::takedown::reverse(&self.core.takedowns, &mut tx, takedown.action_id)
+            .await
+            .expect("testkit: reverse");
+        tx.commit().await.expect("testkit: commit");
+        reversal
     }
 
     /// Takes an erased account out of what takedowns keep, as the admin domain
@@ -908,8 +932,12 @@ pub struct Takedown {
     pub action_id: Uuid,
     /// The holders of the uploads that go with the content.
     pub holders: Vec<String>,
+    /// What other takedowns had of it, and what it left to theirs.
+    pub handed_over: Vec<tokuly_core::takedown::HandedOver>,
     /// The data of `admin.content.removed`.
     pub removed: serde_json::Value,
     /// The data of `admin.content.restored`.
     pub restored: serde_json::Value,
+    /// What went with the content, each with an ID, events and holders of its own.
+    pub parts: Vec<Takedown>,
 }

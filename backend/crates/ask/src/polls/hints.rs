@@ -23,7 +23,8 @@
 //! them, without paying and without a trace.
 //!
 //! A hint that was bought is copied to `ask_flame_hints` with the wallet
-//! entry that paid for it; nothing is charged for a hint that is not given.
+//! entry that paid for it, in the transaction that takes the coins; nothing is
+//! charged for a hint that is not given.
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -32,10 +33,10 @@ use tokuly_proto::{
     ask::{Flame, Hint, HintKind},
     common::LocalizedText,
 };
-use tokuly_wallet::ledger;
+use tokuly_wallet::ledger_tx;
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use crate::{Ask, friends::months_between};
+use crate::{Ask, friends::months_between, polls::flames::FlameRow};
 
 /// Ledger reason of a hint purchase.
 pub(crate) const HINT_REASON: &str = "ask.hint";
@@ -180,109 +181,130 @@ impl Ask {
         Ok(stored(&hints[..hints.len().min(self.hint_prices.len())]))
     }
 
-    /// The hint of a flame that was bought under `key`.
-    async fn hint_bought_with(&self, flame_id: Uuid, key: &str) -> AppResult<Option<HintRow>> {
-        Ok(sqlx::query_as(
-            "SELECT flame_id, kind, value FROM ask_flame_hints WHERE flame_id = $1 AND $2 = ANY(request_keys)",
-        )
-        .bind(flame_id)
-        .bind(key)
-        .fetch_optional(&self.core.db)
-        .await?)
-    }
-
-    /// Buys the next hint about the sender of one of `receiver`'s flames.
-    /// Returns the flame with its hints, the hint this purchase is for, and
-    /// the coins this call charged (0 when it repeated an earlier one).
+    /// Buys the hint at `position` (from 1), shown at `expected_price`, about the sender of one of
+    /// `receiver`'s flames. Returns the flame with its hints, that hint, and
+    /// the coins this call charged: 0 when the receiver had it already.
     ///
-    /// Everything comes from the flame. The wallet is charged under a key
-    /// made of the flame and the hint's position, so that however the
-    /// request is repeated, and however many arrive at once, one hint is
-    /// paid for once; the hint is stored after the charge, and a request
-    /// that was interrupted in between finds the charge made and stores it
-    /// without paying again.
+    /// The request says which hint its buyer was shown and at which price, and
+    /// no other is sold, nor this one at another price:
+    /// a tap that comes twice, from another device, or after the hint arrived
+    /// some other way gets what it asked for and pays nothing.
+    ///
+    /// Everything comes from the flame. The coins are taken and the hint is
+    /// stored in one transaction: whatever stops it, nobody has paid for a
+    /// hint they do not have. The charge has a key made of the flame and the
+    /// hint's position, so that however many requests arrive at once, one
+    /// hint is paid for once.
     pub(crate) async fn purchase_hint(
         &self,
         receiver: Uuid,
         flame_id: Uuid,
+        position: i32,
+        expected_price: i64,
         key: &str,
     ) -> AppResult<(Flame, Hint, i64)> {
+        #[derive(sqlx::FromRow)]
+        struct Bought {
+            position: i16,
+            #[sqlx(flatten)]
+            hint: HintRow,
+            by_this_key: bool,
+        }
         check_key(key)?;
-        self.core
-            .cache
-            .rate_limit(&format!("ask:hint:{receiver}"), PURCHASES_PER_MINUTE, Duration::from_secs(60))
-            .await?;
+        self.core.cache.rate_limit(limits::ASK_HINT, receiver, PURCHASES_PER_MINUTE, Duration::from_secs(60)).await?;
         let flame = self.received_flame(receiver, flame_id).await?;
-
-        let (hint, charged) = match self.hint_bought_with(flame_id, key).await? {
-            // A retry of a purchase that already went through.
-            Some(hint) => (hint, 0),
+        let mut bought: Vec<Bought> = sqlx::query_as(
+            "SELECT position, flame_id, kind, value, $2 = ANY(request_keys) AS by_this_key
+             FROM ask_flame_hints WHERE flame_id = $1",
+        )
+        .bind(flame_id)
+        .bind(key)
+        .fetch_all(&self.core.db)
+        .await?;
+        let (hint, charged) = match bought.iter().position(|hint| i32::from(hint.position) + 1 == position) {
+            Some(had) => (bought.swap_remove(had).hint, 0),
             None => {
                 let on_offer = flame.hints_on_offer as usize;
                 ensure!(on_offer > 0, precondition, "HINTS_UNAVAILABLE", "this flame sells no hints");
-                let bought: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_flame_hints WHERE flame_id = $1")
-                    .bind(flame_id)
-                    .fetch_one(&self.core.db)
-                    .await?;
-                let position = bought as usize;
-                // The same request may have stored its hint between the
-                // look above and this count (several copies arrive at
-                // once): counting after it would sell this key the next
-                // hint as well. Whoever stored it before the count is seen
-                // here; whoever stores it later counted the same position
-                // and shares its charge.
-                if let Some(hint) = self.hint_bought_with(flame_id, key).await? {
-                    let mut flames = self.render_flames(std::slice::from_ref(&flame)).await?;
-                    let flame = flames
-                        .pop()
-                        .ok_or_else(|| AppError::internal(anyhow::anyhow!("a rendered flame went missing")))?;
-                    return Ok((flame, hint.to_proto(), 0));
-                }
-                let price = self.next_hint_price(position, on_offer);
+                let price = self.next_hint_price(bought.len(), on_offer);
                 ensure!(price > 0, precondition, "NO_MORE_HINTS", "there are no more hints for this flame");
-                let (kind, value): (i16, String) = sqlx::query_as(
-                    "SELECT (hints -> $2::int ->> 'kind')::smallint, hints -> $2::int ->> 'value' FROM ask_flames WHERE id = $1",
-                )
-                .bind(flame_id)
-                .bind(position as i32)
-                .fetch_one(&self.core.db)
-                .await?;
-                // The memo is shown in the buyer's coin history and says
-                // nothing about the sender.
-                let memo = serde_json::json!({ "flame_id": flame_id, "hint": position + 1 });
-                let (entry_id, applied) = ledger::spend(
-                    &self.core,
-                    receiver,
-                    price,
-                    HINT_REASON,
-                    &format!("{HINT_REASON}:{flame_id}:{position}"),
-                    memo,
-                )
-                .await?;
-                // Whichever request stored this position's hint first, every
-                // request that asked for it is remembered as having bought it.
-                let hint: HintRow = sqlx::query_as(
-                    "INSERT INTO ask_flame_hints AS h (flame_id, position, kind, value, price, request_keys, entry_id)
-                     VALUES ($1, $2, $3, $4, $5, ARRAY[$6::text], $7)
-                     ON CONFLICT (flame_id, position) DO UPDATE SET
-                         request_keys = CASE WHEN $6::text = ANY(h.request_keys) THEN h.request_keys ELSE array_append(h.request_keys, $6::text) END
-                     RETURNING flame_id, kind, value",
-                )
-                .bind(flame_id)
-                .bind(position as i16)
-                .bind(kind)
-                .bind(&value)
-                .bind(price)
-                .bind(key)
-                .bind(entry_id)
-                .fetch_one(&self.core.db)
-                .await?;
-                (hint, if applied { price } else { 0 })
+                ensure!(
+                    usize::try_from(position) == Ok(bought.len() + 1),
+                    precondition,
+                    "HINT_NOT_NEXT",
+                    "`position` is not the next hint of this flame"
+                );
+                ensure!(
+                    !bought.iter().any(|hint| hint.by_this_key),
+                    precondition,
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "this idempotency key bought another hint"
+                );
+                ensure!(
+                    expected_price == price,
+                    precondition,
+                    "PRICE_CHANGED",
+                    "the price changed to {price} coins; confirm the new price"
+                );
+                self.charge_for_hint(receiver, &flame, bought.len(), price, key).await?
             }
         };
         let mut flames = self.render_flames(std::slice::from_ref(&flame)).await?;
         let flame = flames.pop().ok_or_else(|| AppError::internal(anyhow::anyhow!("a rendered flame went missing")))?;
         Ok((flame, hint.to_proto(), charged))
+    }
+
+    /// Takes `price` for the hint at `position` (from 0) and stores the hint, both or
+    /// neither. Returns it with the coins taken: 0 when another request paid
+    /// for this position first.
+    async fn charge_for_hint(
+        &self,
+        receiver: Uuid,
+        flame: &FlameRow,
+        position: usize,
+        price: i64,
+        key: &str,
+    ) -> AppResult<(HintRow, i64)> {
+        let mut tx = self.core.db.begin().await?;
+        ledger_tx::bound(&mut tx).await?;
+        // The flame stays until the hint is stored; it is held before the wallet's account.
+        let (kind, value): (i16, String) = sqlx::query_as(
+            "SELECT (hints -> $2::int ->> 'kind')::smallint, hints -> $2::int ->> 'value'
+             FROM ask_flames WHERE id = $1 FOR KEY SHARE",
+        )
+        .bind(flame.id)
+        .bind(position as i32)
+        .fetch_optional(&mut *tx)
+        .await?
+        .or_not_found("FLAME_NOT_FOUND", "flame not found")?;
+        // The memo is shown in the buyer's coin history and says nothing
+        // about the sender.
+        let memo = serde_json::json!({ "flame_id": flame.id, "hint": position + 1 });
+        let ledger_key = format!("{HINT_REASON}:{}:{position}", flame.id);
+        // Paid without being given, by the release before (migration 1814): what was paid then counts, whatever the
+        // price is by now.
+        let price = ledger_tx::find_by_key(&mut tx, &ledger_key).await?.map_or(price, |paid| paid.amount);
+        let charge = ledger_tx::spend(&mut tx, receiver, price, HINT_REASON, &ledger_key, &memo).await?;
+        // Whichever request stored this position's hint first, every
+        // request that asked for it is remembered as having bought it.
+        let hint: HintRow = sqlx::query_as(
+            "INSERT INTO ask_flame_hints AS h (flame_id, position, kind, value, price, request_keys, entry_id)
+             VALUES ($1, $2, $3, $4, $5, ARRAY[$6::text], $7)
+             ON CONFLICT (flame_id, position) DO UPDATE SET
+                 request_keys = CASE WHEN $6::text = ANY(h.request_keys) THEN h.request_keys ELSE array_append(h.request_keys, $6::text) END
+             RETURNING flame_id, kind, value",
+        )
+        .bind(flame.id)
+        .bind(position as i16)
+        .bind(kind)
+        .bind(&value)
+        .bind(price)
+        .bind(key)
+        .bind(charge.entry_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok((hint, if charge.applied { price } else { 0 }))
     }
 }
 

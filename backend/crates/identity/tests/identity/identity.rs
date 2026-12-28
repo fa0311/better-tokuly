@@ -7,6 +7,8 @@ use tokuly_proto::common::SubjectType;
 use tokuly_proto::identity::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 
+use tokuly_core::limits;
+
 use crate::common::start;
 
 const MIGRATIONS: &[&str] = &["0001", "0100", "0400"];
@@ -1051,7 +1053,7 @@ async fn totp_guesses_are_capped_per_day_not_only_per_five_minutes() {
     // about one time in five. Pretend today's budget is already spent.
     app.core
         .cache
-        .set_string(&format!("rl:totp-day:{}", user.id), "30", Some(std::time::Duration::from_secs(600)))
+        .set_string(&limits::TOTP_DAY.key(user.id), "30", Some(std::time::Duration::from_secs(600)))
         .await
         .unwrap();
     let err = sign_in_with_code(&app, &tag, totp_now(&secret)).await.unwrap_err();
@@ -1427,7 +1429,7 @@ async fn password_confirmations_are_capped_per_day() {
     // session. Pretend today's budget is spent.
     app.core
         .cache
-        .set_string(&format!("rl:confirm-pw-day:{user_id}"), "30", Some(std::time::Duration::from_secs(600)))
+        .set_string(&limits::CONFIRM_PW_DAY.key(user_id), "30", Some(std::time::Duration::from_secs(600)))
         .await
         .unwrap();
     let err = app

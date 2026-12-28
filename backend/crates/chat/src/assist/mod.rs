@@ -44,6 +44,7 @@ pub(crate) mod bot;
 pub(crate) mod consent;
 pub(crate) mod instructions;
 pub(crate) mod memory;
+pub(crate) mod notes;
 pub(crate) mod settings;
 mod sight;
 mod summary;
@@ -368,10 +369,7 @@ impl Chat {
     }
 
     async fn limit_assist(&self, user_id: Uuid) -> AppResult<()> {
-        self.core
-            .cache
-            .rate_limit(&format!("chat-ai:{user_id}"), self.cfg.ai_hourly_limit, Duration::from_secs(3600))
-            .await
+        self.core.cache.rate_limit(limits::CHAT_AI, user_id, self.cfg.ai_hourly_limit, Duration::from_secs(3600)).await
     }
 
     /// Rewrites a draft in another tone. Sends the draft to the AI service.

@@ -684,6 +684,8 @@ export default {
       everywhereTitle: "Sign out of all devices?",
       everywhereBody: "Every device, this one included, has to sign in again.",
       everywhereConfirm: "Sign out everywhere",
+      everywherePending:
+        "The server could not be reached: your other devices are signed out as soon as this browser reaches it.",
     },
   },
 

@@ -291,7 +291,7 @@ impl Community {
         }
         ensure!(access.ban.is_none(), denied, "BANNED", "this account is banned from the community");
         let community = access.community;
-        self.limit("join", user_id, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_JOIN, user_id, 30, Duration::from_secs(3600)).await?;
 
         if invite.is_some() || community.is_public() {
             let mut tx = core.db.begin().await?;
@@ -315,7 +315,13 @@ impl Community {
         let answers = validate::join_answers(&community.join_questions, &req.answers)?;
         // Each request filed rings the staff: asking, withdrawing and asking
         // again is not a way to ring them all day.
-        self.limit("join-request", format!("{user_id}:{}", community.id), 3, Duration::from_secs(24 * 3600)).await?;
+        self.limit(
+            limits::COMMUNITY_JOIN_REQUEST,
+            format!("{user_id}:{}", community.id),
+            3,
+            Duration::from_secs(24 * 3600),
+        )
+        .await?;
         // Read before the transaction opens: inside it nothing waits for a
         // second connection.
         let requester = tokuly_identity::summary(core, user_id).await?;
@@ -493,7 +499,7 @@ impl Community {
         let query = validate::query(query)?;
         if !query.is_empty() {
             let who = access.user_id.unwrap_or_default();
-            self.limit("member-search", who, 120, Duration::from_secs(60)).await?;
+            self.limit(limits::COMMUNITY_MEMBER_SEARCH, who, 120, Duration::from_secs(60)).await?;
         }
         let blocked = self.blocked(access.user_id).await?;
         let friends = match access.user_id {
@@ -604,7 +610,7 @@ impl Community {
             return Err(permission_denied());
         }
         // Every change tells the member: not something to flip back and forth.
-        self.limit("role", actor.user_id, 60, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_ROLE, actor.user_id, 60, Duration::from_secs(3600)).await?;
         let community = &access.community;
         let mut tx = self.core.db.begin().await?;
         // The roles on file decide, not the ones this request started
@@ -733,7 +739,7 @@ impl Community {
             validate::MAX_INVITE_NOTE_CHARS
         );
         let core = &self.core;
-        self.limit("invite", creator, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_INVITE, creator, 30, Duration::from_secs(3600)).await?;
         let expires_at =
             (req.expires_in_seconds > 0).then(|| now() + chrono::Duration::seconds(i64::from(req.expires_in_seconds)));
         let mut tx = core.db.begin().await?;

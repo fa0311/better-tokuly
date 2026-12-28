@@ -163,6 +163,19 @@ impl NoteService for Notes {
         .await
     }
 
+    async fn ask_bot_again(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, AskBotAgainRequest>,
+    ) -> ServiceResult<AskBotAgainResponse> {
+        handle(async {
+            let (viewer, user_id) = self.signed_in(&ctx).await?;
+            let note = self.ask_again(user_id, parse_id(request.note_id)?).await?;
+            ok(AskBotAgainResponse { note: self.hydrate_one(&viewer, &note).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
     async fn pin_note(
         &self,
         ctx: RequestContext,
@@ -455,11 +468,7 @@ impl NoteService for Notes {
             };
             self.core
                 .cache
-                .rate_limit(
-                    &format!("notes:hashtag-search:{caller}"),
-                    HASHTAG_SEARCHES_PER_MINUTE,
-                    Duration::from_secs(60),
-                )
+                .rate_limit(limits::NOTES_HASHTAG_SEARCH, caller, HASHTAG_SEARCHES_PER_MINUTE, Duration::from_secs(60))
                 .await?;
             // Folded the way stored tags are, so `ＡＢ` completes to `abc`.
             let typed = request.prefix.trim();

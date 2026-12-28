@@ -69,20 +69,26 @@ fn too_many_requests() -> Response {
     refusal(StatusCode::TOO_MANY_REQUESTS, ErrorCode::SlowDown, "too many requests")
 }
 
+/// The limit cannot count ([`tokuly_core::limits`]). RFC 7009 section 2.2.1
+/// has a client try again after this answer, when `Retry-After` says.
+fn uncounted() -> Response {
+    let mut response =
+        refusal(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::TemporarilyUnavailable, "try again in a moment");
+    response.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+    response
+}
+
 fn server_error() -> Response {
     refusal(StatusCode::INTERNAL_SERVER_ERROR, ErrorCode::ServerError, "the request could not be processed")
 }
 
 /// Holds an address to its budget for the OAuth endpoints.
-async fn limit(dev: &Dev, client: &Option<Extension<ClientMeta>>, what: &str, max: u32) -> Result<(), Response> {
+async fn limit(dev: &Dev, client: &Option<Extension<ClientMeta>>, limit: Limit, max: u32) -> Result<(), Response> {
     let ip = client.as_ref().map(|Extension(meta)| meta.ip.clone()).unwrap_or_default();
-    match dev.core.cache.rate_limit(&format!("{what}:{ip}"), max, Duration::from_secs(60)).await {
+    match dev.core.cache.rate_limit(limit, ip, max, Duration::from_secs(60)).await {
         Ok(()) => Ok(()),
         Err(error) if error.code == connectrpc::ErrorCode::ResourceExhausted => Err(too_many_requests()),
-        Err(error) => {
-            tracing::error!(error = %error, "OAuth rate limit unavailable");
-            Err(server_error())
-        }
+        Err(_) => Err(uncounted()),
     }
 }
 
@@ -189,7 +195,7 @@ async fn token(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(limited) = limit(&dev, &client, "dev-oauth", REQUESTS_PER_MINUTE).await {
+    if let Err(limited) = limit(&dev, &client, limits::DEV_OAUTH, REQUESTS_PER_MINUTE).await {
         return limited;
     }
     let form = match read_form(Endpoint::Token, &headers, &body) {
@@ -236,7 +242,7 @@ async fn revoke(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(limited) = limit(&dev, &client, "dev-oauth", REQUESTS_PER_MINUTE).await {
+    if let Err(limited) = limit(&dev, &client, limits::DEV_OAUTH, REQUESTS_PER_MINUTE).await {
         return limited;
     }
     match read_form(Endpoint::Revocation, &headers, &body) {
@@ -257,7 +263,7 @@ async fn introspect(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(limited) = limit(&dev, &client, "dev-oauth", REQUESTS_PER_MINUTE).await {
+    if let Err(limited) = limit(&dev, &client, limits::DEV_OAUTH, REQUESTS_PER_MINUTE).await {
         return limited;
     }
     let form = match read_form(Endpoint::Introspection, &headers, &body) {
@@ -324,10 +330,10 @@ async fn device_authorization(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(limited) = limit(&dev, &client, "dev-device-start", DEVICE_STARTS_PER_MINUTE).await {
+    if let Err(limited) = limit(&dev, &client, limits::DEV_DEVICE_START, DEVICE_STARTS_PER_MINUTE).await {
         return limited;
     }
-    if let Err(limited) = limit(&dev, &client, "dev-oauth", REQUESTS_PER_MINUTE).await {
+    if let Err(limited) = limit(&dev, &client, limits::DEV_OAUTH, REQUESTS_PER_MINUTE).await {
         return limited;
     }
     match read_form(Endpoint::DeviceAuthorization, &headers, &body) {
@@ -346,7 +352,7 @@ async fn metadata(State(dev): State<Dev>) -> Response {
 /// so it is counted per address.
 async fn descriptor(State(dev): State<Dev>, client: Option<Extension<ClientMeta>>) -> Response {
     let client = client.map(|Extension(meta)| meta).unwrap_or_default();
-    if dev.core.cache.rate_limit(&format!("dev-descriptor:{}", client.ip), 30, Duration::from_secs(60)).await.is_err() {
+    if dev.core.cache.rate_limit(limits::DEV_DESCRIPTOR, &client.ip, 30, Duration::from_secs(60)).await.is_err() {
         return (StatusCode::TOO_MANY_REQUESTS, "too many requests").into_response();
     }
     let headers = [(header::CONTENT_TYPE, "application/x-protobuf"), (header::CACHE_CONTROL, "public, max-age=300")];

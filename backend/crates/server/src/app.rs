@@ -558,6 +558,7 @@ pub async fn serve_api(core: Core, domains: Domains, api: ApiConfig) -> anyhow::
 #[cfg(test)]
 mod tests {
     use clap::{CommandFactory as _, FromArgMatches as _, Parser as _};
+    use tokuly_core::limits;
     use tokuly_media::link_preview::image_proxy::{Kind, proxy_url};
     use tokuly_proto::{
         geo::{LocationSample, ReportLocationsRequest, ReportLocationsResponse},
@@ -837,15 +838,15 @@ mod tests {
 
         // The client's address reaches the per-client limit: once it is used
         // up, a miss is turned away (and not remembered).
+        core.cache.wait_for_counts();
         for _ in 0..120 {
-            let _ =
-                core.cache.rate_limit(&format!("media:link-image-client:{peer}"), 120, Duration::from_secs(60)).await;
+            let _ = core.cache.rate_limit(limits::MEDIA_LINK_IMAGE_CLIENT, peer, 120, Duration::from_secs(60)).await;
         }
         let other = format!("http://169.254.169.254/{}.png", uuid::Uuid::now_v7());
         let proxied = proxy_url(&core, Kind::Image, &other);
         let busy = proxied[proxied.find("/media/link-image/").unwrap()..].to_owned();
         assert_eq!(get(busy, peer).await, (503, Some("no-store".to_owned())));
-        core.cache.del(&format!("rl:media:link-image-client:{peer}")).await.unwrap();
+        core.cache.del(&limits::MEDIA_LINK_IMAGE_CLIENT.key(peer)).await.unwrap();
     }
 
     /// What a media process takes: everything that runs ffmpeg or decodes
@@ -1028,7 +1029,7 @@ mod tests {
         let mut holders = std::collections::BTreeMap::<Vec<String>, TestUser>::new();
         let (mut open, mut closed) = (0, 0);
         for (path, access) in classified() {
-            // What the call takes, and that with each scope in turn left out.
+            // Every set that is enough for the call, and that with each scope in turn left out.
             let (enough, too_little) = match access {
                 Access::SessionOnly => {
                     assert_eq!(
@@ -1039,7 +1040,12 @@ mod tests {
                     closed += 1;
                     continue;
                 }
-                Access::AnyToken => (vec!["realtime:read".to_owned()], Vec::new()),
+                Access::AnyToken => (vec![vec!["realtime:read".to_owned()]], Vec::new()),
+                Access::AnyScope(scopes) => {
+                    let domain = scopes[0].split_once(':').expect("a domain and a power").0;
+                    let too_little = vec![vec!["emoji:read".to_owned()], vec![format!("{domain}:read")]];
+                    (scopes.into_iter().map(|scope| vec![scope]).collect(), too_little)
+                }
                 Access::Scopes(scopes) | Access::OwnToken(scopes) => {
                     let without = |left_out: &String| {
                         let kept = scopes.iter().filter(|scope| *scope != left_out).cloned();
@@ -1047,21 +1053,25 @@ mod tests {
                         kept.chain([other.to_owned()]).collect::<Vec<_>>()
                     };
                     let mut too_little: Vec<_> = scopes.iter().map(without).collect();
-                    // Reading a domain does not write it.
-                    if let [scope] = scopes.as_slice()
-                        && let Some(domain) = scope.strip_suffix(":write")
-                    {
-                        too_little.push(vec![format!("{domain}:read")]);
+                    // Reading a domain does not write it, and neither gives a power with a name of its own.
+                    if let [scope] = scopes.as_slice() {
+                        match scope.split_once(':').expect("a domain and a power") {
+                            (_, "read") => {}
+                            (domain, "write") => too_little.push(vec![format!("{domain}:read")]),
+                            (domain, _) => too_little.push(vec![format!("{domain}:write")]),
+                        }
                     }
-                    (scopes, too_little)
+                    (vec![scopes], too_little)
                 }
             };
-            for scopes in std::iter::once(&enough).chain(&too_little) {
+            for scopes in enough.iter().chain(&too_little) {
                 if !holders.contains_key(scopes) {
                     holders.insert(scopes.clone(), holder(&app, scopes).await);
                 }
             }
-            assert_eq!(turned_away(&app, &path, &holders[&enough]).await, None, "{path} with {enough:?}");
+            for scopes in &enough {
+                assert_eq!(turned_away(&app, &path, &holders[scopes]).await, None, "{path} with {scopes:?}");
+            }
             for scopes in &too_little {
                 let refused = turned_away(&app, &path, &holders[scopes]).await;
                 assert_eq!(refused.as_deref(), Some("INSUFFICIENT_SCOPE"), "{path} with {scopes:?}");
@@ -1513,6 +1523,123 @@ mod tests {
     /// A latitude offset per run (Valkey is shared with other test runs).
     fn rand_offset(id: uuid::Uuid) -> f64 {
         (id.as_u128() % 10_000) as f64 / 100_000.0
+    }
+
+    /// An application plans a room with its host's friends invited, and opens none: going on air is another power.
+    #[tokio::test]
+    async fn a_token_plans_an_audio_room_and_never_goes_live() {
+        let (app, _domains) = crate::testing::every_domain().await;
+        let (host, friend) = (app.user("host").await, app.user("friend").await);
+        let call = async |by: &TestUser, method: &str, request: serde_json::Value| {
+            app.call::<_, serde_json::Value>(&format!("tokuly.{method}"), Some(by), &request).await
+        };
+        for (from, to) in [(&host, &friend), (&friend, &host)] {
+            let request = serde_json::json!({ "userId": to.id });
+            call(from, "social.v1.FriendService/SendFriendRequest", request).await.expect("friends");
+        }
+        let token = async |scope: &str| {
+            let request = serde_json::json!({ "name": "t", "scopes": [scope] });
+            let created = call(&host, "dev.v1.TokenService/CreateToken", request).await.expect("a token");
+            TestUser { token: created["secret"].as_str().expect("its secret").to_owned(), ..host.clone() }
+        };
+        let (planner, writer) = (token("spaces:schedule").await, token("spaces:write").await);
+        let schedule = "spaces.v1.SpaceService/ScheduleSpace";
+        let at = tokuly_core::time::now() + chrono::Duration::hours(1);
+        let plan =
+            serde_json::json!({ "title": "作戦会議", "scheduledAt": at.to_rfc3339(), "inviteeIds": [friend.id] });
+
+        let planned = call(&planner, schedule, plan.clone()).await.expect("planned");
+        assert_eq!(planned["space"]["state"], "SPACE_STATE_SCHEDULED");
+        assert_eq!(planned["space"]["host"]["id"], host.id.to_string());
+        assert_eq!(planned.as_object().unwrap().keys().collect::<Vec<_>>(), ["space"], "no way into the audio");
+        let id = serde_json::json!({ "spaceId": planned["space"]["id"] });
+        let seen = call(&friend, "spaces.v1.SpaceService/GetSpace", id.clone()).await.expect("invited");
+        assert_eq!(seen["space"]["viewer"]["invited"], true);
+
+        // Allowed to change rooms, it was not asked about announcing them; and the other way round.
+        assert_eq!(call(&writer, schedule, plan).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
+        let cancel = "spaces.v1.SpaceService/CancelSpace";
+        assert_eq!(call(&planner, cancel, id.clone()).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
+        let now = serde_json::json!({ "title": "いますぐ" });
+        for (method, request) in [("CreateSpace", now), ("StartSpace", id.clone()), ("JoinSpace", id)] {
+            let refused = call(&planner, &format!("spaces.v1.SpaceService/{method}"), request).await.unwrap_err();
+            assert_eq!(refused.reason, "INSUFFICIENT_SCOPE", "{method}");
+        }
+    }
+
+    /// Both kinds of room, a call and an audio room, are entered with a token as the person could, and by a
+    /// token that was not asked about it, neither.
+    #[tokio::test]
+    async fn a_token_enters_calls_and_audio_rooms_as_the_person_could() {
+        let (app, _domains) = crate::testing::every_domain().await;
+        let (host, guest) = (app.user("host").await, app.user("guest").await);
+        let call = async |by: &TestUser, method: &str, request: serde_json::Value| {
+            app.call::<_, serde_json::Value>(&format!("tokuly.{method}"), Some(by), &request).await
+        };
+        for (from, to) in [(&host, &guest), (&guest, &host)] {
+            let request = serde_json::json!({ "userId": to.id });
+            call(from, "social.v1.FriendService/SendFriendRequest", request).await.expect("friends");
+        }
+        let token = async |of: &TestUser, scope: &str| {
+            let request = serde_json::json!({ "name": "t", "scopes": [scope] });
+            let created = call(of, "dev.v1.TokenService/CreateToken", request).await.expect("a token");
+            TestUser { token: created["secret"].as_str().expect("its secret").to_owned(), ..of.clone() }
+        };
+        let audio = |answer: &serde_json::Value| {
+            assert!(answer["credentials"]["token"].as_str().is_some_and(|token| !token.is_empty()), "{answer}");
+        };
+        let (hosts, guests) = (token(&host, "spaces:join").await, token(&guest, "spaces:join").await);
+        let writer = token(&guest, "spaces:write").await;
+        let (space, hangout) = ("spaces.v1.SpaceService", "spaces.v1.HangoutService");
+
+        // A room the person planned is started, and entered as whoever they are in it.
+        let at = tokuly_core::time::now() + chrono::Duration::hours(1);
+        let plan = serde_json::json!({ "title": "ラジオ", "scheduledAt": at.to_rfc3339() });
+        let planned = call(&host, &format!("{space}/ScheduleSpace"), plan).await.expect("planned");
+        let id = serde_json::json!({ "spaceId": planned["space"]["id"] });
+        audio(&call(&hosts, &format!("{space}/StartSpace"), id.clone()).await.expect("started"));
+        let refused = call(&writer, &format!("{space}/JoinSpace"), id.clone()).await.unwrap_err();
+        assert_eq!(refused.reason, "INSUFFICIENT_SCOPE", "its words say that it cannot enter");
+        let inside = call(&guests, &format!("{space}/JoinSpace"), id.clone()).await.expect("entered");
+        audio(&inside);
+        assert_eq!(inside["me"]["role"], "SPACE_ROLE_LISTENER");
+        let invited = serde_json::json!({ "spaceId": id["spaceId"], "userId": guest.id });
+        call(&host, &format!("{space}/InviteToStage"), invited).await.expect("invited");
+        let yes = serde_json::json!({ "spaceId": id["spaceId"], "accept": true });
+        let spoken = call(&guests, &format!("{space}/RespondToStageInvite"), yes).await.expect("on stage");
+        audio(&spoken);
+        assert_eq!(spoken["me"]["role"], "SPACE_ROLE_SPEAKER");
+
+        // Whoever may enter may leave, and whoever could leave before still may.
+        for leaving in [&guests, &writer] {
+            call(leaving, &format!("{space}/LeaveSpace"), id.clone()).await.expect("left");
+        }
+
+        // A room on the spot.
+        let now = serde_json::json!({ "title": "いますぐ" });
+        let refused = call(&writer, &format!("{space}/CreateSpace"), now.clone()).await.unwrap_err();
+        assert_eq!(refused.reason, "INSUFFICIENT_SCOPE");
+        audio(&call(&guests, &format!("{space}/CreateSpace"), now).await.expect("live"));
+
+        // A hangout of theirs, and nobody else's.
+        let made = serde_json::json!({ "name": "いつもの" });
+        let made = call(&host, &format!("{hangout}/CreateHangout"), made).await.expect("a hangout");
+        let id = serde_json::json!({ "hangoutId": made["hangout"]["id"] });
+        audio(&call(&hosts, &format!("{hangout}/JoinHangout"), id.clone()).await.expect("entered"));
+        call(&hosts, &format!("{hangout}/LeaveHangout"), id.clone()).await.expect("left");
+        let person = call(&guest, &format!("{hangout}/JoinHangout"), id.clone()).await.unwrap_err();
+        let theirs = call(&guests, &format!("{hangout}/JoinHangout"), id).await.unwrap_err();
+        assert_eq!(theirs.reason, person.reason, "a token is refused what the person is");
+
+        // A call, with the power it always took.
+        let (caller, callee) = (token(&host, "chat:write").await, token(&guest, "chat:write").await);
+        let request = serde_json::json!({ "userId": guest.id });
+        let opened = call(&host, "chat.v1.ConversationService/OpenDirect", request).await.expect("a conversation");
+        let request = serde_json::json!({ "conversationId": opened["conversation"]["id"] });
+        let started = call(&caller, "chat.v1.CallService/StartCall", request).await.expect("a call");
+        audio(&started);
+        let request = serde_json::json!({ "callId": started["call"]["id"] });
+        audio(&call(&callee, "chat.v1.CallService/JoinCall", request).await.expect("answered"));
     }
 
     /// A bot writes where people write (here: a short), answers to its

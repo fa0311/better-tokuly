@@ -13,6 +13,8 @@ pub const NOTE_CREATED: &str = "notes.note.created";
 pub const NOTE_DELETED: &str = "notes.note.deleted";
 pub const NOTE_VISIBILITY_CHANGED: &str = "notes.note.visibility_changed";
 pub const NOTE_EDITED: &str = "notes.note.edited";
+pub const NOTE_ASKED: &str = "notes.note.asked";
+pub const NOTE_ANSWER_REMOVED: &str = "notes.note.answer_removed";
 pub const NOTE_VIEWED: &str = "notes.note.viewed";
 pub const STORY_CREATED: &str = "notes.story.created";
 pub const STORY_DELETED: &str = "notes.story.deleted";
@@ -61,7 +63,8 @@ pub struct NoteDeleted {
     pub reason: RemovalReason,
 }
 
-/// `notes.note.visibility_changed`: the author changed who may see a note.
+/// `notes.note.visibility_changed`: the author changed who may see a note, or
+/// locked or unlocked their account.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoteVisibilityChanged {
     pub note_id: Uuid,
@@ -81,6 +84,9 @@ pub struct NoteVisibilityChanged {
     /// before (notifications, inboxes) and is not listed lost access with
     /// this change.
     pub visible_to: Option<Vec<Uuid>>,
+    /// The change comes from the author locking or unlocking their account, which
+    /// changes all their public notes at once: nobody touched this one.
+    pub by_lock: bool,
     /// When the change was made, taken while the note was locked: two
     /// changes of one note are ordered by this (the event's own time is when
     /// its transaction began, which can put racing changes the wrong way round).
@@ -97,6 +103,24 @@ pub struct NoteEditedEvent {
     /// The excerpt activity entries show (as on `note.posted`, 140 characters).
     pub text: String,
     pub content_warning: bool,
+}
+
+/// `notes.note.asked`: the note asks Tokuly Bot something. Emitted as it is
+/// posted (or edited, when it asked nothing before), and each time its author
+/// asks again (see [`crate::answers`]).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoteAsked {
+    pub note_id: Uuid,
+    pub author_id: Uuid,
+    /// The number of this asking, higher than those of the note before it.
+    pub asking: i64,
+}
+
+/// `notes.note.answer_removed`: what Tokuly Bot answered to the note, or was
+/// answering, is taken back (see [`crate::answers`]).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoteAnswerRemoved {
+    pub note_id: Uuid,
 }
 
 /// `notes.story.created`: a story was posted.

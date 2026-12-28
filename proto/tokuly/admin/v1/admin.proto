@@ -422,6 +422,20 @@ enum AppealOutcome {
   APPEAL_OUTCOME_CHANGED = 3;
 }
 
+// What becomes of removed content once its removal is taken back.
+enum ContentReturn {
+  // No content was removed, or the removal stands.
+  CONTENT_RETURN_UNSPECIFIED = 0;
+  // It is shown again.
+  CONTENT_RETURN_SHOWN_AGAIN = 1;
+  // It is still down for another reason, and comes back when that ends: what
+  // it stands on is removed too (`content_stands_on`), or another decision
+  // removed the same content.
+  CONTENT_RETURN_WAITS = 2;
+  // It cannot be brought back.
+  CONTENT_RETURN_NEVER = 3;
+}
+
 // What moderators, or the screening of uploads, decided about the caller and
 // their content, and the one appeal each decision has.
 //
@@ -487,8 +501,14 @@ message DecisionAppeal {
   ModerationActionKind changed_to = 7;
   // With a `changed_to` of SUSPEND: when that suspension ends.
   google.protobuf.Timestamp changed_until = 8;
-  // The decision was reversed, but the removed content cannot come back.
-  bool content_lost = 9;
+  reserved 9;
+  reserved "content_lost";
+  // REVERSED and CHANGED of REMOVE_CONTENT only: what became of the content,
+  // as it is now. What waited may be shown again since, or lost.
+  ContentReturn content_return = 10;
+  // WAITS only: the type of what the content stands on and comes back with.
+  // Unset when another decision removed the same content.
+  tokuly.common.v1.SubjectType content_stands_on = 11;
 }
 
 message ListMyDecisionsRequest {
@@ -589,10 +609,14 @@ message Appeal {
   // The caller made the decision and nobody else can answer: they may, and
   // the audit log says so.
   bool own_decision = 10;
-  // REMOVE_CONTENT only: reversing it brings the content back. Where it does
-  // not, reversing still takes the mark off the account, and the person is
-  // told that the content is lost.
-  bool content_can_return = 11;
+  reserved 11;
+  reserved "content_can_return";
+  // REMOVE_CONTENT only: what reversing it comes to for the content; once it
+  // is answered, what it came to. Whatever it is, reversing takes the mark off
+  // the account, and the person is told.
+  ContentReturn content_return = 19;
+  // WAITS only, as in `DecisionAppeal`.
+  tokuly.common.v1.SubjectType content_stands_on = 20;
   // SUSPEND and BAN only: the suspension is the one in force.
   bool suspension_in_force = 12;
   // The fields below are set once it is answered.

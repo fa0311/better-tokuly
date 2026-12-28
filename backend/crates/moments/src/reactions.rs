@@ -46,7 +46,7 @@ impl Moments {
     /// Reacting and taking reactions back share one budget: both write and
     /// tell the owner.
     async fn limit_reactions(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("moments-react:{user_id}"), 60, Duration::from_secs(600)).await
+        self.core.cache.rate_limit(limits::MOMENTS_REACT, user_id, 60, Duration::from_secs(600)).await
     }
 
     pub(crate) async fn react(&self, user_id: Uuid, request: ReactRequest) -> AppResult<MomentReaction> {
@@ -85,7 +85,7 @@ impl Moments {
         // At most a few notifications an hour from one person to another.
         let notify_owner = core
             .cache
-            .rate_limit(&format!("moments-reacted:{user_id}:{}", moment.user_id), 10, Duration::from_secs(3600))
+            .rate_limit(limits::MOMENTS_REACTED, format!("{user_id}:{}", moment.user_id), 10, Duration::from_secs(3600))
             .await
             .is_ok();
         let reactor = tokuly_identity::summary(core, user_id).await?;
@@ -179,7 +179,7 @@ impl Moments {
         page: Page,
     ) -> AppResult<(Vec<MomentReaction>, tokuly_proto::common::PageInfo)> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("moments-read:{user_id}"), 240, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::MOMENTS_READ, user_id, 240, Duration::from_secs(60)).await?;
         let moment = self.require_visible(user_id, moment_id).await?;
         ensure!(
             moment.user_id == user_id || self.unlocked(user_id).await?,
@@ -247,7 +247,7 @@ impl Moments {
         asset_id: &str,
     ) -> AppResult<Realmoji> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("moments-realmoji:{user_id}"), 30, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::MOMENTS_REALMOJI, user_id, 30, Duration::from_secs(3600)).await?;
         let emoji = rules::library_emoji(emoji)? as i16;
         let asset_id = parse_id(asset_id)?;
         let image = assets::require_image_json(core, asset_id, user_id, SELFIE).await?;

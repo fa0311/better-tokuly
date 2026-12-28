@@ -158,7 +158,7 @@ async fn openers_at_once_share_what_is_there_and_never_more() {
     let (a, b) = tokio::join!(three.open(ren, &id), three.open(kai, &id));
     let mut found = [a.unwrap(), b.unwrap()].map(|drop| drop["gift"]["foundCoins"].as_str().unwrap().to_owned());
     found.sort();
-    assert_eq!(found, ["24".to_owned(), "24".to_owned()], "34 and 35, less 10 and 11 of the fee");
+    assert_eq!(found, ["24".to_owned(), "25".to_owned()], "34 and 35, less 10 each of the fee");
     assert_eq!(three.held().await, 34);
     three.time_is_up(&id).await;
     assert_eq!((three.has(aoi).await, three.held().await), ((FUND - 100 - 69, 0), 0));
@@ -192,7 +192,7 @@ async fn a_split_gift_carries_the_fee_of_a_whole_one() {
 async fn a_drop_found_by_some_pays_their_fee_and_returns_the_rest_whole() {
     let three = funded().await;
     let Three { ctx, aoi, ren, kai, .. } = &three;
-    for (coins, shares, found, fees) in [(50, 10, [4, 4], 2), (103, 3, [24, 24], 21), (77, 5, [11, 11], 10)] {
+    for (coins, shares, found, fees) in [(50, 10, [4, 4], 2), (103, 3, [25, 24], 20), (77, 5, [11, 11], 10)] {
         let before = (three.has(ren).await.1, three.has(kai).await.1, three.account("system:fees").await);
         let has = three.has(aoi).await.0;
         let id = three.leave(gift(coins, shares)).await.unwrap();

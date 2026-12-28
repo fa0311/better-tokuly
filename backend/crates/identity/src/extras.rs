@@ -736,7 +736,7 @@ impl Identity {
         req: &UpdateProfileExtrasRequest,
     ) -> AppResult<ProfileExtras> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("profile-extras:{user_id}"), 60, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::PROFILE_EXTRAS, user_id, 60, Duration::from_secs(3600)).await?;
         let mbti = req.mbti.as_deref().map(validate_mbti).transpose()?;
         let blood_type = match req.blood_type {
             Some(value) => Some(

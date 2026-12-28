@@ -4,7 +4,12 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::wallet::*;
 
-use crate::{Wallet, earnings::resolve_period, payouts::validate_request, wallet_svc::MAX_PAGE};
+use crate::{
+    Wallet,
+    earnings::resolve_period,
+    payouts::{Money, validate_request},
+    wallet_svc::MAX_PAGE,
+};
 
 #[protovalidate_buffa::connect_impl]
 impl EarningsService for Wallet {
@@ -37,6 +42,7 @@ impl EarningsService for Wallet {
             let user_id = ctx.user_id()?;
             let input = validate_request(
                 request.coins,
+                Money { minor: request.expected_price, currency: request.expected_currency.to_owned() },
                 request.method.as_known(),
                 request.destination,
                 request.note,

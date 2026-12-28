@@ -9,7 +9,7 @@ import type { TimelineData } from "./timeline";
  * What an app still has to do after a notes event went into the cache:
  * `hint` — something new may belong on top of a timeline (look);
  * `deleted` — the note is gone (hide it wherever it shows);
- * `refresh` — read the note again (`readNoteAgain`: its words or its poll changed, or how far the
+ * `refresh` — read the note again (`readNoteAgain`: its words, its poll or Tokuly Bot's answer changed, or how far the
  * viewer's counters are from everybody's).
  */
 export interface NotesEventEffect {
@@ -64,6 +64,7 @@ export function applyNotesEvent(
     case "noteEdited":
       return { refresh: event.value.noteId };
     case "countersOutdatedId":
+    case "botAnswerChangedId":
       return { refresh: event.value };
     case "linkPreviewResolved": {
       const { noteId, linkPreview } = event.value;

@@ -7,7 +7,7 @@
 //!
 //! | `action` | Allowed when |
 //! |---|---|
-//! | `publish` | the path is a stream that is not over or suspended, and the credential is its stream key |
+//! | `publish` | the path is a stream that is not over or suspended, the credential is one of its stream keys and belongs to an access that stands, and nobody publishes with another ([`crate::stream_keys`]) |
 //! | `publish` of `ladder/<short_id>/<height>p` | the credential is that of the run that makes the stream's lower qualities ([`crate::ladder`]) |
 //! | `read` | the stream is on air and open to everyone with the link, or the request carries a valid playback token |
 //! | `read` with the credential of that run | the stream is not over or suspended |
@@ -32,7 +32,10 @@
 //! are served on the session's own ID without asking again), so a session
 //! that is already open has to be cut on the media server. Every session
 //! the hook lets in is remembered with its viewer (`live:sessions:<stream>`
-//! in Valkey, anonymous ones included) for [`Live::enforce_access`].
+//! in Valkey, anonymous ones included) for [`Live::enforce_access`]. An
+//! encoder is asked about once too: with which key it was let in is written
+//! down, and no other key opens the stream while it is there
+//! ([`crate::stream_keys`]).
 //!
 //! # Who may call the hook
 //!
@@ -66,7 +69,7 @@ use crate::{
 };
 
 /// Wrong secrets one address may present per minute before it is refused outright.
-const MAX_FAILURES_PER_MINUTE: i64 = 10;
+const MAX_FAILURES_PER_MINUTE: u32 = 10;
 
 /// What the media server asks.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -94,6 +97,10 @@ pub enum Refusal {
     UnknownStream,
     StreamOver,
     WrongKey,
+    /// The key is of a credential that has no access for now.
+    NoAccess,
+    /// Somebody publishes with another key of the stream.
+    SomebodyPublishes,
     NotOnAir,
     NoToken,
     NotTheWorker,
@@ -195,10 +202,10 @@ impl Live {
         }
         let key = if request.token.is_empty() { &request.password } else { &request.token };
         if quality_of.is_some() {
-            // The stream key opens the stream, not what is made from it.
+            // A stream key opens the stream, not what is made from it.
             return Ok(if self.makes_ladder(stream.id, key).await? { Ok(()) } else { Err(Refusal::WrongKey) });
         }
-        Ok(if streams::key_matches(&self.core, &stream, key) { Ok(()) } else { Err(Refusal::WrongKey) })
+        self.open_to_publisher(&stream, key, request).await
     }
 
     async fn authorize_read(&self, request: &AuthRequest) -> AppResult<Result<(), Refusal>> {
@@ -334,22 +341,15 @@ impl Live {
     }
 
     /// Whether `peer` has presented too many wrong secrets lately.
-    async fn locked_out(&self, peer: &str) -> bool {
-        let count: Option<i64> = redis::cmd("GET")
-            .arg(format!("live:hook-failures:{peer}"))
-            .query_async(&mut self.core.cache.conn())
-            .await
-            .unwrap_or(None);
-        count.unwrap_or(0) >= MAX_FAILURES_PER_MINUTE
+    async fn locked_out(&self, peer: &str) -> AppResult<bool> {
+        self.core.cache.is_used_up(limits::LIVE_HOOK_FAILURES, peer, MAX_FAILURES_PER_MINUTE).await
     }
 
+    /// Counts a wrong secret. [`Self::locked_out`] says when there were too
+    /// many: this one is refused as it is.
     async fn note_failure(&self, peer: &str) {
-        let key = format!("live:hook-failures:{peer}");
-        let mut conn = self.core.cache.conn();
-        let counted: Result<i64, _> = redis::cmd("INCR").arg(&key).query_async(&mut conn).await;
-        if counted.is_ok_and(|count| count == 1) {
-            let _: Result<(), _> = redis::cmd("EXPIRE").arg(&key).arg(60).query_async(&mut conn).await;
-        }
+        let minute = std::time::Duration::from_secs(60);
+        let _ = self.core.cache.rate_limit(limits::LIVE_HOOK_FAILURES, peer, MAX_FAILURES_PER_MINUTE, minute).await;
     }
 }
 
@@ -366,8 +366,10 @@ async fn auth(
 ) -> StatusCode {
     let peer =
         peer.map(|Extension(ConnectInfo(address))| address.ip().to_string()).unwrap_or_else(|| "unknown".to_owned());
-    if live.locked_out(&peer).await {
-        return StatusCode::TOO_MANY_REQUESTS;
+    match live.locked_out(&peer).await {
+        Ok(false) => {}
+        Ok(true) => return StatusCode::TOO_MANY_REQUESTS,
+        Err(_) => return StatusCode::SERVICE_UNAVAILABLE,
     }
     let authentic = presented_secret(&headers).is_some_and(|secret| live.hook_secret_matches(&secret));
     if !authentic {

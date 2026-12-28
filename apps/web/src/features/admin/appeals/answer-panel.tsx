@@ -6,6 +6,7 @@ import {
   STAFF_NOTE_MAX,
   staffNoteRule,
 } from "@tokuly/core/admin/rules";
+import { contentReturnKey } from "@tokuly/core/decisions";
 import { useState } from "react";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -61,7 +62,7 @@ export function AnswerPanel({
   const [confirming, setConfirming] = useState(false);
   const changes = changesOf(appeal);
   const hold = action.kind === Kind.HOLD;
-  const lost = action.kind === Kind.REMOVE_CONTENT && !appeal.contentCanReturn;
+  const content = contentReturnKey(appeal);
 
   /** What an outcome does to this decision, in a sentence. */
   const effect = (candidate: AnswerOutcome): string => {
@@ -69,11 +70,11 @@ export function AnswerPanel({
       return t(changes.warn ? "appeals.effects.changed" : "appeals.effects.cannotChange");
     const reversed = candidate === Outcome.REVERSED;
     if (hold) return t(reversed ? "appeals.effects.release" : "appeals.effects.removeHeld");
-    const content = action.kind === Kind.REMOVE_CONTENT;
     if (!reversed)
-      return t(content && !lost ? "appeals.effects.upheldContent" : "appeals.effects.upheld");
-    if (content)
-      return t(lost ? "appeals.effects.reversedLost" : "appeals.effects.reversedContent");
+      return t(
+        content && content !== "never" ? "appeals.effects.upheldContent" : "appeals.effects.upheld",
+      );
+    if (content) return t(`appeals.effects.reversedContent.${content}`);
     if (action.kind === Kind.MARK_ADULTS_ONLY) return t("appeals.effects.reversedAdultsOnly");
     return t(
       action.kind === Kind.WARN ? "appeals.effects.reversedWarning" : "appeals.effects.reversed",

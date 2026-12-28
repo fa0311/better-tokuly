@@ -226,13 +226,13 @@ async fn a_host_goes_live_once_and_schedules_within_the_limit() {
         ctx.call("Space", "ListMySpaces", &host, &ListMySpacesRequest::default()).await.unwrap();
     assert_eq!(mine.spaces.len(), 1);
 
-    let later = CreateSpaceRequest {
+    let later = ScheduleSpaceRequest {
         title: "あとで".into(),
         scheduled_at: tokuly_core::time::ts(chrono::Utc::now() + chrono::Duration::hours(1)),
         ..Default::default()
     };
-    let scheduled: Vec<Result<CreateSpaceResponse, _>> =
-        promptly(join_all((0..BURST).map(|_| ctx.call("Space", "CreateSpace", &host, &later)))).await;
+    let scheduled: Vec<Result<ScheduleSpaceResponse, _>> =
+        promptly(join_all((0..BURST).map(|_| ctx.call("Space", "ScheduleSpace", &host, &later)))).await;
     assert_eq!((succeeded(&scheduled), refused(&scheduled, "TOO_MANY_SPACES")), (2, BURST - 2));
 }
 

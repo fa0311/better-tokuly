@@ -153,6 +153,7 @@ describe("every address the server publishes", () => {
        "/stamps/{id}": "screen",
        "/stories/{id}": "screen",
        "/studio": "screen",
+       "/studio/live/{id}": "screen",
        "/studio/videos/{id}": "screen",
        "/u/{handle}/followers": "screen",
        "/u/{id}": "screen",

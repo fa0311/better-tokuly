@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use tokuly_core::{export::DataExporter, prelude::*};
 
-use crate::{polls::flames::in_inbox, prompts::response_in_box, questions::in_box};
+use crate::{polls::flames::in_inbox, prompts::response_in_box, questions::in_box, takedowns::counts_as_answered};
 
 /// Holds a database handle rather than the domain: the exporter is stored
 /// inside `Core`, and pointing back at it would form a reference cycle.
@@ -66,13 +66,13 @@ impl DataExporter for AskExporter {
                 user_id,
             ).await?,
             "questions_sent": self.section(
-                "SELECT jsonb_build_object('id', q.id, 'to_user_id', q.owner_id, 'text', q.text, 'signed', q.signed, 'sent_at', q.created_at,
+                concat!("SELECT jsonb_build_object('id', q.id, 'to_user_id', q.owner_id, 'text', q.text, 'signed', q.signed, 'sent_at', q.created_at,
                         'answered', (q.folder = 2 AND q.removed_at IS NULL),
                         'answer', CASE WHEN q.folder = 2 AND q.removed_at IS NULL THEN q.answer_text END)
                  FROM ask_questions q
                  WHERE q.sender_id = $1 AND (q.removed_by IS NULL OR q.removed_by = 1)
-                   AND ((q.folder = 2 AND q.removed_at IS NULL) OR q.created_at > now() - make_interval(days => $2))
-                 ORDER BY q.id",
+                   AND (", counts_as_answered!("q"), " OR q.created_at > now() - make_interval(days => $2))
+                 ORDER BY q.id"),
                 user_id,
             ).await?,
             "sender_blocks": self.section(

@@ -463,8 +463,7 @@ impl Asker {
         if let Some(wait) = pauses::left_alone(&core.cache, url).await {
             return Err(NoPreview::LeftAlone(wait));
         }
-        let key = format!("media:preview-host:{}", server(url));
-        match core.cache.allowance(&key, HOST_FETCHES_PER_MINUTE, MINUTE).await {
+        match core.cache.allowance(limits::MEDIA_PREVIEW_HOST, server(url), HOST_FETCHES_PER_MINUTE, MINUTE).await {
             Ok(None) => Ok(()),
             Ok(Some(wait)) => Err(NoPreview::TooMany { whose: "host", wait }),
             // Whether there is a place is not known: as if there were none.

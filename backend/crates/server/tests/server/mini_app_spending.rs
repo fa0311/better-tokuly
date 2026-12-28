@@ -481,10 +481,7 @@ async fn a_payment_and_its_refund_make_and_lose_no_coin() {
     let w = World::start().await;
     let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
     let (app, shop) = w.shop(&dana, &eve, 20_000).await;
-    // Of one coin the fee is the whole: it is not asked for. Cut into the smallest that is, a price pays more fee, not less.
-    let one = json!({ "appId": app, "amount": 1, "title": "Lives", "idempotencyKey": "amount-1" });
-    assert_eq!(w.refusal(&shop, REQUEST, one).await, "AMOUNT_INVALID");
-    for (amount, net) in [(2, 1), (3, 2), (4, 2), (15, 10), (10_000, 7_000)] {
+    for (amount, net) in [(1, 1), (2, 2), (3, 3), (4, 3), (10_000, 7_000)] {
         let it = json!({ "id": w.asked(&shop, "", amount, &format!("amount-{amount}")).await });
         w.call(&eve, CONFIRM, it.clone()).await;
         assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (20_000 - amount, net), "{amount}");

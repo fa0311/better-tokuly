@@ -20,6 +20,9 @@ const REMOVE: ModerationActionKind = ModerationActionKind::MODERATION_ACTION_KIN
 const WARN: ModerationActionKind = ModerationActionKind::MODERATION_ACTION_KIND_WARN;
 const SUSPEND: ModerationActionKind = ModerationActionKind::MODERATION_ACTION_KIND_SUSPEND;
 const HOLD: ModerationActionKind = ModerationActionKind::MODERATION_ACTION_KIND_HOLD;
+const SHOWN_AGAIN: ContentReturn = ContentReturn::CONTENT_RETURN_SHOWN_AGAIN;
+const WAITS: ContentReturn = ContentReturn::CONTENT_RETURN_WAITS;
+const NEVER: ContentReturn = ContentReturn::CONTENT_RETURN_NEVER;
 const DAY: i64 = 86_400;
 
 struct Scene {
@@ -305,13 +308,14 @@ async fn reversing_a_removal_gives_the_content_back() {
     let removal = s.note_removed(note).await;
     assert_eq!(s.record().await.content_removals, 1);
     let id = s.appealed(&removal).await;
-    assert!(get_appeal(&s.app, &s.second, &id).await.content_can_return);
+    assert_eq!(get_appeal(&s.app, &s.second, &id).await.content_return, SHOWN_AGAIN);
     let answered = answer_appeal(&s.app, &s.second, &answer(&id, REVERSED)).await.unwrap();
-    assert!(!answered.content_can_return, "it is on its way back");
+    assert_eq!(answered.content_return, SHOWN_AGAIN);
     assert_eq!(ended(&s.app, takedown::RESTORED_TOPIC, &removal).await, 1);
     assert_eq!(s.record().await.content_removals, 0);
     let seen = decision(&s.app, &s.user, &removal).await;
-    assert!(seen.undone && !seen.appeal.content_lost);
+    assert!(seen.undone);
+    assert_eq!(seen.appeal.content_return, SHOWN_AGAIN);
 
     // What its domain does at the event.
     let mut conn = s.app.core.db.acquire().await.unwrap();
@@ -372,14 +376,78 @@ async fn content_that_cannot_come_back_is_said_to_be_lost_and_the_mark_goes_all_
     let case = case_of_owner(&s.app, &third, s.user.id).await.remove(0);
     let removal = resolve(&s.app, &third, resolution(&case, REMOVE, "規約違反")).await.unwrap().actions[0].id.clone();
     let id = s.appealed(&removal).await;
-    assert!(!get_appeal(&s.app, &s.second, &id).await.content_can_return, "the moderator knows beforehand");
+    assert_eq!(get_appeal(&s.app, &s.second, &id).await.content_return, NEVER, "the moderator knows beforehand");
     answer_appeal(&s.app, &s.second, &answer(&id, REVERSED)).await.unwrap();
     let seen = decision(&s.app, &s.user, &removal).await;
-    assert!(seen.undone && seen.appeal.content_lost);
+    assert!(seen.undone);
+    assert_eq!(seen.appeal.content_return, NEVER);
     assert_eq!(ended(&s.app, takedown::RESTORED_TOPIC, &removal).await, 0);
     assert_eq!(s.record().await.content_removals, 0);
     let notice = notifications_for(&s.app, s.user.id).await.pop().unwrap();
     assert!(notice.body.ja.contains("戻すことはできません"), "{}", notice.body.ja);
+}
+
+/// Two moderators removed the same note, each in a case of its own.
+#[tokio::test]
+async fn content_that_two_decisions_removed_waits_for_the_second() {
+    for second_stands in [false, true] {
+        let s = scene().await;
+        let note = s.note().await;
+        let removal = s.note_removed(note).await;
+        let again = s.note_removed(note).await;
+        let id = s.appealed(&removal).await;
+        assert_eq!(get_appeal(&s.app, &s.second, &id).await.content_return, WAITS);
+        let answered = answer_appeal(&s.app, &s.second, &answer(&id, REVERSED)).await.unwrap();
+        assert_eq!(answered.content_return, WAITS);
+        assert_eq!(answered.content_stands_on, SubjectType::SUBJECT_TYPE_UNSPECIFIED);
+        assert_eq!(decision(&s.app, &s.user, &removal).await.appeal.content_return, WAITS);
+        assert_eq!(ended(&s.app, takedown::RESTORED_TOPIC, &removal).await, 0);
+        let notice = notifications_for(&s.app, s.user.id).await.pop().unwrap();
+        assert!(notice.body.ja.contains("別の判断"), "{}", notice.body.ja);
+        assert!(!notice.body.ja.contains("戻すことはできません"), "{}", notice.body.ja);
+
+        // As it is now, whenever they look.
+        let last = s.answered(&again, if second_stands { UPHELD } else { REVERSED }).await;
+        let (now, of_the_second) =
+            if second_stands { (NEVER, ContentReturn::CONTENT_RETURN_UNSPECIFIED) } else { (SHOWN_AGAIN, SHOWN_AGAIN) };
+        assert_eq!(last.content_return, of_the_second);
+        assert_eq!(decision(&s.app, &s.user, &removal).await.appeal.content_return, now);
+        assert_eq!(get_appeal(&s.app, &s.second, &id).await.content_return, now);
+        assert_eq!(ended(&s.app, takedown::RESTORED_TOPIC, &again).await, usize::from(!second_stands));
+    }
+}
+
+/// What was answered before there were three outcomes: the yes or no is carried over.
+#[tokio::test]
+async fn what_was_said_about_content_before_is_carried_over() {
+    let s = scene().await;
+    let mut tx = s.app.core.db.begin().await.unwrap();
+    // Tables of this session alone, which stand in front of the real ones.
+    sqlx::raw_sql(
+        "CREATE TEMP TABLE content_takedowns (action_id uuid PRIMARY KEY) ON COMMIT DROP;
+         CREATE TEMP TABLE moderation_actions (id uuid PRIMARY KEY, kind integer) ON COMMIT DROP;
+         CREATE TEMP TABLE moderation_appeals (id integer PRIMARY KEY, action_id uuid, answered_at timestamptz,
+             outcome integer, content_lost boolean NOT NULL DEFAULT false) ON COMMIT DROP;
+         INSERT INTO moderation_actions VALUES (lpad('2', 32, '0')::uuid, 2), (lpad('1', 32, '0')::uuid, 1);
+         INSERT INTO moderation_appeals VALUES
+             (1, lpad('2', 32, '0')::uuid, now(), 2, true), (2, lpad('2', 32, '0')::uuid, now(), 2, false),
+             (3, lpad('2', 32, '0')::uuid, now(), 3, false), (4, lpad('2', 32, '0')::uuid, now(), 1, false),
+             (5, lpad('2', 32, '0')::uuid, NULL, NULL, false), (6, lpad('1', 32, '0')::uuid, now(), 2, false);",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/1624_admin_content_return.sql"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let carried: Vec<(i32, Option<i32>)> =
+        sqlx::query_as("SELECT id, content_return FROM moderation_appeals ORDER BY id")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(carried, [(1, Some(3)), (2, Some(1)), (3, Some(1)), (4, None), (5, None), (6, None)]);
+    tx.rollback().await.unwrap();
 }
 
 /// Signs in with the right password; the appeal token of the refusal.

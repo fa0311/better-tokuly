@@ -21,8 +21,8 @@ impl Dev {
     /// number of consent requests per five minutes.
     /// Looking at a consent screen is cheap; approving writes a grant,
     /// announces it and mints a code, so it gets the smaller budget.
-    pub(crate) async fn limit_consent(&self, caller: Uuid, what: &str, max: u32) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("dev-consent-{what}:{caller}"), max, CONSENT_WINDOW).await
+    pub(crate) async fn limit_consent(&self, caller: Uuid, limit: Limit, max: u32) -> AppResult<()> {
+        self.core.cache.rate_limit(limit, caller, max, CONSENT_WINDOW).await
     }
 }
 
@@ -59,7 +59,7 @@ impl AuthorizationService for Dev {
     ) -> ServiceResult<GetConsentResponse> {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
-            self.limit_consent(user_id, "view", 120).await?;
+            self.limit_consent(user_id, limits::DEV_CONSENT_VIEW, 120).await?;
             let checked = self
                 .check_authorization_request(&authorization_request(request.to_owned_message().request.as_option())?)
                 .await?;
@@ -82,7 +82,7 @@ impl AuthorizationService for Dev {
     ) -> ServiceResult<ApproveAuthorizationResponse> {
         handle(async {
             let (user_id, session_id) = ctx.require_session().map(|auth| (auth.user_id, auth.session_id))?;
-            self.limit_consent(user_id, "approve", 30).await?;
+            self.limit_consent(user_id, limits::DEV_CONSENT_APPROVE, 30).await?;
             let checked = self
                 .check_authorization_request(&authorization_request(request.to_owned_message().request.as_option())?)
                 .await?;
@@ -101,7 +101,7 @@ impl AuthorizationService for Dev {
     ) -> ServiceResult<DenyAuthorizationResponse> {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
-            self.limit_consent(user_id, "view", 120).await?;
+            self.limit_consent(user_id, limits::DEV_CONSENT_VIEW, 120).await?;
             let checked = self
                 .check_authorization_request(&authorization_request(request.to_owned_message().request.as_option())?)
                 .await?;
@@ -230,7 +230,7 @@ impl AuthorizationService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             let app_id = parse_id(request.app_id)?;
-            let revoked = self.revoke_authorization(app_id, user_id).await?;
+            let revoked = self.revoke_authorization(app_id, user_id, Some(user_id)).await?;
             ensure!(revoked, not_found, "AUTHORIZATION_NOT_FOUND", "this application has no access to your account");
             self.identity
                 .log_security_event(

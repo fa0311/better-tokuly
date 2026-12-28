@@ -628,7 +628,7 @@ impl Spaces {
         let space = recount(&mut tx, space_id).await?;
         tx.commit().await?;
         // A large room waving its hands hears the count, not every hand.
-        if self.room_budget(space_id, RoomFanout::Hands).await {
+        if self.room_budget(space_id, RoomFanout::Hands).await? {
             // Lowering is announced only while the owner is still visible.
             let public = if raised { row.hand_public } else { me.hand_public && visible };
             let public = self.hand_still_public(public, user_id).await;
@@ -1146,13 +1146,14 @@ impl Spaces {
         self.core
             .cache
             .rate_limit(
-                &format!("spaces-react:{space_id}:{user_id}"),
+                limits::SPACES_REACT,
+                format!("{space_id}:{user_id}"),
                 self.cfg.reactions_per_10s,
                 Duration::from_secs(10),
             )
             .await?;
         // A room in full swing passes on what people can watch, not more.
-        if self.room_budget(space_id, RoomFanout::Reactions).await {
+        if self.room_budget(space_id, RoomFanout::Reactions).await? {
             let reaction = pb::SpaceReaction { space_id: space_id.to_string(), emoji, nonce, ..Default::default() };
             self.push_topic(space_id, reaction).await;
         }

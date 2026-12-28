@@ -169,11 +169,7 @@ impl ServerSettingsService for Admin {
             let staff = Staff::admin(&ctx)?;
             self.core
                 .cache
-                .rate_limit(
-                    &format!("admin:settings:{}", staff.id),
-                    UPDATES_PER_MINUTE,
-                    std::time::Duration::from_secs(60),
-                )
+                .rate_limit(limits::ADMIN_SETTINGS, staff.id, UPDATES_PER_MINUTE, std::time::Duration::from_secs(60))
                 .await?;
             let state = self.settings_state()?;
             let def = Self::setting_def(&state, request.section, request.key)?;

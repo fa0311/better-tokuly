@@ -42,12 +42,24 @@ async fn shuffle(ctx: &Ctx, voter: &TestUser, poll_id: &str) -> Result<Round, Rp
     Ok(response.round.as_option().cloned().expect("round"))
 }
 
-async fn buy_hint(ctx: &Ctx, receiver: &TestUser, flame_id: &str, key: &str) -> Result<BuyHintResponse, RpcError> {
+async fn buy_hint(
+    ctx: &Ctx,
+    receiver: &TestUser,
+    flame_id: &str,
+    position: i32,
+    key: &str,
+) -> Result<BuyHintResponse, RpcError> {
     ctx.call(
         POLLS,
         "BuyHint",
         receiver,
-        &BuyHintRequest { flame_id: flame_id.to_owned(), idempotency_key: key.to_owned(), ..Default::default() },
+        &BuyHintRequest {
+            flame_id: flame_id.to_owned(),
+            position,
+            expected_price: if position == 2 { 60 } else { 30 },
+            idempotency_key: key.to_owned(),
+            ..Default::default()
+        },
     )
     .await
 }
@@ -485,7 +497,9 @@ async fn a_friend_who_blocked_the_voter_is_no_longer_among_the_choices() {
     assert_eq!(ctx.app.looks_of(&moderator), [look.hiding(crate::anonymity::hidden_by(id))]);
     // No case is about a 🔥, so nobody answers for one; who cast it and who got it are not told the day of the look.
     assert_eq!(tokuly_ask::authorship_for_moderation(&ctx.app.core, id).await.unwrap(), Authorship::default());
-    assert!(tokuly_ask::is_party_for_moderation(&ctx.app.core, id, voter.id).await.unwrap());
+    assert!(
+        tokuly_ask::is_party_for_moderation(&mut ctx.app.core.db.acquire().await.unwrap(), id, voter.id).await.unwrap()
+    );
     assert!(ctx.app.looks_of(blocker).is_empty());
 }
 
@@ -500,24 +514,27 @@ async fn hints_cost_coins_and_never_name_the_sender() {
     let flame = ctx.flames(receiver).await.remove(0);
 
     for bad_key in ["", "short", &"k".repeat(129)] {
-        assert_eq!(buy_hint(&ctx, receiver, &flame.id, bad_key).await.unwrap_err().reason, "IDEMPOTENCY_KEY_INVALID");
+        assert_eq!(
+            buy_hint(&ctx, receiver, &flame.id, 1, bad_key).await.unwrap_err().reason,
+            "IDEMPOTENCY_KEY_INVALID"
+        );
     }
     assert_eq!(
-        buy_hint(&ctx, &friends[1], &flame.id, "purchase-0001").await.unwrap_err().reason,
+        buy_hint(&ctx, &friends[1], &flame.id, 1, "purchase-0001").await.unwrap_err().reason,
         "FLAME_NOT_FOUND",
         "someone else's flame"
     );
     assert_eq!(
-        buy_hint(&ctx, receiver, &Uuid::now_v7().to_string(), "purchase-0001").await.unwrap_err().reason,
+        buy_hint(&ctx, receiver, &Uuid::now_v7().to_string(), 1, "purchase-0001").await.unwrap_err().reason,
         "FLAME_NOT_FOUND"
     );
-    let broke = buy_hint(&ctx, receiver, &flame.id, "purchase-0001").await.unwrap_err();
+    let broke = buy_hint(&ctx, receiver, &flame.id, 1, "purchase-0001").await.unwrap_err();
     assert_eq!((broke.code.as_str(), broke.reason.as_str()), ("failed_precondition", "INSUFFICIENT_COINS"));
     assert!(ctx.flames(receiver).await[0].hints.is_empty(), "a purchase that could not be paid leaves no hint behind");
 
     // The first hint: the first letter.
     ctx.give_coins(receiver, 100).await;
-    let first = buy_hint(&ctx, receiver, &flame.id, "purchase-0001").await.unwrap();
+    let first = buy_hint(&ctx, receiver, &flame.id, 1, "purchase-0001").await.unwrap();
     let hint = first.hint.as_option().unwrap();
     assert_eq!((hint.kind.as_known(), hint.value.as_str()), (Some(HintKind::HINT_KIND_INITIAL), "Z"));
     assert!(hint.text.as_option().unwrap().ja.contains("「Z」"));
@@ -529,12 +546,25 @@ async fn hints_cost_coins_and_never_name_the_sender() {
     assert_eq!(ctx.coins(receiver).await, 70);
 
     // Repeating the purchase charges nothing and buys nothing new.
-    let repeated = buy_hint(&ctx, receiver, &flame.id, "purchase-0001").await.unwrap();
+    let repeated = buy_hint(&ctx, receiver, &flame.id, 1, "purchase-0001").await.unwrap();
     assert_eq!((repeated.coins_spent, repeated.hint.as_option().unwrap().value.as_str()), (0, "Z"));
     assert_eq!(ctx.coins(receiver).await, 70);
 
+    // Only the next one is sold, and a key that bought one hint buys no other.
+    for (position, key, reason) in [
+        (0, "purchase-0002", "HINT_NOT_NEXT"),
+        (-1, "purchase-0002", "HINT_NOT_NEXT"),
+        (3, "purchase-0002", "HINT_NOT_NEXT"),
+        (i32::MAX, "purchase-0002", "HINT_NOT_NEXT"),
+        (2, "purchase-0001", "IDEMPOTENCY_KEY_REUSED"),
+    ] {
+        let refused = buy_hint(&ctx, receiver, &flame.id, position, key).await.unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("failed_precondition", reason), "{position}");
+    }
+    assert_eq!((ctx.coins(receiver).await, ctx.flames(receiver).await[0].hints.len()), (70, 1));
+
     // The second: how long the two have been friends (they just met).
-    let second = buy_hint(&ctx, receiver, &flame.id, "purchase-0002").await.unwrap();
+    let second = buy_hint(&ctx, receiver, &flame.id, 2, "purchase-0002").await.unwrap();
     let hint = second.hint.as_option().unwrap();
     assert_eq!(
         (hint.kind.as_known(), hint.value.as_str(), second.coins_spent),
@@ -542,7 +572,7 @@ async fn hints_cost_coins_and_never_name_the_sender() {
     );
     assert_eq!(second.flame.as_option().unwrap().next_hint_price, 0);
     assert_eq!(ctx.coins(receiver).await, 10);
-    let no_more = buy_hint(&ctx, receiver, &flame.id, "purchase-0003").await.unwrap_err();
+    let no_more = buy_hint(&ctx, receiver, &flame.id, 3, "purchase-0003").await.unwrap_err();
     assert_eq!((no_more.code.as_str(), no_more.reason.as_str()), ("failed_precondition", "NO_MORE_HINTS"));
     assert_eq!(ctx.coins(receiver).await, 10);
 
@@ -565,6 +595,114 @@ async fn hints_cost_coins_and_never_name_the_sender() {
     for event in wallet {
         assert_no_trace_of(&voter, VOTER, &event.data, "the wallet event");
     }
+}
+
+/// The confirmation of the first hint is open on two devices, at 30 coins.
+#[tokio::test]
+async fn a_hint_bought_on_one_device_is_given_on_the_other_and_not_the_next_one_sold() {
+    let ctx = start().await;
+    let voter = ctx.user(VOTER).await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let receiver = &friends[0];
+    ctx.give_coins(receiver, 100).await;
+    ctx.vote_for(&voter, receiver).await;
+    let flame = ctx.flames(receiver).await.remove(0);
+    // A flame without hints yet has no second one to skip to.
+    let skipped = buy_hint(&ctx, receiver, &flame.id, 2, "phone-tap-0001").await.unwrap_err();
+    assert_eq!((skipped.reason.as_str(), ctx.coins(receiver).await), ("HINT_NOT_NEXT", 100));
+
+    let phone = buy_hint(&ctx, receiver, &flame.id, 1, "phone-tap-0001").await.unwrap();
+    let tablet = buy_hint(&ctx, receiver, &flame.id, 1, "tablet-tap-0001").await.unwrap();
+    assert_eq!((phone.coins_spent, tablet.coins_spent, ctx.coins(receiver).await), (30, 0, 70));
+    assert_eq!(tablet.hint, phone.hint);
+    // The tablet shows the second at its price before it is bought.
+    let shown = tablet.flame.as_option().unwrap();
+    assert_eq!((shown.hints.len(), shown.next_hint_price), (1, 60));
+}
+
+/// The price setting changes, and with it the server, while confirmations are open at 30 coins.
+#[tokio::test]
+async fn a_hint_is_not_sold_at_a_price_its_buyer_was_not_shown() {
+    let ctx = start().await;
+    let voter = ctx.user(VOTER).await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let receiver = &friends[0];
+    ctx.give_coins(receiver, 200).await;
+    ctx.vote_for(&voter, receiver).await;
+    let flame = ctx.flames(receiver).await.remove(0);
+    let (now, _ask) = launch(AskConfig { hint_prices: "45,20".into(), ..Default::default() }).await;
+    let buy = async |position: i32, expected_price: i64, key: &str| {
+        let request = BuyHintRequest {
+            flame_id: flame.id.clone(),
+            position,
+            expected_price,
+            idempotency_key: key.into(),
+            ..Default::default()
+        };
+        now.call::<_, BuyHintResponse>(&format!("{POLLS}/BuyHint"), Some(receiver), &request).await
+    };
+    // Dearer or cheaper than shown, or not said: nothing is charged and nothing given.
+    for shown in [30, 60, 0, -45] {
+        let refused = buy(1, shown, "phone-tap-0001").await.unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("failed_precondition", "PRICE_CHANGED"));
+    }
+    assert_eq!((ctx.coins(receiver).await, ctx.flames(receiver).await[0].hints.len()), (200, 0));
+
+    // Agreed to anew, under the key that was refused: it bought nothing yet.
+    let phone = buy(1, 45, "phone-tap-0001").await.unwrap();
+    assert_eq!((phone.coins_spent, ctx.coins(receiver).await), (45, 155));
+    assert_eq!(phone.flame.as_option().unwrap().next_hint_price, 20);
+    // The tablet still shows the first hint at 30, and the same key comes again at any price: the hint is there already.
+    for (shown, key) in [(30, "tablet-tap-0001"), (30, "phone-tap-0001"), (45, "phone-tap-0001"), (0, "phone-tap-0001")]
+    {
+        let again = buy(1, shown, key).await.unwrap();
+        assert_eq!((again.coins_spent, &again.hint), (0, &phone.hint));
+    }
+    // The second hint is another purchase, at its own price.
+    assert_eq!(buy(2, 60, "tablet-tap-0002").await.unwrap_err().reason, "PRICE_CHANGED");
+    assert_eq!(buy(2, 20, "phone-tap-0001").await.unwrap_err().reason, "IDEMPOTENCY_KEY_REUSED");
+    assert_eq!(ctx.coins(receiver).await, 155);
+    assert_eq!(buy(2, 20, "tablet-tap-0002").await.unwrap().coins_spent, 20);
+    assert_eq!(ctx.coins(receiver).await, 135);
+}
+
+/// Neither a suspended account, whose sessions end, nor one that was deleted pays, or gets a hint.
+#[tokio::test]
+async fn a_suspended_or_deleted_buyer_is_not_charged() {
+    let ctx = start_with(AskConfig { round_cooldown_seconds: 0, ..Default::default() }).await;
+    let voter = ctx.user(VOTER).await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let (suspended, deleted) = (&friends[0], &friends[1]);
+    let mut flames = Vec::new();
+    for buyer in [suspended, deleted] {
+        ctx.give_coins(buyer, 100).await;
+        ctx.vote_for(&voter, buyer).await;
+        flames.push(ctx.flames(buyer).await.remove(0).id);
+    }
+    ctx.suspend(suspended).await;
+    // Erased by identity; the wallet has not closed the account yet.
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(deleted.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let refused = [
+        buy_hint(&ctx, suspended, &flames[0], 1, "suspended-0001").await.unwrap_err().reason,
+        buy_hint(&ctx, deleted, &flames[1], 1, "deleted-0001").await.unwrap_err().reason,
+    ];
+    assert_eq!(refused, ["SESSION_REVOKED", tokuly_wallet::ledger::ACCOUNT_CLOSED]);
+    let kept: Vec<i64> = sqlx::query_scalar("SELECT coins FROM wallet_accounts WHERE user_id = ANY($1)")
+        .bind([suspended.id, deleted.id])
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(kept, [100, 100]);
+    let hints: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_flame_hints WHERE flame_id::text = ANY($1)")
+        .bind(&flames)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(hints, 0);
 }
 
 #[tokio::test]
@@ -593,16 +731,16 @@ async fn the_second_hint_is_the_school_or_the_months_of_friendship() {
 
     ctx.vote_for(&schooled, &receiver).await;
     let from_schooled = ctx.flames(&receiver).await.remove(0);
-    buy_hint(&ctx, &receiver, &from_schooled.id, "school-hint-1").await.unwrap();
-    let school = buy_hint(&ctx, &receiver, &from_schooled.id, "school-hint-2").await.unwrap();
+    buy_hint(&ctx, &receiver, &from_schooled.id, 1, "school-hint-1").await.unwrap();
+    let school = buy_hint(&ctx, &receiver, &from_schooled.id, 2, "school-hint-2").await.unwrap();
     let hint = school.hint.as_option().unwrap();
     assert_eq!((hint.kind.as_known(), hint.value.as_str()), (Some(HintKind::HINT_KIND_SCHOOL), "桜丘高校"));
 
     ctx.vote_for(&old_friend, &receiver).await;
     let from_old_friend = ctx.flames(&receiver).await.remove(0);
-    let initial = buy_hint(&ctx, &receiver, &from_old_friend.id, "months-hint-1").await.unwrap();
+    let initial = buy_hint(&ctx, &receiver, &from_old_friend.id, 1, "months-hint-1").await.unwrap();
     assert_eq!(initial.hint.as_option().unwrap().value, "O");
-    let months = buy_hint(&ctx, &receiver, &from_old_friend.id, "months-hint-2").await.unwrap();
+    let months = buy_hint(&ctx, &receiver, &from_old_friend.id, 2, "months-hint-2").await.unwrap();
     let hint = months.hint.as_option().unwrap();
     assert_eq!((hint.kind.as_known(), hint.value.as_str()), (Some(HintKind::HINT_KIND_FRIEND_MONTHS), "3"));
     assert!(hint.text.as_option().unwrap().en.contains("3 months"));
@@ -632,8 +770,8 @@ async fn what_a_flame_sells_is_fixed_when_the_vote_is_cast() {
     let listed = async || ctx.json(POLLS, "ListFlames", receiver, &ListFlamesRequest::default()).await;
     let probe = async || {
         (
-            buy_hint(&ctx, receiver, &selling.id, "probe-selling").await.unwrap_err().reason,
-            buy_hint(&ctx, receiver, &silent.id, "probe-silent").await.unwrap_err().reason,
+            buy_hint(&ctx, receiver, &selling.id, 1, "probe-selling").await.unwrap_err().reason,
+            buy_hint(&ctx, receiver, &silent.id, 1, "probe-silent").await.unwrap_err().reason,
         )
     };
     let flames_before = listed().await;
@@ -661,25 +799,51 @@ async fn what_a_flame_sells_is_fixed_when_the_vote_is_cast() {
 
     // The hints are sold as they were on the day of the vote.
     ctx.give_coins(receiver, 100).await;
-    let first = buy_hint(&ctx, receiver, &selling.id, "purchase-0001").await.unwrap();
+    let first = buy_hint(&ctx, receiver, &selling.id, 1, "purchase-0001").await.unwrap();
     assert_eq!((first.coins_spent, first.hint.as_option().unwrap().value.as_str()), (30, "Z"));
     // ... and still after the account is gone.
     ctx.announce("identity.user.deleted", serde_json::json!({ "user_id": voter.id })).await;
     let after_deletion = ctx.flames(receiver).await;
     assert_eq!((after_deletion[1].hints.len(), after_deletion[1].next_hint_price), (1, 60));
     assert_eq!(after_deletion[0].next_hint_price, 0);
-    let second = buy_hint(&ctx, receiver, &selling.id, "purchase-0002").await.unwrap();
+    let second = buy_hint(&ctx, receiver, &selling.id, 2, "purchase-0002").await.unwrap();
     assert_eq!(
         (second.coins_spent, second.hint.as_option().unwrap().kind.as_known()),
         (60, Some(HintKind::HINT_KIND_FRIEND_MONTHS))
     );
-    let unavailable = buy_hint(&ctx, receiver, &silent.id, "purchase-0003").await.unwrap_err();
+    let unavailable = buy_hint(&ctx, receiver, &silent.id, 1, "purchase-0003").await.unwrap_err();
     assert_eq!((unavailable.code.as_str(), unavailable.reason.as_str()), ("failed_precondition", "HINTS_UNAVAILABLE"));
     assert_eq!(ctx.coins(receiver).await, 10, "nothing is charged for a hint that is not given");
 }
 
 #[tokio::test]
-async fn a_purchase_interrupted_after_the_charge_is_completed_without_paying_again() {
+async fn a_hint_that_cannot_be_stored_is_not_paid_for() {
+    let ctx = start().await;
+    let voter = ctx.user(VOTER).await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let receiver = &friends[0];
+    ctx.give_coins(receiver, 100).await;
+    let round = ctx.round(&voter).await;
+    ctx.vote(&voter, &poll_id(&round), &receiver.id.to_string()).await;
+    let flame = ctx.flames(receiver).await.remove(0);
+    ctx.app.refuse_insertion("ask_flame_hints", "flame_id", Uuid::parse_str(&flame.id).unwrap()).await;
+
+    buy_hint(&ctx, receiver, &flame.id, 1, "purchase-0001").await.unwrap_err();
+    assert_eq!(ctx.coins(receiver).await, 100, "the coins stay where they were");
+    assert!(
+        ctx.app.events_by("wallet.balance.changed", receiver.id).await.iter().all(|e| e.data["reason"] != "ask.hint")
+    );
+    assert!(ctx.flames(receiver).await[0].hints.is_empty());
+
+    sqlx::query("ALTER TABLE ask_flame_hints DISABLE TRIGGER USER").execute(&ctx.app.core.db).await.unwrap();
+    let bought = buy_hint(&ctx, receiver, &flame.id, 1, "purchase-0001").await.unwrap();
+    assert_eq!((bought.coins_spent, ctx.coins(receiver).await), (30, 70));
+}
+
+/// The release before took the coins first. Migration 1814 gives what it left; what it leaves while it is being
+/// replaced goes to the buyer's next attempt.
+#[tokio::test]
+async fn a_hint_charged_by_the_release_before_is_given_without_paying_again() {
     let ctx = start().await;
     let voter = ctx.user(VOTER).await;
     let friends = ctx.friends_of(&voter, 4).await;
@@ -689,31 +853,30 @@ async fn a_purchase_interrupted_after_the_charge_is_completed_without_paying_aga
     ctx.vote(&voter, &poll_id(&round), &receiver.id.to_string()).await;
     let flame = ctx.flames(receiver).await.remove(0);
 
-    // The wallet was charged, and the request stopped before the hint was
-    // stored.
     let flame_id = Uuid::parse_str(&flame.id).unwrap();
+    // At a price from before the setting changed.
     tokuly_wallet::ledger::spend(
         &ctx.app.core,
         receiver.id,
-        30,
+        25,
         "ask.hint",
         &format!("ask.hint:{flame_id}:0"),
         serde_json::json!({ "flame_id": flame_id, "hint": 1 }),
     )
     .await
     .unwrap();
-    assert_eq!(ctx.coins(receiver).await, 70);
+    assert_eq!(ctx.coins(receiver).await, 75);
     assert!(ctx.flames(receiver).await[0].hints.is_empty());
 
     // The next attempt gets the hint that was paid for.
-    let completed = buy_hint(&ctx, receiver, &flame.id, "retry-after-crash").await.unwrap();
+    let completed = buy_hint(&ctx, receiver, &flame.id, 1, "retry-after-crash").await.unwrap();
     assert_eq!((completed.coins_spent, completed.hint.as_option().unwrap().value.as_str()), (0, "Z"));
-    assert_eq!(ctx.coins(receiver).await, 70, "the buyer paid once");
+    assert_eq!(ctx.coins(receiver).await, 75, "the buyer paid once");
     assert_eq!(ctx.flames(receiver).await[0].hints.len(), 1);
     // And the one after that buys the second.
-    let second = buy_hint(&ctx, receiver, &flame.id, "second-purchase").await.unwrap();
+    let second = buy_hint(&ctx, receiver, &flame.id, 2, "second-purchase").await.unwrap();
     assert_eq!(second.coins_spent, 60);
-    assert_eq!(ctx.coins(receiver).await, 10);
+    assert_eq!(ctx.coins(receiver).await, 15);
 }
 
 #[tokio::test]

@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1622_admin_cases_end_with_account.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1624_admin_content_return.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -94,13 +94,47 @@ no appeal is open, or an answer upheld it, the copies are deleted and `admin.con
 uploads. An erased account takes its copies with it, and who deletes their location
 history deletes the kept positions too.
 
-It covers notes, stories, comments, shorts, videos, community threads and replies, and uploads. Everything else that
+What cannot stand without the content is a **part** of its takedown (`Takedowns::register_part`): the answer to a question.
+It is kept under an ID of its own (`content_takedowns.part_of`), removed and restored by events of its own type, and is no
+decision about anybody. Two takedowns can take the same thing, each on its own or as a part. It comes back when the last of
+them is reversed: the one reversed first hands its copies and uploads to the one that stands, and once either is final it is
+gone for both.
+
+A granted appeal against a removal comes to one of three things for the content (`ContentReturn`), which the moderator reads
+before answering, and the person in the notification, in the mail and on the page of the decision:
+
+| | When | Said |
+|---|---|---|
+| `SHOWN_AGAIN` | nothing else keeps it down | it comes back |
+| `WAITS` | another takedown stands: of what it is a part of, hangs on (a comment on its video) or is shown on (`content_stands_on`), or a second one of itself | it comes back when that does |
+| `NEVER` | it was not kept, its place is taken, or what it stands on is gone | it cannot be brought back |
+
+Content that is shown on other content with an ID of its own (`Kept::stands_on`: a response to a prompt) is back in its row at
+once and is seen when the other is.
+
+`moderation_appeals.content_waits_on` is the takedown it waits for. When that is reversed the appeal says `SHOWN_AGAIN` from
+then on; when it is final or goes with an erased account, `NEVER`; and when it hands the content to another takedown
+(`HandedOver`), the appeal waits for that one. Nobody reads `NEVER` about something that can still come
+back. The domain that puts the content back tells its author when it is there again ([ask](ask.md#behaviour)).
+
+It covers notes, stories, comments, shorts, videos, community threads and replies, questions, answers, prompts and
+responses to them, and uploads. Everything else that
 can be taken down (a community, a channel, a playlist, a stream, an event, a plan, a place, a chat message, a stamp pack
-and so on) does not come back: the moderator reads that before answering (`content_can_return`), the person with the answer
-(`content_lost`), and the mark on their record goes all the same. The same holds for what was removed before this
+and so on) does not come back (`NEVER`), and the mark on their record goes all the same. The same holds for what was removed before this
 existed. What does not come back with content that does: clips cut from a video, watch parties, a pinned comment's
 pin, a story's place in a highlight that was left empty, comment texts kept for moderators, and the copies other servers
 deleted.
+
+**What is taken down by itself comes back by itself.** Of all takedowns exactly one keeps the rows of a thing and of what
+hangs on it: its own while that stands, otherwise the one that took what it hangs on. A comment that was taken down
+before its video, or while that is down, stays away when the video comes back, and its replies with it; reversed while
+the video is still down, it goes over to the takedown of the video and comes back with that. Its uploads go the same
+way. `takedown::reverse` says which of these happened (`Reversal`), and only what is given back is announced with
+`admin.content.restored`, naming what waited for it (`with`). Whose appeal was granted while the content is down is told
+that theirs waits for it (`WAITS`). Whose a thing is that is taken down while what it hangs on is
+down is read from the row kept with that (`takedown::owner_kept`), so they are told and may appeal as ever; one whose
+owner has no account any more goes for good at once: nobody can appeal for it. What a domain only marks (community threads and replies) has a
+mark of its own on each row, which does the same.
 
 **Cases nobody reported.** [Screening](media.md#screening) asks for a case about an upload (`SUBJECT_TYPE_UPLOAD`,
 `media.asset.flagged`) that matched the hash list, or that its owner shows, or tried to show, to people they did not
@@ -143,7 +177,8 @@ opened:
   where its owner sent a stamp of their own making;
   for a [received question](ask.md#behaviour) or response to a prompt: sent it or got it). An involved moderator gets `owner_withheld` and
   `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action. They get no
-  notes and no report but their own: who reported it is somebody of the same thread or group.
+  notes and no report but their own: who reported it is somebody of the same thread or group. A decision and the answer
+  to an appeal ask who is involved in the transaction that decides, once the case or the appeal is locked.
 - Everywhere else an entry about such a post carries no account and nothing matchable against the account's own
   record, for any reader: the moderation log and the audit log show it with a random ID (`shown_id`) under its day
   (`shown_at`), after the others of its day in no order, and page and filter by these; both and resolved cases withhold
@@ -425,7 +460,10 @@ takedown is not verified when the moderator cannot see the content), and do not 
 
 For content that can come back, the domain registers its tables once (`core.takedowns.register(&[Kept::content(…)])`)
 and, at `admin.content.restored`, calls `takedown::put_back` in its transaction, then does what publishing does without
-telling anyone again (counters, search). Media shows the uploads of registered `holders` again by itself; a domain that only
+telling anyone again (counters, search). It commits that also where nothing came back: the rows may have gone to the
+takedown of what they hang on, which is on its way back too. A removal that is only handled after its reversal
+(`takedown::was_restored_after`) deletes nothing that came back since, and what is deleted late keeps its uploads
+(`takedown::on_their_way_back`). Media shows the uploads of registered `holders` again by itself; a domain that only
 marks its rows (`marked`) calls `tokuly_media::assets::show_again` for those that are really back. It takes both events with one durable consumer, so they arrive in order.
 
 ## Events
@@ -435,10 +473,14 @@ Payload structs are in `tokuly_admin::events`.
 Emitted:
 
 - `admin.content.removed` — a moderator took content down (case resolution or direct takedown); actor: the
-  moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`.
-- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`; the domains put back
-  what they had. Actor: the moderator who answered.
-- `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld.
+  moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`. One for the content and one for each part of it
+  (`part`: nothing was decided about that, so nobody's report about it is answered).
+- `admin.content.restored` — something taken down is given back, one event for the content and for each part of it that
+  comes back: `action_id` (whose copies it is made of), `subject_type`, `subject_id`, `part`, and `with`: the IDs of
+  what had a takedown of its own, reversed meanwhile, and comes back with it; the domains put back what they had.
+  Actor: the moderator who answered.
+- `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld, and a question
+  whose answer is gone for good waits like any other.
 - `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.
 - `admin.report.resolved` — a case was resolved; carries the `report_id` of every report filed into it and whether
   an action was taken (false for a dismissal). Engagement uses it to show reporters the outcome.

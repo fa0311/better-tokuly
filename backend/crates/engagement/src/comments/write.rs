@@ -165,17 +165,14 @@ impl Engagement {
         let cache = &self.core.cache;
         cache
             .rate_limit(
-                &format!("engagement:comment:minute:{user_id}"),
+                limits::ENGAGEMENT_COMMENT_MINUTE,
+                user_id,
                 self.cfg.comments_per_minute,
                 Duration::from_secs(60),
             )
             .await?;
         cache
-            .rate_limit(
-                &format!("engagement:comment:hour:{user_id}"),
-                self.cfg.comments_per_hour,
-                Duration::from_secs(3600),
-            )
+            .rate_limit(limits::ENGAGEMENT_COMMENT_HOUR, user_id, self.cfg.comments_per_hour, Duration::from_secs(3600))
             .await?;
 
         let mentioned = self.mentioned_users(user_id, &text).await?;
@@ -340,7 +337,7 @@ impl Engagement {
         ensure_takes_comments(&found.subject)?;
         self.core
             .cache
-            .rate_limit(&format!("engagement:comment:edit:{user_id}"), EDITS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::ENGAGEMENT_COMMENT_EDIT, user_id, EDITS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let has_attachment = found.row.stamp_id.is_some() || found.row.image_asset_id.is_some();
         let text = text::comment_text(new_text, has_attachment)?;

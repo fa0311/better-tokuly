@@ -3,7 +3,7 @@
 //! posts, and looking up the author of an anonymous post.
 use std::{collections::HashMap, time::Duration};
 
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     outbound,
     prelude::*,
@@ -183,7 +183,7 @@ impl Community {
     /// The hourly allowance of removals, bans and timeouts of one staff
     /// member: each of them notifies its target.
     async fn sanction_limit(&self, actor: Uuid) -> AppResult<()> {
-        self.limit("sanction", actor, 120, Duration::from_secs(3600)).await
+        self.limit(limits::COMMUNITY_SANCTION, actor, 120, Duration::from_secs(3600)).await
     }
 
     /// Bans a user, removing them if they are a member. Needs
@@ -824,7 +824,13 @@ impl Community {
 
     /// Whether `user_id` is involved in what `author` wrote in a thread
     /// ([`PARTIES`]).
-    pub(crate) async fn is_party(&self, user_id: Uuid, thread_id: Uuid, author: Option<Uuid>) -> AppResult<bool> {
+    pub(crate) async fn is_party(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        thread_id: Uuid,
+        author: Option<Uuid>,
+    ) -> AppResult<bool> {
         if author == Some(user_id) {
             return Ok(true);
         }
@@ -836,7 +842,7 @@ impl Community {
         .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD as i32)
         .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY as i32)
         .bind(user_id)
-        .fetch_one(&self.core.db)
+        .fetch_one(conn)
         .await?)
     }
 
@@ -849,12 +855,12 @@ impl Community {
         // involved in the post leaves the lookup to another staff member,
         // or to site moderation.
         ensure!(
-            !self.is_party(actor, post.thread_id(), Some(post.author().0)).await?,
+            !self.is_party(&mut *self.core.db.acquire().await?, actor, post.thread_id(), Some(post.author().0)).await?,
             denied,
             "CONFLICT_OF_INTEREST",
             "you are involved in this post; another moderator has to look"
         );
-        self.limit("reveal", actor, REVEALS_PER_HOUR, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_REVEAL, actor, REVEALS_PER_HOUR, Duration::from_secs(3600)).await?;
         Ok(())
     }
 

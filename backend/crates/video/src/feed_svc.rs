@@ -65,7 +65,7 @@ impl VideoFeedService for Video {
             let viewer = Viewer::load(&self.core, ctx.maybe_user_id()?).await?;
             // Every visit ranks a feed of its own, which is not free.
             let limiter = viewer.user_id.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-            self.core.cache.rate_limit(&format!("video-home:{limiter}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::VIDEO_HOME, limiter, 120, Duration::from_secs(60)).await?;
             let page = Page::from_view(request.page.as_option(), 50);
             let (rows, next) = feeds::home_page(&self.core, &viewer, &page).await?;
             let info =

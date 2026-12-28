@@ -56,12 +56,15 @@ keychain the person stays signed in until the app closes. Nothing is written to 
 webview's storage, except the mark below.
 
 **The studio starts only with the session it last had.** The keychain can hold another one: the
-person signed out while it was out of reach, signed in as somebody else before it answered, or a
+person signed out while it or the server was out of reach, signed in as somebody else before it answered, or a
 renewed token could not be kept. A mark says so, and the next start asks for a sign-in. It is a yes
 per server, and nothing about whose the session is. It goes with the webview's storage, and the
 choice of the server with it: whoever empties that chooses the server again, and goes on with what
 the keychain holds.
 
+- Signing out names the session by its refresh token, so it ends however long ago the access token
+  ran out. The entry goes once the server said that it is over; until then it is a session that was
+  left, like the others here.
 - Leaving an account ends its session, as signing out does. As soon as the keychain gives the old
   token out (in the same run, at the next start at the latest) its session is ended on the server
   (`src/lib/end-session.ts`), and then the entry is deleted.

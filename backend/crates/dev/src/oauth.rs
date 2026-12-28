@@ -111,7 +111,7 @@ impl OAuth {
     }
 
     pub(crate) fn new(dev: Weak<DevInner>, core: &Core, cfg: &DevConfig) -> anyhow::Result<Self> {
-        let store = OAuthStore::new(core.db.clone(), core.keys.clone());
+        let store = OAuthStore::new(core.db.clone(), core.keys.clone(), core.api_tokens.clone());
         // Every server is built here and only here. Every hook, verifier or
         // setting one of them gets (an event sink, a rate limiter, a grant
         // of a feature) is added to this builder, so that they cannot
@@ -232,7 +232,7 @@ impl Storage for TokulyStore {
     }
 
     async fn delete_client(&self, client_id: &ClientId, window: RevocationWindow) -> Result<bool, StorageError> {
-        let removed = self.store.remove_client(client_id.as_str(), window).await?;
+        let removed = self.store.remove_client(client_id.as_str(), window, None).await?;
         self.forget(&removed).await?;
         Ok(removed.existed)
     }
@@ -677,7 +677,7 @@ impl Dev {
     /// application that gave the device flow up.
     async fn pending_device(&self, user_id: Uuid, user_code: &str) -> AppResult<(DeviceGrant, AppRow)> {
         // The code space is small on purpose (people type it): guessing is slowed here.
-        self.core.cache.rate_limit(&format!("dev-user-code:{user_id}"), 10, Duration::from_secs(300)).await?;
+        self.core.cache.rate_limit(limits::DEV_USER_CODE, user_id, 10, Duration::from_secs(300)).await?;
         let not_found =
             || AppError::not_found("DEVICE_CODE_INVALID", "this code is invalid, expired or already answered");
         let grant = self
@@ -725,22 +725,27 @@ impl Dev {
 
     // ───────────────────────────── withdrawal ─────────────────────────────
 
-    /// Withdraws a user's authorization of an application, on the consent
-    /// screen and inside its mini app, with everything issued from it. `false` when there was none.
-    pub(crate) async fn revoke_authorization(&self, app_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    /// Ends a user's authorization of an application, on the consent screen
+    /// and inside its mini app, with everything issued from it. `false` when
+    /// there was none. `by`: who ends it (`AccessEnd::by`).
+    pub(crate) async fn revoke_authorization(&self, app_id: Uuid, user_id: Uuid, by: Option<Uuid>) -> AppResult<bool> {
         let (client_id, subject) = (app_id.to_string(), user_id.to_string());
-        let removed =
-            self.oauth().store.withdraw_all(&client_id, &subject, self.revocation_window()).await.map_err(storage)?;
+        let removed = self
+            .oauth()
+            .store
+            .withdraw_all(&client_id, &subject, self.revocation_window(), by)
+            .await
+            .map_err(storage)?;
         self.forget_tokens(&removed.access_tokens).await;
         Ok(removed.existed)
     }
 
-    /// Everything an application was issued goes with it.
-    pub(crate) async fn revoke_app_grants(&self, app_id: Uuid) -> AppResult<()> {
+    /// Everything an application of `owner_id` was issued goes with it.
+    pub(crate) async fn revoke_app_grants(&self, app_id: Uuid, owner_id: Uuid) -> AppResult<()> {
         let removed = self
             .oauth()
             .store
-            .remove_client(&app_id.to_string(), self.revocation_window())
+            .remove_client(&app_id.to_string(), self.revocation_window(), Some(owner_id))
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
         self.forget_tokens(&removed.access_tokens).await;
@@ -760,8 +765,8 @@ impl Dev {
     }
 
     /// Revokes every token whose grant was made by `made_before`
-    /// (`tokuly sessions revoke-all`), and then every webhook an application
-    /// made; returns how many records of tokens went. The applications ask
+    /// (`tokuly sessions revoke-all`), and then what the applications were
+    /// given besides (webhooks, stream keys); returns how many records of tokens went. The applications ask
     /// again.
     pub(crate) async fn revoke_every_oauth_token(&self, made_before: Time) -> AppResult<u64> {
         let removed = self
@@ -771,7 +776,7 @@ impl Dev {
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
         self.forget_tokens(&removed.access_tokens).await;
-        self.end_application_webhooks().await?;
+        self.oauth().store.end_what_consents_got().await.map_err(storage)?;
         Ok(removed.records)
     }
 

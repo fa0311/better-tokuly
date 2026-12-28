@@ -928,6 +928,15 @@ impl Asked {
         id.to_string()
     }
 
+    async fn prompt_of(&self, response: &str) -> String {
+        let prompt: Uuid = sqlx::query_scalar("SELECT prompt_id FROM ask_prompt_responses WHERE id = $1::uuid")
+            .bind(response)
+            .fetch_one(&self.app.core.db)
+            .await
+            .unwrap();
+        prompt.to_string()
+    }
+
     /// A 🔥 from the asker for who was asked.
     async fn flame(&self) -> String {
         let flame: Uuid = sqlx::query_scalar(
@@ -1495,6 +1504,450 @@ async fn an_answer_and_its_question_taken_down_at_once_are_two_decisions() {
         .await
         .unwrap();
     assert!(gone);
+}
+
+impl Asked {
+    /// Hands what was written since about these people or the item to every domain that keeps something about it, in
+    /// order, and twice, as events may come.
+    async fn hear(&self, item: &str, heard: &mut Vec<Uuid>) {
+        let ours: Vec<String> = [&self.asker, &self.asked, &self.bystander]
+            .iter()
+            .map(|user| user.id.to_string())
+            .chain([item.to_owned()])
+            .collect();
+        loop {
+            let mut fresh = self.app.events("").await;
+            // The tests share the outbox.
+            fresh.retain(|event| {
+                let told = format!("{:?} {}", event.actor_id, event.data);
+                !heard.contains(&event.id) && ours.iter().any(|id| told.contains(id))
+            });
+            if fresh.is_empty() {
+                return;
+            }
+            for event in fresh {
+                heard.push(event.id);
+                for _ in 0..2 {
+                    self.domains.ask.handle_event(event.clone()).await.unwrap();
+                    self.domains.engagement.handle_event(event.clone()).await.unwrap();
+                    self.domains.feed.handle_event(event.clone()).await.unwrap();
+                    self.domains.notify.handle_event(event.clone()).await.unwrap();
+                }
+            }
+        }
+    }
+
+    /// The likes and the comments under the answer as a reader gets them; `None` when they find no answer.
+    async fn liked(&self, question: &str) -> Option<(i64, usize)> {
+        let of = json!({ "questionId": question });
+        let found = ask(&self.app, &self.bystander, "ask.v1.QuestionBoxService/GetQuestion", of).await.ok()?;
+        let subject = json!({ "subject": { "type": SHOWN as i32, "id": question } });
+        let comments =
+            done(&self.app, &self.bystander, "engagement.v1.CommentService/ListComments", subject).await["comments"]
+                .as_array()
+                .map_or(0, Vec::len);
+        Some((found["question"]["likeCount"].as_i64().unwrap_or(0), comments))
+    }
+
+    /// The entries about answers in what a reader sees of the one who was asked.
+    async fn in_feed(&self) -> usize {
+        let theirs = json!({ "userId": self.asked.id, "kindPrefix": "ask" });
+        let page = done(&self.app, &self.bystander, "feed.v1.ActivityService/ListUserActivity", theirs).await;
+        page["activities"].as_array().map_or(0, Vec::len)
+    }
+
+    /// The kinds of what is in the inbox of notifications, and all of it as text.
+    async fn told(&self, user: &TestUser) -> (Vec<String>, String) {
+        let inbox = done(&self.app, user, "notify.v1.InboxService/ListNotifications", json!({})).await;
+        let mut kinds: Vec<String> = inbox["notifications"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| entry["kind"].as_str().unwrap().to_owned())
+            .collect();
+        kinds.sort();
+        (kinds, inbox.to_string())
+    }
+
+    /// Whom the decision was about appeals, and a colleague of who decided finds they are right.
+    async fn appealed(&self, by: &TestUser, decision: &str) -> Value {
+        self.appeal_answered(by, decision, "APPEAL_OUTCOME_REVERSED").await
+    }
+
+    async fn appeal_answered(&self, by: &TestUser, decision: &str, outcome: &str) -> Value {
+        let appeal = json!({ "decisionId": decision, "text": "これはちがうよ" });
+        done(&self.app, by, "admin.v1.DecisionService/AppealDecision", appeal).await;
+        let appeal: Uuid = sqlx::query_scalar("SELECT id FROM moderation_appeals WHERE action_id = $1::uuid")
+            .bind(decision)
+            .fetch_one(&self.app.core.db)
+            .await
+            .unwrap();
+        let second = self.app.user_with_roles("second", &["moderator", "admin"]).await;
+        let take = json!({ "appealId": appeal });
+        let taken = done(&self.app, &second, "admin.v1.AppealService/TakeAppeal", take).await;
+        let answer = json!({ "appealId": appeal, "outcome": outcome, "answer": "まちがいだったよ" });
+        done(&self.app, &second, "admin.v1.AppealService/AnswerAppeal", answer).await;
+        taken
+    }
+
+    /// The newest decision about them, by the ID they have for it: staff have another for one about a hidden author.
+    async fn decision_about(&self, user: &TestUser) -> String {
+        let theirs = done(&self.app, user, "admin.v1.DecisionService/ListMyDecisions", json!({})).await;
+        theirs["decisions"][0]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Whether they are told that what was given back to them could not come back.
+    async fn lost(&self, by: &TestUser, decision: &str) -> bool {
+        self.came_to(by, decision).await.0 == "CONTENT_RETURN_NEVER"
+    }
+
+    /// What their decision page says became of the content, and what it comes back with.
+    async fn came_to(&self, by: &TestUser, decision: &str) -> (String, Option<String>) {
+        let of = json!({ "decisionId": decision });
+        let seen = done(&self.app, by, "admin.v1.DecisionService/GetMyDecision", of).await;
+        let appeal = &seen["decision"]["appeal"];
+        let named = |field: &str| appeal[field].as_str().map(str::to_owned);
+        (named("contentReturn").unwrap_or_default(), named("contentStandsOn"))
+    }
+
+    /// How often they were told of something of this kind.
+    async fn times_told(&self, user: &TestUser, kind: &str) -> usize {
+        self.told(user).await.0.iter().filter(|told| *told == kind).count()
+    }
+}
+
+/// An answer in public with a like, a comment and an entry in the feed: a takedown of either subject takes all of it,
+/// is about the one who wrote that subject alone, and an appeal gives all of it back. Whoever was asked is told of a
+/// question that it was not theirs, and never whose.
+#[tokio::test]
+async fn a_takedown_takes_what_was_decided_about_and_an_appeal_gives_it_back() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    let subject = json!({ "type": SHOWN as i32, "id": question });
+    let like = json!({ "subject": subject, "reaction": { "kind": "REACTION_KIND_LIKE" } });
+    done(&scene.app, &scene.bystander, "engagement.v1.ReactionService/SetReaction", like).await;
+    let comment = json!({ "subject": subject, "text": "わかる" });
+    done(&scene.app, &scene.bystander, "engagement.v1.CommentService/CreateComment", comment).await;
+    scene.hear(&question, &mut heard).await;
+    assert_eq!((scene.liked(&question).await, scene.in_feed().await), (Some((1, 1)), 1));
+    let (before, _) = scene.told(&scene.asked).await;
+    let (asker_before, _) = scene.told(&scene.asker).await;
+    assert!(before.contains(&"ask.question".to_owned()) && asker_before == ["ask.answered"], "{before:?}");
+
+    // The answer. The question waits in the inbox again, and the entry about it is still right.
+    scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+    let answer = scene.decision_about(&scene.asked).await;
+    scene.hear(&question, &mut heard).await;
+    assert_eq!((scene.liked(&question).await, scene.in_feed().await), (None, 0));
+    let waiting = done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/ListInbox", json!({})).await;
+    assert_eq!(waiting["questions"][0]["id"], json!(question), "{waiting}");
+    let (kinds, _) = scene.told(&scene.asked).await;
+    assert!(kinds.contains(&"ask.question".to_owned()), "{kinds:?}");
+    assert!(kinds.contains(&"system.content_removed".to_owned()), "its author is told: {kinds:?}");
+    let (kinds, _) = scene.told(&scene.asker).await;
+    assert!(!kinds.iter().any(|kind| kind.starts_with("system.")), "the asker is told nothing: {kinds:?}");
+    assert_eq!(scene.decided(&question).await, [(Some(scene.asked.id), false)]);
+
+    let taken = scene.appealed(&scene.asked, &answer).await;
+    assert_eq!(taken["appeal"]["contentReturn"], json!("CONTENT_RETURN_SHOWN_AGAIN"), "{taken}");
+    assert!(!scene.lost(&scene.asked, &answer).await);
+    scene.hear(&question, &mut heard).await;
+    assert_eq!((scene.liked(&question).await, scene.in_feed().await), (Some((1, 1)), 1));
+
+    // The question, and the answer with it.
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    let removal = scene.decision_about(&scene.asker).await;
+    // The hourly run finds nothing final in it.
+    scene.domains.admin.let_go_of_final_takedowns().await.unwrap();
+    scene.hear(&question, &mut heard).await;
+    assert_eq!((scene.liked(&question).await, scene.in_feed().await), (None, 0));
+    let decided = [(Some(scene.asked.id), false), (Some(scene.asker.id), true)];
+    assert_eq!(scene.decided(&question).await, decided, "none of it is about who was asked");
+    let (kinds, said) = scene.told(&scene.asked).await;
+    assert_eq!(kinds.iter().filter(|kind| *kind == "ask.question_removed").count(), 1, "{kinds:?}");
+    assert_eq!(kinds.iter().filter(|kind| *kind == "system.content_removed").count(), 1, "of their answer: {kinds:?}");
+    assert!(!kinds.contains(&"ask.question".to_owned()), "there is none to answer: {kinds:?}");
+    let decisions = done(&scene.app, &scene.asked, "admin.v1.DecisionService/ListMyDecisions", json!({})).await;
+    assert_eq!(decisions["decisions"].as_array().map(Vec::len), Some(1), "{decisions}");
+    let (log, listed) = scene.logs_of_outside().await;
+    for told in [said, decisions.to_string(), log.to_string(), listed.to_string()] {
+        for name in [scene.asker.id.to_string(), scene.asker.handle.clone()] {
+            assert!(!told.contains(&name), "{told}");
+        }
+    }
+
+    scene.appealed(&scene.asker, &removal).await;
+    assert!(!scene.lost(&scene.asker, &removal).await);
+    scene.hear(&question, &mut heard).await;
+    assert_eq!((scene.liked(&question).await, scene.in_feed().await), (Some((1, 1)), 1));
+    // What is told to who was asked is not told to who asked.
+    let (kinds, _) = scene.told(&scene.asker).await;
+    assert!(!kinds.iter().any(|kind| kind.starts_with("ask.question")), "{kinds:?}");
+}
+
+/// Both are down, and each is appealed by its author: what one of them asks for comes back with the last of the two.
+#[tokio::test]
+async fn an_answer_and_its_question_come_back_in_either_order() {
+    let scene = asked().await;
+    for answer_first in [true, false] {
+        let mut heard = Vec::new();
+        let question = scene.question().await;
+        scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+        let subject = json!({ "type": SHOWN as i32, "id": question });
+        let like = json!({ "subject": subject, "reaction": { "kind": "REACTION_KIND_LIKE" } });
+        done(&scene.app, &scene.bystander, "engagement.v1.ReactionService/SetReaction", like).await;
+        scene.hear(&question, &mut heard).await;
+        let other = scene.app.user_with_roles("other", &["moderator"]).await;
+        let (answer, removal) = tokio::join!(
+            scene.take_down(&scene.outside, SHOWN, &question),
+            scene.take_down(&other, RECEIVED, &question),
+        );
+        answer.and(removal).unwrap();
+        let (answer, removal) = (scene.decision_about(&scene.asked).await, scene.decision_about(&scene.asker).await);
+        scene.hear(&question, &mut heard).await;
+        assert_eq!(scene.liked(&question).await, None);
+
+        let order = [(&scene.asked, &answer), (&scene.asker, &removal)];
+        let (first, last) = if answer_first { (order[0], order[1]) } else { (order[1], order[0]) };
+        let shown_again = ("CONTENT_RETURN_SHOWN_AGAIN".to_owned(), None);
+        let taken = scene.appealed(first.0, first.1).await;
+        // Whoever answers reads what it comes to, and the person the same.
+        let waits = ("CONTENT_RETURN_WAITS".to_owned(), Some("SUBJECT_TYPE_RECEIVED_QUESTION".to_owned()));
+        let came_to = if answer_first { waits } else { shown_again.clone() };
+        assert_eq!(taken["appeal"]["contentReturn"], json!(came_to.0), "{taken}");
+        assert_eq!(taken["appeal"]["contentStandsOn"].as_str(), came_to.1.as_deref(), "{taken}");
+        assert_eq!(scene.came_to(first.0, first.1).await, came_to);
+        scene.hear(&question, &mut heard).await;
+        assert_eq!(scene.liked(&question).await, None, "answer first: {answer_first}");
+        scene.appealed(last.0, last.1).await;
+        scene.hear(&question, &mut heard).await;
+        assert_eq!(scene.liked(&question).await, Some((1, 0)), "answer first: {answer_first}");
+        for (by, decision) in order {
+            assert_eq!(scene.came_to(by, decision).await, shown_again, "answer first: {answer_first}");
+        }
+        // Of an answer that waited, its author hears when it is there again, once. The other way round the answer to
+        // their appeal has said so.
+        let told = scene.times_told(&scene.asked, "ask.answer_back").await;
+        assert_eq!(told, 1, "answer first: {answer_first}");
+        assert_eq!(scene.times_told(&scene.asker, "ask.answer_back").await, 0);
+    }
+}
+
+/// A decision about the question is none about the answer: whoever reported the answer still waits for theirs.
+#[tokio::test]
+async fn a_report_of_the_answer_is_not_answered_by_a_takedown_of_the_question() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.reported(&scene.bystander, SHOWN, &question).await;
+    let state = async || {
+        done(&scene.app, &scene.bystander, "engagement.v1.ReportService/ListMyReports", json!({})).await["reports"][0]
+            ["status"]
+            .clone()
+    };
+    let before = state().await;
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    scene.hear(&question, &mut heard).await;
+    assert_eq!(state().await, before);
+    // Its own case is decided by itself.
+    scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+    scene.hear(&question, &mut heard).await;
+    assert_ne!(state().await, before);
+}
+
+/// An answer written between the decision about its question and its handling is gone for good, and so is what others
+/// wrote down about it.
+#[tokio::test]
+async fn an_answer_written_after_the_decision_leaves_nothing_behind() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.hear(&question, &mut heard).await;
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.hear(&question, &mut heard).await;
+    assert_eq!((scene.liked(&question).await, scene.in_feed().await), (None, 0));
+    let (kinds, _) = scene.told(&scene.asker).await;
+    assert!(!kinds.contains(&"ask.answered".to_owned()), "{kinds:?}");
+}
+
+/// The answer was given back, and waits for its question. That is down for good, or goes with the account of whoever
+/// asked: only then does its author read that it cannot be brought back.
+#[tokio::test]
+async fn an_answer_that_waited_is_lost_with_its_question() {
+    for erased in [false, true] {
+        let scene = asked().await;
+        let mut heard = Vec::new();
+        let question = scene.question().await;
+        scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+        scene.hear(&question, &mut heard).await;
+        scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+        scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+        let (answer, removal) = (scene.decision_about(&scene.asked).await, scene.decision_about(&scene.asker).await);
+        scene.hear(&question, &mut heard).await;
+        scene.appealed(&scene.asked, &answer).await;
+        assert_eq!(scene.came_to(&scene.asked, &answer).await.0, "CONTENT_RETURN_WAITS");
+        if erased {
+            scene.app.erase_from_takedowns(scene.asker.id).await;
+        } else {
+            scene.appeal_answered(&scene.asker, &removal, "APPEAL_OUTCOME_UPHELD").await;
+        }
+        scene.hear(&question, &mut heard).await;
+        assert_eq!(scene.came_to(&scene.asked, &answer).await, ("CONTENT_RETURN_NEVER".to_owned(), None));
+        assert_eq!(scene.liked(&question).await, None);
+        assert_eq!(scene.times_told(&scene.asked, "ask.answer_back").await, 0);
+    }
+}
+
+/// Whose answer was given back while its question is down is not told that it is lost: it comes back with the question.
+#[tokio::test]
+async fn who_is_told_that_their_answer_is_lost_does_not_find_it_back() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.hear(&question, &mut heard).await;
+    scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    let (answer, removal) = (scene.decision_about(&scene.asked).await, scene.decision_about(&scene.asker).await);
+    scene.hear(&question, &mut heard).await;
+    scene.appealed(&scene.asked, &answer).await;
+    scene.appealed(&scene.asker, &removal).await;
+    scene.hear(&question, &mut heard).await;
+    assert!(scene.liked(&question).await.is_some(), "it is on the page again");
+    assert!(!scene.lost(&scene.asked, &answer).await, "and its author was told that it cannot be");
+}
+
+/// An answered question cannot be taken back, also while the answer is down: it would be lost although its author was
+/// right.
+#[tokio::test]
+async fn who_asked_cannot_undo_an_appeal_that_was_granted() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.hear(&question, &mut heard).await;
+    let take_back = async || {
+        let of = json!({ "questionId": question });
+        ask(&scene.app, &scene.asker, "ask.v1.QuestionBoxService/WithdrawQuestion", of).await
+    };
+    assert_eq!(take_back().await.unwrap_err(), "QUESTION_ALREADY_ANSWERED");
+    scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+    let answer = scene.decision_about(&scene.asked).await;
+    scene.hear(&question, &mut heard).await;
+    let _ = take_back().await;
+    scene.appealed(&scene.asked, &answer).await;
+    scene.hear(&question, &mut heard).await;
+    assert!(!scene.lost(&scene.asked, &answer).await);
+    assert!(scene.liked(&question).await.is_some());
+}
+
+/// A comment hangs on the answer, which has the ID of its question: given back while the question is down, it waits for
+/// the answer that went with it.
+#[tokio::test]
+async fn a_comment_under_an_answer_waits_for_the_answer() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    let comment = json!({ "subject": { "type": SHOWN as i32, "id": question }, "text": "わかる" });
+    let comment = done(&scene.app, &scene.bystander, "engagement.v1.CommentService/CreateComment", comment).await;
+    let comment = comment["comment"]["id"].as_str().unwrap().to_owned();
+    scene.hear(&question, &mut heard).await;
+    assert_eq!(scene.liked(&question).await, Some((0, 1)));
+
+    scene.take_down(&scene.outside, SubjectType::SUBJECT_TYPE_COMMENT, &comment).await.unwrap();
+    let of_comment = scene.decision_about(&scene.bystander).await;
+    scene.hear(&comment, &mut heard).await;
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    let of_question = scene.decision_about(&scene.asker).await;
+    scene.hear(&question, &mut heard).await;
+
+    scene.appealed(&scene.bystander, &of_comment).await;
+    let waits = ("CONTENT_RETURN_WAITS".to_owned(), Some("SUBJECT_TYPE_QUESTION".to_owned()));
+    assert_eq!(scene.came_to(&scene.bystander, &of_comment).await, waits);
+    scene.appealed(&scene.asker, &of_question).await;
+    scene.hear(&question, &mut heard).await;
+    let shown_again = ("CONTENT_RETURN_SHOWN_AGAIN".to_owned(), None);
+    assert_eq!(scene.came_to(&scene.bystander, &of_comment).await, shown_again);
+    assert_eq!(scene.liked(&question).await, Some((0, 1)));
+}
+
+/// A response stands on its prompt, which has a decision of its own: given back while the prompt is down, whoever
+/// wrote it and whoever showed it read that it waits, and both read that it is shown once the prompt is.
+#[tokio::test]
+async fn a_response_waits_for_its_prompt() {
+    let waits = ("CONTENT_RETURN_WAITS".to_owned(), Some("SUBJECT_TYPE_QUESTION".to_owned()));
+    let shown_again = ("CONTENT_RETURN_SHOWN_AGAIN".to_owned(), None);
+    let never = ("CONTENT_RETURN_NEVER".to_owned(), None);
+    for comes_back in [true, false] {
+        let scene = asked().await;
+        let mut heard = Vec::new();
+        let response = scene.response().await;
+        scene.publish(&response).await;
+        let prompt = scene.prompt_of(&response).await;
+        scene.hear(&response, &mut heard).await;
+        // Its place on the page, the response itself, and the prompt.
+        scene.take_down(&scene.outside, SHOWN, &response).await.unwrap();
+        let place = scene.decision_about(&scene.asked).await;
+        scene.take_down(&scene.outside, RECEIVED, &response).await.unwrap();
+        let sent = scene.decision_about(&scene.asker).await;
+        scene.take_down(&scene.outside, SHOWN, &prompt).await.unwrap();
+        let whole = scene.decision_about(&scene.asked).await;
+        scene.hear(&response, &mut heard).await;
+        scene.hear(&prompt, &mut heard).await;
+
+        // First for the response it is the page of, then for the prompt both are of.
+        scene.appealed(&scene.asked, &place).await;
+        let for_response = ("CONTENT_RETURN_WAITS".to_owned(), Some("SUBJECT_TYPE_RECEIVED_QUESTION".to_owned()));
+        assert_eq!(scene.came_to(&scene.asked, &place).await, for_response);
+        let taken = scene.appealed(&scene.asker, &sent).await;
+        assert_eq!(taken["appeal"]["contentReturn"], json!(waits.0), "{taken}");
+        assert_eq!(taken["appeal"]["contentStandsOn"].as_str(), waits.1.as_deref(), "{taken}");
+        scene.hear(&response, &mut heard).await;
+        for (by, decision) in [(&scene.asker, &sent), (&scene.asked, &place)] {
+            assert_eq!(scene.came_to(by, decision).await, waits);
+        }
+
+        let outcome = if comes_back { "APPEAL_OUTCOME_REVERSED" } else { "APPEAL_OUTCOME_UPHELD" };
+        scene.appeal_answered(&scene.asked, &whole, outcome).await;
+        scene.hear(&response, &mut heard).await;
+        scene.hear(&prompt, &mut heard).await;
+        let came_to = if comes_back { &shown_again } else { &never };
+        for (by, decision) in [(&scene.asker, &sent), (&scene.asked, &place)] {
+            assert_eq!(scene.came_to(by, decision).await, *came_to, "the prompt comes back: {comes_back}");
+        }
+        let page = json!({ "promptId": prompt });
+        let page = ask(&scene.app, &scene.asked, "ask.v1.PromptService/ListPublishedResponses", page).await;
+        assert_eq!(page.is_ok_and(|page| page["responses"][0]["id"] == json!(response)), comes_back);
+    }
+}
+
+/// Nothing comes back to a prompt that its owner deleted, or to a box that went with its owner's account.
+#[tokio::test]
+async fn what_was_sent_does_not_come_back_to_what_is_gone() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let response = scene.response().await;
+    let prompt = scene.prompt_of(&response).await;
+    scene.hear(&response, &mut heard).await;
+    scene.take_down(&scene.outside, RECEIVED, &response).await.unwrap();
+    let sent = scene.decision_about(&scene.asker).await;
+    scene.hear(&response, &mut heard).await;
+    done(&scene.app, &scene.asked, "ask.v1.PromptService/DeletePrompt", json!({ "promptId": prompt })).await;
+    scene.appealed(&scene.asker, &sent).await;
+    assert!(scene.lost(&scene.asker, &sent).await, "its prompt is deleted");
+
+    let question = scene.question().await;
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    let sent = scene.decision_about(&scene.asker).await;
+    scene.hear(&question, &mut heard).await;
+    scene.app.erase_from_takedowns(scene.asked.id).await;
+    scene.appealed(&scene.asker, &sent).await;
+    assert!(scene.lost(&scene.asker, &sent).await, "the box is gone with the account");
 }
 
 /// What a migration does to the rows that were there, from its first statement of the kind on.

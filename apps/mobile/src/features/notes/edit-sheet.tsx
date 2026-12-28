@@ -17,6 +17,7 @@ import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
+import { BotMentionHint } from "#/features/chat/bot";
 import { asAccount, noteClient } from "./data";
 import { NoteRichText } from "./rich-text";
 
@@ -56,6 +57,7 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
   });
   const { submitting } = useSubmitting(form);
   const changed = useStore(form.store, ({ values }) => editChanges(note, values));
+  const text = useStore(form.store, ({ values }) => values.text);
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="note-edit">
       <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
@@ -88,6 +90,7 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
               />
             )}
           </form.AppField>
+          {text !== note.text && text.includes("@") && <BotMentionHint text={text} />}
           <form.AppField name="adultsOnly">
             {(field) => (
               <field.Control>

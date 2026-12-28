@@ -306,7 +306,7 @@ impl ProfileService for Identity {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
             let limiter = viewer.map(|u| u.to_string()).unwrap_or_else(|| ctx.client().ip);
-            self.core.cache.rate_limit(&format!("user-search:{limiter}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::USER_SEARCH, limiter, 120, Duration::from_secs(60)).await?;
             let query = request.query.trim().trim_start_matches('@');
             if query.is_empty() {
                 return ok(SearchUsersResponse::default());
@@ -480,7 +480,7 @@ impl ProfileService for Identity {
     ) -> ServiceResult<SuggestProfileTagsResponse> {
         handle(async {
             let limiter = ctx.maybe_user_id()?.map(|u| u.to_string()).unwrap_or_else(|| ctx.client().ip);
-            self.core.cache.rate_limit(&format!("tag-suggest:{limiter}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::TAG_SUGGEST, limiter, 120, Duration::from_secs(60)).await?;
             let query = request.query.trim();
             ensure!(query.chars().count() <= 24, invalid, "QUERY_TOO_LONG", "search query is too long");
             let category = match request.category.as_known() {

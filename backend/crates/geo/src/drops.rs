@@ -104,12 +104,6 @@ pub(crate) const MIN_GIFT_COINS: i64 = 50;
 /// Among how many a gift may be split.
 const GIFT_SHARES: [i32; 4] = [1, 3, 5, 10];
 
-/// The least a gift may be on a server that takes `fee_percent`: [`MIN_GIFT_COINS`], or more where the fee is so high
-/// that the smallest share of it would leave its finder nothing.
-fn least_gift(fee_percent: u32) -> i64 {
-    let most_shares = GIFT_SHARES.into_iter().max().unwrap_or(1);
-    MIN_GIFT_COINS.max(i64::from(most_shares) * ledger_tx::least_with_fee(fee_percent))
-}
 /// What the wallet's entries of a gift are for: put in, and found.
 const GIFT: &str = "geo.drop.gift";
 /// ...and what was left of it, returned by itself, or by its author.
@@ -394,7 +388,7 @@ fn client_key(request: &CreateDropRequest) -> AppResult<&str> {
 impl Geo {
     /// How many coins a gift may have here; empty on a server without gifts in drops.
     fn gift_coins(&self) -> std::ops::RangeInclusive<i64> {
-        least_gift(tokuly_wallet::platform_fee_percent(&self.core))..=self.cfg.drop_gift_max_coins
+        MIN_GIFT_COINS..=self.cfg.drop_gift_max_coins
     }
 
     /// The gift a request puts in a drop, not paid yet.
@@ -503,7 +497,7 @@ impl Geo {
 
     async fn place_drop(&self, user_id: Uuid, request: CreateDropRequest) -> AppResult<Uuid> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("geo-drop:{user_id}"), 60, HOUR).await?;
+        core.cache.rate_limit(limits::GEO_DROP, user_id, 60, HOUR).await?;
         // A repeated request first of all: it was left, and paid, whatever holds now.
         let key = client_key(&request)?;
         if let Some(drop_id) = drop_of_key(&core.db, user_id, key).await? {
@@ -1230,7 +1224,7 @@ impl DropService for Geo {
         handle(async {
             let caller = ctx.auth()?;
             let user_id = caller.user_id;
-            self.core.cache.rate_limit(&format!("geo-drop-open:{user_id}"), 120, HOUR).await?;
+            self.core.cache.rate_limit(limits::GEO_DROP_OPEN, user_id, 120, HOUR).await?;
             let read = self.read_number().await?;
             let row = self.require_drop(user_id, request.drop_id).await?;
             self.open(caller, &row).await?;
@@ -1321,13 +1315,13 @@ mod tests {
         // Each coin that is left over goes to a share of its own, the last ones first.
         assert_eq!(taken(30, 10, 30), (vec![3; 10], vec![0, 1, 1, 1, 1, 1, 1, 1, 1, 1]));
         assert_eq!(taken(50, 10, 30).1, [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
-        assert_eq!(taken(1, 1, 30), (vec![1], vec![1]));
+        assert_eq!(taken(1, 1, 30), (vec![1], vec![0]));
         // 10.2, 9.9 and 9.9 of a fee of 30: those that lose most by rounding.
         assert_eq!(taken(100, 3, 30), (vec![34, 33, 33], vec![10, 10, 10]));
-        // 10.5, 10.2 and 10.2 of a fee of 31, which 30.9 is rounded up to.
-        assert_eq!(taken(103, 3, 30), (vec![35, 34, 34], vec![11, 10, 10]));
-        assert_eq!(taken(77, 1, 30).1, [24]);
-        assert_eq!(taken(77, 5, 30), (vec![16, 16, 15, 15, 15], vec![5, 5, 4, 5, 5]));
+        // 10.5, 10.2 and 10.2 of a fee of 30, which 30.9 is rounded down to.
+        assert_eq!(taken(103, 3, 30), (vec![35, 34, 34], vec![10, 10, 10]));
+        assert_eq!(taken(77, 1, 30).1, [23]);
+        assert_eq!(taken(77, 5, 30), (vec![16, 16, 15, 15, 15], vec![5, 5, 4, 4, 5]));
         for coins in 1..400 {
             for shares in GIFT_SHARES.into_iter().filter(|shares| i64::from(*shares) <= coins) {
                 for percent in [0, 1, 7, 30, 50, 99, 100] {
@@ -1341,20 +1335,6 @@ mod tests {
                         taken.iter().zip(&fees).all(|(coins, fee)| (0..=*coins).contains(fee)),
                         "{taken:?} {fees:?}"
                     );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn whoever_finds_a_share_of_the_smallest_gift_finds_a_coin() {
-        assert_eq!((least_gift(0), least_gift(30), least_gift(80)), (50, 50, 50), "what the form offers");
-        assert_eq!((least_gift(90), least_gift(99)), (100, 1000));
-        for percent in 0..100 {
-            for coins in least_gift(percent)..least_gift(percent) + 20 {
-                for shares in GIFT_SHARES {
-                    let (taken, fees) = taken(coins, shares, percent);
-                    assert!(taken.iter().zip(&fees).all(|(coins, fee)| coins > fee), "{coins} {shares} {percent}");
                 }
             }
         }

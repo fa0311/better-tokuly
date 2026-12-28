@@ -158,7 +158,7 @@ impl Federation {
         let me = self.require_federating(user_id).await?;
         self.core
             .cache
-            .rate_limit(&format!("federation:move-checks:{user_id}"), CHECKS_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::FEDERATION_MOVE_CHECKS, user_id, CHECKS_PER_HOUR, Duration::from_secs(3600))
             .await?;
         self.move_target(&me, typed, requester).await
     }
@@ -175,7 +175,7 @@ impl Federation {
         let me = self.require_federating(user_id).await?;
         self.core
             .cache
-            .rate_limit(&format!("federation:moves:{user_id}"), MOVES_PER_DAY, Duration::from_secs(24 * 3600))
+            .rate_limit(limits::FEDERATION_MOVES, user_id, MOVES_PER_DAY, Duration::from_secs(24 * 3600))
             .await?;
         self.identity.confirm_owner(user_id, password).await?;
         let target = self.move_target(&me, typed, requester).await?;
@@ -255,7 +255,7 @@ impl Federation {
     pub(crate) async fn undo_move(&self, user_id: Uuid, password: &str) -> AppResult<bool> {
         self.core
             .cache
-            .rate_limit(&format!("federation:undo-move:{user_id}"), UNDONE_PER_DAY, Duration::from_secs(24 * 3600))
+            .rate_limit(limits::FEDERATION_UNDO_MOVE, user_id, UNDONE_PER_DAY, Duration::from_secs(24 * 3600))
             .await?;
         self.identity.confirm_owner(user_id, password).await?;
         let (mut tx, me) = self.lives_at(user_id, None).await?;

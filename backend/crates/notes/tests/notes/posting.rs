@@ -372,6 +372,7 @@ async fn visibility_defaults_to_the_authors_setting_and_can_be_changed() {
     let events = ctx.app.events_by("notes.note.visibility_changed", alice.id).await;
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].data["visibility"], 1);
+    assert_eq!(events[0].data["by_lock"], false);
 
     let private: SetNoteVisibilityResponse =
         ctx.note("SetNoteVisibility", Some(&alice), &change(Visibility::VISIBILITY_PRIVATE)).await.unwrap();

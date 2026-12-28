@@ -1,5 +1,15 @@
-import { expect, type Page } from "@playwright/test";
-import { createAccount, createChannel, refreshStatus, sessionOf, signIn, test } from "./helpers";
+import { type APIRequestContext, expect, type Page } from "@playwright/test";
+import {
+  type Account,
+  createAccount,
+  createChannel,
+  refreshStatus,
+  securityLogOf,
+  sessionOf,
+  sessionsOf,
+  signIn,
+  test,
+} from "./helpers";
 
 /**
  * The page as it is inside the desktop app, with a keychain that holds `kept` and asks the
@@ -133,4 +143,60 @@ test("a session the server did not end is not gone on with, and is ended at the 
   expect((await ended).ok()).toBe(true);
   expect(await refreshStatus(request, left)).toBe(401);
   await expect(page.getByRole("button", { name: "ブラウザでログイン" })).toBeVisible();
+});
+
+/** Signed in as `as` for longer than an access token lasts; returns the renewal token the keychain has by now. */
+async function signedInForLong(page: Page, request: APIRequestContext, as: Account) {
+  await createChannel(request, as, "ながいこと");
+  await insideTheApp(page, "");
+  await signIn(page, request, as);
+  await answer(page, true);
+  const inKeychain = () => page.evaluate(() => window.localStorage.getItem("e2e.keychain") ?? "");
+  await expect.poll(inKeychain).not.toBe("");
+  // Whatever would renew the token meanwhile is kept from the server: the page sat there offline.
+  await page.route("**/RefreshToken", (route) => route.abort());
+  await page.clock.setSystemTime(Date.now() + 60 * 60_000);
+  return inKeychain();
+}
+
+test("signing out after the access token ran out ends the session on the server", async ({
+  page,
+  request,
+}) => {
+  const me = await createAccount(request, "long");
+  const kept = await signedInForLong(page, request, me);
+  const before = await sessionsOf(request, me);
+  const told = page.waitForResponse((response) => response.url().endsWith("/SignOut"));
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  expect((await told).ok()).toBe(true);
+  await expect(page.getByRole("button", { name: "ブラウザでログイン" })).toBeVisible();
+
+  expect(await sessionsOf(request, me)).toBe(before - 1);
+  expect(await refreshStatus(request, kept)).toBe(401);
+  // Left by its owner, not stolen.
+  const log = await securityLogOf(request, me);
+  expect(log).toContain("SIGN_OUT");
+  expect(log).not.toContain("REFRESH_TOKEN_REUSE");
+});
+
+test("signing out while the server cannot be reached is done here, and there at the next start", async ({
+  page,
+  request,
+}) => {
+  const me = await createAccount(request, "away");
+  const kept = await signedInForLong(page, request, me);
+  const before = await sessionsOf(request, me);
+  await page.route("**/SignOut", (route) => route.abort());
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(page.getByRole("button", { name: "ブラウザでログイン" })).toBeVisible();
+  expect(await sessionsOf(request, me)).toBe(before);
+
+  await page.unroute("**/SignOut");
+  const told = page.waitForResponse((response) => response.url().endsWith("/SignOut"));
+  await page.reload();
+  expect((await told).ok()).toBe(true);
+  await expect(page.getByRole("button", { name: "ブラウザでログイン" })).toBeVisible();
+  expect(await sessionsOf(request, me)).toBe(before - 1);
+  expect(await refreshStatus(request, kept)).toBe(401);
+  expect(await securityLogOf(request, me)).not.toContain("REFRESH_TOKEN_REUSE");
 });

@@ -28,7 +28,7 @@ use tokuly_proto::{
 };
 use tokuly_social::graph;
 
-use crate::{Ask, answers::question_holder};
+use crate::{Ask, answers::question_holder, takedowns::counts_as_answered};
 
 pub(crate) const INBOX: i16 = QuestionFolder::QUESTION_FOLDER_INBOX as i16;
 pub(crate) const ANSWERED: i16 = QuestionFolder::QUESTION_FOLDER_ANSWERED as i16;
@@ -97,8 +97,11 @@ pub(crate) use in_box;
 /// out after the retention, whatever became of them.
 macro_rules! in_sent_list {
     () => {
-        "(q.removed_by IS NULL OR q.removed_by = 1) \
-         AND ((q.folder = 2 AND q.removed_at IS NULL) OR q.created_at > now() - make_interval(days => $2))"
+        concat!(
+            "(q.removed_by IS NULL OR q.removed_by = 1) AND (",
+            $crate::takedowns::counts_as_answered!("q"),
+            " OR q.created_at > now() - make_interval(days => $2))"
+        )
     };
 }
 
@@ -513,18 +516,18 @@ impl Ask {
             "an answered question cannot be withdrawn"
         );
         let mut tx = self.core.db.begin().await?;
-        let withdrawn = sqlx::query(
+        let withdrawn = sqlx::query(concat!(
             "UPDATE ask_questions q SET removed_at = now(), removed_by = $3
-             WHERE q.id = $1 AND q.sender_id = $2 AND (q.removed_by IS NULL OR q.removed_by = 1)
-               AND NOT (q.folder = 2 AND q.removed_at IS NULL)",
-        )
+             WHERE q.id = $1 AND q.sender_id = $2 AND (q.removed_by IS NULL OR q.removed_by = 1) AND NOT ",
+            counts_as_answered!("q")
+        ))
         .bind(question_id)
         .bind(sender)
         .bind(REMOVED_BY_SENDER)
         .execute(&mut *tx)
         .await?
         .rows_affected();
-        // Answered in the meantime.
+        // Answered in the meantime, or the answer is down.
         ensure!(withdrawn == 1, precondition, "QUESTION_ALREADY_ANSWERED", "an answered question cannot be withdrawn");
         assets::withdraw(&mut tx, &[question_holder(question_id)]).await?;
         tx.commit().await?;

@@ -86,6 +86,10 @@ So that Tokuly opens with what was last seen, before the server answers and with
   while an account is kept, at the map, the chats, the notes and the notifications; any other
   address gets the offline page.
 
+- **A sign-out the server has not heard of** (`src/lib/owed-sign-out.ts`): what was to end, no token
+  and no account. No tab goes on with the refresh cookie while it is there, and the server is asked
+  again at the next start and before the next request, a sign-in included.
+
 Pictures and videos (`/media/`) and the map's tiles are not kept: without a connection there are
 names, words and pins with their age, on a ground without streets. Nothing is sent later. The
 browser may throw all of it away; the next visit with a connection keeps it anew. A person removes it

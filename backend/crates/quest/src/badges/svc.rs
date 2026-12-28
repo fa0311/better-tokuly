@@ -176,7 +176,7 @@ impl BadgeService for Quest {
     ) -> ServiceResult<SetShowcaseResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("quest:showcase:{user_id}"), 30, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::QUEST_SHOWCASE, user_id, 30, Duration::from_secs(60)).await?;
             let keys: Vec<String> = request.badge_keys.iter().map(|key| key.to_string()).collect();
             ensure!(
                 keys.iter().all(|key| catalog::find(key).is_some()),
@@ -197,7 +197,7 @@ impl BadgeService for Quest {
     ) -> ServiceResult<SetTitleResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("quest:title:{user_id}"), 30, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::QUEST_TITLE, user_id, 30, Duration::from_secs(60)).await?;
             let key = request.badge_key;
             self.store_title(user_id, key).await?;
             ok(SetTitleResponse { title: title_of(key).into(), ..Default::default() })

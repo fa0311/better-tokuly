@@ -179,7 +179,7 @@ impl Chat {
         }
         self.core
             .cache
-            .rate_limit(&format!("chat-disappearing:{user_id}"), CHANGES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::CHAT_DISAPPEARING, user_id, CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         let bot = self.bot_id().await?;
         for _ in 0..ATTEMPTS {

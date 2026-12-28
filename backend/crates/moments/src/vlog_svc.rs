@@ -10,7 +10,7 @@ use crate::{Moments, vlogs::VlogCursor};
 impl Moments {
     /// Every vlog read shares one budget per caller.
     async fn limit_vlog_reads(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("moments-vlog-read:{user_id}"), 240, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::MOMENTS_VLOG_READ, user_id, 240, Duration::from_secs(60)).await
     }
 }
 

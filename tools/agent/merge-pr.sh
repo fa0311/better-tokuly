@@ -53,6 +53,21 @@ if [ "$fork" != true ] && [ "$(gh pr view "$pr" --repo "$repo" --json author --j
   gh pr view "$pr" --repo "$repo" --json body --jq .body | "$here/../ci/pr-body.sh" >&2 || {
     echo "#$pr: fill them in (gh pr edit $pr --body-file …) with what is true, then merge; nothing was changed" >&2; exit 1; }
 fi
+# What the diff newly stops anybody from doing is named in the description, each with what asked for it
+# (tools/ci/added-refusals.sh): a refusal that nobody asked for is not merged on a reader's or an author's judgment.
+if [ "$fork" != true ]; then
+  git -C "$here" fetch -q origin main "pull/$pr/head" 2>/dev/null || { echo "#$pr: cannot fetch it to read its diff; nothing was changed" >&2; exit 1; }
+  stops=$(gh pr view "$pr" --repo "$repo" --json body --jq .body | sed 's/\r$//' | awk '/^## / { on = ($0 == "## What this stops anyone from doing"); next } on')
+  unnamed=$( (cd "$here" && "$here/../ci/added-refusals.sh" origin/main FETCH_HEAD) | while read -r kind what; do
+    name=${what##* }; name=${name##*/}
+    grep -qF -- "$name" <<<"$stops" || echo "  $kind $what"
+  done)
+  if [ -n "$unnamed" ]; then
+    printf '#%s adds these, and "What this stops anyone from doing" does not name them:\n%s\n' "$pr" "$unnamed" >&2
+    echo "name each with what asked for it (the issue, docs/product.md, an owner decision), or say why it stops nobody; nothing was changed" >&2
+    exit 1
+  fi
+fi
 [ "$draft" = true ] && gh pr ready "$pr" --repo "$repo" >/dev/null
 for _ in 1 2 3 4 5; do   # GitHub computes mergeability lazily
   [ "$mergeable" != UNKNOWN ] && break

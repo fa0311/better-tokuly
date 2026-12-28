@@ -160,6 +160,8 @@ taking! { TAKING, Everywhere:
     shorts_studio(id) = "/shorts/studio/{id}";
     /// A video as its author works on it.
     studio_video(id) = "/studio/videos/{id}";
+    /// A stream as its streamer runs it, with its key.
+    studio_live(id) = "/studio/live/{id}";
     /// A pack as its author works on it.
     stamps_studio(id) = "/stamps/studio/{id}";
     /// The emoji one person made.

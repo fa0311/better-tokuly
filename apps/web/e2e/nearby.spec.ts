@@ -132,7 +132,7 @@ test("two people with the add-friend screen open find each other", async ({
   await Promise.all([aoiPage.context().close(), renPage.context().close()]);
 });
 
-test("a position the server cannot confirm is explained, and retrying with a fresh fix works", async ({
+test("a position another app makes up is explained, and retrying with a fresh fix works", async ({
   browser,
   baseURL,
   request,
@@ -168,8 +168,8 @@ test("a position the server cannot confirm is explained, and retrying with a fre
   await page.getByRole("button", { name: "近くの人をさがす" }).click();
   const notice = page
     .locator("[data-sonner-toast]")
-    .filter({ hasText: "今いる場所を確認できなかったよ" });
-  await expect(notice).toContainText("今いる場所を確認できなかったよ！位置情報をオンにしてね");
+    .filter({ hasText: "いまの場所は、ほかのアプリが決めてるみたい" });
+  await expect(notice).toContainText("そのアプリをオフにして、もう一度ためしてね");
 
   // The device has a fix again (it moved a step): the retry sends it first and the search starts.
   await page.evaluate(() => {

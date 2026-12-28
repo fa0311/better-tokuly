@@ -17,9 +17,9 @@
 //!
 //! A refused call ends with `resource_exhausted` / `RATE_LIMITED` and the
 //! `retry-after` and `x-ratelimit-*` headers, the answer clients already
-//! know from every other limit. A Valkey that does not answer lets requests
-//! through: a guard of the whole API must not take the whole API down.
-use std::{net::IpAddr, time::Duration};
+//! know from every other limit. What cannot be counted goes through
+//! ([`crate::limits`]).
+use std::{fmt::Display, net::IpAddr, time::Duration};
 
 use chrono::Utc;
 use ipnet::Ipv6Net;
@@ -29,6 +29,7 @@ use crate::{
     auth::AuthState,
     cache::Cache,
     error::{AppError, AppResult},
+    limits::{self, Limit},
     proxies::subscriber_of,
 };
 
@@ -48,7 +49,8 @@ impl RequestLimits {
     pub const NONE: Self = Self { per_account: 0, per_address: 0, per_network: 0 };
 }
 
-/// How long the counter may take before the request goes ahead uncounted.
+/// How long the counter may take before the request goes ahead uncounted:
+/// less than for other limits, as every request waits for it.
 const COUNT_TIMEOUT: Duration = Duration::from_millis(50);
 
 /// Where a caller stands against a limit in the current minute.
@@ -72,26 +74,26 @@ impl RateStatus {
     }
 }
 
-/// Counts one request against `limit` per minute for `key` (fixed one-minute
-/// windows). Fails when Valkey does not count in time: the request then goes
-/// ahead, uncounted.
-pub(crate) async fn count_per_minute(cache: &Cache, key: &str, limit: u32) -> AppResult<RateStatus> {
+/// Counts one request of `who` against `max` per minute (fixed one-minute
+/// windows); `None` when it goes ahead uncounted ([`Cache::counted`]).
+pub(crate) async fn count_per_minute(
+    cache: &Cache,
+    limit: Limit,
+    who: impl Display,
+    max: u32,
+) -> AppResult<Option<RateStatus>> {
     let now = cache.held_second().unwrap_or_else(|| Utc::now().timestamp());
-    let key = format!("rl:{key}:{}", now / 60);
+    let key = limit.key(format!("{who}:{}", now / 60));
     let mut count = redis::pipe();
     count.atomic().incr(&key, 1).expire(&key, 120).ignore();
-    let mut conn = cache.conn();
-    let counted = count.query_async(&mut conn);
-    let (count,): (i64,) = match cache.held_second() {
-        Some(_) => counted.await?,
-        None => tokio::time::timeout(COUNT_TIMEOUT, counted).await.map_err(AppError::internal)??,
-    };
-    Ok(RateStatus {
-        limit,
-        remaining: (limit as i64 - count).clamp(0, limit as i64) as u32,
+    let counted: Option<(i64,)> =
+        cache.counted_within(limit, COUNT_TIMEOUT, async { count.query_async(&mut cache.conn()).await }).await?;
+    Ok(counted.map(|(count,)| RateStatus {
+        limit: max,
+        remaining: (max as i64 - count).clamp(0, max as i64) as u32,
         reset_seconds: (60 - now.rem_euclid(60)) as u32,
-        exceeded: count > limit as i64,
-    })
+        exceeded: count > max as i64,
+    }))
 }
 
 /// Who a request is counted against.
@@ -141,7 +143,7 @@ enum Count {
 }
 
 impl Count {
-    fn limit(&self, limits: &RequestLimits) -> u32 {
+    fn max(&self, limits: &RequestLimits) -> u32 {
         match self {
             Self::Account(_) => limits.per_account,
             Self::Address(_) => limits.per_address,
@@ -149,19 +151,20 @@ impl Count {
         }
     }
 
-    fn key(&self) -> String {
+    /// The limit, and who is counted.
+    fn limit(&self) -> (Limit, String) {
         match self {
-            Self::Account(user_id) => format!("all:user:{}", user_id.simple()),
-            Self::Address(address) => format!("all:addr:{address}"),
-            Self::Network(network) => format!("all:net:{network}"),
+            Self::Account(user_id) => (limits::ALL_USER, user_id.simple().to_string()),
+            Self::Address(address) => (limits::ALL_ADDR, address.to_string()),
+            Self::Network(network) => (limits::ALL_NET, network.to_string()),
         }
     }
 
-    fn refusal(&self, limit: u32) -> String {
+    fn refusal(&self, max: u32) -> String {
         match self {
-            Self::Account(_) => format!("an account may make {limit} requests per minute"),
-            Self::Address(_) => format!("{limit} requests per minute are allowed without signing in"),
-            Self::Network(_) => format!("{limit} requests per minute are allowed without signing in from one IPv6 /48"),
+            Self::Account(_) => format!("an account may make {max} requests per minute"),
+            Self::Address(_) => format!("{max} requests per minute are allowed without signing in"),
+            Self::Network(_) => format!("{max} requests per minute are allowed without signing in from one IPv6 /48"),
         }
     }
 }
@@ -189,35 +192,34 @@ impl Default for RequestGate {
 impl RequestGate {
     /// The refusal of a request over its limit; `None` lets it through.
     pub(crate) async fn refusal(&self, path: &str, state: &AuthState, address: Option<IpAddr>) -> Option<Refused> {
-        let cache = self.limiter.as_ref().filter(|cache| cache.enforces_rate_limits())?;
+        let cache = self.limiter.as_ref()?;
         if !is_rpc(path) {
             return None;
         }
         for count in Caller::of(state, address)?.counts() {
-            let limit = count.limit(&self.limits);
-            if limit == 0 {
+            let max = count.max(&self.limits);
+            if max == 0 {
                 continue;
             }
-            let key = count.key();
-            let status = match count_per_minute(cache, &key, limit).await {
-                Ok(status) => status,
-                Err(e) => {
-                    tracing::debug!(error = %e, "overall request limit not counted; request allowed");
-                    return None;
+            let (limit, who) = count.limit();
+            match count_per_minute(cache, limit, who, max).await {
+                Ok(Some(status)) if status.exceeded => {
+                    let error = AppError::rate_limited("RATE_LIMITED", count.refusal(max));
+                    return Some(Refused { error, status: Some(status) });
                 }
-            };
-            if status.exceeded {
-                return Some(Refused { error: AppError::rate_limited("RATE_LIMITED", count.refusal(limit)), status });
+                Ok(_) => {}
+                Err(error) => return Some(Refused { error, status: None }),
             }
         }
         None
     }
 }
 
-/// A request over its limit.
+/// A request over its limit, or one that had to be counted and was not.
 pub(crate) struct Refused {
     pub(crate) error: AppError,
-    pub(crate) status: RateStatus,
+    /// Where the caller stands, when that is known.
+    pub(crate) status: Option<RateStatus>,
 }
 
 #[cfg(test)]
@@ -265,6 +267,7 @@ mod tests {
         let token = ApiToken {
             kind: crate::api_tokens::ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: user,
             app_id: None,
             scopes: crate::api_tokens::Scopes::default(),

@@ -138,6 +138,7 @@ export default {
       gpx: "GPX",
       unknown: "ファイル",
     },
+    broughtInBy: "「{{name}}」がとりこみ",
     progressLabel: "読みこみの進み具合",
     points: "{{count}} 地点を読んだ",
     summary: "新しく {{cells}} マス・{{countries}}か国・{{regions}}都道府県を解放！",

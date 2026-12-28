@@ -280,7 +280,7 @@ impl Chat {
     ) -> AppResult<(Vec<MessageRow>, PageInfo)> {
         access::ensure_not_secret(&access.conv)?;
         let query = SearchQuery::parse(query)?;
-        self.core.cache.rate_limit(&format!("chat-search:{}", access.me.user_id), 60, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::CHAT_SEARCH, access.me.user_id, 60, Duration::from_secs(60)).await?;
         let mut span = Span::of(access);
         if let Some(before) = page.decode::<i64>()? {
             span.before = span.before.min(before);
@@ -308,7 +308,7 @@ impl Chat {
             "a single letter or kana is too little to search every conversation for"
         );
         let place: Option<Place> = page.decode()?;
-        self.core.cache.rate_limit(&format!("chat-search-all:{user_id}"), 60, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::CHAT_SEARCH_ALL, user_id, 60, Duration::from_secs(60)).await?;
 
         // The server cannot read a secret talk.
         let mut conversations: HashMap<Uuid, Access> = self

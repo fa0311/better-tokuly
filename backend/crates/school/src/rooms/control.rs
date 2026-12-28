@@ -27,7 +27,7 @@ impl School {
     ) -> AppResult<TimerSnapshot> {
         let at = self.now();
         self.hosted_room(room_id, user_id).await?;
-        self.core.cache.rate_limit(&format!("school:room-timer:{user_id}"), 60, StdDuration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::SCHOOL_ROOM_TIMER, user_id, 60, StdDuration::from_secs(60)).await?;
 
         let mut tx = self.core.db.begin().await?;
         let mut room = lock(&mut tx, room_id).await?.ok_or_else(not_found)?;
@@ -115,7 +115,7 @@ impl School {
             .await?;
             ensure!(present && to != user_id, not_found, "USER_NOT_IN_ROOM", "this person is not in the room");
         }
-        core.cache.rate_limit(&format!("school:room-reaction:{user_id}"), 30, StdDuration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::SCHOOL_ROOM_REACTION, user_id, 30, StdDuration::from_secs(60)).await?;
         let event = RoomReactionSent {
             from: tokuly_identity::summary(core, user_id).await?.into(),
             reaction: reaction.into(),

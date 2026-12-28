@@ -42,7 +42,7 @@ impl PushService for Notify {
             let auth = ctx.auth()?;
             let (user_id, session_id) = (auth.user_id, auth.session_id);
             // Apps re-register on every launch; this only stops loops.
-            self.core.cache.rate_limit(&format!("push-register:{user_id}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::PUSH_REGISTER, user_id, 60, Duration::from_secs(3600)).await?;
             let mut device = devices::validate(&self.endpoint_policy, request.to_owned_message())?;
             ensure!(
                 self.channels.contains_key(&(device.channel as i32)),
@@ -121,7 +121,7 @@ impl PushService for Notify {
     ) -> ServiceResult<SendTestPushResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("push-test:{user_id}"), 5, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::PUSH_TEST, user_id, 5, Duration::from_secs(60)).await?;
             let device_count = devices::list(&self.core, user_id).await?.len();
             ensure!(
                 device_count > 0,

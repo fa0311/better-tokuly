@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, fromDate, quest } from "@tokuly/api";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Code, ConnectError, create, fromDate, quest } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -102,15 +102,88 @@ describe("streaks", () => {
     await show(<StreaksScreen />);
     await fireEvent.press(await screen.findByTestId("streak-restore-sora"));
     await fireEvent.press(await screen.findByTestId("streak-restore-confirm"));
-    await waitFor(() => expect(written).toEqual([{ name: "restore", request: { userId: "u2" } }]));
+    await waitFor(() =>
+      expect(written).toEqual([{ name: "restore", request: { userId: "u2", expectedPrice: 100 } }]),
+    );
+  });
+
+  it("shows a price that changed in the open confirmation, and restores once it is agreed to", async () => {
+    streaksOf([lost]);
+    const others = (jest.mocked(api)().service as () => Record<string, unknown>)();
+    let price = 100;
+    const asked: number[] = [];
+    const service = () => ({
+      ...others,
+      listStreaks: async () => ({
+        streaks: [lost],
+        restore: { costCoins: price, available: true },
+      }),
+      restoreStreak: async ({ expectedPrice }: { expectedPrice: number }) => {
+        asked.push(expectedPrice);
+        if (expectedPrice !== price)
+          throw new ConnectError("150 now", Code.FailedPrecondition, {
+            "x-tokuly-error": "PRICE_CHANGED",
+          });
+        return { streak: { days: 30 } };
+      },
+    });
+    jest.mocked(api).mockReturnValue({ service } as never);
+    await show(<StreaksScreen />);
+    await fireEvent.press(await screen.findByTestId("streak-restore-sora"));
+    await screen.findByText("🪙500");
+    price = 150;
+    await fireEvent.press(screen.getByTestId("streak-restore-confirm"));
+    expect(await screen.findByText("価格が変わったよ。もう一度たしかめてね")).toBeTruthy();
+    expect(await screen.findByText("🪙150")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("streak-restore-confirm"));
+    await waitFor(() => expect(asked).toEqual([100, 150]));
+    await waitFor(() => expect(screen.queryByTestId("streak-restore-confirm")).toBeNull());
+  });
+
+  it("does not open a confirmation again that was closed before the new price arrived", async () => {
+    streaksOf([lost]);
+    const others = (jest.mocked(api)().service as () => Record<string, unknown>)();
+    let refuse = () => {};
+    let reads = 0;
+    const service = () => ({
+      ...others,
+      listStreaks: async () => {
+        reads += 1;
+        return {
+          streaks: [lost],
+          restore: { costCoins: reads === 1 ? 100 : 150, available: true },
+        };
+      },
+      restoreStreak: () =>
+        new Promise((_, reject) => {
+          refuse = () =>
+            reject(
+              new ConnectError("150 now", Code.FailedPrecondition, {
+                "x-tokuly-error": "PRICE_CHANGED",
+              }),
+            );
+        }),
+    });
+    jest.mocked(api).mockReturnValue({ service } as never);
+    await show(<StreaksScreen />);
+    await fireEvent.press(await screen.findByTestId("streak-restore-sora"));
+    await screen.findByText("🪙500");
+    await fireEvent.press(screen.getByTestId("streak-restore-confirm"));
+    await fireEvent.press(screen.getByTestId("sheet-outside"));
+    await waitFor(() => expect(screen.queryByTestId("streak-restore-confirm")).toBeNull());
+    await act(async () => refuse());
+    await waitFor(() => expect(reads).toBe(2));
+    await act(async () => {});
+    expect(screen.queryByTestId("streak-restore-confirm")).toBeNull();
   });
 
   it("does not spend coins that are not there", async () => {
     const written = streaksOf([lost], 10n);
     await show(<StreaksScreen />);
     await fireEvent.press(await screen.findByTestId("streak-restore-sora"));
-    const confirm = await screen.findByTestId("streak-restore-confirm");
-    await waitFor(() => expect(confirm.props.accessibilityState?.disabled).toBe(true));
+    await fireEvent.press(await screen.findByTestId("streak-restore-wallet"));
+    expect(router.push).toHaveBeenCalledWith("/wallet");
+    expect(screen.queryByTestId("streak-restore-confirm")).toBeNull();
     expect(written).toEqual([]);
   });
 });

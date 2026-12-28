@@ -381,6 +381,7 @@ impl Reference {
         let path = format!("/{}/{}", service.name, method.name);
         let (access, scope) = match access_for(&path) {
             Some(Access::Scopes(scopes)) => (ApiAccess::API_ACCESS_SCOPE, scopes.join(" ")),
+            Some(Access::AnyScope(scopes)) => (ApiAccess::API_ACCESS_ANY_SCOPE, scopes.join(" ")),
             Some(Access::OwnToken(scopes)) => (ApiAccess::API_ACCESS_OWN_TOKEN, scopes.join(" ")),
             Some(Access::AnyToken) => (ApiAccess::API_ACCESS_ANY_TOKEN, String::new()),
             Some(Access::SessionOnly) | None => (ApiAccess::API_ACCESS_SESSION_ONLY, String::new()),
@@ -516,7 +517,8 @@ impl ReferenceService for Dev {
             self.core
                 .cache
                 .rate_limit(
-                    &format!("dev-reference:{}", ctx.client().ip),
+                    limits::DEV_REFERENCE,
+                    ctx.client().ip,
                     REQUESTS_PER_MINUTE,
                     std::time::Duration::from_secs(60),
                 )
@@ -535,7 +537,8 @@ impl ReferenceService for Dev {
             self.core
                 .cache
                 .rate_limit(
-                    &format!("dev-reference:{}", ctx.client().ip),
+                    limits::DEV_REFERENCE,
+                    ctx.client().ip,
                     REQUESTS_PER_MINUTE,
                     std::time::Duration::from_secs(60),
                 )

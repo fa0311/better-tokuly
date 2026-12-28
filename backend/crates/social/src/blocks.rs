@@ -34,7 +34,7 @@ impl Social {
                 .fetch_one(&core.db)
                 .await?;
         ensure!(exists, not_found, "USER_NOT_FOUND", "user not found");
-        core.cache.rate_limit(&format!("block:{user_id}"), 100, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::BLOCK, user_id, 100, Duration::from_secs(3600)).await?;
         self.block_stored(user_id, target).await
     }
 

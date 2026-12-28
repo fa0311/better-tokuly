@@ -273,8 +273,9 @@ impl Route {
 /// `BOT_AGREEMENT_WORDING`, `packages/core/src/chat/bot.ts`). Raised when the bot comes to
 /// send something the question did not name: whoever agreed to an older one is asked again. 3 came
 /// to name the distances from the person, which can tell about where they are; 4 the pictures the person shows it; 5 what
-/// the bot remembers about them; 6 what was said in a group since they last read there, when they have it summed up.
-const BOT_AGREEMENT_WORDING: i16 = 6;
+/// the bot remembers about them; 6 what was said in a group since they last read there, when they have it summed up; 7 the notes
+/// they ask it in, with those above.
+const BOT_AGREEMENT_WORDING: i16 = 7;
 
 fn not_agreed() -> AppError {
     AppError::precondition(

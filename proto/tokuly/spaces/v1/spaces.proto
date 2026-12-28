@@ -45,21 +45,25 @@ service SpaceService {
   // rooms and hangouts are held to. Callable without signing in.
   rpc GetSpacesConfig(GetSpacesConfigRequest) returns (GetSpacesConfigResponse);
 
-  // Creates a room. Without `scheduled_at` it goes live at once with the
-  // caller inside as host (credentials are returned); with it, the room is
-  // announced as upcoming and waits for StartSpace. A host has one live
-  // room at a time.
+  // Creates a room that goes live at once, with the caller inside as host.
+  // A host has one live room at a time. ScheduleSpace plans one for later.
   // Errors: INVALID_TITLE, INVALID_TAGS, INVALID_LANGUAGE, INVALID_AUDIENCE,
-  // INVALID_SCHEDULE (in the past, or too far ahead), TOO_MANY_SPACES (too
-  // many upcoming rooms), ALREADY_HOSTING, NOT_FRIENDS / TOO_MANY_INVITES (see
-  // InviteToSpace), AUDIO_NOT_CONFIGURED / AUDIO_UNAVAILABLE / ENTERING_ELSEWHERE
-  // (instant rooms only; see JoinSpace), RATE_LIMITED.
+  // ALREADY_HOSTING, NOT_FRIENDS / TOO_MANY_INVITES (see InviteToSpace),
+  // AUDIO_NOT_CONFIGURED / AUDIO_UNAVAILABLE / ENTERING_ELSEWHERE (see
+  // JoinSpace), RATE_LIMITED.
   rpc CreateSpace(CreateSpaceRequest) returns (CreateSpaceResponse);
+  // Plans a room: it is announced as upcoming and waits for StartSpace. Works
+  // on a server without audio.
+  // Errors: INVALID_TITLE, INVALID_TAGS, INVALID_LANGUAGE, INVALID_AUDIENCE,
+  // INVALID_SCHEDULE (missing, in the past, or too far ahead), TOO_MANY_SPACES
+  // (too many upcoming rooms), NOT_FRIENDS / TOO_MANY_INVITES (see
+  // InviteToSpace), RATE_LIMITED (shared with CreateSpace).
+  rpc ScheduleSpace(ScheduleSpaceRequest) returns (ScheduleSpaceResponse);
   // Changes a room's title, tags and language (any time before it ends) or
   // its audience and schedule (only while it is upcoming). Host only.
   // Errors: SPACE_NOT_FOUND, NOT_HOST, SPACE_ENDED, SPACE_NOT_SCHEDULED
   // (audience or schedule of a room that already started), RATE_LIMITED,
-  // and the validation errors of CreateSpace.
+  // and the validation errors of ScheduleSpace.
   rpc UpdateSpace(UpdateSpaceRequest) returns (UpdateSpaceResponse);
   // Starts an upcoming room, early or late, with the host inside. People
   // who asked to be reminded are told, as are the host's friends when it is
@@ -524,16 +528,34 @@ message CreateSpaceRequest {
   string language = 3;
   // UNSPECIFIED means FRIENDS.
   SpaceAudience audience = 4;
-  // Unset: start now. Otherwise at least a minute from now.
-  google.protobuf.Timestamp scheduled_at = 5;
+  reserved 5;
+  reserved "scheduled_at";
   // Friends to invite right away (see InviteToSpace).
   repeated string invitee_ids = 6;
 }
 
 message CreateSpaceResponse {
   Space space = 1;
-  // Set when the room went live at once.
   AudioCredentials credentials = 2;
+}
+
+message ScheduleSpaceRequest {
+  // 1–80 characters.
+  string title = 1;
+  // Up to 5 tags of up to 30 characters; a leading '#' is dropped.
+  repeated string tags = 2;
+  // BCP 47 primary tag ("ja"), or empty.
+  string language = 3;
+  // UNSPECIFIED means FRIENDS.
+  SpaceAudience audience = 4;
+  // The planned start, at least a minute from now.
+  google.protobuf.Timestamp scheduled_at = 5;
+  // Friends to invite right away (see InviteToSpace).
+  repeated string invitee_ids = 6;
+}
+
+message ScheduleSpaceResponse {
+  Space space = 1;
 }
 
 message UpdateSpaceRequest {

@@ -46,7 +46,7 @@ impl MissionService for Quest {
         handle(async {
             let user_id = ctx.user_id()?;
             let mission_id = parse_id(request.mission_id)?;
-            self.core.cache.rate_limit(&format!("quest:claim:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::QUEST_CLAIM, user_id, 60, Duration::from_secs(60)).await?;
             let zone = self.caller_zone(user_id).await?;
             let now = now();
             self.flush_user(user_id).await?;
@@ -73,7 +73,7 @@ impl MissionService for Quest {
         handle(async {
             let user_id = ctx.user_id()?;
             let mission_id = parse_id(request.mission_id)?;
-            self.core.cache.rate_limit(&format!("quest:reroll:{user_id}"), 20, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::QUEST_REROLL, user_id, 20, Duration::from_secs(60)).await?;
             let zone = self.caller_zone(user_id).await?;
             let now = now();
             // The replacement starts from zero, so everything done so far must be counted first.

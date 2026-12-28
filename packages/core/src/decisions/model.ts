@@ -1,4 +1,4 @@
-import { admin, toMillis } from "@tokuly/api";
+import { admin, common, toMillis } from "@tokuly/api";
 
 const Kind = admin.ModerationActionKind;
 
@@ -50,4 +50,30 @@ export function decisionState(decision: admin.Decision, nowMs = Date.now()): Dec
   if (!decision.appealUntil) return "final";
   // The page may have been open past the end: the clock, not only what was read.
   return decision.canAppeal && toMillis(decision.appealUntil) > nowMs ? "appealable" : "tooLate";
+}
+
+/**
+ * What became, or would become, of removed content whose removal is taken back: a key of
+ * `decisions:appeal.content` and of the console's strings.
+ */
+export type ContentReturnKey =
+  "shownAgain" | "waitsForQuestion" | "waitsForPost" | "waitsForDecision" | "never";
+
+/** `undefined` when no content was removed, or its removal stands. */
+export function contentReturnKey(
+  appeal: Pick<admin.DecisionAppeal, "contentReturn" | "contentStandsOn">,
+): ContentReturnKey | undefined {
+  switch (appeal.contentReturn) {
+    case admin.ContentReturn.SHOWN_AGAIN:
+      return "shownAgain";
+    case admin.ContentReturn.NEVER:
+      return "never";
+    case admin.ContentReturn.WAITS:
+      if (appeal.contentStandsOn === common.SubjectType.UNSPECIFIED) return "waitsForDecision";
+      return appeal.contentStandsOn === common.SubjectType.RECEIVED_QUESTION
+        ? "waitsForQuestion"
+        : "waitsForPost";
+    default:
+      return undefined;
+  }
 }

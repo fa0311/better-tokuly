@@ -27,6 +27,7 @@ use tokuly_core::{
     jobs::Turns,
     prelude::*,
     staff_looks::{LookKind, SiteRole},
+    takedown::{HandedOver, Taken},
 };
 use tokuly_proto::{
     admin::{CaseUpload, ModerationActionKind, ViewCaseUploadResponse},
@@ -78,6 +79,12 @@ pub trait ReportEvidence: Send + Sync + 'static {
         _used_by: &[String],
         _upload: Option<Uuid>,
     ) -> AppResult<()> {
+        Ok(())
+    }
+
+    /// What one takedown handed to another: the uploads go with it. On the
+    /// transaction that decides about either.
+    async fn hand_taken_down_over(&self, _conn: &mut PgConnection, _handed: &HandedOver) -> AppResult<()> {
         Ok(())
     }
 
@@ -225,17 +232,24 @@ impl Admin {
     }
 
     /// Keeps the uploads of content that is being taken down
-    /// ([`ReportEvidence::keep_taken_down`]).
-    pub(crate) async fn keep_uploads(
-        &self,
-        conn: &mut PgConnection,
-        action_id: Uuid,
-        (subject_type, subject_id): (i32, Uuid),
-        used_by: &[String],
-    ) -> AppResult<()> {
+    /// ([`ReportEvidence::keep_taken_down`]), after what changed hands with it.
+    pub(crate) async fn keep_uploads(&self, conn: &mut PgConnection, taken: &Taken) -> AppResult<()> {
+        for handed in &taken.handed_over {
+            self.follow(&mut *conn, handed).await?;
+        }
         let Some(evidence) = self.evidence.get() else { return Ok(()) };
+        let (subject_type, subject_id) = taken.subject;
         let upload = (subject_type == SubjectType::SUBJECT_TYPE_UPLOAD as i32).then_some(subject_id);
-        evidence.keep_taken_down(conn, action_id, used_by, upload).await
+        evidence.keep_taken_down(conn, taken.id, &taken.holders, upload).await
+    }
+
+    /// Has the uploads follow what one takedown handed to another
+    /// ([`ReportEvidence::hand_taken_down_over`]).
+    pub(crate) async fn hand_uploads_over(&self, conn: &mut PgConnection, handed: &HandedOver) -> AppResult<()> {
+        match self.evidence.get() {
+            Some(evidence) => evidence.hand_taken_down_over(conn, handed).await,
+            None => Ok(()),
+        }
     }
 
     /// One upload of a case with URLs, on record before it is given out.

@@ -185,6 +185,8 @@ impl Admin {
         let case = self.lock_case(&mut *tx, case_id).await?;
         // Re-checked under the lock: another moderator may have been faster.
         ensure!(case.is_open(), precondition, "CASE_ALREADY_RESOLVED", "this case has already been resolved");
+        // So is this: the moderator may have reported it or written there since.
+        self.refuse_involved(&mut *tx, staff, &case).await?;
         let (subject_type, subject_id) = case.subject_to_act_on()?;
 
         let sanction = Sanction {
@@ -315,16 +317,17 @@ impl Admin {
             }
         }
 
+        self.limit_sanctions(staff).await?;
+        let mut tx = self.core.db.begin().await?;
         // Taking the post down tells its author, and the moderation log names
         // them: not something for a moderator who is involved in it.
         ensure!(
-            !(subject.author.hidden && self.is_party_to_hidden(staff.id, subject_type as i32, subject.id).await?),
+            !(subject.author.hidden
+                && self.is_party_to_hidden(&mut tx, staff.id, subject_type as i32, subject.id).await?),
             denied,
             "CONFLICT_OF_INTEREST",
             "you are involved in this post; another moderator has to handle it"
         );
-        self.limit_sanctions(staff).await?;
-        let mut tx = self.core.db.begin().await?;
         let removal = Removal {
             subject_type: subject_type as i32,
             subject_id: subject.id,
@@ -338,6 +341,18 @@ impl Admin {
         let action = self.remove_content(&mut tx, staff, removal).await?;
         tx.commit().await?;
         Ok(Takedown { action, resolved_case: None })
+    }
+
+    /// An anonymous post: whoever is involved in it leaves the case to another
+    /// moderator, as they would inside the community.
+    async fn refuse_involved(&self, conn: &mut PgConnection, staff: &Staff, case: &CaseRow) -> AppResult<()> {
+        ensure!(
+            !self.involved_in(conn, staff, case).await?,
+            denied,
+            "CONFLICT_OF_INTEREST",
+            "you are involved in this post; another moderator has to handle the case"
+        );
+        Ok(())
     }
 
     /// Whether `staff` may apply `resolution` to `case`. Returns the content
@@ -355,14 +370,8 @@ impl Admin {
             "CONFLICT_OF_INTEREST",
             "you cannot resolve a case about yourself or your own content"
         );
-        // An anonymous post: whoever is involved in it leaves the case to
-        // another moderator, as they would inside the community.
-        ensure!(
-            !self.involved_in(staff, case).await?,
-            denied,
-            "CONFLICT_OF_INTEREST",
-            "you are involved in this post; another moderator has to handle the case"
-        );
+        // Before anything that a refusal below would say about the author.
+        self.refuse_involved(&mut *self.core.db.acquire().await?, staff, case).await?;
         ensure!(
             !(resolution.remove_content && case.is_about_account()),
             invalid,
@@ -456,24 +465,39 @@ impl Admin {
             .appealable(self.cfg.moderation_appeal_days)
             .insert(&mut *conn)
             .await?;
-        // Nobody can appeal for content without an owner, or whose owner was
-        // erased while this was decided: nothing is kept of it.
+        // Nobody can appeal for content without an owner, or whose owner was erased while this was decided: nothing is
+        // kept of it. What a takedown of the content it hangs on has of it is taken from there, or it would come back
+        // with that.
         let owner_id = action.target_user_id;
-        if owner_id.is_some() {
-            let subject = (removal.subject_type, removal.subject_id);
-            let holders = takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, owner_id).await?;
-            if let Some(holders) = holders {
-                self.keep_uploads(&mut *conn, action.id, subject, &holders).await?;
+        let subject = (removal.subject_type, removal.subject_id);
+        let takedowns = &self.core.takedowns;
+        if owner_id.is_some() || takedown::is_held_by_another(takedowns, &mut *conn, subject).await? {
+            for taken in takedown::keep(takedowns, &mut *conn, action.id, subject, owner_id).await? {
+                self.keep_uploads(&mut *conn, &taken).await?;
+            }
+            if owner_id.is_none() {
+                self.let_go_of(&mut *conn, action.id, Some(staff.id)).await?;
             }
         }
-        let event = ContentRemoved {
-            subject_type: removal.subject_type,
-            subject_id: removal.subject_id,
-            reason: removal.reason.to_owned(),
-            moderator_id: staff.id,
-        };
-        core_events::emit(&mut *conn, CONTENT_REMOVED, Key::of("subject", removal.subject_id), Some(staff.id), &event)
+        // What cannot stand without it goes with it, and is told of like any other content.
+        let parts = self.core.takedowns.parts_of(removal.subject_type);
+        for subject_type in std::iter::once(removal.subject_type).chain(parts) {
+            let event = ContentRemoved {
+                subject_type,
+                subject_id: removal.subject_id,
+                reason: removal.reason.to_owned(),
+                moderator_id: staff.id,
+                part: subject_type != removal.subject_type,
+            };
+            core_events::emit(
+                &mut *conn,
+                CONTENT_REMOVED,
+                Key::of("subject", removal.subject_id),
+                Some(staff.id),
+                &event,
+            )
             .await?;
+        }
         if let Some(owner_id) = owner_id {
             let notice = notices::content_removed(
                 owner_id,
@@ -561,7 +585,7 @@ impl Admin {
                 "the item was not found; private content must be referenced by its UUID",
             )
         })?;
-        // Earlier reports are the only other place its owner and title are known.
+        // Earlier reports know its owner and title.
         let known: Option<(Option<Uuid>, bool, String)> =
             sqlx::query_as("SELECT subject_owner_id, owner_hidden, subject_title FROM moderation_cases WHERE subject_type = $1 AND subject_id = $2 ORDER BY id DESC LIMIT 1")
                 .bind(subject_type as i32)
@@ -574,7 +598,12 @@ impl Admin {
             Some(_) => Authorship { hidden: was_hidden, account: owner_id },
             // A case that hid somebody still does, whom nobody knows any more.
             None => {
-                let now = self.authorship(None, subject_type as i32, id).await?;
+                // Away with other content that was taken down: the row kept with that says whose it is.
+                let subject = (subject_type as i32, id);
+                let mut conn = self.core.db.acquire().await?;
+                let kept = takedown::owner_kept(&self.core.takedowns, &mut conn, subject).await?;
+                drop(conn);
+                let now = self.authorship(kept, subject.0, id).await?;
                 Authorship { hidden: was_hidden || now.hidden, ..now }
             }
         };

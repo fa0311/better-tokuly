@@ -483,9 +483,14 @@ impl Media {
         }
         // What is not an address is told by the attempt.
         let Ok(url) = Url::parse(url) else { return Ok(true) };
-        let most = if kind == Kind::Video { HOST_VIDEOS_PER_MINUTE } else { HOST_PICTURES_PER_MINUTE };
-        let limit = format!("media:remote-{}-host:{}", kind.segment(), tokuly_core::host::server(&url));
-        Ok(core.cache.rate_limit(&limit, most, Duration::from_secs(60)).await.is_ok())
+        let (limit, most) = match kind {
+            Kind::Video => (limits::MEDIA_REMOTE_VIDEO_HOST, HOST_VIDEOS_PER_MINUTE),
+            Kind::Icon => (limits::MEDIA_REMOTE_ICON_HOST, HOST_PICTURES_PER_MINUTE),
+            // Audio is passed on as it is asked for, never fetched here.
+            Kind::Image | Kind::Audio => (limits::MEDIA_REMOTE_IMAGE_HOST, HOST_PICTURES_PER_MINUTE),
+        };
+        let server = tokuly_core::host::server(&url);
+        Ok(core.cache.rate_limit(limit, server, most, Duration::from_secs(60)).await.is_ok())
     }
 
     /// Fetches the file an asset stands for and makes what is shown of it, and

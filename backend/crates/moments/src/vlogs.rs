@@ -213,9 +213,7 @@ impl Moments {
     /// Posts a vlog of the caller.
     pub(crate) async fn post_vlog(&self, user_id: Uuid, request: PostVlogRequest) -> AppResult<VlogRow> {
         let core = &self.core;
-        core.cache
-            .rate_limit(&format!("moments-vlog-post:{user_id}"), POSTS_PER_HOUR, Duration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::MOMENTS_VLOG_POST, user_id, POSTS_PER_HOUR, Duration::from_secs(3600)).await?;
         let caption = rules::caption(&request.caption)?;
         let asset_id = parse_id(&request.asset_id)?;
         let (stored_audience, circle_id, conversation_id) = match request.audience.as_known() {
@@ -291,7 +289,7 @@ impl Moments {
     /// The owner deletes one of their vlogs. Deleting one that is gone
     /// already succeeds.
     pub(crate) async fn delete_vlog(&self, user_id: Uuid, vlog_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("moments-vlog-delete:{user_id}"), 120, Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::MOMENTS_VLOG_DELETE, user_id, 120, Duration::from_secs(3600)).await?;
         let owner: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM moment_vlogs WHERE id = $1")
             .bind(vlog_id)
             .fetch_optional(&self.core.db)

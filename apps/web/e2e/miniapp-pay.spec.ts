@@ -1,6 +1,6 @@
 import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
+import { grantCoins } from "./coins";
 import { approvedMiniApp, frameOf, frameTakesInput } from "./mini-apps";
-import { grantCoins } from "./stamp-packs";
 import { type Account, createAccount, expect, rpc, signInAs, test } from "./support";
 
 const WALLET = "tokuly.wallet.v1.WalletService";

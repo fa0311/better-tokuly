@@ -311,10 +311,11 @@ impl Plans {
         let core = &self.core;
         people::require_friends(core, user_id, &[friend]).await?;
         // Starting a counter tells the friend; starting and ending it over and over should not.
-        core.cache.rate_limit(&format!("plans:counter:{user_id}"), 20, StdDuration::from_secs(24 * 3600)).await?;
+        core.cache.rate_limit(limits::PLANS_COUNTER, user_id, 20, StdDuration::from_secs(24 * 3600)).await?;
         core.cache
             .rate_limit(
-                &format!("plans:counter:{user_id}:{friend}"),
+                limits::PLANS_COUNTER_PAIR,
+                format!("{user_id}:{friend}"),
                 COUNTERS_PER_FRIEND_PER_DAY,
                 StdDuration::from_secs(24 * 3600),
             )
@@ -367,11 +368,12 @@ impl Plans {
     pub(crate) async fn invite_couple(&self, user_id: Uuid, friend: Uuid, start: &str) -> AppResult<Anniversary> {
         let core = &self.core;
         people::require_friends(core, user_id, &[friend]).await?;
-        core.cache.rate_limit(&format!("plans:couple:invite:{user_id}"), 10, StdDuration::from_secs(24 * 3600)).await?;
+        core.cache.rate_limit(limits::PLANS_COUPLE_INVITE, user_id, 10, StdDuration::from_secs(24 * 3600)).await?;
         // Inviting, withdrawing and inviting again notifies the same person each time.
         core.cache
             .rate_limit(
-                &format!("plans:couple:invite:{user_id}:{friend}"),
+                limits::PLANS_COUPLE_INVITE_PAIR,
+                format!("{user_id}:{friend}"),
                 PER_FRIEND_PER_DAY,
                 StdDuration::from_secs(24 * 3600),
             )
@@ -511,7 +513,7 @@ impl Plans {
         let core = &self.core;
         let anniversary_id = parse_id(&req.anniversary_id)?;
         // Every change is pushed to the other person.
-        core.cache.rate_limit(&format!("plans:counter:update:{user_id}"), 120, StdDuration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::PLANS_COUNTER_UPDATE, user_id, 120, StdDuration::from_secs(3600)).await?;
         let today = calendar::day_of(now(), dates::zone_of(core, user_id).await?);
 
         let mut tx = core.db.begin().await?;

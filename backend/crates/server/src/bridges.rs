@@ -12,13 +12,14 @@ use std::{
 use async_trait::async_trait;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_admin::{HiddenOwners, ReportEvidence, ReportedSubjects};
-use tokuly_chat::Chat;
+use tokuly_chat::{Chat, NoteAbove, NoteAnswered, NoteQuestion, NoteQuestions, NoteUnanswered};
 use tokuly_community::Community;
 use tokuly_core::{
     outbound::Localized,
     prelude::*,
     staff_looks::SiteRole,
     subject::{Authorship, SubjectInfo},
+    takedown::HandedOver,
 };
 use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
@@ -63,9 +64,76 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.shorts.set_clip_directory(Arc::new(ClipsForShorts { core: core.clone() }));
     domains.federation.set_public_notes(Arc::new(NotesForFederation { notes: domains.notes.clone() }));
     crate::bot_lookups::connect(core, domains);
+    domains.notes.set_bot(Arc::new(BotForNotes { chat: domains.chat.clone() }));
+    domains.chat.set_note_questions(Arc::new(NotesForBot { notes: domains.notes.clone() }));
     domains.federation.set_remote_timeline(Arc::new(PostsFromOtherServers { core: core.clone() }));
     domains.notes.set_remote_votes(Arc::new(VotesElsewhere { federation: domains.federation.clone() }));
     domains.federation.set_people(Arc::new(PeopleWhoGoAlong { social: domains.social.clone() }));
+}
+
+/// Whether a note asks Tokuly Bot: notes asks as it is posted, the chat domain knows whom the bot answers.
+struct BotForNotes {
+    chat: Chat,
+}
+
+#[async_trait]
+impl tokuly_notes::answers::AskedBot for BotForNotes {
+    async fn asked_by(&self, author: Uuid, mentioned: &[Uuid]) -> AppResult<Option<Uuid>> {
+        self.chat.asked_in_note(author, mentioned).await
+    }
+}
+
+/// Tokuly Bot's answers in notes: the notes domain says what may be read with a question and keeps the answer as a
+/// part of the note, the chat domain asks the AI service.
+struct NotesForBot {
+    notes: tokuly_notes::Notes,
+}
+
+#[async_trait]
+impl NoteQuestions for NotesForBot {
+    async fn question(&self, note_id: Uuid, asking: i64) -> AppResult<Option<NoteQuestion>> {
+        Ok(self.notes.question_of(note_id, asking).await?.map(|question| NoteQuestion {
+            asker: question.author_id,
+            text: question.text,
+            pictures: question.pictures,
+            videos: question.videos,
+            left_out: question.left_out,
+            above: question
+                .above
+                .into_iter()
+                .map(|note| NoteAbove {
+                    id: note.id,
+                    author_id: note.author_id,
+                    text: note.text,
+                    pictured: note.pictured,
+                    answer: note.answer,
+                    answer_from: note.answer_from,
+                })
+                .collect(),
+        }))
+    }
+
+    async fn reads(&self, note_id: Uuid, asking: i64, read: &[Uuid]) -> AppResult<bool> {
+        self.notes.reads(note_id, asking, read).await
+    }
+
+    async fn answered(&self, note_id: Uuid, asking: i64, answer: NoteAnswered) -> AppResult<()> {
+        use tokuly_notes::answers::Outcome;
+        use tokuly_proto::notes::NoteAnswerFailure::{
+            NOTE_ANSWER_FAILURE_LIMITED, NOTE_ANSWER_FAILURE_NOT_ALLOWED, NOTE_ANSWER_FAILURE_REFUSED,
+            NOTE_ANSWER_FAILURE_UNAVAILABLE,
+        };
+        let outcome = match answer {
+            NoteAnswered::With { text, left_out } => Outcome::Answered { text, left_out },
+            NoteAnswered::Not(why) => Outcome::Failed(match why {
+                NoteUnanswered::Limited => NOTE_ANSWER_FAILURE_LIMITED,
+                NoteUnanswered::Unavailable => NOTE_ANSWER_FAILURE_UNAVAILABLE,
+                NoteUnanswered::Refused => NOTE_ANSWER_FAILURE_REFUSED,
+                NoteUnanswered::NotAllowed => NOTE_ANSWER_FAILURE_NOT_ALLOWED,
+            }),
+        };
+        self.notes.keep_answer(note_id, asking, outcome).await.map(drop)
+    }
 }
 
 /// Taking follows and blocks along with an account that moved: federation decides, the social domain does it.
@@ -519,19 +587,29 @@ impl HiddenOwners for AnonymousAuthors {
         }
     }
 
-    async fn is_party(&self, subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    async fn is_party(
+        &self,
+        conn: &mut PgConnection,
+        subject_type: SubjectType,
+        subject_id: Uuid,
+        user_id: Uuid,
+    ) -> AppResult<bool> {
         match subject_type {
-            SubjectType::SUBJECT_TYPE_STAMP => self.chat.is_party_to_shown(subject_type, subject_id, user_id).await,
-            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.is_party_for_moderation(subject_id, user_id).await,
+            SubjectType::SUBJECT_TYPE_STAMP => {
+                self.chat.is_party_to_shown(&mut *conn, subject_type, subject_id, user_id).await
+            }
+            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => {
+                self.chat.is_party_for_moderation(conn, subject_id, user_id).await
+            }
             SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION => {
-                tokuly_ask::is_party_for_moderation(&self.core, subject_id, user_id).await
+                tokuly_ask::is_party_for_moderation(conn, subject_id, user_id).await
             }
             SubjectType::SUBJECT_TYPE_UPLOAD => {
-                Ok(self.chat.is_party_to_shown(subject_type, subject_id, user_id).await?
-                    || self.community.is_party_for_moderation(subject_type, subject_id, user_id).await?
-                    || tokuly_ask::is_party_to_upload(&self.core, subject_id, user_id).await?)
+                Ok(self.chat.is_party_to_shown(&mut *conn, subject_type, subject_id, user_id).await?
+                    || self.community.is_party_for_moderation(&mut *conn, subject_type, subject_id, user_id).await?
+                    || tokuly_ask::is_party_to_upload(conn, subject_id, user_id).await?)
             }
-            _ => self.community.is_party_for_moderation(subject_type, subject_id, user_id).await,
+            _ => self.community.is_party_for_moderation(conn, subject_type, subject_id, user_id).await,
         }
     }
 }
@@ -605,6 +683,10 @@ impl ReportEvidence for EvidenceOfReports {
         upload: Option<Uuid>,
     ) -> AppResult<()> {
         tokuly_media::takedown::keep(conn, action_id, used_by, upload).await
+    }
+
+    async fn hand_taken_down_over(&self, conn: &mut PgConnection, handed: &HandedOver) -> AppResult<()> {
+        tokuly_media::takedown::hand_over(conn, handed).await
     }
 
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()> {

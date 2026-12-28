@@ -665,6 +665,8 @@ export default {
       everywhereTitle: "すべてのデバイスからログアウトする？",
       everywhereBody: "このデバイスをふくむ、すべてのデバイスでログインしなおす必要があるよ。",
       everywhereConfirm: "すべてログアウト",
+      everywherePending:
+        "サーバーにつながらなかったので、ほかのデバイスのログアウトは、このブラウザがつながったときにやるよ！",
     },
   },
 

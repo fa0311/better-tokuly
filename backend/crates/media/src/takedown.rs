@@ -20,7 +20,7 @@
 //! What let go of an upload while the upload itself was taken down (a message
 //! that was unsent) has no holder any more, and gets none back.
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, takedown::HandedOver};
 
 use crate::{holders, lifecycle, screening};
 
@@ -150,6 +150,60 @@ async fn withheld_by(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Optio
         .fetch_optional(conn)
         .await?
         .flatten())
+}
+
+/// What one takedown kept is kept by another from now on (`tokuly_core::takedown`,
+/// "Taken down apart" and "Taken down twice"), and so are its uploads. Nobody
+/// sees them in between.
+pub async fn hand_over(conn: &mut PgConnection, handed: &HandedOver) -> AppResult<()> {
+    let HandedOver { from, to, holders, same, .. } = handed;
+    let assets: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM media_assets
+         WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = $1)
+           AND ($3 OR id IN (SELECT asset_id FROM media_asset_holders WHERE holder = ANY($2)))
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(holder(*from))
+    .bind(holders)
+    .bind(same)
+    .fetch_all(&mut *conn)
+    .await?;
+    for asset_id in assets {
+        holders::keep(&mut *conn, asset_id, &holder(*to)).await?;
+        // Of the same content, also that it is about the upload itself.
+        sqlx::query(
+            "UPDATE media_asset_holders h SET taken_down_by = $3
+             WHERE h.asset_id = $1
+               AND (h.taken_down_by = $2 AND h.holder <> $5 AND ($7 OR h.holder = ANY($4))
+                    OR $7 AND h.holder = $6
+                       AND EXISTS (SELECT 1 FROM media_asset_holders f
+                                   WHERE f.asset_id = $1 AND f.holder = $5 AND f.taken_down_by IS NOT NULL))",
+        )
+        .bind(asset_id)
+        .bind(from)
+        .bind(to)
+        .bind(holders)
+        .bind(holder(*from))
+        .bind(holder(*to))
+        .bind(same)
+        .execute(&mut *conn)
+        .await?;
+        // Something else that `from` took may show it too.
+        let shared: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM media_asset_holders WHERE asset_id = $1 AND taken_down_by = $2 AND holder <> $3)",
+        )
+        .bind(asset_id)
+        .bind(from)
+        .bind(holder(*from))
+        .fetch_one(&mut *conn)
+        .await?;
+        if !shared {
+            forget(&mut *conn, asset_id, *from).await?;
+        }
+        settle(&mut *conn, asset_id).await?;
+    }
+    // What `from` had not marked: it was reversed and shows them again, or has only just begun.
+    keep(conn, *to, holders, None).await
 }
 
 async fn kept_by(core: &Core, action_id: Uuid) -> AppResult<Vec<Uuid>> {

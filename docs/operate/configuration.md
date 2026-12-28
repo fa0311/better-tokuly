@@ -137,7 +137,7 @@ issuer from those used with third parties). These settings of `[dev]` bear on it
 |---|---|
 | `app_payments` (on) | Whether such payments are taken at all |
 | `max_app_payment` (10,000) | The most coins one payment may be |
-| `app_payment_fee_percent` (30) | The part of a payment the platform keeps, rounded up. A payment is at least as many coins as leave one for the developer |
+| `app_payment_fee_percent` (30) | The part of a payment the platform keeps, rounded down |
 
 ## Drops on the map
 

@@ -111,7 +111,7 @@ impl Geo {
             "LABEL_TOO_LONG",
             "a label has at most {MAX_LABEL_CHARS} characters"
         );
-        self.core.cache.rate_limit(&format!("geo-share:{owner}"), 20, Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::GEO_SHARE, owner, 20, Duration::from_secs(3600)).await?;
         let token = ids::random_base62(TOKEN_CHARS);
         let mut tx = self.core.db.begin().await?;
         // One at a time per account: two requests must not both find room for the last link.
@@ -250,7 +250,7 @@ impl Geo {
         client_ip: &str,
         ja: bool,
     ) -> AppResult<GetLiveShareResponse> {
-        self.core.cache.rate_limit(&format!("geo-share-view:{client_ip}"), 120, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::GEO_SHARE_VIEW, client_ip, 120, Duration::from_secs(60)).await?;
         let share = self.live_share(token).await?;
         let user = tokuly_identity::summary(&self.core, share.user_id).await?;
         if self
@@ -280,7 +280,7 @@ impl Geo {
         client_ip: &str,
         ja: bool,
     ) -> AppResult<ServiceStream<WatchLiveShareResponse>> {
-        self.core.cache.rate_limit(&format!("geo-share-watch:{client_ip}"), 30, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::GEO_SHARE_WATCH, client_ip, 30, Duration::from_secs(60)).await?;
         if !looks_like_token(token) {
             return Err(share_not_found());
         }

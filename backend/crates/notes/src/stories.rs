@@ -371,9 +371,7 @@ impl Notes {
                 "a story can only be shown to friends"
             );
         }
-        core.cache
-            .rate_limit(&format!("notes:story:{owner}"), self.cfg.stories_per_hour, Duration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::NOTES_STORY, owner, self.cfg.stories_per_hour, Duration::from_secs(3600)).await?;
 
         let spot = core.wheres.here(owner, now(), input.on_map).await?;
         let mut tx = core.db.begin().await?;
@@ -694,7 +692,7 @@ impl Notes {
         );
         ensure!(tokuly_core::emoji::is_emoji(emoji), invalid, "INVALID_REACTION", "a reaction is exactly one emoji");
         core.cache
-            .rate_limit(&format!("notes:story-react:{user_id}"), REACTIONS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_STORY_REACT, user_id, REACTIONS_PER_MINUTE, Duration::from_secs(60))
             .await?;
 
         // Looked up before the transaction opens: while it holds its

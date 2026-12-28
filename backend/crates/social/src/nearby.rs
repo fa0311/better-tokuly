@@ -132,7 +132,7 @@ impl Social {
             "NEARBY_DISCOVERY_DISABLED",
             "turn on nearby discovery in your privacy settings first"
         );
-        core.cache.rate_limit(&format!("nearby:{user_id}"), MAX_SESSIONS, SESSION_WINDOW).await?;
+        core.cache.rate_limit(limits::NEARBY, user_id, MAX_SESSIONS, SESSION_WINDOW).await?;
         // Others are shown a distance to this point: it must be where the
         // user really is (see [`crate::claims`]).
         self.require_plausible(user_id, Claim { lat, lng, accuracy_meters }).await?;

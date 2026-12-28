@@ -292,10 +292,10 @@ impl Social {
         // to be found out by trying many profiles.
         if via != RequestVia::Encounter {
             let hour = Duration::from_secs(3600);
-            core.cache.rate_limit(&format!("friend-request:{from}"), 60, hour).await?;
-            core.cache.rate_limit(&format!("friend-request-day:{from}"), 200, 24 * hour).await?;
+            core.cache.rate_limit(limits::FRIEND_REQUEST, from, 60, hour).await?;
+            core.cache.rate_limit(limits::FRIEND_REQUEST_DAY, from, 200, 24 * hour).await?;
             // Cancelling and re-sending must not become a way to ping someone.
-            core.cache.rate_limit(&format!("friend-request-pair:{from}:{to}"), 5, 24 * hour).await?;
+            core.cache.rate_limit(limits::FRIEND_REQUEST_PAIR, format!("{from}:{to}"), 5, 24 * hour).await?;
         }
         let allowed = match via {
             RequestVia::User => reach::may(core, Some(from), to, Action::FriendRequest).await?,

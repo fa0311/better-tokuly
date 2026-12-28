@@ -45,7 +45,8 @@ async function mockServer(input: string, init: { body: Uint8Array; headers?: Hea
     case "SignOut": {
       const { allSessions } = fromBinary(identity.SignOutRequestSchema, init.body);
       calls.push(`SignOut as ${bearer}${allSessions ? " everywhere" : ""}`);
-      ended = true;
+      // Said yes to either way, and nothing ends when nobody is named.
+      if (bearer) ended = true;
       return ok();
     }
     case "RemoveDeviceAccount": {
@@ -103,6 +104,18 @@ describe("signing out of every session", () => {
     parkedThere = true;
     offline = false;
     await settleDeparted();
+    expect(calls).toEqual(["end rt-main everywhere"]);
+    expect(await departedTokens()).toEqual({});
+  });
+
+  it("is done at once by the refresh token when the access token has run out", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 60 * 60_000);
+    try {
+      await expect(signOut(true)).resolves.toEqual({ everywherePending: false });
+    } finally {
+      now.mockRestore();
+    }
+    // Neither a sign-out that names nobody, which the server would say yes to, nor a refresh first.
     expect(calls).toEqual(["end rt-main everywhere"]);
     expect(await departedTokens()).toEqual({});
   });

@@ -101,6 +101,28 @@ export async function refreshStatus(
   return answer.status();
 }
 
+/** How many devices `as` is signed in on, as their list of sessions has it. */
+export async function sessionsOf(request: APIRequestContext, as: Account): Promise<number> {
+  const { sessions } = await rpc<{ sessions: unknown[] }>(
+    request,
+    "tokuly.identity.v1.AccountService/ListSessions",
+    {},
+    as,
+  );
+  return sessions.length;
+}
+
+/** The kinds of what the security log of `as` says. */
+export async function securityLogOf(request: APIRequestContext, as: Account): Promise<string[]> {
+  const { events } = await rpc<{ events: { type: string }[] }>(
+    request,
+    "tokuly.identity.v1.AccountService/ListSecurityEvents",
+    {},
+    as,
+  );
+  return events.map((event) => event.type);
+}
+
 /** Makes `as` a channel called `name`; returns its ID. */
 export async function createChannel(
   request: APIRequestContext,
@@ -225,18 +247,20 @@ export async function streamStatus(
 
 /** Gives `to` 100 coins: buys the seeded 100-coin package with the development payment provider. */
 export async function grantCoins(request: APIRequestContext, to: Account): Promise<void> {
-  const shop = await rpc<{ packages: { id: string; sku: string }[] }>(
-    request,
-    "tokuly.wallet.v1.WalletService/ListCoinPackages",
-    {},
-    to,
-  );
+  const shop = await rpc<{
+    packages: { id: string; sku: string; coins: string; priceMinor: string; currency: string }[];
+  }>(request, "tokuly.wallet.v1.WalletService/ListCoinPackages", {}, to);
   const hundred = shop.packages.find((candidate) => candidate.sku === "coins_100");
   expect(hundred, "the seeded coins_100 package").toBeTruthy();
   await rpc(
     request,
     "tokuly.wallet.v1.WalletService/StartPurchase",
-    { packageId: hundred?.id },
+    {
+      packageId: hundred?.id,
+      expectedPrice: hundred?.priceMinor,
+      expectedCurrency: hundred?.currency,
+      expectedCoins: hundred?.coins,
+    },
     to,
   );
 }

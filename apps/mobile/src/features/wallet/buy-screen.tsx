@@ -1,6 +1,12 @@
-import { toMillis, wallet } from "@tokuly/api";
+import { errorReason, toMillis, wallet } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
-import { fitsLimit, formatCoins, formatMoney, packageYen } from "@tokuly/core/wallet";
+import {
+  fitsLimit,
+  formatCoins,
+  formatMoney,
+  packageAgreed,
+  packageYen,
+} from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { ReceiptText } from "lucide-react-native";
@@ -11,6 +17,7 @@ import { Button } from "#/components/button";
 import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useStartPurchase } from "./actions";
@@ -113,7 +120,7 @@ export function BuyScreen() {
           pkg={buying.pkg}
           provider={provider}
           onClose={() => setBuying(null)}
-          onRetry={() => buy(buying.pkg)}
+          onRetry={buy}
         />
       )}
     </Page>
@@ -205,7 +212,7 @@ function PackageCard({
  * same purchase instead of charging twice).
  */
 function PurchaseSheet({
-  pkg,
+  pkg: opened,
   provider,
   onClose,
   onRetry,
@@ -213,16 +220,20 @@ function PurchaseSheet({
   pkg: wallet.CoinPackage;
   provider: string;
   onClose(): void;
-  onRetry(): void;
+  onRetry(pkg: wallet.CoinPackage): void;
 }) {
   const { t, i18n } = useTranslation(["wallet", "common"]);
-  const [idempotencyKey] = useState(() => randomUUID());
+  // What this confirmation is for, whatever the shop says since: a retried tap asks for the same purchase.
+  const offerOf = (shown: wallet.CoinPackage) => ({ pkg: shown, key: randomUUID() });
+  const [{ pkg, key }, setOffer] = useState(() => offerOf(opened));
   const [purchaseId, setPurchaseId] = useState("");
   // Set at the tap itself: two taps before the next render both see `isPending` false.
   const sending = useRef(false);
   const purchase = usePurchase(purchaseId).data;
   const start = useStartPurchase(
     (started) => setPurchaseId(started.id),
+    // The package as it is now takes the old one's place, and is agreed to anew.
+    (now) => setOffer(offerOf(now)),
     (message) => toast.error(message),
   );
   const development = provider === DEVELOPMENT_PROVIDER;
@@ -243,7 +254,7 @@ function PurchaseSheet({
                   {t("common:actions.done")}
                 </Button>
               ) : settled ? (
-                <Button testID="wallet-purchase-retry" block onPress={onRetry}>
+                <Button testID="wallet-purchase-retry" block onPress={() => onRetry(pkg)}>
                   {t("purchase.actions.retry")}
                 </Button>
               ) : null
@@ -254,9 +265,7 @@ function PurchaseSheet({
             <Text className="text-center text-sm text-ink-soft">{t("shop.dialog.lead")}</Text>
             <View className="rounded-2xl bg-surface-2 px-4">
               <Fact label={t("shop.dialog.coins")}>{coinText(pkg.coins)}</Fact>
-              {pkg.bonusCoins > 0n && (
-                <Fact label={t("shop.dialog.bonus")}>{coinText(pkg.bonusCoins, true)}</Fact>
-              )}
+              <Fact label={t("shop.dialog.bonus")}>{coinText(pkg.bonusCoins, true)}</Fact>
               <Fact label={t("shop.dialog.total")}>{coinText(pkg.coins + pkg.bonusCoins)}</Fact>
               <Fact label={t("shop.dialog.price")}>{priceLine}</Fact>
               <Fact label={t("shop.dialog.provider")} last>
@@ -264,6 +273,9 @@ function PurchaseSheet({
               </Fact>
             </View>
             {development && <DevelopmentNote />}
+            <FormError testID="wallet-purchase-repriced">
+              {errorReason(start.error) === "PRICE_CHANGED" ? t("errors:PRICE_CHANGED") : undefined}
+            </FormError>
             <View className="flex-row gap-2">
               <View className="flex-1">
                 <Button
@@ -286,14 +298,12 @@ function PurchaseSheet({
                     if (sending.current) return;
                     sending.current = true;
                     start.mutate(
-                      { packageId: pkg.id, provider, idempotencyKey },
+                      { ...packageAgreed(pkg), provider, idempotencyKey: key },
                       { onSettled: () => (sending.current = false) },
                     );
                   }}
                 >
-                  {development
-                    ? t("shop.dialog.confirmDevelopment")
-                    : t("shop.dialog.confirm", { price })}
+                  {t(development ? "shop.dialog.confirmDevelopment" : "shop.dialog.confirm")}
                 </Button>
               </View>
             </View>

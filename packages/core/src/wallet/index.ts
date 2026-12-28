@@ -17,6 +17,8 @@ export {
 export {
   type CheckoutStep,
   checkoutStep,
+  knownPackage,
+  packageAgreed,
   parseCoins,
   payoutMoney,
   safeCheckoutUrl,
@@ -44,6 +46,7 @@ export {
   EARNINGS_RANGES,
   type EarningsRange,
   isOpenPayout,
+  knownPayoutTerms,
   PAYOUT_FIELDS,
   PAYOUT_METHOD_NAMES,
   PAYOUT_METHODS,
