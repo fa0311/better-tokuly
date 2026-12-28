@@ -4,6 +4,9 @@
 //!
 //! A package crate missing what it imports fails in its build script, but
 //! only the crates somebody builds are ever tried; this checks all of them.
+//!
+//! It reads files and uses nothing but the standard library, so that the quick checks can compile it
+//! alone (.github/workflows/quick.yml).
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -104,6 +107,11 @@ fn the_feature_table_mirrors_the_proto_imports() {
     let mut features = manifest_features();
     assert!(!features.contains_key("default"), "no default features: every crate says which packages it uses");
     let client = features.remove("client").expect("a `client` feature");
+    assert_eq!(
+        features.remove("all").expect("an `all` feature"),
+        proto_packages().into_keys().collect(),
+        "`all` enables every package under proto/tokuly"
+    );
     let crates = package_crates();
     let every_client: BTreeSet<String> =
         crates.keys().map(|package| format!("tokuly-proto-{package}?/client")).collect();

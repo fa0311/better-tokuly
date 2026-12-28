@@ -112,7 +112,7 @@ jobs:
   # crates/unify has the features they resolve to, and the Rust is as rustfmt writes it. `cargo update
   # --workspace`, `cargo hakari generate` in crates/unify and `cargo fmt` fix them.
   backend-tree:
-    name: "Backend: lock file, unified features and format"
+    name: "Backend: lock file, unified features, API packages and format"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -128,3 +128,8 @@ jobs:
       - run: cargo update --workspace --locked
       - run: ../tools/ci/unified-features.sh
       - run: cargo fmt --all --check
+      # A package of the API is in each list that names them all. The test needs no crate, only files:
+      # compiled alone it takes seconds, with the generated API it would take many minutes.
+      - run: |
+          CARGO_MANIFEST_DIR="$PWD/crates/proto" rustc --edition 2024 --test crates/proto/tests/proto/features.rs -o "$RUNNER_TEMP/features"
+          "$RUNNER_TEMP/features"
