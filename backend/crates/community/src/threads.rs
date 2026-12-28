@@ -141,6 +141,19 @@ pub(crate) async fn record_revision(
     Ok(())
 }
 
+/// Whether the community of a thread has not been purged; until the end of the transaction it is not.
+pub(crate) async fn lasts(tx: &mut Transaction<'_, Postgres>, thread_id: Uuid) -> AppResult<bool> {
+    let community: Option<Uuid> = sqlx::query_scalar(
+        "SELECT c.id FROM communities c
+         WHERE c.id = (SELECT community_id FROM community_threads WHERE id = $1) AND c.purged_at IS NULL
+         FOR NO KEY UPDATE",
+    )
+    .bind(thread_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(community.is_some())
+}
+
 impl Community {
     /// The thread named by a UUID or a short ID; deleted ones do not exist.
     pub(crate) async fn thread_by_ref(&self, reference: &str) -> AppResult<Option<ThreadRow>> {
@@ -647,14 +660,19 @@ impl Community {
         Ok(true)
     }
 
-    /// Undoes [`Self::remove_thread`]. `None` when the thread is there, or gone for good.
+    /// Undoes [`Self::remove_thread`]. `None` when the thread is there, or gone for good, as it is once its
+    /// community was purged: nothing would take it away again.
     pub(crate) async fn undelete_thread(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         thread_id: Uuid,
     ) -> AppResult<Option<ThreadRow>> {
+        if !lasts(tx, thread_id).await? {
+            return Ok(None);
+        }
         let thread: Option<ThreadRow> = sqlx::query_as(concat!(
-            "UPDATE community_threads AS t SET deleted_at = NULL WHERE t.id = $1 AND t.deleted_at IS NOT NULL RETURNING ",
+            "UPDATE community_threads AS t SET deleted_at = NULL
+             WHERE t.id = $1 AND t.deleted_at IS NOT NULL AND t.purged_at IS NULL RETURNING ",
             thread_columns!()
         ))
         .bind(thread_id)
