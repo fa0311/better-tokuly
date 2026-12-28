@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { common, create, fromDate, geo, social } from "@tokuly/api";
 import { tripTold } from "@tokuly/core/map";
 import { router } from "expo-router";
@@ -45,10 +45,11 @@ const AOI = create(social.FriendSchema, {
 
 const NOW = Date.UTC(2026, 11, 24);
 const onReel = jest.fn();
+const onGhost = jest.fn();
 const renderCard = (friend = AOI, location?: geo.FriendLocation, queryClient = testQueryClient()) =>
   render(
     <QueryClientProvider client={queryClient}>
-      <FriendCard friend={friend} location={location} now={NOW} onReel={onReel} />
+      <FriendCard friend={friend} location={location} now={NOW} onReel={onReel} onGhost={onGhost} />
     </QueryClientProvider>,
   );
 const press = (id: string) => fireEvent.press(screen.getByTestId(`action-${id}`));
@@ -143,6 +144,45 @@ describe("FriendCard", () => {
         request: expect.objectContaining({ mode: geo.TravelMode.BICYCLE }),
       }),
     );
+  });
+
+  it("says how they are: asleep, how long there, the battery, the weather, and when they were seen", async () => {
+    await renderCard(
+      AOI,
+      create(geo.FriendLocationSchema, {
+        userId: "u1",
+        position: { lat: 35.01, lng: 139 },
+        precision: geo.GhostMode.PRECISE,
+        recordedAt: fromDate(new Date(NOW - 60_000)),
+        stationarySince: fromDate(new Date(NOW - 2 * 3600_000)),
+        sleeping: true,
+        batteryPercent: 12,
+        temperatureCelsius: 8.4,
+        status: { emoji: "📚", text: "べんきょう中" },
+      }),
+    );
+    const facts = within(screen.getByTestId("friend-facts"));
+    for (const words of [/おやすみ中/, /ここに2時間/, "のこりわずか", /8°C/, /最終更新/])
+      expect(facts.getByText(words)).toBeOnTheScreen();
+    expect(screen.getByText("📚 べんきょう中")).toBeOnTheScreen();
+  });
+
+  it("lists the last bumps of the two, and leads to how everybody sees me", async () => {
+    serve([], {
+      bumps: [
+        create(social.BumpSchema, {
+          id: "b1",
+          pairCount: 7,
+          placeName: "ハチ公前",
+          createdAt: fromDate(new Date(NOW - 3600_000)),
+        }),
+      ],
+    });
+    await renderCard();
+    expect(await screen.findByText("バンプ 7回")).toBeOnTheScreen();
+    expect(screen.getByText("ハチ公前")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("friend-ghost-settings"));
+    expect(onGhost).toHaveBeenCalled();
   });
 
   it("measures no way to somebody seen as an area", async () => {

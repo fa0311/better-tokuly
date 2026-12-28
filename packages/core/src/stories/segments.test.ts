@@ -1,7 +1,7 @@
 import { create, notes } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { storyCover } from "./cache";
-import { itemMedia, itemThing, reelStart, storySegments } from "./segments";
+import { daySegments, itemMedia, itemThing, reelStart, storyPosts } from "./segments";
 
 const story = (id: string, items: number, viewed = false) =>
   create(notes.StorySchema, {
@@ -12,22 +12,22 @@ const story = (id: string, items: number, viewed = false) =>
 
 describe("story segments", () => {
   it("plays every item of every story in order, each with its own key", () => {
-    const segments = storySegments([story("a", 2), story("b", 1)]);
+    const segments = daySegments(storyPosts([story("a", 2), story("b", 1)]));
     expect(segments.map((segment) => segment.key)).toEqual(["a:0", "a:1", "b:0"]);
-    expect(segments[1]?.item.caption).toBe("a-1");
+    expect(segments[1]).toMatchObject({ kind: "story", item: { caption: "a-1" } });
   });
 
   it("starts at the first story not watched yet", () => {
-    expect(reelStart([story("a", 2, true), story("b", 1), story("c", 1)])).toBe(2);
+    expect(reelStart(storyPosts([story("a", 2, true), story("b", 1), story("c", 1)]))).toBe(2);
   });
 
   it("starts at the story asked for, watched or not", () => {
-    expect(reelStart([story("a", 1), story("b", 1, true)], "b")).toBe(1);
+    expect(reelStart(storyPosts([story("a", 1), story("b", 1, true)]), "b")).toBe(1);
   });
 
   it("starts at the beginning when everything was watched, or the story is gone", () => {
-    expect(reelStart([story("a", 1, true), story("b", 1, true)])).toBe(0);
-    expect(reelStart([story("a", 1)], "gone")).toBe(0);
+    expect(reelStart(storyPosts([story("a", 1, true), story("b", 1, true)]))).toBe(0);
+    expect(reelStart(storyPosts([story("a", 1)]), "gone")).toBe(0);
   });
 
   it("knows a photo from a thing, and takes the cover from the photo", () => {

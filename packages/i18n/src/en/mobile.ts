@@ -325,20 +325,6 @@ export default {
     },
   },
   school: {
-    report: {
-      title: "Why are you reporting this?",
-      sent: "Reported. Thanks for letting us know!",
-      categories: {
-        SPAM: "Spam or advertising",
-        HARASSMENT: "Harassment or bullying",
-        HATE: "Hate or discrimination",
-        SEXUAL: "Sexual content",
-        VIOLENCE: "Violent content",
-        SELF_HARM: "Self-harm or suicide",
-        ILLEGAL: "Illegal content",
-        OTHER: "Something else",
-      },
-    },
     subject: "Subject",
     noSubject: "None",
     timerNote:
@@ -364,9 +350,7 @@ export default {
     deleteTerm: "Delete this term",
     saveClass: "Save",
     changeHint: "Tap a period to add a change for that day only (cancelled, another room…)",
-    dueOn: "When is it due?",
     dueDays: { today: "Today", tomorrow: "Tomorrow", dayAfter: "In 2 days", nextWeek: "In a week" },
-    dueHint: "By 23:59 that day",
     actions: "Assignment menu",
     chooseFriends: "Choose friends",
   },

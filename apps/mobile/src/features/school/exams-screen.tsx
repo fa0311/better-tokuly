@@ -3,18 +3,19 @@ import { school } from "@tokuly/api";
 import { dayLabel, examCountdown, refreshSchool } from "@tokuly/core/school";
 import { router, useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
-import { Pencil, Plus, Trash2 } from "lucide-react-native";
+import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, examClient, NS, useExam, useExams } from "./data";
+import { DueList } from "./due";
 import { Block, SubjectPill } from "./parts";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
@@ -28,67 +29,114 @@ function span(exam: school.Exam, language: string): string {
 
 const openExam = (examId: string) => router.push({ pathname: "/school/exam", params: { examId } });
 
-/** `/school/exams`: the exam periods, soonest first, each with its countdown; adding one. */
+/**
+ * `/school/exams`: exams and assignments together: what is due, the way to all assignments, and the
+ * exam periods, soonest first, each with its countdown; adding either.
+ */
 export function ExamsScreen() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
+  const queryClient = useQueryClient();
   const exams = useExams();
   const list = exams.data ?? [];
   return (
-    <Page testID="exams">
-      <Button
-        testID="exam-add"
-        block
-        icon={<Plus size={18} color={colors.surface} />}
-        onPress={() => router.push("/school/exam-form")}
-      >
-        {t("exams.add")}
-      </Button>
-      {exams.isPending ? (
-        <Spinner />
-      ) : exams.isLoadingError ? (
-        <LoadFailed error={exams.error} namespace={NS} retry={() => void exams.refetch()} />
-      ) : list.length === 0 ? (
-        <Nothing of="exams" runs={{ exam: () => router.push("/school/exam-form") }} />
-      ) : (
-        list.map((exam) => {
-          const finished = exam.status === school.ExamStatus.FINISHED;
-          const ongoing = exam.status === school.ExamStatus.ONGOING;
-          const bright = ongoing;
-          return (
-            <Pressable
-              key={exam.id}
-              testID={`exam-${exam.id}`}
-              accessibilityRole="link"
-              onPress={() => openExam(exam.id)}
-              className={`flex-row items-center gap-4 rounded-card p-4 ${finished ? "bg-surface-2" : ongoing ? "bg-sun" : "bg-surface"}`}
-              style={sticker(colors, "sm")}
-            >
-              <View className="min-w-0 flex-1">
-                <Text
-                  numberOfLines={1}
-                  className="text-lg font-black text-ink"
-                  style={bright ? { color: INK_ON_BRIGHT } : undefined}
-                >
-                  {exam.name}
-                </Text>
-                <Text
-                  className="text-sm font-bold text-ink-soft"
-                  style={bright ? { color: INK_ON_BRIGHT } : undefined}
-                >
-                  {`${span(exam, i18n.language)} · ${t("exams.subjectCount", { count: exam.subjects.length })}`}
-                </Text>
-              </View>
-              <Text
-                className="text-sm font-black text-ink"
-                style={bright ? { color: INK_ON_BRIGHT } : undefined}
-              >
-                {examCountdown(i18n, exam)}
-              </Text>
-            </Pressable>
-          );
+    <Page
+      testID="exams"
+      refresh={() =>
+        queryClient.refetchQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === "school" && (queryKey[1] === "exams" || queryKey[1] === "assignments"),
+          type: "active",
         })
-      )}
+      }
+    >
+      <Block
+        title={t("due.title")}
+        action={
+          <Button
+            testID="assignment-add"
+            size="sm"
+            variant="secondary"
+            icon={<Plus size={16} color={colors.ink} />}
+            onPress={() => router.push("/school/new-assignment")}
+          >
+            {t("assignments.add")}
+          </Button>
+        }
+      >
+        <DueList />
+        <Pressable
+          testID="assignments-all"
+          accessibilityRole="link"
+          onPress={() => router.push("/school/assignments")}
+          className="min-h-11 flex-row items-center justify-end gap-0.5 px-1"
+        >
+          <Text className="text-sm font-bold text-brand">{t("assignments.all")}</Text>
+          <ChevronRight size={16} color={colors.brand} />
+        </Pressable>
+      </Block>
+      <Block
+        title={t("exams.title")}
+        action={
+          <Button
+            testID="exam-add"
+            size="sm"
+            icon={<Plus size={16} color={colors.surface} />}
+            onPress={() => router.push("/school/exam-form")}
+          >
+            {t("exams.add")}
+          </Button>
+        }
+      >
+        {exams.isPending ? (
+          <>
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+          </>
+        ) : exams.isLoadingError ? (
+          <LoadFailed error={exams.error} namespace={NS} retry={() => void exams.refetch()} />
+        ) : list.length === 0 ? (
+          <Nothing of="exams" runs={{ exam: () => router.push("/school/exam-form") }} />
+        ) : (
+          list.map((exam) => {
+            const finished = exam.status === school.ExamStatus.FINISHED;
+            const ongoing = exam.status === school.ExamStatus.ONGOING;
+            const bright = ongoing;
+            return (
+              <Pressable
+                key={exam.id}
+                testID={`exam-${exam.id}`}
+                accessibilityRole="link"
+                onPress={() => openExam(exam.id)}
+                className={`flex-row items-center gap-4 rounded-card p-4 ${finished ? "bg-surface-2" : ongoing ? "bg-sun" : "bg-surface"}`}
+                style={sticker(colors, "sm")}
+              >
+                <View className="min-w-0 flex-1">
+                  <Text
+                    numberOfLines={1}
+                    className="text-lg font-black text-ink"
+                    style={bright ? { color: INK_ON_BRIGHT } : undefined}
+                  >
+                    {exam.name}
+                  </Text>
+                  <Text
+                    className="text-sm font-bold text-ink-soft"
+                    style={bright ? { color: INK_ON_BRIGHT } : undefined}
+                  >
+                    {`${span(exam, i18n.language)} · ${t("exams.subjectCount", { count: exam.subjects.length })}`}
+                  </Text>
+                </View>
+                <Text
+                  className="text-sm font-black text-ink"
+                  style={bright ? { color: INK_ON_BRIGHT } : undefined}
+                >
+                  {examCountdown(i18n, exam)}
+                </Text>
+              </Pressable>
+            );
+          })
+        )}
+      </Block>
     </Page>
   );
 }

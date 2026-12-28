@@ -166,9 +166,10 @@ export function ConversationHeader({
           type="button"
           onClick={() => onPanel("info")}
           aria-label={t("info.open", { name: title })}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-1.5 py-1 text-left hover:bg-surface-2"
+          // On a phone the name has all the room between the buttons, whose discs keep their own distance.
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-1.5 py-1 text-left hover:bg-surface-2 max-sm:-mx-3 max-sm:gap-2 max-sm:px-1"
         >
-          <ConversationAvatar conversation={conversation} myId={me.id} />
+          <ConversationAvatar conversation={conversation} myId={me.id} size="bar" />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-1.5">
               {group ? (

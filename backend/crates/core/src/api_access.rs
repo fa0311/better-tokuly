@@ -1691,6 +1691,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetToday", Read, SignedIn),
         ("PostMoment", Write, SignedIn),
         ("DeleteMoment", Write, SignedIn),
+        ("MarkMomentViewed", Write, SignedIn),
         ("GetMoment", With(&["moments:read", "geo:read"]), SignedIn),
         ("ListFriendMoments", With(&["moments:read", "geo:read"]), SignedIn),
         ("ListMapMoments", With(&["moments:read", "geo:read"]), SignedIn),
@@ -1710,6 +1711,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.moments.v1.VlogService", &[
         ("PostVlog", Write, SignedIn),
         ("DeleteVlog", Write, SignedIn),
+        ("MarkVlogViewed", Write, SignedIn),
         ("GetVlog", With(&["moments:read", "geo:read"]), SignedIn),
         ("ListFriendVlogs", With(&["moments:read", "geo:read"]), SignedIn),
         // Names the caller's group chats, as the list of conversations does.

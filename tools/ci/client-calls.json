@@ -1,0 +1,162 @@
+{
+  "the app": [
+    {
+      "reason": "Staff pages, web only (docs/product.md, \"Web-only\").",
+      "calls": [
+        "admin.AccessBlockService.*",
+        "admin.AnnouncementService.createAnnouncement",
+        "admin.AnnouncementService.deleteAnnouncement",
+        "admin.AnnouncementService.getManagedAnnouncement",
+        "admin.AnnouncementService.listManagedAnnouncements",
+        "admin.AnnouncementService.publishAnnouncement",
+        "admin.AnnouncementService.unpublishAnnouncement",
+        "admin.AnnouncementService.updateAnnouncement",
+        "admin.AppealService.*",
+        "admin.FeatureFlagService.*",
+        "admin.ModerationService.*",
+        "admin.ServerSettingsService.*",
+        "admin.SystemService.*",
+        "admin.UserAdminService.*",
+        "chat.AssistAdminService.*",
+        "dev.MiniAppReviewService.*",
+        "emoji.EmojiAdminService.*",
+        "emoji.EmojiService.listCategories",
+        "federation.FederationAdminService.*",
+        "feed.NewsAdminService.*",
+        "moments.MomentAdminService.*",
+        "quest.QuestAdminService.*",
+        "search.SearchAdminService.*",
+        "stamp.StampReviewService.*",
+        "wallet.WalletAdminService.*"
+      ]
+    },
+    {
+      "reason": "The developer pages and the API explorer, web only (docs/product.md, \"Web-only\").",
+      "calls": [
+        "dev.AppPaymentService.listAppPayments",
+        "dev.AppPaymentService.refundAppPayment",
+        "dev.AppService.*",
+        "dev.BotService.*",
+        "dev.MiniAppService.deleteMiniApp",
+        "dev.MiniAppService.getMiniAppReview",
+        "dev.MiniAppService.setDeveloperMode",
+        "dev.MiniAppService.setMiniAppManifest",
+        "dev.MiniAppService.submitMiniApp",
+        "dev.ReferenceService.*",
+        "dev.TokenService.*",
+        "dev.UsageService.getUsage",
+        "dev.WebhookService.*"
+      ]
+    },
+    {
+      "reason": "The page on which an app of somebody else asks for access: that app opens it in the browser.",
+      "calls": [
+        "dev.AuthorizationService.approveAuthorization",
+        "dev.AuthorizationService.approveDevice",
+        "dev.AuthorizationService.denyAuthorization",
+        "dev.AuthorizationService.denyDevice",
+        "dev.AuthorizationService.getConsent",
+        "dev.AuthorizationService.getDeviceConsent"
+      ]
+    },
+    {
+      "reason": "Opened in the browser by somebody who may not be signed in: a link in a mail, a place shared with a guest.",
+      "calls": [
+        "geo.LocationService.getLiveShare",
+        "geo.LocationService.watchLiveShare",
+        "identity.AuthService.requestPasswordReset",
+        "identity.AuthService.resetPassword",
+        "identity.AuthService.verifyEmail"
+      ]
+    },
+    {
+      "reason": "The picture a streaming program lays over a stream: opened by that program.",
+      "calls": ["live.OverlayService.getOverlay"]
+    },
+    {
+      "reason": "Comments come with the one composer (#3050).",
+      "calls": [
+        "engagement.CommentService.pinComment",
+        "engagement.CommentService.setCommentHeart",
+        "engagement.CommentService.unpinComment",
+        "engagement.CommentService.updateComment"
+      ]
+    },
+    {
+      "reason": "The map in the app: #3077, #3083.",
+      "calls": [
+        "social.InteractionService.ackMapReactions",
+        "social.InteractionService.listPendingMapReactions",
+        "social.InteractionService.recordMapView"
+      ]
+    },
+    {
+      "reason": "To be built: #3088.",
+      "calls": [
+        "community.CommunityEventService.cancelEvent",
+        "community.CommunityEventService.checkIn",
+        "community.CommunityEventService.checkInAttendee",
+        "community.CommunityEventService.deleteEvent",
+        "community.CommunityEventService.getCheckInCode",
+        "community.CommunityEventService.updateEvent",
+        "emoji.EmojiService.clearRecentEmoji",
+        "emoji.EmojiService.listNewestEmoji",
+        "emoji.EmojiService.listPopularEmoji",
+        "emoji.EmojiService.resetDeck",
+        "emoji.EmojiService.searchEmoji",
+        "identity.ProfileService.recordProfileView",
+        "notes.ClipService.deleteClip",
+        "notes.ClipService.updateClip",
+        "notes.NoteChannelService.addChannelModerator",
+        "notes.NoteChannelService.archiveChannel",
+        "notes.NoteChannelService.pinChannelNote",
+        "notes.NoteChannelService.removeChannelModerator",
+        "notes.NoteChannelService.removeChannelNote",
+        "notes.NoteChannelService.unpinChannelNote",
+        "notes.NoteChannelService.updateChannel",
+        "notes.NoteService.listNoteQuotes",
+        "notify.InboxService.clearNotifications",
+        "notify.PushService.listDevices",
+        "notify.PushService.sendTestPush",
+        "plans.FreeService.getFreeStatus",
+        "plans.PlanService.removePlanParticipant",
+        "plans.PlanService.setPlanRole",
+        "quest.StreakService.getStreak",
+        "shorts.ShortFeedService.markNotInterested",
+        "shorts.ShortFeedService.undoNotInterested",
+        "social.FollowService.updateFollowPrefs",
+        "social.FriendService.discoverNearby",
+        "spaces.HangoutService.removeHangoutMember",
+        "spaces.HangoutService.transferHangout",
+        "spaces.SpaceService.deleteSpace",
+        "spaces.SpaceService.unbanUser",
+        "video.ChannelService.listRecommendedChannels",
+        "video.ChannelService.listSubscribers",
+        "video.PlaylistService.deletePlaylist",
+        "video.PlaylistService.updatePlaylist"
+      ]
+    }
+  ],
+  "the web": [
+    {
+      "reason": "The phone's own: its address book, and telling the others in a talk of a screenshot (a browser does not say when one is taken).",
+      "calls": [
+        "chat.MessageService.reportScreenshot",
+        "social.FriendService.forgetContactMatches",
+        "social.FriendService.matchContacts"
+      ]
+    },
+    {
+      "reason": "Opens a web page of the app signed in.",
+      "calls": ["identity.AuthService.createWebHandoff"]
+    },
+    {
+      "reason": "The same thing read by its id, where the web has it from the thread or the list it stands in.",
+      "calls": [
+        "chat.MessageService.getMessage",
+        "notes.NoteDraftService.getDraft",
+        "notes.NoteService.getNote"
+      ]
+    }
+  ]
+}

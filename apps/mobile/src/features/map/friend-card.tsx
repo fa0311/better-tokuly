@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { type common, geo, identity, type social, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import {
+  bumpsQuery,
   directionsQuery,
   distanceTo,
+  friendFacts,
   ghostRuleFor,
   isBlurred,
   pinState,
@@ -21,10 +23,10 @@ import { ActionTiles } from "#/features/engagement/action-tiles";
 import { GhostForFriend, useFriendActions } from "#/features/friends/actions";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useTheme } from "#/lib/theme";
-import { tripClient, useFriendName, useGhostSettings } from "./data";
+import { BatteryBadge } from "./battery-badge";
+import { interactionClient, tripClient, useFriendName, useGhostSettings } from "./data";
 import { useLocations } from "./locations-store";
 import { NudgeRow, ReactionBar } from "./nudge-row";
-import { ACTIVITY_KEYS } from "./pin-label";
 
 /**
  * A friend's card: who, how fresh, what they are doing, what I can do with them, how I show myself
@@ -35,12 +37,15 @@ export function FriendCard({
   location,
   now,
   onReel,
+  onGhost,
 }: {
   friend: social.Friend | undefined;
   location: geo.FriendLocation | undefined;
   now: number;
   /** Plays what they did lately, from the card. */
   onReel(): void;
+  /** Opens how everybody sees me. */
+  onGhost(): void;
 }) {
   const friendName = useFriendName();
   const { t, i18n } = useTranslation("map");
@@ -60,15 +65,9 @@ export function FriendCard({
   const mutual = seeEachOther(location, ghostRuleFor(ghost, user.id, now), now);
   const distance = mutual ? distanceTo(own, location) : null;
   const facts = location
-    ? [
-        ACTIVITY_KEYS[location.activity] ? t(`activity.${ACTIVITY_KEYS[location.activity]}`) : null,
-        location.batteryPercent !== undefined
-          ? location.charging
-            ? `⚡ ${t("battery", { percent: location.batteryPercent })}`
-            : t("battery", { percent: location.batteryPercent })
-          : null,
-      ].filter(Boolean)
+    ? friendFacts(i18n, location, now, Intl.DateTimeFormat().resolvedOptions().timeZone)
     : [];
+  const status = location?.status ?? friend.status;
   const note = !location
     ? t("friend.noLocation")
     : state === "paused"
@@ -80,23 +79,23 @@ export function FriendCard({
           : null;
   return (
     <View className="gap-3" testID="friend-card">
+      {(status?.emoji || status?.text) && (
+        <Text numberOfLines={1} className="text-sm text-ink">
+          {[status.emoji, status.text].filter(Boolean).join(" ")}
+        </Text>
+      )}
       <View className="gap-1 rounded-control bg-surface-2 px-4 py-3">
         {location && (
-          <>
-            <View className="flex-row items-center gap-2">
-              <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-black text-ink">
-                📍 {placeText(placeWords(location), t) || t("friend.somewhere")}
-              </Text>
-              {distance !== null && (
-                <Text testID="friend-distance" className="text-sm font-black text-ink-soft">
-                  {t("distanceAway", { distance: formatDistance(distance) })}
-                </Text>
-              )}
-            </View>
-            <Text className="text-xs font-bold text-ink-soft">
-              {t("lastSeen", { age: compactAge(i18n, toMillis(location.recordedAt), now) })}
+          <View className="flex-row items-center gap-2">
+            <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-black text-ink">
+              📍 {placeText(placeWords(location), t) || t("friend.somewhere")}
             </Text>
-          </>
+            {distance !== null && (
+              <Text testID="friend-distance" className="text-sm font-black text-ink-soft">
+                {t("distanceAway", { distance: formatDistance(distance) })}
+              </Text>
+            )}
+          </View>
         )}
         {note && <Text className="text-xs font-bold text-ink-soft">{note}</Text>}
         {/* Of who is seen precisely; its line is there before one's own position is. */}
@@ -110,24 +109,73 @@ export function FriendCard({
         )}
       </View>
       {facts.length > 0 && (
-        <View className="flex-row flex-wrap gap-1.5">
-          {facts.map((fact) => (
-            <Text
-              key={fact}
-              className="rounded-full border border-line bg-surface px-2 py-1 text-xs font-bold text-ink"
+        <View testID="friend-facts" className="flex-row flex-wrap gap-1.5">
+          {facts.map(({ id, text, tone }) => (
+            <View
+              key={id}
+              className={`flex-row items-center gap-1 rounded-full px-3 py-1 ${FACT_TONES[tone].box}`}
             >
-              {fact}
-            </Text>
+              {id === "battery" && location?.batteryPercent !== undefined && (
+                <BatteryBadge percent={location.batteryPercent} charging={location.charging} />
+              )}
+              <Text className={`text-xs font-bold ${FACT_TONES[tone].text}`}>{text}</Text>
+            </View>
           ))}
         </View>
       )}
       <FriendActions key={user.id} friend={friend} user={user} mode={mode} onReel={onReel} />
+      <BumpHistory userId={user.id} now={now} />
       <View className="gap-1.5">
-        <Text className="text-xs font-black text-ink-soft">
-          {t("ghost.forThisFriend", { name: friendName(friend) })}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Text className="min-w-0 flex-1 text-xs font-black text-ink-soft">
+            {t("ghost.forThisFriend", { name: friendName(friend) })}
+          </Text>
+          <Pressable
+            testID="friend-ghost-settings"
+            accessibilityRole="button"
+            hitSlop={12}
+            onPress={onGhost}
+            className="rounded-full px-2 py-1 active:bg-surface-2"
+          >
+            <Text className="text-xs font-bold text-ink-soft">{t("ghost.openSettings")}</Text>
+          </Pressable>
+        </View>
         <GhostForFriend userId={user.id} name={friendName(friend)} />
       </View>
+    </View>
+  );
+}
+
+const FACT_TONES = {
+  plain: { box: "bg-surface-2", text: "text-ink-soft" },
+  warn: { box: "bg-danger/15", text: "text-danger" },
+  good: { box: "bg-mint/40", text: "text-ink" },
+} as const;
+
+/** Where and when the two bumped last. */
+function BumpHistory({ userId, now }: { userId: string; now: number }) {
+  const { t, i18n } = useTranslation("map");
+  const { data } = useQuery(bumpsQuery(interactionClient, userId));
+  if (!data?.length) return null;
+  return (
+    <View testID="friend-bumps" className="gap-1.5">
+      <Text className="text-xs font-black text-ink-soft">
+        {t("bump.history", { count: data[0]?.pairCount ?? data.length })}
+      </Text>
+      {data.map((bump) => (
+        <View
+          key={bump.id}
+          className="flex-row items-center gap-2 rounded-xl bg-surface-2 px-3 py-1.5"
+        >
+          <Text className="text-xs">⚡</Text>
+          <Text numberOfLines={1} className="min-w-0 flex-1 text-xs font-bold text-ink">
+            {bump.placeName || t("bump.somewhere")}
+          </Text>
+          <Text className="text-xs font-bold text-ink-soft">
+            {compactAge(i18n, toMillis(bump.createdAt), now)}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }

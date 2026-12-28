@@ -150,6 +150,8 @@ function schoolOf({
         if (unreadable) throw new Error("offline");
         if (filter !== school.AssignmentFilter.ALL) {
           return {
+            openCount: assignmentCount,
+            overdueCount: 1,
             assignments: Array.from({ length: assignmentCount }, (_, i) =>
               i === 0
                 ? homework
@@ -298,6 +300,26 @@ describe("assignments", () => {
     await show(<AssignmentsScreen />);
     await fireEvent.press(await screen.findByTestId("assignment-done-a1"));
     await waitFor(() => expect(written).toEqual(["done"]));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("おわった！ えらい！"));
+  });
+
+  it("says how many are left and how many are late", async () => {
+    schoolOf({ assignmentCount: 3 });
+    await show(<AssignmentsScreen />);
+    expect(await screen.findByText(/のこり3件/)).toBeTruthy();
+    expect(screen.getByText(/期限切れ1件/)).toBeTruthy();
+  });
+
+  it("adds one with its memo and no reminder", async () => {
+    schoolOf();
+    await show(<NewAssignmentScreen />);
+    await fireEvent.changeText(screen.getByTestId("assignment-title"), "レポート");
+    await fireEvent.changeText(screen.getByTestId("assignment-memo"), "A4で2枚");
+    await fireEvent(screen.getByTestId("assignment-remind"), "valueChange", false);
+    await fireEvent.press(screen.getByTestId("assignment-save"));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toMatchObject({ title: "レポート", memo: "A4で2枚", remind: false });
+    await waitFor(() => expect(said).toHaveBeenCalledWith("課題を追加したよ"));
   });
 
   it("reads on past the first page at the end of the list", async () => {
@@ -374,6 +396,17 @@ describe("editing an assignment", () => {
 });
 
 describe("exams", () => {
+  it("has what is due above the exam periods, and the way to every assignment", async () => {
+    schoolOf();
+    await show(<ExamsScreen />);
+    expect(await screen.findByTestId("due-exam-x1")).toBeTruthy();
+    expect(screen.getByTestId("assignment-a1")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("assignments-all"));
+    expect(router.push).toHaveBeenCalledWith("/school/assignments");
+    await fireEvent.press(screen.getByTestId("assignment-add"));
+    expect(router.push).toHaveBeenCalledWith("/school/new-assignment");
+  });
+
   it("lists the exam periods and opens one", async () => {
     schoolOf();
     await show(<ExamsScreen />);

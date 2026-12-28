@@ -70,7 +70,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
       )}
       {extras.longBio && (
         <Card>
-          <p className="leading-relaxed whitespace-pre-wrap">
+          <p className="leading-relaxed break-words whitespace-pre-wrap">
             <EmojiText text={extras.longBio} />
           </p>
           <TextLinkCard text={extras.longBio} preview={extras.linkPreview} className="mt-2" />
@@ -189,7 +189,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
               <p className="text-xs font-black text-ink-soft">
                 {en ? card.question?.en : card.question?.ja}
               </p>
-              <p className="mt-1 font-bold whitespace-pre-wrap">
+              <p className="mt-1 font-bold break-words whitespace-pre-wrap">
                 <EmojiText text={card.answer} />
               </p>
             </li>

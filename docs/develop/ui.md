@@ -3,7 +3,7 @@
 What every screen of the web app and the phone app does the same way, so that a person who has learned one
 screen knows the others. The look (tokens, `sticker`, `pressable`, `glass`) and the code conventions are in
 [`apps/web/README.md`](../../apps/web/README.md) and [`apps/mobile/README.md`](../../apps/mobile/README.md);
-which web screens the app has is in [`mobile-parity.md`](mobile-parity.md).
+what only one of the two can do is in [`client-calls.json`](../../tools/ci/client-calls.json).
 
 A rule here is kept by a shared component, and by a lint rule or a test wherever one can check it. A screen
 that needs something a shared component cannot do extends the component; it never writes its own version, since
@@ -109,10 +109,15 @@ channel and a community.
 - **The primary items are the same in both apps**, in the same order, with the same names and icons. On a
   phone they are one icon-only pill at the bottom, in both apps (each icon carries its name for a screen
   reader); the app floats it over the map, and every other page ends above it.
-- **ノート is the home of notes and of stories**, in both apps. It opens on ともだち; its tabs are ともだち, フォロー中,
-  みんな and メンション, in that order, for everyone (`NOTES_TABS` of `@tokuly/core/notes`). The friends' stories are the
-  row above ともだち and nowhere else: a story is a post of a friend, seen where their other posts are, and answered in
-  words it becomes a message in their chat. What friends did besides posting is ログ's ともだち tab and the map, not a
+- **ノート is the home of notes and of what friends posted today**, in both apps. It opens on ともだち; its tabs are ともだち, フォロー中,
+  みんな and メンション, in that order, for everyone (`NOTES_TABS` of `@tokuly/core/notes`). Above
+  ともだち stands one row of faces, the row of today: whoever posted a story, いまの瞬間 or a 2秒Vlog has one ring, whatever
+  they posted, and a tap plays all of it in the order it was posted, then the next person's. The ring is coloured while
+  something of it was not watched; a moment that is still locked is in it, blurred, and does not colour it. The viewer's
+  own comes first. A new kind of post that is for today joins this row (`dayReels` of `@tokuly/core/stories`) and gets no row
+  of its own; the row over the web's map is the same one, smaller. A story answered in words becomes a message in their
+  chat; a moment and a vlog lead to their page, where their reactions and comments are. いまの瞬間 and 2秒Vlog are pages of
+  ノート, for taking them and for looking back. What friends did besides posting is ログ's ともだち tab and the map, not a
   tab of the notes. A note one has just posted is on top of every tab that holds one's own (ともだち, フォロー中, and
   みんな when it is public), and the list goes there to show it.
 - **An area that belongs to a primary item is a sub-page of it**, reached through that item's section switcher
@@ -157,6 +162,10 @@ channel and a community.
   first thing (`Nothing`, below).
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
+- No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
+  for wide windows only says `grid-cols-1` as well, since without it the column is as wide as its widest content; a row of
+  buttons wraps; a table that needs more room scrolls in a box of its own. The gallery's phone run fails on what is
+  cut ([testing.md](testing.md#screenshot-gallery)).
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.

@@ -17,7 +17,10 @@
 //!
 //! Every vlog shown to someone other than its owner is recorded
 //! (`moment_vlog_deliveries`): they can still report it after it is gone.
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use chrono::{Months, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
@@ -609,6 +612,7 @@ impl Moments {
         let ids: Vec<Uuid> = rows.iter().map(|vlog| vlog.id).collect();
         let wheres = core.wheres.of_subjects(viewer, SubjectType::SUBJECT_TYPE_VLOG, &ids).await?;
         self.vlogs_delivered(viewer, rows).await?;
+        let watched = self.watched_vlogs(viewer, &ids).await?;
         Ok(rows
             .iter()
             .map(|row| {
@@ -624,6 +628,7 @@ impl Moments {
                     r#where: wheres.get(&row.id).map(|place| place.to_proto(read)).into(),
                     mine,
                     adults_only: row.adults_only,
+                    viewed: mine || watched.contains(&row.id),
                     audience: if mine { audience_enum(row.audience).into() } else { Default::default() },
                     circle_id: row.circle_id.filter(|_| mine).map(|id| id.to_string()).unwrap_or_default(),
                     conversation_id: row.conversation_id.map(|id| id.to_string()).unwrap_or_default(),
@@ -648,6 +653,36 @@ impl Moments {
             .await?;
         }
         Ok(())
+    }
+
+    /// `viewer` watched it; one's own stays as it is.
+    pub(crate) async fn mark_vlog_viewed(&self, viewer: Uuid, vlog_id: Uuid) -> AppResult<()> {
+        let vlog = self.require_visible_vlog(viewer, vlog_id).await?;
+        if vlog.user_id != viewer {
+            sqlx::query(
+                "INSERT INTO moment_vlog_deliveries (vlog_id, user_id, watched_at) VALUES ($1, $2, now())
+                 ON CONFLICT (vlog_id, user_id) DO UPDATE SET watched_at = now()
+                 WHERE moment_vlog_deliveries.watched_at IS NULL",
+            )
+            .bind(vlog.id)
+            .bind(viewer)
+            .execute(&self.core.db)
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// Of `ids`, the vlogs `viewer` watched.
+    async fn watched_vlogs(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let watched: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT vlog_id FROM moment_vlog_deliveries
+             WHERE user_id = $1 AND vlog_id = ANY($2) AND watched_at IS NOT NULL",
+        )
+        .bind(viewer)
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(watched.into_iter().collect())
     }
 
     /// Whether the vlog was shown to `viewer`, or is theirs (for reports).
