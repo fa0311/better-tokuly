@@ -64,7 +64,6 @@ import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
-import { useAppInFront } from "#/lib/app-state";
 import { errorMessage } from "#/lib/errors";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -180,7 +179,6 @@ export function Stage({
   // Software (or another device of theirs) sends to this stream: the phone's camera stays off.
   const elsewhere = connected && phase !== "publishing" && phase !== "connecting" && !sentHere;
   const source: StageSource = elsewhere ? "encoder" : chosen;
-  const appInFront = useAppInFront();
   // Nothing opens by itself: our explanation first, the system's prompt from its button.
   const camera = usePermission("camera");
   const microphone = usePermission("microphone");
@@ -671,8 +669,7 @@ export function Stage({
       // The streamer's own monitor: what viewers get, silent so that it does not echo.
       if (stream?.playback && connected)
         return (
-          inFront &&
-          appInFront && (
+          inFront && (
             <View testID="control-monitor" className="flex-1 justify-center">
               <LivePlayer
                 playback={stream.playback}

@@ -49,6 +49,7 @@ export function PollCard({ poll, zone }: { poll: plans.Poll; zone: string }) {
         </View>
         <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
           {t("poll.cardMeta", {
+            count: poll.slots.length,
             slots: poll.slots.length,
             answered: poll.answeredCount,
             total: poll.participantCount,

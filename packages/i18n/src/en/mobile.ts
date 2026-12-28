@@ -66,6 +66,7 @@ export default {
       again: "Search again",
       none: "Nobody in your contacts can be found on Tokuly yet",
       noEmails: "No email addresses were found in your contacts",
+      left_one: "You have many contacts: {{count}} more could not be searched",
       left_other: "You have many contacts: {{count}} more could not be searched",
       invite: "Invite the ones who are not here yet!",
       inviteAction: "Send the invite link",
@@ -238,7 +239,8 @@ export default {
     discard: "Cancel",
   },
   stories: {
-    limits: "Up to {{count}} photos and videos. Videos up to {{limit}}",
+    limits_one: "Up to {{count}} photo or video. Videos up to {{limit}}",
+    limits_other: "Up to {{count}} photos and videos. Videos up to {{limit}}",
     remove: "Remove",
   },
   shorts: {
@@ -315,7 +317,9 @@ export default {
   school: {
     subject: "Subject",
     noSubject: "None",
-    timerNote:
+    timerNote_one:
+      "The timer runs while the app is open. Left closed, it stops by itself after about {{minutes}} minute, so you'll get a heads-up first",
+    timerNote_other:
       "The timer runs while the app is open. Left closed, it stops by itself after about {{minutes}} minutes, so you'll get a heads-up first",
     idleReminder: {
       title: "Your timer is about to stop!",
@@ -327,9 +331,14 @@ export default {
     },
     reminderAsk: {
       title: "Can we ping you before it stops?",
-      body: "Left closed, the timer stops by itself after about {{minutes}} minutes. We'll send a notification when it's about to!",
+      body_one:
+        "Left closed, the timer stops by itself after about {{minutes}} minute. We'll send a notification when it's about to!",
+      body_other:
+        "Left closed, the timer stops by itself after about {{minutes}} minutes. We'll send a notification when it's about to!",
     },
-    reminderOff:
+    reminderOff_one:
+      "Notifications are off, so you won't get the heads-up. Keep the app open while you study! (Left closed for about {{minutes}} minute, it stops)",
+    reminderOff_other:
       "Notifications are off, so you won't get the heads-up. Keep the app open while you study! (Left closed for about {{minutes}} minutes, it stops)",
     reminderTurnOn: "Turn on notifications",
     timetableRow: "Timetable",
@@ -364,7 +373,8 @@ export default {
   },
   stamps: {
     pick: "Stamp",
-    coins: "{{count}} coins",
+    coins_one: "{{count}} coin",
+    coins_other: "{{count}} coins",
     remove: "Remove the stamp",
   },
   emoji: {
@@ -446,7 +456,8 @@ export default {
   },
   licenses: {
     title: "Open-source licences",
-    lead: "Tokuly is built with {{count}} open-source packages. Thank you!",
+    lead_one: "Tokuly is built with {{count}} open-source package. Thank you!",
+    lead_other: "Tokuly is built with {{count}} open-source packages. Thank you!",
     search: "Find a package",
     noText: "{{license}} licence (the full text is at the link)",
   },

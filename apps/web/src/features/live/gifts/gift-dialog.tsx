@@ -146,6 +146,7 @@ export function GiftDialog({
       // Never claim a gift that was not the one sent: an earlier attempt can come back instead.
       if (response.gift && !sameGift(attempt, response.gift))
         say(LIVE_ANSWERS, "gift.otherSent", {
+          count: Number(response.gift.coins),
           coins: exactCoins(response.gift.coins, i18n.language),
           name: channelName,
         });
@@ -203,7 +204,10 @@ export function GiftDialog({
                   });
                 }}
               >
-                {t("gift.confirm", { coins: exactCoins(coins ?? 0n, i18n.language) })}
+                {t("gift.confirm", {
+                  count: Number(coins ?? 0n),
+                  coins: exactCoins(coins ?? 0n, i18n.language),
+                })}
               </Button>
             </>
           ) : short ? (
@@ -248,6 +252,7 @@ export function GiftDialog({
                       type="button"
                       aria-pressed={tier?.level === option.level}
                       aria-label={t("gift.tierLabel", {
+                        count: Number(option.minCoins),
                         level: option.level,
                         coins: formatCount(option.minCoins, i18n.language),
                       })}

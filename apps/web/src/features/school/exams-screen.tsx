@@ -130,7 +130,9 @@ export function ExamsScreen() {
                           </span>
                           <span className="block text-3xl font-black leading-none">
                             {exam.daysUntilStart}
-                            <span className="text-base">{t("exams.days")}</span>
+                            <span className="text-base">
+                              {t("exams.days", { count: exam.daysUntilStart })}
+                            </span>
                           </span>
                         </>
                       ) : (
@@ -333,7 +335,7 @@ export function ExamScreen({ examId }: { examId: string }) {
           <p className="mt-1 font-black">
             <span className="text-base">{t("exams.until")}</span>
             <span className="mx-1 text-6xl leading-none">{exam.daysUntilStart}</span>
-            <span className="text-base">{t("exams.days")}</span>
+            <span className="text-base">{t("exams.days", { count: exam.daysUntilStart })}</span>
           </p>
         ) : (
           <p className="mt-2 text-3xl font-black">{countdown(exam)}</p>

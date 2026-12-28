@@ -532,6 +532,7 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
         <h3 className="font-black">{stream.name}</h3>
         <span className="text-xs text-ink-soft">
           {t("dashboard.queues.streamSize", {
+            count: Number(stream.messages),
             messages: formatCount(stream.messages),
             bytes: byteSize(stream.bytes),
           })}

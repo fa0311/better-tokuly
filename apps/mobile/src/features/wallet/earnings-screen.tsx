@@ -187,7 +187,7 @@ function Available({
             <View className="h-full bg-lime" style={{ width: `${share}%` }} />
           </View>
           <Text testID="payout-blocked" className="text-center text-sm font-bold text-ink-soft">
-            {t("earnings.blockedMinimum", { coins: formatCoins(short) })}
+            {t("earnings.blockedMinimum", { count: Number(short), coins: formatCoins(short) })}
           </Text>
         </View>
       ) : null}

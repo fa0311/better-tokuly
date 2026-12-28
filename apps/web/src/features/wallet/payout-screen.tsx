@@ -62,7 +62,10 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
                   {step.note && <Quote label={t(step.note.label)}>{step.note.text}</Quote>}
                   {step.returned && (
                     <p className="mt-1">
-                      {t("payout.steps.returned", { coins: formatCoins(payout.coins) })}
+                      {t("payout.steps.returned", {
+                        count: Number(payout.coins),
+                        coins: formatCoins(payout.coins),
+                      })}
                     </p>
                   )}
                 </Step>
@@ -105,7 +108,10 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
             open={confirming}
             onOpenChange={setConfirming}
             title={t("payout.cancelConfirm.title")}
-            description={t("payout.cancelConfirm.body", { coins: formatCoins(payout.coins) })}
+            description={t("payout.cancelConfirm.body", {
+              count: Number(payout.coins),
+              coins: formatCoins(payout.coins),
+            })}
             confirmLabel={t("payout.cancelConfirm.confirm")}
             danger
             loading={cancel.isPending}

@@ -120,7 +120,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
           <BigNumber
             value={recap.activityCount}
             active={active}
-            caption={t("recap.activities")}
+            caption={t("recap.activities", { count: recap.activityCount })}
             color={color}
           />
           <Text className="text-center text-lg font-black" style={{ color }}>
@@ -216,7 +216,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
             <BigNumber
               value={recap.bumpCount}
               active={active}
-              caption={t("recap.bumps")}
+              caption={t("recap.bumps", { count: recap.bumpCount })}
               color={color}
             />
           )}
@@ -246,7 +246,11 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
           <BigNumber
             value={recap.placeCount || recap.areaCount}
             active={active}
-            caption={recap.placeCount ? t("recap.places") : t("recap.areas")}
+            caption={
+              recap.placeCount
+                ? t("recap.places", { count: recap.placeCount })
+                : t("recap.areas", { count: recap.areaCount })
+            }
             color={color}
           />
           <View className="mt-1 flex-row flex-wrap justify-center gap-1.5">
@@ -467,10 +471,10 @@ function ShareSlide({ recap, color }: { recap: feed.Recap; color: string }) {
           ref={picture}
           recap={recap}
           labels={{
-            activities: t("recap.activities"),
-            activeDays: t("recap.activeDaysShort"),
-            bumps: t("recap.bumps"),
-            newFriends: t("recap.newFriendsShort"),
+            activities: t("recap.activities", { count: recap.activityCount }),
+            activeDays: t("recap.activeDaysShort", { count: recap.activeDayCount }),
+            bumps: t("recap.bumps", { count: recap.bumpCount }),
+            newFriends: t("recap.newFriendsShort", { count: recap.newFriendCount }),
           }}
         />
       </View>

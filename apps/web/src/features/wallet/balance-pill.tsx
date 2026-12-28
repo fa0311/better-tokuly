@@ -19,7 +19,9 @@ export function BalancePill({ className }: { className?: string }) {
     <Link
       to="/wallet"
       aria-label={
-        coins === undefined ? t("pill.open") : t("pill.label", { coins: formatCoins(coins) })
+        coins === undefined
+          ? t("pill.open")
+          : t("pill.label", { count: Number(coins), coins: formatCoins(coins) })
       }
       className={cn(
         "pressable sticker-sm inline-flex h-9 shrink-0 items-center rounded-full bg-surface pr-3 pl-2",

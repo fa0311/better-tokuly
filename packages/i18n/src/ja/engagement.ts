@@ -49,8 +49,7 @@ export default {
     private: "非公開",
     publicLabel: "公開する",
     publicHint: "公開するとプロフィールから、だれでも見られるよ",
-    itemCount_one: "{{count}}件",
-    itemCount_other: "{{count}}件",
+    itemCount: "{{count}}件",
     by: "@{{handle}}さんのコレクション",
     userTitle: "{{name}}さんのコレクション",
     emptyOther: "公開しているコレクションはまだないよ",
@@ -118,8 +117,7 @@ export default {
     detailsPlaceholder: "何があったか、わかる範囲で教えてね",
     attached:
       "このメッセージはシークレットトークで暗号化されているから、この端末で読める内容を通報にそえて送るよ",
-    files_one: "ファイルをそえる（{{count}}件）",
-    files_other: "ファイルをそえる（{{count}}件）",
+    files: "ファイルをそえる（{{count}}件）",
     filesHint:
       "そえたファイルは暗号化されたトークの外に出て、運営チームが中身を見られるようになるよ。トークのほかの人には見えないよ。そえないと、運営チームはファイルの中身を確認できないよ。",
     sendingFiles: "ファイルを送っているよ…",

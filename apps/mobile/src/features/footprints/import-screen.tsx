@@ -287,9 +287,12 @@ function ImportCard({ item }: { item: geo.Import }) {
           <Text className="font-black text-ink" testID="import-summary">
             {Number(item.newCellCount) > 0
               ? t("import.summary", {
-                  cells: Number(item.newCellCount).toLocaleString(i18n.language),
-                  countries: item.newCountryCount,
-                  regions: item.newAdmin1Count,
+                  cells: t("import.summaryCells", {
+                    count: Number(item.newCellCount),
+                    formatted: Number(item.newCellCount).toLocaleString(i18n.language),
+                  }),
+                  countries: t("import.summaryCountries", { count: item.newCountryCount }),
+                  regions: t("import.summaryRegions", { count: item.newAdmin1Count }),
                 })
               : t("import.nothingNew")}
           </Text>
